@@ -1952,6 +1952,24 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Items never seen before, judged by their numbers (D140, 2026-11-30; free)
+
+- **Held-out items:** seven item files written after the code, run with no
+  code change. Lead & Arc helped every one; the slow ones most (a balloon
+  lobber 26 downs against 5, a glide disc 57 against 14).
+- **The rack:** nine items side by side and a target near, middling or
+  far. Pick Up under Equip takes the item best at that distance, by its
+  numbers: 407 hits of 445 possible against 244 for taking the nearest,
+  and within 80% of the measured best in 27 of 30 (the best measured by
+  running each item alone, not taken from the agent's own estimate).
+- **Found on the way:** the estimate didn't know how far a flying shot
+  carries, nor that it scatters high and low as well as wide.
+- *For items (the kit):* speed, drop and spread in an item's data are
+  enough for an agent to judge an item it has never seen, at a distance,
+  before picking it up, with no code per item. *For the protocol:* a
+  general skill is tested on data written after it, with the prediction
+  written first.
+
 ## Items used by their own numbers, and a cast member in the café (D138, D139, 2026-11-30; $0.0083)
 
 - **An item's flight is its data** (D138, free): the range's item files
