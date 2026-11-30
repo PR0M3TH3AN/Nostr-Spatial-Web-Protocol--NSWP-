@@ -13,6 +13,7 @@
  */
 import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS, itemCoordinate, newestBag, publishEvent, queryRelays, RELAY_PICK, SITE_MARKS, verifyEvent, type NostrEvent } from "@nswp/core";
 import { askOwn, sendWell } from "./relay-book.js";
+import { refusedWords } from "./refused.js";
 
 export interface BagHand {
   /** Whether a change can be signed now, with nothing more asked of the visitor. */
@@ -215,7 +216,7 @@ export function createBag(opts: BagOptions): Bag {
     const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
     // What comes back is checked: theirs, really signed, and the bag that was asked for, give or take a signer's mark.
     const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made!.tags);
-    if (!signed || !same) return { ok: false, why: "refused", said: "It couldn't be signed. Your bag is as it was." };
+    if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
     keep(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
     changed();
@@ -248,7 +249,7 @@ export function createBag(opts: BagOptions): Bag {
     made = { ...made, created_at: Math.floor(now() / 1000) };
     const signed = await opts.hand.sign(made).catch(() => null);
     const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
-    if (!signed || !same) return { ok: false, why: "refused", said: "It couldn't be signed. No bag was started." };
+    if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. No bag was started." : refusedWords("It couldn't be signed. No bag was started.") };
     keep(signed);
     known = { who, bag: signed, answered: true, own: at.own, at: now() };
     changed();

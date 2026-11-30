@@ -35,6 +35,7 @@ import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
 import { guestHere, signInFirst } from "./ui/sign-in-here.js";
 import { outOfVr } from "./ui/vr-aside.js";
+import { refusedWords } from "./refused.js";
 
 /**
  * The gate's own times, in seconds. `grace`: how long someone inside has after their time runs out (the owner's
@@ -735,7 +736,7 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       // Checked here too, whatever signer the gate was given: exactly that list with that one change, by this keeper.
       if (!signed || disposed || !isOwnerListAsked(signed, { list: found, subject, change, key, pubkey: me })) {
         changed();
-        return { ok: false, said: "Nothing changed: your sign-in window said no, or can't change this world's list yet." };
+        return { ok: false, said: signed ? "Nothing changed: your sign-in window said no, or can't change this world's list yet." : refusedWords("Nothing changed: your sign-in window said no, or can't change this world's list yet.") };
       }
       // Taken here at once: the gate and the room act on it without waiting for a relay to give it back.
       rememberList(d, signed);

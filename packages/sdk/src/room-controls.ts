@@ -29,6 +29,7 @@ import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
 
 import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
+import { refusedWords } from "./refused.js";
 
 function roomNameFromHash(hash: string): string | null {
   for (const part of hash.replace(/^#/, "").split("&")) {
@@ -835,7 +836,7 @@ export function addRoomControls(
     const signed = await notes.sign({ kind: 1, content: words, tags: [] }).catch(() => null);
     // Whatever signed it, what is sent on is checked first: a real signature, on a note, saying what was written.
     const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words ? signed : null;
-    if (!note) return { ok: false, said: "That wasn't sent: your sign-in said no." };
+    if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
     // Their own relays, the ones that have been answering first, and a few of the usual ones if too few of theirs
     // are up (relay-book.ts).
     const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
@@ -869,7 +870,7 @@ export function addRoomControls(
     // Whatever signed it, what is sent on is checked first: a real signature, by them, deleting this post and nothing else.
     const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
     const note = signed && verifyEvent(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0]![1] === id ? signed : null;
-    if (!note) return { ok: false, said: `Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.` };
+    if (!note) return { ok: false, said: refusedWords(`Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.`) };
     const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
     const kept = to?.took ?? 0;
     return kept ? { ok: true, said: `Deleted: ${kept} ${kept === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };

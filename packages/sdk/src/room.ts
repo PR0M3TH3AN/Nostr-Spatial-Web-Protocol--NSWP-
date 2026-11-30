@@ -52,6 +52,7 @@ import {
   verifyEvent,
   type LookModel,
 } from "@nswp/core";
+import type { DevicesOut } from "./devices-out.js";
 
 export interface Member {
   /** Session public key: a throwaway, new each visit. */
@@ -132,6 +133,12 @@ export interface JoinOptions {
    * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), said just before it.
    */
   identity?: { pass: NostrEvent; sessionKey: string; device?: NostrEvent };
+  /**
+   * Where each identity's list of devices signed out is read (protocol/10-identity.md, "Signing a device out"):
+   * a member whose pass a headset's own key made is checked against what is known, and their list is asked for,
+   * at most once a day. Left out, only the grant's own expiry stops a device. The kit's own rooms read it.
+   */
+  devicesOut?: DevicesOut;
   /**
    * Your look note (kind 37301), signed by your own key, where it names a model of your own: handed to each member
    * directly, never to a relay, so nobody has to ask one for it (NSWP-06, the `avatar` message). Only sent when you
@@ -387,6 +394,7 @@ export class RoomSession {
   readonly namedOnly: boolean;
   /** Whether guest accounts may be in this room (`JoinOptions.takesGuests`). */
   private readonly takesGuests: boolean;
+  private readonly devicesOut: DevicesOut | null;
   /** Where the world is by invitation, who may be in its rooms; null where it isn't. */
   private invited: Set<string> | null = null;
   /** In a room that shows only named people: the members shown, by session key, and what arrived for each before. */
@@ -520,6 +528,7 @@ export class RoomSession {
     this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;
     this.namedOnly = opts.namedOnly === true || this.invited !== null;
     this.takesGuests = opts.takesGuests !== false;
+    this.devicesOut = opts.devicesOut ?? null;
   }
 
   /** Who may be in this world's rooms, as its gate last read the owner's allow list. Anyone here not on it is let go at once. */
@@ -909,7 +918,9 @@ export class RoomSession {
       return;
     }
     // A pass a headset's own key made is the identity's with the grant they said before it, and a stranger's without.
-    const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...(peer.grant ? { device: peer.grant } : {}) });
+    // And with what is known of the devices that identity signed out.
+    const out = peer.grant ? this.devicesOut?.known(peer.grant.pubkey) : undefined;
+    const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...(peer.grant ? { device: peer.grant } : {}), ...(out ? { devicesOut: out } : {}) });
     if (!checked.ok) {
       peer.refused++;
       return;
@@ -937,6 +948,7 @@ export class RoomSession {
     Object.assign(peer.member, { guest: false, identity: checked.value.pubkey, name: checked.value.name || (checked.value.guest ? guestName(checked.value.pubkey) : shortNpub(checked.value.pubkey)) });
     if (checked.value.device) peer.member.device = checked.value.device;
     else delete peer.member.device;
+    if (checked.value.device && peer.grant) this.askDevicesOut(peer, peer.grant);
     if (checked.value.guest) peer.member.guestAccount = true;
     else delete peer.member.guestAccount;
     // In a room that shows only named people, they are shown from now: that they are here, then what was kept.
@@ -969,6 +981,7 @@ export class RoomSession {
       delete peer.member.picture;
       delete peer.member.about;
       delete peer.member.guestAccount;
+      delete peer.member.device;
       Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
       this.emit("identity", peer.member);
       this.redraw(peer);
@@ -986,6 +999,34 @@ export class RoomSession {
       this.self.look = seenLook(this.self, mine?.ok ? mine.value : undefined);
       this.emit("identity", this.self);
     }
+  }
+
+  /**
+   * Ask for the list of devices this member's identity signed out, at most once a day (`DevicesOut.ask`). Where it
+   * names their device from after its grant was made, their pass no longer counts: they are let go in a room that
+   * shows only named people, and a guest anywhere else, and their pass isn't read again this visit.
+   */
+  private askDevicesOut(peer: Peer, grant: NostrEvent): void {
+    const reader = this.devicesOut;
+    if (!reader) return;
+    void reader.ask(grant.pubkey).then((out) => {
+      const device = peer.member.device;
+      if (this.closed || !out || !device || this.peers.get(peer.member.pubkey) !== peer || peer.grant !== grant) return;
+      const before = out.get(device);
+      if (before === undefined || grant.created_at >= before) return;
+      peer.refused = PASS_TRIES;
+      if (this.namedOnly) return this.turnAway(peer.member.pubkey);
+      delete peer.passUntil;
+      delete peer.member.identity;
+      delete peer.member.picture;
+      delete peer.member.about;
+      delete peer.member.guestAccount;
+      delete peer.member.device;
+      delete peer.member.model;
+      Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
+      this.emit("identity", peer.member);
+      this.redraw(peer);
+    });
   }
 
   /**

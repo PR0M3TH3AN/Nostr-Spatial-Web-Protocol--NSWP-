@@ -190,7 +190,12 @@ grant's own expiry is the backstop where no relay answers.
 | Private messages, the wallet, Files | **No**: they belong to the identity key |
 
 A signer that holds only a device key refuses anything that needs the identity
-key, and says so in words a visitor can act on: **"do this from your phone"**.
+key, and says so in words a visitor can act on: **"Do this from your phone."**
+(its refusal's `words`, under "Signing from a world"). A world that reads the
+list of devices signed out and finds the device there, from after its grant was
+made, stops believing that pass: in a room that shows only named people the
+visitor is let go, and anywhere else they are a guest, and that pass isn't
+read again this visit.
 
 ### A reader that doesn't know device keys
 
@@ -586,9 +591,9 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`. Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, and `device: true` where it holds only a device key. Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused` |
-| `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote; or `refused` ("A pass from the signer", below) |
+| `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
 | `save`, `find`, `open` | A save kept, found or opened for this world and no other: [NSWP-12](12-saves.md) |
 | `want`, with `more`: a list of names | `state`. It approves nothing: the signer remembers it for its own window ("Asking for more", below) |
@@ -613,7 +618,11 @@ A world asks `state` once the frame has loaded, and again a few times: the
 answer is how it knows a signer is there. A signer never sends anything to
 a page whose address it doesn't know. Where the browser tells it which page
 embeds it, it may say `ready` to that page, unasked. A refusal never says
-why.
+why, with one exception: a signer holding only a device key ("A device's own
+key") says `device: true` in its `state` once unlocked, and may give a refusal
+`words`, one line of at most 160 characters, saying what to do instead. A
+world shows those words, or "Do this from your phone.", where it would
+otherwise say that something wasn't signed.
 
 **What it signs for a world**, by kind:
 

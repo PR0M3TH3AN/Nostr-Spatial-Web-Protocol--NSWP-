@@ -347,7 +347,11 @@ export type SignerReply =
   | { t: "receipt"; id: string; receipt: NostrEvent }
   /** Answers `have`: they hold none that this world may be told of. */
   | { t: "none"; id: string }
-  | { t: "refused"; id: string };
+  /**
+   * It said no. Never why, except a signer holding only a device key, which may say in `words` what to do instead
+   * (NSWP-10, "A device's own key": "Do this from your phone").
+   */
+  | { t: "refused"; id: string; words?: string };
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -399,6 +403,9 @@ function cleanFamily(value: unknown): string {
   return typeof value === "string" && value.length <= 260 && /^https:\/\/\*\.[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
 }
 
+/** The most a refusal's `words` may say: one line. */
+export const REFUSED_WORDS = 160;
+
 export function readSignerReply(data: unknown): SignerReply | null {
   const d = wrapped(data);
   if (!d) return null;
@@ -431,7 +438,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
-  if (d.t === "refused") return { t: "refused", id: d.id };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...(isHex64(d.preimage) ? { preimage: d.preimage } : {}) };

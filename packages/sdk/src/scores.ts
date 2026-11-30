@@ -14,6 +14,7 @@
  */
 import { cleanBoard, cleanScore, DEFAULT_RELAYS, publishEvent, queryRelays, rankScores, SCORE_KIND, scoreWords, worldCoordinate, type Board, type NostrEvent, type Standings } from "@nswp/core";
 import { askWell, relaysOf, sendWell } from "./relay-book.js";
+import { refusedWords } from "./refused.js";
 
 export interface ScoreHand {
   /** Who is signed in here, or null for a guest. */
@@ -159,7 +160,7 @@ export function createScores(opts: ScoresOptions): Scores {
       const had = cleanScore(kept[id]?.posted);
       if (had !== null && !better(b, mine, had)) return { ok: true, said: `Your best, ${scoreWords(b, mine)}, is already on the board.` };
       const signed = await opts.hand.sign(world, id, mine, { title: b.title, format: b.format }).catch(() => null);
-      if (!signed) return { ok: false, said: "It couldn't be signed, so nothing was posted. Your best is still kept on this device." };
+      if (!signed) return { ok: false, said: refusedWords("It couldn't be signed, so nothing was posted. Your best is still kept on this device.") };
       const sent = await sendWell(signed, { own: await ownRelays(who), usual: usual(), publish, query, now }).catch(() => null);
       if (!sent || sent.took === 0) return { ok: false, said: "No relay took it. Your best is still kept on this device: try again in a moment." };
       kept[id] = { best: mine, posted: mine };

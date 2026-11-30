@@ -6237,8 +6237,8 @@ var NSWP = (() => {
   function getConversationKey(secretKey, pubkey) {
     if (!isHex64(pubkey))
       throw new NswpError("invalid_pubkey", "pubkey must be 64 lowercase hex characters");
-    const shared2 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
-    return extract(sha256, shared2.subarray(1, 33), SALT);
+    const shared3 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
+    return extract(sha256, shared3.subarray(1, 33), SALT);
   }
   function paddedLength(len) {
     if (len <= 32)
@@ -6594,6 +6594,8 @@ ${roomName}`)));
     return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
   }
   var DEVICE_GRANT_KIND = 27305;
+  var DEVICES_OUT_KIND = 37312;
+  var DEVICES_OUT_D = "nswp-devices-out";
   var DEVICE_LIMITS = {
     /** The longest a grant may last: as BitLogin's own grants. */
     maxTtlSec: 30 * 86400,
@@ -6660,6 +6662,40 @@ ${roomName}`)));
     if (before !== void 0 && grant.created_at < before)
       fail("device_signed_out", "device", "The identity has signed this device out.");
     return ok ? grant.pubkey : null;
+  }
+  function parseDevicesOut(event, identity) {
+    const c = new Collector();
+    const out = /* @__PURE__ */ new Map();
+    if (!verifyEvent(event)) {
+      c.error("bad_signature", "", "The list is not a validly signed Nostr event.");
+      return c.result(out);
+    }
+    if (event.kind !== DEVICES_OUT_KIND)
+      c.error("wrong_kind", "kind", `Expected kind ${DEVICES_OUT_KIND}.`);
+    if (event.pubkey !== identity)
+      c.error("not_theirs", "pubkey", "Only the identity's own list says which of its devices are signed out.");
+    const d = getTags(event, "d");
+    if (d.length !== 1 || d[0][1] !== DEVICES_OUT_D)
+      c.error("wrong_d", "tags.d", `Expected one d tag, "${DEVICES_OUT_D}".`);
+    let bad = false;
+    let over = false;
+    for (const t of getTags(event, "nswp:device")) {
+      const [, key, before] = t;
+      if (!key || !isHex64(key) || !before || !/^\d+$/.test(before) || !Number.isSafeInteger(Number(before))) {
+        bad = true;
+        continue;
+      }
+      if (!out.has(key) && out.size >= DEVICE_LIMITS.listed) {
+        over = true;
+        continue;
+      }
+      out.set(key, Math.max(out.get(key) ?? 0, Number(before)));
+    }
+    if (bad)
+      c.warn("entry_ignored", "tags.nswp:device", "An entry that isn't a device key and a time was passed over.");
+    if (over)
+      c.warn("too_many", "tags.nswp:device", `Only the first ${DEVICE_LIMITS.listed} devices are read.`);
+    return c.result(out);
   }
 
   // packages/core/dist/save.js
@@ -7021,6 +7057,7 @@ ${roomName}`)));
     return d.nswp === SIGNER_PROTOCOL && d.v === SIGNER_VERSION && typeof d.t === "string" ? d : null;
   };
   var signerMessage = (message) => ({ nswp: SIGNER_PROTOCOL, v: SIGNER_VERSION, ...message });
+  var REFUSED_WORDS = 160;
   function readSignerReply(data) {
     const d = wrapped(data);
     if (!d)
@@ -7057,7 +7094,7 @@ ${roomName}`)));
     if (typeof d.id !== "string" || !ID.test(d.id))
       return null;
     if (d.t === "refused")
-      return { t: "refused", id: d.id };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {} };
     if (d.t === "asking")
       return { t: "asking", id: d.id };
     if (d.t === "wallet" && cleanWalletUri(d.uri))
@@ -9543,6 +9580,19 @@ postMessage({ t: "started" });
     });
   }
 
+  // packages/sdk/src/refused.ts
+  var FROM_YOUR_PHONE = "Do this from your phone.";
+  var onDevice = false;
+  var wordsFromSigner = "";
+  function tellRefused(o) {
+    onDevice = o.device;
+    if (o.words !== void 0) wordsFromSigner = o.words;
+    if (!onDevice) wordsFromSigner = "";
+  }
+  function refusedWords(otherwise) {
+    return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
+  }
+
   // packages/sdk/src/front-room.ts
   var GATE_TIMES = { grace: 120, look: 300, goodFor: 86400 };
   var LISTS_KEY = "nswp:owner-lists";
@@ -10017,7 +10067,7 @@ postMessage({ t: "started" });
         changing = false;
         if (!signed || disposed || !isOwnerListAsked(signed, { list: found2, subject, change: change2, key, pubkey: me })) {
           changed();
-          return { ok: false, said: "Nothing changed: your sign-in window said no, or can't change this world's list yet." };
+          return { ok: false, said: signed ? "Nothing changed: your sign-in window said no, or can't change this world's list yet." : refusedWords("Nothing changed: your sign-in window said no, or can't change this world's list yet.") };
         }
         rememberList(d, signed);
         applyLists([signed]);
@@ -10721,6 +10771,84 @@ postMessage({ t: "started" });
     }
   };
 
+  // packages/sdk/src/devices-out.ts
+  var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
+  var DEVICES_OUT_KEPT = 200;
+  var KEY4 = "nswp:devices-out";
+  function createDevicesOut(opts = {}) {
+    const now = opts.now ?? (() => Date.now());
+    const store2 = () => {
+      if (opts.storage !== void 0) return opts.storage;
+      try {
+        return globalThis.localStorage ?? null;
+      } catch {
+        return null;
+      }
+    };
+    let kept2 = null;
+    const read6 = () => {
+      if (kept2) return kept2;
+      try {
+        const got = JSON.parse(store2()?.getItem(KEY4) ?? "{}");
+        kept2 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
+      } catch {
+        kept2 = {};
+      }
+      return kept2;
+    };
+    const write = () => {
+      const all = read6();
+      const names = Object.keys(all);
+      if (names.length > DEVICES_OUT_KEPT) {
+        for (const name of names.sort((a, b) => all[a].at - all[b].at).slice(0, names.length - DEVICES_OUT_KEPT)) delete all[name];
+      }
+      try {
+        store2()?.setItem(KEY4, JSON.stringify(all));
+      } catch {
+      }
+    };
+    const tried = /* @__PURE__ */ new Map();
+    const asking = /* @__PURE__ */ new Map();
+    const known = (identity) => {
+      const entry = read6()[identity];
+      if (!entry || !Array.isArray(entry.out)) return void 0;
+      return new Map(entry.out.filter((e) => Array.isArray(e) && isHex64(e[0]) && Number.isSafeInteger(e[1])));
+    };
+    return {
+      known,
+      ask(identity) {
+        if (!isHex64(identity)) return Promise.resolve(void 0);
+        const at = now();
+        const last = Math.max(read6()[identity]?.at ?? 0, tried.get(identity) ?? 0);
+        if (at - last < DEVICES_OUT_EVERY_MS) return Promise.resolve(known(identity));
+        const already = asking.get(identity);
+        if (already) return already;
+        tried.set(identity, at);
+        const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).then((got) => {
+          if (got.state === "unreached") return known(identity);
+          const newest2 = got.events.filter((e) => e.pubkey === identity).sort((a, b) => b.created_at - a.created_at);
+          let out = /* @__PURE__ */ new Map();
+          for (const e of newest2) {
+            const parsed = parseDevicesOut(e, identity);
+            if (parsed.ok) {
+              out = parsed.value;
+              break;
+            }
+          }
+          read6()[identity] = { at, out: [...out] };
+          write();
+          return out;
+        }).catch(() => known(identity)).finally(() => asking.delete(identity));
+        asking.set(identity, going);
+        return going;
+      }
+    };
+  }
+  var shared = null;
+  function devicesOut() {
+    return shared ?? (shared = createDevicesOut());
+  }
+
   // packages/sdk/src/file-hosts.ts
   var ANYWHERE_KEY = "nswp:files-anywhere";
   var watchers4 = /* @__PURE__ */ new Set();
@@ -10893,6 +11021,7 @@ postMessage({ t: "started" });
       __publicField(this, "namedOnly");
       /** Whether guest accounts may be in this room (`JoinOptions.takesGuests`). */
       __publicField(this, "takesGuests");
+      __publicField(this, "devicesOut");
       /** Where the world is by invitation, who may be in its rooms; null where it isn't. */
       __publicField(this, "invited", null);
       /** In a room that shows only named people: the members shown, by session key, and what arrived for each before. */
@@ -11021,6 +11150,7 @@ postMessage({ t: "started" });
       this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;
       this.namedOnly = opts.namedOnly === true || this.invited !== null;
       this.takesGuests = opts.takesGuests !== false;
+      this.devicesOut = opts.devicesOut ?? null;
     }
     /** Who may be in this world's rooms, as its gate last read the owner's allow list. Anyone here not on it is let go at once. */
     setInvited(keys) {
@@ -11355,7 +11485,8 @@ postMessage({ t: "started" });
         peer.refused++;
         return;
       }
-      const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...peer.grant ? { device: peer.grant } : {} });
+      const out = peer.grant ? this.devicesOut?.known(peer.grant.pubkey) : void 0;
+      const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...peer.grant ? { device: peer.grant } : {}, ...out ? { devicesOut: out } : {} });
       if (!checked.ok) {
         peer.refused++;
         return;
@@ -11376,6 +11507,7 @@ postMessage({ t: "started" });
       Object.assign(peer.member, { guest: false, identity: checked.value.pubkey, name: checked.value.name || (checked.value.guest ? guestName(checked.value.pubkey) : shortNpub(checked.value.pubkey)) });
       if (checked.value.device) peer.member.device = checked.value.device;
       else delete peer.member.device;
+      if (checked.value.device && peer.grant) this.askDevicesOut(peer, peer.grant);
       if (checked.value.guest) peer.member.guestAccount = true;
       else delete peer.member.guestAccount;
       if (this.namedOnly && !this.announced.has(peer.member.pubkey)) {
@@ -11405,6 +11537,7 @@ postMessage({ t: "started" });
         delete peer.member.picture;
         delete peer.member.about;
         delete peer.member.guestAccount;
+        delete peer.member.device;
         Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
         this.emit("identity", peer.member);
         this.redraw(peer);
@@ -11422,6 +11555,33 @@ postMessage({ t: "started" });
         this.self.look = seenLook(this.self, mine?.ok ? mine.value : void 0);
         this.emit("identity", this.self);
       }
+    }
+    /**
+     * Ask for the list of devices this member's identity signed out, at most once a day (`DevicesOut.ask`). Where it
+     * names their device from after its grant was made, their pass no longer counts: they are let go in a room that
+     * shows only named people, and a guest anywhere else, and their pass isn't read again this visit.
+     */
+    askDevicesOut(peer, grant) {
+      const reader = this.devicesOut;
+      if (!reader) return;
+      void reader.ask(grant.pubkey).then((out) => {
+        const device = peer.member.device;
+        if (this.closed || !out || !device || this.peers.get(peer.member.pubkey) !== peer || peer.grant !== grant) return;
+        const before = out.get(device);
+        if (before === void 0 || grant.created_at >= before) return;
+        peer.refused = PASS_TRIES;
+        if (this.namedOnly) return this.turnAway(peer.member.pubkey);
+        delete peer.passUntil;
+        delete peer.member.identity;
+        delete peer.member.picture;
+        delete peer.member.about;
+        delete peer.member.guestAccount;
+        delete peer.member.device;
+        delete peer.member.model;
+        Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
+        this.emit("identity", peer.member);
+        this.redraw(peer);
+      });
     }
     /**
      * A member has said the grant behind their pass (`device:`, NSWP-06): kept to check their pass with. A new one
@@ -12068,7 +12228,8 @@ postMessage({ t: "started" });
       try {
         const kept2 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
         if (!kept2?.pass || typeof kept2.sessionKey !== "string") return void 0;
-        const checked = verifyRoomPass(kept2.pass, { origin: location.origin, ...kept2.device ? { device: kept2.device } : {} });
+        const out = kept2.device ? devicesOut().known(kept2.device.pubkey) : void 0;
+        const checked = verifyRoomPass(kept2.pass, { origin: location.origin, ...kept2.device ? { device: kept2.device } : {}, ...out ? { devicesOut: out } : {} });
         if (!checked.ok) {
           session()?.removeItem(PASS_KEY);
           return void 0;
@@ -13849,24 +14010,24 @@ postMessage({ t: "started" });
     if (c.moveHand === "left" || c.moveHand === "right") out.moveHand = c.moveHand;
     return out;
   }
-  var KEY4 = "nswp:comfort";
+  var KEY5 = "nswp:comfort";
   function loadComfort() {
     try {
-      return { ...DEFAULT_COMFORT, ...cleanComfort(JSON.parse(globalThis.localStorage?.getItem(KEY4) ?? "{}")) };
+      return { ...DEFAULT_COMFORT, ...cleanComfort(JSON.parse(globalThis.localStorage?.getItem(KEY5) ?? "{}")) };
     } catch {
       return { ...DEFAULT_COMFORT };
     }
   }
   function hasComfort() {
     try {
-      return globalThis.localStorage?.getItem(KEY4) !== null && globalThis.localStorage?.getItem(KEY4) !== void 0;
+      return globalThis.localStorage?.getItem(KEY5) !== null && globalThis.localStorage?.getItem(KEY5) !== void 0;
     } catch {
       return false;
     }
   }
   function saveComfort(comfort) {
     try {
-      globalThis.localStorage?.setItem(KEY4, JSON.stringify(cleanComfort(comfort)));
+      globalThis.localStorage?.setItem(KEY5, JSON.stringify(cleanComfort(comfort)));
     } catch {
     }
   }
@@ -50465,7 +50626,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
 
   // packages/sdk/src/blocks.ts
   var BLOCK_LIMIT = 500;
-  var KEY5 = "nswp:blocked";
+  var KEY6 = "nswp:blocked";
   var HEX4 = /^[0-9a-f]{64}$/;
   function cleanBlocked(input) {
     if (!Array.isArray(input)) return [];
@@ -50498,15 +50659,15 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   };
   function loadBlocked(storage = local()) {
     try {
-      return cleanBlocked(JSON.parse(storage?.getItem(KEY5) ?? "[]"));
+      return cleanBlocked(JSON.parse(storage?.getItem(KEY6) ?? "[]"));
     } catch {
       return [];
     }
   }
   function storeBlocked(list, storage = local()) {
     try {
-      if (list.length) storage?.setItem(KEY5, JSON.stringify(cleanBlocked(list)));
-      else storage?.removeItem(KEY5);
+      if (list.length) storage?.setItem(KEY6, JSON.stringify(cleanBlocked(list)));
+      else storage?.removeItem(KEY6);
     } catch {
     }
   }
@@ -51713,7 +51874,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       if (adding === follows) return { ok: true, why: "already", said: adding ? `You already follow ${them}.` : `You don't follow ${them}.` };
       const asked2 = adding ? { add: pubkey } : { remove: pubkey };
       const signed = await hand.change(list, asked2).catch(() => null);
-      if (!signed || !isFollowAsked(signed, { list, ...asked2, pubkey: who2 })) return { ok: false, why: "refused", said: "It couldn't be signed. Who you follow is as it was." };
+      if (!signed || !isFollowAsked(signed, { list, ...asked2, pubkey: who2 })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
       keep6(signed);
       known = { who: who2, list: signed, answered: true, own: known?.own ?? [], at: now() };
       changed();
@@ -51985,6 +52146,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       if (!frame2 || e.source !== frame2.contentWindow || e.origin !== origin) return;
       const reply = readSignerReply(e.data);
       if (!reply) return;
+      if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
       if (reply.t === "ready") {
         asking = false;
         if (state === "none") state = "locked";
@@ -52009,6 +52171,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
         device = reply.unlocked && reply.device === true;
+        tellRefused({ device });
         for (const go2 of [...firstAnswer]) go2();
         return changed();
       }
@@ -52448,10 +52611,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     const copy = signer.copy ? ` On this development server its copy is at ${signer.copy}: open that address once in a tab, so your browser accepts its certificate, then reload this page.` : " Press this again to ask once more, or reload the page.";
     return `This world asked ${host} for your sign-in and got no answer. It may be unreachable from here, or your browser may have kept it out.${copy} Nothing is wrong with your sign-in.`;
   }
-  var shared = null;
+  var shared2 = null;
   function worldSigner() {
-    if (shared) return shared;
-    const signer = shared = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+    if (shared2) return shared2;
+    const signer = shared2 = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
     signer.onChange(() => {
       if (signer.state !== "unlocked") seekAfter = 0;
       void seekPass();
@@ -53488,7 +53651,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
       if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
-      const s = await room.join({ ...name ? { name } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      if (identity?.device) void devicesOut().ask(whose);
+      const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
       session2 = s;
       if (!offsetApplied) {
         offsetApplied = true;
@@ -58683,7 +58847,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
       const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
-      if (!signed || !same) return { ok: false, why: "refused", said: "It couldn't be signed. Your bag is as it was." };
+      if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
       keep6(signed);
       known = { who: who2, bag: signed, answered: true, own: at.own, at: now() };
       changed();
@@ -58713,7 +58877,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       made = { ...made, created_at: Math.floor(now() / 1e3) };
       const signed = await opts.hand.sign(made).catch(() => null);
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
-      if (!signed || !same) return { ok: false, why: "refused", said: "It couldn't be signed. No bag was started." };
+      if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. No bag was started." : refusedWords("It couldn't be signed. No bag was started.") };
       keep6(signed);
       known = { who: who2, bag: signed, answered: true, own: at.own, at: now() };
       changed();
@@ -59842,7 +60006,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!me || !hand.ready()) return { ok: false, said: "Sign in first." };
         const relays = offered();
         const signed = await hand.reach(relays).catch(() => null);
-        if (!signed) return { ok: false, said: "It couldn't be signed. Nothing was changed." };
+        if (!signed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was changed.") };
         const sent = await sendWell(signed, { own: own2.write, usual: usual(), publish, query, now }).catch(() => null);
         if (!sent || sent.took === 0) return { ok: false, said: "No relay took it. Try again in a moment." };
         inbox = relays;
@@ -59870,7 +60034,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return { ok: false, said: answered ? `${name || "They"} ${name ? "hasn't" : "haven't"} said where private messages reach them, so one can't be sent. Nothing was sent.` : "No relay could be reached. Nothing was sent." };
         }
         const sealed = await hand.seal(to, text2).catch(() => null);
-        if (!sealed) return { ok: false, said: "It couldn't be signed. Nothing was sent." };
+        if (!sealed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was sent.") };
         const t = now() / 1e3;
         const forThem = wrapSeal(sealed.seals[0], to, { now: t });
         const forMe = wrapSeal(sealed.seals[1], me, { now: t });
@@ -60629,7 +60793,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const postNote = async (words2) => {
       const signed = await notes2.sign({ kind: 1, content: words2, tags: [] }).catch(() => null);
       const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words2 ? signed : null;
-      if (!note) return { ok: false, said: "That wasn't sent: your sign-in said no." };
+      if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
       const kept3 = to?.took ?? 0;
       const n = to?.relays.length ?? 0;
@@ -60652,7 +60816,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const signed = await asked2;
       const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
       const note = signed && verifyEvent(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id2 ? signed : null;
-      if (!note) return { ok: false, said: `Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.` };
+      if (!note) return { ok: false, said: refusedWords(`Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.`) };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
       const kept3 = to?.took ?? 0;
       return kept3 ? { ok: true, said: `Deleted: ${kept3} ${kept3 === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };

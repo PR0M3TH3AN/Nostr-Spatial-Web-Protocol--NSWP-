@@ -16,6 +16,7 @@
  */
 import { DEFAULT_RELAYS, FOLLOWS_KIND, followsIn, isFollowAsked, isHex64, newestFollows, publishEvent, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
+import { refusedWords } from "./refused.js";
 
 export interface FollowHand {
   /** Whose follows these are: the key signed in here, or null for a guest. */
@@ -182,7 +183,7 @@ export function createPeople(opts: PeopleOptions): People {
     const asked = adding ? { add: pubkey } : { remove: pubkey };
     const signed = await hand.change(list, asked).catch(() => null);
     // Checked again here, whoever the hand is: their own list, really signed, with that one change and no other.
-    if (!signed || !isFollowAsked(signed, { list, ...asked, pubkey: who })) return { ok: false, why: "refused", said: "It couldn't be signed. Who you follow is as it was." };
+    if (!signed || !isFollowAsked(signed, { list, ...asked, pubkey: who })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
     keep(signed);
     known = { who, list: signed, answered: true, own: known?.own ?? [], at: now() };
     changed();

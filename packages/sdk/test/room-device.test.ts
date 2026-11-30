@@ -41,7 +41,7 @@ const grantFor = (id: number, device: number, origin = WORLD) => finalizeEvent(b
 /** A pass for `session`, made by the key `by`. */
 const passBy = (by: number, session: string) => finalizeEvent(buildRoomPass({ session, origin: WORLD, name: "On my headset", createdAt: now() }), key(by));
 
-function room(opts: { invited?: string[] } = {}) {
+function room(opts: { invited?: string[]; namedOnly?: boolean; devicesOut?: import("../src/devices-out.js").DevicesOut } = {}) {
   const s = new RoomSession({ world: WORLD, relays: [], ...opts }) as Session & Record<string, unknown>;
   const identities: Member[] = [];
   s.on("identity", (m: Member) => identities.push({ ...m }));
@@ -147,5 +147,68 @@ describe("going by a headset's pass", () => {
     const pass = passBy(HEADSET, getPublicKey(session));
     const s = new RoomSession({ world: WORLD, relays: [], identity: { pass, sessionKey: hex(session), device: grantFor(ID, HEADSET, "https://elsewhere.example") } });
     expect(s.self.guest).toBe(true);
+  });
+});
+
+describe("a headset signed out from the phone", () => {
+  const signedOut = (before: number) => {
+    const asked: string[] = [];
+    const list = new Map([[getPublicKey(key(HEADSET)), before]]);
+    let answer: (m: ReadonlyMap<string, number>) => void = () => {};
+    return {
+      asked,
+      reader: { known: () => undefined, ask: (id: string) => (asked.push(id), new Promise<ReadonlyMap<string, number>>((done) => (answer = done))) },
+      answer: () => answer(list),
+    };
+  };
+
+  it("is the identity until its list comes, then a guest, and its pass isn't read again", async () => {
+    const out = signedOut(now() + 10);
+    const r = room({ devicesOut: out.reader });
+    const them = r.arrive(8);
+    them.grant(grantFor(ID, HEADSET));
+    them.pass(passBy(HEADSET, them.pubkey));
+    expect(them.member.identity).toBe(getPublicKey(key(ID)));
+    expect(out.asked).toEqual([getPublicKey(key(ID))]);
+    out.answer();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(them.member).toMatchObject({ guest: true });
+    expect(them.member.identity).toBeUndefined();
+    expect(them.member.device).toBeUndefined();
+  });
+
+  it("is let go in a room that shows only named people", async () => {
+    const out = signedOut(now() + 10);
+    const r = room({ namedOnly: true, devicesOut: out.reader });
+    const them = r.arrive(9);
+    them.grant(grantFor(ID, HEADSET));
+    them.pass(passBy(HEADSET, them.pubkey));
+    expect(r.members()).toEqual([them.pubkey]);
+    out.answer();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(r.internals.turnedAway.has(them.pubkey)).toBe(true);
+  });
+
+  it("stays the identity where its grant was made after it was signed out: paired again", async () => {
+    const out = signedOut(now() - 3600);
+    const r = room({ devicesOut: out.reader });
+    const them = r.arrive(10);
+    them.grant(grantFor(ID, HEADSET));
+    them.pass(passBy(HEADSET, them.pubkey));
+    out.answer();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(them.member.identity).toBe(getPublicKey(key(ID)));
+  });
+
+  it("is refused at once where its list is already known", () => {
+    const list = new Map([[getPublicKey(key(HEADSET)), now() + 10]]);
+    const r = room({ devicesOut: { known: () => list, ask: async () => list } });
+    const them = r.arrive(11);
+    them.grant(grantFor(ID, HEADSET));
+    them.pass(passBy(HEADSET, them.pubkey));
+    expect(them.member.guest).toBe(true);
   });
 });
