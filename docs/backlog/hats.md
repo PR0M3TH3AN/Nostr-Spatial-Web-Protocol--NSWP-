@@ -7,9 +7,9 @@
   of."
 - **Who:** the 3D artist first (a set to look at); then NSWP-05 and the
   kit by names given; BitPortal's "Your look".
-- **State:** the artist is making a sheet of the set for the owner. **And
-  they are to be items** (below), decided by the owner the same day.
-  Nothing in the kit.
+- **State:** the six accessories and the twelve hats are **built** by the
+  artist (bitportal-art 552b432). Hats are to be items (below). Nothing
+  in the kit yet.
 
 ## What is already there
 
@@ -111,3 +111,23 @@ list or his own choosing, the owner said: "Build your picks".
 
 The artist builds the final meshes; `bubbles` and `party` were asked
 after the first sheet and are on the sheet of finished ones.
+
+## Built (bitportal-art 552b432, 2026-11-30; names given)
+
+- **The socket:** the node `headTop`, a child of `head`, -Z forward and
+  +Y up. A hat's origin, the middle of its base, sits on it with no
+  offset; everything stays within 0.22 m of it, under the name plate.
+- **The six, in the Docent's file:** nodes `accessory-antenna`,
+  `accessory-halo`, `accessory-hat`, `accessory-crest` (reworked: a comb
+  that reads from the front) and `accessory-fins`; `none` shows no node.
+  Painted by the body's own paint. `docent.glb` is 1.08 MB.
+- **The twelve hats, a file each** (`assets/robot/docent/hats/`): `horns`
+  570 triangles, `aerial` 374, `bubbles` 552, `party` 312, `propeller`
+  450, `sprout` 328, `crown` 430, `ears` 48, `bulb` 224, `dish` 300,
+  `flame` 272, `unihorn` 350; 5 to 24 KB each, 145 KB in all. Each is
+  self-contained with no texture; its recolourable parts are materials
+  named `tint:<part>` (the party hat's cone, stripes and pom), and the
+  parts that glow are listed in the file. The propeller and the bubbles
+  move by a clip named `idle`; the bubbles fade by shrinking.
+- **Not yet:** the kit drawing a worn hat; publishing them as items (the
+  owner's step with the project's publisher key); the Bag's "Wear".
