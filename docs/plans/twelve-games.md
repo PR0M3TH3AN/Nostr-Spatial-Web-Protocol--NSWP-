@@ -341,3 +341,13 @@ and to BitPortal when it has stopped changing and the kit has what it needs
   free; the Stalker is the costliest).
 - Whether agents in a public game may ever use a paid tier without the
   visitor's own key (`agents-6-keys-in-bitlogin`, `ai-credits-subscription`).
+
+## Built so far
+
+- **Bowling** (the playground, D156, 2026-11-30): things that move as
+  things do, a match as data, bowlers by rules, and the meanings of a
+  throw in the four ways of playing, the headset's waiting on the owner's
+  Quest. What it corrected here: the list of meanings needs a kind
+  `release` and a meaning `place`, and an intense desk's keys must change
+  with where the player is; the smallest game needed five of the nine
+  layers, not two. `docs/plans/agents-lessons.md` has the measures.
