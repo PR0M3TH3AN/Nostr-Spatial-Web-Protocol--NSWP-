@@ -82,7 +82,9 @@ Agreed with all of that. What it leaves open, most important first:
   behind a small interface; the kit's saves, NSWP-12, later).
 - **What travels between levels:** a quest that starts in one world and
   ends in another. The agents session left this to the kit. The
-  orchestrator's recommendations, asked for by the owner the same day:
+  orchestrator's recommendations, asked for by the owner the same day,
+  and **decided by him: "go with your recs and let the agent session
+  know"** (2026-11-30; the agents session was told):
   1. **No new kind of thing.** What a visitor brings is what already
      travels: an item in the Bag (NSWP-17; a world already chooses which
      items it takes) and an achievement from another world (NSWP-16). A
@@ -106,3 +108,7 @@ Agreed with all of that. What it leaves open, most important first:
      second world wants it.
   6. **A guest's story** stays on the device and goes up when the account
      is secured; it is the same key, so nothing is lost.
+  7. **Two experiments once the free runner works** (each priced first if
+     paid): the maker baking each line's in-character wording once, so
+     every visitor hears it free; and matching a spoken line to the shown
+     options with no model, for VR.
