@@ -74,6 +74,13 @@
   a visitor's height and reach are read (standing or seated, and without
   asking them to pose), and that the rig's arm and leg parts take being
   lengthened without the look breaking (the artist).
+- **And how far: the owner, the same hour:** "legs and arms should adjust
+  to the players body shape without distorting the docent too much". So
+  the legs and the arms are what change, each within a range the artist
+  sets as still looking like the Docent; the head, the hands and the
+  screens keep their size, and the torso changes least. Past that range
+  the body stops adjusting: the hand is shown at the arm's full reach
+  rather than the arm stretched further.
 - **The tell** between an agent and a person, above.
 - **A world's say:** a world may already re-dress, recast or make uniform
   how visitors look (NSWP-05). Whether a world may turn off pictures on
