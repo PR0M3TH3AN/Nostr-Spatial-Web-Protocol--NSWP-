@@ -115,7 +115,7 @@ try {
   await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "unlocked"), 20000);
 
   const youRows = () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.map((i) => i.label) ?? []);
-  const asksTab = () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-asks"); return s ? { card: s.card ? { title: s.card.title, sub: s.card.sub, tag: s.card.tag } : null, items: s.items.map((i) => i.label) } : null; });
+  const asksTab = () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks"); return s ? { card: s.card ? { title: s.card.title, sub: s.card.sub, tag: s.card.tag } : null, items: s.items.map((i) => i.label) } : null; });
   const hud = page.locator("nswp-hud");
 
   check("the signer's choice is known", JSON.stringify(await page.evaluate(() => window.__nswpTest.signer().vr)) === JSON.stringify(["wallet", "files", "buy", "post", "lists"]), await page.evaluate(() => window.__nswpTest.signer().vr));
@@ -172,15 +172,15 @@ try {
 
   // ---- 4. The wallet and Files, drawn in the menu.
   const card = (id) => page.evaluate((id) => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === id); return s?.card ? { title: s.card.title, sub: s.card.sub, text: s.card.text, drawn: (() => { const c = s.card.draw?.(); return c ? { w: c.width, h: c.height } : null; })() } : null; }, id);
-  const held = await until(async () => { const c = await card("bitlogin-wallet"); return c?.title === "1,200 sats" ? c : null; }, 5000);
-  check("the wallet's tab shows what it holds, as BitLogin read it", held?.sub === "1,200 sats at mint.example", held ?? (await card("bitlogin-wallet")));
+  const held = await until(async () => { const c = await card("bl-wallet"); return c?.title === "1,200 sats" ? c : null; }, 5000);
+  check("the wallet's tab shows what it holds, as BitLogin read it", held?.sub === "1,200 sats at mint.example", held ?? (await card("bl-wallet")));
   await page.evaluate(() => window.__nswpTest.controls.run("wallet-receive", "100"));
-  const receiving = await until(async () => { const c = await card("bitlogin-wallet"); return c?.title === "Receive 100 sats" ? c : null; }, 5000);
-  check("Receive makes an invoice, waiting for the payment", !!receiving && receiving.sub.startsWith("Waiting for the payment."), receiving ?? (await card("bitlogin-wallet")));
+  const receiving = await until(async () => { const c = await card("bl-wallet"); return c?.title === "Receive 100 sats" ? c : null; }, 5000);
+  check("Receive makes an invoice, waiting for the payment", !!receiving && receiving.sub.startsWith("Waiting for the payment."), receiving ?? (await card("bl-wallet")));
   check("drawn as a code to scan", !!receiving?.drawn && receiving.drawn.w === receiving.drawn.h && receiving.drawn.w > 200, receiving?.drawn);
   // The code itself, read back from the canvas at six pixels a square: its finder in the corner, and a size for that invoice.
   const same = await page.evaluate(async () => {
-    const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-wallet");
+    const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-wallet");
     const c = s.card.draw();
     const g = c.getContext("2d");
     const px = 6;
@@ -192,13 +192,13 @@ try {
   check("the code has its finder, and is of a size for that invoice", same.finder === "1111111" && same.n >= 21 && same.darkCount > same.n * 4, same);
   await until(() => said.includes("100 sats arrived in your wallet."), 12000);
   check("the claim brings the sats in, and says so", said.includes("100 sats arrived in your wallet."), said);
-  const after = await card("bitlogin-wallet");
+  const after = await card("bl-wallet");
   check("and the wallet shows them", after?.title === "1,300 sats", after);
-  const filesRows = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-files")?.items.map((i) => i.label) ?? []);
+  const filesRows = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-files")?.items.map((i) => i.label) ?? []);
   check("the Files tab lists the files", filesRows.includes("notes.txt · 11 bytes · Notes"), filesRows);
   await page.evaluate(() => window.__nswpTest.controls.run("files-0"));
-  const opened = await until(async () => { const c = await card("bitlogin-files"); return c?.title === "notes.txt" ? c : null; }, 5000);
-  check("one opened is on the card, words as words", opened?.text === "hello world", opened ?? (await card("bitlogin-files")));
+  const opened = await until(async () => { const c = await card("bl-files"); return c?.title === "notes.txt" ? c : null; }, 5000);
+  check("one opened is on the card, words as words", opened?.text === "hello world", opened ?? (await card("bl-files")));
 
   // ---- 5. Turned off from a press: at once, and the signer is told.
   asked.length = 0;

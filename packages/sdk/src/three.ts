@@ -500,6 +500,7 @@ export { loadPicture, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsP
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
+export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
 export { createSaves, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";

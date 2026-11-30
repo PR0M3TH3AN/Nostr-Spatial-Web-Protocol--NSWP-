@@ -13033,7 +13033,7 @@ postMessage({ t: "started" });
       // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
       hidden: () => !signer.panel && !signer.vr.includes("files"),
       act: () => {
-        if (signer.vr.includes("files")) return controls2.signal("show:bitlogin-files");
+        if (signer.vr.includes("files")) return controls2.signal("show:bl-files");
         const host = signer.host ?? "your sign-in address";
         const shown4 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
         if (!shown4 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -13059,7 +13059,7 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/ui/vr-way.ts
-  var VR_ASKS_TAB = "bitlogin-asks";
+  var VR_ASKS_TAB = "bl-asks";
   var OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
   function vrHas(part) {
     return worldSigner().vr.includes(part);
@@ -55034,8 +55034,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   }
 
   // packages/sdk/src/ui/vr-wallet.ts
-  var VR_WALLET_TAB = "bitlogin-wallet";
-  var VR_FILES_TAB = "bitlogin-files";
+  var VR_WALLET_TAB = "bl-wallet";
+  var VR_FILES_TAB = "bl-files";
   var VR_RECEIVE = { everyMs: 3e3, forMs: 10 * 6e4 };
   var satsSaid = (n) => `${n.toLocaleString("en")} ${n === 1 ? "sat" : "sats"}`;
   var sizeSaid = (n) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;

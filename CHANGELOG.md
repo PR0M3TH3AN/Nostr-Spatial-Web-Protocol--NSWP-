@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The VR way's tabs arrive in a client's menu** (SDK `ui/vr-way.ts`, `ui/vr-wallet.ts`, `ui/identity.ts`, `three.ts`; tests `kit-tab-ids`, `vr-way`, `vr-way-controls`; `trials/vr-way.mjs`). Live since 0.99.0, found by BitPortal's headset trial: in BitPortal's shell a flat screen never showed Wallet, Files or "BitLogin asks". Their ids were longer than the twelve letters a client takes for a tab, and a client's menu dropped them with their rows.
+  - **Their ids are now `bl-asks`, `bl-wallet` and `bl-files`** (`VR_ASKS_TAB`, `VR_WALLET_TAB`, `VR_FILES_TAB`). The limit is unchanged. Nothing a visitor keeps names the old ids: a pinned tab is kept only if its id is a client's, so those were never kept.
+  - **A test now reads the kit's own source for every tab it can make** (a section added or handed out, the model's own, and every row's `section`) and puts each to the client's own reading (`cleanMenuWorld`). The kit's one-time questions on moving are left out of it, since they are never said to a client. Another case shows the VR way's three tabs arriving in a client's menu from a page of its own, as BitPortal's room is.
+  - **`OWN_PAGE_WORDS`** ("Do this on BitLogin's own page.") is exported from `nswp-sdk/three`.
+
 - **The VR way in a place of its own, such as BitPortal's room** (SDK `ui/identity.ts`, `ui/vr-way-controls.ts`, `three.ts`, `engine-menu.ts`; test `vr-way-controls`). The owner, 2026-11-30: "Yes, build it".
   - **`useWorldSigner(signer)`:** a place with no Airlock above it and no signer named in an arrival hands the kit's menu its signer outright, one it made with `createWorldSigner({ at })`. `worldSigner()` then returns it: the VR way's screens, saves, people and the rest use it. It doesn't make the signer "named" (`signerNamed`), so the place's own sign-in stays its own.
   - **Handed over late, it is still safe:** `worldSigner()` is now one face that is always the signer in use. A part that already holds it uses the new one from then on, its listeners move across and are told of the change. A signer the kit had made for itself is disposed; one handed over before is left to whoever made it.

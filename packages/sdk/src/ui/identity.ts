@@ -524,7 +524,7 @@ export function filesAction(controls: Controls, opts: { presenting?: () => boole
     // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
     hidden: () => !signer.panel && !signer.vr.includes("files"),
     act: () => {
-      if (signer.vr.includes("files")) return controls.signal("show:bitlogin-files");
+      if (signer.vr.includes("files")) return controls.signal("show:bl-files");
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);

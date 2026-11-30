@@ -78,9 +78,9 @@ describe("the VR way in a place with an identity section of its own", () => {
     const p = place(signer);
     signer.change(["wallet", "files", "buy", "post", "lists"]);
     await flush();
-    expect(p.tabs()).toEqual(["you", "bitlogin-wallet", "bitlogin-files"]);
+    expect(p.tabs()).toEqual(["you", "bl-wallet", "bl-files"]);
     expect(p.you()).toContain("vr-way");
-    expect(p.controls.view().sections.find((s) => s.id === "bitlogin-wallet")?.card?.title).toBe("21 sats");
+    expect(p.controls.view().sections.find((s) => s.id === "bl-wallet")?.card?.title).toBe("21 sats");
     expect(signer.walletState).toHaveBeenCalled();
     // Only the parts chosen.
     signer.change(["buy"]);
