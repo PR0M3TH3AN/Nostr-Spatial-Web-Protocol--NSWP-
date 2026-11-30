@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Scripted scenes beside the rules, and an NPC's face and beeps with no model (D141, D142, 2026-11-30; free)
+
+- **A sequence is data** (D141): steps of go, face, say, act, wait, until,
+  order and run. `agent.play` checks one and plays it on the same body and
+  world as the rules. An order step goes through the order runner, so the
+  rules decide it and the world checks it; a run step calls a host
+  function by name.
+- **Soft or locked:** soft by default, where a person's order breaks the
+  scene and is served; locked, where the order waits until the scene ends.
+  The café greets each customer with one; in the browser an order given
+  mid-greeting broke it and was served.
+- **A face and beeps with no model** (D142): the agent's moments (greet,
+  order heard, knows what to do, done, handed over, cannot, not sure,
+  glance) each bring a face from the atlas and a few calls of a new DROID
+  sound set: our own old-computer beeps, square-waved, each droid at its
+  own pitch. A face the mind wrote wins.
+- **Beeps only where there is no voice:** the NPC tier, or a Cast member
+  whose speech power is off. Voice stays for the paid tiers. An owner can
+  give "looks" per moment for personality, and they are checked.
+- **Checks:** the playground's gate, 982 of 982; on `agents/playground`
+  (0434997), not merged.
+- *For the protocol:* a cast member's personality as data (looks per
+  moment: a face and a sound), so an NPC is expressive with no model.
+  *For the kit:* scenes as data steps whose actions go through the same
+  checked actions as anyone's; soft or locked is the one choice a world's
+  maker makes.
+
 ## Items never seen before, judged by their numbers (D140, 2026-11-30; free)
 
 - **Held-out items:** seven item files written after the code, run with no
