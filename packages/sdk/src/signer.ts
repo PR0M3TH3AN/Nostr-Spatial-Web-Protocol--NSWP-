@@ -17,6 +17,7 @@
  */
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { checkDestination, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
+import { tellRefused } from "./refused.js";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -487,6 +488,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (!frame || e.source !== frame.contentWindow || e.origin !== origin) return;
     const reply = readSignerReply(e.data);
     if (!reply) return;
+    // A signer holding only a device key says no to what only the identity's key may sign, and may say what to do.
+    if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
     if (reply.t === "ready") {
       asking = false;
       if (state === "none") state = "locked";
@@ -513,6 +516,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
+      tellRefused({ device });
       for (const go of [...firstAnswer]) go();
       return changed();
     }

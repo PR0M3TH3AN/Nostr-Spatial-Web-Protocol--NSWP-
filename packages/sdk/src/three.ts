@@ -368,6 +368,7 @@ export { createScores, type ScoreHand, type Scores, type ScoresOptions } from ".
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions } from "./items.js";
 export { createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
+export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
 export { itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
 // The Bag with each thing drawn as itself: this entry has the renderer. Without one, `nswp-sdk/bag`.
 export { addBagControls } from "./bag-pictures.js";

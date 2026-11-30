@@ -35,6 +35,7 @@ import {
 import { arriveAs, currentForm, type Form } from "./form.js";
 import { arriveWith, currentSettings } from "./settings.js";
 import { resumeFullscreen } from "./ui/fullscreen.js";
+import { devicesOut } from "./devices-out.js";
 
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileHosts, filesAnywhere, forgetFileHosts, keptElsewhere, learnFileHosts, onFileHostsChange, setFilesAnywhere, type FetchByHashOptions, type Fetched, type FileHostsOptions } from "./file-hosts.js";
@@ -42,6 +43,7 @@ export { addressesFor, fetchByHash, fetchByHashSaying, fileHosts, filesAnywhere,
 export type { Arrival, PortalDestination } from "@nswp/core";
 export { currentForm, startingForm, type Form } from "./form.js";
 export { room, RoomSession, type JoinOptions, type Member, type RoomStatus } from "./room.js";
+export { createDevicesOut, devicesOut, DEVICES_OUT_EVERY_MS, type DevicesOut, type DevicesOutOptions } from "./devices-out.js";
 export type { Pose, Transform } from "@nswp/core";
 // What a guest is called where nothing else names them: "Guest" and four digits of their key, the same in every world
 // (protocol/10-identity.md, "A guest"). For a page that names people itself, as the kit does.
@@ -205,7 +207,9 @@ export const arrival = {
     try {
       const kept = JSON.parse(session()?.getItem(PASS_KEY) ?? "null") as { pass?: NostrEvent; sessionKey?: string; device?: NostrEvent } | null;
       if (!kept?.pass || typeof kept.sessionKey !== "string") return undefined;
-      const checked = verifyRoomPass(kept.pass, { origin: location.origin, ...(kept.device ? { device: kept.device } : {}) });
+      // A headset's pass is checked, too, against what is known of the devices its identity signed out.
+      const out = kept.device ? devicesOut().known(kept.device.pubkey) : undefined;
+      const checked = verifyRoomPass(kept.pass, { origin: location.origin, ...(kept.device ? { device: kept.device } : {}), ...(out ? { devicesOut: out } : {}) });
       if (!checked.ok) {
         session()?.removeItem(PASS_KEY);
         return undefined;

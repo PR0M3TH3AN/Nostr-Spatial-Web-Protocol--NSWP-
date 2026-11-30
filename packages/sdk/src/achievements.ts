@@ -13,6 +13,7 @@
  */
 import { achievementsIn, cleanAchievementId, DEFAULT_RELAYS, publishEvent, queryRelays, ACHIEVEMENT_KIND, worldCoordinate, type Achievement, type AchievementHolders, type NostrEvent } from "@nswp/core";
 import { askWell, relaysOf, sendWell } from "./relay-book.js";
+import { refusedWords } from "./refused.js";
 
 export interface AchievementHand {
   /** Who is signed in here, or null for a guest. */
@@ -158,7 +159,7 @@ export function createAchievements(opts: AchievementsOptions): Achievements {
         done++;
       }
       changed();
-      if (done === 0) return { ok: false, said: "It couldn't be signed or sent, so nothing was shown. What you earned is still kept on this device." };
+      if (done === 0) return { ok: false, said: refusedWords("It couldn't be signed or sent, so nothing was shown. What you earned is still kept on this device.") };
       const rest = waiting.length - done;
       return { ok: rest === 0, said: `${done === 1 ? "1 achievement is" : `${done} achievements are`} shown as yours. Anyone can see ${done === 1 ? "it" : "them"}.${rest ? ` ${rest} more couldn't be sent: try again in a moment.` : ""}` };
     },

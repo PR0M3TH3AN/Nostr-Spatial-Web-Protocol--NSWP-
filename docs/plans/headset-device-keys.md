@@ -1,6 +1,6 @@
 # A headset's own key: a proposal
 
-**Status (2026-11-30):** the owner said "Yes, build the core" (2026-11-25), and the kit builds it in three parts. Part 1, the protocol (NSWP-10, "A device's own key"), the vectors and the core's checks, is built. Part 2 wires the kit's arrivals and rooms; part 3 reads the list of devices signed out. BitLogin builds its half to the same names.
+**Status (2026-11-30):** the owner said "Yes, build the core" (2026-11-25). The kit's side is built in three parts: the protocol (NSWP-10, "A device's own key"), the vectors and the core's checks (#635); the kit's arrivals and rooms (#637); the list of devices signed out, read daily and kept, and "Do this from your phone." (part 3). BitLogin builds its half to the same names.
 The owner chose Way 1 for now (BitLogin's own `/headset/` page, released) and asked to explore this as Way 2.
 
 ## Why

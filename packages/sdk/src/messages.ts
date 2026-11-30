@@ -15,6 +15,7 @@
  */
 import { DEFAULT_RELAYS, isHex64, looksLikeWrap, MESSAGE_RELAYS_KIND, publishEvent, queryRelays, readMessageRelays, readRelayList, RELAY_LIST_KIND, WRAP_KIND, wrapSeal, writtenWith, type Message, type NostrEvent, type SealedMessage } from "@nswp/core";
 import { askOwn, askWell, foundRelays, learnFrom, relayBackup, sendWell } from "./relay-book.js";
+import { refusedWords } from "./refused.js";
 
 export interface MessageHand {
   /** Whose messages: the key signed in here, or null for a guest. */
@@ -238,7 +239,7 @@ export function createMessages(opts: MessagesOptions): Messages {
       if (!me || !hand.ready()) return { ok: false, said: "Sign in first." };
       const relays = offered();
       const signed = await hand.reach(relays).catch(() => null);
-      if (!signed) return { ok: false, said: "It couldn't be signed. Nothing was changed." };
+      if (!signed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was changed.") };
       const sent = await sendWell(signed, { own: own.write, usual: usual(), publish, query, now }).catch(() => null);
       if (!sent || sent.took === 0) return { ok: false, said: "No relay took it. Try again in a moment." };
       inbox = relays;
@@ -267,7 +268,7 @@ export function createMessages(opts: MessagesOptions): Messages {
         return { ok: false, said: answered ? `${name || "They"} ${name ? "hasn't" : "haven't"} said where private messages reach them, so one can't be sent. Nothing was sent.` : "No relay could be reached. Nothing was sent." };
       }
       const sealed = await hand.seal(to, text).catch(() => null);
-      if (!sealed) return { ok: false, said: "It couldn't be signed. Nothing was sent." };
+      if (!sealed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was sent.") };
       const t = now() / 1000;
       const forThem = wrapSeal(sealed.seals[0], to, { now: t });
       const forMe = wrapSeal(sealed.seals[1], me, { now: t });
