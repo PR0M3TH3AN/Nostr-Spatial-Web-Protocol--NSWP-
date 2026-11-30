@@ -126,6 +126,29 @@ Built closed behind one constant until the owner says which way: closed
 pairing's words saying so, and at most 5 a day per world). Put to the
 owner 2026-11-30.
 
+## Live: the VR way is a choice at every phone pairing (2026-11-30)
+
+BitLogin 4ecaaed, released on the owner's "Yes, release 4ecaaed" (its
+main 8e03209, the same tree; build `2493316d14f538a4`, checked on the
+site). With kit 0.99.0 on every site:
+
+- every pairing on the phone asks "Use BitLogin inside VR" or "Step out
+  to BitLogin each time", with no default; Step out is Way 1 as it was;
+- inside VR, for a world of the family or a known site: the wallet,
+  Files, buying and paying, a proposed profile, relay list or deletion
+  within their floors, and a world owner's lists, each at a held press,
+  with a phone notice for payments and those changes;
+- "Create an account using Phone" on `/headset/#create`.
+
+Still off or closed: a headset's own key (device keys); receipts for
+things bought elsewhere (open question above; for files kept for good a
+world that checks can still learn "held", which needs BitUnlock to
+close); tokens out; listings with shares and tips in VR.
+
+Not tried on a real headset and phone. For BitLogin's next release: the
+pairing line to say outright that a world let in can read the person's
+files; the pairing hash timed on the owner's Quest and phone.
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
