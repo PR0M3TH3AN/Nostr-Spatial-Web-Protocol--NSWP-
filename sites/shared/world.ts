@@ -184,6 +184,8 @@ type TestHooks = {
   roomInfo?: () => unknown;
   /** How each person in the room is drawn: their own model or their simple look, and why (presence.lookInfo). */
   lookInfo?: () => unknown;
+  /** How the visitor's own Docent shows them, for a selfie (`Presence.selfDocent`). */
+  selfDocent?: () => unknown;
   /**
    * This page's own signer, or null where it names none: what any script of the world's already has. For a test
    * to ask what no control here asks yet (a purchase, whether something is held). Nothing is signed, paid or
@@ -1198,6 +1200,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
   hooks.roomInfo = () => presence.info();
   hooks.lookInfo = () => presence.lookInfo();
+  hooks.selfDocent = () => presence.selfDocent();
   // How loud other people are is the visitor's to set, with the rest of their volumes.
   sounds.onChange((levels) => presence.setVolume(levels.off ? 0 : levels.voices));
   // A camera of the visitor's own: pictures, selfies and clips, saved to their device.
@@ -1206,6 +1209,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     scene,
     camera,
     look: () => presence.selfLook(),
+    docent: () => presence.selfDocent(),
     recording: (on) => presence.setRecording(on),
     hide: () => [xrConsole.group, reticle, welcome],
     name: cfg.title,

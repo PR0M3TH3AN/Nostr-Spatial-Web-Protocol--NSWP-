@@ -123,14 +123,21 @@ function drawMark(g: CanvasRenderingContext2D, mark: string, colour: string, x: 
 /**
  * The chest's picture: their banner (already cropped to 36 by 24, `loadPictureDots`) with their mark small in its
  * lower right corner on a dark tile, so a person's chest always carries it; or, with no banner, their mark large.
+ * An agent's (`designation`, from the world that draws it) shows its designation's emoji and no mark: that is the
+ * tell between an agent and a person, who are both Docents.
  */
-export function chestPicture(mark: string, light: string, banner: CanvasImageSource | null): HTMLCanvasElement {
+export function chestPicture(mark: string, light: string, banner: CanvasImageSource | null, designation = ""): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = CHEST_DOTS;
   const g = canvas.getContext("2d")!;
   g.fillStyle = "#0a0f15";
   g.fillRect(0, 0, canvas.width, canvas.height);
-  if (banner) {
+  if (designation) {
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    g.fillText(designation, canvas.width / 2, canvas.height / 2 + 1);
+  } else if (banner) {
     g.drawImage(banner, 0, 0, canvas.width, canvas.height);
     // Seven dots square in the corner: the mark's five, with a dark dot round them.
     g.fillStyle = "#0a0f15";

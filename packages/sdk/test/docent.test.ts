@@ -311,3 +311,22 @@ describe("the Docent's screens", () => {
     expect(d.showing).toEqual({ face: "set", chest: "mark" });
   });
 });
+
+describe("the tell between an agent and a person", () => {
+  it("is the chest: an agent's shows its designation and never a banner or a mark; a person's never a designation", async () => {
+    ready();
+    const agent = createDocent(look, { designation: { emoji: "🍸", title: "Bartender" } });
+    await agent.ready;
+    expect(agent.showing.chest).toBe("designation");
+    // A banner handed to an agent changes nothing: its chest is what the world made it.
+    agent.setChest(null);
+    expect(agent.showing.chest).toBe("designation");
+    const person = createDocent(look);
+    await person.ready;
+    expect(person.showing.chest).toBe("mark");
+    // Anything but one emoji is no designation: a person's chest, then.
+    const odd = createDocent(look, { designation: { emoji: "bartender" } });
+    await odd.ready;
+    expect(odd.showing.chest).toBe("mark");
+  });
+});

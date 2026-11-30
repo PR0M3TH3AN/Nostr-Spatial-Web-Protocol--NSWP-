@@ -84,7 +84,8 @@ window.docentTrial = {
     const file = await docentFile("/docent/kit/");
     if (!file) return false;
     for (let i = 0; i < n; i++) {
-      const d = createDocent(generatedLook(`docent trial ${i}`));
+      // Standing four abreast, the first is an agent a world draws, with its designation on its chest (the tell).
+      const d = createDocent(generatedLook(`docent trial ${i}`), layout === "facing" && i === 0 ? { designation: { emoji: "🍸", title: "Bartender" } } : {});
       scene.add(d.group);
       // Close: four abreast, 3 m off, walking small circles. Crowd: spread from 2 m to 40 m away.
       const near = layout === "close" || layout === "facing";

@@ -52938,13 +52938,18 @@ if (fuv.x <= 1.0) {
     g.fillStyle = colour;
     markGrid(mark).forEach((row, r) => row.forEach((on3, c) => on3 && g.fillRect(x + c * cell, y + r * cell, cell, cell)));
   }
-  function chestPicture(mark, light, banner) {
+  function chestPicture(mark, light, banner, designation = "") {
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = CHEST_DOTS;
     const g = canvas.getContext("2d");
     g.fillStyle = "#0a0f15";
     g.fillRect(0, 0, canvas.width, canvas.height);
-    if (banner) {
+    if (designation) {
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      g.fillText(designation, canvas.width / 2, canvas.height / 2 + 1);
+    } else if (banner) {
       g.drawImage(banner, 0, 0, canvas.width, canvas.height);
       g.fillStyle = "#0a0f15";
       g.fillRect(canvas.width - 7, canvas.height - 7, 7, 7);
@@ -53236,6 +53241,7 @@ if (fuv.x <= 1.0) {
     const materials = [];
     let faceWanted = null;
     let bannerWanted = null;
+    const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
     const shown4 = { face: null, chest: null };
     const swap = (which, next) => {
       shown4[which]?.dispose();
@@ -53258,7 +53264,7 @@ if (fuv.x <= 1.0) {
     const showChest = () => {
       const b = body;
       if (!b?.chest || typeof document === "undefined") return;
-      const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted));
+      const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted, designated));
       swap("chest", t);
       b.chest.picture(t);
     };
@@ -53386,7 +53392,7 @@ if (fuv.x <= 1.0) {
       },
       step,
       get showing() {
-        return { face: faceWanted ? "picture" : "set", chest: bannerWanted ? "banner" : "mark" };
+        return { face: faceWanted ? "picture" : "set", chest: designated ? "designation" : bannerWanted ? "banner" : "mark" };
       },
       setFace(picture2) {
         faceWanted = picture2;
@@ -55786,6 +55792,12 @@ if (fuv.x <= 1.0) {
       },
       get itemsRule() {
         return itemsRule();
+      },
+      selfDocent() {
+        if (!wantsDocent() || docentFileNow() === null) return null;
+        const me = session2?.self;
+        const pictures = d.pictures !== false;
+        return { ...pictures && me?.picture ? { picture: me.picture } : {}, ...pictures && me?.banner ? { banner: me.banner } : {}, ...me?.face ? { face: me.face } : {} };
       },
       selfLook() {
         if (session2) return session2.self.look;

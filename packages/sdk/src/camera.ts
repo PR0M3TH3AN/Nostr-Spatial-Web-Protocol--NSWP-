@@ -13,6 +13,9 @@
 import * as THREE from "three";
 import type { Look } from "@nswp/core";
 import { createFigure } from "./figure.js";
+import { createDocent, docentFile } from "./docent.js";
+import { emojiDots } from "./docent-screens.js";
+import { loadPictureDots } from "./picture.js";
 import type { Controls } from "./ui/model.js";
 import { making, savesWait, sent } from "./client-frame.js";
 import { keepElsewhere, keepsElsewhere, saveFile } from "./save-file.js";
@@ -90,9 +93,21 @@ export async function takePicture(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   return toJpeg(draw(renderer, scene, camera, opts), opts.quality);
 }
 
+/** The visitor as their own Docent shows them (`Presence.selfDocent`): their picture, banner and `/face` emoji, where they have them. */
+export interface SelfDocent {
+  picture?: string;
+  banner?: string;
+  face?: string;
+}
+
 export interface SelfieOptions extends PictureOptions {
   /** How far in front of the visitor the camera is held, in metres. Default 1.7. */
   reach?: number;
+  /**
+   * Draw them as their Docent, as the others in the world see them: its eye their picture (or the emoji they set),
+   * its chest their banner. Left out, or where the Docent's file can't be had, the simple figure of their look.
+   */
+  docent?: SelfDocent | null;
 }
 
 /**
@@ -109,9 +124,24 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(facing).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
-  const figure = createFigure(look);
-  figure.group.position.copy(at);
-  figure.group.rotation.y = Math.atan2(-ahead.x, -ahead.z);
+  const docent = opts.docent && (await docentFile()) ? createDocent(look) : null;
+  let figure: { group: THREE.Object3D; dispose(): void };
+  if (docent) {
+    // Their Docent, standing where they stand and facing the camera, as the others see them: posed before the picture.
+    docent.head.position.copy(at);
+    docent.head.quaternion.setFromEuler(new THREE.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
+    for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
+    const me = opts.docent!;
+    const [face, banner] = await Promise.all([me.picture ? loadPictureDots(me.picture, 24, 24) : null, me.banner ? loadPictureDots(me.banner, 36, 24) : null]);
+    docent.setFace((me.face ? emojiDots(me.face) : null) ?? face);
+    docent.setChest(banner);
+    figure = docent;
+  } else {
+    const simple = createFigure(look);
+    simple.group.position.copy(at);
+    simple.group.rotation.y = Math.atan2(-ahead.x, -ahead.z);
+    figure = simple;
+  }
   // Hands resting, since a held-out camera has no way to know where they are.
   scene.add(figure.group);
   const eye = new THREE.PerspectiveCamera(58, 1, 0.05, head.far);
@@ -194,6 +224,8 @@ export interface CameraOptions {
    * figure of their own for this visit.
    */
   look?: () => Look | string;
+  /** How their own Docent shows them, for selfies, where this world draws people as the Docent (`Presence.selfDocent`); null for the simple figure. */
+  docent?: () => SelfDocent | null;
   /** Tell the room a clip is being recorded, and when it stops. Usually `presence.setRecording`. */
   recording?: (on: boolean) => void;
   /** Things in the scene to leave out of every picture: the headset console, a pointer. */
@@ -267,7 +299,7 @@ export function addCameraControls(controls: Controls, d: CameraOptions): Camera 
     if (making()) await sent();
     try {
       const hide = d.hide?.() ?? [];
-      const blob = kind === "selfie" ? await takeSelfie(d.renderer, d.scene, d.camera, d.look?.() ?? plain, { hide }) : await takePicture(d.renderer, d.scene, d.camera, { hide });
+      const blob = kind === "selfie" ? await takeSelfie(d.renderer, d.scene, d.camera, d.look?.() ?? plain, { hide, docent: d.docent?.() ?? null }) : await takePicture(d.renderer, d.scene, d.camera, { hide });
       keep({ kind, blob, name: `${name}-${kind === "selfie" ? "selfie-" : ""}${stamp()}.jpg` });
     } catch {
       tell("That picture couldn't be taken on this device.");

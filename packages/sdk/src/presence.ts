@@ -161,7 +161,7 @@ export interface AvatarInfo {
   /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
   stance: ReturnType<typeof docentStance>;
   /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
-  screens: { face: "picture" | "set"; chest: "banner" | "mark" } | null;
+  screens: { face: "picture" | "set"; chest: "banner" | "mark" | "designation" } | null;
   /** The emoji their Docent's eye shows now (written alone in the room, or set with `/face`), or "": for tests. */
   faceEmoji: string;
   /** True until their pass has checked out. */
@@ -256,6 +256,12 @@ export interface Presence {
   isItemsMuted(pubkey: string): boolean;
   /** What this world does with items: "none", "allowed" or "play". */
   readonly itemsRule: string;
+  /**
+   * How this visitor's own Docent shows them to the others, for a selfie or a mirror: their picture and banner as their
+   * pass says (in a room), and the emoji they set on their face. Null where this world draws people as the simple
+   * figure, or the Docent's file couldn't be had.
+   */
+  selfDocent(): { picture?: string; banner?: string; face?: string } | null;
   /** How this visitor looks to the others: for a selfie, or a mirror. */
   selfLook(): Member["look"] | string;
   /** Show for a few seconds where one member is: a column of light over their head. */
@@ -1601,6 +1607,12 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     get itemsRule() {
       return itemsRule();
+    },
+    selfDocent() {
+      if (!wantsDocent() || docentFileNow() === null) return null;
+      const me = session?.self;
+      const pictures = d.pictures !== false;
+      return { ...(pictures && me?.picture ? { picture: me.picture } : {}), ...(pictures && me?.banner ? { banner: me.banner } : {}), ...(me?.face ? { face: me.face } : {}) };
     },
     selfLook() {
       if (session) return session.self.look;
