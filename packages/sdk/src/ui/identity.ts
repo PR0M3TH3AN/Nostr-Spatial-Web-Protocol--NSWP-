@@ -12,7 +12,7 @@
  * It is there only for a visitor who came through a client: with no Airlock
  * to go back to, there is nobody to ask.
  */
-import { encodeNpub, getPublicKey, shortNpub, signerAt, type NostrEvent } from "@nswp/core";
+import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
 import { arrival, portal, type GoOptions } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
@@ -81,12 +81,12 @@ export function seekPass(): Promise<void> {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const sessionKey = [...secret].map((b) => b.toString(16).padStart(2, "0")).join("");
   seeking = signer
-    .pass(getPublicKey(secret))
-    .then((pass) => {
-      // Signed out, or in as someone else, while it was on its way: it is nobody's now.
-      if (pass && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(pass, sessionKey)) {
+    .passWithGrant(getPublicKey(secret))
+    .then((got) => {
+      // Signed out, or in as someone else, while it was on its way: it is nobody's now. A headset's pass comes with its grant.
+      if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
         for (const fn of [...hereWatchers]) fn();
-      } else if (!pass) seekAfter = Infinity;
+      } else if (!got) seekAfter = Infinity;
     })
     .catch(() => {})
     .finally(() => {
@@ -102,15 +102,28 @@ const soon = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
  * one that remembers this world says so just after the page loads, and a room joined before that would be
  * joined as a guest. Signed in with no pass for that key, the signer is asked for one, and waited on briefly.
  */
-export async function byName(identity: { pass: NostrEvent; sessionKey: string } | undefined): Promise<{ pass: NostrEvent; sessionKey: string } | undefined> {
+export async function byName(identity: Identity | undefined): Promise<Identity | undefined> {
   if (!signerNamed()) return identity;
   const signer = worldSigner();
   await signer.whenAnswered(2500);
   if (signer.state !== "unlocked" || !signer.pubkey) return undefined;
-  if (identity && signer.pubkey === identity.pass.pubkey) return identity;
+  // Whose a pass is: the identity behind a headset's own key, where its grant holds.
+  if (identity && signer.pubkey === identityKey(identity)) return identity;
   await Promise.race([seekPass(), soon(3000)]);
   const who = arrival.identity();
-  return who && who.pubkey === signer.pubkey ? { pass: who.pass, sessionKey: who.sessionKey } : undefined;
+  return who && who.pubkey === signer.pubkey ? { pass: who.pass, sessionKey: who.sessionKey, ...(who.device ? { device: who.device } : {}) } : undefined;
+}
+
+type Identity = { pass: NostrEvent; sessionKey: string; device?: NostrEvent };
+
+/**
+ * Whose a pass handed to a room is: the key that signed it, or, where a headset's own key made it and the grant
+ * behind it holds for this site, the identity that signed the grant (protocol/10-identity.md, "A device's own key").
+ */
+export function identityKey(identity: Identity): string {
+  if (!identity.device) return identity.pass.pubkey;
+  const checked = verifyRoomPass(identity.pass, { origin: location.origin, device: identity.device });
+  return checked.ok ? checked.value.pubkey : identity.pass.pubkey;
 }
 
 /** The words for who a visitor is here, for a world that draws this itself. */

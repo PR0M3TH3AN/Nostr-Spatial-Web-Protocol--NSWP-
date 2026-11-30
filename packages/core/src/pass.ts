@@ -228,6 +228,8 @@ export const DEVICE_LIMITS = {
   labelChars: 64,
   /** The most devices one list of devices signed out names; more are passed over. */
   listed: 200,
+  /** A grant as JSON, as it travels between the members of a room (`device:`, NSWP-06). */
+  chars: 2000,
 } as const;
 
 /** A site's origin, or a family as `https://*.domain`: where a device grant lets passes be made. */

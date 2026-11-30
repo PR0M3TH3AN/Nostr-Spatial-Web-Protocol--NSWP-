@@ -37,6 +37,9 @@ import {
   generatedLook,
   markFor,
   PASS_LIMITS,
+  DEVICE_GRANT_KIND,
+  DEVICE_LIMITS,
+  hasEventShape,
   shortNpub,
   verifyRoomPass,
   type Look,
@@ -63,6 +66,12 @@ export interface Member {
    * (`guestName` of that key, where the pass gives no name). Left out for anyone else.
    */
   guestAccount?: true;
+  /**
+   * The device key that made their pass, where a headset's own key made it with a grant from their phone
+   * (`VerifiedPass.device`, protocol/10-identity.md, "A device's own key"). They are still `identity`. Left out
+   * where the identity signed the pass itself.
+   */
+  device?: string;
   /** A proven member's own name, or the short form of their key. A guest is "Guest" and four digits. */
   name: string;
   /** Where a proven member's picture is, as their pass says. Never there for a guest. */
@@ -119,9 +128,10 @@ export interface JoinOptions {
   /**
    * Who you are, if you chose to go by name: the pass your own client signed
    * and the session key it names, usually from `arrival.identity()`. It is
-   * checked here, and shown to each member directly, never to a relay.
+   * checked here, and shown to each member directly, never to a relay. Where a headset's own key made the pass,
+   * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), said just before it.
    */
-  identity?: { pass: NostrEvent; sessionKey: string };
+  identity?: { pass: NostrEvent; sessionKey: string; device?: NostrEvent };
   /**
    * Your look note (kind 37301), signed by your own key, where it names a model of your own: handed to each member
    * directly, never to a relay, so nobody has to ask one for it (NSWP-06, the `avatar` message). Only sent when you
@@ -235,6 +245,10 @@ interface Peer {
   shown?: string;
   /** How many passes of theirs have failed. Past a few, they are not checked any more. */
   refused: number;
+  /** The grant they said, read, for the pass a headset's own key made (`device:`): their next pass is checked with it. */
+  grant?: NostrEvent;
+  /** That grant, word for word, so the same one isn't read twice. */
+  grantText?: string;
   /** What they have written lately, counted: a repeat is taken once, and nobody floods the room. */
   words: ChatGate;
   /** How much this member may say of items in play: a burst, and then so many a second. */
@@ -419,6 +433,8 @@ export class RoomSession {
   private readonly joinedAtOf = new Map<string, number>();
   /** This visitor's own pass, as it is said to the others, and when it stops. */
   private pass: string | null = null;
+  /** The grant behind it, as it is said to the others, where a headset's own key made the pass. */
+  private grant: string | null = null;
   /** This visitor's own look note, as it is handed to each member: only where it is their pass's key's. */
   private avatar: string | null = null;
   /** The item this visitor says they are holding, by its coordinate, or "". */
@@ -459,12 +475,15 @@ export class RoomSession {
     if (opts.identity) {
       try {
         const named = hexToBytes(opts.identity.sessionKey);
-        const checked = verifyRoomPass(opts.identity.pass, { origin: this.origin, session: getPublicKey(named) });
+        const device = opts.identity.device;
+        const checked = verifyRoomPass(opts.identity.pass, { origin: this.origin, session: getPublicKey(named), ...(device ? { device } : {}) });
         const text = JSON.stringify(opts.identity.pass);
-        if (checked.ok && text.length <= PASS_LIMITS.chars) {
+        const grant = device ? JSON.stringify(device) : null;
+        if (checked.ok && text.length <= PASS_LIMITS.chars && (!grant || grant.length <= DEVICE_LIMITS.chars)) {
           key = named;
           proven = checked.value;
           this.pass = text;
+          this.grant = grant;
           this.passUntil = checked.value.expiresAt;
         }
       } catch {
@@ -822,6 +841,7 @@ export class RoomSession {
             this.redraw(peer);
           }
         } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
+        else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
         else if (e.data.startsWith("hold:")) {
           // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing".
           const item = itemCoordinate(e.data.slice(5));
@@ -888,7 +908,8 @@ export class RoomSession {
       peer.refused++;
       return;
     }
-    const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey });
+    // A pass a headset's own key made is the identity's with the grant they said before it, and a stranger's without.
+    const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...(peer.grant ? { device: peer.grant } : {}) });
     if (!checked.ok) {
       peer.refused++;
       return;
@@ -906,11 +927,16 @@ export class RoomSession {
       return;
     }
     // Someone the world's owner keeps out, or hasn't invited where it is by invitation: let go the moment who they are is known.
+    // Not invited, with no grant said yet: the grant may still be on its way on a channel that keeps no order, so
+    // they stay unshown, and the wait for a name (`NAMED_WAIT_MS`) lets them go if none comes.
+    if (this.invited && !this.invited.has(checked.value.pubkey) && !peer.grant && !this.ownerBlocked.has(checked.value.pubkey)) return;
     if (this.ownerBlocked.has(checked.value.pubkey) || (this.invited && !this.invited.has(checked.value.pubkey))) return this.turnAway(peer.member.pubkey);
     // A guest account, where the world takes none: let go the same way.
     if (checked.value.guest && !this.takesGuests) return this.turnAway(peer.member.pubkey);
     peer.passUntil = checked.value.expiresAt;
     Object.assign(peer.member, { guest: false, identity: checked.value.pubkey, name: checked.value.name || (checked.value.guest ? guestName(checked.value.pubkey) : shortNpub(checked.value.pubkey)) });
+    if (checked.value.device) peer.member.device = checked.value.device;
+    else delete peer.member.device;
     if (checked.value.guest) peer.member.guestAccount = true;
     else delete peer.member.guestAccount;
     // In a room that shows only named people, they are shown from now: that they are here, then what was kept.
@@ -963,6 +989,31 @@ export class RoomSession {
   }
 
   /**
+   * A member has said the grant behind their pass (`device:`, NSWP-06): kept to check their pass with. A new one
+   * has the pass they showed checked again with it, the next time they say it. Only the pass says who they are.
+   */
+  private takeGrant(peer: Peer, text: string): void {
+    if (text === peer.grantText || text.length > DEVICE_LIMITS.chars || peer.refused >= PASS_TRIES) return;
+    peer.grantText = text;
+    let event: unknown;
+    try {
+      event = JSON.parse(text);
+    } catch {
+      peer.refused++;
+      return;
+    }
+    if (!hasEventShape(event) || event.kind !== DEVICE_GRANT_KIND) {
+      peer.refused++;
+      return;
+    }
+    peer.grant = event;
+    // The pass they showed before the grant came was read without it: it is read again.
+    const shown = peer.shown;
+    peer.shown = undefined;
+    if (shown) this.checkPass(peer, shown);
+  }
+
+  /**
    * Tell one member how you look and, if you came by name, who you are. The
    * channel drops what it can't deliver at once, so each is said a few times
    * over the first seconds.
@@ -975,6 +1026,8 @@ export class RoomSession {
       if (this.closed || ch.readyState !== "open") return;
       try {
         if (this.look) ch.send(`look:${this.look}`);
+        // The grant behind a pass a headset's own key made goes first: the pass is checked with it.
+        if (this.pass && this.grant) ch.send(`device:${this.grant}`);
         if (this.pass) ch.send(`id:${this.pass}`);
         if (avatar) ch.send(`avatar:${avatar}`);
         if (this.held) ch.send(`hold:${this.held}`);

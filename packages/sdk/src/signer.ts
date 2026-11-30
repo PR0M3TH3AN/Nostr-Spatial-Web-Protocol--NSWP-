@@ -48,6 +48,12 @@ export interface WorldSigner {
    * the same in every world of the family, and may do less (no wallet, no messages; protocol/10-identity.md).
    */
   readonly guest: boolean | null;
+  /**
+   * Whether it holds only a device key, the identity's own key staying on their phone (protocol/10-identity.md,
+   * "A device's own key"): true while unlocked so. Its passes come with a grant (`passWithGrant`), and it refuses
+   * anything else the identity signs: the visitor is told "do this from your phone".
+   */
+  readonly device: boolean;
   /** The visitor's client, as a host to name in words, or null. */
   readonly host: string | null;
   /**
@@ -190,6 +196,12 @@ export interface WorldSigner {
    */
   pass(session: string): Promise<NostrEvent | null>;
   /**
+   * The same, with the grant behind the pass where the signer's own device key made it (protocol/10-identity.md,
+   * "A device's own key"): the two travel together, in the arrival context and in a room. Null as for `pass`, and
+   * where the grant doesn't check out for this site.
+   */
+  passWithGrant(session: string): Promise<{ pass: NostrEvent; device?: NostrEvent } | null>;
+  /**
    * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
    * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
    * refused, or it is a signer that keeps nothing, or what came back isn't a save by the key it holds.
@@ -282,6 +294,7 @@ const NONE: WorldSigner = {
   remembered: null,
   family: null,
   guest: null,
+  device: false,
   host: null,
   more: [],
   offers: null,
@@ -303,6 +316,7 @@ const NONE: WorldSigner = {
   lock() {},
   sign: async () => null,
   pass: async () => null,
+  passWithGrant: async () => null,
   save: async () => null,
   find: async () => null,
   open: async () => null,
@@ -340,7 +354,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   if (!real || typeof document === "undefined") return NONE;
   const test = new URLSearchParams(opts.search ?? location.search).get("signer") === "test";
   const watchers = new Set<() => void>();
-  const pending = new Map<string, { asked?: { kind: number; content: string; tags: string[][] }; session?: string; done: (e: NostrEvent | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<string, { asked?: { kind: number; content: string; tags: string[][] }; session?: string; done: (e: NostrEvent | null, device?: NostrEvent) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions about saves, each with what its answer must be. A signer that keeps nothing says nothing: then there is none. */
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null): Promise<T | null> =>
@@ -365,6 +379,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let remembered: boolean | null = null;
   let family: boolean | null = null;
   let guest: boolean | null = null;
+  let device = false;
   // This world's family, as BitLogin's word has it: `"https://*.<registrable domain>"` of its own origin. Asked for
   // once, before the first sign-in (the owner, 2026-11-25: "These logins should carry. especialy when on the same
   // domain."). None for a page with no registrable domain of its own (an address, a local name) or not on https.
@@ -497,6 +512,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (reply.offers) offers = reply.offers;
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
+      device = reply.unlocked && reply.device === true;
       for (const go of [...firstAnswer]) go();
       return changed();
     }
@@ -534,9 +550,12 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const signed = reply.event;
     // A pass is checked as a pass from anyone is, and then for whose it is: the key this signer holds, for this
     // site, speaking for the session that was named. Its name and picture are its holder's own to say.
+    // One made by the signer's device key is checked with the grant that came with it, and is then the identity's.
     if (waiting.session) {
-      const checked = verifyRoomPass(signed, { origin: location.origin, session: waiting.session });
-      return waiting.done(checked.ok && checked.value.pubkey === pubkey ? signed : null);
+      const grant = reply.device;
+      const checked = verifyRoomPass(signed, { origin: location.origin, session: waiting.session, ...(grant ? { device: grant } : {}) });
+      const theirs = checked.ok && checked.value.pubkey === pubkey;
+      return waiting.done(theirs ? signed : null, theirs && grant && checked.value.device ? grant : undefined);
     }
     if (!waiting.asked) return waiting.done(null);
     const marked = Array.isArray(signed?.tags) && signed.tags.some((t) => t[0] === WORLD_TAG && t[1] === cleanOrigin(location.origin));
@@ -577,6 +596,21 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
   })();
 
+  const passWithGrant = (session: string): Promise<{ pass: NostrEvent; device?: NostrEvent } | null> => {
+    if (state !== "unlocked" || !frame) return Promise.resolve(null);
+    const id = `p${++n}`;
+    return new Promise((answer) => {
+      const done = (pass: NostrEvent | null, grant?: NostrEvent) => answer(pass ? { pass, ...(grant ? { device: grant } : {}) } : null);
+      // A signer that makes no passes says nothing at all to this: then there is none.
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        done(null);
+      }, 8000);
+      pending.set(id, { session, done, timer });
+      tell({ t: "pass", id, session });
+    });
+  };
+
   return {
     get state() {
       return state;
@@ -595,6 +629,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     get family() {
       return family;
+    },
+    get device() {
+      return device;
     },
     get guest() {
       return guest;
@@ -738,18 +775,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       });
     },
     pass(session) {
-      if (state !== "unlocked" || !frame) return Promise.resolve(null);
-      const id = `p${++n}`;
-      return new Promise((done) => {
-        // A signer that makes no passes says nothing at all to this: then there is none.
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          done(null);
-        }, 8000);
-        pending.set(id, { session, done, timer });
-        tell({ t: "pass", id, session });
-      });
+      return passWithGrant(session).then((got) => got?.pass ?? null);
     },
+    passWithGrant,
     save(slot, data) {
       if (state !== "unlocked" || !frame || !cleanSlot(slot) || !fitsInSave(data)) return Promise.resolve(null);
       // The world can't read what comes back, and doesn't need to: it checks that it is a save, really signed, by

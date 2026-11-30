@@ -173,6 +173,19 @@ describe("what a world and the signer say to each other", () => {
     expect(readSignerReply(signerMessage({ t: "state", unlocked: true, pubkey: "not-a-key" }))).toEqual({ t: "state", unlocked: false });
   });
 
+  it("reads a signer that holds only a device key, and the grant that comes with its pass (NSWP-10, \"A device's own key\")", () => {
+    const pubkey = "ab".repeat(32);
+    expect(readSignerReply(signerMessage({ t: "state", unlocked: true, pubkey, device: true }))).toEqual({ t: "state", unlocked: true, pubkey, device: true });
+    // Only `true`, and only while unlocked.
+    expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "state", unlocked: true, pubkey, device: "yes" })).toEqual({ t: "state", unlocked: true, pubkey });
+    expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "state", unlocked: false, device: true })).toEqual({ t: "state", unlocked: false });
+    const event = { id: "11".repeat(32), pubkey: "22".repeat(32), created_at: 1, kind: 27300, tags: [], content: "", sig: "33".repeat(64) };
+    const grant = { ...event, id: "44".repeat(32), pubkey, kind: 27305 };
+    expect(readSignerReply(signerMessage({ t: "signed", id: "p1", event, device: grant }))).toEqual({ t: "signed", id: "p1", event, device: grant });
+    // Anything that isn't an event's shape is left out; whoever asked checks the rest.
+    expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "signed", id: "p1", event, device: "a grant" })).toEqual({ t: "signed", id: "p1", event });
+  });
+
   it("reads nothing else", () => {
     for (const not of [null, "state", {}, { t: "state", id: "a" }, { nswp: "nswp-signer", v: 2, t: "state", id: "a" }, { nswp: "other", v: 1, t: "state", id: "a" }, signerMessage({ t: "state", id: "has spaces" }), signerMessage({ t: "sign", id: "a" } as never)]) {
       expect(readSignerRequest(not)).toBeNull();

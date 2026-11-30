@@ -154,9 +154,10 @@ export const arrival = {
         // And their look note, where they came as themselves with one: going plain sends none, and so leaves any model behind.
         if (cached.context.avatar) session()?.setItem(AVATAR_KEY, cached.context.avatar);
         else session()?.removeItem(AVATAR_KEY);
-        // And whether by name. A pass made for another site, or one that has run out, is not kept.
-        const { pass, sessionKey } = cached.context;
-        if (pass && sessionKey && verifyRoomPass(pass, { origin: location.origin }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey }));
+        // And whether by name. A pass made for another site, or one that has run out, is not kept. One made by a
+        // headset's own key is kept with the grant behind it, and is the identity's only while that holds.
+        const { pass, sessionKey, device } = cached.context;
+        if (pass && sessionKey && verifyRoomPass(pass, { origin: location.origin, ...(device ? { device } : {}) }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...(device ? { device } : {}) }));
         else session()?.removeItem(PASS_KEY);
       } catch {
         /* storage may be unavailable */
@@ -196,19 +197,21 @@ export const arrival = {
    * (protocol/10-identity.md): their public key, the name on their pass, and
    * the pass and session key to hand to a room. Checked against this site and
    * the clock each time; undefined for a guest, and once the pass has run out.
-   * The world never sees their own key, only this throwaway one.
+   * The world never sees their own key, only this throwaway one. Where a headset's own key made the pass,
+   * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), to hand to a room with it,
+   * and `pubkey` is still the identity's.
    */
-  identity(): { pubkey: string; name: string; picture?: string; about?: string; pass: NostrEvent; sessionKey: string } | undefined {
+  identity(): { pubkey: string; name: string; picture?: string; about?: string; pass: NostrEvent; sessionKey: string; device?: NostrEvent } | undefined {
     try {
-      const kept = JSON.parse(session()?.getItem(PASS_KEY) ?? "null") as { pass?: NostrEvent; sessionKey?: string } | null;
+      const kept = JSON.parse(session()?.getItem(PASS_KEY) ?? "null") as { pass?: NostrEvent; sessionKey?: string; device?: NostrEvent } | null;
       if (!kept?.pass || typeof kept.sessionKey !== "string") return undefined;
-      const checked = verifyRoomPass(kept.pass, { origin: location.origin });
+      const checked = verifyRoomPass(kept.pass, { origin: location.origin, ...(kept.device ? { device: kept.device } : {}) });
       if (!checked.ok) {
         session()?.removeItem(PASS_KEY);
         return undefined;
       }
       const { pubkey, name, picture, about } = checked.value;
-      return { pubkey, name, ...(picture ? { picture } : {}), ...(about ? { about } : {}), pass: kept.pass, sessionKey: kept.sessionKey };
+      return { pubkey, name, ...(picture ? { picture } : {}), ...(about ? { about } : {}), pass: kept.pass, sessionKey: kept.sessionKey, ...(kept.device && checked.value.device ? { device: kept.device } : {}) };
     } catch {
       return undefined;
     }
@@ -216,13 +219,13 @@ export const arrival = {
 
   /**
    * Keep a pass made for this site after arriving: the one the visitor's signer made when they signed in here
-   * (protocol/10-identity.md, "A pass from the signer"). It is checked as an arrival's is, and kept the same way,
-   * for this tab. False if it doesn't check out.
+   * (protocol/10-identity.md, "A pass from the signer"), with the grant behind it where a headset's own key made it.
+   * It is checked as an arrival's is, and kept the same way, for this tab. False if it doesn't check out.
    */
-  keepIdentity(pass: NostrEvent, sessionKey: string): boolean {
+  keepIdentity(pass: NostrEvent, sessionKey: string, device?: NostrEvent): boolean {
     try {
-      if (!/^[0-9a-f]{64}$/.test(sessionKey) || !verifyRoomPass(pass, { origin: location.origin }).ok) return false;
-      session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey }));
+      if (!/^[0-9a-f]{64}$/.test(sessionKey) || !verifyRoomPass(pass, { origin: location.origin, ...(device ? { device } : {}) }).ok) return false;
+      session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...(device ? { device } : {}) }));
       return true;
     } catch {
       return false;

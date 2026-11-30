@@ -5447,6 +5447,12 @@ var NSWP = (() => {
       } else
         c.warn("invalid_pass", "pass", "Ignoring a pass that doesn't come with the session key it names.");
     }
+    if (json.device !== void 0) {
+      if (out.pass && hasEventShape(json.device) && json.device.pubkey !== out.pass.pubkey)
+        out.device = json.device;
+      else
+        c.warn("invalid_device", "device", "Ignoring a device grant that doesn't come with a pass it could be for.");
+    }
     if (json.immersive !== void 0 && json.immersive !== false) {
       if (json.immersive === true)
         out.immersive = true;
@@ -6574,7 +6580,86 @@ ${roomName}`)));
     const about = cleanAbout(told);
     if (told !== about)
       c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
-    return c.result({ pubkey: event.pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1" });
+    let pubkey = event.pubkey;
+    let device = "";
+    if (opts.device !== void 0) {
+      const granted2 = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+      if (granted2) {
+        pubkey = granted2;
+        device = event.pubkey;
+        if (session2 === granted2)
+          c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
+      }
+    }
+    return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+  }
+  var DEVICE_GRANT_KIND = 27305;
+  var DEVICE_LIMITS = {
+    /** The longest a grant may last: as BitLogin's own grants. */
+    maxTtlSec: 30 * 86400,
+    /** What a device is called, as the phone showed it. */
+    labelChars: 64,
+    /** The most devices one list of devices signed out names; more are passed over. */
+    listed: 200,
+    /** A grant as JSON, as it travels between the members of a room (`device:`, NSWP-06). */
+    chars: 2e3
+  };
+  var FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
+  function deviceOriginCovers(granted2, reader) {
+    if (granted2 === reader)
+      return true;
+    const family = FAMILY.exec(granted2)?.[1];
+    if (!family)
+      return false;
+    try {
+      const u = new URL(reader);
+      return u.protocol === "https:" && (u.hostname === family || u.hostname.endsWith(`.${family}`));
+    } catch {
+      return false;
+    }
+  }
+  function checkDeviceGrant(grant, at, c) {
+    if (!verifyEvent(grant)) {
+      c.error("bad_device_grant", "device", "The device grant is not a validly signed Nostr event.");
+      return null;
+    }
+    if (grant.kind !== DEVICE_GRANT_KIND) {
+      c.error("bad_device_grant", "device.kind", `A device grant is kind ${DEVICE_GRANT_KIND}.`);
+      return null;
+    }
+    const one = (name) => {
+      const t = getTags(grant, name);
+      return t.length === 1 && t[0][1] ? t[0][1] : void 0;
+    };
+    const device = one("nswp:device");
+    const origin = one("nswp:origin");
+    const exp = one("expiration");
+    if (device === void 0 || origin === void 0 || exp === void 0 || !/^\d+$/.test(exp)) {
+      c.error("bad_device_grant", "device.tags", "A device grant has exactly one nswp:device, nswp:origin and expiration.");
+      return null;
+    }
+    let ok = true;
+    const fail = (code, path, words2) => {
+      c.error(code, path, words2);
+      ok = false;
+    };
+    if (!isHex64(device) || device === grant.pubkey)
+      fail("bad_device_grant", "device.tags.nswp:device", "The device key must be 64 lowercase hex characters, and not the identity key.");
+    else if (device !== at.maker)
+      fail("device_mismatch", "device.tags.nswp:device", "The pass was made by a key the grant doesn't name.");
+    if (!deviceOriginCovers(origin, at.origin))
+      fail("device_origin_mismatch", "device.tags.nswp:origin", "The device grant is for another site.");
+    const expiresAt = Number(exp);
+    if (expiresAt <= at.now)
+      fail("device_grant_expired", "device.tags.expiration", "The device grant has expired.");
+    if (expiresAt - grant.created_at > DEVICE_LIMITS.maxTtlSec)
+      fail("device_ttl_too_long", "device.tags.expiration", `A device grant may last at most ${DEVICE_LIMITS.maxTtlSec / 86400} days.`);
+    if (grant.created_at > at.now + PASS_LIMITS.skewSec)
+      fail("device_grant_in_future", "device.created_at", "The device grant is dated in the future.");
+    const before = at.devicesOut?.get(device);
+    if (before !== void 0 && grant.created_at < before)
+      fail("device_signed_out", "device", "The identity has signed this device out.");
+    return ok ? grant.pubkey : null;
   }
 
   // packages/core/dist/save.js
@@ -6964,7 +7049,9 @@ ${roomName}`)));
         // doesn't know the word, which is "not offered".
         ...typeof d.familyTaken === "boolean" ? { familyTaken: d.familyTaken } : {},
         // Whether who it is unlocked as is a guest account it made (`guest`, asked with `want`), not yet secured.
-        ...pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {}
+        ...pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {},
+        // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
+        ...pubkey && d.unlocked && d.device === true ? { device: true } : {}
       };
     }
     if (typeof d.id !== "string" || !ID.test(d.id))
@@ -6990,7 +7077,7 @@ ${roomName}`)));
     if (d.t === "file" && cleanFileName(d.name) && cleanFileBytes(d.bytes))
       return { t: "file", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), ...cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
     if (d.t === "signed" && d.event && typeof d.event === "object")
-      return { t: "signed", id: d.id, event: d.event };
+      return { t: "signed", id: d.id, event: d.event, ...hasEventShape(d.device) ? { device: d.device } : {} };
     if (d.t === "found" && isHex64(d.d))
       return { t: "found", id: d.id, d: d.d };
     if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2)
@@ -10852,6 +10939,8 @@ postMessage({ t: "started" });
       __publicField(this, "joinedAtOf", /* @__PURE__ */ new Map());
       /** This visitor's own pass, as it is said to the others, and when it stops. */
       __publicField(this, "pass", null);
+      /** The grant behind it, as it is said to the others, where a headset's own key made the pass. */
+      __publicField(this, "grant", null);
       /** This visitor's own look note, as it is handed to each member: only where it is their pass's key's. */
       __publicField(this, "avatar", null);
       /** The item this visitor says they are holding, by its coordinate, or "". */
@@ -10890,12 +10979,15 @@ postMessage({ t: "started" });
       if (opts.identity) {
         try {
           const named2 = hexToBytes3(opts.identity.sessionKey);
-          const checked = verifyRoomPass(opts.identity.pass, { origin: this.origin, session: getPublicKey(named2) });
+          const device = opts.identity.device;
+          const checked = verifyRoomPass(opts.identity.pass, { origin: this.origin, session: getPublicKey(named2), ...device ? { device } : {} });
           const text2 = JSON.stringify(opts.identity.pass);
-          if (checked.ok && text2.length <= PASS_LIMITS.chars) {
+          const grant = device ? JSON.stringify(device) : null;
+          if (checked.ok && text2.length <= PASS_LIMITS.chars && (!grant || grant.length <= DEVICE_LIMITS.chars)) {
             key = named2;
             proven = checked.value;
             this.pass = text2;
+            this.grant = grant;
             this.passUntil = checked.value.expiresAt;
           }
         } catch {
@@ -11207,6 +11299,7 @@ postMessage({ t: "started" });
               this.redraw(peer);
             }
           } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
+          else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
           else if (e.data.startsWith("hold:")) {
             const item = itemCoordinate(e.data.slice(5));
             if ((peer.member.holding ?? "") !== item) {
@@ -11262,7 +11355,7 @@ postMessage({ t: "started" });
         peer.refused++;
         return;
       }
-      const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey });
+      const checked = verifyRoomPass(event, { origin: this.origin, session: peer.member.pubkey, ...peer.grant ? { device: peer.grant } : {} });
       if (!checked.ok) {
         peer.refused++;
         return;
@@ -11276,10 +11369,13 @@ postMessage({ t: "started" });
         this.drop(peer.member.pubkey, true);
         return;
       }
+      if (this.invited && !this.invited.has(checked.value.pubkey) && !peer.grant && !this.ownerBlocked.has(checked.value.pubkey)) return;
       if (this.ownerBlocked.has(checked.value.pubkey) || this.invited && !this.invited.has(checked.value.pubkey)) return this.turnAway(peer.member.pubkey);
       if (checked.value.guest && !this.takesGuests) return this.turnAway(peer.member.pubkey);
       peer.passUntil = checked.value.expiresAt;
       Object.assign(peer.member, { guest: false, identity: checked.value.pubkey, name: checked.value.name || (checked.value.guest ? guestName(checked.value.pubkey) : shortNpub(checked.value.pubkey)) });
+      if (checked.value.device) peer.member.device = checked.value.device;
+      else delete peer.member.device;
       if (checked.value.guest) peer.member.guestAccount = true;
       else delete peer.member.guestAccount;
       if (this.namedOnly && !this.announced.has(peer.member.pubkey)) {
@@ -11328,6 +11424,29 @@ postMessage({ t: "started" });
       }
     }
     /**
+     * A member has said the grant behind their pass (`device:`, NSWP-06): kept to check their pass with. A new one
+     * has the pass they showed checked again with it, the next time they say it. Only the pass says who they are.
+     */
+    takeGrant(peer, text2) {
+      if (text2 === peer.grantText || text2.length > DEVICE_LIMITS.chars || peer.refused >= PASS_TRIES) return;
+      peer.grantText = text2;
+      let event;
+      try {
+        event = JSON.parse(text2);
+      } catch {
+        peer.refused++;
+        return;
+      }
+      if (!hasEventShape(event) || event.kind !== DEVICE_GRANT_KIND) {
+        peer.refused++;
+        return;
+      }
+      peer.grant = event;
+      const shown4 = peer.shown;
+      peer.shown = void 0;
+      if (shown4) this.checkPass(peer, shown4);
+    }
+    /**
      * Tell one member how you look and, if you came by name, who you are. The
      * channel drops what it can't deliver at once, so each is said a few times
      * over the first seconds.
@@ -11340,6 +11459,7 @@ postMessage({ t: "started" });
         if (this.closed || ch.readyState !== "open") return;
         try {
           if (this.look) ch.send(`look:${this.look}`);
+          if (this.pass && this.grant) ch.send(`device:${this.grant}`);
           if (this.pass) ch.send(`id:${this.pass}`);
           if (avatar) ch.send(`avatar:${avatar}`);
           if (this.held) ch.send(`hold:${this.held}`);
@@ -11903,8 +12023,8 @@ postMessage({ t: "started" });
           else session()?.removeItem(LOOK_KEY);
           if (cached.context.avatar) session()?.setItem(AVATAR_KEY, cached.context.avatar);
           else session()?.removeItem(AVATAR_KEY);
-          const { pass, sessionKey } = cached.context;
-          if (pass && sessionKey && verifyRoomPass(pass, { origin: location.origin }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey }));
+          const { pass, sessionKey, device } = cached.context;
+          if (pass && sessionKey && verifyRoomPass(pass, { origin: location.origin, ...device ? { device } : {} }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...device ? { device } : {} }));
           else session()?.removeItem(PASS_KEY);
         } catch {
         }
@@ -11940,32 +12060,34 @@ postMessage({ t: "started" });
      * (protocol/10-identity.md): their public key, the name on their pass, and
      * the pass and session key to hand to a room. Checked against this site and
      * the clock each time; undefined for a guest, and once the pass has run out.
-     * The world never sees their own key, only this throwaway one.
+     * The world never sees their own key, only this throwaway one. Where a headset's own key made the pass,
+     * `device` is the grant behind it (protocol/10-identity.md, "A device's own key"), to hand to a room with it,
+     * and `pubkey` is still the identity's.
      */
     identity() {
       try {
         const kept2 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
         if (!kept2?.pass || typeof kept2.sessionKey !== "string") return void 0;
-        const checked = verifyRoomPass(kept2.pass, { origin: location.origin });
+        const checked = verifyRoomPass(kept2.pass, { origin: location.origin, ...kept2.device ? { device: kept2.device } : {} });
         if (!checked.ok) {
           session()?.removeItem(PASS_KEY);
           return void 0;
         }
         const { pubkey, name, picture: picture2, about } = checked.value;
-        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept2.pass, sessionKey: kept2.sessionKey };
+        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept2.pass, sessionKey: kept2.sessionKey, ...kept2.device && checked.value.device ? { device: kept2.device } : {} };
       } catch {
         return void 0;
       }
     },
     /**
      * Keep a pass made for this site after arriving: the one the visitor's signer made when they signed in here
-     * (protocol/10-identity.md, "A pass from the signer"). It is checked as an arrival's is, and kept the same way,
-     * for this tab. False if it doesn't check out.
+     * (protocol/10-identity.md, "A pass from the signer"), with the grant behind it where a headset's own key made it.
+     * It is checked as an arrival's is, and kept the same way, for this tab. False if it doesn't check out.
      */
-    keepIdentity(pass, sessionKey) {
+    keepIdentity(pass, sessionKey, device) {
       try {
-        if (!/^[0-9a-f]{64}$/.test(sessionKey) || !verifyRoomPass(pass, { origin: location.origin }).ok) return false;
-        session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey }));
+        if (!/^[0-9a-f]{64}$/.test(sessionKey) || !verifyRoomPass(pass, { origin: location.origin, ...device ? { device } : {} }).ok) return false;
+        session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...device ? { device } : {} }));
         return true;
       } catch {
         return false;
@@ -51709,6 +51831,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     remembered: null,
     family: null,
     guest: null,
+    device: false,
     host: null,
     more: [],
     offers: null,
@@ -51731,6 +51854,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     },
     sign: async () => null,
     pass: async () => null,
+    passWithGrant: async () => null,
     save: async () => null,
     find: async () => null,
     open: async () => null,
@@ -51784,6 +51908,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     let remembered = null;
     let family = null;
     let guest = null;
+    let device = false;
     const ownFamily = (() => {
       try {
         const here = new URL(location.origin);
@@ -51883,6 +52008,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         if (reply.offers) offers3 = reply.offers;
         if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
+        device = reply.unlocked && reply.device === true;
         for (const go2 of [...firstAnswer]) go2();
         return changed();
       }
@@ -51914,8 +52040,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       if (reply.t !== "signed") return waiting4.done(null);
       const signed = reply.event;
       if (waiting4.session) {
-        const checked = verifyRoomPass(signed, { origin: location.origin, session: waiting4.session });
-        return waiting4.done(checked.ok && checked.value.pubkey === pubkey ? signed : null);
+        const grant = reply.device;
+        const checked = verifyRoomPass(signed, { origin: location.origin, session: waiting4.session, ...grant ? { device: grant } : {} });
+        const theirs = checked.ok && checked.value.pubkey === pubkey;
+        return waiting4.done(theirs ? signed : null, theirs && grant && checked.value.device ? grant : void 0);
       }
       if (!waiting4.asked) return waiting4.done(null);
       const marked = Array.isArray(signed?.tags) && signed.tags.some((t) => t[0] === WORLD_TAG && t[1] === cleanOrigin(location.origin));
@@ -51948,6 +52076,19 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       } catch {
       }
     })();
+    const passWithGrant = (session2) => {
+      if (state !== "unlocked" || !frame2) return Promise.resolve(null);
+      const id2 = `p${++n}`;
+      return new Promise((answer) => {
+        const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
+        const timer = setTimeout(() => {
+          pending.delete(id2);
+          done(null);
+        }, 8e3);
+        pending.set(id2, { session: session2, done, timer });
+        tell2({ t: "pass", id: id2, session: session2 });
+      });
+    };
     return {
       get state() {
         return state;
@@ -51966,6 +52107,9 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       },
       get family() {
         return family;
+      },
+      get device() {
+        return device;
       },
       get guest() {
         return guest;
@@ -52107,17 +52251,9 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         });
       },
       pass(session2) {
-        if (state !== "unlocked" || !frame2) return Promise.resolve(null);
-        const id2 = `p${++n}`;
-        return new Promise((done) => {
-          const timer = setTimeout(() => {
-            pending.delete(id2);
-            done(null);
-          }, 8e3);
-          pending.set(id2, { session: session2, done, timer });
-          tell2({ t: "pass", id: id2, session: session2 });
-        });
+        return passWithGrant(session2).then((got) => got?.pass ?? null);
       },
+      passWithGrant,
       save(slot, data) {
         if (state !== "unlocked" || !frame2 || !cleanSlot(slot) || !fitsInSave(data)) return Promise.resolve(null);
         return askAbout({ t: "save", id: `s${++n}`, slot, data }, (reply) => reply.t === "signed" && verifyEvent(reply.event) && looksLikeSave(reply.event, pubkey) ? reply.event : null);
@@ -52240,10 +52376,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     seekAfter = Date.now() + 6e4;
     const secret = crypto.getRandomValues(new Uint8Array(32));
     const sessionKey = [...secret].map((b) => b.toString(16).padStart(2, "0")).join("");
-    seeking = signer.pass(getPublicKey(secret)).then((pass) => {
-      if (pass && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(pass, sessionKey)) {
+    seeking = signer.passWithGrant(getPublicKey(secret)).then((got) => {
+      if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
         for (const fn of [...hereWatchers]) fn();
-      } else if (!pass) seekAfter = Infinity;
+      } else if (!got) seekAfter = Infinity;
     }).catch(() => {
     }).finally(() => {
       seeking = null;
@@ -52256,10 +52392,15 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     const signer = worldSigner();
     await signer.whenAnswered(2500);
     if (signer.state !== "unlocked" || !signer.pubkey) return void 0;
-    if (identity && signer.pubkey === identity.pass.pubkey) return identity;
+    if (identity && signer.pubkey === identityKey(identity)) return identity;
     await Promise.race([seekPass(), soon(3e3)]);
     const who2 = arrival.identity();
-    return who2 && who2.pubkey === signer.pubkey ? { pass: who2.pass, sessionKey: who2.sessionKey } : void 0;
+    return who2 && who2.pubkey === signer.pubkey ? { pass: who2.pass, sessionKey: who2.sessionKey, ...who2.device ? { device: who2.device } : {} } : void 0;
+  }
+  function identityKey(identity) {
+    if (!identity.device) return identity.pass.pubkey;
+    const checked = verifyRoomPass(identity.pass, { origin: location.origin, device: identity.device });
+    return checked.ok ? checked.value.pubkey : identity.pass.pubkey;
   }
   function identityWords() {
     const who2 = hereAs();
@@ -53341,8 +53482,9 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       const invitedOnly = rules.invited ?? null;
       if (invitedOnly && !identity) throw new Error("this world is by invitation. Sign in, then join.");
       if (rules.namedOnly && !identity) throw new Error("this world's rooms show only people who are signed in. Sign in, then join.");
-      if (identity && rules.blocked.includes(identity.pass.pubkey)) throw new Error("the owner of this world has asked you not to come in.");
-      if (identity && invitedOnly && !invitedOnly.includes(identity.pass.pubkey)) throw new Error("this world is by invitation, and its owner hasn't invited you.");
+      const whose = identity ? identityKey(identity) : "";
+      if (identity && rules.blocked.includes(whose)) throw new Error("the owner of this world has asked you not to come in.");
+      if (identity && invitedOnly && !invitedOnly.includes(whose)) throw new Error("this world is by invitation, and its owner hasn't invited you.");
       const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
       if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;

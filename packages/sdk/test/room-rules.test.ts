@@ -118,7 +118,12 @@ describe("a room in a world by invitation", () => {
     them.pass(11);
     other.pass(12);
     expect([r.members(), r.seen.member, r.seen.audio]).toEqual([[them.pubkey], [them.pubkey], [them.pubkey]]);
+    // Not shown, and let go once the wait for a name is over: a grant from a headset may still have been on its way.
+    expect(r.internals.turnedAway.has(other.pubkey)).toBe(false);
+    vi.advanceTimersByTime(NAMED_WAIT_MS + 1);
+    r.internals.sweep();
     expect(r.internals.turnedAway.has(other.pubkey)).toBe(true);
+    expect(r.members()).toEqual([them.pubkey]);
   });
 
   it("lets go of someone no longer invited when the list changes", () => {
