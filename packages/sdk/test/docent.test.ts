@@ -149,11 +149,41 @@ describe("a Docent", () => {
     // The knee still where a thigh that long puts it: the foot on the floor, not pulled up short.
     expect(world(named("leftFoot")).y).toBeLessThan(0.3);
   });
-  it("keeps a place on its head for something worn there", async () => {
+  it("keeps a place on its head for something worn there: the file's own `headTop`", async () => {
     ready();
     const d = createDocent(look);
     await d.ready;
-    expect(d.headSocket.parent).toBe(d.model.getObjectByName("head"));
+    expect(d.headSocket.parent).toBe(d.model.getObjectByName("headTop"));
+    expect(d.headSocket.parent!.parent).toBe(d.model.getObjectByName("head"));
+  });
+  it("wears the look's accessory, and only that one, and none far off", async () => {
+    ready();
+    // Shown: every mesh of it drawn, it and each of its parents visible.
+    const drawn = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+      return true;
+    };
+    const shown = (d: ReturnType<typeof createDocent>) =>
+      ["antenna", "halo", "hat", "crest", "fins"].filter((n) => {
+        const meshes: THREE.Object3D[] = [];
+        d.model.getObjectByName(`accessory-${n}`)!.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o));
+        return meshes.length > 0 && meshes.every(drawn);
+      });
+    for (const accessory of ["antenna", "halo", "hat", "crest", "fins", "none"] as const) {
+      const d = createDocent({ ...look, accessory });
+      await d.ready;
+      d.head.position.set(0, 1.6, 0);
+      d.step(1 / 60, 0);
+      expect(shown(d)).toEqual(accessory === "none" ? [] : [accessory]);
+      d.step(1 / 60, 2);
+      expect(shown(d)).toEqual([]);
+    }
+    // Painted as the body is: the same material as its body.
+    const d = createDocent({ ...look, accessory: "hat" });
+    const hat = d.model.getObjectByName("accessory-hat")!;
+    const mats = new Set<THREE.Material>();
+    hat.traverse((o) => (o as THREE.Mesh).isMesh && mats.add((o as THREE.Mesh).material as THREE.Material));
+    expect([...mats]).toEqual([d.metal]);
   });
   it("takes a world's palette as the nearest of its colours", () => {
     const p = inPalette(look, ["#000000", "#ffffff"]);

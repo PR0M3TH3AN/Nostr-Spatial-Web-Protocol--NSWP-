@@ -52942,6 +52942,12 @@ else diffuseColor.rgb = pGlow * 0.3;`
     }
     const hands2 = { 1: bone("leftHand"), [-1]: bone("rightHand") };
     const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
+    let accessory = null;
+    model2.traverse((o) => {
+      if (!/^accessory-[a-z]+$/.test(o.name)) return;
+      o.visible = o.name === `accessory-${look.accessory}`;
+      if (o.visible) accessory = o;
+    });
     const legs = { ...file.legs };
     const arms = { ...file.arms };
     return {
@@ -52961,6 +52967,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
       neck: bone("neck"),
       head: bone("head"),
       lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
+      accessory,
       materials: [...own2.values()],
       // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
       turnHand(side, fingers, palm) {
@@ -53002,7 +53009,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
     const dress = (file) => {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
-      body.head.add(headSocket);
+      (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
       holder.add(body.model);
       materials.push(...body.materials);
       figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
@@ -53016,6 +53023,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
       if (!b) return;
       const { file, model: model2 } = b;
       b.lods.forEach((l, i) => l && (l.visible = i === level2));
+      if (b.accessory) b.accessory.visible = level2 < 2;
       b.measure();
       headEuler.setFromQuaternion(head.quaternion, "YXZ");
       const want2 = headEuler.y + Math.PI;

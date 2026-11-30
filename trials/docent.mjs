@@ -162,7 +162,9 @@ try {
     cost[n] = await page.evaluate(() => window.docentTrial.measure(90));
   }
   check("of fifty from 2 m to 40 m, those within 12 m move fully, the rest more simply", cost[50].full <= 16 && cost[50].full + cost[50].far + cost[50].glide === 50 && cost[50].glide > 0, cost[50]);
-  check("one level of detail drawn for each, three draw calls each", cost[50].calls - cost[0].calls === 150, { with50: cost[50].calls, without: cost[0].calls });
+  // Three draw calls each (body, eye, chest), and one or two for an accessory, worn only nearer than LOD2.
+  const nearer = cost[50].levels[0] + cost[50].levels[1];
+  check("one level of detail drawn for each: three draw calls each, and an accessory's only near", cost[50].calls - cost[0].calls >= 150 && cost[50].calls - cost[0].calls <= 150 + 2 * nearer, { with50: cost[50].calls, without: cost[0].calls, nearer });
   check("they walk", cost[10].steps > 10, cost[10].steps);
   await page.evaluate(() => window.docentTrial.look([0, 2.2, 7], [0, 1.2, -6]));
   await page.screenshot({ path: join(shots, "crowd-fifty.png"), timeout: 120000 });

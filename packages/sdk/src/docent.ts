@@ -59,8 +59,9 @@ export interface DocentFigure extends Figure {
   /** Every material of its own, for fading it as someone comes close. */
   readonly materials: readonly THREE.Material[];
   /**
-   * Where something worn on the head hangs, as a held thing hangs at a hand: on the head's bone, so it turns with
-   * the head (docs/backlog/hats.md). Empty for now; at the artist's named socket once the file has one.
+   * Where something worn on the head hangs, as a held thing hangs at a hand (docs/backlog/hats.md): on the file's
+   * `headTop`, -Z forward and +Y up, so a hat's file sits on it as it is, the middle of its base at the origin.
+   * Empty for now: the look's accessory is the file's own, beside it.
    */
   readonly headSocket: THREE.Object3D;
   readonly options: DocentOptions;
@@ -298,6 +299,8 @@ interface Body {
   neck: THREE.Object3D;
   head: THREE.Object3D;
   lods: (THREE.Object3D | undefined)[];
+  /** The look's accessory, the file's own node for it (none for `none`), shown but on a far Docent. */
+  accessory: THREE.Object3D | null;
   materials: THREE.Material[];
   /**
    * Its legs and arms as they are now, read from its own bones on every step: phase 2 lengthens a limb by moving
@@ -361,6 +364,14 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   }
   const hands: Record<number, THREE.Object3D> = { 1: bone("leftHand"), [-1]: bone("rightHand") };
   const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
+  // The look's accessory: the file has each under `headTop`, painted from the body; one shows, the rest are hidden.
+  let accessory: THREE.Object3D | null = null;
+  model.traverse((o) => {
+    // The nodes themselves: a node of two parts is loaded as a group of meshes named `accessory-hat_1` and so on.
+    if (!/^accessory-[a-z]+$/.test(o.name)) return;
+    o.visible = o.name === `accessory-${look.accessory}`;
+    if (o.visible) accessory = o;
+  });
   const legs: LegShape = { ...file.legs };
   const arms: ArmShape = { ...file.arms };
   return {
@@ -380,6 +391,7 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     neck: bone("neck"),
     head: bone("head"),
     lods: ["LOD0", "LOD1", "LOD2"].map((n) => model.getObjectByName(n)),
+    accessory,
     materials: [...own.values()],
     // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
     turnHand(side, fingers, palm) {
@@ -428,7 +440,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const dress = (file: DocentFile | null): boolean => {
     if (!file || disposed) return false;
     body = makeDocentBody(file, wearing);
-    body.head.add(headSocket);
+    (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
@@ -444,6 +456,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     if (!b) return;
     const { file, model } = b;
     b.lods.forEach((l, i) => l && (l.visible = i === level));
+    if (b.accessory) b.accessory.visible = level < 2;
     b.measure();
     // Which way the head faces, and so which way the body does: a person turns their body to follow their head
     // once it is turned well round, and walks the way they look.
