@@ -85,6 +85,19 @@ act on your wallet and files and post as you, within your limits". A
 wallet connection (NWC) stays on BitLogin's own page; sending a token
 waits for the wallet to have it.
 
+## Profile, deletion and relay-list changes in the VR way (the owner, 2026-11-30)
+
+The orchestrator had described "post approvals" too narrowly: what a world
+may ask (`propose`) is a change of profile, a deletion, or a change of
+relay list. Told that, drawn in VR, a hacked world could use them to
+delete wallet or account records or redirect tips, and asked whether they
+should stay on BitLogin's own page: "Allow them in VR". So they are drawn
+in VR for whoever chose the VR way, with the pairing's words saying so
+plainly, a floor in BitLogin's frame (a deletion in VR never names the
+wallet's, the account's or the Vault's own records; a profile change
+keeps the lightning address and verified name), and a notice on the phone
+for each.
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
