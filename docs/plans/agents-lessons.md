@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The artist's hands, fitted: fingers that close on what is held (D152, 2026-11-30; free)
+
+- **From bitportal-art ff11fec** (the Docent's hands reshaped, at 0.85;
+  `docs/backlog/how-things-are-held.md`), copied into the trial only.
+- **The palm on the grip:** a grip's point is where `rightPalm` or
+  `leftPalm` goes, read from the model (6.35 cm along the fingers, 3 cm
+  out), in place of an estimate from the knuckles.
+- **The fingers:** posed by the clips `hand-<pose>-<side>`, sampled at a
+  grip's new `closed`. Where a grip doesn't say: wrap 0.6, pinch 1, flat
+  1, trigger 0.48. Hands at rest use `relaxed`.
+- **The blaster:** the right hand in `trigger`, the index on the trigger
+  only while it aims and along the frame otherwise; the left hand `flat`,
+  cupped under the right fist. **The mug:** by its handle, as a `pinch`
+  (the playground draws cups as boxes, so no handle shows yet). **A wide
+  box with no grips declared:** guessed as two `flat` hands under it
+  toward its back, carried clear of the chest and low enough to see over.
+- **The shape gains `closed`:** how far a grip's hand closes, 0 to 1.
+- **Checks:** the playground's gate, 1,026 of 1,026. Pictures went to the
+  owner. On `agents/playground`, not merged.
+- **Not done:** the visitor's own hands in VR, and the kit's mug model in
+  the café.
+- *For items (the kit):* a grip may say `closed`; left out, a default by
+  the way the hand closes.
+
 ## An agent that gets rattled: Strain, Keep Your Head, Nerve (D151, 2026-11-30; free)
 
 - **Asked by the owner:** an agent that gets overwhelmed, loses focus and
