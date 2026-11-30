@@ -1952,6 +1952,25 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## One skill system (D133, 2026-11-30; free)
+
+- **One shape** (the owner's "The room and arena skills should become one
+  system"): the arena's skills are ordinary skills of the rooms' shape,
+  which gained three optional parts: a score on an offer, `prepare` (what
+  a skill adds to what the body knows first, such as callouts heard) and
+  `rides` (something done alongside the choice, such as topping up while
+  walking). One gatherer and one learned set.
+- **One picker:** the highest score, first among equals, by chance among
+  near-ties only with variety; and the near-ties a model may be asked
+  about. The arena's rules, variety, the tactics decider and the room
+  rules all use it.
+- **Unchanged, checked line by line:** every measured battery and arena
+  round gives the same 21 lines as before; gate 959 of 959.
+- *For the kit:* one skill shape for every game (needs, offers, an
+  optional score, prepare, rides) and one picker holding rules first,
+  variety, and a model only where unsure; worlds and items publish skills
+  in that shape.
+
 ## "Stand up", and a body's own clearance (D132, 2026-11-25; free)
 
 - **"Stand up"** (eight phrasings) takes a seated body back to where it
