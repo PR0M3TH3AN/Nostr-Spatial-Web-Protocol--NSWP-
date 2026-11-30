@@ -131,6 +131,17 @@ try {
   await ben.page.waitForTimeout(1500);
   const after = (await ben.info())[0];
   check("the Docent Ben sees takes steps as Ada walks", after.steps - before >= 4, { before, after: after.steps });
+  // Standing still on a flat screen, whatever her head's pitch: upright, the hips over the feet, the knees near
+  // straight, the feet on the floor, the arms hanging. Looking down a little, then level.
+  const standing = [];
+  for (const pitch of [-20, 0]) {
+    await ada.ev((p) => window.__nswpTest.face(90, p), pitch);
+    await ben.page.waitForTimeout(1500);
+    standing.push({ pitch, head: (await ben.info())[0].head, stance: (await ben.info())[0].stance });
+  }
+  results.standing = standing;
+  const upright = (s) => s && Math.max(...s.knees) < 15 && s.hipsOff < 0.06 && Math.abs(s.feetUp) < 0.03 && Math.max(...s.arms) < -60;
+  check("Ada standing still is drawn upright: hips over feet, knees near straight, feet on the floor, arms down", standing.every((x) => upright(x.stance)), standing);
   await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-standing.png") });
   const fileFetches = fetched.filter((f) => f.endsWith("/docent.glb"));
   check("each visitor fetches the Docent once, from the world's own /docent/kit/", JSON.stringify(fileFetches.sort()) === JSON.stringify(["Ada:/docent/kit/docent.glb", "Ben:/docent/kit/docent.glb"]), fetched);
@@ -161,6 +172,11 @@ try {
     check(`${n} Docents made`, await page.evaluate((k) => window.docentTrial.setup(k, "crowd"), n), n);
     cost[n] = await page.evaluate(() => window.docentTrial.measure(90));
   }
+  // None of the fifty, at any level, moving fully, capped or gliding, has its upper arms within 20 degrees of level:
+  // nobody is left in the file's bind pose.
+  const fifty = await page.evaluate(() => window.docentTrial.stances());
+  const armsOut = fifty.filter((s) => Math.max(...s.arms) > -20);
+  check("of fifty walking, none has its arms out in the bind pose", armsOut.length === 0, armsOut);
   check("of fifty from 2 m to 40 m, those within 12 m move fully, the rest more simply", cost[50].full <= 16 && cost[50].full + cost[50].far + cost[50].glide === 50 && cost[50].glide > 0, cost[50]);
   // Three draw calls each (body, eye, chest), and one or two for an accessory, worn only nearer than LOD2.
   const nearer = cost[50].levels[0] + cost[50].levels[1];
@@ -172,6 +188,8 @@ try {
   await page.evaluate(() => window.docentTrial.look([0, 1.5, 6], [0, 1.0, 2]));
   await page.screenshot({ path: join(shots, "close-four-walking.png"), timeout: 120000 });
   await page.evaluate(() => window.docentTrial.setup(4, "facing"));
+  const still = await page.evaluate(() => window.docentTrial.stances());
+  check("four standing still stand upright: knees near straight, hips over feet, arms hanging", still.every((s) => Math.max(...s.knees) < 15 && s.hipsOff < 0.06 && Math.max(...s.arms) < -60), still);
   await page.evaluate(() => window.docentTrial.look([0, 1.5, 6], [0, 1.0, 2]));
   await page.screenshot({ path: join(shots, "close-four-looks.png"), timeout: 120000 });
   // Thirty, all within 12 m: the cap, not the distance, decides.
