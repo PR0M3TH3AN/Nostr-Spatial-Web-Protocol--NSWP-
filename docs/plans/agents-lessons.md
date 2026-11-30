@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The Agent Playground: the demos as areas of one world to walk around in (D143, 2026-11-30; free)
+
+- **A local kit world** (`~/agent-trials/playground-world`, a copy of the
+  first trial world): outside every repository, on 127.0.0.1:4370 only, no
+  relays, no signer, a dead Airlock; the kit untouched. Asked for by the
+  owner the same day (`docs/backlog/agents-playground-world.md`).
+- **Four areas off a plaza,** each with a panel when you come near: the
+  café (the bartender serves your own words, with the scripted greeting,
+  faces and beeps); the vault room (a keeper; "Bring me the gold box"
+  opens the vault first); the skills arena (any of the 15 rounds played by
+  Docents, the tested skill on or off); the range (item flight and the
+  rack of nine). Pits can be watched from above; far areas rest.
+- **Checked in the browser:** each area played, the range's results match
+  the arena viewer's for the same seed, and every request stayed on
+  127.0.0.1.
+- **Shared by the world and the viewer now:** recording a round and
+  drawing it with Docents into any group, the rounds, and drawing any
+  declared world as plain shapes. On `agents/playground` (1e66786), not
+  merged.
+- *For the kit:* a world can host many declared areas, each with its own
+  agents and frame of reference, only the near ones running, the world's
+  `canStand` deferring to each area: the shape a BitPortal playground
+  would take. *For BitPortal:* an NPC-only one needs no keys, so a public
+  one would not wait on BitLogin's vault; deploying it, publishing it and
+  showing agents to other visitors stay the owner's word and the kit's
+  work.
+
 ## Scripted scenes beside the rules, and an NPC's face and beeps with no model (D141, D142, 2026-11-30; free)
 
 - **A sequence is data** (D141): steps of go, face, say, act, wait, until,
