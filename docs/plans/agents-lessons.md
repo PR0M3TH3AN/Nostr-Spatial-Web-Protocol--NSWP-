@@ -1952,6 +1952,63 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## From the owner walking the playground: gaze, idling, and consoles in the world (D144, 2026-11-30; free)
+
+- **Floors no longer flicker:** separate heights and a polygon offset.
+  The playground's flat floors ignore pointer rays, so the kit's
+  click-to-walk isn't blocked by a raised floor.
+- **Agents look the visitor in the face:** the agent's update takes the
+  visitor's eye height each frame (the camera's, which in VR is the
+  headset, standing or seated). The Docent's own eye height is measured
+  from its eye screen.
+- **Idling by default:** with no routine declared, an agent goes back to
+  where it started 6 s after a task and looks round there. It never gets
+  up from a seat it was told to sit on; `idle: false` turns it off.
+- **Consoles in the world** (`src/embed/console3d.ts`): rows as data (a
+  title, words, choices to step through, a number stepper, buttons),
+  pressed by a click on a flat screen or by `select` from either headset
+  hand (trigger or pinch), the kit's own door event. Every playground
+  panel is one now; the skills arena has "Play all".
+- **Checks:** the playground's gate, 990 of 991; the one failure was a
+  test made flaky by the new default idle, since fixed. On
+  `agents/playground` (9fdb896), not merged. **Not yet tried in a real
+  headset:** console presses by controller and pinch, and gaze at a seated
+  visitor.
+- *For the kit:* a world's own pressable 3D things need the same `select`
+  path as doors; the kit captures the pointer on a press, so a world has
+  to listen at the window, and worlds keep rebuilding press-anywhere
+  panels: worth a kit helper. A world's decorative floors should ignore
+  raycasts, or they block stepping. *For the protocol:* a visitor's eye
+  height is useful to agents (gaze, the height a thing is handed over
+  at); a world can pass the camera's.
+
+## The Agent Playground: the demos as areas of one world to walk around in (D143, 2026-11-30; free)
+
+- **A local kit world** (`~/agent-trials/playground-world`, a copy of the
+  first trial world): outside every repository, on 127.0.0.1:4370 only, no
+  relays, no signer, a dead Airlock; the kit untouched. Asked for by the
+  owner the same day (`docs/backlog/agents-playground-world.md`).
+- **Four areas off a plaza,** each with a panel when you come near: the
+  café (the bartender serves your own words, with the scripted greeting,
+  faces and beeps); the vault room (a keeper; "Bring me the gold box"
+  opens the vault first); the skills arena (any of the 15 rounds played by
+  Docents, the tested skill on or off); the range (item flight and the
+  rack of nine). Pits can be watched from above; far areas rest.
+- **Checked in the browser:** each area played, the range's results match
+  the arena viewer's for the same seed, and every request stayed on
+  127.0.0.1.
+- **Shared by the world and the viewer now:** recording a round and
+  drawing it with Docents into any group, the rounds, and drawing any
+  declared world as plain shapes. On `agents/playground` (1e66786), not
+  merged.
+- *For the kit:* a world can host many declared areas, each with its own
+  agents and frame of reference, only the near ones running, the world's
+  `canStand` deferring to each area: the shape a BitPortal playground
+  would take. *For BitPortal:* an NPC-only one needs no keys, so a public
+  one would not wait on BitLogin's vault; deploying it, publishing it and
+  showing agents to other visitors stay the owner's word and the kit's
+  work.
+
 ## Scripted scenes beside the rules, and an NPC's face and beeps with no model (D141, D142, 2026-11-30; free)
 
 - **A sequence is data** (D141): steps of go, face, say, act, wait, until,
