@@ -121,7 +121,13 @@ describe("what another engine takes from the kit", () => {
     expect(visitor).toMatch(/if stamp != _console_stamp or _console_picture == null:[\s\S]{0,260}var pixels := Nswp\.console_pixels\(\)/);
     expect(visitor.match(/Nswp\.console_pixels\(\)/g)).toHaveLength(1);
     // One list of rows decides what is lit and what a press lands on.
-    expect(visitor).toMatch(/var row := _console_row\(at as Vector2\)[\s\S]{0,120}lit = str\(row\.id\)[\s\S]{0,160}Nswp\.console\(\{"press": lit, "have": _console_stamp\}\)/);
+    // A press says where it landed too, for a song's bar on the flat menu's own drawing (`?menu=sheet`).
+    expect(visitor).toMatch(/var row := _console_row\(at as Vector2\)[\s\S]{0,120}lit = str\(row\.id\)[\s\S]{0,320}Nswp\.console\(\{"press": lit, "at": \[spot\.x, spot\.y\], "have": _console_stamp\}\)/);
+    // Where the kit says its menu scrolls, a stick pushed while a hand points at it scrolls it, and the kit's hands are
+    // told the sticks are at rest meanwhile: they don't walk or turn the visitor.
+    expect(visitor).toMatch(/_console_scrolls = bool\(now\.get\("scrolls", false\)\)/);
+    expect(visitor).toMatch(/Nswp\.console\(\{"scroll": -push \* delta \* 600\.0, "have": _console_stamp\}\)/);
+    expect(visitor).toMatch(/if _console_scrolls and _console_open and not _console_holding\.is_empty\(\):[\s\S]{0,320}calm\["stick"\] = \[0\.0, 0\.0\][\s\S]{0,120}var meant := Nswp\.hands\(told, delta, _stepped\)/);
     // The box's look is what the kit said for that row, and a row the kit gives no light for is not lit.
     expect(visitor).toMatch(/var look: Variant = row\.get\("lit"\)\n\t\tif typeof\(look\) != TYPE_DICTIONARY:\n\t\t\treturn/);
     for (const part of ["fill", "fillAlpha", "stroke", "strokeAlpha", "line", "corners"]) expect(visitor, part).toContain(`look.get("${part}"`);
