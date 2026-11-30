@@ -338,6 +338,7 @@ when. Ask the orchestrator before using one that isn't here.
 | `useWorldSigner(signer: WorldSigner): void` (a place hands the kit's menu its signer outright; `worldSigner()` then returns it) and `addVrWayControls(controls, opts?)` (the VR way's tabs and rows, for a place with its own identity section; `addViewControls` adds them the same way). Given 2026-11-30 | the NSWP builder | the VR way in BitPortal's own room (`docs/backlog/everything-in-vr.md`) | 2026-11-30 |
 | `VrWayControlsOptions` {`presenting`, `section`}, `VR_WAY_TABS` = 3, `ui/vr-way-controls.ts`. Given with PR 657's merge, 2026-11-30 | the NSWP builder | the VR way in BitPortal's own room (#657) | 2026-11-30 |
 | The VR way's tab ids `bl-asks`, `bl-wallet`, `bl-files` (`VR_ASKS_TAB`, `VR_WALLET_TAB`, `VR_FILES_TAB`), in place of the longer ones a client's menu dropped; `OWN_PAGE_WORDS` exported from `nswp-sdk/three`. Given 2026-12-01 | the NSWP builder | the VR way's tabs in a client's menu (BitPortal's headset trial) | 2026-12-01 |
+| `ASKS_FIRST` = "bl-asks" (`menu-above.ts`, kit-internal: the tab said first of a world's own, so a client's limits always keep it) and the trial visit `vrway` (`trials/menu-client.mjs`). Given with PR 668's merge, 2026-12-01 | the NSWP builder | BitLogin inside VR above a world, shape (A) (#668) | 2026-12-01 |
 
 ## Trying things together
 
