@@ -74,8 +74,29 @@ function badge(image: CanvasImageSource, width: number, height: number): HTMLCan
   return canvas;
 }
 
+/**
+ * A picture cropped from its middle to fill `width` by `height` exactly, on a canvas of that size: for a screen of
+ * lit dots (the Docent's face, 24 by 24, and chest, 36 by 24), where each pixel is one dot.
+ */
+function cropToDots(width: number, height: number) {
+  return (image: CanvasImageSource, w: number, h: number): HTMLCanvasElement => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext("2d")!;
+    // The largest box of the screen's shape that fits in the picture, from its middle.
+    const scale = Math.min(w / width, h / height);
+    const [sw, sh] = [width * scale, height * scale];
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
+    return canvas;
+  };
+}
+
+type Shape = (image: CanvasImageSource, width: number, height: number) => HTMLCanvasElement;
+
 /** Fetched with nothing of the visitor's sent along, and never more than the limit. */
-async function byFetch(url: string): Promise<HTMLCanvasElement | null> {
+async function byFetch(url: string, shape: Shape = badge): Promise<HTMLCanvasElement | null> {
   const res = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", signal: AbortSignal.timeout(PICTURE_LIMITS.waitMs) });
   if (!res.ok) return null;
   const type = res.headers.get("content-type") ?? "";
@@ -85,14 +106,14 @@ async function byFetch(url: string): Promise<HTMLCanvasElement | null> {
   if (blob.size > PICTURE_LIMITS.bytes) return null;
   const bitmap = await createImageBitmap(blob);
   try {
-    return badge(bitmap, bitmap.width, bitmap.height);
+    return shape(bitmap, bitmap.width, bitmap.height);
   } finally {
     bitmap.close();
   }
 }
 
 /** For a page whose own rules let it show an image from elsewhere but not fetch one. */
-function byImage(url: string): Promise<HTMLCanvasElement | null> {
+function byImage(url: string, shape: Shape = badge): Promise<HTMLCanvasElement | null> {
   return new Promise((done) => {
     const img = new Image();
     const timer = setTimeout(() => done(null), PICTURE_LIMITS.waitMs);
@@ -102,7 +123,7 @@ function byImage(url: string): Promise<HTMLCanvasElement | null> {
     img.onload = () => {
       clearTimeout(timer);
       try {
-        done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? badge(img, img.naturalWidth, img.naturalHeight) : null);
+        done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? shape(img, img.naturalWidth, img.naturalHeight) : null);
       } catch {
         done(null);
       }
@@ -133,6 +154,28 @@ export function loadPicture(address: unknown): Promise<HTMLCanvasElement | null>
       .then((got) => got ?? byImage(url))
       .catch(() => null);
     loaded.set(url, asked);
+  }
+  return asked;
+}
+
+/**
+ * Someone's picture as a screen of lit dots would show it: cropped from its middle to fill `width` by `height`, one
+ * pixel to a dot (a profile picture on the Docent's face, 24 by 24; a banner on its chest, 36 by 24). The same
+ * fetch, under the same rules, as `loadPicture`: only an https address, nothing of the visitor's sent, its type and
+ * size checked, and nothing for a visitor who turned pictures off. Asked for once for each address and size.
+ */
+export function loadPictureDots(address: unknown, width: number, height: number): Promise<HTMLCanvasElement | null> {
+  const url = cleanPicture(address);
+  const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
+  if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+  const key = `${w}x${h} ${url}`;
+  let asked = loaded.get(key);
+  if (!asked) {
+    asked = byFetch(url, cropToDots(w, h))
+      .catch(() => null)
+      .then((got) => got ?? byImage(url, cropToDots(w, h)))
+      .catch(() => null);
+    loaded.set(key, asked);
   }
   return asked;
 }

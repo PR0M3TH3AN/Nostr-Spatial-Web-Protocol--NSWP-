@@ -16,7 +16,8 @@ import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
 import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, STRIDE } from "./sound-store.js";
 
-import { loadPicture, onPicturesChange, showsPictures } from "./picture.js";
+import { loadPicture, loadPictureDots, onPicturesChange, showsPictures } from "./picture.js";
+import { CHEST_DOTS, EYE_DOTS } from "./docent-screens.js";
 import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
 import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
@@ -116,6 +117,13 @@ export interface PresenceOptions {
    */
   figure?: "docent" | "simple";
   /**
+   * Whether people's pictures are shown on the Docents' faces and chests here: their profile picture on the eye, their
+   * banner on the chest. Left out, they are, for a visitor who sees pictures at all; false, every face is the one
+   * their mark chooses and every chest their mark, for everyone here. The visitor's own switch still turns pictures off
+   * for them anywhere.
+   */
+  pictures?: boolean;
+  /**
    * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"): its manifest's
    * `avatar`, as `parseManifest` reads it. Asked each time it matters. Left out, or with no `vrm` or `glb` in its
    * `formats`, everyone is drawn as their simple look, as before; with `dress: "own"`, too, since the world dresses
@@ -152,6 +160,8 @@ export interface AvatarInfo {
   steps: number;
   /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
   stance: ReturnType<typeof docentStance>;
+  /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
+  screens: { face: "picture" | "set"; chest: "banner" | "mark" } | null;
   /** True until their pass has checked out. */
   guest: boolean;
   /** The identity key behind them, if proven. */
@@ -833,6 +843,7 @@ export function createPresence(d: PresenceOptions): Presence {
       a.docentMark = markSprite(look.mark);
       figure.head.add(a.docentMark);
     }
+    if (isDocent(figure)) queueMicrotask(() => showDocentScreens(a));
     // Wearing their own model: the figure's own shape isn't drawn, only what hangs from it.
     if (a.model) showFigure(figure, false);
     if (a.mark) figure.head.add(a.mark);
@@ -891,6 +902,27 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!showsChat()) for (const a of avatars.values()) dropBubble(a);
   });
 
+  /**
+   * What a Docent's screens show of a member: their profile picture on its eye, their banner on its chest, as lit dots
+   * (`loadPictureDots`: the picture rules, and nothing for a visitor who turned pictures off). Only where their pass
+   * says so (a guest has neither), and where this world shows pictures on faces at all; otherwise the face their
+   * mark chooses and their mark. A blocked person is never drawn, so nothing of theirs is shown.
+   */
+  const showDocentScreens = (a: Avatar) => {
+    const f = a.figure;
+    if (!isDocent(f)) return;
+    const may = d.pictures !== false && showsPictures() && !a.member.guest;
+    const show = (address: string | undefined, dots: readonly [number, number], set: (c: HTMLCanvasElement | null) => void) => {
+      if (!may || !address) return set(null);
+      void loadPictureDots(address, dots[0], dots[1]).then((c) => {
+        // They may have changed, gone, or been dressed again while it was fetched.
+        if (a.figure === f && avatars.has(a.member.pubkey)) set(c);
+      });
+    };
+    show(a.member.picture, EYE_DOTS, (c) => f.setFace(c));
+    show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
+  };
+
   /** Take a member's picture off them, and let go of what it was drawn with. */
   const dropPicture = (a: Avatar) => {
     if (!a.picture) return;
@@ -905,6 +937,8 @@ export function createPresence(d: PresenceOptions): Presence {
    * no picture, or to a visitor who has turned pictures off.
    */
   const showPicture = (a: Avatar) => {
+    // The Docent's face and chest follow their pass and this visitor's switch too.
+    showDocentScreens(a);
     const from = !a.member.guest && showsPictures() ? (a.member.picture ?? "") : "";
     if (from === (a.pictureFrom ?? "")) return;
     a.pictureFrom = from;
@@ -1787,6 +1821,7 @@ export function createPresence(d: PresenceOptions): Presence {
           figure: isDocent(a.figure) ? ("docent" as const) : ("simple" as const),
           steps: isDocent(a.figure) ? a.figure.steps : 0,
           stance: isDocent(a.figure) ? docentStance(a.figure) : null,
+          screens: isDocent(a.figure) ? a.figure.showing : null,
           guest: a.member.guest,
           identity: a.member.identity ?? null,
         };

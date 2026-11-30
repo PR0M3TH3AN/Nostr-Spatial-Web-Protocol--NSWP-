@@ -244,6 +244,23 @@ Pictures go to the orchestrator with each; none is committed.
 - **Not yet tried in a headset:** a tracked hand reached for, and the cost on a Quest. `DOCENT_LIMITS` is read
   afresh every frame, so a headset may lower `rigs` while it runs.
 
+## Slice 2, as built (2026-11-30)
+
+- **The eye and the chest are panels of lit dots** (`docent-screens.ts`, after the artist's `led-screen.js`): one
+  program for every Docent. The eye: their profile picture, 24 by 24, in a ring that glows their `light`; else a
+  face of the artist's set chosen by their mark. The chest: their banner's middle, 36 by 24, their mark small in the
+  corner; else their mark, large.
+- **A picture is a small texture of its own** (24 by 24 or 36 by 24), given to the panel whole, as the artist's
+  `PLAYER.md` has it, in place of the one shared atlas of pictures this plan said: the same draw calls, a few
+  hundred bytes each, and nothing to share out. The faces of the set are tiles of the artist's atlas, one picture for
+  everyone (`packages/sdk/assets/docent/docent-faces.*`).
+- **`PERSON_FACES`** are eight calm faces of the artist's atlas (idle, smile, happy, curious, thoughtful, wink, ok,
+  star): there is no set drawn for people yet.
+- **The banner** is on the pass (`banner`, by the rules of `picture`; protocol/10); BitLogin fills it, as asked.
+  Until it does, chests show the mark.
+- **Proposed names:** `DocentFigure.setFace`, `setChest` and `showing`; `screens` in a person's info, for tests.
+- Not yet: the emoji (slice 3), the blink, a designation on an agent's chest (slice 4).
+
 ## Not in phase 1
 
 A headset driving the body, sizes, hands closing as the visitor's, sitting, a

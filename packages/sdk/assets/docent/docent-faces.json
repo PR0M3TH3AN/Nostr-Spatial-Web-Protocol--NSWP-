@@ -1,0 +1,477 @@
+{
+ "tile_px": 24,
+ "atlas_px": 384,
+ "columns": 16,
+ "names": "given by the orchestrator, 2026-11-25: eye.show(face, { ms }), eye.idle(), chest.show(emoji)",
+ "spare_tiles_for_font_emoji": [
+  49,
+  255
+ ],
+ "faces": {
+  "idle": {
+   "tiles": [
+    0
+   ],
+   "frames": [
+    "idle"
+   ],
+   "frame_ms": 0,
+   "feeling": null,
+   "emoji": null
+  },
+  "blink": {
+   "tiles": [
+    1,
+    2,
+    3
+   ],
+   "frames": [
+    "blink"
+   ],
+   "frame_ms": 60,
+   "feeling": null,
+   "emoji": null,
+   "overlay": true
+  },
+  "happy": {
+   "tiles": [
+    4
+   ],
+   "frames": [
+    "happy/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "happy",
+   "emoji": "😊"
+  },
+  "excited": {
+   "tiles": [
+    5,
+    6
+   ],
+   "frames": [
+    "excited/0",
+    "excited/1"
+   ],
+   "frame_ms": 250,
+   "feeling": "excited",
+   "emoji": "🤩"
+  },
+  "sad": {
+   "tiles": [
+    7
+   ],
+   "frames": [
+    "sad/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "sad",
+   "emoji": "🙁"
+  },
+  "angry": {
+   "tiles": [
+    8
+   ],
+   "frames": [
+    "angry/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "angry",
+   "emoji": "😠"
+  },
+  "curious": {
+   "tiles": [
+    9
+   ],
+   "frames": [
+    "curious/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "curious",
+   "emoji": "🤨"
+  },
+  "surprised": {
+   "tiles": [
+    10
+   ],
+   "frames": [
+    "surprised/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "surprised",
+   "emoji": "😮"
+  },
+  "thoughtful": {
+   "tiles": [
+    11
+   ],
+   "frames": [
+    "thoughtful/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "thoughtful",
+   "emoji": "🤔"
+  },
+  "nervous": {
+   "tiles": [
+    12
+   ],
+   "frames": [
+    "nervous/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "nervous",
+   "emoji": "😬"
+  },
+  "annoyed": {
+   "tiles": [
+    13
+   ],
+   "frames": [
+    "annoyed/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "annoyed",
+   "emoji": "😒"
+  },
+  "sarcastic": {
+   "tiles": [
+    14
+   ],
+   "frames": [
+    "sarcastic/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "sarcastic",
+   "emoji": "🙄"
+  },
+  "mischievously": {
+   "tiles": [
+    15
+   ],
+   "frames": [
+    "mischievously/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "mischievously",
+   "emoji": "😏"
+  },
+  "whispers": {
+   "tiles": [
+    16
+   ],
+   "frames": [
+    "whispers/0"
+   ],
+   "frame_ms": 0,
+   "feeling": null,
+   "emoji": "🤫"
+  },
+  "shouting": {
+   "tiles": [
+    17
+   ],
+   "frames": [
+    "shouting/0"
+   ],
+   "frame_ms": 0,
+   "feeling": null,
+   "emoji": "😫"
+  },
+  "laughs": {
+   "tiles": [
+    18,
+    19
+   ],
+   "frames": [
+    "laughs/0",
+    "laughs/1"
+   ],
+   "frame_ms": 180,
+   "feeling": "happy",
+   "emoji": "😂"
+  },
+  "chuckles": {
+   "tiles": [
+    20,
+    21
+   ],
+   "frames": [
+    "chuckles/0",
+    "chuckles/1"
+   ],
+   "frame_ms": 220,
+   "feeling": "happy",
+   "emoji": "😄"
+  },
+  "giggles": {
+   "tiles": [
+    22,
+    23
+   ],
+   "frames": [
+    "giggles/0",
+    "giggles/1"
+   ],
+   "frame_ms": 200,
+   "feeling": "happy",
+   "emoji": "🤭"
+  },
+  "sighs": {
+   "tiles": [
+    24
+   ],
+   "frames": [
+    "sighs/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "sad",
+   "emoji": "😮‍💨"
+  },
+  "gasps": {
+   "tiles": [
+    25
+   ],
+   "frames": [
+    "gasps/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "surprised",
+   "emoji": "😲"
+  },
+  "crying": {
+   "tiles": [
+    26,
+    27
+   ],
+   "frames": [
+    "crying/0",
+    "crying/1"
+   ],
+   "frame_ms": 300,
+   "feeling": "sad",
+   "emoji": "😭"
+  },
+  "snorts": {
+   "tiles": [
+    28
+   ],
+   "frames": [
+    "snorts/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "annoyed",
+   "emoji": "😤"
+  },
+  "smile": {
+   "tiles": [
+    29
+   ],
+   "frames": [
+    "smile/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "happy",
+   "emoji": "🙂"
+  },
+  "wink": {
+   "tiles": [
+    30
+   ],
+   "frames": [
+    "wink/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "mischievously",
+   "emoji": "😉"
+  },
+  "love": {
+   "tiles": [
+    31
+   ],
+   "frames": [
+    "love/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "happy",
+   "emoji": "😍"
+  },
+  "sleepy": {
+   "tiles": [
+    32,
+    33
+   ],
+   "frames": [
+    "sleepy/0",
+    "sleepy/1"
+   ],
+   "frame_ms": 600,
+   "feeling": null,
+   "emoji": "😴"
+  },
+  "confused": {
+   "tiles": [
+    34
+   ],
+   "frames": [
+    "confused/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "curious",
+   "emoji": "😕"
+  },
+  "heart": {
+   "tiles": [
+    35,
+    36
+   ],
+   "frames": [
+    "heart/0",
+    "heart/1"
+   ],
+   "frame_ms": 350,
+   "feeling": "happy",
+   "emoji": "❤️"
+  },
+  "star": {
+   "tiles": [
+    37
+   ],
+   "frames": [
+    "star/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "excited",
+   "emoji": "⭐"
+  },
+  "question": {
+   "tiles": [
+    38
+   ],
+   "frames": [
+    "question/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "curious",
+   "emoji": "❓"
+  },
+  "idea": {
+   "tiles": [
+    39,
+    40
+   ],
+   "frames": [
+    "idea/0",
+    "idea/1"
+   ],
+   "frame_ms": 400,
+   "feeling": "excited",
+   "emoji": "💡"
+  },
+  "wave": {
+   "tiles": [
+    41,
+    42
+   ],
+   "frames": [
+    "wave/0",
+    "wave/1"
+   ],
+   "frame_ms": 220,
+   "feeling": "happy",
+   "emoji": "👋"
+  },
+  "yes": {
+   "tiles": [
+    43
+   ],
+   "frames": [
+    "yes/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "happy",
+   "emoji": "✅"
+  },
+  "no": {
+   "tiles": [
+    44
+   ],
+   "frames": [
+    "no/0"
+   ],
+   "frame_ms": 0,
+   "feeling": null,
+   "emoji": "❌"
+  },
+  "alert": {
+   "tiles": [
+    45
+   ],
+   "frames": [
+    "alert/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "surprised",
+   "emoji": "⚠️"
+  },
+  "ok": {
+   "tiles": [
+    46
+   ],
+   "frames": [
+    "ok/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "happy",
+   "emoji": "👍"
+  },
+  "music": {
+   "tiles": [
+    47,
+    48
+   ],
+   "frames": [
+    "music/0",
+    "music/1"
+   ],
+   "frame_ms": 300,
+   "feeling": "happy",
+   "emoji": "🎵"
+  },
+  "pauses": {
+   "tiles": [
+    0
+   ],
+   "frames": [
+    "idle"
+   ],
+   "frame_ms": 0,
+   "feeling": null,
+   "emoji": null
+  },
+  "think": {
+   "tiles": [
+    11
+   ],
+   "frames": [
+    "think/0"
+   ],
+   "frame_ms": 0,
+   "feeling": "thoughtful",
+   "emoji": "🤔"
+  },
+  "laugh": {
+   "tiles": [
+    18,
+    19
+   ],
+   "frames": [
+    "laugh/0",
+    "laugh/1"
+   ],
+   "frame_ms": 180,
+   "feeling": "happy",
+   "emoji": "😂"
+  }
+ }
+}

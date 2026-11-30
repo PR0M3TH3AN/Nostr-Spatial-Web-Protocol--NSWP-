@@ -21,6 +21,11 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
+// The pictures a named visitor's pass says are theirs (slice 2: the Docent's face and chest), kept on the world's own
+// address in this trial: the kit's mark as a face, and a world's preview as a banner.
+const FACE_FILE = join(NSWP, "packages", "sdk", "assets", "mark", "mark-tile-512.png");
+const BANNER_FILE = join(NSWP, "sites", "previews", "022d009727fa780364a4d880c921969be2d41c9e4f7808d47ccb31b6686e4736.webp");
 
 const WORLD = "https://grove.test";
 const CROWD = "https://docent.test";
@@ -51,7 +56,7 @@ try {
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
   const fetched = [];
   const elsewhere = new Set();
-  const visitor = async (name) => {
+  const visitor = async (name, arrival = null) => {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
       ws.onMessage((raw) => {
@@ -81,7 +86,9 @@ try {
         elsewhere.add(url.origin);
         return route.abort();
       }
-      if (url.pathname.startsWith("/docent/")) fetched.push(`${name}:${url.pathname}`);
+      if (url.pathname.startsWith("/docent/") || url.pathname.startsWith("/trial/")) fetched.push(`${name}:${url.pathname}`);
+      if (url.pathname === "/trial/face.png") return route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: readFileSync(FACE_FILE) });
+      if (url.pathname === "/trial/banner.webp") return route.fulfill({ status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(BANNER_FILE) });
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
@@ -90,7 +97,7 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
     page.on("console", (m) => { if (m.type() === "error" && /shader|THREE\.WebGLProgram/i.test(m.text())) errors.push(`${name}: ${m.text().slice(0, 300)}`); });
-    await page.goto(`${WORLD}/`, { timeout: 60000 });
+    await page.goto(arrival ? core.buildArrivalUrl(`${WORLD}/`, { entry: "main-entrance", ...arrival }) : `${WORLD}/`, { timeout: 60000 });
     for (let i = 0; i < 200; i++) {
       if (await page.evaluate(() => window.__nswpTest?.crossing?.() === "none").catch(() => false)) break;
       await page.waitForTimeout(300);
@@ -99,7 +106,13 @@ try {
     const ev = (fn, arg) => page.evaluate(fn, arg);
     return { name, page, errors, ev, info: () => ev(() => window.__nswpTest.roomInfo()) };
   };
-  const ada = await visitor("Ada");
+  // Ada goes by name: a throwaway key, made here and gone with the trial, and a pass for this world saying where her
+  // picture and her banner are. Ben is a guest: no pass, so neither.
+  const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const adaKey = crypto.getRandomValues(new Uint8Array(32));
+  const sessionKey = crypto.getRandomValues(new Uint8Array(32));
+  const pass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(sessionKey), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Ada", picture: `${WORLD}/trial/face.png`, banner: `${WORLD}/trial/banner.webp` }), adaKey);
+  const ada = await visitor("Ada", { airlock: "https://client.example/airlock/", pass, sessionKey: hex(sessionKey) });
   const ben = await visitor("Ben");
   await ada.ev(() => window.__nswpTest.controls.run("room-join"));
   await ada.page.waitForTimeout(2000);
@@ -114,6 +127,10 @@ try {
   };
   const seen = await until(ben, (people) => people.length === 1 && people[0].figure === "docent" && people[0].visible);
   check("Ben sees Ada as the Docent", !!seen, await ben.info());
+  // Her face and her chest (slice 2): Ben sees her picture on her eye and her banner on her chest, as lit dots;
+  // she sees his face from the artist's set and his mark, as he is a guest.
+  check("Ben sees Ada's picture on her Docent's eye and her banner on its chest", !!(await until(ben, (people) => people[0]?.screens?.face === "picture" && people[0]?.screens?.chest === "banner")), (await ben.info())[0]?.screens);
+  check("Ada sees Ben, a guest, with the face his mark chooses and his mark on his chest", !!(await until(ada, (people) => people[0]?.screens?.face === "set" && people[0]?.screens?.chest === "mark")), (await ada.info())[0]?.screens);
   check("Ada sees Ben as the Docent", !!(await until(ada, (people) => people.length === 1 && people[0].figure === "docent")), await ada.info());
 
   // Ben stands 3.5 m from Ada's spot, facing it; Ada walks 3 m across in front of him, facing the way she goes, and back.
@@ -143,11 +160,23 @@ try {
   const upright = (s) => s && Math.max(...s.knees) < 15 && s.hipsOff < 0.06 && Math.abs(s.feetUp) < 0.03 && Math.max(...s.arms) < -60;
   check("Ada standing still is drawn upright: hips over feet, knees near straight, feet on the floor, arms down", standing.every((x) => upright(x.stance)), standing);
   await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-standing.png") });
+  // Face to face: Ada turned to Ben, a step in front of him, for a picture of her screens.
+  await ada.ev(() => window.__nswpTest.face(180));
+  await ada.ev(([x, z]) => window.__nswpTest.teleport(x, z), [ax, az + 1.2]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-face-and-chest.png") });
+  // Ben turns other people's pictures off: her eye and chest go back to her face from the set and her mark.
+  await ben.ev(() => window.__nswpTest.controls.run("people-pictures"));
+  check("with Ben's pictures off, her eye shows the face her mark chooses and her chest her mark", !!(await until(ben, (people) => people[0]?.screens?.face === "set" && people[0]?.screens?.chest === "mark", 10000)), (await ben.info())[0]?.screens);
+  const pictureFetches = fetched.filter((f) => f.includes("/trial/"));
+  results["what was fetched of her pictures, by whom"] = pictureFetches;
+  check("her pictures are fetched by Ben from where her pass says, under the picture rules", pictureFetches.some((f) => f === "Ben:/trial/face.png") && pictureFetches.some((f) => f === "Ben:/trial/banner.webp"), pictureFetches);
   const fileFetches = fetched.filter((f) => f.endsWith("/docent.glb"));
   check("each visitor fetches the Docent once, from the world's own /docent/kit/", JSON.stringify(fileFetches.sort()) === JSON.stringify(["Ada:/docent/kit/docent.glb", "Ben:/docent/kit/docent.glb"]), fetched);
-  // The room asks its own ICE service and the world names its sign-in address, as always, and the trial refuses both:
+  // The room asks its own ICE service, the world names its sign-in address, and Ada's world asks after her Airlock
+  // (this trial's stand-in), as always, and the trial refuses each:
   // nothing else is asked for, and nothing of the Docent's comes from anywhere but the world.
-  check("nothing of the Docent's is fetched from anywhere else", [...elsewhere].every((o) => o === "https://bitlogin.network" || /^https:\/\/bitblocks-ice\./.test(o)), [...elsewhere]);
+  check("nothing of the Docent's is fetched from anywhere else", [...elsewhere].every((o) => o === "https://bitlogin.network" || o === "https://client.example" || /^https:\/\/bitblocks-ice\./.test(o)), [...elsewhere]);
   check("no page errors and no shader errors in the room", ada.errors.length + ben.errors.length === 0, [...ada.errors, ...ben.errors]);
   await ada.page.context().close();
   await ben.page.context().close();

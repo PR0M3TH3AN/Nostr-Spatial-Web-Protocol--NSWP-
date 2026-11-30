@@ -823,7 +823,7 @@ const passTags = (over: Record<string, string | null> = {}): string[][] =>
 // A device's own key: key 2 is a headset's, which key 1, the identity on the phone, lets make passes at the museum.
 const deviceGrant = sign(buildDeviceGrant({ device: PK2, origin: MUSEUM, label: "Meta Quest Browser", createdAt: T0 - 3600 }));
 const devicePass = sign(buildRoomPass({ session: PK3, origin: MUSEUM, name: "Alice", createdAt: T0 }), KEY2);
-type PassVector = { name: string; description: string; event: unknown; origin: string; now: number; session?: string; device?: unknown; devicesOut?: [string, number][]; expect: { valid: boolean; errors: string[]; warnings: string[]; pubkey?: string; name?: string; picture?: string; about?: string; guest?: boolean; device?: string } };
+type PassVector = { name: string; description: string; event: unknown; origin: string; now: number; session?: string; device?: unknown; devicesOut?: [string, number][]; expect: { valid: boolean; errors: string[]; warnings: string[]; pubkey?: string; name?: string; picture?: string; banner?: string; about?: string; guest?: boolean; device?: string } };
 const passVectors: PassVector[] = [
   { name: "valid", description: "Key 1 says the session key speaks for it at the museum, for four hours.", event: goodPass, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice" } },
   { name: "valid_without_a_name", description: "A name is optional. Without one a reader shows the key.", event: sign(buildRoomPass({ session: PK3, origin: MUSEUM, createdAt: T0 })), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "" } },
@@ -853,6 +853,24 @@ const passVectors: PassVector[] = [
     now: T0 + 60,
     session: PK3,
     expect: { valid: true, errors: [], warnings: ["picture_ignored"], pubkey: PK1, name: "Alice", picture: "" },
+  },
+  {
+    name: "with_a_banner",
+    description: "A banner is where the visitor's own profile keeps theirs, by the rules of a picture: an https address, signed with everything else. The Docent shows it on its chest.",
+    event: sign(buildRoomPass({ session: PK3, origin: MUSEUM, name: "Alice", banner: "https://pictures.example/alice-banner.webp", createdAt: T0 })),
+    origin: MUSEUM,
+    now: T0 + 60,
+    session: PK3,
+    expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", banner: "https://pictures.example/alice-banner.webp" },
+  },
+  {
+    name: "a_banner_that_cannot_be_fetched_is_ignored",
+    description: "Anything but an https address is no banner at all. The pass still stands.",
+    event: rawPass([...passTags(), ["name", "Alice"], ["banner", "http://pictures.example/plain.webp"]]),
+    origin: MUSEUM,
+    now: T0 + 60,
+    session: PK3,
+    expect: { valid: true, errors: [], warnings: ["banner_ignored"], pubkey: PK1, name: "Alice", banner: "" },
   },
   {
     name: "with_a_few_words_about_them",
@@ -921,6 +939,7 @@ for (const v of passVectors) {
   expectEqual(`pass/${v.name} warnings`, codes(r.warnings), [...v.expect.warnings].sort());
   if (r.ok) expectEqual(`pass/${v.name} who`, [r.value.pubkey, r.value.name], [v.expect.pubkey, v.expect.name]);
   if (r.ok && v.expect.picture !== undefined) expectEqual(`pass/${v.name} picture`, r.value.picture, v.expect.picture);
+  if (r.ok && v.expect.banner !== undefined) expectEqual(`pass/${v.name} banner`, r.value.banner, v.expect.banner);
   if (r.ok && v.expect.about !== undefined) expectEqual(`pass/${v.name} about`, r.value.about, v.expect.about);
   if (r.ok && v.expect.guest !== undefined) expectEqual(`pass/${v.name} guest`, r.value.guest, v.expect.guest);
   if (r.ok && v.expect.device !== undefined) expectEqual(`pass/${v.name} device`, r.value.device, v.expect.device);

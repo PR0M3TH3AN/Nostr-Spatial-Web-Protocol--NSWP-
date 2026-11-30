@@ -55,6 +55,7 @@ It says: "at this site, until this time, the session key speaks for me."
 | `expiration` | When the pass stops. 4 hours after `created_at` by default, 12 at most |
 | `name` | Optional. What the visitor chose to be called: one line, at most 48 characters. A client that knows their Nostr profile uses the name in it |
 | `picture` | Optional. Where their picture is: an `https` address, at most 300 characters. The one in their Nostr profile ("Pictures", below) |
+| `banner` | Optional. Where their banner is, by the rules of `picture`: the one in their Nostr profile (kind 0, `banner`). A reader shows it on the figure's chest ("Pictures", below) |
 | `about` | Optional. A few words they wrote about themselves: one line of plain text, at most 280 characters. The start of the `about` in their Nostr profile ("Who someone is", below) |
 | `nswp:guest` | Optional, `"1"`. The identity is a guest account its sign-in address made, not yet secured ("A guest", below) |
 
@@ -239,8 +240,8 @@ Nostr is where people already have a name and a face. A visitor who goes by
 name brings both.
 
 - **A picture comes from a pass and from nowhere else.** The visitor's own
-  client reads it from their Nostr profile (kind 0, `picture`) and puts its
-  address on the pass. Their identity key signs the pass, so the picture is
+  client reads it from their Nostr profile (kind 0, `picture`, and `banner`
+  for the banner, under the same rules) and puts its address on the pass. Their identity key signs the pass, so the picture is
   theirs: nobody is given a face on someone else's say-so. A guest has none.
 - **Only an `https` address is a picture.** Anything else is ignored, and
   the pass still stands. A world never asks a relay about its visitors to

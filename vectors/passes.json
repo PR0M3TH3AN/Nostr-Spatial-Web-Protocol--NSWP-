@@ -230,6 +230,98 @@
       }
     },
     {
+      "name": "with_a_banner",
+      "description": "A banner is where the visitor's own profile keeps theirs, by the rules of a picture: an https address, signed with everything else. The Docent shows it on its chest.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ],
+          [
+            "banner",
+            "https://pictures.example/alice-banner.webp"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "a568fd5ab67998ea89a6019e70900b46b47deb9824749239202f9feddc0c8450",
+        "sig": "a526ea9e58fb094780f806f3b1ba3cc46a61945c79dd328dd061602e27d7f99a792c13abf059838f5fa5748b73fc99348c4a047ac176a4efdf7d2dae0975c20d"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "banner": "https://pictures.example/alice-banner.webp"
+      }
+    },
+    {
+      "name": "a_banner_that_cannot_be_fetched_is_ignored",
+      "description": "Anything but an https address is no banner at all. The pass still stands.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ],
+          [
+            "banner",
+            "http://pictures.example/plain.webp"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "ca210d90732fa21ca969cfe394aebfda77fa7edcaebcac5774a64e1b64fe4db8",
+        "sig": "d482c173494670a2355dec7523867aabb485f9994200656e3aa927bb3e7b7224cd8824559e6ec4451f94335e7a153e482e374585b42e1b781cb94f3333e8ed78"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "banner_ignored"
+        ],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "banner": ""
+      }
+    },
+    {
       "name": "with_a_few_words_about_them",
       "description": "What they wrote about themselves in their profile: their own words, signed with everything else.",
       "event": {
