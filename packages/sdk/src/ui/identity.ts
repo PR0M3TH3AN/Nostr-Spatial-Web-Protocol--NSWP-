@@ -225,52 +225,52 @@ export function unansweredWords(signer: WorldSigner): string {
 }
 
 /** The signer this page uses now: its own client's, or one a place handed over (`useWorldSigner`). */
-let current: WorldSigner | null = null;
-/** Whether the kit made `current` itself, and may dispose of it when another is handed over. */
-let madeHere = false;
-const changeFns = new Set<() => void>();
-const wordFns = new Set<(words: string) => void>();
-let unhook: (() => void) | null = null;
+let signerNow: WorldSigner | null = null;
+/** Whether the kit made `signerNow` itself, and may dispose of it when another is handed over. */
+let signerMadeHere = false;
+const signerChangeFns = new Set<() => void>();
+const signerWordFns = new Set<(words: string) => void>();
+let signerUnhook: (() => void) | null = null;
 /** Listen to the signer in use, for everyone who listens through `worldSigner()`; and once, ask for a pass. */
-const attach = (signer: WorldSigner): void => {
-  unhook?.();
+const attachSigner = (signer: WorldSigner): void => {
+  signerUnhook?.();
   const offChange = signer.onChange(() => {
     // Signed in with no pass for that key: one is asked for. A refusal is not asked about again (seekPass).
     if (signer.state !== "unlocked") seekAfter = 0;
     void seekPass();
-    for (const fn of [...changeFns]) fn();
+    for (const fn of [...signerChangeFns]) fn();
   });
   // A signer of an older shape, handed over, may have no words to pass on.
   const offWords =
     typeof signer.onRefusedWords === "function"
       ? signer.onRefusedWords((words) => {
-          for (const fn of [...wordFns]) fn(words);
+          for (const fn of [...signerWordFns]) fn(words);
         })
       : () => {};
-  unhook = () => {
+  signerUnhook = () => {
     offChange();
     offWords();
   };
 };
-const inUse = (): WorldSigner => {
-  if (current) return current;
+const signerInUse = (): WorldSigner => {
+  if (signerNow) return signerNow;
   // Where their own client said it is; or beside that client's Airlock.
-  current = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
-  madeHere = true;
-  attach(current);
+  signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+  signerMadeHere = true;
+  attachSigner(signerNow);
   // And once more when a pass that was held has run out, which the minute's look notices.
   if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 60_000);
-  return current;
+  return signerNow;
 };
 /**
  * The one face every part of the kit holds: it is always the signer in use, so a signer handed over after some part
  * already holds this (`useWorldSigner`) is the one that part uses from then on, and its listeners go with it.
  */
-const face = new Proxy({} as WorldSigner, {
+const signerFace = new Proxy({} as WorldSigner, {
   get(_, key) {
-    if (key === "onChange") return (fn: () => void) => (changeFns.add(fn), () => void changeFns.delete(fn));
-    if (key === "onRefusedWords") return (fn: (words: string) => void) => (wordFns.add(fn), () => void wordFns.delete(fn));
-    const signer = inUse();
+    if (key === "onChange") return (fn: () => void) => (signerChangeFns.add(fn), () => void signerChangeFns.delete(fn));
+    if (key === "onRefusedWords") return (fn: (words: string) => void) => (signerWordFns.add(fn), () => void signerWordFns.delete(fn));
+    const signer = signerInUse();
     const value = (signer as unknown as Record<PropertyKey, unknown>)[key];
     return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(signer) : value;
   },
@@ -279,8 +279,8 @@ const face = new Proxy({} as WorldSigner, {
 /** This page's one signer, from the visitor's own client (signer.ts), or the one a place handed over. "none" when there is neither. */
 export function worldSigner(): WorldSigner {
   // Made at the first asking, as it always was: its frame starts loading then.
-  inUse();
-  return face;
+  signerInUse();
+  return signerFace;
 }
 
 /**
@@ -291,18 +291,18 @@ export function worldSigner(): WorldSigner {
  * own sign-in stays its own.
  *
  * Call it before the controls are made. Called after, it is still safe: every part already made holds the kit's one
- * face of the signer, which is this one from then on, with its listeners moved across and told of the change. A
+ * signerFace of the signer, which is this one from then on, with its listeners moved across and told of the change. A
  * signer the kit had made for itself is disposed; one handed over before is left to whoever made it.
  */
 export function useWorldSigner(signer: WorldSigner): void {
-  if (signer === current) return;
-  const before = current;
-  const wasMadeHere = madeHere;
-  current = signer;
-  madeHere = false;
-  attach(signer);
+  if (signer === signerNow) return;
+  const before = signerNow;
+  const wasMadeHere = signerMadeHere;
+  signerNow = signer;
+  signerMadeHere = false;
+  attachSigner(signer);
   if (before && wasMadeHere) before.dispose();
-  if (before) for (const fn of [...changeFns]) fn();
+  if (before) for (const fn of [...signerChangeFns]) fn();
 }
 
 let kept: Saves | null = null;
