@@ -98,6 +98,34 @@ wallet's, the account's or the Vault's own records; a profile change
 keeps the lightning address and verified name), and a notice on the phone
 for each.
 
+## BitPortal's own room in the VR way (decided 2026-11-30)
+
+BitLogin found that the portal, signed in from a phone, is to the signer a
+plain site of the family: the hand-off a phone sends at a pairing never
+carries an application's permission set. So with the VR way chosen, the
+portal's room gets it like any world of the family. Kept, since every
+flat function is to work in VR and BitPortal is one place. The rule stays
+where it has its purpose: `vr` never together with an application's
+permission set.
+
+The other side is open: signed in from a phone, the portal has none of
+its application permissions (no `read`, no sealed messages). BitPortal is
+reading what its shell does in that state (live since Way 1).
+
+## Things bought elsewhere, shown to a world in VR (open, 2026-11-30)
+
+BitLogin found before the switch-on: in the VR way a world can name any
+listing; if the visitor holds it but bought it elsewhere, the "show this
+world?" question is drawn by the world itself, which can press its own
+yes and take the receipt (what was bought, from whom, when). Outside VR
+that question is on BitLogin's own page. A world never gets the list.
+
+Built closed behind one constant until the owner says which way: closed
+(the world learns nothing; shown only from BitLogin's own page), or open
+(allowed in VR, with a phone notice naming the world and the listing, the
+pairing's words saying so, and at most 5 a day per world). Put to the
+owner 2026-11-30.
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
