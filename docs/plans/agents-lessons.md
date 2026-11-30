@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Ammunition, three skills for it, and every skill tested with all the others on (D145, 2026-11-30; free)
+
+- **Ammunition as data:** a weapon may declare spare rounds; reloads draw
+  on them; a dry weapon says so; ammo boxes lie on the floor. Unlimited
+  unless said, so no earlier number moved.
+- **Three skills, each over 30 seeds, on against off:** Swap, Don't
+  Reload (helpless with an enemy close for 32 s against 88 s); Seek Ammo
+  (dry with a target in sight for 76 s against 902 s; 32 targets downed
+  against 21); Fire Discipline (198 hits against 184 from the same
+  rounds: small).
+- **How many skills work at once:** each skill in its own round with
+  every other skill on: 15 of 17 hold (16 of 17 as tested). Found on the
+  way and fixed: Share Knowledge had stopped Disengage outright (it
+  counted friends waiting behind a wall). Two against two moved: blue
+  downs less, and with Share alone it loses more rounds (won 10, lost 15;
+  was 11 and 11). Recorded there.
+- **The Gauntlet, every skill at once:** the agent is downed far less (30
+  times against 133 with none) but downs fewer hostiles: the protective
+  skills win over fighting, and Track hurts there.
+- **The playground** has a fifth area, the ammo yard, with "Play all".
+  The playground's gate: 997 of 997. On `agents/playground` (8983b36),
+  not merged.
+- *For items (the kit):* rounds carried (spare) belong in an item's data
+  beside clip and reload time. *For agents:* test every skill with all
+  the others on as well as alone; interference is real and shows up only
+  that way (Share against Disengage, here).
+
 ## From the owner walking the playground: gaze, idling, and consoles in the world (D144, 2026-11-30; free)
 
 - **Floors no longer flicker:** separate heights and a polygon offset.
