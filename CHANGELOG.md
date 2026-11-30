@@ -8,6 +8,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - **The fault:** a client's menu never said what was held to the next world. It left `holding` out of everything it said down, so as not to hand a world its own report back, and so the next page was never told. Now its first word to the next page says what was in their hand in the world they left, once. That page takes it up only where it is in their own bag, as ever (protocol/17-items.md).
   - **A thing held but not in their bag isn't carried** (it was put on the link, and the next world quietly refused it), and the door says so as they go: "… stays here: it isn't in your bag, so it isn't carried through a door." (`Bagging.leftBehind()`.)
 
+## 0.101.0
+
 - **One press to take a thing and hold it** (SDK `bagging.ts`; tests `bag`; `trials/menu-client.mjs`, the visit `bag`). From the owner's live faults (`docs/backlog/items-quick-and-for-guests.md`): "There are too many steps to equip an item."
   - **A press on a thing's tile does it:** the thing held is put away; a thing in the bag is held; a thing offered here is held, and put in the bag in the same press wherever the page can write the bag (a client, which holds the key that signs it), a first bag too. Its card opens with it, with everything else there is to do with it.
   - **Where the bag can't be written** (a world with no client), a thing offered is still held with one press, and one plain line says the bag is unchanged. A visitor with no key here sees what is offered and can hold it too.
