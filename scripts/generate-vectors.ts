@@ -911,6 +911,7 @@ const passVectors: PassVector[] = [
   { name: "a_grant_naming_the_identity", description: "A grant can't name the identity key as the device.", event: goodPass, device: sign({ kind: 27305, created_at: T0 - 3600, tags: [["nswp:device", PK1], ["nswp:origin", MUSEUM], ["expiration", String(T0 + 86400)]], content: "" }), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["bad_device_grant"], warnings: [] } },
   { name: "a_pass_is_not_a_grant", description: "What came as the grant is a pass, of kind 27300.", event: devicePass, device: goodPass, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["bad_device_grant"], warnings: [] } },
   { name: "a_device_signed_out", description: "Key 1's list of devices signed out names key 2, before a time after the grant was made: its passes speak for nobody.", event: devicePass, device: deviceGrant, devicesOut: [[PK2, T0]], origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_signed_out"], warnings: [] } },
+  { name: "a_pass_outliving_its_grant", description: "Key 1's grant runs out two hours after the pass was made, and the pass would last four: the pass holds until the grant runs out, and no longer.", event: devicePass, device: sign(buildDeviceGrant({ device: PK2, origin: MUSEUM, createdAt: T0 - 3600, ttlSec: 3 * 3600 })), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", device: PK2, expiresAt: T0 + 2 * 3600 } },
   { name: "a_device_granted_again", description: "Key 2 was signed out before a time, and granted again after it: the new grant holds.", event: devicePass, device: deviceGrant, devicesOut: [[PK2, T0 - 7200]], origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", device: PK2 } },
 ];
 for (const v of passVectors) {
@@ -923,6 +924,7 @@ for (const v of passVectors) {
   if (r.ok && v.expect.about !== undefined) expectEqual(`pass/${v.name} about`, r.value.about, v.expect.about);
   if (r.ok && v.expect.guest !== undefined) expectEqual(`pass/${v.name} guest`, r.value.guest, v.expect.guest);
   if (r.ok && v.expect.device !== undefined) expectEqual(`pass/${v.name} device`, r.value.device, v.expect.device);
+  if (r.ok && v.expect.expiresAt !== undefined) expectEqual(`pass/${v.name} expiresAt`, r.value.expiresAt, v.expect.expiresAt);
 }
 
 // ---------------------------------------------------------------------- devices signed out

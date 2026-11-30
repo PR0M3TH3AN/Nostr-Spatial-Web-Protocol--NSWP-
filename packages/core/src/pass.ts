@@ -203,15 +203,18 @@ export function verifyRoomPass(event: unknown, opts: VerifyPassOptions): Result<
   // Made by a device key: believed as the identity's that granted it, and only as theirs.
   let pubkey = event.pubkey;
   let device = "";
+  let until = expiresAt;
   if (opts.device !== undefined) {
     const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
     if (granted) {
-      pubkey = granted;
+      pubkey = granted.identity;
       device = event.pubkey;
-      if (session === granted) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
+      // A pass never outlives the grant behind it.
+      until = Math.min(expiresAt, granted.until);
+      if (session === granted.identity) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
     }
   }
-  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
 }
 
 // ---------------------------------------------------------------------------------------------- device keys
@@ -275,10 +278,10 @@ export function buildDeviceGrant(input: DeviceGrantInput): EventTemplate {
 }
 
 /**
- * Check a device grant for a pass made by `maker`, at `origin`. Says who the identity is when it holds, and adds its
- * errors to `c` when it doesn't.
+ * Check a device grant for a pass made by `maker`, at `origin`. Says who the identity is, and when the grant runs
+ * out, when it holds, and adds its errors to `c` when it doesn't.
  */
-function checkDeviceGrant(grant: unknown, at: { origin: string; now: number; maker: string; devicesOut?: ReadonlyMap<string, number> | undefined }, c: Collector): string | null {
+function checkDeviceGrant(grant: unknown, at: { origin: string; now: number; maker: string; devicesOut?: ReadonlyMap<string, number> | undefined }, c: Collector): { identity: string; until: number } | null {
   if (!verifyEvent(grant)) {
     c.error("bad_device_grant", "device", "The device grant is not a validly signed Nostr event.");
     return null;
@@ -312,7 +315,7 @@ function checkDeviceGrant(grant: unknown, at: { origin: string; now: number; mak
   if (grant.created_at > at.now + PASS_LIMITS.skewSec) fail("device_grant_in_future", "device.created_at", "The device grant is dated in the future.");
   const before = at.devicesOut?.get(device);
   if (before !== undefined && grant.created_at < before) fail("device_signed_out", "device", "The identity has signed this device out.");
-  return ok ? grant.pubkey : null;
+  return ok ? { identity: grant.pubkey, until: expiresAt } : null;
 }
 
 export interface DevicesOutInput {

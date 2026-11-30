@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Device keys: a pass never outlives its grant, and an unreached sign-out list is tried again after an hour** (core `pass.ts`; SDK `devices-out.ts`; `scripts/generate-vectors.ts`, `vectors/passes.json`; NSWP-10; tests `devices-out`). The orchestrator's two follow-ups to part 3.
+  - **`VerifiedPass.expiresAt` for a headset's pass is the earlier of the pass's own expiry and its grant's.** A room lets them go, or makes them a guest, when the grant runs out, as for any pass that runs out. New vector `a_pass_outliving_its_grant`.
+  - **Only a read of the list of devices signed out that some relay answered counts for the day.** One that reached no relay, or failed, is tried again after an hour (`DEVICES_OUT_RETRY_MS`), so one bad moment doesn't leave a signed-out headset trusted for a second day.
+
 - **Device keys, part 3: a device signed out from the phone, and "Do this from your phone."** (SDK `devices-out.ts`, `refused.ts`, `room.ts`, `presence.ts`, `index.ts`, `signer.ts`, and the refusals in `scores.ts`, `achievements.ts`, `messages.ts`, `room-controls.ts`, `people.ts`, `bag.ts`, `front-room.ts`; core `signing.ts`; NSWP-10; tests `devices-out`, `room-device`, `refused`, core `signing`). This completes the kit's side of device keys.
   - **The list of devices signed out (37312) is read** for an identity when someone arrives by its headset's pass, at most once a day for each identity, and kept on the device (`createDevicesOut`, `devicesOut()`; at most 200 identities kept). Where no relay answers, the grant's own expiry is the backstop.
   - **A room checks a headset's pass against the list known**, and asks for a newer one (`JoinOptions.devicesOut`; the kit's rooms pass `devicesOut()`). If the list names that device from after its grant was made, the pass no longer counts. In a room that shows only named people, they are let go. Anywhere else, they are a guest, and that pass isn't read again this visit. `arrival.identity()` checks against the list known, too.

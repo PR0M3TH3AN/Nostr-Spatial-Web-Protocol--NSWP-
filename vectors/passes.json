@@ -1423,6 +1423,70 @@
       }
     },
     {
+      "name": "a_pass_outliving_its_grant",
+      "description": "Key 1's grant runs out two hours after the pass was made, and the pass would last four: the pass holds until the grant runs out, and no longer.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794438000"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "ee538f1d93311bcca34dae96c967c866f1c6b321a691a4a7733c1b31b2ae448b",
+        "sig": "69714bf5dda67da0c6ae4fd45623f92d2dfa35a29cd514ced12aea3dfdfc129a5ba11099245a66f74120f1a066abadc0ed3b89b69cc39e380a646066390a451a"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "device": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "expiresAt": 1794438000
+      }
+    },
+    {
       "name": "a_device_granted_again",
       "description": "Key 2 was signed out before a time, and granted again after it: the new grant holds.",
       "event": {

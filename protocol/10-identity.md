@@ -148,7 +148,9 @@ A pass that comes with a device grant is believed only when everything in
   with a time after the grant's `created_at`.
 
 Then the pass is the **identity's** (the key that signed the grant), and the
-reader may show that it was made by a device. The pass's session key must not
+reader may show that it was made by a device. It holds until its own
+`expiration` or the grant's, whichever comes first: a pass never outlives its
+grant. The pass's session key must not
 be the identity key either. A pass that fails is ignored, as always: its owner
 stays a guest. The vectors cover each line (`vectors/passes.json`).
 
@@ -178,8 +180,9 @@ and takes the later time where a device is named twice. It names public device
 keys only.
 
 A world reads the list from the identity's relays when someone arrives by a
-device pass, at most once a day for each identity, and keeps it meanwhile. The
-grant's own expiry is the backstop where no relay answers.
+device pass, at most once a day for each identity, and keeps it meanwhile. Only
+a read some relay answered counts for the day: one that reached no relay is
+tried again after an hour. The grant's own expiry is the backstop meanwhile.
 
 ### What a device key can and can't do
 
