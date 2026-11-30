@@ -218,10 +218,11 @@ press inside VR open a window, so this is the check.
 ## 12. The flat screen's menu in your headset (five minutes; on the live site, once the kit with it is live)
 
 **Why:** you said "Yes, build it" to the headset menu that is the flat screen's own, every tab, 1.0 m wide with the
-bar under it. It is built behind a switch in the address until the rest of it is in, so you can try it first:
-`?menu=sheet` after any world's address (for example `https://gallery.bitblocks.network/?menu=sheet`).
+bar under it. Until kit 0.97.0 it was behind a switch in the address (`?menu=sheet`); **from kit 0.98.0 it is the
+menu in every world, the Godot ones too** (the Foundry), and the old headset console is gone.
 
-1. Open that address in the Quest's browser, enter VR, and open the menu (the Menu button, or hold B or Y).
+1. Open any world in the Quest's browser (for example `https://gallery.bitblocks.network/`), enter VR, and open the
+   menu (the Menu button, or hold B or Y). Then the same in the Foundry (`https://foundry.bitblocks.network/`).
 2. Read a row without leaning in. Point at tabs and rows: each comes forward a little as you point at it.
 3. Press a tab, then a row (Sound, then Effects, say). Point at a key on the bar under the menu.
 4. On a long tab, point at the menu and push a thumbstick up or down: the list scrolls, and you don't move.

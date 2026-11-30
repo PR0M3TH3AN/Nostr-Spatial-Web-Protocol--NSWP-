@@ -1,4 +1,4 @@
-// The flat menu's own drawing in a headset (`?menu=sheet`, packages/sdk/src/console-sheet.ts; docs/plans/headset-menu.md,
+// The flat menu's own drawing, the headset's menu (packages/sdk/src/console-sheet.ts; docs/plans/headset-menu.md,
 // step 3), in the Gallery, in a made-up Quest 3 (iwer). Everything is pointed at with a controller and pressed with its
 // trigger, as a visitor does, through the world's own select: no call into the menu presses anything.
 //
@@ -70,7 +70,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
-  await page.goto(`${WORLD}/?menu=sheet`, { timeout: 60000 });
+  await page.goto(`${WORLD}/`, { timeout: 60000 });
   await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
   // A long tab, so that there is something to scroll: thirty stand-in rows. And a tab of rows a headset draws its
   // own way: one to type in, a song's bar, one that takes a file. What each is given is kept, to be read back.

@@ -1301,12 +1301,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     lastT = t;
     input!.update(dt);
     panels!.update(t, dt);
-    // The keyboard and the library's board come up where the console is: it steps aside for them. The flat menu's
-    // drawing (`?menu=sheet`) comes back when they have gone, on the same tab and with the chat panel beside it where
-    // that was up: what was typed was most often for it.
+    // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
+    // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
+    // most often for it.
     const busy = panels!.keyboard.open || panels!.library.showing;
     if (busy && !wasBusy) {
-      steppedAside = xrConsole.open && !!xrConsole.sheet;
+      steppedAside = xrConsole.open;
       xrConsole.setOpen(false);
     }
     if (!busy && wasBusy && steppedAside && renderer.xr.isPresenting) xrConsole.setOpen(true);
