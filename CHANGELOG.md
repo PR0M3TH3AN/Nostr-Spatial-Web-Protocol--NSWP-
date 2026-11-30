@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Other people's crossings ripple a door's water** (SDK `presence.ts`, `gone.ts`; `sites/shared/world.ts`; test `gone`). The owner's "a ripple from where a person walks through it", for everyone in the room and not only the visitor.
+  - **`presence.onGone(fn)`:** someone has gone from the room (their goodbye, or they dropped out), and where they last were in the world: their head, from the place they had already sent. Null where no place was heard in the last 3 s, so a stale place makes no ripple, and null while the visitor sees nobody (the crossing's room). Not for someone the visitor blocked, nor for everyone at once when the visitor leaves the room themselves. No new room message: nothing the leaver says about leaving is taken.
+  - **The kit's own worlds** ripple a door's window when someone goes within 1.5 m of it (`ripplePortal`). It happens only in the room, as `onGone` does.
+
 - **Portal windows of water, with a ripple where someone crosses** (SDK `three.ts`, `home.ts`; `sites/shared/world.ts`; test `portal-water`; `trials/portal-water.mjs`; `docs/backlog/portal-water.md`). The owner, 2026-11-30: "can the portals have a water like shader over the 360 photo? ... Almost like a stargate or something? And have it do like a ripple from where a person walks through it?"
   - **`createPortalWindow` is water by default** (`PortalWindowOptions.surface`, `"water"` or `"glass"`). What is behind is bent by a slow swell, with a faint shimmer and a soft glow just inside the arch: calm until touched. `"glass"` is the window as it was. A window made with no options keeps working, and only its look changes.
   - **`ripplePortal(window, at, strength = 1)`:** rings that spread from the point of the window nearest `at` and fade over `PORTAL_WATER.rippleS` (2.5 s). A window holds the latest `PORTAL_WATER.ripples` (8).

@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { bubbleSeconds, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
+import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
 import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, STRIDE } from "./sound-store.js";
 
@@ -242,6 +243,14 @@ export interface Presence {
    * hard right). For a sound they made. Null for someone not drawn yet.
    */
   whereIs(pubkey: string): { distance: number; pan: number } | null;
+  /**
+   * Be told when someone has gone from the room (their goodbye, or they dropped out), and where they last were in
+   * the world: their head, from the place they last sent, or null where none was heard in the last 3 s, so a stale
+   * place is never taken for where they went, and null while the others aren't drawn (`setHidden`). Not for anyone
+   * the visitor blocked, nor for everyone at once when the visitor leaves the room themselves. Returns how to stop
+   * being told.
+   */
+  onGone(fn: (pubkey: string, at: THREE.Vector3 | null) => void): () => void;
   /** Press whoever's picture the ray is on, as choosing them from the People list does. True if someone was. */
   pressAt(raycaster: THREE.Raycaster): boolean;
   /** What pressing a picture does. The room's controls set it. */
@@ -518,6 +527,9 @@ export function createPresence(d: PresenceOptions): Presence {
   const avatars = new Map<string, Avatar>();
   const pendingStreams = new Map<string, MediaStream>();
   let session: RoomSession | null = null;
+  /** Who is told of someone gone (gone.ts), and whether this visitor is leaving the room themselves. */
+  const goneFns = new Set<(pubkey: string, at: THREE.Vector3 | null) => void>();
+  let quitting = false;
   let roomName: string | null = null;
   let sendTimer: ReturnType<typeof setInterval> | undefined;
   let micTrack: MediaStreamTrack | null = null;
@@ -1141,7 +1153,13 @@ export function createPresence(d: PresenceOptions): Presence {
   const leave = () => {
     if (sendTimer) clearInterval(sendTimer);
     sendTimer = undefined;
-    session?.leave();
+    // Everyone is let go as the visitor leaves: nobody has gone anywhere, so nobody is said to have.
+    quitting = true;
+    try {
+      session?.leave();
+    } finally {
+      quitting = false;
+    }
     session = null;
     // A screen is shared with a room, and stops with it. So is music.
     stopScreen();
@@ -1249,6 +1267,21 @@ export function createPresence(d: PresenceOptions): Presence {
       const pending = pendingStreams.get(m.pubkey);
       if (pending) attachAudio(a, pending);
       changed();
+    });
+    // Someone gone, and where they went from: the last place they sent, if fresh (gone.ts). Nowhere while the visitor
+    // sees nobody (`setHidden`, the crossing's room).
+    goneFrom(s, {
+      quitting: () => quitting,
+      hidden: () => hiddenAll,
+      tell: (pubkey, at) => {
+        for (const fn of [...goneFns]) {
+          try {
+            fn(pubkey, at);
+          } catch (err) {
+            console.error("nswp-sdk onGone listener failed", err);
+          }
+        }
+      },
     });
     s.on("leave", (m) => {
       screens.delete(m.pubkey);
@@ -1462,6 +1495,10 @@ export function createPresence(d: PresenceOptions): Presence {
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q));
       const pan = THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
+    },
+    onGone(fn) {
+      goneFns.add(fn);
+      return () => goneFns.delete(fn);
     },
     pressAt(raycaster) {
       const who = this.personAt(raycaster);
