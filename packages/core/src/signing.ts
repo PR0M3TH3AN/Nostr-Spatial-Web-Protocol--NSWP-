@@ -16,7 +16,7 @@ import type { EventTemplate, NostrEvent } from "./event.js";
 import { cleanLine } from "./chat.js";
 import { cleanOrigin } from "./destination.js";
 import { hasEventShape, isHex64 } from "./event.js";
-import { cleanVr, readVrConfirm, type VrConfirm, type VrPart } from "./vr-way.js";
+import { cleanVr, cleanVrFile, readVrConfirm, readVrWallet, VR_CONFIRM, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
@@ -278,7 +278,20 @@ export type SignerRequest =
    */
   | { t: "confirmed"; id: string; confirm: string; yes: boolean; file?: string }
   /** The VR way off for this world, at once, from the visitor's press in it. On again only at a pairing. */
-  | { t: "vrOff"; id: string };
+  | { t: "vrOff"; id: string }
+  /**
+   * The VR way's wallet and files (vr-way.ts; BitLogin's docs/vr-way.md, "What the frame answers"), for the kit to
+   * draw: the wallet's state, an invoice to receive by and its claim, and the visitor's files. Sending, taking a
+   * token and saving a file come back as a `confirm` first.
+   */
+  | { t: "walletState"; id: string }
+  | { t: "walletReceive"; id: string; sats: number; mint?: string }
+  | { t: "walletClaim"; id: string; quote: string }
+  | { t: "walletSend"; id: string; invoice: string }
+  | { t: "walletTake"; id: string; token: string }
+  | { t: "filesList"; id: string }
+  | { t: "fileOpen"; id: string; file: string }
+  | { t: "fileSave"; id: string; name: string; type: string; bytes: Uint8Array; private: boolean };
 
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -361,7 +374,13 @@ export type SignerReply =
    */
   | { t: "refused"; id: string; words?: string }
   /** The VR way: a careful ask put to the kit to draw, in BitLogin's own words and amounts (vr-way.ts), answered by `confirmed`. */
-  | ({ t: "confirm"; id: string } & VrConfirm);
+  | ({ t: "confirm"; id: string } & VrConfirm)
+  /** The VR way: what the wallet holds (`walletState`, and `walletClaim` with `claimed`). */
+  | ({ t: "wallet-state"; id: string } & VrWallet)
+  /** The VR way: an invoice for the visitor's own wallet to be paid by, and its quote to claim it with. */
+  | { t: "invoice"; id: string; invoice: string; quote: string; sats: number }
+  /** The VR way: the visitor's files, as BitLogin lists them. */
+  | { t: "files"; id: string; files: VrFile[] };
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -450,6 +469,12 @@ export function readSignerReply(data: unknown): SignerReply | null {
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
+  if (d.t === "wallet-state") {
+    const wallet = readVrWallet(d);
+    return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
+  }
+  if (d.t === "invoice" && cleanInvoice(d.invoice) && typeof d.quote === "string" && d.quote.length > 0 && d.quote.length <= 200 && Number.isSafeInteger(d.sats) && (d.sats as number) > 0) return { t: "invoice", id: d.id, invoice: cleanInvoice(d.invoice), quote: d.quote, sats: d.sats as number };
+  if (d.t === "files" && Array.isArray(d.files)) return { t: "files", id: d.id, files: d.files.slice(0, VR_CONFIRM.files * 10).map(cleanVrFile).filter((f): f is VrFile => !!f) };
   if (d.t === "confirm") {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;

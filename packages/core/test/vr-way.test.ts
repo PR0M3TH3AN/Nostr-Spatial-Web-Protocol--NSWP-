@@ -30,4 +30,12 @@ describe("the VR way, read", () => {
     const pick = readSignerReply(raw({ t: "confirm", id: "x", confirm: C, what: "pick", files: [{ id: "f1", name: "a/b.png", size: 1, type: "image/png", private: false, folder: "Pictures" }] })) as { files: unknown[] };
     expect(pick.files).toEqual([{ id: "f1", name: "a b.png", size: 1, type: "image/png", private: false, folder: "Pictures" }]);
   });
+
+  it("reads the wallet's state, an invoice and the files, and nothing misshapen", () => {
+    expect(readSignerReply(raw({ t: "wallet-state", id: "w", balance: 10, mints: [{ mint: "https://m.example", sats: 10 }, { mint: 3 }], claimed: false }))).toEqual({ t: "wallet-state", id: "w", balance: 10, mints: [{ mint: "https://m.example", sats: 10 }], claimed: false });
+    expect(readSignerReply(raw({ t: "wallet-state", id: "w", balance: -1, mints: [] }))).toBeNull();
+    expect(readSignerReply(raw({ t: "invoice", id: "i", invoice: "LNBC1U1PX", quote: "q", sats: 100 }))).toEqual({ t: "invoice", id: "i", invoice: "lnbc1u1px", quote: "q", sats: 100 });
+    expect(readSignerReply(raw({ t: "invoice", id: "i", invoice: "not an invoice", quote: "q", sats: 100 }))).toBeNull();
+    expect(readSignerReply(raw({ t: "files", id: "f", files: [{ id: "a", name: "a.txt", size: 1 }, null] }))).toEqual({ t: "files", id: "f", files: [{ id: "a", name: "a.txt", size: 1, type: "application/octet-stream", private: true, folder: "" }] });
+  });
 });

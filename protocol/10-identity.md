@@ -618,6 +618,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
 | `confirmed`, with `confirm`, `yes`, and `file` for a pick | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
+| `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |
 
 A world asks `state` once the frame has loaded, and again a few times: the
 answer is how it knows a signer is there. A signer never sends anything to
@@ -828,6 +829,17 @@ them anything. Where they did:
   the signer answers with `state`, without `vr`. On again only at a pairing.
 - **What is answered is checked as any answer is:** a receipt, a signed
   note, a file. A `confirm` is only words to draw.
+
+- **The wallet and the files, drawn by the world** where `vr` names them:
+  `walletState` (answered by `wallet-state`: `balance`, and `mints` with
+  each one's `sats`), `walletReceive` with `sats` (`invoice`: `invoice`,
+  `quote`, `sats`, an invoice for the visitor's own wallet), `walletClaim`
+  with `quote` (`wallet-state`, with `claimed` once it was paid),
+  `walletSend` with `invoice` and `walletTake` with a cashu `token` (each a
+  `confirm` first; then `paid`, or `wallet-state`), `filesList` (`files`:
+  each one's `id`, `name`, `size`, `type`, `private` and `folder`),
+  `fileOpen` with `file`, an id from that list (`file`), and `fileSave`
+  (a `confirm`, then `file-saved`, into the world's own folder there).
 
 A tip and a wallet connection are always asked on the sign-in address's own
 page, VR way or not.

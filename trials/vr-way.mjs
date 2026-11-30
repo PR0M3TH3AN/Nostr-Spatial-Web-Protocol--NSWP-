@@ -8,6 +8,8 @@
 //   - BitLogin's words where it says no are said, and "Open BitLogin's own page" is offered;
 //   - in a made-up Quest 3 (iwer), the same ask doesn't end the session: the question is in the headset's menu, and
 //     buying from there would stay in VR too;
+//   - the wallet's tab shows what it holds; Receive makes an invoice drawn as a code to scan, which reads back as that
+//     invoice, and the claim brings the sats in; the Files tab lists the files, and one opened is on the card;
 //   - "Use BitLogin inside VR: on" pressed turns it off, and the signer is told (`vrOff`).
 //
 // What is real: this checkout's build of the Grove, its kit, a real Chrome, real mouse presses on the flat page. Made
@@ -65,6 +67,11 @@ addEventListener("message", (e) => {
     return say({ t: "file-saved", id: d.id, name: p.name, size: p.size, private: p.private });
   }
   if (d.t === "buy") return say({ t: "refused", id: d.id, words: "Do this on BitLogin's own page." });
+  if (d.t === "walletState") return say({ t: "wallet-state", id: d.id, balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] });
+  if (d.t === "walletReceive") return say({ t: "invoice", id: d.id, invoice: "lnbc1u1pjexampleinvoicefortrial", quote: "q1", sats: d.sats });
+  if (d.t === "walletClaim") { window.__claims = (window.__claims ?? 0) + 1; return say({ t: "wallet-state", id: d.id, balance: window.__claims >= 2 ? 1300 : 1200, mints: [], claimed: window.__claims >= 2 }); }
+  if (d.t === "filesList") return say({ t: "files", id: d.id, files: [{ id: "f1", name: "notes.txt", size: 11, type: "text/plain", private: true, folder: "Notes" }] });
+  if (d.t === "fileOpen") return say({ t: "file", id: d.id, name: "notes.txt", type: "text/plain", bytes: new TextEncoder().encode("hello world") });
   say({ t: "refused", id: d.id });
 });
 say({ t: "ready" });
@@ -163,7 +170,37 @@ try {
   check("No answers it, at once", no?.yes === false, asked);
   check("and still nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
 
-  // ---- 4. Turned off from a press: at once, and the signer is told.
+  // ---- 4. The wallet and Files, drawn in the menu.
+  const card = (id) => page.evaluate((id) => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === id); return s?.card ? { title: s.card.title, sub: s.card.sub, text: s.card.text, drawn: (() => { const c = s.card.draw?.(); return c ? { w: c.width, h: c.height } : null; })() } : null; }, id);
+  const held = await until(async () => { const c = await card("bitlogin-wallet"); return c?.title === "1,200 sats" ? c : null; }, 5000);
+  check("the wallet's tab shows what it holds, as BitLogin read it", held?.sub === "1,200 sats at mint.example", held ?? (await card("bitlogin-wallet")));
+  await page.evaluate(() => window.__nswpTest.controls.run("wallet-receive", "100"));
+  const receiving = await until(async () => { const c = await card("bitlogin-wallet"); return c?.title === "Receive 100 sats" ? c : null; }, 5000);
+  check("Receive makes an invoice, waiting for the payment", !!receiving && receiving.sub.startsWith("Waiting for the payment."), receiving ?? (await card("bitlogin-wallet")));
+  check("drawn as a code to scan", !!receiving?.drawn && receiving.drawn.w === receiving.drawn.h && receiving.drawn.w > 200, receiving?.drawn);
+  // The code itself, read back from the canvas at six pixels a square: its finder in the corner, and a size for that invoice.
+  const same = await page.evaluate(async () => {
+    const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-wallet");
+    const c = s.card.draw();
+    const g = c.getContext("2d");
+    const px = 6;
+    const n = c.width / px - 8;
+    const dark = [];
+    for (let y = 0; y < n; y++) { const row = []; for (let x = 0; x < n; x++) row.push(g.getImageData((x + 4) * px + 3, (y + 4) * px + 3, 1, 1).data[0] < 128); dark.push(row); }
+    return { n, darkCount: dark.flat().filter(Boolean).length, finder: [0, 1, 2, 3, 4, 5, 6].map((x) => (dark[0][x] ? 1 : 0)).join("") };
+  });
+  check("the code has its finder, and is of a size for that invoice", same.finder === "1111111" && same.n >= 21 && same.darkCount > same.n * 4, same);
+  await until(() => said.includes("100 sats arrived in your wallet."), 12000);
+  check("the claim brings the sats in, and says so", said.includes("100 sats arrived in your wallet."), said);
+  const after = await card("bitlogin-wallet");
+  check("and the wallet shows them", after?.title === "1,300 sats", after);
+  const filesRows = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-files")?.items.map((i) => i.label) ?? []);
+  check("the Files tab lists the files", filesRows.includes("notes.txt · 11 bytes · Notes"), filesRows);
+  await page.evaluate(() => window.__nswpTest.controls.run("files-0"));
+  const opened = await until(async () => { const c = await card("bitlogin-files"); return c?.title === "notes.txt" ? c : null; }, 5000);
+  check("one opened is on the card, words as words", opened?.text === "hello world", opened ?? (await card("bitlogin-files")));
+
+  // ---- 5. Turned off from a press: at once, and the signer is told.
   asked.length = 0;
   await page.evaluate(() => window.__nswpTest.controls.run("vr-way"));
   await until(() => asked.find((a) => a.t === "vrOff"), 5000);

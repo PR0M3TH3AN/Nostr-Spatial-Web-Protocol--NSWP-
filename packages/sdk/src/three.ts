@@ -26,6 +26,7 @@ import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
 import { vrWayActions, vrWaySection } from "./ui/vr-way.js";
+import { vrFilesActions, vrFilesSection, vrWalletActions, vrWalletSection } from "./ui/vr-wallet.js";
 import type { GoOptions } from "./index.js";
 
 export { createPresence, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions } from "./presence.js";
@@ -334,6 +335,10 @@ export async function addViewControls(
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn here, flat and in a headset.
     controls.addSection(vrWaySection());
     controls.add(...vrWayActions(controls, { presenting: () => d.renderer.xr.isPresenting }));
+    // And its wallet and Files, where the visitor chose them (ui/vr-wallet.ts).
+    controls.addSection(vrWalletSection());
+    controls.addSection(vrFilesSection());
+    controls.add(...vrWalletActions(controls), ...vrFilesActions(controls));
   }
   // Leaving fullscreen with the browser's own key changes what the control should say.
   document.addEventListener("fullscreenchange", () => controls.setTarget(""));

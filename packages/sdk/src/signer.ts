@@ -18,7 +18,7 @@
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { checkDestination, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
-import { VR_CONFIRM, type VrConfirm, type VrPart } from "@nswp/core";
+import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -80,6 +80,24 @@ export interface WorldSigner {
    * then ask again."), as they come. Returns how to stop being told.
    */
   onRefusedWords(fn: (words: string) => void): () => void;
+  /**
+   * The VR way's wallet (BitLogin's docs/vr-way.md, "What the frame answers"), where the visitor chose it: what it
+   * holds; an invoice to receive `sats` by, and its claim once paid (`claimed`); paying an invoice and taking a
+   * token, each put to them first as a question (`confirming`). Null where the wallet isn't theirs to draw here,
+   * where it said no (its words come to `onRefusedWords`), or where nothing came back in time.
+   */
+  walletState(): Promise<VrWallet | null>;
+  walletReceive(sats: number, mint?: string): Promise<{ invoice: string; quote: string; sats: number } | null>;
+  walletClaim(quote: string): Promise<VrWallet | null>;
+  walletSend(invoice: string): Promise<{ preimage: string | null } | null>;
+  walletTake(token: string): Promise<VrWallet | null>;
+  /**
+   * The VR way's files: the visitor's files as BitLogin lists them, one opened, and one saved into this world's own
+   * folder there (put to them first as a question). Null as for the wallet.
+   */
+  filesList(): Promise<VrFile[] | null>;
+  fileOpen(file: string): Promise<{ name: string; type: string; bytes: Uint8Array } | null>;
+  fileSave(file: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer; private?: boolean }): Promise<{ name: string; size: number; private: boolean } | null>;
   /** The visitor's client, as a host to name in words, or null. */
   readonly host: string | null;
   /**
@@ -332,6 +350,14 @@ const NONE: WorldSigner = {
   confirm: () => false,
   vrOff: () => {},
   onRefusedWords: () => () => {},
+  walletState: async () => null,
+  walletReceive: async () => null,
+  walletClaim: async () => null,
+  walletSend: async () => null,
+  walletTake: async () => null,
+  filesList: async () => null,
+  fileOpen: async () => null,
+  fileSave: async () => null,
   host: null,
   more: [],
   offers: null,
@@ -611,6 +637,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (question) {
       kept.delete(reply.id);
       clearTimeout(question.timer);
+      if (reply.t === "refused") heard(reply.words);
       return question.answer(reply.t === "refused" ? null : reply);
     }
     const waiting = pending.get(reply.id);
@@ -669,6 +696,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       /* no signer: it stays "none" */
     }
   })();
+
+  /** Whether a VR way ask may be put: signed in here, its frame up, and the visitor chose that part. */
+  const vrAsk = (part: VrPart): boolean => state === "unlocked" && !!frame && vr.includes(part);
+  const walletOf = (r: VrWallet): VrWallet => ({ balance: r.balance, mints: r.mints, ...(r.claimed !== undefined ? { claimed: r.claimed } : {}) });
 
   /** BitLogin's own headset page, from the visitor's press: to sign in from a phone, or to make the guest an account there. */
   const fromPhone = (mode: "" | "#create", ok: () => boolean): { opened: boolean; done: Promise<boolean> } => {
@@ -828,6 +859,42 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     onRefusedWords(fn) {
       wordsHeard.add(fn);
       return () => wordsHeard.delete(fn);
+    },
+    walletState() {
+      if (!vrAsk("wallet")) return Promise.resolve(null);
+      return askAbout({ t: "walletState", id: `ws${++n}` }, (reply) => (reply.t === "wallet-state" ? walletOf(reply) : null));
+    },
+    walletReceive(sats, mint) {
+      if (!vrAsk("wallet") || !Number.isSafeInteger(sats) || sats < 1) return Promise.resolve(null);
+      return askAbout({ t: "walletReceive", id: `wr${++n}`, sats, ...(mint ? { mint } : {}) }, (reply) => (reply.t === "invoice" ? { invoice: reply.invoice, quote: reply.quote, sats: reply.sats } : null));
+    },
+    walletClaim(quote) {
+      if (!vrAsk("wallet") || !quote || quote.length > 200) return Promise.resolve(null);
+      return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => (reply.t === "wallet-state" ? walletOf(reply) : null));
+    },
+    walletSend(invoice) {
+      const asked = cleanInvoice(invoice);
+      if (!vrAsk("wallet") || !asked) return Promise.resolve(null);
+      return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked }, (reply) => (reply.t === "paid" ? { preimage: reply.preimage ?? null } : null));
+    },
+    walletTake(token) {
+      const asked = token.trim();
+      if (!vrAsk("wallet") || !VR_TOKEN.test(asked)) return Promise.resolve(null);
+      return putToThem({ t: "walletTake", id: `wt${++n}`, token: asked }, (reply) => (reply.t === "wallet-state" ? walletOf(reply) : null));
+    },
+    filesList() {
+      if (!vrAsk("files")) return Promise.resolve(null);
+      return askAbout({ t: "filesList", id: `fl${++n}` }, (reply) => (reply.t === "files" ? reply.files : null));
+    },
+    fileOpen(file) {
+      if (!vrAsk("files") || !/^[A-Za-z0-9_-]{1,80}$/.test(file)) return Promise.resolve(null);
+      return askAbout({ t: "fileOpen", id: `fo${++n}`, file }, (reply) => (reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes } : null));
+    },
+    fileSave(file) {
+      const name = cleanFileName(file.name);
+      const bytes = cleanFileBytes(file.bytes);
+      if (!vrAsk("files") || !name || !bytes) return Promise.resolve(null);
+      return putToThem({ t: "fileSave", id: `fv${++n}`, name, type: cleanFileType(file.type), bytes, private: file.private !== false }, (reply) => (reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private } : null));
     },
     propose(note) {
       const asked = { kind: note.kind, content: note.content, tags: note.tags ?? [] };

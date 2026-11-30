@@ -256,8 +256,13 @@ behind its switch until it releases.
 4. The menu comes up on "BitLogin asks", with BitLogin's words and amounts. Watch the yes press: it comes a moment
    after the question does.
 5. Answer No once, and yes once.
-6. Press "Use BitLogin inside VR: on".
+6. Open the Wallet tab: what it holds is on its card. Press Receive, type a small amount on the kit's keyboard, and
+   scan the code with a phone wallet that pays it: in a few seconds it says the sats arrived.
+7. Open the Files tab and open a picture or a text file. Take a picture from the Camera tab, then press "Save 1
+   picture to your BitLogin files": BitLogin's question comes first.
+8. Press "Use BitLogin inside VR: on".
 
+- Say: whether the code scanned at once, from how far away, and whether the amount was right.
 - Say: whether the question was readable, and whether it looked like BitLogin's or like the world's.
 - Say: whether the moment before the yes press was too long, too short, or not noticed.
 - Say: whether anything took you out of VR.

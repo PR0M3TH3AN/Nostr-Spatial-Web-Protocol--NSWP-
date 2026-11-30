@@ -134,4 +134,53 @@ describe("the VR way", () => {
     expect(made.opened).toBe(true);
     expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/headset/#create`, "bitlogin-headset", "popup");
   });
+
+  it("reads the wallet, makes an invoice and claims it, and pays and takes only after BitLogin's question", async () => {
+    const state = signer.walletState();
+    say({ t: "wallet-state", id: last("walletState").id, balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] });
+    expect(await state).toEqual({ balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] });
+    const invoice = signer.walletReceive(100);
+    expect(last("walletReceive")).toMatchObject({ sats: 100 });
+    say({ t: "invoice", id: last("walletReceive").id, invoice: "lnbc1u1pexample", quote: "q1", sats: 100 });
+    expect(await invoice).toEqual({ invoice: "lnbc1u1pexample", quote: "q1", sats: 100 });
+    const claimed = signer.walletClaim("q1");
+    say({ t: "wallet-state", id: last("walletClaim").id, balance: 1300, mints: [], claimed: true });
+    expect(await claimed).toMatchObject({ balance: 1300, claimed: true });
+    // Paying: a question first, and the payment only at the press.
+    const paid = signer.walletSend("lightning:LNBC10N1PEXAMPLE");
+    expect(last("walletSend")).toMatchObject({ invoice: "lnbc10n1pexample" });
+    say({ t: "confirm", id: last("walletSend").id, confirm: C1, what: "pay", sats: 1, fee: 1 });
+    expect(signer.confirming).toMatchObject({ what: "pay", sats: 1 });
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    signer.confirm(true);
+    say({ t: "paid", id: last("confirmed").id, preimage: "ab".repeat(32) });
+    expect(await paid).toEqual({ preimage: "ab".repeat(32) });
+    // A token that isn't one is never sent.
+    expect(await signer.walletTake("not a token")).toBeNull();
+    expect(sentTo().filter((m) => m.t === "walletTake")).toEqual([]);
+  });
+
+  it("lists the files, opens one, and saves one only after BitLogin's question", async () => {
+    const listed = signer.filesList();
+    say({ t: "files", id: last("filesList").id, files: [{ id: "f1", name: "a.txt", size: 5, type: "text/plain", private: true, folder: "" }, { id: "../bad", name: "x", size: 1 }] });
+    expect(await listed).toEqual([{ id: "f1", name: "a.txt", size: 5, type: "text/plain", private: true, folder: "" }]);
+    const opened = signer.fileOpen("f1");
+    say({ t: "file", id: last("fileOpen").id, name: "a.txt", type: "text/plain", bytes: new TextEncoder().encode("hello") });
+    expect(await opened).toMatchObject({ name: "a.txt", type: "text/plain" });
+    expect(await signer.fileOpen("../etc")).toBeNull();
+    const saved = signer.fileSave({ name: "shot.png", type: "image/png", bytes: new Uint8Array([1, 2]) });
+    say({ t: "confirm", id: last("fileSave").id, confirm: C1, what: "save", name: "shot.png", size: 2, private: true });
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    signer.confirm(true);
+    say({ t: "file-saved", id: last("confirmed").id, name: "shot.png", size: 2, private: true });
+    expect(await saved).toEqual({ name: "shot.png", size: 2, private: true });
+  });
+
+  it("asks nothing of the wallet or files where the visitor didn't choose them", async () => {
+    say({ t: "state", unlocked: true, pubkey: me, vr: ["buy"] });
+    frameWindow.postMessage.mockClear();
+    expect(await signer.walletState()).toBeNull();
+    expect(await signer.filesList()).toBeNull();
+    expect(sentTo()).toEqual([]);
+  });
 });
