@@ -149,7 +149,8 @@ describe("the Bag tab", () => {
     const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => rule, holding: () => held, hold: async (item) => ((held = item), { ok: true, said: item ? "Held." : "Put away." }) });
     await bag.load();
     bagging.refresh();
-    m.press(`bag-${maker.slice(0, 8)}-brass-lantern`);
+    // One press on the thing: held (where things can be held here).
+    await m.press(`bag-${maker.slice(0, 8)}-brass-lantern`);
     return { ...m, held: () => held };
   };
 
@@ -169,14 +170,18 @@ describe("the Bag tab", () => {
     expect(note!()).toBe("Still looking: waiting for your slowest relays.");
   });
 
-  it("offers to hold a thing only in a place that draws what is held", async () => {
+  it("holds a thing with one press on it, only in a place that draws what is held, and puts it away with another", async () => {
     const allowed = await tab("allowed");
-    expect(allowed.actions.has("bag-hold")).toBe(true);
-    await allowed.press("bag-hold");
     expect(allowed.held()).toBe(LANTERN);
+    expect(allowed.said.at(-1)).toBe("Held.");
+    // The card is open on it, with the way to put it away first.
+    expect(allowed.actions.has("bag-away")).toBe(true);
+    await allowed.press(`bag-${maker.slice(0, 8)}-brass-lantern`);
+    expect(allowed.held()).toBe("");
 
     const none = await tab("none");
-    expect(none.actions.has(`bag-${maker.slice(0, 8)}-brass-lantern`)).toBe(true);
+    expect(none.held()).toBe("");
+    expect(none.said.at(-1)).toBe("Can't be held here: this place doesn't have items.");
     expect(none.actions.has("bag-hold")).toBe(false);
   });
 
@@ -185,9 +190,8 @@ describe("the Bag tab", () => {
     forgetItemsSwitch();
     setShowsItems(false);
     try {
+      // The one press on the thing itself.
       const off = await tab("allowed");
-      expect(off.actions.get("bag-hold")?.label).toBe("Hold brass-lantern");
-      await off.press("bag-hold");
       expect(off.held()).toBe(LANTERN);
       expect(showsItems()).toBe(true);
       expect(off.said.at(-1)).toBe("Items are on for you again, here and in the next world. Held.");
@@ -348,17 +352,51 @@ describe("the Bag tab", () => {
     expect(bag.items()).toEqual([LANTERN, BOOK]);
   });
 
-  it("changes nothing from a world: a bag is changed at its owner's home", async () => {
+  it("changes nothing from a world: a bag is changed at its owner's home, and a thing offered is held there in one press", async () => {
     const t = await tab("allowed");
     expect(t.actions.has("bag-add")).toBe(false);
     expect(t.actions.has("bag-remove")).toBe(false);
-    // And nothing is offered where nothing could be taken.
+    // A thing offered, where the bag can't be written: shown, held with one press, the bag unchanged, said plainly.
     const { bag } = set({ had: bagEvent([LANTERN]), readOnly: true });
     const m = menu();
+    let held = "";
     const items = { known: () => null, describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
-    addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), offered: () => [BOOK] });
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: "Held." }), offered: () => [BOOK] });
     await bag.load();
-    expect([...m.actions.keys()].some((id) => id.startsWith("bag-offer-"))).toBe(false);
+    bagging.refresh();
+    const offer = `bag-offer-${maker.slice(0, 8)}-old-book`;
+    expect(m.actions.has(offer)).toBe(true);
+    await m.press(offer);
+    expect(held).toBe(BOOK);
+    expect(bag.items()).toEqual([LANTERN]);
+    expect(m.said.at(-1)).toBe("Held. Your bag isn't changed from here: it is kept by your own client.");
+  });
+
+  it("takes a thing offered into the bag and the hand with one press, where the bag can be written: a first bag too", async () => {
+    // A client: it holds the hand that signs the bag. Nothing in it yet: the bag is started by the same press.
+    const { bag, net } = set();
+    const m = menu();
+    let held = "";
+    const items = { known: () => null, describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: "Held." }), offered: () => [LANTERN] });
+    await bag.load();
+    bagging.refresh();
+    await m.press(`bag-offer-${maker.slice(0, 8)}-brass-lantern`);
+    expect(held).toBe(LANTERN);
+    expect(bagIn(net.kept.at(-1)!)).toEqual([LANTERN]);
+    expect(m.said.at(-1)).toBe("Held. brass-lantern is in your bag. Anyone can see what is in it.");
+  });
+
+  it("lets a visitor with no key of theirs here hold a thing offered, with one press, and keeps nothing", async () => {
+    const { bag } = set({ readOnly: true });
+    const m = menu();
+    let held = "";
+    const items = { known: () => null, describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    const bagging = addBagControls(m.controls, { bag, items, me: () => null, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: "Held." }), offered: () => [BOOK] });
+    bagging.refresh();
+    await m.press(`bag-offer-${maker.slice(0, 8)}-old-book`);
+    expect(held).toBe(BOOK);
+    expect(m.said.at(-1)).toBe("Held. It isn't kept: no bag is kept on this visit.");
   });
 });
 
@@ -465,7 +503,11 @@ describe("the Bag tab, as it is laid out", () => {
 
   it("puts taking a thing in hand first, straight under the thing chosen: ahead of everything else", async () => {
     const m = await tab("allowed", async () => ({ ok: true, said: "Held." }));
-    m.press(tile);
+    // The press takes it in hand at once, and says so first while its files are fetched.
+    const pressed = m.press(tile);
+    expect(m.order()[0]).toBe("bag-taking");
+    await pressed;
+    // Its card, first under it (held nowhere in this stand-in, so the way to hold it).
     expect(m.order()[0]).toBe("bag-hold");
     expect(m.actions.get("bag-hold")?.tone).toBe("primary");
   });
@@ -480,13 +522,13 @@ describe("the Bag tab, as it is laid out", () => {
 
   it("says on the button itself that a second press lets an item's own logic run, and forgets that for another thing", async () => {
     let asked = 0;
-    const m = await tab("allowed", async () => (asked++ === 0 ? { ok: false, said: "It runs shut away on your device. Press Hold again to let it." } : { ok: true, said: "Held." }));
-    m.press(tile);
-    expect(m.actions.get("bag-hold")?.label).toBe("Hold brass-lantern");
-    await m.press("bag-hold");
+    const m = await tab("allowed", async () => (asked++ === 0 ? { ok: false, said: "It runs shut away on your device. Press Hold again to let it." } : { ok: false, said: "Not this time." }));
+    // The one press on the thing asks first, on the button itself.
+    await m.press(tile);
+    expect(m.said.at(-1)).toBe("It runs shut away on your device. Press Hold again to let it.");
     expect(m.actions.get("bag-hold")?.label).toBe("Let it run, and hold brass-lantern");
-    // Another thing chosen: its button is the plain one again.
-    m.press(`bag-${maker.slice(0, 8)}-old-book`);
+    // Another thing pressed: its button is the plain one again.
+    await m.press(`bag-${maker.slice(0, 8)}-old-book`);
     expect(m.actions.get("bag-hold")?.label).toBe("Hold old-book");
   });
 

@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One press to take a thing and hold it** (SDK `bagging.ts`; tests `bag`; `trials/menu-client.mjs`, the visit `bag`). From the owner's live faults (`docs/backlog/items-quick-and-for-guests.md`): "There are too many steps to equip an item."
+  - **A press on a thing's tile does it:** the thing held is put away; a thing in the bag is held; a thing offered here is held, and put in the bag in the same press wherever the page can write the bag (a client, which holds the key that signs it), a first bag too. Its card opens with it, with everything else there is to do with it.
+  - **Where the bag can't be written** (a world with no client), a thing offered is still held with one press, and one plain line says the bag is unchanged. A visitor with no key here sees what is offered and can hold it too.
+  - **From the menu closed to the dart blaster in hand:** three presses, the yes its own logic asks for among them (it was four). A thing with no logic of its own: two (it was three).
+
 - **A first bag in one press, holding turns items on, and no "sign in" for a bag** (SDK `bag.ts`, `bagging.ts`; tests `bag`). From the owner's live faults as a guest (`docs/backlog/items-quick-and-for-guests.md`).
   - **A first bag is started in the same press** that puts a thing in it, where there is surely none yet (enough of their relays answered, none has one, nor this device). "No bag of yours was found… press again to start one" is gone. Where too few relays answered to be sure, nothing is changed and it says so.
   - **Holding a thing with items switched off** turns items on in the same press, and says so. It was a second press on "Turn items on".
