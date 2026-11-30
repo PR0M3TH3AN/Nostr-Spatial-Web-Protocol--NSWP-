@@ -67,3 +67,31 @@ without a word and items on to start with; one press to take and hold;
 what is held, and what is pinned, carried through a door. BitPortal:
 reproduce as the owner has it, the Arcade's HUD and every world against
 the Grove, every world's and item's say on guests, and its own fixes.
+
+## Causes found (BitPortal, on the live site as a fresh guest, 2026-11-30)
+
+- **A guest's bag is never made in BitPortal's room: the room's fault.**
+  BitLogin signs a guest's note on the world path and marks it
+  `nswp:world`; the room's own check on what comes back allowed only the
+  application's mark and threw the signed bag away ("It couldn't be
+  signed. No bag was started."), three fresh guests in three. So nothing
+  could be put in a bag, and over a world the shell's Bag found none.
+  An account is not affected. BitPortal mends it.
+- **"Items: off" was not reproduced on a fresh guest:** it starts on. It
+  reads off where that browser has the switch kept off for the portal
+  from an earlier press, which outlives signing out. The choice stays the
+  visitor's; the kit is to make "off" impossible to miss in the Bag.
+- **The Arcade's HUD:** no tab is dropped (it has 17 and keeps them).
+  The Arcade says it is a `quiet` place, and by the kit's rule a quiet
+  world gets no title card, no bar and no "Keep this tab on your bar".
+  The shell is to draw them for every world; what `quiet` still means in
+  the kit's own menu is with the builder, to be answered before it
+  changes.
+- **The Starter** (the world template's site) never speaks the menu's
+  words to a client, so the shell draws no menu over it and it draws its
+  own, without Home. With the builder: every new world starts there.
+- **The Foundry** (Godot) offers no Camera and no Panels. Later.
+- **Every world and every one of our six items allows guests:** no
+  manifest has `guests` or `guest_items`, every listing says items are
+  allowed, and no item's note has a `guests` tag.
+- **Not caught:** the empty blurred sheet in a narrow window.
