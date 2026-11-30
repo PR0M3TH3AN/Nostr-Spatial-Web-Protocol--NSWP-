@@ -1952,6 +1952,49 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Grips and carrying: things say where they are held from (D150, 2026-11-30; free)
+
+- **Tried as given** (`docs/backlog/how-things-are-held.md`): `grip` (at,
+  palm, fingers, close `wrap`/`pinch`/`flat`; one or two) and `carry`
+  (`side`/`level`/`front`/`aimed`/`shoulder`), worked out from size when
+  left out (one wrap at the side up to 0.35 m wide; two flat in front
+  above). The same words in a world's things and an item file; both
+  checkers report bad grips; a carry not known is ignored and said.
+- **Seen in the playground:** the range's dart blaster (the kit's own
+  model, copied into the trial only) held by grips measured on it, right
+  fist on the handle, left round the fore-end, the trigger finger
+  squeezing each shot, darts leaving the muzzle. The café mug upright in a
+  closed hand at forearm height. A vault box (guessed) in two flat hands
+  before the chest. A hand-over goes to the taker's hands (eye height less
+  0.55 m), carried upright. Before and after pictures went to the owner.
+- **What the shape was missing** (now in the backlog entry): a `muzzle`
+  (the kit's `aim` is a sight); the space said outright (the kit's: metres
+  from the base's middle, front toward -z); the point is the palm's, the
+  wrist sits back from it; defaults for a missing palm or fingers; with
+  two grips the leftmost is the left hand's; the guess uses the world's
+  default width (0.5 m); a function says `by: "hand" | "foot"`; `front`
+  needs the thing's depth to keep it off the chest.
+- **For the rules, the surprise:** "two grips means both hands are busy"
+  gained nothing as a planning gate and broke a greenhouse order (the
+  crate, the lever, the barrow). The body handles it instead: set the
+  thing down, do the work, take it up again. Holding things did find a
+  real fault, mended: holding the red box, "bring me the gold box" handed
+  over the red one.
+- **The body** (the owner's ask): the torso the arms keep clear of is
+  measured from the skin; arms at rest slightly bent and out from the
+  body, hands relaxed; the head and neck limited (80 degrees of turn, 45
+  up, 60 down).
+- **Numbers moved:** the disc launcher with Lead & Arc, 62 to 76 downs
+  (it aims from the muzzle now); without it, 0 to 9. The test's bound
+  became a ratio.
+- **Checks:** the playground's gate, 1,021 of 1,021. On
+  `agents/playground` (03003de), not merged.
+- *For the 3D artist* (nothing of theirs changed): a palm reference point
+  for each hand, a trigger finger that bends alone, an opposing thumb
+  joint, and hand-pose clips if wanted (fist, cup, point, relaxed). *For
+  items (the kit):* `grip`, `carry` and `muzzle` belong in an item's data
+  beside `aim`.
+
 ## A conversation's voice: lines baked in character, and free words matched (D148, 2026-11-30; $0.0017)
 
 - **Paid on the owner's word** after a quote of about $0.02 (cap $0.20):
