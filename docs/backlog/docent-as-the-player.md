@@ -1,0 +1,97 @@
+# The Docent as the player's body
+
+- **Asked:** 2026-11-30, by the owner, to the orchestrator: "id like to
+  use the docent model as the new player model. The face pixels could be
+  the users nostr profile image. And the chest could be their nostr
+  banner. Unless the override it with something else. Like an image URL
+  (if they dont want to use their nostr profile or banner) or we could
+  allow them to use a chat command to display any emojis they pick in
+  chat in their face. Id also like to allow users to customize their
+  colors, shader, glow accent colors etc. And the body should not be
+  visible to the user only the other users in the room. The hands should
+  stay as the blue ghost for the user. The other players will see docent
+  hands. does this make sense?" Earlier the same day, of the hand's
+  size: "a human driving the Docent body in VR".
+- **Who:** a plan first (this entry). Then the 3D artist (a player's
+  Docent), the kit (the figure, the looks, rooms), NSWP-05 and NSWP-06 by
+  names given, BitPortal ("Your look"). Not briefed to build.
+- **State:** asked; the orchestrator's answer is yes, with the shape and
+  the open choices below.
+
+## What is already there to build on
+
+- **The body and how it moves:** the playground drives the Docent today:
+  walking legs, sitting, arms bent to grips, gaze, hands that close
+  (D114 to D152). That code is the agents session's, not the kit's.
+- **Colours, finish and glow:** a look already has `color`, `accent`,
+  `light` and `finish` (NSWP-05), which are the Docent's paint, trim, glow
+  and finish. "Your look" already lets a visitor choose them.
+- **Other people's pictures:** the kit already fetches a person's profile
+  picture under rules (no cookies, no referrer, type and size checked,
+  128 px), and each visitor can turn other people's pictures off.
+- **The face and chest are screens:** the Docent's eye is a 24 by 24
+  pixel screen and its chest shows an emoji (`a-robot`).
+- **A person's own model** (a VRM or GLB of their own, NSWP-05) stays for
+  whoever set one.
+
+## Shape
+
+1. **The Docent is the standard figure** every world draws for a visitor
+   who has set no model of their own, in their look's colours, finish and
+   glow. The mark that follows a person everywhere stays on it.
+2. **The face** shows, in this order: an emoji they are showing just now;
+   else a picture they chose for it; else their profile picture; else a
+   face from the artist's pixel set by their mark. All of it as lit dots
+   on the eye's screen, so a picture is a pixel portrait, never a photo.
+3. **The chest** shows a picture they chose for it, else their banner,
+   else their mark.
+4. **A picture of their own choosing** is named in their look as a
+   picture is named for a model's thumbnail: an address and the file's
+   hash, fetched under the same rules as a profile picture and only by
+   people who see pictures at all.
+5. **An emoji on the face from chat:** a chat line that is only emoji
+   shows on the sender's face for a few seconds, and a command sets one
+   until it is changed. Drawn by each viewer's own emoji font into the
+   dots; nothing is fetched.
+6. **Whose body:** the visitor never sees their own body, only the
+   others'. Their own hands stay the kit's blue hands. Everyone else sees
+   the Docent's hands, closed as the visitor's are (the artist's clips,
+   the palm node matching a person's hand at 0.070 m).
+7. **Agents and people can be told apart at a glance,** since both are
+   Docents: the kit draws one consistent tell (proposed: an agent's chest
+   shows its designation and never a banner; a person's name plate has
+   their mark).
+
+## Open, the owner's
+
+- **The arms.** The Docent's arms reach 0.5 m; a person's reach further.
+  A visitor's real hand will often be beyond where the Docent's arm can
+  put its hand. Either the arms are lengthened (a change to its look),
+  or the body is drawn to the visitor's own size, or the hand is shown
+  short of where it is.
+- **Height.** The Docent is 1.75 m. A visitor in a headset has their own
+  height, and may be seated.
+- **The tell** between an agent and a person, above.
+- **A world's say:** a world may already re-dress, recast or make uniform
+  how visitors look (NSWP-05). Whether a world may turn off pictures on
+  faces and chests for everyone in it.
+
+## Must
+
+- Nothing a visitor's look names is fetched except under the picture
+  rules; a visitor who turned pictures off sees none; a blocked person's
+  picture and emoji are never drawn.
+- Many at once: the Docent's three levels of detail, one file for
+  everyone, and the far ones drawn simply (`agents-at-scale`).
+- A guest has a face and chest without a profile: the pixel set and their
+  mark.
+
+## Order
+
+1. The artist: a player's Docent (the same file if it can be: screens
+   that take a picture, the paint from a look).
+2. The kit: the Docent as the standard figure, driven by a visitor's head
+   and hands in a headset and by the walker on a flat screen, taking the
+   body's code from the playground; own body hidden; faces and chests.
+3. NSWP-05 and NSWP-06: the look's two pictures, the emoji on a face.
+4. BitPortal: "Your look" for the Docent, with the mirror.
