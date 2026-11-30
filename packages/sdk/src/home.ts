@@ -19,7 +19,7 @@ import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
 import { PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
-import { createPortalWindow, textSprite } from "./three.js";
+import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
 
@@ -69,8 +69,12 @@ export interface PortalGate {
   offers: DoorOffers;
   /** Say what the place offers, when it is learned or changes: the core's `worldOffers`. */
   setOffers(offers: readonly Offer[]): void;
-  /** Show a preview of the destination through the portal (spec §5.8). Returns the window, for a world that needs to hide it while it photographs itself. */
-  showThrough(pano: THREE.Texture): THREE.Mesh;
+  /**
+   * Show a preview of the destination through the portal (spec §5.8), on a surface of water unless asked otherwise
+   * (`PortalWindowOptions`: `surface`, `picture`, `motion`). Returns the window, for a world that needs to hide it
+   * while it photographs itself, or ripple it where someone crosses (`ripplePortal`).
+   */
+  showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
   update(t: number, dt: number): void;
 }
 
@@ -276,8 +280,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       rating = next;
       setLabel(said);
     },
-    showThrough(pano) {
-      const through = createPortalWindow(plane, pano, { mask: archMaskTexture() });
+    showThrough(pano, opts = {}) {
+      const through = createPortalWindow(plane, pano, { ...opts, mask: archMaskTexture() });
       through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
       target.add(through);
       return through;
