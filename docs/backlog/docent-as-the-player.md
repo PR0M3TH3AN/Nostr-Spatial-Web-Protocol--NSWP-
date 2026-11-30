@@ -122,3 +122,17 @@
    player's size; the Docent's hands close as the visitor's do; sitting.
 3. **Their own pictures and the editor:** the look's two pictures in
    NSWP-05, and "Your look" in BitPortal with the mirror.
+
+## Decided since (2026-11-30)
+
+- **The Docent's file ships in the kit's public repository,** as the
+  held hands' files do. The owner, asked "May the Docent's model file
+  ship in the kit's public repository?": "Yes, ship it".
+- **The plan is merged** (`docs/plans/docent-figure.md`, PRs 682 and
+  683) and every name in it given. A headset visitor's tracked hands in
+  phase 1: the arms reach them at the Docent's own size, a hand past
+  reach drawn at full reach.
+- **Given beyond the plan:** `PresenceOptions.pictures` (a world may turn
+  pictures on faces and chests off for everyone in it); the room word
+  `face` and the command `/face`; the pass tag `banner` (BitLogin asked
+  to fill it in its next release; until then a chest shows the mark).
