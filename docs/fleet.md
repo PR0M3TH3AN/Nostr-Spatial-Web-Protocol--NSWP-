@@ -34,7 +34,8 @@ the same way. The orchestrator says what is live.
    anywhere else (the owner: "We should do the CI tests local. I have no
    github credits and im not paying for that"). `npm run gate` is every check
    this repository has, stops at the first failure, and exits with its code.
-   Nothing is merged on a gate that didn't pass. Whoever merges says which
+   Nothing is released on a gate that didn't pass (for a pull request on
+   its way to `main`, rule 16 now says what is run). Whoever merges says which
    command they ran and that it exited 0. A test that fails only while the
    machine is busy still failed: it is run again when quiet, and that is
    said. The tests are the repo's own: `vitest` collects only
@@ -145,6 +146,31 @@ the same way. The orchestrator says what is live.
     fine, and it is not a deploy. `scripts/backup-check.sh` (read only)
     lists whatever of BitBlocks is on no GitHub branch; it runs every night,
     and the orchestrator asks each session named in it to push.
+16. **Narrow checks as we go; the full gate once, at a release** (the
+    owner, 2026-11-30: "is there any way we can speed up our testing ... I
+    dont want to spend the entire week on a queue", and, told that a broken
+    change could then sit on main until a release: "thats fine. main can
+    have bugs. Its early alpha"). This replaces rule 3's "nothing is merged
+    on a gate that didn't pass" for a change on its way to `main`:
+    - **For a pull request:** the type check, the tests of the files it
+      changed (`npx vitest related <files>` or the tests named for it), and
+      the one browser trial that is about the change, where there is one.
+      Not `npm run gate`. The author says what was run and its exit code;
+      the orchestrator reads the diff and merges on that, and runs nothing
+      again.
+    - **Words only:** no check at all (rule 13).
+    - **The full gate and every trial run once, at a release,** on the
+      combined `main`, by the release's own script. A release that fails
+      there is mended on `main` and run again; which change broke it is
+      found then.
+    - **Only browser trials, full gates and big builds take the machine's
+      lock** (rule 14). A type check or a handful of unit tests doesn't.
+    - **Releases are fewer:** when the owner asks, or about one a day; a
+      mend for a fault on the live site still goes out at once.
+    - **BitLogin, before a release, still runs its full gate** on the exact
+      commit the owner is asked for: it holds keys and money. Between
+      commits it checks narrowly, as everyone does.
+    - After a release, the live trials run once against the live sites.
 
 ## What a bigger fleet taught us
 
