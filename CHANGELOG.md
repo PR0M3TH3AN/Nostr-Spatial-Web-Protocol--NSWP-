@@ -7,6 +7,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A first bag in one press, holding turns items on, and no "sign in" for a bag** (SDK `bag.ts`, `bagging.ts`; tests `bag`). From the owner's live faults as a guest (`docs/backlog/items-quick-and-for-guests.md`).
   - **A first bag is started in the same press** that puts a thing in it, where there is surely none yet (enough of their relays answered, none has one, nor this device). "No bag of yours was found… press again to start one" is gone. Where too few relays answered to be sure, nothing is changed and it says so.
   - **Holding a thing with items switched off** turns items on in the same press, and says so. It was a second press on "Turn items on".
+  - **"Off" can't be missed:** while a visitor's items are off, the Bag's first row is a plain "Turn items on", its note says so first, and each thing says it is shown by its letter while items are off. Their choice stays theirs: nothing turns it on but their press.
   - **Nobody is told to sign in to keep a bag.** Where no key of theirs is here, it says that no bag is kept on this visit.
 
 - **Other people are drawn as the Docent** (SDK `docent.ts`, `docent-walk.ts`, `docent-paint.ts`, `presence.ts`; the file `packages/sdk/assets/docent/`, served by every world at `docent/kit/`; tests `docent`; `trials/docent.mjs`). The first slice of `docs/plans/docent-figure.md`: the 3D artist's robot becomes the standard figure for everyone who wears no model of their own.

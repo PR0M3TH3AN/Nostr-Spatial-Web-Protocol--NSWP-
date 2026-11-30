@@ -441,6 +441,28 @@ describe("the Bag tab, as it is laid out", () => {
     expect(order.indexOf(tile)).toBeLessThan(order.indexOf("bag-look"));
   });
 
+  it("with items off, says so first and plainly, with a plain way back, and says why each thing is a letter", async () => {
+    arriveWith({});
+    forgetItemsSwitch();
+    setShowsItems(false);
+    try {
+      const m = await tab("allowed", async () => ({ ok: true, said: "Held." }));
+      expect(m.order()[0]).toBe("bag-items-on");
+      expect(m.actions.get("bag-items-on")?.label).toBe("Turn items on");
+      expect(m.actions.get("bag-items-on")?.tone).toBe("primary");
+      const label = m.actions.get(tile)?.label;
+      expect(typeof label === "function" ? label() : label).toBe("brass-lantern: shown by its letter while items are off");
+      // Their own housekeeping switch stays where it was, last.
+      expect(m.order().indexOf("bag-items")).toBeGreaterThan(m.order().indexOf(tile));
+      m.press("bag-items-on");
+      expect(showsItems()).toBe(true);
+      expect(m.said.at(-1)).toBe("Items are on: drawn, and working where a place lets them, here and in the next world.");
+      expect(m.actions.has("bag-items-on")).toBe(false);
+    } finally {
+      setShowsItems(true);
+    }
+  });
+
   it("puts taking a thing in hand first, straight under the thing chosen: ahead of everything else", async () => {
     const m = await tab("allowed", async () => ({ ok: true, said: "Held." }));
     m.press(tile);
