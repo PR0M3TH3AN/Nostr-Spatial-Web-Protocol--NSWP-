@@ -18,7 +18,10 @@
   point on each hand, a trigger finger that bends alone, an opposing
   thumb, and the clips `hand-wrap`, `hand-pinch`, `hand-flat`,
   `hand-relaxed` and `hand-point`, on the Docent's hands and the
-  visitor's alike. In work.
+  visitor's alike. **Delivered the same day** (bitportal-art main
+  dbfa8b1, its `assets/hands/HOLDING.md`); the agents session copies them
+  into the playground. One thing is the owner's to say: the Docent's
+  hand's size (below).
 
 ## The answer: yes, and in the thing's own data
 
@@ -93,3 +96,37 @@ thing that is held should say as much.
 - **From the artist, when asked:** a palm reference point for each hand, a
   trigger finger that bends alone, an opposing thumb joint, and hand-pose
   clips if wanted (fist, cup, point, relaxed).
+
+## The hands, as delivered (bitportal-art dbfa8b1; names given)
+
+- **The palm node:** the Docent's `leftPalm` and `rightPalm` (children of
+  the hand bones), the visitor's hands' `palm` (a child of `wrist`); -Y out
+  of the palm, -Z the way the fingers run, as WebXR sets up a hand joint.
+  Wrist to palm node: the Docent 0.084 m, the visitor 0.070 m.
+- **The trigger finger** `<side>IndexProximal` (the visitor's
+  `index-finger-phalanx-proximal`); **the thumb that opposes**
+  `<side>ThumbMetacarpal` (`thumb-metacarpal`).
+- **Clips** `hand-<pose>-<side>`: `wrap`, `pinch`, `flat`, `point`,
+  `relaxed`; one second each, relaxed at 0 and closed at 1, held where the
+  fingers meet the thing. The side is in the name because the Docent has
+  both hands in one file.
+- **Sizes:** triangles unchanged; `docent.glb` 924 to 966 KB; each
+  visitor's hand 143 to 200 KB.
+
+## Open, the owner's: the Docent's hand is about 1.4 times a human's
+
+Found by the artist against the kit's own mug and dart blaster and a
+0.5 m box (palm 14 by 12.4 by 8 cm; fingers 13 cm long, 3.8 cm thick,
+rooted in the middle of the palm's thickness):
+
+- round the blaster's grip the fingers close, but the thumb goes 2.4 cm
+  into the magazine's side;
+- flat under a box, the fingers float 2.2 cm below it;
+- the hand is wider than the mug is tall, so the mug is held by its
+  handle, pinched, as a teacup;
+- the arms reach 0.5 m, so the left hand can't reach the blaster's
+  fore-end and cups under the right instead.
+
+The artist's offer: root the fingers 2 cm nearer the palm's face, thin
+the palm to about 6 cm, and perhaps scale the hand to about 0.85. Put to
+the owner 2026-11-30; nothing changed in the Docent's shape until he says.
