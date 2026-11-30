@@ -1952,6 +1952,39 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## An agent that gets rattled: Strain, Keep Your Head, Nerve (D151, 2026-11-30; free)
+
+- **Asked by the owner:** an agent that gets overwhelmed, loses focus and
+  grows less accurate when rushed or hurt: "Right now it seems like an aim
+  bot." He said "Build it" to the proposal.
+- **Strain,** a limit of the body, 0 to 1. Hits taken, shots going by,
+  more than one hostile in sight and a friend downed raise it; time out of
+  the fight and breathing lower it. Strained, it reacts later (0.22 to
+  0.6 s), its shots stray up to 2.5 times wider, its aim steadies slower,
+  its view narrows, it misjudges a flying shot's speed, and it reloads
+  slower. On only in arenas that set it: every earlier round is unchanged.
+- **Keep Your Head,** a skill: it breathes whenever it isn't firing anyway.
+- **Nerve,** a trait from rookie to veteran: personality, and a dial for
+  difficulty.
+- **Under Fire, 30 seeds (then 60 fresh):** no strain, fastest first shot
+  0.03 s and hit rate 0.31; with strain, 0.27 s and 0.21. Keep Your Head
+  halves strain (0.50 to 0.21) and takes hits from 113 to 156 (264 to 293
+  on the fresh seeds). A veteran: strain 0.07, hit rate 0.28; a rookie:
+  0.47 and 0.22.
+- **Tried and dropped, by the numbers:** holding fire for a breath,
+  keeping to one target, settling in cover.
+- **Shown:** the arena Docents' eyes show strain (nervous, gasping, a sigh
+  while breathing). The playground's gate: 1,025 of 1,026, the one failure
+  a count of rounds (19, now 21), since fixed. On `agents/playground`
+  (a6da347), not merged. Also pushed since D150: the gun hold corrected
+  and the trigger finger.
+- **Not done:** beeps (the arena has no sound); strain outside a fight (a
+  busy bartender); a person saying whether it now feels human.
+- *For agents:* a body's limits belong in the body, not in a skill, so
+  every skill inherits them; one trait (Nerve) gives both personality and
+  difficulty. *For worlds:* a maker sets difficulty by a named trait, not
+  by hidden accuracy numbers.
+
 ## Grips and carrying: things say where they are held from (D150, 2026-11-30; free)
 
 - **Tried as given** (`docs/backlog/how-things-are-held.md`): `grip` (at,
