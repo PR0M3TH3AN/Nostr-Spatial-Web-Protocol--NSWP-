@@ -93,3 +93,21 @@ So a hat is an item (NSWP-17), as a dart blaster is, worn on the head:
   is the owner's step and word, as for every item of ours.
 - **A world's items rule applies:** a world that draws no items draws no
   hats.
+
+## Picked (the owner, 2026-11-30)
+
+From the artist's first sheet of 18 (bitportal-art `head-toppings`; the
+socket is the node `headTop`, name given). Offered the orchestrator's
+list or his own choosing, the owner said: "Build your picks".
+
+- **Built into the Docent, the look's six:** `none`, `antenna`, `halo`,
+  `hat`, `crest` (reworked to read from the front; it can't be dropped,
+  a generated look picks among the six), `fins`.
+- **Hats, each an item's own file:** `horns`, `aerial`, `bubbles`,
+  `party`, `propeller`, `sprout`, `crown`, `ears`, `bulb`, `dish`,
+  `flame`, `unihorn` (the artist's). Twelve.
+- **Dropped:** `spring` (the heaviest, busy on a walking body) and
+  `beacon` (too like `bulb`).
+
+The artist builds the final meshes; `bubbles` and `party` were asked
+after the first sheet and are on the sheet of finished ones.
