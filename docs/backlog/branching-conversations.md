@@ -10,7 +10,9 @@
   like for you to weigh in before we make any decisions."
 - **Who:** the agents session (`nswp-agents`) for a first piece in the
   playground. The kit and the protocol later, not briefed.
-- **State:** the first piece is being built in the playground by the
+- **State:** the first piece is **built** (D147, 2026-11-30: the format,
+  its checker, the NPC-tier runner, a level save, a quest log, on the
+  playground's consoles; `docs/plans/agents-lessons.md`). It was built in the playground by the
   agents session, on the owner's word there (2026-11-30): "yes build this
   out before moving to more skills. I think we will want to adjust this
   and the skills together as we go." Decided with it: each visitor's own

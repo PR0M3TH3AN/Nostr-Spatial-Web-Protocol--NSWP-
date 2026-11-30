@@ -1952,6 +1952,38 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Branching conversations as data, at the NPC tier (D147, 2026-11-30; free)
+
+- **What it is** (`src/dialogue.ts`): conversations as data with a
+  checker, the NPC-tier runner, a level save for each visitor, a quest
+  log, and options matched to free words with no model. The bartender and
+  the keeper share a quest; talk is on the playground's consoles. Asked
+  for and decided by the owner the same day
+  (`docs/backlog/branching-conversations.md`).
+- **Which of his decisions the format carries:**
+  - *Nothing new travels:* conditions `{ carries: <coordinate> }` and
+    `{ achievement, from }`; the host says whether, and the grade. No
+    game-save format of its own.
+  - *Two grades:* a condition's grade, `claimed` by default; the checker
+    accepts `granted`, which never holds until the kit can sign. A level
+    save counts as claimed.
+  - *Read, never write other worlds:* `takesFrom` on a conversation; the
+    checker refuses an achievement from a world not listed and the runner
+    never counts one. Nothing writes outside this world's save.
+  - *Personal consequences first:* `shared` is in the format; the
+    playground uses none.
+  - *Behind a storage interface:* `StoryStore`, the browser's storage
+    here; no kit or protocol names.
+- **Not yet:** a guest's story going up when the account is secured (the
+  kit's saves); spoken lines in VR and baked in-character lines (the word
+  matcher, `matchOption`, exists; priced first if paid).
+- **Checks:** the playground's gate, 1,004 of 1,005; the one failure is
+  the 50-fighter timing under load (6.6 ms; 3.1 ms alone, the flake known
+  since D139). On `agents/playground`, not merged.
+- *For the kit:* per-visitor saves and reads of the Bag and of
+  achievements are the only interfaces a conversation needs; everything
+  else stays in the world's own data.
+
 ## Fight or hide: Press the Advantage (D146, 2026-11-30; free)
 
 - **Found:** with every skill on, the agent hid, because Use Cover kept
