@@ -13,6 +13,23 @@ it sends anything anywhere.
 Check 1 is struck (below, with why). Check 2 is the one to do first; it
 takes two minutes. The rest can be done on the same evening or another.
 
+## The laptop's certificate, for every page served from it
+
+Pages at `https://192.168.68.84:…` are served by this laptop only, with a
+certificate made on it. A device warns about it the first time. Before
+accepting, check the fingerprint it shows is this one (SHA-256):
+
+`6B:36:EE:5B:91:83:D7:D3:35:90:36:2D:C1:BC:22:61:9E:DE:82:63:EA:93:34:31:07:6C:3E:8C:FD:06:B0:C4`
+
+It changed on 2026-11-28: the laptop joined another network that day, and
+the local service makes a new certificate when the machine's addresses
+change, so a device that accepted the old one warns once more. The service
+prints the current fingerprint as it starts, and that is the one to trust:
+
+```bash
+journalctl --user -u nswp-local-sites -n 40 --no-pager
+```
+
 ## 1. Struck, 2026-11-25: the Quest's browser making the menu's picture
 
 **Not needed any more.** The headset now draws the menu itself, from the
@@ -160,7 +177,7 @@ not on the internet and is never deployed.
 1. On the Quest, open **BitBrowser** (it shows as Wolvic, in the app library
    under Unknown sources), not the Quest's own browser.
 2. Go to `https://192.168.68.84:4301/trial-pages/bitbrowser-panel/`. The
-   first time, accept the certificate warning as for check 1.
+   first time, check the certificate's fingerprint (at the top of this page) before accepting.
 3. Press **Enter VR**. The room is one colour that slowly changes.
 4. Pull the **trigger**. A white window should open in front of you.
 5. Try its text box, then its **Close** button with the trigger. Then open
