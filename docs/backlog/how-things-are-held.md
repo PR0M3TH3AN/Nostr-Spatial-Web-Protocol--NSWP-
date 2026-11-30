@@ -137,3 +137,27 @@ holds?", he said "Yes, reshape them". The artist was briefed the same
 day: the fingers and the palm now; the scale not applied, shown to him as
 pictures at full size and at about 0.85 for his choice. The arms' reach
 is not part of it.
+
+## The Docent's hands, reshaped (bitportal-art ff11fec, 2026-11-30)
+
+- **Shape:** the palm 6 cm thick (was 8), the fingers rooted nearer its
+  face, the back of the hand sloping to the knuckles. The rest of the
+  Docent untouched; triangles unchanged; `docent.glb` 974 KB.
+- **Size: 0.85 of the concept's.** The owner, asked full size or 0.85:
+  "you pick. I dont have a preference. Full size might be easier to map
+  to a human driving the Docent body in VR". The orchestrator picked 0.85
+  for that reason: at 0.85 the Docent's palm node is 0.070 m from the
+  wrist, the same as the visitor's hand, where full size is 0.080 m (and
+  about 1.4 times a person's hand). Full size is one build setting back
+  (`DOCENT_HAND_SCALE`).
+- **A hold for a gun:** the clip `hand-trigger-<side>`, on the Docent's
+  hands and the visitor's (name given): the index along the frame, the
+  other fingers round the grip, the thumb forward along the frame. No
+  size fixed the thumb going into the grip; the pose did.
+- **Measured at 0.85:** nothing of the hand goes into the blaster; the mug
+  pinched by its handle, level within 1.1 degrees; under the box the
+  fingers 2.0 mm off it.
+- **Noted for later, the owner's words:** "a human driving the Docent
+  body in VR". Not asked for as work yet.
+- **Open:** the Docent's arms reach 0.5 m, so its left hand can't reach
+  the blaster's fore-end and cups under the right.
