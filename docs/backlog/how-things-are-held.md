@@ -10,8 +10,10 @@
 - **Who:** the playground first (the agents session, its world format and
   its body), as seats were (`seats-and-solid-things`); then the kit and
   NSWP-17 by the names below. Not briefed to build.
-- **State:** asked; the orchestrator's answer is yes, with the shape
-  below. Nothing built.
+- **State:** to be tried in the playground. The owner, asked "Have the
+  agents session try grips and carrying in the playground next?": "Yes,
+  try it" (2026-11-30). The agents session was briefed the same day with
+  the shape and names below. Nothing built yet; nothing in the kit.
 
 ## The answer: yes, and in the thing's own data
 
