@@ -10,10 +10,10 @@
 - **Who:** the playground first (the agents session, its world format and
   its body), as seats were (`seats-and-solid-things`); then the kit and
   NSWP-17 by the names below. Not briefed to build.
-- **State:** to be tried in the playground. The owner, asked "Have the
-  agents session try grips and carrying in the playground next?": "Yes,
-  try it" (2026-11-30). The agents session was briefed the same day with
-  the shape and names below. Nothing built yet; nothing in the kit.
+- **State:** **tried in the playground** (D150, 2026-11-30, on the owner's
+  "Yes, try it"): the dart blaster, the mug and a box are held by their
+  grips, with pictures sent to the owner. Not in the kit; the artist not
+  yet asked for hands.
 
 ## The answer: yes, and in the thing's own data
 
@@ -69,3 +69,22 @@ thing that is held should say as much.
    poses.
 3. The kit and NSWP-17: the two tags, the kit's own figures and held
    items, the engine side, by a version.
+
+## What the playground's trial changed in the shape (D150)
+
+- **`muzzle`** added: where a thing it sends leaves from. The kit's `aim`
+  is a sight, not a muzzle.
+- **The space is the kit's:** metres from the middle of the thing's base,
+  its front toward -z.
+- **A grip's point is where the palm goes;** the wrist sits back from it
+  by the palm's length. A missing `palm` or `fingers` has a default.
+- **Two grips:** the leftmost is the left hand's.
+- **The guess** uses the world's default width (0.5 m) where a thing has
+  no box; `front` needs the thing's depth to keep it off the chest.
+- **A function says who does it:** `by: "hand" | "foot"`.
+- **Not a rule for planning:** "both hands busy" as a gate broke an order
+  and gained nothing; the body sets a thing down, does the work and takes
+  it up again.
+- **From the artist, when asked:** a palm reference point for each hand, a
+  trigger finger that bends alone, an opposing thumb joint, and hand-pose
+  clips if wanted (fist, cup, point, relaxed).
