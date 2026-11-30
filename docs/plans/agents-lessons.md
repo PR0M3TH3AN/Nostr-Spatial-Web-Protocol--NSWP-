@@ -1952,6 +1952,36 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## From the owner walking the playground: gaze, idling, and consoles in the world (D144, 2026-11-30; free)
+
+- **Floors no longer flicker:** separate heights and a polygon offset.
+  The playground's flat floors ignore pointer rays, so the kit's
+  click-to-walk isn't blocked by a raised floor.
+- **Agents look the visitor in the face:** the agent's update takes the
+  visitor's eye height each frame (the camera's, which in VR is the
+  headset, standing or seated). The Docent's own eye height is measured
+  from its eye screen.
+- **Idling by default:** with no routine declared, an agent goes back to
+  where it started 6 s after a task and looks round there. It never gets
+  up from a seat it was told to sit on; `idle: false` turns it off.
+- **Consoles in the world** (`src/embed/console3d.ts`): rows as data (a
+  title, words, choices to step through, a number stepper, buttons),
+  pressed by a click on a flat screen or by `select` from either headset
+  hand (trigger or pinch), the kit's own door event. Every playground
+  panel is one now; the skills arena has "Play all".
+- **Checks:** the playground's gate, 990 of 991; the one failure was a
+  test made flaky by the new default idle, since fixed. On
+  `agents/playground` (9fdb896), not merged. **Not yet tried in a real
+  headset:** console presses by controller and pinch, and gaze at a seated
+  visitor.
+- *For the kit:* a world's own pressable 3D things need the same `select`
+  path as doors; the kit captures the pointer on a press, so a world has
+  to listen at the window, and worlds keep rebuilding press-anywhere
+  panels: worth a kit helper. A world's decorative floors should ignore
+  raycasts, or they block stepping. *For the protocol:* a visitor's eye
+  height is useful to agents (gaze, the height a thing is handed over
+  at); a world can pass the camera's.
+
 ## The Agent Playground: the demos as areas of one world to walk around in (D143, 2026-11-30; free)
 
 - **A local kit world** (`~/agent-trials/playground-world`, a copy of the
