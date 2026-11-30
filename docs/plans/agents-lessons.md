@@ -1952,6 +1952,27 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Fight or hide: Press the Advantage (D146, 2026-11-30; free)
+
+- **Found:** with every skill on, the agent hid, because Use Cover kept
+  it down until it was wholly healed.
+- **A new skill, Press the Advantage:** it finishes a hostile it has
+  nearly downed (counted from the hits it saw land; no health bar), and
+  comes up from cover once partly healed. Only when not outnumbered
+  (enemies in sight no more than friends beside it plus one): without
+  that limit, measured, Cover stopped helping against two shooters.
+- **The Gauntlet, every skill at once:** the agent downed 25 times and 17
+  hostiles downed. Without Press: 30 and 4. With no skills: 133 and 18.
+- **Reliability:** 17 of 18 skills as tested, 16 of 18 with every other
+  skill on. Track's cost stays a trade, not a fault: it goes looking and
+  finds the next hostile.
+- **Checks:** the playground's gate, 997 of 997, every earlier round's
+  number identical. On `agents/playground`, not merged.
+- *For agents:* a skill set needs a fight-or-hide judgment as well as the
+  skills themselves; protective skills win by score unless something
+  weighs whether the fight is going its way. *A rule:* an agent judges an
+  enemy's state from what it saw (hits landed), not from a health bar.
+
 ## Ammunition, three skills for it, and every skill tested with all the others on (D145, 2026-11-30; free)
 
 - **Ammunition as data:** a weapon may declare spare rounds; reloads draw
