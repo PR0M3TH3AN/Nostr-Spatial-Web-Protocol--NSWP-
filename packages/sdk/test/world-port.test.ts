@@ -51,9 +51,14 @@ describe("the world's port, over a world's own controls", () => {
     const before = changed.mock.calls.length;
     controls.setTarget("");
     expect(changed.mock.calls.length).toBe(before);
-    // How much room the world gives the menu follows the world.
+    // How much room the world gives the menu follows the world: a round being played has the bar step aside,
+    // and a hidden console is hidden. A quiet world is drawn as every world is (spec §21.3).
     controls.setPresence("quiet");
+    expect(port.presence).toBe("full");
+    controls.setPlaying(true);
     expect(port.presence).toBe("quiet");
+    controls.setPresence("hidden");
+    expect(port.presence).toBe("hidden");
   });
 
   it("carries plain data, but for the few things listed as not yet words", () => {

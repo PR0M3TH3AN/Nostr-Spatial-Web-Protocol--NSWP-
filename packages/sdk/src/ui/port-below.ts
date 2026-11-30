@@ -131,7 +131,10 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     target: world.target[0] ?? "",
     detail: world.target.slice(1),
     loading: world.loading,
-    presence: world.level,
+    // Drawn as every world is (spec §21.3): hidden where it chose that, quiet while a round is played, else full.
+    presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
+    level: world.level,
+    playing: world.playing === true,
     corner: world.corner ?? base.corner,
     keys: world.keys ? base.keys : { menu: null, hotbar: false, chat: null },
     sections: shown,
@@ -685,7 +688,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     onSignal: (fn) => controls.onSignal(fn),
     setPinned: (tab, pinned) => controls.setPinned(tab, pinned),
     get presence() {
-      return speaks && world ? world.level : controls.presence;
+      return speaks && world ? (world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full") : controls.presence;
     },
     get theme() {
       return controls.theme;

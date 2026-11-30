@@ -1811,9 +1811,11 @@ A world may put these anywhere: in its own pause menu, on a wall, on a wrist. It
 
 | Level | On a flat screen | In a headset | For |
 |---|---|---|---|
-| Full | The world's name, a row of the things always at hand, and a menu | A small Menu button low in front, and a console above the wrist | A world with no interface of its own |
-| Quiet | One small mark in a corner the world picks; everything else opens from it | The wrist. The Menu button only where no hand is tracked | A world with its own interface, or any world during play |
+| Full | The world's name, a row of the things always at hand with the visitor's own pins, and a menu | A small Menu button low in front, and a console above the wrist | A world with no interface of its own |
+| Quiet | The same as Full. The keyboard is the world's: the row's number keys, the menu's key and the chat's are off (the summons stays) | The same as Full | A world with its own interface, a game |
 | Hidden | Nothing | Nothing | A world whose own interface fills the screen, or a moment that shouldn't be interrupted |
+
+**The same in every world** (the owner, 2026-11-30: "all worlds should have the same HUD with user pinned items traveling across worlds seamlessly"). A world chooses less only by hiding the console altogether. It doesn't get a cut-down one. **While a round is being played** (the SDK's `setPlaying`, `playing: true` in a world's description), the row and the world's name step aside in any level but Hidden: one small mark in a corner the world picks opens everything else, a line says the row comes back when the round ends, and it is back the moment it ends. It is for the length of a round, never a whole visit. On a touch screen the row stays, as there is no keyboard to keep for play. In a headset the wrist stays, and the Menu button only where no hand is tracked.
 
 **The summons.** A hidden console is hidden from the screen, not from the visitor. One gesture on each kind of device is theirs in every world and brings the console up over whatever the world is showing, at any level, whatever the world has done with the keys: the key left of 1 at a desk, two fingers held still on a touch screen, B or Y held in a headset. No world uses it for anything of its own. Putting the console away again leaves nothing behind: at the hidden level the screen is as it was, whatever had the keys has them back, and nothing in the world was pressed. The reasoning is that a world deciding what is on its screen and a visitor reaching their own controls are different rights, and neither should cost the other. `protocol/11-the-visitors-console.md` is the document.
 

@@ -117,6 +117,8 @@ void startWorld({
     const reset = () => {
       caught = 0;
       startedAt = -1;
+      // No round under way: the bar is back (spec §21.3).
+      kit.controls.setPlaying(false);
       for (const l of lights) {
         l.caught = false;
         l.group.visible = true;
@@ -157,7 +159,11 @@ void startWorld({
           // Heard: the kit's own sound for taking hold of something.
           kit.sound("grab");
           l.group.visible = false;
-          if (startedAt < 0) startedAt = now;
+          if (startedAt < 0) {
+            startedAt = now;
+            // A round has begun: the bar steps aside until it ends, and a line says so.
+            kit.controls.setPlaying(true);
+          }
           caught++;
           if (caught === 1) kit.achievements?.earn("first-lantern");
           kit.note("last", [Math.round(l.group.position.x * 10) / 10, Math.round(l.group.position.z * 10) / 10]);
@@ -166,6 +172,8 @@ void startWorld({
             continue;
           }
           const took = now - startedAt;
+          // The round is over: the bar is back at once.
+          kit.controls.setPlaying(false);
           kit.achievements?.earn("all-twelve");
           if (took < 60) kit.achievements?.earn("under-a-minute");
           if (took < 30) kit.achievements?.earn("under-thirty");

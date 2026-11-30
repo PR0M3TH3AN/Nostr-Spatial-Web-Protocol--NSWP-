@@ -243,6 +243,8 @@ export interface MenuState {
 export interface MenuWorld {
   title: string;
   level: "full" | "quiet" | "hidden";
+  /** A round is being played: the bar and the title step aside until it ends (protocol/02-doors.md). */
+  playing?: true;
   corner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   /** False while the world has taken every key. */
   keys: boolean;
@@ -448,6 +450,7 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     sections: [],
   };
   if ((CORNERS as readonly unknown[]).includes(input.corner)) world.corner = input.corner as NonNullable<MenuWorld["corner"]>;
+  if (input.playing === true) world.playing = true;
   if (Array.isArray(input.target)) {
     const lines = input.target.slice(0, 6).map((t) => line(t, MENU_LIMITS.label));
     // Without a name for what is pointed at, the lines about it say nothing.

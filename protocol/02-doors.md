@@ -577,8 +577,10 @@ Plain data. Nothing in it is run, and every word is shown as text.
   world's word: it is the origin the browser reports for the page that
   last said `here`. Until a `here`, a client shows none.
 - `level` (`full`, `quiet`, `hidden`) and `corner`: how much room the
-  console takes (NSWP-11, "The world leads"); and `keys: false` while the
-  world has taken every key.
+  console takes (NSWP-11, "The world leads"); `playing: true` while a round
+  is being played, when the row and the world's name step aside and the
+  mark sits in `corner`; and `keys: false` while the world has taken every
+  key.
 - `state`: the things every place has and only the world can run.
   `room` (`has`, `joined`, `mic`, `count`), `headset` (`supported`,
   `presenting`), `named` (whether this world has the visitor's name),

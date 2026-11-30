@@ -1,14 +1,15 @@
-// The Arcade's bar on a phone (the owner, 2026-11-24, of kit 0.89.0 on his phone: "On mobile I can't see the menu
-// bar in the arcade"). The Arcade asks for the kit's quiet form, which at a desk is one mark in a corner and
-// nothing else, because the keyboard is for playing. On a touch screen there is no keyboard to keep for play, and
-// a visitor has nothing to press for what the bar carries. So where the device's main pointer is touch, quiet keeps
-// the bar: its keys seen and pressable, the sheet standing above it as it does in full, what the menu covers
-// counting it, and "Keep this tab on your bar" offered. The corner mark, the world's card and the top row are as
-// quiet has them. At a desk, nothing changes.
+// The Arcade's bar, in every form (spec §21.3; the owner, 2026-11-30: "all worlds should have the same HUD with user
+// pinned items traveling across worlds seamlessly"). The Arcade asks for the kit's quiet level, which is now drawn as
+// every world is, with its bar, its card and "Keep this tab on your bar"; quiet means only that the keyboard is the
+// world's. The bar steps aside only while a round is being played (the Arcade's run, from the first lantern caught
+// to the last, or to "Start the run again"): one mark in the world's corner, a line saying the bar comes back when
+// the round ends, and it is back the moment it ends. On a phone the bar stays through a round (earlier: "On mobile I
+// can't see the menu bar in the arcade", 2026-11-24): there is no keyboard to keep for play.
 //
 // What is real: this checkout's own build of the Arcade (sites/arcade/dist, so run `npm run build` first), opened by
 // its address in a real Chrome, once as a phone (a touch screen, its main pointer a finger, real taps) and once at
-// a desk (a mouse). Nothing is fetched from anywhere else, and no relay is reached: every WebSocket is answered here.
+// a desk (a mouse). A round is begun as a visitor begins it, by walking into a lantern: the trial steps the visitor
+// about where a lantern drifts until one is caught. Nothing is fetched from anywhere else, and no relay is reached.
 //
 //   npm run build && node trials/arcade-bar.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -88,16 +89,34 @@ const read = (page) =>
     };
   });
 
+/** Walk into a lantern, as a visitor does: stepped about its home, where it drifts, until it is caught. */
+const catchOne = async (page) => {
+  const home = await page.evaluate(() => window.__nswpTest.state.lantern0);
+  const spots = [];
+  for (let dx = -1.4; dx <= 1.41; dx += 0.7) for (let dz = -1.4; dz <= 1.41; dz += 0.7) spots.push([home[0] + dx, home[1] + dz]);
+  const end = Date.now() + 30000;
+  while (Date.now() < end) {
+    for (const [x, z] of spots) {
+      await page.evaluate(([x, z]) => window.__nswpTest.teleport(x, z), [x, z]);
+      await page.waitForTimeout(60);
+      if ((await page.evaluate(() => window.__nswpTest.state.caught)) >= 1) return true;
+    }
+  }
+  return false;
+};
+/** What the menu says now, in its line. */
+const saying = (page) => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says")].map((e) => e.textContent.trim()).join(" | "));
+
 try {
   // ---- A phone: a touch screen, its main pointer a finger.
   {
     const { ctx, page } = await open({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     const down = await read(page);
     results["on a phone, with the menu down"] = down;
-    check("on a phone, the Arcade asks for quiet, and the device's main pointer is a finger", down.presence === "quiet" && down.touch === true, { presence: down.presence, touch: down.touch });
+    check("on a phone, the Arcade (quiet) is drawn as every world is, and the device's main pointer is a finger", down.presence === "full" && down.touch === true && (await page.evaluate(() => window.__nswpTest.controls.view().level)) === "quiet", { presence: down.presence, touch: down.touch });
     check("on a phone, the Arcade has its bar, with its keys seen", !!down.bar && down.keys > 0, { bar: down.bar, keys: down.keys });
     check("on a phone, every key of the bar is what is on top at its middle: nothing lies over it", down.keys > 0 && down.pressable === down.keys, { keys: down.keys, pressable: down.pressable });
-    check("on a phone, the corner mark is still there, and the world's card and the Menu button are as quiet has them: away", !!down.mark && !down.card && !down.menuButton, { mark: down.mark, card: down.card, menuButton: down.menuButton });
+    check("on a phone, the world's card is there, as in every world", down.card === true, { card: down.card, mark: down.mark, menuButton: down.menuButton });
     check("on a phone, what the menu says it covers counts the bar, from its top to the foot of the screen", !!down.cover && !!down.bar && down.cover.bottom === down.height - down.bar[1], { cover: down.cover, bar: down.bar, height: down.height });
     // A real tap on a key of the bar is a press of it.
     if (down.firstKey) {
@@ -114,8 +133,14 @@ try {
       await page.evaluate(() => { window.__nswpTest.hud.setOpen(false); window.__nswpTest.hud.setChatOpen?.(false); });
       await page.waitForTimeout(300);
     }
-    // The menu brought up by a tap on the corner mark: the sheet stands above the bar, as it does in full.
-    const mark = (await read(page)).mark;
+    // A round, begun by walking into a lantern: on a phone the bar stays, and the corner mark is there to bring the
+    // menu up.
+    check("on a phone, a lantern is caught, and the round has begun", await catchOne(page), await page.evaluate(() => window.__nswpTest.state.caught));
+    const playing = await read(page);
+    results["on a phone, while a round is played"] = playing;
+    check("on a phone, while a round is played, the bar stays: there is no keyboard to keep", playing.presence === "quiet" && !!playing.bar && playing.keys > 0, { presence: playing.presence, bar: playing.bar });
+    // The menu brought up by a tap on the corner mark: the sheet stands above the bar.
+    const mark = playing.mark;
     if (mark) {
       await page.touchscreen.tap((mark[0] + mark[2]) / 2, (mark[1] + mark[3]) / 2);
       await page.waitForFunction(() => window.__nswpTest.hud.open === true, null, { timeout: 5000 }).catch(() => undefined);
@@ -134,18 +159,35 @@ try {
     await ctx.close();
   }
 
-  // ---- A desk: a mouse. Quiet as it was: one mark in a corner, no bar.
+  // ---- A desk: a mouse. The same console as every world, the keyboard the Arcade's; the bar aside for a round.
   {
     const { ctx, page } = await open({ viewport: { width: 1100, height: 700 } });
     const down = await read(page);
     results["at a desk, with the menu down"] = down;
-    check("at a desk, the Arcade asks for quiet, with a mouse", down.presence === "quiet" && down.touch === false, { presence: down.presence, touch: down.touch });
-    check("at a desk, quiet is as it was: no bar, the corner mark, no card, no Menu button", !down.bar && !!down.mark && !down.card && !down.menuButton, { bar: down.bar, mark: down.mark, card: down.card, menuButton: down.menuButton });
-    check("at a desk, the menu covers nothing at the foot of the screen", !!down.cover && down.cover.bottom === 0, down.cover);
+    check("at a desk, the Arcade (quiet) is drawn as every world is: the bar, the card and the Menu button, no corner mark", down.presence === "full" && !!down.bar && down.card && down.menuButton && !down.mark, { presence: down.presence, bar: down.bar, card: down.card, menuButton: down.menuButton, mark: down.mark });
+    check("at a desk, the keyboard is the Arcade's: the bar's number keys, M and T are off", JSON.stringify(await page.evaluate(() => window.__nswpTest.controls.view().keys)) === JSON.stringify({ menu: null, hotbar: false, chat: null }), await page.evaluate(() => window.__nswpTest.controls.view().keys));
     await page.evaluate(() => window.__nswpTest.hud.setOpen(true));
     await page.waitForTimeout(500);
     const up = await read(page);
-    check('at a desk, "Keep this tab on your bar" is not offered: there is no bar', up.sheetUp && up.pin === false, { sheetUp: up.sheetUp, pin: up.pin });
+    check('at a desk, "Keep this tab on your bar" is offered: there is a bar to keep it on', up.sheetUp && up.pin === true, { sheetUp: up.sheetUp, pin: up.pin });
+    await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+    await page.waitForTimeout(300);
+    // A round, begun by walking into a lantern: the bar and the card step aside, one mark in the Arcade's corner.
+    check("at a desk, a lantern is caught, and the round has begun", await catchOne(page), await page.evaluate(() => window.__nswpTest.state.caught));
+    await page.waitForTimeout(400);
+    const playing = await read(page);
+    results["at a desk, while a round is played"] = playing;
+    check("at a desk, while a round is played, the bar and the card step aside, and one mark sits in the corner", playing.presence === "quiet" && !playing.bar && !playing.card && !!playing.mark, { presence: playing.presence, bar: playing.bar, card: playing.card, mark: playing.mark });
+    check("at a desk, the mark is in the Arcade's corner, top right", !!playing.mark && playing.mark[2] > 1000 && playing.mark[1] < 100, playing.mark);
+    check("and a line says the bar comes back when the round ends", (await saying(page)).includes("Playing: the bar comes back when the round ends."), await saying(page));
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, "arcade-bar-desk-playing.png") }).catch(() => undefined);
+    // The round is over ("Start the run again"): the bar is back at once.
+    await page.evaluate(() => window.__nswpTest.controls.run("again"));
+    await page.waitForTimeout(400);
+    const after = await read(page);
+    check("at a desk, the round over, the bar and the card are back at once", after.presence === "full" && !!after.bar && after.card === true && !after.mark, { presence: after.presence, bar: after.bar, card: after.card, mark: after.mark });
+    await page.screenshot({ path: join(SHOTS, "arcade-bar-desk.png") }).catch(() => undefined);
     await ctx.close();
   }
 } finally {
