@@ -23,6 +23,11 @@ Last made from template commit `a2d1457` (built with the signatures and preview 
 mirrored into `sites/previews/` by `node scripts/capture-previews.mjs
 --elsewhere-only`, so the Workshop's door can show it.
 
+Rebuilt with kit 0.101.0 from template commit `56718a2` (the kit vendored after the template's PR 150, merged at
+`a1ad884`), on the owner's "Yes, release 0.101.0" (2026-11-30): since then it says it speaks the menu's words, and
+a client draws the one menu over it, with Home. Made from the template before PR 150, a world drew its own menu
+inside its client's, with no Home.
+
 On 2026-11-21 its announcement alone was signed again, from `world.json`'s `world`, with what it offers, and published to relays on the owner's word.
 
 On 2026-11-20 its announcement alone was signed again, to add `category:

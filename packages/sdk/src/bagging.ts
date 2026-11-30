@@ -13,7 +13,7 @@
  * the third row of a list, under two rows of housekeeping, and on a phone it was out of sight. Where a thing
  * can't be held, the tab says so in that button's place and says why. Housekeeping is last.
  */
-import { cleanSettings, decodeNaddr, ITEM_KIND, itemCoordinate, TINT_PALETTE, type HeldThrough } from "@nswp/core";
+import { cleanSettings, decodeNaddr, ITEM_KIND, itemCoordinate, PINNED_ITEMS_MOST, TINT_PALETTE, type HeldThrough } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import { copiedRefused } from "./client-frame.js";
 import type { ItemPreviews } from "./item-preview.js";
@@ -76,6 +76,23 @@ function keptHolding(): HeldThrough | "" | undefined {
     return kept ? cleanSettings({ holding: JSON.parse(kept) as unknown }).holding : undefined;
   } catch {
     return undefined;
+  }
+}
+/** Where a site keeps the things its visitor keeps on their bar (`pinnedItems`). */
+const PINNED_KEY = "nswp:bag:pinned";
+function keptPinned(): string[] | null {
+  try {
+    const kept = globalThis.localStorage?.getItem(PINNED_KEY);
+    return kept ? (cleanSettings({ pinnedItems: JSON.parse(kept) as unknown }).pinnedItems ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+function keepPinned(list: string[]): void {
+  try {
+    globalThis.localStorage?.setItem(PINNED_KEY, JSON.stringify(list));
+  } catch {
+    /* a private window: for this visit only */
   }
 }
 function keepHolding(held: HeldThrough | ""): void {
@@ -228,6 +245,29 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
 
   /** What there is to do with the thing they chose, by id: drawn inside its card, beside its picture. */
   let cardActs: string[] = [];
+  /**
+   * The things from their bag they keep on their bar (`pinnedItems`, the owner: "user pinned items traveling across
+   * worlds seamlessly"): as a door or their client says, else as this site kept them; null until they pin one.
+   */
+  let pinned: string[] | null = (() => {
+    const came = arrivedSettings().pinnedItems;
+    if (came) keepPinned(came);
+    return came ? [...came] : keptPinned();
+  })();
+  const setPinned = (list: string[]) => {
+    pinned = list.slice(0, PINNED_ITEMS_MOST);
+    keepPinned(pinned);
+  };
+  reportSettings(
+    "pinnedItems",
+    () => (pinned ? { pinnedItems: pinned } : {}),
+    // Their own client says what they keep there now: taken as their own press would be.
+    (said) => {
+      if (!said.pinnedItems) return;
+      setPinned(said.pinnedItems);
+      refresh();
+    },
+  );
   /** They put what they held away with their own hand, here. */
   let putAway = false;
   /**
@@ -288,6 +328,22 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       for (const a of actions) shown.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
     };
+    // The things they keep on their bar: each a key there, its picture its face. One press holds it, as on its tile;
+    // on the one in their hand, puts it away. Where things can't be held here, dimmed, and still there.
+    for (const item of pinned ?? []) {
+      if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      add({
+        id: `bag-kept-${item.split(":")[1]!.slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+        kept: true,
+        icon: "save",
+        picture: still(item),
+        on: () => opts.holding() === item,
+        faint: () => opts.rule() === "none",
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+        short: () => titleOf(item),
+        act: pressThing(item),
+      });
+    }
     controls.addSection({
       id: "bag",
       label: "Bag",
@@ -479,6 +535,23 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           },
         });
       }
+      // Kept on their bar, as a tab can be: one press there holds it, in every world.
+      const onBar = (pinned ?? []).includes(item);
+      const barFull = !onBar && (pinned ?? []).length >= PINNED_ITEMS_MOST;
+      add({
+        id: "bag-keep",
+        icon: "check",
+        on: () => onBar,
+        label: onBar ? "On your bar. Take it off" : barFull ? "Your bar is full" : "Keep this on your bar",
+        short: "Bar",
+        act: () => {
+          if (onBar) setPinned((pinned ?? []).filter((i) => i !== item));
+          else if (barFull) return say(`Take a thing off your bar to keep ${titleOf(item)} on it: ${PINNED_ITEMS_MOST} at most.`);
+          else setPinned([...(pinned ?? []), item]);
+          say(onBar ? `${titleOf(item)} is off your bar.` : `${titleOf(item)} is on your bar, in every world: one press there holds it.`);
+          refresh();
+        },
+      });
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
