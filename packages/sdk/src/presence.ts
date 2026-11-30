@@ -19,7 +19,7 @@ import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
 import { createPlay, mayHold, type Play, type PlayOptions } from "./play.js";
 import type { ItemBoxOptions } from "./item-box.js";
-import { byName, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
+import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 
@@ -1178,8 +1178,10 @@ export function createPresence(d: PresenceOptions): Presence {
     const invitedOnly = rules.invited ?? null;
     if (invitedOnly && !identity) throw new Error("this world is by invitation. Sign in, then join.");
     if (rules.namedOnly && !identity) throw new Error("this world's rooms show only people who are signed in. Sign in, then join.");
-    if (identity && rules.blocked.includes(identity.pass.pubkey)) throw new Error("the owner of this world has asked you not to come in.");
-    if (identity && invitedOnly && !invitedOnly.includes(identity.pass.pubkey)) throw new Error("this world is by invitation, and its owner hasn't invited you.");
+    // Who they are is the identity behind a headset's own key, where it came with a grant that holds.
+    const whose = identity ? identityKey(identity) : "";
+    if (identity && rules.blocked.includes(whose)) throw new Error("the owner of this world has asked you not to come in.");
+    if (identity && invitedOnly && !invitedOnly.includes(whose)) throw new Error("this world is by invitation, and its owner hasn't invited you.");
     // A world that takes no guests (its announcement's `"guests": false`): a guest account is told so here.
     const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");

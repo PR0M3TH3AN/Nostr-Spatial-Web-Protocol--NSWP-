@@ -15,7 +15,7 @@
 import type { EventTemplate, NostrEvent } from "./event.js";
 import { cleanLine } from "./chat.js";
 import { cleanOrigin } from "./destination.js";
-import { isHex64 } from "./event.js";
+import { hasEventShape, isHex64 } from "./event.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
@@ -312,8 +312,8 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean }
-  | { t: "signed"; id: string; event: NostrEvent }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean }
+  | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
   /** Answers `open`: what was kept, in which slot, and when. */
@@ -426,6 +426,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(typeof d.familyTaken === "boolean" ? { familyTaken: d.familyTaken } : {}),
       // Whether who it is unlocked as is a guest account it made (`guest`, asked with `want`), not yet secured.
       ...(pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {}),
+      // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
+      ...(pubkey && d.unlocked && d.device === true ? { device: true } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -445,7 +447,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
     return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept, ...(!kept && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {}) };
   }
   if (d.t === "file" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes)!, ...(cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {}) };
-  if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event as NostrEvent };
+  // A pass made by a device key comes with the grant behind it: checked, with the pass, by the caller.
+  if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event as NostrEvent, ...(hasEventShape(d.device) ? { device: d.device } : {}) };
   if (d.t === "found" && isHex64(d.d)) return { t: "found", id: d.id, d: d.d };
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message as SealedMessage["message"], seals: d.seals as SealedMessage["seals"] };
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message)! };
