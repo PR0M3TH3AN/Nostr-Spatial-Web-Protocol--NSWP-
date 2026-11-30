@@ -95,3 +95,50 @@ the Grove, every world's and item's say on guests, and its own fixes.
   manifest has `guests` or `guest_items`, every listing says items are
   allowed, and no item's note has a `guests` tag.
 - **Not caught:** the empty blurred sheet in a narrow window.
+
+## Decisions on the kit's questions (the orchestrator, 2026-11-30)
+
+- **One press:** a press on an offered thing holds it anywhere, and bags
+  it in the same press wherever that page can write the bag: in
+  BitPortal's shell, the client. In a world opened with no client it is
+  held and the bag is unchanged, said in a line.
+- **In the hand through a door: NSWP-17's rule stays.** A world takes up
+  what a door says only where it is in the visitor's own bag: a link can
+  be written by anyone, and a link that puts a stranger's choice in
+  someone's hand in front of a room is a prank not to build. With a
+  guest's bag mended and a take that bags, what is held is theirs by the
+  door.
+- **Pinned things:** pinned tabs already travel. Added: a thing in the
+  Bag can be kept on the bar as a tab can, held by one press there, and
+  travels the same way (the setting `pinnedItems`, 6 coordinates at
+  most; name given).
+- **Merged so far:** NSWP PR 703 (a first bag started in the same press;
+  holding with items off turns them on in that press; nothing says "sign
+  in to keep a bag"). Not live.
+
+## A world adding one thing to a bag (BitLogin's design, put to the owner)
+
+For a world opened with no client, which can't write a bag today. A world
+never signs a bag whole (it is one list; a world that could write it
+could empty it). Instead: a world asks to add one item by its coordinate
+(`bagAdd`), and BitLogin fetches the newest bag itself, adds the one
+item last, and signs it. Names given: the permission `items` ("Let this
+world put things it offers in your bag."), `bagAdd`, `bagAdded`,
+`refused` with `why` (`full`, `unread`, `item`, `slow`), and the
+manifest's `items_offered` (60 coordinates at most; only what a world's
+own file lists is added).
+
+- **Limits:** 3 a minute, 20 an hour, 20 a day for one world; 200 items
+  in a bag, never one dropped to make room; an item only where its note
+  verifies, and for a guest only where its maker allows guests.
+- **Asked or not:** an account is asked once for that world; a guest is
+  not asked. That, and building it at all, are the owner's word.
+- **What it can't stop:** a world filling a bag with what it offers, up
+  to the limits; something unwelcome showing in a public bag; an item
+  only one world offers saying where someone has been; and, rarely, a
+  newer bag on a relay that was down being replaced (nothing known is
+  dropped, since it only adds).
+- **Known gap, to close after this is live:** BitLogin signs a guest's
+  bag whole for any world today, so a world can already empty or fill a
+  guest's bag. Narrowing it now would break the kit's Bag for guests.
+- **Later:** a record of what each world added, with "take these out".
