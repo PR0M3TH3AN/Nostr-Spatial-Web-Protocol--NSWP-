@@ -64,13 +64,16 @@
 
 ## Open, the owner's
 
-- **The arms.** The Docent's arms reach 0.5 m; a person's reach further.
-  A visitor's real hand will often be beyond where the Docent's arm can
-  put its hand. Either the arms are lengthened (a change to its look),
-  or the body is drawn to the visitor's own size, or the hand is shown
-  short of where it is.
-- **Height.** The Docent is 1.75 m. A visitor in a headset has their own
-  height, and may be seated.
+- **The arms and the height: decided.** The owner, asked "How should the
+  Docent's arms fit a real person's reach?" (lengthen the arms, or scale
+  the body to the player): "Scale to the player" (2026-11-30). So in a
+  headset the body is drawn to the visitor's own size: its height from
+  theirs, and its arms long enough to put its hands where theirs are.
+  The Docent's own look and its 1.75 m stay for agents and for a visitor
+  on a flat screen, who has no size to read. To settle in the build: how
+  a visitor's height and reach are read (standing or seated, and without
+  asking them to pose), and that the rig's arm and leg parts take being
+  lengthened without the look breaking (the artist).
 - **The tell** between an agent and a person, above.
 - **A world's say:** a world may already re-dress, recast or make uniform
   how visitors look (NSWP-05). Whether a world may turn off pictures on
@@ -95,3 +98,15 @@
    body's code from the playground; own body hidden; faces and chests.
 3. NSWP-05 and NSWP-06: the look's two pictures, the emoji on a face.
 4. BitPortal: "Your look" for the Docent, with the mirror.
+
+## Phases (the orchestrator, 2026-11-30)
+
+1. **Others see a Docent, on any screen:** the Docent as the standard
+   figure, walked by the kit as figures are today, in the look's colours,
+   finish and glow; the face and chest screens (profile picture, banner,
+   mark, the pixel set); an emoji from chat; the visitor's own body never
+   drawn to them; the tell between an agent and a person.
+2. **A headset drives it:** head and hands move the body, drawn to the
+   player's size; the Docent's hands close as the visitor's do; sitting.
+3. **Their own pictures and the editor:** the look's two pictures in
+   NSWP-05, and "Your look" in BitPortal with the mirror.
