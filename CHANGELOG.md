@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.98.0
+
 - **The headset's menu, step 5: the flat menu's own drawing is the headset's menu, in every world** (SDK `console.ts`; `engine-console.ts`; `room-controls.ts`; `messaging.ts`; `console-drawing.ts`, `ui/sheet-asked.ts` and their tests removed; `sites/shared/world.ts`; `trials/xr-console.mjs` and `trials/godot-console.mjs` removed; `trials/README.md`; `docs/owner-quest-checks.md`, check 12; `docs/other-engines.md`; `docs/plans/headset-menu.md`). The owner, 2026-11-25: "the menus in VR should look the same or better than the flat screens"; and, by the orchestrator, step 5 doesn't wait for his Quest.
   - **No switch any more:** what `?menu=sheet` showed in 0.96.0 and 0.97.0 is the headset's menu now, in the kit's own worlds and in an engine's (`NSWP.console()`, the Godot add-on). It is the flat menu's sheet, 1.0 m wide, the bar under it, what is pointed at come forward, the chat panel beside it, the narrow layout on the wrist. The floating Menu button, the summons and the wrist are as they were.
   - **Today's console is gone:** `console-drawing.ts` (its sections down the side, its pages of lines), its two tests, and the trials of it. A world that asks `XrConsole` the same things gets the same answers: `describe()`, `pressLabelled()`, `pick`/`aim`/`press`/`update`.
