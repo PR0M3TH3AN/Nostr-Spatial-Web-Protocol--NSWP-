@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitLogin inside VR, the VR way, part 2: the wallet and Files, drawn in the menu** (core `qr.ts`, `vr-way.ts`, `signing.ts`; SDK `signer.ts`, `ui/vr-wallet.ts`, `save-file.ts`, `camera.ts`, `ui/identity.ts`, `three.ts`, `engine-menu.ts`; NSWP-10, "The VR way"; tests core `qr`, `vr-way`, `signer-vr-way`, `vr-wallet`; `trials/vr-way.mjs`; `docs/owner-quest-checks.md`, check 13). Off until BitLogin releases its half, as part 1.
+  - **Wallet**, a tab there only where the visitor chose it. Its card shows what the wallet holds, as BitLogin read it, at each mint.
+    - **Receive:** type an amount, and the invoice is drawn as a code to scan with the paying phone, with "Waiting for the payment.", Copy invoice and Back. The claim is asked every 3 s for ten minutes, and the sats arriving is said.
+    - **Pay a lightning invoice** and **Take a token you were given:** each is put as BitLogin's question first.
+  - **Files**, a tab likewise: a row for each file. One opened is on the card: a picture as itself, words as words, anything else by its name and size. You's "Your files" opens it.
+  - **A picture or clip taken in a headset** can be saved to the visitor's BitLogin files from the Camera menu, without leaving VR, each asked first as BitLogin's question (`keepElsewhere`). Elsewhere it is saved as before.
+  - **The signer:** `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen` and `fileSave`, BitLogin's own names. Each asks nothing where the visitor didn't choose that part.
+  - **A QR code, written in core** (`qrModules`: byte mode, level M, versions 1 to 40, the standard's masks), since nothing is added to the kit. It was checked square for square against the qrcode-generator package for six texts, versions 1 to 29.
+
 - **BitLogin inside VR, the VR way: BitLogin's questions drawn in the menu** (core `vr-way.ts`, `signing.ts`; SDK `signer.ts`, `ui/vr-way.ts`, `three.ts`, `engine-menu.ts`, `front-room.ts`, `room-controls.ts`, `menu-press.ts`; NSWP-10, "The VR way"; tests core `vr-way`, `signer-vr-way`, `vr-way`, `vr-aside`; `trials/vr-way.mjs`; `docs/owner-quest-checks.md`, check 13). Off until BitLogin releases its half (`VR_WAY`), and changes nothing a visitor sees before then. The owner, 2026-11-25: "the only thing that should force us out of VR is the initial phone pairing and the browsers immersive VR site to site limitation".
   - **The signer knows what the visitor chose,** at the pairing on their phone: `signer.vr`, the parts of `["wallet", "files", "buy", "post", "lists"]` it may draw.
   - **A careful ask of one of those parts comes back as BitLogin's question** (`confirm`) in place of BitLogin's page: a purchase, a payment, saving or picking a file, a proposed profile, relay list or deletion, a world owner's list. `signer.confirming` holds it, and `signer.confirm(yes, file?)` answers it (`confirmed`). A yes isn't sent sooner than 0.9 s after it was shown, and nothing after a minute. What comes back is checked as before.

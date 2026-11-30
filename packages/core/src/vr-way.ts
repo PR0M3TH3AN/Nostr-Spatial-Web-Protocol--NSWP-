@@ -123,3 +123,30 @@ export function readVrConfirm(d: Record<string, unknown>): VrConfirm | null {
   if (out.what === "pick" && !out.files?.length) return null;
   return out;
 }
+
+/** What the visitor's wallet holds, as BitLogin read it: in all, and at each of their mints. */
+export interface VrWallet {
+  balance: number;
+  mints: { mint: string; sats: number }[];
+  /** Answering a claim: whether the invoice was paid, and its sats are now in the wallet. */
+  claimed?: boolean;
+}
+
+/** The most mints a wallet's state lists; more are left off. */
+export const VR_WALLET_MINTS = 20;
+/** A cashu token as BitLogin takes it (`walletTake`). */
+export const VR_TOKEN = /^cashu[AB][A-Za-z0-9_\-=+/]{10,20000}$/;
+
+/** Read a wallet's state, or null. */
+export function readVrWallet(d: Record<string, unknown>): VrWallet | null {
+  const balance = vrSats(d.balance);
+  if (balance === undefined || !Array.isArray(d.mints)) return null;
+  const mints = d.mints.slice(0, VR_WALLET_MINTS).flatMap((m) => {
+    if (!m || typeof m !== "object") return [];
+    const r = m as Record<string, unknown>;
+    const mint = vrLine(r.mint, 300);
+    const sats = vrSats(r.sats);
+    return mint && sats !== undefined ? [{ mint, sats }] : [];
+  });
+  return { balance, mints, ...(typeof d.claimed === "boolean" ? { claimed: d.claimed } : {}) };
+}

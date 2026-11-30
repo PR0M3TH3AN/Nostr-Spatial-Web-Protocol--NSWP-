@@ -151,8 +151,14 @@ them anything here.
 asks", there only while a question is up, and the menu comes up on it: a card
 with the heading and amounts and its two presses, then BitLogin's words as
 lines. Inside You, its lines would have come after You's own rows. The yes
-press appears once 0.9 s have passed, rather than an edge filling. The
-wallet and Files screens follow in a second PR.
+press appears once 0.9 s have passed, rather than an edge filling.
+
+**The wallet and Files (2026-11-30)** are two tabs of their own, Wallet and
+Files, there only for the parts chosen; You's "Your files" row opens the
+Files tab. Receive draws the invoice as a code to scan (the core's
+`qrModules`, written here: nothing was added to the kit). There is no
+Purchases screen in VR yet: BitLogin hands a world only the receipts for
+its own listings (`have`), and that is unchanged.
 
 ### Hands are never under the menu
 

@@ -6599,6 +6599,22 @@ ${roomName}`)));
       return null;
     return out;
   }
+  var VR_WALLET_MINTS = 20;
+  var VR_TOKEN = /^cashu[AB][A-Za-z0-9_\-=+/]{10,20000}$/;
+  function readVrWallet(d) {
+    const balance = vrSats(d.balance);
+    if (balance === void 0 || !Array.isArray(d.mints))
+      return null;
+    const mints = d.mints.slice(0, VR_WALLET_MINTS).flatMap((m) => {
+      if (!m || typeof m !== "object")
+        return [];
+      const r = m;
+      const mint = vrLine(r.mint, 300);
+      const sats = vrSats(r.sats);
+      return mint && sats !== void 0 ? [{ mint, sats }] : [];
+    });
+    return { balance, mints, ...typeof d.claimed === "boolean" ? { claimed: d.claimed } : {} };
+  }
 
   // packages/core/dist/pass.js
   var PASS_LIMITS = {
@@ -7177,6 +7193,14 @@ ${roomName}`)));
     }
     if (typeof d.id !== "string" || !ID.test(d.id))
       return null;
+    if (d.t === "wallet-state") {
+      const wallet = readVrWallet(d);
+      return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
+    }
+    if (d.t === "invoice" && cleanInvoice(d.invoice) && typeof d.quote === "string" && d.quote.length > 0 && d.quote.length <= 200 && Number.isSafeInteger(d.sats) && d.sats > 0)
+      return { t: "invoice", id: d.id, invoice: cleanInvoice(d.invoice), quote: d.quote, sats: d.sats };
+    if (d.t === "files" && Array.isArray(d.files))
+      return { t: "files", id: d.id, files: d.files.slice(0, VR_CONFIRM.files * 10).map(cleanVrFile).filter((f) => !!f) };
     if (d.t === "confirm") {
       const asked2 = readVrConfirm(d);
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
@@ -8390,6 +8414,260 @@ postMessage({ t: "started" });
     if (!want2 || signed.content !== want2.content || o.list && signed.created_at <= o.list.created_at)
       return false;
     return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
+  }
+
+  // packages/core/dist/qr.js
+  var ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
+  var BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+  var LEVEL_M = 0;
+  var rawModules = (ver) => {
+    let n = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+      const align = Math.floor(ver / 7) + 2;
+      n -= (25 * align - 10) * align - 55;
+      if (ver >= 7)
+        n -= 36;
+    }
+    return n;
+  };
+  var dataCodewords = (ver) => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[ver] * BLOCKS[ver];
+  var gfMul = (x, y) => {
+    let z = 0;
+    for (let i = 7; i >= 0; i--) {
+      z = z << 1 ^ (z >>> 7) * 285;
+      z ^= (y >>> i & 1) * x;
+    }
+    return z & 255;
+  };
+  var rsDivisor = (degree) => {
+    const out = new Array(degree).fill(0);
+    out[degree - 1] = 1;
+    let root = 1;
+    for (let i = 0; i < degree; i++) {
+      for (let j = 0; j < degree; j++) {
+        out[j] = gfMul(out[j], root);
+        if (j + 1 < degree)
+          out[j] ^= out[j + 1];
+      }
+      root = gfMul(root, 2);
+    }
+    return out;
+  };
+  var rsRemainder = (data, divisor) => {
+    const out = new Array(divisor.length).fill(0);
+    for (const b of data) {
+      const factor = b ^ out.shift();
+      out.push(0);
+      divisor.forEach((coef, i) => out[i] ^= gfMul(coef, factor));
+    }
+    return out;
+  };
+  var alignAt = (ver) => {
+    if (ver === 1)
+      return [];
+    const n = Math.floor(ver / 7) + 2;
+    const step = Math.floor((ver * 8 + n * 3 + 5) / (n * 4 - 4)) * 2;
+    const out = [6];
+    for (let i = 0, pos = ver * 4 + 10; i < n - 1; i++, pos -= step)
+      out.splice(1, 0, pos);
+    return out;
+  };
+  function qrModules(text2, opts = {}) {
+    const bytes = new TextEncoder().encode(text2);
+    let ver = 1;
+    for (; ver <= 40; ver++)
+      if (4 + (ver < 10 ? 8 : 16) + bytes.length * 8 <= dataCodewords(ver) * 8)
+        break;
+    if (ver > 40)
+      throw new Error("Too much for one QR code.");
+    const size = ver * 4 + 17;
+    const capacity = dataCodewords(ver) * 8;
+    const bits = [];
+    const put = (value, n) => {
+      for (let i2 = n - 1; i2 >= 0; i2--)
+        bits.push(value >>> i2 & 1);
+    };
+    put(4, 4);
+    put(bytes.length, ver < 10 ? 8 : 16);
+    for (const b of bytes)
+      put(b, 8);
+    put(0, Math.min(4, capacity - bits.length));
+    put(0, (8 - bits.length % 8) % 8);
+    for (let pad = 236; bits.length < capacity; pad ^= 236 ^ 17)
+      put(pad, 8);
+    const data = [];
+    for (let i2 = 0; i2 < bits.length; i2 += 8)
+      data.push(bits.slice(i2, i2 + 8).reduce((a, b) => a << 1 | b, 0));
+    const blocks = BLOCKS[ver];
+    const eccLen = ECC_PER_BLOCK[ver];
+    const raw = Math.floor(rawModules(ver) / 8);
+    const shortBlocks = blocks - raw % blocks;
+    const shortLen = Math.floor(raw / blocks);
+    const divisor = rsDivisor(eccLen);
+    const parts3 = [];
+    for (let i2 = 0, k = 0; i2 < blocks; i2++) {
+      const dat = data.slice(k, k + shortLen - eccLen + (i2 < shortBlocks ? 0 : 1));
+      k += dat.length;
+      const ecc = rsRemainder(dat, divisor);
+      if (i2 < shortBlocks)
+        dat.push(0);
+      parts3.push([...dat, ...ecc]);
+    }
+    const codewords = [];
+    for (let i2 = 0; i2 < parts3[0].length; i2++) {
+      parts3.forEach((part, j) => {
+        if (i2 !== shortLen - eccLen || j >= shortBlocks)
+          codewords.push(part[i2]);
+      });
+    }
+    const dark = Array.from({ length: size }, () => new Array(size).fill(false));
+    const fixed = Array.from({ length: size }, () => new Array(size).fill(false));
+    const set = (x, y, on3) => {
+      dark[y][x] = on3;
+      fixed[y][x] = true;
+    };
+    for (let i2 = 0; i2 < size; i2++) {
+      set(6, i2, i2 % 2 === 0);
+      set(i2, 6, i2 % 2 === 0);
+    }
+    for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const d = Math.max(Math.abs(dx), Math.abs(dy));
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x >= 0 && x < size && y >= 0 && y < size)
+            set(x, y, d !== 2 && d !== 4);
+        }
+      }
+    }
+    const align = alignAt(ver);
+    align.forEach((ay, i2) => align.forEach((ax, j) => {
+      if (i2 === 0 && j === 0 || i2 === 0 && j === align.length - 1 || i2 === align.length - 1 && j === 0)
+        return;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }));
+    const format = (mask) => {
+      const d = LEVEL_M << 3 | mask;
+      let rem = d;
+      for (let i2 = 0; i2 < 10; i2++)
+        rem = rem << 1 ^ (rem >>> 9) * 1335;
+      const f = (d << 10 | rem) ^ 21522;
+      const bit = (i2) => (f >>> i2 & 1) === 1;
+      for (let i2 = 0; i2 <= 5; i2++)
+        set(8, i2, bit(i2));
+      set(8, 7, bit(6));
+      set(8, 8, bit(7));
+      set(7, 8, bit(8));
+      for (let i2 = 9; i2 < 15; i2++)
+        set(14 - i2, 8, bit(i2));
+      for (let i2 = 0; i2 < 8; i2++)
+        set(size - 1 - i2, 8, bit(i2));
+      for (let i2 = 8; i2 < 15; i2++)
+        set(8, size - 15 + i2, bit(i2));
+      set(8, size - 8, true);
+    };
+    format(0);
+    if (ver >= 7) {
+      let rem = ver;
+      for (let i2 = 0; i2 < 12; i2++)
+        rem = rem << 1 ^ (rem >>> 11) * 7973;
+      const v2 = ver << 12 | rem;
+      for (let i2 = 0; i2 < 18; i2++) {
+        const on3 = (v2 >>> i2 & 1) === 1;
+        const a = size - 11 + i2 % 3;
+        const b = Math.floor(i2 / 3);
+        set(a, b, on3);
+        set(b, a, on3);
+      }
+    }
+    let i = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6)
+        right = 5;
+      for (let vert = 0; vert < size; vert++) {
+        for (let j = 0; j < 2; j++) {
+          const x = right - j;
+          const y = (right + 1 & 2) === 0 ? size - 1 - vert : vert;
+          if (!fixed[y][x] && i < codewords.length * 8) {
+            dark[y][x] = (codewords[i >>> 3] >>> 7 - (i & 7) & 1) === 1;
+            i++;
+          }
+        }
+      }
+    }
+    const masked = (mask) => {
+      const out = dark.map((row) => [...row]);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          if (fixed[y][x])
+            continue;
+          const flip = [(x + y) % 2 === 0, y % 2 === 0, x % 3 === 0, (x + y) % 3 === 0, (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, x * y % 2 + x * y % 3 === 0, (x * y % 2 + x * y % 3) % 2 === 0, ((x + y) % 2 + x * y % 3) % 2 === 0][mask];
+          if (flip)
+            out[y][x] = !out[y][x];
+        }
+      }
+      return out;
+    };
+    const withFormat = (mask) => {
+      const m = masked(mask);
+      const keep6 = dark.map((row) => [...row]);
+      format(mask);
+      const out = m.map((row, y) => row.map((v2, x) => fixed[y][x] ? dark[y][x] : v2));
+      for (let y = 0; y < size; y++)
+        dark[y] = keep6[y];
+      return out;
+    };
+    if (opts.mask !== void 0)
+      return withFormat(opts.mask);
+    let best = withFormat(0);
+    let bestScore = penalty(best);
+    for (let mask = 1; mask < 8; mask++) {
+      const m = withFormat(mask);
+      const score = penalty(m);
+      if (score < bestScore) {
+        best = m;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+  function penalty(m) {
+    const size = m.length;
+    let score = 0;
+    const line3 = (get) => {
+      let run2 = 1;
+      for (let i = 1; i <= size; i++) {
+        if (i < size && get(i) === get(i - 1))
+          run2++;
+        else {
+          if (run2 >= 5)
+            score += run2 - 2;
+          run2 = 1;
+        }
+      }
+      for (let i = 0; i + 7 <= size; i++) {
+        if (get(i) && !get(i + 1) && get(i + 2) && get(i + 3) && get(i + 4) && !get(i + 5) && get(i + 6)) {
+          const lightBefore = [1, 2, 3, 4].every((k) => i - k < 0 || !get(i - k));
+          const lightAfter = [1, 2, 3, 4].every((k) => i + 6 + k >= size || !get(i + 6 + k));
+          if (lightBefore || lightAfter)
+            score += 40;
+        }
+      }
+    };
+    for (let y = 0; y < size; y++)
+      line3((x) => m[y][x]);
+    for (let x = 0; x < size; x++)
+      line3((y) => m[y][x]);
+    for (let y = 0; y + 1 < size; y++)
+      for (let x = 0; x + 1 < size; x++)
+        if (m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1])
+          score += 3;
+    const darkCount = m.reduce((n, row) => n + row.filter(Boolean).length, 0);
+    score += Math.floor(Math.abs(darkCount * 20 - size * size * 10) / (size * size)) * 10;
+    return score;
   }
 
   // packages/core/dist/bridge.js
@@ -11767,6 +12045,14 @@ postMessage({ t: "started" });
     },
     onRefusedWords: () => () => {
     },
+    walletState: async () => null,
+    walletReceive: async () => null,
+    walletClaim: async () => null,
+    walletSend: async () => null,
+    walletTake: async () => null,
+    filesList: async () => null,
+    fileOpen: async () => null,
+    fileSave: async () => null,
     host: null,
     more: [],
     offers: null,
@@ -11999,6 +12285,7 @@ postMessage({ t: "started" });
       if (question) {
         kept2.delete(reply.id);
         clearTimeout(question.timer);
+        if (reply.t === "refused") heard(reply.words);
         return question.answer(reply.t === "refused" ? null : reply);
       }
       const waiting4 = pending.get(reply.id);
@@ -12044,6 +12331,8 @@ postMessage({ t: "started" });
       } catch {
       }
     })();
+    const vrAsk = (part) => state === "unlocked" && !!frame2 && vr2.includes(part);
+    const walletOf = (r) => ({ balance: r.balance, mints: r.mints, ...r.claimed !== void 0 ? { claimed: r.claimed } : {} });
     const fromPhone = (mode, ok) => {
       const nothing = { opened: false, done: Promise.resolve(false) };
       if (!windowAt) return nothing;
@@ -12192,6 +12481,42 @@ postMessage({ t: "started" });
       onRefusedWords(fn) {
         wordsHeard.add(fn);
         return () => wordsHeard.delete(fn);
+      },
+      walletState() {
+        if (!vrAsk("wallet")) return Promise.resolve(null);
+        return askAbout({ t: "walletState", id: `ws${++n}` }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
+      },
+      walletReceive(sats, mint) {
+        if (!vrAsk("wallet") || !Number.isSafeInteger(sats) || sats < 1) return Promise.resolve(null);
+        return askAbout({ t: "walletReceive", id: `wr${++n}`, sats, ...mint ? { mint } : {} }, (reply) => reply.t === "invoice" ? { invoice: reply.invoice, quote: reply.quote, sats: reply.sats } : null);
+      },
+      walletClaim(quote) {
+        if (!vrAsk("wallet") || !quote || quote.length > 200) return Promise.resolve(null);
+        return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
+      },
+      walletSend(invoice) {
+        const asked2 = cleanInvoice(invoice);
+        if (!vrAsk("wallet") || !asked2) return Promise.resolve(null);
+        return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null } : null);
+      },
+      walletTake(token) {
+        const asked2 = token.trim();
+        if (!vrAsk("wallet") || !VR_TOKEN.test(asked2)) return Promise.resolve(null);
+        return putToThem({ t: "walletTake", id: `wt${++n}`, token: asked2 }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
+      },
+      filesList() {
+        if (!vrAsk("files")) return Promise.resolve(null);
+        return askAbout({ t: "filesList", id: `fl${++n}` }, (reply) => reply.t === "files" ? reply.files : null);
+      },
+      fileOpen(file) {
+        if (!vrAsk("files") || !/^[A-Za-z0-9_-]{1,80}$/.test(file)) return Promise.resolve(null);
+        return askAbout({ t: "fileOpen", id: `fo${++n}`, file }, (reply) => reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes } : null);
+      },
+      fileSave(file) {
+        const name2 = cleanFileName(file.name);
+        const bytes = cleanFileBytes(file.bytes);
+        if (!vrAsk("files") || !name2 || !bytes) return Promise.resolve(null);
+        return putToThem({ t: "fileSave", id: `fv${++n}`, name: name2, type: cleanFileType(file.type), bytes, private: file.private !== false }, (reply) => reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private } : null);
       },
       propose(note) {
         const asked2 = { kind: note.kind, content: note.content, tags: note.tags ?? [] };
@@ -12674,8 +12999,10 @@ postMessage({ t: "started" });
       icon: "list",
       label: () => `Your files, at ${signer.host ?? "your sign-in address"}`,
       short: "Files",
-      hidden: () => !signer.panel,
+      // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
+      hidden: () => !signer.panel && !signer.vr.includes("files"),
       act: () => {
+        if (signer.vr.includes("files")) return controls2.signal("show:bitlogin-files");
         const host = signer.host ?? "your sign-in address";
         const shown4 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
         if (!shown4 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -54626,6 +54953,308 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     return JSON.stringify({ index, place: places[index] ?? null });
   }
 
+  // packages/sdk/src/save-file.ts
+  var keptAt = null;
+  function setKeptElsewhere(to) {
+    keptAt = to;
+  }
+
+  // packages/sdk/src/ui/vr-wallet.ts
+  var VR_WALLET_TAB = "bitlogin-wallet";
+  var VR_FILES_TAB = "bitlogin-files";
+  var VR_RECEIVE = { everyMs: 3e3, forMs: 10 * 6e4 };
+  var satsSaid = (n) => `${n.toLocaleString("en")} ${n === 1 ? "sat" : "sats"}`;
+  var sizeSaid = (n) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+  function qrCanvas(text2, px = 6) {
+    if (typeof document === "undefined") return null;
+    const rows = qrModules(text2);
+    const n = rows.length + 8;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = n * px;
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = "#000";
+    rows.forEach((row, y) => row.forEach((on3, x) => on3 && g.fillRect((x + 4) * px, (y + 4) * px, px, px)));
+    return canvas;
+  }
+  var vrWalletNow = { wallet: null, loading: false, receiving: null };
+  var vrWalletSection = () => ({
+    id: VR_WALLET_TAB,
+    label: "Wallet",
+    icon: "coin",
+    card: () => {
+      if (!vrHas("wallet")) return null;
+      const r = vrWalletNow.receiving;
+      if (r) return { title: `Receive ${satsSaid(r.sats)}`, tag: "BitLogin wallet", proven: false, sub: "Waiting for the payment. Scan the code with the phone that pays.", copy: "", text: "", picture: "", color: "#f2a33a", now: [], ...r.code ? { draw: () => r.code } : {}, acts: ["wallet-copy-invoice", "wallet-back"] };
+      const w = vrWalletNow.wallet;
+      return {
+        title: w ? satsSaid(w.balance) : vrWalletNow.loading ? "Reading your wallet\u2026" : "Your wallet",
+        tag: "BitLogin wallet",
+        proven: false,
+        sub: w ? w.mints.length ? w.mints.map((m) => `${satsSaid(m.sats)} at ${mintHost(m.mint)}`).join(" \xB7 ") : "No mint added yet: add one on BitLogin's own page." : "",
+        copy: "",
+        text: "",
+        picture: "",
+        color: "#f2a33a",
+        now: []
+      };
+    },
+    note: () => vrHas("wallet") ? "Your BitLogin wallet, drawn here because you chose BitLogin inside VR in this world. Paying asks you first, in BitLogin's words." : ""
+  });
+  var mintHost = (mint) => {
+    try {
+      return new URL(mint).host;
+    } catch {
+      return mint;
+    }
+  };
+  function vrWalletActions(controls2) {
+    const signer = worldSigner();
+    const changed = () => controls2.signal("signer");
+    const load3 = async () => {
+      if (vrWalletNow.loading || !vrHas("wallet")) return;
+      vrWalletNow.loading = true;
+      changed();
+      const got = await signer.walletState().catch(() => null);
+      vrWalletNow.loading = false;
+      if (got) vrWalletNow.wallet = got;
+      changed();
+    };
+    let claiming = null;
+    const stopReceiving = () => {
+      if (claiming) clearTimeout(claiming);
+      claiming = null;
+      vrWalletNow.receiving = null;
+      changed();
+    };
+    const claim2 = () => {
+      const r = vrWalletNow.receiving;
+      if (!r) return;
+      if (Date.now() > r.until) {
+        stopReceiving();
+        return controls2.say("The invoice wasn't paid in ten minutes, so it was put away. Nothing was received.");
+      }
+      claiming = setTimeout(async () => {
+        const got = await signer.walletClaim(r.quote).catch(() => null);
+        if (vrWalletNow.receiving !== r) return;
+        if (got?.claimed) {
+          vrWalletNow.wallet = got;
+          stopReceiving();
+          return controls2.say(`${satsSaid(r.sats)} arrived in your wallet.`);
+        }
+        claim2();
+      }, VR_RECEIVE.everyMs);
+    };
+    let had = false;
+    signer.onChange(() => {
+      const has = vrHas("wallet");
+      if (has && !had) void load3();
+      if (!has) {
+        vrWalletNow.wallet = null;
+        if (vrWalletNow.receiving) stopReceiving();
+      }
+      had = has;
+    });
+    const home2 = () => !vrHas("wallet") || !!vrWalletNow.receiving;
+    return [
+      {
+        id: "wallet-receive",
+        section: VR_WALLET_TAB,
+        kind: "field",
+        icon: "coin",
+        label: "Receive: how many sats?",
+        short: "Receive",
+        hidden: home2,
+        act: async (typed) => {
+          const sats = Number(String(typed ?? "").replace(/[\s,_]/g, ""));
+          if (!Number.isSafeInteger(sats) || sats < 1) return controls2.say("Type a number of sats to receive, then press Receive.");
+          const got = await signer.walletReceive(sats).catch(() => null);
+          if (!got) return;
+          vrWalletNow.receiving = { ...got, code: qrCanvas(got.invoice.toUpperCase()), until: Date.now() + VR_RECEIVE.forMs };
+          changed();
+          claim2();
+        }
+      },
+      {
+        id: "wallet-send",
+        section: VR_WALLET_TAB,
+        kind: "field",
+        icon: "tip",
+        label: "Pay a lightning invoice",
+        short: "Pay",
+        hidden: home2,
+        act: async (typed) => {
+          if (!String(typed ?? "").trim()) return controls2.say("Paste or type the invoice to pay, then press Pay.");
+          const paid = await signer.walletSend(String(typed)).catch(() => null);
+          if (paid) {
+            controls2.say("Paid.");
+            void load3();
+          }
+        }
+      },
+      {
+        id: "wallet-take",
+        section: VR_WALLET_TAB,
+        kind: "field",
+        icon: "coin",
+        label: "Take a token you were given",
+        short: "Take",
+        hidden: home2,
+        act: async (typed) => {
+          if (!String(typed ?? "").trim()) return controls2.say("Paste or type the token, then press Take.");
+          const got = await signer.walletTake(String(typed)).catch(() => null);
+          if (got) {
+            vrWalletNow.wallet = got;
+            controls2.say(`Taken. Your wallet holds ${satsSaid(got.balance)}.`);
+            changed();
+          }
+        }
+      },
+      {
+        id: "wallet-refresh",
+        section: VR_WALLET_TAB,
+        icon: "turn",
+        label: "Read it again",
+        short: "Refresh",
+        hidden: home2,
+        act: () => load3()
+      },
+      {
+        id: "wallet-copy-invoice",
+        section: VR_WALLET_TAB,
+        kind: "copy",
+        icon: "link",
+        label: "Copy invoice",
+        copy: () => vrWalletNow.receiving?.invoice ?? "",
+        hidden: () => !vrWalletNow.receiving,
+        act: () => {
+        }
+      },
+      {
+        id: "wallet-back",
+        section: VR_WALLET_TAB,
+        icon: "previous",
+        label: "Back to the wallet",
+        hidden: () => !vrWalletNow.receiving,
+        act: () => stopReceiving()
+      }
+    ];
+  }
+  var vrFilesNow = { files: null, loading: false, open: null };
+  var vrFilesSection = () => ({
+    id: VR_FILES_TAB,
+    label: "Files",
+    icon: "list",
+    card: () => {
+      if (!vrHas("files")) return null;
+      const o = vrFilesNow.open;
+      if (!o) return { title: vrFilesNow.files ? vrFilesNow.files.length === 1 ? "1 file" : `${vrFilesNow.files.length} files` : vrFilesNow.loading ? "Reading your files\u2026" : "Your files", tag: "BitLogin files", proven: false, sub: "", copy: "", text: "", picture: "", color: "#f2a33a", now: [] };
+      return {
+        title: o.file.name,
+        tag: "BitLogin files",
+        proven: false,
+        sub: [o.type, sizeSaid(o.file.size), o.file.folder, o.file.private ? "private" : "public"].filter(Boolean).join(" \xB7 "),
+        copy: "",
+        text: o.text,
+        picture: "",
+        color: "#f2a33a",
+        now: [],
+        ...o.picture ? { draw: () => o.picture } : {},
+        acts: ["files-back"]
+      };
+    },
+    note: () => vrHas("files") ? "Your BitLogin files, drawn here because you chose BitLogin inside VR in this world." : ""
+  });
+  var TEXT_SHOWN = 1200;
+  function vrFilesActions(controls2) {
+    const signer = worldSigner();
+    const changed = () => controls2.signal("signer");
+    let rows = [];
+    const lay = () => {
+      for (const id2 of rows) controls2.remove(id2);
+      rows = [];
+      (vrFilesNow.files ?? []).forEach((file, i) => {
+        const id2 = `files-${i}`;
+        rows.push(id2);
+        controls2.add({
+          id: id2,
+          section: VR_FILES_TAB,
+          icon: file.type.startsWith("image/") ? "camera" : "list",
+          label: `${file.name} \xB7 ${sizeSaid(file.size)}${file.folder ? ` \xB7 ${file.folder}` : ""}`,
+          hidden: () => !vrHas("files") || !!vrFilesNow.open,
+          act: () => open3(file)
+        });
+      });
+      changed();
+    };
+    const load3 = async () => {
+      if (vrFilesNow.loading || !vrHas("files")) return;
+      vrFilesNow.loading = true;
+      changed();
+      const got = await signer.filesList().catch(() => null);
+      vrFilesNow.loading = false;
+      if (got) vrFilesNow.files = got;
+      lay();
+    };
+    const open3 = async (file) => {
+      const got = await signer.fileOpen(file.id).catch(() => null);
+      if (!got) return controls2.say(`${file.name} couldn't be opened here.`);
+      let picture2 = null;
+      let text2 = "";
+      if (got.type.startsWith("image/") && typeof createImageBitmap === "function") picture2 = await createImageBitmap(new Blob([got.bytes], { type: got.type })).catch(() => null);
+      else if (got.type.startsWith("text/") || got.type === "application/json") {
+        const all = new TextDecoder().decode(got.bytes.slice(0, TEXT_SHOWN * 4));
+        text2 = all.length > TEXT_SHOWN ? `${all.slice(0, TEXT_SHOWN)}\u2026` : all;
+      }
+      vrFilesNow.open = { file, type: got.type, picture: picture2, text: text2 };
+      if (!picture2 && !text2) controls2.say(`${file.name} can't be shown in VR. Its name and size are on the card.`);
+      changed();
+    };
+    let had = false;
+    signer.onChange(() => {
+      const has = vrHas("files");
+      if (has && !had) void load3();
+      if (!has) {
+        vrFilesNow.files = null;
+        vrFilesNow.open = null;
+        lay();
+      }
+      had = has;
+    });
+    setKeptElsewhere({
+      here: () => vrHas("files"),
+      keep: async (blob, name) => {
+        const saved = await signer.fileSave({ name, type: blob.type, bytes: new Uint8Array(await blob.arrayBuffer()), private: true }).catch(() => null);
+        if (saved) void load3();
+        return !!saved;
+      }
+    });
+    return [
+      {
+        id: "files-back",
+        section: VR_FILES_TAB,
+        icon: "previous",
+        label: "Back to your files",
+        hidden: () => !vrFilesNow.open,
+        act: () => {
+          vrFilesNow.open = null;
+          changed();
+        }
+      },
+      {
+        id: "files-refresh",
+        section: VR_FILES_TAB,
+        icon: "turn",
+        label: "Read them again",
+        short: "Refresh",
+        hidden: () => !vrHas("files") || !!vrFilesNow.open,
+        act: () => load3()
+      }
+    ];
+  }
+
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
   function createUiFeed(changed, now = () => Date.now()) {
@@ -57721,6 +58350,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       );
       c.addSection(vrWaySection());
       c.add(...vrWayActions(c, { presenting: () => vr.presenting }));
+      c.addSection(vrWalletSection());
+      c.addSection(vrFilesSection());
+      c.add(...vrWalletActions(c), ...vrFilesActions(c));
       onHereAs(() => tell({ type: "who", ...whoNow() }));
     }
     const context = arrival.read().context;

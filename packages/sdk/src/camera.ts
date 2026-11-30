@@ -15,7 +15,7 @@ import type { Look } from "@nswp/core";
 import { createFigure } from "./figure.js";
 import type { Controls } from "./ui/model.js";
 import { making, savesWait, sent } from "./client-frame.js";
-import { saveFile } from "./save-file.js";
+import { keepElsewhere, keepsElsewhere, saveFile } from "./save-file.js";
 
 export { saveFile };
 
@@ -245,7 +245,9 @@ export function addCameraControls(controls: Controls, d: CameraOptions): Camera 
     d.onCapture?.(capture);
     if (presenting()) {
       kept.push(capture);
-      tell(`Kept. Save ${kept.length === 1 ? "it" : `all ${kept.length}`} from the Camera menu when you leave VR.`);
+      // Where they chose BitLogin inside VR for files, it is saved there from here, at their press (ui/vr-wallet.ts).
+      if (keepsElsewhere()) tell(`Kept. Save ${kept.length === 1 ? "it" : `all ${kept.length}`} to your BitLogin files from the Camera menu.`);
+      else tell(`Kept. Save ${kept.length === 1 ? "it" : `all ${kept.length}`} from the Camera menu when you leave VR.`);
     } else if (savesWait()) {
       // The client above has the menu, and no press there is waiting for this (a clip that ran to its end): it is
       // kept for one, as in a headset. Saved from here it would be a save nobody pressed for.
@@ -316,11 +318,21 @@ export function addCameraControls(controls: Controls, d: CameraOptions): Camera 
       section: "camera",
       icon: "save",
       kind: "save",
-      label: () => (kept.length === 1 ? "Save 1 picture" : `Save ${kept.length} pictures`),
+      label: () => (presenting() && keepsElsewhere() ? (kept.length === 1 ? "Save 1 picture to your BitLogin files" : `Save ${kept.length} pictures to your BitLogin files`) : kept.length === 1 ? "Save 1 picture" : `Save ${kept.length} pictures`),
       short: "Save",
       tone: "primary",
-      hidden: () => kept.length === 0 || presenting(),
-      act: () => {
+      hidden: () => kept.length === 0 || (presenting() && !keepsElsewhere()),
+      act: async () => {
+        // In a headset, to their BitLogin files: one at a time, each asked first as BitLogin's question.
+        if (presenting()) {
+          const c = kept[0];
+          if (!c) return;
+          if (await keepElsewhere(c.blob, c.name)) {
+            kept.splice(kept.indexOf(c), 1);
+            tell(kept.length ? `Saved to your BitLogin files. ${kept.length} more: press again.` : "Saved to your BitLogin files.");
+          }
+          return;
+        }
         // A client above takes only so many for one press: the rest stay kept, and the row stays for the next.
         let here = 0;
         while (kept.length && !savesWait()) {
