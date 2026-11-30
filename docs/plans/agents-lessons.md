@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A conversation's voice: lines baked in character, and free words matched (D148, 2026-11-30; $0.0017)
+
+- **Paid on the owner's word** after a quote of about $0.02 (cap $0.20):
+  48 requests, $0.0017, none refused.
+- **The voice** (`src/dialogue-voice.ts`): the mind rewords an authored
+  line in character, keeping its meaning and staying in its world; the
+  authored line is used where it refuses, is slow or breaks a rule. Free
+  words go to the free matcher first, then the mind picks a shown option
+  by number: it cannot add an option or an effect. Small talk changes
+  nothing. With no credit it is the NPC tier.
+- **Baked lines** (the owner's first experiment, decided the same day):
+  14 lines said in character once; a second check for meaning passed 13
+  (one lost its joke and stays as written). The 13 ship with the
+  playground, so every visitor hears them free; the bartender greets with
+  its baked line.
+- **Spoken choices with no model** (the second): the free matcher placed
+  2 of 16 phrasings and was never wrong. With the mind behind it, 13 of
+  16; it declined 2 rather than guess, and got 1 wrong. So the free
+  matcher is safe but catches little; most free speech needs the mind.
+- **Small talk:** 0 rule faults in 6. One harmless invention: weather the
+  world never declared.
+- *For world makers:* baking is cheap, well under a cent for a whole
+  conversation with the meaning check, and worth recommending as the
+  usual way to get lines in character at the NPC tier. *For VR:* saying
+  an option aloud for free works only for near-exact words; anything
+  looser is the Cast tier's.
+
 ## Branching conversations as data, at the NPC tier (D147, 2026-11-30; free)
 
 - **What it is** (`src/dialogue.ts`): conversations as data with a
