@@ -271,6 +271,16 @@ Pictures go to the orchestrator with each; none is committed.
 - **Proposed names:** `RoomSession.setFace(emoji)`, `Member.face`, the room event `face`; `faceEmoji` in a person's
   room info, for tests.
 
+## Slice 4, as built (2026-11-30)
+
+- **The selfie** draws the visitor's own Docent where the world draws Docents (`Presence.selfDocent`,
+  `SelfieOptions.docent`): their picture and banner as their pass says in a room, and their `/face` emoji. The kit
+  has no mirror of its own: BitPortal's "Your look" mirror (phase 3) calls the same.
+- **The tell** is the chest: an agent's designation (`DocentOptions.designation`, one emoji) and no mark; a person's
+  mark, and never a designation. Over a person's head, their mark and name plate, as before.
+- **Proposed names:** `Presence.selfDocent()`, `SelfDocent`, `SelfieOptions.docent`, `CameraOptions.docent`; the chest
+  `showing` value `"designation"`; the world's test hook `selfDocent`.
+
 ## Not in phase 1
 
 A headset driving the body, sizes, hands closing as the visitor's, sitting, a

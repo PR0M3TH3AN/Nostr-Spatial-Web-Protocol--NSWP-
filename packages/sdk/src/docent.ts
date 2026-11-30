@@ -21,7 +21,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { generatedLook, type Look } from "@nswp/core";
+import { emojiOnly, generatedLook, type Look } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
@@ -85,7 +85,7 @@ export interface DocentFigure extends Figure {
    */
   setChest(banner: HTMLCanvasElement | null): void;
   /** What its screens show now, for tests: a picture or the face its mark chooses; a banner or its mark. */
-  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" };
+  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation" };
   /** Steps taken: for tests. */
   readonly steps: number;
 }
@@ -465,6 +465,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   // What its screens show: pictures in dots, or null for its own (the face its mark chooses; its mark).
   let faceWanted: HTMLCanvasElement | null = null;
   let bannerWanted: HTMLCanvasElement | null = null;
+  /** An agent's designation, from the world that draws it: one emoji, or "" for a person. */
+  const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
   const shown: { face: THREE.Texture | null; chest: THREE.Texture | null } = { face: null, chest: null };
   const swap = (which: "face" | "chest", next: THREE.Texture | null) => {
     shown[which]?.dispose();
@@ -487,7 +489,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const showChest = () => {
     const b = body;
     if (!b?.chest || typeof document === "undefined") return;
-    const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted));
+    // An agent's chest is its designation, and never a banner or a mark: a person's never has one.
+    const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted, designated));
     swap("chest", t);
     b.chest.picture(t);
   };
@@ -631,7 +634,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     },
     step,
     get showing() {
-      return { face: faceWanted ? ("picture" as const) : ("set" as const), chest: bannerWanted ? ("banner" as const) : ("mark" as const) };
+      return { face: faceWanted ? ("picture" as const) : ("set" as const), chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const) };
     },
     setFace(picture) {
       faceWanted = picture;

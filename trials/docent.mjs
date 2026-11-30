@@ -179,6 +179,27 @@ try {
   check("and it stays past five seconds, until she changes it", (await faceOf()) === "😎", await faceOf());
   await ada.ev(() => window.__nswpTest.controls.chat.send("/face"));
   check("/face alone: her face is her picture again", !!(await until(ben, (people) => people[0]?.faceEmoji === "", 8000)), await faceOf());
+  // Ada's selfie: her own Docent, as the others see it, her picture on its eye and her banner on its chest (slice 4).
+  results["Ada's own Docent, for her selfie"] = await ada.ev(() => window.__nswpTest.selfDocent());
+  check("Ada's own Docent shows her picture and her banner, as her pass says", await ada.ev(() => { const s = window.__nswpTest.selfDocent(); return !!s && /face\.png$/.test(s.picture ?? "") && /banner\.webp$/.test(s.banner ?? ""); }), results["Ada's own Docent, for her selfie"]);
+  await ada.ev(() => window.__nswpTest.controls.run("camera-selfie"));
+  const selfie = await (async () => {
+    for (let i = 0; i < 60; i++) {
+      const got = await ada.ev(async () => {
+        const last = window.__nswpTest.camera?.last?.();
+        if (!last || last.kind !== "selfie") return null;
+        const bytes = new Uint8Array(await last.blob.arrayBuffer());
+        let bin = "";
+        for (const b of bytes) bin += String.fromCharCode(b);
+        return btoa(bin);
+      });
+      if (got) return got;
+      await ada.page.waitForTimeout(500);
+    }
+    return null;
+  })();
+  check("Ada takes a selfie", !!selfie && selfie.length > 1000, selfie?.length ?? null);
+  if (selfie) writeFileSync(join(shots, "selfie-ada-as-her-docent.jpg"), Buffer.from(selfie, "base64"));
   // Ben turns other people's pictures off: her eye and chest go back to her face from the set and her mark.
   await ben.ev(() => window.__nswpTest.controls.run("people-pictures"));
   check("with Ben's pictures off, her eye shows the face her mark chooses and her chest her mark", !!(await until(ben, (people) => people[0]?.screens?.face === "set" && people[0]?.screens?.chest === "mark", 10000)), (await ben.info())[0]?.screens);

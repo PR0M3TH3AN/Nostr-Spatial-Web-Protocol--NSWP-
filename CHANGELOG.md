@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The visitor's own Docent in a selfie, and the tell between an agent and a person** (SDK `camera.ts` (`SelfieOptions.docent`, `CameraOptions.docent`), `presence.ts` (`selfDocent`), `docent.ts`, `docent-screens.ts`; tests `docent`; `trials/docent.mjs`). The fourth slice of `docs/plans/docent-figure.md`.
+  - **A selfie shows them as the others see them:** their own Docent, standing, its eye their picture (or the emoji they set with `/face`), its chest their banner with their mark in its corner, where the world draws people as the Docent. Elsewhere, the simple figure as before. Nobody sees their own body otherwise.
+  - **The tell:** a Docent a world draws for one of its agents, made with a `designation`, shows the designation's emoji on its chest and never a banner or a mark. A person's chest always carries their mark, and never a designation; a member of a room is always drawn as a person.
+
 - **An emoji on the Docent's face** (core `emojiOnly`, `FACE_EMOJI_MS`; SDK `room.ts` (the word `face`, `setFace`, `Member.face`), `presence.ts`, `room-controls.ts` (`/face`), `docent-screens.ts`; protocol/06 and 17; tests `chat`, `room-face`; `trials/docent.mjs`). The third slice of `docs/plans/docent-figure.md`; the owner: "we could allow them to use a chat command to display any emojis they pick in chat in their face".
   - **A chat line that is only emoji** (eight at most: joined sequences, skin tones, flags and keycaps kept whole) shows its first on the writer's face for five seconds. Nothing more is sent for it: it is read from the line everyone already gets.
   - **`/face 😀`** shows one until they change it, to everyone in the room, and to anyone who comes in later; `/face` alone clears it. A change is taken at most once in two seconds from a member.
