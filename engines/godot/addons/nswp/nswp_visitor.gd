@@ -154,7 +154,7 @@ var _console_place := {"wide": 0.84, "reach": 1.05, "drop": 0.18, "least": 0.4, 
 var _console_since := 0.0
 var _console_aimed := ""
 ## The kit says a stick scrolls its menu while a hand points at it (the flat menu's own drawing,
-## `?menu=sheet`): then the sticks are the menu's, and don't walk or turn the visitor.
+## from kit 0.98.0): then the sticks are the menu's, and don't walk or turn the visitor.
 var _console_scrolls := false
 ## The hands that pointed at the console last frame.
 var _console_holding: Array = []

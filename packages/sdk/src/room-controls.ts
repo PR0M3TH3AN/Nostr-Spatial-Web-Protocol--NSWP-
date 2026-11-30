@@ -11,12 +11,11 @@ import { type Member, type RoomSession } from "./room.js";
 
 import type { Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
-import { sheetAsked } from "./ui/sheet-asked.js";
 import { signInFirst } from "./ui/sign-in-here.js";
 import { filesAnywhere, setFilesAnywhere } from "./file-hosts.js";
 import { chatSwitch, modelsSwitch, picturesSwitch } from "./visitor-switches.js";
 import { showsPictures } from "./picture.js";
-import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
+import { onChatChange, showsChat } from "./ui/chat.js";
 import { ago, FEED_LIMITS, type FeedSource } from "./ui/feed.js";
 import { rgb } from "./ui/theme.js";
 import { addFollowingControls, type Following, type FollowingHand } from "./following.js";
@@ -746,123 +745,6 @@ export function addRoomControls(
   let thinRelays = false;
   const relaysWords = (s: RoomSession) => `Only ${s.relayCount} of ${s.relays.length} room relays answered here; people may not find you.`;
   let chatStops: (() => void)[] = [];
-  const CHAT_W = 768;
-  const CHAT_H = 900;
-  const WRITE_H = 132;
-  let chatPanel: { panel: Panel; canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; drawn: number } | null = null;
-  const drawChatPanel = () => {
-    if (!chatPanel) return;
-    const view = controls.chat.view();
-    if (view.version === chatPanel.drawn) return;
-    chatPanel.drawn = view.version;
-    const t = controls.theme;
-    const g = chatPanel.canvas.getContext("2d")!;
-    g.fillStyle = t.glass;
-    g.fillRect(0, 0, CHAT_W, CHAT_H);
-    g.textBaseline = "middle";
-    const ROW = 46;
-    const measure = (text: string) => g.measureText(text).width;
-    // The newest at the bottom, and as many above it as there is room for.
-    let y = CHAT_H - WRITE_H - 18;
-    for (let i = view.lines.length - 1; i >= 0; i--) {
-      const line = view.lines[i]!;
-      const lead = line.note ? "" : `${line.mine ? "You" : line.who}:`;
-      g.font = line.note ? "italic 32px system-ui, sans-serif" : "34px system-ui, sans-serif";
-      const rows = wrapWords(lead ? `${lead} ${line.text}` : line.text, measure, CHAT_W - 56, 6);
-      y -= rows.length * ROW;
-      if (y < 12) break;
-      rows.forEach((row, r) => {
-        const at = y + ROW * (r + 0.5);
-        let x = 28;
-        let rest = row;
-        // Their name starts the first row, in their own colour; what they wrote follows it.
-        if (r === 0 && lead && row.startsWith(lead)) {
-          g.font = "600 34px system-ui, sans-serif";
-          g.fillStyle = line.mine ? t.ink : line.color || t.accent;
-          g.globalAlpha = line.mine ? 0.62 : 1;
-          g.fillText(lead, x, at);
-          x += measure(lead);
-          rest = row.slice(lead.length);
-          g.font = "34px system-ui, sans-serif";
-        }
-        g.globalAlpha = line.note ? 0.62 : 1;
-        g.fillStyle = t.ink;
-        g.fillText(rest, x, at);
-      });
-      g.globalAlpha = 1;
-      y -= 10;
-    }
-    if (!view.lines.length) {
-      g.font = "32px system-ui, sans-serif";
-      g.fillStyle = t.ink;
-      g.globalAlpha = 0.7;
-      wrapWords("Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere.", measure, CHAT_W - 80, 6).forEach((row, r) => g.fillText(row, 40, 200 + r * ROW));
-      g.globalAlpha = 1;
-    }
-    // The one button: it puts the keyboard up, with its Speak key where there is one.
-    g.strokeStyle = t.accent;
-    g.lineWidth = 3;
-    g.fillStyle = `rgba(${rgb(t.accent)}, 0.16)`;
-    g.beginPath();
-    g.roundRect(20, CHAT_H - WRITE_H + 12, CHAT_W - 40, WRITE_H - 32, 22);
-    g.fill();
-    g.stroke();
-    g.font = "600 36px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.textAlign = "center";
-    g.fillText("Write to the room", CHAT_W / 2, CHAT_H - WRITE_H / 2 - 4);
-    g.textAlign = "left";
-    chatPanel.texture.needsUpdate = true;
-    controls.chat.seen();
-  };
-  const closeChatPanel = () => {
-    const was = chatPanel;
-    chatPanel = null;
-    was?.texture.dispose();
-    was?.panel.close();
-  };
-  /** Ask for a line on the headset's keyboard, and say it. */
-  const writeInHeadset = () => {
-    if (!opts.panels || !controls.chat.view().ready) return;
-    void opts.panels.keyboard.ask({ title: "Write to the room. Done sends it.", maxLength: CHAT_LIMITS.chars }).then((text) => {
-      const trouble = text ? controls.chat.send(text) : null;
-      if (trouble) tell(trouble);
-    });
-  };
-  /** The chat as a panel of the visitor's own: it floats where they put it, and comes with them while it is pinned. */
-  const openChatPanel = () => {
-    if (!opts.panels || chatPanel || !controls.chat.view().ready) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = CHAT_W;
-    canvas.height = CHAT_H;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    try {
-      const panel = opts.panels.open(
-        {
-          kind: "custom",
-          title: controls.chat.view().title,
-          texture,
-          aspect: CHAT_W / CHAT_H,
-          onPress: (_x, y) => {
-            if (y > 1 - WRITE_H / CHAT_H) writeInHeadset();
-          },
-          onClose: () => {
-            if (chatPanel?.texture === texture) chatPanel = null;
-            texture.dispose();
-          },
-        },
-        // To one side of where they are looking, an arm's reach away, and pinned: it comes with them until they unpin it.
-        { id: "room-chat", keep: false, place: { width: 0.46 }, pin: [-0.46, -0.04, -0.8] },
-      );
-      chatPanel = { panel, canvas, texture, drawn: -1 };
-      drawChatPanel();
-    } catch (err) {
-      texture.dispose();
-      tell(err instanceof Error ? err.message.replace(/^nswp-sdk: /, "") : "The chat panel couldn't be opened.");
-    }
-  };
-  controls.subscribe(drawChatPanel);
   const tendChat = () => {
     const s = presence.session;
     if (s === chatFor) return;
@@ -872,7 +754,6 @@ export function addRoomControls(
     unreachedAt.clear();
     thinRelays = false;
     controls.chat.detach();
-    closeChatPanel();
     if (!s) return;
     controls.chat.attach(
       (text) => {
@@ -923,10 +804,7 @@ export function addRoomControls(
     }, RELAYS_SETTLE_MS);
     chatStops.push(() => clearTimeout(relaysLook));
   };
-  onChatChange(() => {
-    if (!showsChat()) closeChatPanel();
-    refresh();
-  });
+  onChatChange(() => refresh());
   // ---- My public feed (protocol/10-identity.md, "Posting from a world"). What is written in a room stays in the
   // room. A post is another thing, in a window of its own: a public Nostr note, signed by the visitor's sign-in and
   // sent to relays from here, shown among the posts they have already made. It needs no room.
@@ -1012,135 +890,17 @@ export function addRoomControls(
   };
   /** Whose feed the controls hold: a key, "" for someone whose key isn't told, null for nobody. */
   let feedFor: string | null = null;
-  const FEED_LEAD = 150;
-  let feedPanel: { panel: Panel; canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; drawn: string } | null = null;
-  const closeFeedPanel = () => {
-    const was = feedPanel;
-    feedPanel = null;
-    was?.texture.dispose();
-    was?.panel.close();
-  };
   const tendFeed = () => {
     const key = notes.ready() ? (notes.pubkey?.() ?? "") : null;
     if (key === feedFor) return;
     feedFor = key;
-    if (key === null) {
-      controls.feed.detach();
-      return closeFeedPanel();
-    }
+    if (key === null) return controls.feed.detach();
     // A world's signer marks each note with the world that asked. A client signing in its own room says whether
     // its sign-in marks what it signs, and with what.
     controls.feed.attach({ who: () => notes.who?.() || (key ? shortNpub(key) : "you"), marked: opts.notes ? (opts.notes.marked?.() ?? "") : location.host, send: postNote, load: loadPosts, ...(notes.propose ? { remove: removeNote } : {}) });
   };
-  /** The feed in a headset: the same posts, on a panel of the visitor's own. Where to write is at the top. */
-  const drawFeedPanel = () => {
-    if (!feedPanel) return;
-    const view = controls.feed.view();
-    const stamp = `${view.version}:${Math.floor(Date.now() / 60000)}:${view.lead}`;
-    if (stamp === feedPanel.drawn) return;
-    feedPanel.drawn = stamp;
-    const t = controls.theme;
-    const g = feedPanel.canvas.getContext("2d")!;
-    g.fillStyle = t.glass;
-    g.fillRect(0, 0, CHAT_W, CHAT_H);
-    g.textBaseline = "middle";
-    g.textAlign = "left";
-    const ROW = 44;
-    const measure = (text: string) => g.measureText(text).width;
-    g.font = "30px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.globalAlpha = 0.72;
-    g.font = "27px system-ui, sans-serif";
-    wrapWords(view.lead, measure, CHAT_W - 56, 4).forEach((row, r) => g.fillText(row, 28, 24 + r * 33));
-    g.globalAlpha = 1;
-    // The one button: it puts the keyboard up.
-    g.strokeStyle = t.accent;
-    g.lineWidth = 3;
-    g.fillStyle = `rgba(${rgb(t.accent)}, 0.16)`;
-    g.beginPath();
-    g.roundRect(20, FEED_LEAD, CHAT_W - 40, WRITE_H - 32, 22);
-    g.fill();
-    g.stroke();
-    g.font = "600 36px system-ui, sans-serif";
-    g.fillStyle = t.ink;
-    g.textAlign = "center";
-    g.fillText("Send out a post", CHAT_W / 2, FEED_LEAD + (WRITE_H - 32) / 2);
-    g.textAlign = "left";
-    let y = FEED_LEAD + WRITE_H;
-    const say = (text: string) => {
-      g.font = "italic 30px system-ui, sans-serif";
-      g.globalAlpha = 0.7;
-      wrapWords(text, measure, CHAT_W - 56, 3).forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 0.5)));
-      g.globalAlpha = 1;
-      y += ROW * 2;
-    };
-    if (view.said) say(view.said);
-    if (!view.posts.length) say(view.loading ? "Fetching your posts…" : "Nothing here yet. What you send out appears here, and on Nostr for anyone to read.");
-    const nowSec = Math.floor(Date.now() / 1000);
-    // The newest at the top, and as many under it as there is room for.
-    for (const post of view.posts) {
-      g.font = "33px system-ui, sans-serif";
-      const rows = wrapWords(post.text, measure, CHAT_W - 56, 5);
-      if (y + (rows.length + 1) * ROW > CHAT_H - 10) break;
-      g.fillStyle = t.ink;
-      g.globalAlpha = post.state === "sending" ? 0.6 : 1;
-      rows.forEach((row, r) => g.fillText(row, 28, y + ROW * (r + 0.5)));
-      y += rows.length * ROW;
-      g.font = "26px system-ui, sans-serif";
-      g.fillStyle = post.state === "failed" ? t.warn : t.ink;
-      g.globalAlpha = post.state === "failed" ? 1 : 0.55;
-      g.fillText(post.state === "sending" ? "Sending…" : post.state === "failed" ? "Not sent" : post.state === "removing" ? "Deleting…" : ago(post.at, nowSec), 28, y + 20);
-      g.globalAlpha = 0.14;
-      g.fillStyle = t.ink;
-      g.fillRect(28, y + ROW + 4, CHAT_W - 56, 2);
-      g.globalAlpha = 1;
-      y += ROW + 16;
-    }
-    feedPanel.texture.needsUpdate = true;
-  };
-  const openFeedPanel = () => {
-    if (!opts.panels || feedPanel || !controls.feed.view().ready) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = CHAT_W;
-    canvas.height = CHAT_H;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    try {
-      const panel = opts.panels.open(
-        {
-          kind: "custom",
-          title: controls.feed.view().title,
-          texture,
-          aspect: CHAT_W / CHAT_H,
-          onPress: (_x, y) => {
-            if (y < FEED_LEAD / CHAT_H || y > (FEED_LEAD + WRITE_H) / CHAT_H || !opts.panels) return;
-            void opts.panels.keyboard.ask({ title: "Write a post. Done sends it out, for anyone to read.", maxLength: CHAT_LIMITS.chars }).then((text) => {
-              const trouble = text ? controls.feed.send(text) : null;
-              if (trouble) tell(trouble);
-            });
-          },
-          onClose: () => {
-            if (feedPanel?.texture === texture) feedPanel = null;
-            texture.dispose();
-          },
-        },
-        // On the other side from the room's chat, so both can be up.
-        { id: "my-feed", keep: false, place: { width: 0.46 }, pin: [0.46, -0.04, -0.8] },
-      );
-      feedPanel = { panel, canvas, texture, drawn: "" };
-      controls.feed.opened();
-      drawFeedPanel();
-    } catch (err) {
-      texture.dispose();
-      tell(err instanceof Error ? err.message.replace(/^nswp-sdk: /, "") : "Your feed couldn't be opened.");
-    }
-  };
-  controls.subscribe(drawFeedPanel);
-  /** In a headset it is a panel in the world; on a screen, the other side of the panel the chat is on. */
-  const openFeed = () => {
-    if (presence.presenting && opts.panels && !sheetAsked()) return feedPanel ? closeFeedPanel() : openFeedPanel();
-    controls.signal("toggle:feed");
-  };
+  /** The other side of the panel the chat is on: at the side of a screen, and beside the menu in a headset (console-sheet.ts). */
+  const openFeed = () => controls.signal("toggle:feed");
   notes.onChange?.(() => {
     tendFeed();
     if (notes.ready() && wantsFeed) {
@@ -1200,9 +960,7 @@ export function addRoomControls(
       on: () => controls.chat.view().unread > 0,
       hidden: () => !presence.session || !showsChat(),
       act: () => {
-        // In a headset it is a panel in the world; on a screen, a panel at the side of it. With the flat menu's own
-        // drawing in the headset (`?menu=sheet`), the same panel as on a screen, beside the menu (console-sheet.ts).
-        if (presence.presenting && opts.panels && !sheetAsked()) return chatPanel ? closeChatPanel() : openChatPanel();
+        // The panel at the side of a screen, and beside the menu in a headset (console-sheet.ts).
         controls.signal("toggle:chat");
       },
     },

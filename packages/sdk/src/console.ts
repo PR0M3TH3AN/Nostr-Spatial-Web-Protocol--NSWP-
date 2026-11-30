@@ -2,16 +2,19 @@
  * The headset console: a world's controls inside an immersive session, where
  * the page and its HUD can't be seen.
  *
- * It draws the same controls the flat HUD draws (ui/model.ts), as one panel of
- * light: sections down the side, their buttons beside them. Two ways to reach
- * it, and a visitor always has the second:
+ * It is the flat menu itself, drawn for a headset (console-sheet.ts, from the
+ * same `controls.view()` and the same measures, `SHEET_LOOK`): the sheet with
+ * its tabs and rows, 1.0 m wide, the bar under it, whatever is pointed at come
+ * forward, and the chat panel beside it (docs/plans/headset-menu.md). Two ways
+ * to reach it, and a visitor always has the second:
  *
  *  - On the wrist. Where the headset tracks a hand or controller, raising it
- *    in front of the face brings the console up above it, and the other hand
- *    points at it. Which wrist, or none, is the visitor's choice.
+ *    in front of the face brings the menu up above it, in the narrow layout,
+ *    and the other hand points at it. Which wrist, or none, is the visitor's
+ *    choice.
  *  - A small arched Menu button that keeps low and in front of the visitor,
- *    and opens the console floating there. It needs no tracked hand, so it
- *    works with gaze-and-pinch too.
+ *    and opens the menu floating there. It needs no tracked hand, so it works
+ *    with gaze-and-pinch too.
  *
  * A world with an interface of its own can turn this down (`Presence`, in
  * ui/model.ts). Quiet, the Menu button shows only where no hand is tracked,
@@ -27,14 +30,9 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import { CONSOLE_H, CONSOLE_W, createConsoleDrawing, SANS, strokeIcon } from "./console-drawing.js";
 import { createSheetMenu } from "./console-sheet.js";
 import type { Controls } from "./ui/model.js";
 import { MARK, paintMark } from "./ui/mark.js";
-import { rgb } from "./ui/theme.js";
-
-// The layout's own numbers and rules, which were here before the drawing had a file of its own.
-export { BUTTON_WITH_LINES, pageLines, TAB_MIN, tabLayout } from "./console-drawing.js";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -53,54 +51,24 @@ export interface XrConsole {
   pressLabelled(label: string): boolean;
   /**
    * Whether a ray rests on the menu, so that a stick scrolls it and doesn't also walk or turn the visitor: give it to
-   * the input layer (`createXrInput({ sticksTaken: () => xrConsole.scrolling })`). Only the flat menu's drawing
-   * (`?menu=sheet`) scrolls; today's console never does.
+   * the input layer (`createXrInput({ sticksTaken: () => xrConsole.scrolling })`).
    */
   readonly scrolling: boolean;
-  /** For tests, with the flat menu's drawing only: where a thing is in the room (console-sheet.ts, `whereIs`), and its state. */
-  sheet?: { whereIs(label: string): [number, number, number] | null; readonly state: { rowsScroll: number; forward: string; lifted: number; chat: string } };
+  /** For tests: where a thing is in the room (console-sheet.ts, `whereIs`), and its state. */
+  sheet: { whereIs(label: string): [number, number, number] | null; readonly state: { rowsScroll: number; forward: string; lifted: number; chat: string } };
 }
 
-export { sheetAsked } from "./ui/sheet-asked.js";
-import { sheetAsked } from "./ui/sheet-asked.js";
-
-const W = CONSOLE_W;
-const H = CONSOLE_H;
 /**
  * Where the menu a headset shows comes in the order of drawing: over the room, whatever is nearer, and under the
  * visitor's own hands (`HANDS_ORDER`, input.ts), which are drawn after it.
  */
 export const MENU_ORDER = 30;
-const FLOAT_W = 0.84; // metres wide when it floats in front of the visitor
-const WRIST_W = 0.36; // and when it sits above a wrist
-const ASPECT = H / W;
-
-/** The panel's own material: a picture that unfolds upward, with the faint lines of something projected. */
-function holoMaterial(map: THREE.Texture): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthTest: false,
-    side: THREE.DoubleSide,
-    uniforms: { map: { value: map }, uOpen: { value: 1 }, uTime: { value: 0 }, uAccent: { value: new THREE.Color() }, uLines: { value: 1 } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform sampler2D map; uniform float uOpen; uniform float uTime; uniform vec3 uAccent; uniform float uLines; varying vec2 vUv;
-      void main(){
-        if (vUv.y > uOpen) discard;
-        vec4 c = texture2D(map, vUv);
-        float lines = 1.0 - uLines * 0.05 * (0.5 + 0.5 * sin(vUv.y * 420.0 - uTime * 1.2));
-        float lead = (1.0 - step(0.999, uOpen)) * smoothstep(0.03, 0.0, uOpen - vUv.y);
-        gl_FragColor = vec4(c.rgb * lines + uAccent * lead, max(c.a, lead * 0.9));
-        #include <colorspace_fragment>
-      }`,
-  });
-}
 
 export function createConsole(
   controls: Controls,
   opts: {
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
-    sheet?: boolean;
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
     ask?: (o: { title: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
   },
@@ -108,28 +76,10 @@ export function createConsole(
   const group = new THREE.Group();
   group.name = "nswp-console";
   group.visible = false;
-  // The flat menu's own drawing, where it is asked for: the sheet, the bar under it, what is pointed at come forward.
-  const sm =
-    (opts.sheet ?? sheetAsked())
-      ? createSheetMenu(controls, { menuOrder: MENU_ORDER, motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") })
-      : null;
-  if (sm) {
-    sm.root.visible = false;
-    group.add(sm.root);
-  }
-
-  // ------------------------------------------------------------ the panel
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const material = holoMaterial(texture);
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, ASPECT), material);
-  panel.renderOrder = MENU_ORDER;
-  panel.visible = false;
-  group.add(panel);
+  // The flat menu itself: the sheet, the bar under it, what is pointed at come forward, the chat panel beside it.
+  const sm = createSheetMenu(controls, { menuOrder: MENU_ORDER, motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
+  sm.root.visible = false;
+  group.add(sm.root);
 
   // ------------------------------------------- the button that opens it
   const openerCanvas = document.createElement("canvas");
@@ -141,27 +91,16 @@ export function createConsole(
   opener.renderOrder = MENU_ORDER;
   group.add(opener);
 
-  // The picture itself, and what is on it: drawn by the same code whatever shows it (console-drawing.ts).
-  const d = createConsoleDrawing(controls, {
-    canvas,
-    shown: () => group.visible,
-    painted: (t) => {
-      texture.needsUpdate = true;
-      material.uniforms.uAccent!.value.set(t.accent);
-      material.uniforms.uLines!.value = t.motion ? 1 : 0;
-    },
-  });
-  const paint = () => void d.paint();
-
   let open = false;
   let mount: "wrist" | "floating" = "floating";
   let unfold = 1;
-  let clock = 0;
   let sinceRead = 0;
   let placed = false;
   let settling = false;
   let wristFor = 0; // seconds the wrist has been held up
   let wristAway = 0;
+  /** The Menu button pointed at, while the menu is put away. */
+  let openerAimed = false;
 
   const paintOpener = (hot: boolean) => {
     const t = controls.theme;
@@ -199,11 +138,10 @@ export function createConsole(
   const toHand = new THREE.Vector3();
 
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
-  // someone's picture pressed): in a headset the console opens there, as the flat menu does on a screen.
+  // someone's picture pressed): in a headset the menu opens there, as the flat menu does on a screen.
   controls.onSignal((name) => {
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
-    d.section = name.slice(5);
-    if (sm) sm.section = name.slice(5);
+    sm.section = name.slice(5);
     setOpen(true, "floating");
   });
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
@@ -212,25 +150,17 @@ export function createConsole(
     open = next;
     mount = where;
     placed = false;
-    d.aimed = null;
+    openerAimed = false;
     unfold = controls.theme.motion && next ? 0 : 1;
-    panel.visible = next && !sm;
-    if (sm) {
-      sm.root.visible = next;
-      sm.aim(null);
-    }
+    sm.root.visible = next;
+    sm.aim(null);
     opener.visible = !next;
-    if (next) {
-      d.again();
-      if (sm) sm.paint(where);
-      else paint();
-    }
+    if (next) sm.paint(where);
   };
 
   const stop = controls.subscribe(() => {
-    d.again();
-    if (sm && open) sm.paint(mount);
-    paintOpener(d.aimed === "open");
+    if (open) sm.paint(mount);
+    paintOpener(openerAimed);
   });
   void stop;
   paintOpener(false);
@@ -241,52 +171,32 @@ export function createConsole(
       return open;
     },
     get scrolling() {
-      return !!sm && open && sm.holding;
+      return open && sm.holding;
     },
-    ...(sm ? { sheet: { whereIs: (label: string) => sm.whereIs(label), get state() { return sm.state; } } } : {}),
+    sheet: {
+      whereIs: (label: string) => sm.whereIs(label),
+      get state() {
+        return sm.state;
+      },
+    },
     setOpen: (next) => setOpen(next, "floating"),
     pick(raycaster) {
       if (!group.visible) return null;
       if (!open) return opener.visible && raycaster.intersectObject(opener, false).length ? "open" : null;
-      if (sm) return sm.pick(raycaster);
-      const hit = raycaster.intersectObject(panel, false)[0];
-      if (!hit?.uv) return null;
-      const x = hit.uv.x * W;
-      const y = (1 - hit.uv.y) * H;
-      // Anywhere on the pane counts as the console, so a ray at it never falls through to the world behind.
-      return d.regions.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)?.id ?? "pane";
+      return sm.pick(raycaster);
     },
     aim(hit) {
-      if (sm && open) return sm.aim(hit);
-      const next = hit === "pane" ? null : hit;
-      if (next === d.aimed) return;
-      d.aimed = next;
-      if (open) paint();
-      else paintOpener(d.aimed === "open");
+      if (open) return sm.aim(hit);
+      const next = hit === "open";
+      if (next === openerAimed) return;
+      openerAimed = next;
+      paintOpener(openerAimed);
     },
     press(hit) {
       if (hit === "open") return setOpen(true, "floating");
-      if (sm && open) {
-        if (hit === "pane") return;
-        if (sm.press(hit) === "close") setOpen(false, mount);
-        sinceRead = 1;
-        return;
-      }
-      if (hit === "close") return setOpen(false, mount);
-      if (hit.startsWith("tab:")) {
-        d.section = hit.slice(4);
-        paint();
-        return;
-      }
-      if (hit === "lines-more") {
-        d.turnPage();
-        paint();
-        return;
-      }
-      if (hit.startsWith("act:")) {
-        controls.run(hit.slice(4));
-        sinceRead = 1;
-      }
+      if (!open || hit === "pane") return;
+      if (sm.press(hit) === "close") setOpen(false, mount);
+      sinceRead = 1;
     },
     update(dt, camera, presenting) {
       if (!presenting) {
@@ -296,13 +206,12 @@ export function createConsole(
         }
         return;
       }
-      clock += dt;
       camera.getWorldPosition(head);
       camera.getWorldDirection(facing);
       const t = controls.theme;
       const presence = controls.presence;
 
-      // Raising the chosen wrist close in front of the face opens the console above it; lowering it puts it away.
+      // Raising the chosen wrist close in front of the face opens the menu above it; lowering it puts it away.
       // A hidden console answers to nothing but the world.
       const tracked = t.wrist === "off" || presence === "hidden" ? undefined : grips.find((x) => x.hand === t.wrist && x.grip.visible);
       if (tracked) {
@@ -328,7 +237,6 @@ export function createConsole(
         if (!placed) group.position.copy(want);
         else group.position.lerp(want, Math.min(1, dt * 14));
         placed = true;
-        panel.scale.setScalar(WRIST_W);
         group.lookAt(head);
       } else {
         const reach = open ? 1.05 : 0.75;
@@ -348,13 +256,12 @@ export function createConsole(
             if (group.position.distanceTo(want) < 0.02) settling = false;
           }
         }
-        panel.scale.setScalar(FLOAT_W);
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
       group.visible = true;
 
-      if (open && sm) {
-        // The flat menu's drawing: it unfolds upward as the console does, then scrolls and brings things forward.
+      if (open) {
+        // It unfolds upward as it opens, then scrolls and brings things forward.
         unfold = Math.min(1, unfold + dt * 4.5);
         sm.root.scale.set(1, t.motion ? 0.2 + 0.8 * (1 - (1 - unfold) ** 2) : 1, 1);
         sm.update(dt, opts.renderer.xr.getSession(), mount, presence);
@@ -362,39 +269,15 @@ export function createConsole(
           sinceRead = 0;
           sm.paint(mount);
         }
-      } else if (open) {
-        unfold = Math.min(1, unfold + dt * 4.5);
-        material.uniforms.uOpen!.value = unfold;
-        material.uniforms.uTime!.value = t.motion ? clock : 0;
-        if ((sinceRead += dt) > 0.3) {
-          sinceRead = 0;
-          paint();
-        }
       } else {
         // The button is there for anyone in full; in quiet, only for someone with no wrist to raise.
         opener.visible = presence === "full" || (presence === "quiet" && !tracked);
-        opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (d.aimed === "open" ? 1.1 : 1));
+        opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (openerAimed ? 1.1 : 1));
       }
     },
     describe() {
-      if (sm) {
-        const said = sm.describe();
-        return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? said.buttons : opener.visible ? ["Menu"] : [], lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "" };
-      }
-      const view = controls.view();
-      const current = view.sections.find((s) => s.id === d.section) ?? view.sections[0];
-      return {
-        showing: group.visible,
-        open,
-        mount,
-        section: open ? (current?.id ?? "") : "",
-        sections: open ? view.sections.map((s) => s.label) : [],
-        buttons: open ? [...(current?.items.filter((i) => i.kind !== "line" && i.kind !== "slider").map((i) => i.label) ?? []), ...(d.linePages > 1 ? [`Page ${d.linePage + 1} of ${d.linePages}`] : [])] : opener.visible ? ["Menu"] : [],
-        lines: open ? (current?.items.filter((i) => i.kind === "line").map((i) => i.label) ?? []) : [],
-        linesPage: { page: open ? d.linePage + 1 : 0, pages: open ? d.linePages : 0 },
-        note: open ? (current?.note ?? "") : "",
-        card: open ? (current?.card?.title ?? "") : "",
-      };
+      const said = sm.describe();
+      return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? said.buttons : opener.visible ? ["Menu"] : [], lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "" };
     },
     pressLabelled(label) {
       if (!open) {
@@ -402,18 +285,11 @@ export function createConsole(
         con.press("open");
         return true;
       }
-      if (sm) {
-        if (label === "Close") {
-          setOpen(false, mount);
-          return true;
-        }
-        return sm.pressLabelled(label);
+      if (label === "Close") {
+        setOpen(false, mount);
+        return true;
       }
-      paint();
-      const region = d.regions.find((r) => r.label === label);
-      if (!region) return false;
-      con.press(region.id);
-      return true;
+      return sm.pressLabelled(label);
     },
   };
   return con;

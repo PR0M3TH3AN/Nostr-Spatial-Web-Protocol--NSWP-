@@ -534,7 +534,12 @@ made-up hands (`trials/godot-hands.mjs`).
 console in one. The kit draws it and says where each row is; the add-on's
 visitor shows it on a panel in front of them at a controller's menu button,
 lights the row a hand points at as the kit says to, and tells the kit of a
-press. Tried on a flat page with made-up hands (`trials/godot-console.mjs`).
+press. From kit 0.98.0 it is the flat menu's own drawing: one picture, the
+sheet with the bar under it, 1.0 m wide, its rows lit as the flat menu's
+hover. A press says where it landed (`at`, for a song's bar), and a stick
+pushed while a hand points at it scrolls it (`scroll`) without walking or
+turning the visitor, where the kit's answer says `scrolls`. Tried on a flat
+page with made-up hands (`trials/godot-menu-sheet.mjs`).
 
 **Not in the Godot addon:** the view through a door,
 posting from a world, and a screen someone shares. The crossing's room is the page's picture of it:

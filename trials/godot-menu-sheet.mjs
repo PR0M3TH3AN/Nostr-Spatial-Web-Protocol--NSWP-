@@ -6,7 +6,7 @@
 // doesn't walk or turn the visitor.
 //
 // What is real: this checkout's export of the Godot example (`npm run build:godot`), its add-on and its engine
-// script. What is a stand-in, as in trials/godot-console.mjs: the headset and the hands (`window.nswpPretendHands`),
+// script. What is a stand-in: the headset and the hands (`window.nswpPretendHands`),
 // since no scripted browser can be in a headset in a Godot world. What it can't show: scrolling itself (the example
 // has no tab long enough to scroll), how it looks in a headset, and how it feels. Godot's audio worklets come from
 // the local sites service at the Foundry's own port, so that service has to be up.

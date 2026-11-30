@@ -2,38 +2,36 @@
  * The console in a headset, for an engine that isn't JavaScript's.
  *
  * In a headset the page and its menu can't be seen, so a world shows its controls on a panel in the world. In a
- * Three.js world the kit puts its own picture of them on a panel in the scene (console.ts). An engine has no such
- * scene of the kit's, so the kit draws the same picture here, with the same code (console-drawing.ts), and hands
- * the engine the pixels to show its own way.
+ * Three.js world the kit hangs the flat menu's own drawing there (console.ts, console-sheet.ts). An engine has no such
+ * scene of the kit's, so the kit draws the same menu here, with the same code (menu-drawing.ts), and hands the engine
+ * the pixels to show its own way: one picture, the sheet with the bar 5 cm under it, 1.0 m wide.
  *
  *   const now = JSON.parse(NSWP.console('{"open":true}'));   // what the console is, and where its rows are
  *   if (now.stamp !== have) pixels = NSWP.consolePixels();   // the picture, only when it has changed
  *   // a ray at the panel gives a place on it: the row whose rectangle holds that place is lit, as `lit` says
- *   NSWP.console(JSON.stringify({ press: row.id }));         // at a press on it
+ *   NSWP.console(JSON.stringify({ press: row.id, at: [x, y] }));   // at a press on it, and where it landed
+ *   NSWP.console(JSON.stringify({ scroll: dy }));            // a stick pushed while a hand points at it
  *
  * **Pointing never changes the picture.** It is drawn plain. The engine lights the row pointed at itself, with a
- * box over the row's own rectangle whose colours and corners the kit says (`lit`), so that the look stays the
- * kit's and the pixels cross only when what the console shows changes: a press, a tab, a page.
+ * box over the row's own rectangle whose colours and corners the kit says (`lit`, the flat menu's own hover), so
+ * that the look stays the kit's and the pixels cross only when what the menu shows changes: a press, a tab, a scroll.
  *
  * **One list says where the rows are.** `rows` is what a ray points at and what a press lands on: an engine keeps
  * no list of its own.
  */
-import { CONSOLE_H, CONSOLE_W, createConsoleDrawing, type ConsoleDrawing } from "./console-drawing.js";
 import { askHowTheyMove } from "./engine-hands.js";
 import { engineParts, onSession, tellEngine } from "./engine-menu.js";
 import type { Controls } from "./ui/model.js";
 import { boxAt, createMenuDrawing, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
-import { sheetAsked } from "./ui/sheet-asked.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 
 /**
- * The flat menu's own drawing, for an engine, where it is asked for (`?menu=sheet`; docs/plans/headset-menu.md,
- * step 4): one picture, the sheet with the bar 5 cm under it, 1.0 m wide, handed over as today's console is. `rows`
- * are its pressable things, each lit as the flat menu lights what is under the mouse. An engine that shows today's
- * console shows this unchanged: the picture's size, where it floats and its rows all come from here. Two things more,
- * both optional: `scroll`, how far to move the list (in the flat menu's pixels, down positive), for a stick pushed
- * while a hand points at the menu; and `at`, where on the picture a press landed, for a song's bar.
+ * The flat menu's own drawing, for an engine (docs/plans/headset-menu.md, step 4): one picture, the sheet with the
+ * bar 5 cm under it, 1.0 m wide. `rows` are its pressable things, each lit as the flat menu lights what is under the
+ * mouse. Two inputs besides `open`, `press` and `have`, both optional: `scroll`, how far to move the list (in the flat
+ * menu's pixels, down positive), for a stick pushed while a hand points at the menu; and `at`, where on the picture a
+ * press landed, for a song's bar.
  */
 export const SHEET_IN_ENGINES = { scale: 1.6, wide: 1.0, barGap: 39, top: 0.12, most: 520 } as const;
 
@@ -44,7 +42,6 @@ export const SHEET_IN_ENGINES = { scale: 1.6, wide: 1.0, barGap: 39, top: 0.12, 
  */
 export const CONSOLE_PLACE = { wide: 0.84, reach: 1.05, drop: 0.18, least: 0.4, away: 2.6 } as const;
 
-let made: { controls: Controls; drawing: ConsoleDrawing; g: CanvasRenderingContext2D; stop: () => void } | null = null;
 /** The flat menu's drawing for an engine, and the one picture it is put together into. */
 let sheetMade: { controls: Controls; d: MenuDrawing; canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; measure: (text: string, f: string) => number; rows: { id: string; x: number; y: number; w: number; h: number; lit: unknown }[]; stop: () => void } | null = null;
 let open = false;
@@ -52,46 +49,13 @@ let open = false;
 let stamp = 0;
 let asked = false;
 
-const drawingFor = (controls: Controls): NonNullable<typeof made> => {
-  if (made?.controls === controls) return made;
-  made?.stop();
-  const canvas = document.createElement("canvas");
-  canvas.width = CONSOLE_W;
-  canvas.height = CONSOLE_H;
-  // Read back whenever it changes, to be handed over: said so, which makes the reading a third quicker (measured,
-  // docs/plans/godot-headset-controls.md).
-  const g = canvas.getContext("2d", { willReadFrequently: true })!;
-  const drawing = createConsoleDrawing(controls, { canvas, context: g, plain: true, shown: () => open });
-  // Whatever of the controls changed, the next look draws it.
-  const stopView = controls.subscribe(() => drawing.again());
-  // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
-  // someone's picture pressed): in a headset the console opens there, and the engine is told to show it.
-  const stopSignals = controls.onSignal((name) => {
-    if (!name.startsWith("show:") || !engineParts()?.presenting) return;
-    drawing.section = name.slice(5);
-    if (sheetMade) sheetMade.d.section = name.slice(5);
-    setOpen(true);
-    tellEngine({ type: "console", open: true });
-  });
-  made = {
-    controls,
-    drawing,
-    g,
-    stop: () => {
-      stopView();
-      stopSignals();
-    },
-  };
-  return made;
-};
-
 const setOpen = (next: boolean): void => {
   if (next === open) return;
   open = next;
   const parts = engineParts();
   if (!parts) return;
   parts.controls.signal(open ? "menuOpen" : "menuClose");
-  if (open) drawingFor(parts.controls).drawing.again();
+  if (open) sheetFor(parts.controls).d.again();
 };
 
 // As a headset session ends the console is put away, and the next session may ask afresh.
@@ -107,13 +71,18 @@ onSession((presenting) => {
  * - `open`: `true` to bring it up, `false` to put it away (the menu button on a controller does one, then the other).
  * - `press`: the `id` of the row a press landed on. Only an id from `rows`, as last given.
  * - `have`: the `stamp` of the picture the engine already holds. `rows` is left out while it is still that one.
+ * - `at`: with `press`, where on the picture it landed, `[x, y]` in its own units: a press along a song's bar.
+ * - `scroll`: how far to move the list, in the flat menu's pixels (down positive), for a stick pushed while a hand
+ *   points at the menu.
  *
  * It answers with JSON:
  *
  * - `open`.
  * - `stamp`: goes up when the picture changed. Then, and only then, take `NSWP.consolePixels()` again.
  * - `w`, `h`: the picture's size, in its own units, which `rows` is in too.
- * - `wide`, `reach`, `drop`, `least`, `away`: where it floats, in metres, as in every world (`CONSOLE_PLACE`).
+ * - `wide`, `reach`, `drop`, `least`, `away`: where it floats, in metres, as in every world (`CONSOLE_PLACE`, with
+ *   `wide` 1.0 and `drop` worked out so that its top is a little above the eyes).
+ * - `scrolls`: true. A stick pushed while a hand points at it is the menu's (`scroll`), and doesn't walk or turn them.
  * - `rows`: each thing that can be pressed, `{ id, x, y, w, h, lit }`. `lit` is how it is lit when pointed at
  *   (`{ fill, fillAlpha, stroke, strokeAlpha, line, corners }`, the corners clockwise from the top left), or null
  *   where nothing lights it. A place on the panel that is in no row is the pane: it lights nothing, presses
@@ -124,57 +93,20 @@ onSession((presenting) => {
  */
 export function engineConsole(input?: string): string {
   const parts = engineParts();
-  if (!parts) return JSON.stringify({ open: false, stamp, w: CONSOLE_W, h: CONSOLE_H, ...CONSOLE_PLACE, rows: [] });
-  if (sheetAsked()) return sheetConsole(parts.controls, parts.presenting, input);
-  const { drawing } = drawingFor(parts.controls);
-  let ask: { open?: unknown; press?: unknown; have?: unknown } = {};
-  try {
-    const read: unknown = input ? JSON.parse(input) : {};
-    if (read && typeof read === "object") ask = read as typeof ask;
-  } catch {
-    /* nothing asked, then */
-  }
-  if (typeof ask.open === "boolean") setOpen(ask.open);
-  // Only for something on the console as it was last drawn: a press is by id, and nothing else can be pressed.
-  if (open && typeof ask.press === "string" && drawing.regions.some((r) => r.id === ask.press)) {
-    const hit = ask.press;
-    if (hit === "close") setOpen(false);
-    else if (hit.startsWith("tab:")) drawing.section = hit.slice(4);
-    else if (hit === "lines-more") drawing.turnPage();
-    else if (hit.startsWith("act:")) parts.controls.run(hit.slice(4));
-  }
-  // The first time they are in a headset here: asked once, in the console, which this engine has just shown it draws.
-  if (parts.presenting && !asked) {
-    asked = true;
-    askHowTheyMove();
-  }
-  if (open && drawing.paint()) stamp++;
-  const fresh = open && ask.have !== stamp;
-  return JSON.stringify({
-    open,
-    stamp,
-    w: CONSOLE_W,
-    h: CONSOLE_H,
-    ...CONSOLE_PLACE,
-    ...(fresh ? { rows: drawing.regions.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, lit: r.lit ?? null })) } : {}),
-  });
+  if (!parts) return JSON.stringify({ open: false, stamp, w: 0, h: 0, ...CONSOLE_PLACE, rows: [] });
+  return sheetConsole(parts.controls, parts.presenting, input);
 }
 
 /**
  * The console's picture as it now is: `w` by `h` pixels, four bytes each (red, green, blue, how solid), from the
- * top row down. Null while the console is put away. Take it only when `stamp` has changed: it is 2.6 MB.
+ * top row down. Null while the console is put away. Take it only when `stamp` has changed: it is about 4 MB.
  */
 export function consolePixels(): Uint8ClampedArray | null {
   const parts = engineParts();
   if (!parts || !open) return null;
-  if (sheetAsked()) {
-    const m = sheetFor(parts.controls);
-    if (composeSheet(m)) stamp++;
-    return m.g.getImageData(0, 0, m.canvas.width, m.canvas.height).data;
-  }
-  const { drawing, g } = drawingFor(parts.controls);
-  if (drawing.paint()) stamp++;
-  return g.getImageData(0, 0, CONSOLE_W, CONSOLE_H).data;
+  const m = sheetFor(parts.controls);
+  if (composeSheet(m)) stamp++;
+  return m.g.getImageData(0, 0, m.canvas.width, m.canvas.height).data;
 }
 
 /** The flat menu's drawing for these controls, made once. */
@@ -190,7 +122,26 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
   };
   const d = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SHEET_IN_ENGINES.scale, glass: 0.95, most: SHEET_IN_ENGINES.most, shown: () => open });
   const stopView = controls.subscribe(() => d.again());
-  sheetMade = { controls, d, canvas, g, measure, rows: [], stop: stopView };
+  // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
+  // someone's picture pressed): in a headset the menu opens there, and the engine is told to show it.
+  const stopSignals = controls.onSignal((name) => {
+    if (!name.startsWith("show:") || !engineParts()?.presenting) return;
+    d.section = name.slice(5);
+    setOpen(true);
+    tellEngine({ type: "console", open: true });
+  });
+  sheetMade = {
+    controls,
+    d,
+    canvas,
+    g,
+    measure,
+    rows: [],
+    stop: () => {
+      stopView();
+      stopSignals();
+    },
+  };
   return sheetMade;
 }
 
@@ -248,7 +199,7 @@ function composeSheet(m: NonNullable<typeof sheetMade>): boolean {
   return true;
 }
 
-/** `engineConsole`, with the flat menu's own drawing (`?menu=sheet`). */
+/** `engineConsole`: the flat menu's own drawing, handed over. */
 function sheetConsole(controls: Controls, presenting: boolean, input?: string): string {
   const m = sheetFor(controls);
   const { d } = m;
@@ -289,8 +240,6 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
 export function resetConsole(): void {
   sheetMade?.stop();
   sheetMade = null;
-  made?.stop();
-  made = null;
   open = false;
   stamp = 0;
   asked = false;

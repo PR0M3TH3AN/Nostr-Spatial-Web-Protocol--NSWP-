@@ -2,7 +2,7 @@
 // the left). It was written for the stopgap, when that button left the session to reach the page's menu
 // (docs/plans/godot-headset-controls.md). The console is drawn in a headset there now, so the button brings the
 // console up and the visitor stays in the session: the way out is a row of the console, as in every world. The
-// console itself is tried on a flat page with made-up hands (trials/godot-console.mjs).
+// console itself is tried on a flat page with made-up hands (trials/godot-menu-sheet.mjs).
 //
 // What is real: this checkout's export of the Godot example (engines/godot/dist, `npm run build:godot`), with this
 // checkout's add-on and engine script, in a real Chrome. What is a stand-in: the headset. It is a made-up one

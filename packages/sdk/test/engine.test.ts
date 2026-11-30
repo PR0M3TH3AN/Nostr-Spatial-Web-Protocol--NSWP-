@@ -121,7 +121,7 @@ describe("what another engine takes from the kit", () => {
     expect(visitor).toMatch(/if stamp != _console_stamp or _console_picture == null:[\s\S]{0,260}var pixels := Nswp\.console_pixels\(\)/);
     expect(visitor.match(/Nswp\.console_pixels\(\)/g)).toHaveLength(1);
     // One list of rows decides what is lit and what a press lands on.
-    // A press says where it landed too, for a song's bar on the flat menu's own drawing (`?menu=sheet`).
+    // A press says where it landed too, for a song's bar on the flat menu's own drawing.
     expect(visitor).toMatch(/var row := _console_row\(at as Vector2\)[\s\S]{0,120}lit = str\(row\.id\)[\s\S]{0,320}Nswp\.console\(\{"press": lit, "at": \[spot\.x, spot\.y\], "have": _console_stamp\}\)/);
     // Where the kit says its menu scrolls, a stick pushed while a hand points at it scrolls it, and the kit's hands are
     // told the sticks are at rest meanwhile: they don't walk or turn the visitor.

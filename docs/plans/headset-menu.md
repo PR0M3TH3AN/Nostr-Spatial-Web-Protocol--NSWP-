@@ -288,7 +288,10 @@ one at a time, each from main.
    wait for the owner's Quest** (the orchestrator, on the owner's standing
    "anything waiting on me to test, ship it to live"): it goes on once
    steps 2 to 4 pass their trials in the made-up headset. The owner's Quest
-   check follows on the live site.
+   check follows on the live site. **Done** in the pull request after step 4
+   (PR 628): the switch `?menu=sheet` is gone, the flat menu's drawing is the
+   only headset menu in the kit's worlds and in engines, and with it the old
+   floating panels of room chat, posts and a conversation in a headset.
 6. **The VR way's screens,** drawn to BitLogin's message names, and off
    until BitLogin's half is released.
 
