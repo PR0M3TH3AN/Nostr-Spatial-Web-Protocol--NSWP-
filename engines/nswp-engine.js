@@ -6237,8 +6237,8 @@ var NSWP = (() => {
   function getConversationKey(secretKey, pubkey) {
     if (!isHex64(pubkey))
       throw new NswpError("invalid_pubkey", "pubkey must be 64 lowercase hex characters");
-    const shared3 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
-    return extract(sha256, shared3.subarray(1, 33), SALT);
+    const shared2 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
+    return extract(sha256, shared2.subarray(1, 33), SALT);
   }
   function paddedLength(len) {
     if (len <= 32)
@@ -12839,16 +12839,47 @@ postMessage({ t: "started" });
     const copy = signer.copy ? ` On this development server its copy is at ${signer.copy}: open that address once in a tab, so your browser accepts its certificate, then reload this page.` : " Press this again to ask once more, or reload the page.";
     return `This world asked ${host} for your sign-in and got no answer. It may be unreachable from here, or your browser may have kept it out.${copy} Nothing is wrong with your sign-in.`;
   }
-  var shared2 = null;
-  function worldSigner() {
-    if (shared2) return shared2;
-    const signer = shared2 = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
-    signer.onChange(() => {
+  var signerNow = null;
+  var signerMadeHere = false;
+  var signerChangeFns = /* @__PURE__ */ new Set();
+  var signerWordFns = /* @__PURE__ */ new Set();
+  var signerUnhook = null;
+  var attachSigner = (signer) => {
+    signerUnhook?.();
+    const offChange = signer.onChange(() => {
       if (signer.state !== "unlocked") seekAfter = 0;
       void seekPass();
+      for (const fn of [...signerChangeFns]) fn();
     });
+    const offWords = typeof signer.onRefusedWords === "function" ? signer.onRefusedWords((words2) => {
+      for (const fn of [...signerWordFns]) fn(words2);
+    }) : () => {
+    };
+    signerUnhook = () => {
+      offChange();
+      offWords();
+    };
+  };
+  var signerInUse = () => {
+    if (signerNow) return signerNow;
+    signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+    signerMadeHere = true;
+    attachSigner(signerNow);
     if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
-    return signer;
+    return signerNow;
+  };
+  var signerFace = new Proxy({}, {
+    get(_, key) {
+      if (key === "onChange") return (fn) => (signerChangeFns.add(fn), () => void signerChangeFns.delete(fn));
+      if (key === "onRefusedWords") return (fn) => (signerWordFns.add(fn), () => void signerWordFns.delete(fn));
+      const signer = signerInUse();
+      const value = signer[key];
+      return typeof value === "function" ? value.bind(signer) : value;
+    }
+  });
+  function worldSigner() {
+    signerInUse();
+    return signerFace;
   }
   var kept = null;
   function worldSaves() {
@@ -55298,6 +55329,16 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     ];
   }
 
+  // packages/sdk/src/ui/vr-way-controls.ts
+  function addVrWayControls(controls2, opts = {}) {
+    controls2.addSection(vrWaySection());
+    const rows = vrWayActions(controls2, opts.presenting ? { presenting: opts.presenting } : {});
+    controls2.add(...opts.section && opts.section !== "you" ? rows.map((r) => r.section === "you" ? { ...r, section: opts.section } : r) : rows);
+    controls2.addSection(vrWalletSection());
+    controls2.addSection(vrFilesSection());
+    controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
+  }
+
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
   function createUiFeed(changed, now = () => Date.now()) {
@@ -58391,11 +58432,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         filesAction(c, { presenting: () => vr.presenting }),
         libraryAction(c, { presenting: () => vr.presenting })
       );
-      c.addSection(vrWaySection());
-      c.add(...vrWayActions(c, { presenting: () => vr.presenting }));
-      c.addSection(vrWalletSection());
-      c.addSection(vrFilesSection());
-      c.add(...vrWalletActions(c), ...vrFilesActions(c));
+      addVrWayControls(c, { presenting: () => vr.presenting });
       onHereAs(() => tell({ type: "who", ...whoNow() }));
     }
     const context = arrival.read().context;
