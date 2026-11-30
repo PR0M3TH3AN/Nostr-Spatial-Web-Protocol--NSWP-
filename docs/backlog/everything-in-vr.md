@@ -149,7 +149,7 @@ Not tried on a real headset and phone. For BitLogin's next release: the
 pairing line to say outright that a world let in can read the person's
 files; the pairing hash timed on the owner's Quest and phone.
 
-## The VR way in BitPortal's own room (open, put to the owner 2026-11-30)
+## The VR way in BitPortal's own room (the owner, 2026-11-30: "Yes, build it")
 
 Found the day the VR way went live: it does not reach the portal's own
 room. The room signs through BitLogin's application client, which has no
@@ -178,8 +178,21 @@ BitLogin's written answer (read from its main 8e03209, nothing run):
 - **The alternative:** leave it, and have the room say "In this room,
   your wallet and files open on BitLogin's own page."
 
-The orchestrator's recommendation: build it, with the Allow screen saying
-so. The owner's to decide.
+**Decided, 2026-11-30.** The owner, asked "Give the portal's own room the
+in-VR way?" with the widening above said to him: "Yes, build it". So:
+
+- **BitLogin:** the rule kept per frame. A signer frame whose page
+  declares no set skips the address's own application grant and restores
+  the family's; the application client's frame never has `vr`. The Allow
+  screen says outright that the application will have both where the
+  person chose the VR way for the family. Turning the VR way off, and
+  signing out, reach both frames. Its own gate, and a release on the
+  owner's word by commit.
+- **The kit:** a place hands the menu its signer outright
+  (`useWorldSigner`), and the VR way's tabs and actions can be added
+  outside the identity block (`addVrWayControls`).
+- **BitPortal:** the second frame in the room, and the kit's screens in
+  its menu, shown only where the visitor chose the VR way.
 
 ## Must not
 
