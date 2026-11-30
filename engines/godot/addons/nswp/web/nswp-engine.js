@@ -803,9 +803,9 @@ var NSWP = (() => {
       }
       if (isOpt && val === void 0)
         return;
-      const current = typeof val;
-      if (current !== expectedType || val === null)
-        throw new TypeError(`${label} is invalid: expected ${expectedType}, got ${current}`);
+      const current2 = typeof val;
+      if (current2 !== expectedType || val === null)
+        throw new TypeError(`${label} is invalid: expected ${expectedType}, got ${current2}`);
     }
     const iter = (f, isOpt) => Object.entries(f).forEach(([k, v2]) => checkField(k, v2, isOpt));
     iter(fields, false);
@@ -6237,8 +6237,8 @@ var NSWP = (() => {
   function getConversationKey(secretKey, pubkey) {
     if (!isHex64(pubkey))
       throw new NswpError("invalid_pubkey", "pubkey must be 64 lowercase hex characters");
-    const shared3 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
-    return extract(sha256, shared3.subarray(1, 33), SALT);
+    const shared2 = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${pubkey}`));
+    return extract(sha256, shared2.subarray(1, 33), SALT);
   }
   function paddedLength(len) {
     if (len <= 32)
@@ -12839,16 +12839,47 @@ postMessage({ t: "started" });
     const copy = signer.copy ? ` On this development server its copy is at ${signer.copy}: open that address once in a tab, so your browser accepts its certificate, then reload this page.` : " Press this again to ask once more, or reload the page.";
     return `This world asked ${host} for your sign-in and got no answer. It may be unreachable from here, or your browser may have kept it out.${copy} Nothing is wrong with your sign-in.`;
   }
-  var shared2 = null;
-  function worldSigner() {
-    if (shared2) return shared2;
-    const signer = shared2 = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
-    signer.onChange(() => {
+  var current = null;
+  var madeHere = false;
+  var changeFns = /* @__PURE__ */ new Set();
+  var wordFns = /* @__PURE__ */ new Set();
+  var unhook = null;
+  var attach = (signer) => {
+    unhook?.();
+    const offChange = signer.onChange(() => {
       if (signer.state !== "unlocked") seekAfter = 0;
       void seekPass();
+      for (const fn of [...changeFns]) fn();
     });
+    const offWords = typeof signer.onRefusedWords === "function" ? signer.onRefusedWords((words2) => {
+      for (const fn of [...wordFns]) fn(words2);
+    }) : () => {
+    };
+    unhook = () => {
+      offChange();
+      offWords();
+    };
+  };
+  var inUse = () => {
+    if (current) return current;
+    current = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+    madeHere = true;
+    attach(current);
     if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
-    return signer;
+    return current;
+  };
+  var face = new Proxy({}, {
+    get(_, key) {
+      if (key === "onChange") return (fn) => (changeFns.add(fn), () => void changeFns.delete(fn));
+      if (key === "onRefusedWords") return (fn) => (wordFns.add(fn), () => void wordFns.delete(fn));
+      const signer = inUse();
+      const value = signer[key];
+      return typeof value === "function" ? value.bind(signer) : value;
+    }
+  });
+  function worldSigner() {
+    inUse();
+    return face;
   }
   var kept = null;
   function worldSaves() {
@@ -14547,9 +14578,9 @@ postMessage({ t: "started" });
     }
     return first !== null && ids.includes(first) ? [first, ...rest] : rest;
   }
-  function songBeside(order, current, step, round2) {
+  function songBeside(order, current2, step, round2) {
     if (order.length === 0) return null;
-    const at = current === null ? -1 : order.indexOf(current);
+    const at = current2 === null ? -1 : order.indexOf(current2);
     if (at === -1) return order[0];
     const to = at + step;
     if (to >= 0 && to < order.length) return order[to];
@@ -20894,10 +20925,10 @@ postMessage({ t: "started" });
     set texture(value) {
       this.textures[0] = value;
     }
-    set depthTexture(current) {
+    set depthTexture(current2) {
       if (this._depthTexture !== null && this._depthTexture.renderTarget === this) this._depthTexture.renderTarget = null;
-      if (current !== null && current.renderTarget === null) current.renderTarget = this;
-      this._depthTexture = current;
+      if (current2 !== null && current2.renderTarget === null) current2.renderTarget = this;
+      this._depthTexture = current2;
     }
     /**
      * Instead of saving the depth in a renderbuffer, a texture
@@ -29358,15 +29389,15 @@ postMessage({ t: "started" });
           intersection.normal.multiplyScalar(-1);
         }
       }
-      const face = {
+      const face2 = {
         a,
         b,
         c,
         normal: new Vector3(),
         materialIndex: 0
       };
-      Triangle.getNormal(_vA, _vB, _vC, face.normal);
-      intersection.face = face;
+      Triangle.getNormal(_vA, _vB, _vC, face2.normal);
+      intersection.face = face2;
       intersection.barycoord = barycoord;
     }
     return intersection;
@@ -43080,8 +43111,8 @@ postMessage({ t: "started" });
         const faceCount = shadow.map.isWebGLCubeRenderTarget ? 6 : shadow.getViewportCount();
         if (light.isPointLight !== true) shadow.updateMatrices(light, camera);
         const layers = (shadow.camera.layers.mask & 4294967294) !== 0 ? shadow.camera.layers : camera.layers;
-        for (let face = 0; face < faceCount; face++) {
-          const shadowCamera = shadow.getCamera(face);
+        for (let face2 = 0; face2 < faceCount; face2++) {
+          const shadowCamera = shadow.getCamera(face2);
           if (light.isPointLight) {
             const camera2 = shadow.camera;
             const shadowMatrix = shadow.matrix;
@@ -43093,8 +43124,8 @@ postMessage({ t: "started" });
             _lightPositionWorld2.setFromMatrixPosition(light.matrixWorld);
             camera2.position.copy(_lightPositionWorld2);
             _lookTarget2.copy(camera2.position);
-            _lookTarget2.add(_cubeDirections[face]);
-            camera2.up.copy(_cubeUps[face]);
+            _lookTarget2.add(_cubeDirections[face2]);
+            camera2.up.copy(_cubeUps[face2]);
             camera2.lookAt(_lookTarget2);
             camera2.updateMatrixWorld();
             shadowMatrix.makeTranslation(-_lightPositionWorld2.x, -_lightPositionWorld2.y, -_lightPositionWorld2.z);
@@ -43102,14 +43133,14 @@ postMessage({ t: "started" });
             shadow._frustum.setFromProjectionMatrix(_projScreenMatrix2, camera2.coordinateSystem, camera2.reversedDepth);
           }
           if (shadow.map.isWebGLCubeRenderTarget) {
-            renderer.setRenderTarget(shadow.map, face);
+            renderer.setRenderTarget(shadow.map, face2);
             renderer.clear();
           } else {
-            if (face === 0) {
+            if (face2 === 0) {
               renderer.setRenderTarget(shadow.map);
               renderer.clear();
             }
-            const viewport = shadow.getViewport(face);
+            const viewport = shadow.getViewport(face2);
             _viewport.set(
               _viewportSize.x * viewport.x,
               _viewportSize.y * viewport.y,
@@ -43118,7 +43149,7 @@ postMessage({ t: "started" });
             );
             _state.viewport(_viewport);
           }
-          _frustum = shadow.getFrustum(face);
+          _frustum = shadow.getFrustum(face2);
           renderObject(scene, camera, shadowCamera, light, layers, this.type);
         }
         if (shadow.isPointLightShadow !== true && this.type === VSMShadowMap) {
@@ -52040,10 +52071,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
           };
           const out = [0, 0, 0];
           out[axis] = s;
-          const face = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+          const face2 = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
           const name = `${"xyz"[axis]}${s > 0 ? "+" : "-"}`;
-          if (o.panel && want2.includes(name) && Math.min(h[u], h[v2]) - b > o.panel.margin * 1.2) this.panel(face, out, o.panel, o);
-          else this.quad(...face, o, out);
+          if (o.panel && want2.includes(name) && Math.min(h[u], h[v2]) - b > o.panel.margin * 1.2) this.panel(face2, out, o.panel, o);
+          else this.quad(...face2, o, out);
         }
       }
       if (b <= 0) return;
@@ -55298,6 +55329,16 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     ];
   }
 
+  // packages/sdk/src/ui/vr-way-controls.ts
+  function addVrWayControls(controls2, opts = {}) {
+    controls2.addSection(vrWaySection());
+    const rows = vrWayActions(controls2, opts.presenting ? { presenting: opts.presenting } : {});
+    controls2.add(...opts.section && opts.section !== "you" ? rows.map((r) => r.section === "you" ? { ...r, section: opts.section } : r) : rows);
+    controls2.addSection(vrWalletSection());
+    controls2.addSection(vrFilesSection());
+    controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
+  }
+
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
   function createUiFeed(changed, now = () => Date.now()) {
@@ -57138,8 +57179,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       else setOpen2(true, id3);
     };
     const drawCard2 = (card, acts = [], onlyMeasured = false) => {
-      const face = el("span", { class: "face", "aria-hidden": "true" }, [...card.title][0]?.toUpperCase() ?? "");
-      if (card.color) face.style.setProperty("--c", card.color);
+      const face2 = el("span", { class: "face", "aria-hidden": "true" }, [...card.title][0]?.toUpperCase() ?? "");
+      if (card.color) face2.style.setProperty("--c", card.color);
       onlyMeasured || (onlyMeasured = measuringOnly);
       const paint2 = onlyMeasured ? void 0 : card.draw;
       if (paint2) {
@@ -57153,14 +57194,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (now2 && g) {
             g.clearRect(0, 0, 256, 256);
             g.drawImage(now2, 0, 0, 256, 256);
-            if (!had) face.replaceChildren(canvas);
+            if (!had) face2.replaceChildren(canvas);
             had = true;
           }
           if (canvas.isConnected || !had) requestAnimationFrame(tick2);
         };
         let tries = 0;
         const begin = () => {
-          if (!face.isConnected && ++tries < 3) return void requestAnimationFrame(begin);
+          if (!face2.isConnected && ++tries < 3) return void requestAnimationFrame(begin);
           tick2();
         };
         requestAnimationFrame(begin);
@@ -57172,18 +57213,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         copy.height = Math.max(1, Math.min(256, Math.round(from.height ?? 128)));
         try {
           copy.getContext("2d")?.drawImage(card.face, 0, 0, copy.width, copy.height);
-          face.replaceChildren(copy);
+          face2.replaceChildren(copy);
         } catch {
         }
       }
       if (card.picture && !onlyMeasured) {
         void loadPicture(card.picture).then((drawn3) => {
-          if (!drawn3 || !face.isConnected) return;
+          if (!drawn3 || !face2.isConnected) return;
           const copy = document.createElement("canvas");
           copy.width = drawn3.width;
           copy.height = drawn3.height;
           copy.getContext("2d")?.drawImage(drawn3, 0, 0);
-          face.replaceChildren(copy);
+          face2.replaceChildren(copy);
         });
       }
       const copyKey = card.copy ? el("button", { type: "button" }, "Copy key") : null;
@@ -57201,12 +57242,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return el(
           "div",
           { class: "person thing", role: "group", "aria-label": `About ${card.title}` },
-          face,
+          face2,
           el("div", { class: "about" }, head, key, words2, now),
           acts.length > 0 && el("div", { class: "acts" }, ...acts)
         );
       }
-      return el("div", { class: "person", role: "group", "aria-label": `About ${card.title}` }, face, head, key, words2, now);
+      return el("div", { class: "person", role: "group", "aria-label": `About ${card.title}` }, face2, head, key, words2, now);
     };
     let chatState = "closed";
     let dockTab = "room";
@@ -57759,7 +57800,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         tendTabs();
       });
-      const current = view2.sections.find((s) => s.id === section);
+      const current2 = view2.sections.find((s) => s.id === section);
       const drawSwatch = (item) => {
         const b = el("button", { class: "swatch", type: "button", "aria-label": item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
         b.style.setProperty("--c", item.color);
@@ -57845,15 +57886,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         return laid2;
       };
-      const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
-      const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
-      const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
-      const about = current?.card ? `${section}:${current.card.title}` : "";
+      const inCard = new Set(current2?.card?.draw ? current2.card.acts ?? [] : []);
+      const laid = lay((current2?.items ?? []).filter((item) => !inCard.has(item.id)));
+      const beside = lay((current2?.items ?? []).filter((item) => inCard.has(item.id)));
+      const about = current2?.card ? `${section}:${current2.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
       const typingIn = typingNow();
       const at = typingIn ? [typingIn.input.selectionStart, typingIn.input.selectionEnd] : null;
-      rows.replaceChildren(current?.card ? drawCard2(current.card, beside) : "", ...laid);
+      rows.replaceChildren(current2?.card ? drawCard2(current2.card, beside) : "", ...laid);
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");
@@ -57873,10 +57914,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const bars = new Set(view2.sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
       for (const id3 of [...sliders.keys()]) if (!bars.has(id3)) sliders.delete(id3);
       if (fresh && about) rows.scrollTop = 0;
-      rows.hidden = !current?.items.length && !current?.card;
-      note.textContent = current?.note ?? "";
-      said2.hidden = !current?.said;
-      said2.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
+      rows.hidden = !current2?.items.length && !current2?.card;
+      note.textContent = current2?.note ?? "";
+      said2.hidden = !current2?.said;
+      said2.replaceChildren(...current2?.said ? [el("b", {}, current2.said.from), current2.said.note] : []);
       sheet.hidden = !open3;
       outside.hidden = !open3;
       if (open3 ? says.parentElement !== sheet : says.parentElement === sheet) {
@@ -58391,11 +58432,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         filesAction(c, { presenting: () => vr.presenting }),
         libraryAction(c, { presenting: () => vr.presenting })
       );
-      c.addSection(vrWaySection());
-      c.add(...vrWayActions(c, { presenting: () => vr.presenting }));
-      c.addSection(vrWalletSection());
-      c.addSection(vrFilesSection());
-      c.add(...vrWalletActions(c), ...vrFilesActions(c));
+      addVrWayControls(c, { presenting: () => vr.presenting });
       onHereAs(() => tell({ type: "who", ...whoNow() }));
     }
     const context = arrival.read().context;
@@ -58801,11 +58838,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keyline = Math.max(C.keyline * S * scale * LH, card.copy ? 2 + 4 + C.keyline * S * scale * LH : 0);
     const content = inner - 2 - 2 * C.pad;
     if (card.draw) {
-      const face = two ? C.thing : Math.max(112, content * 0.3);
-      const words2 = content - face - 14;
+      const face2 = two ? C.thing : Math.max(112, content * 0.3);
+      const words2 = content - face2 - 14;
       const text3 = card.text ? wrapWords2(m, card.text, font(scale), words2 - 12) : [];
       const about = head + 5 + keyline + (text3.length ? 5 + 3 + 2 + text3.length * line3 : 0) + (card.now.length ? 5 + 5 + 0.9 * S * scale * LH : 0);
-      const h = two ? Math.max(face, about + 10) : Math.max(face, about) + 10;
+      const h = two ? Math.max(face2, about + 10) : Math.max(face2, about) + 10;
       return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + h, lines: text3 };
     }
     const text2 = card.text ? wrapWords2(m, card.text, font(scale), content - 12) : [];
@@ -59352,8 +59389,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const top = b.y + 1 + C.pad;
     let words2 = left + C.face + C.gap[1];
     if (card.draw) {
-      const face = b.h - 2 - 2 * C.pad;
-      const size = Math.min(face, C.thing);
+      const face2 = b.h - 2 - 2 * C.pad;
+      const size = Math.min(face2, C.thing);
       box(left, top, size, size, 14);
       const glow = g.createRadialGradient(left + size / 2, top + size * 0.92, 0, left + size / 2, top + size * 0.92, size * 0.7);
       glow.addColorStop(0, acc(0.3));
@@ -59368,11 +59405,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
       g.fillStyle = card.color || ink(0.2);
       g.fill();
-      const face = o.picture?.("card") ?? card.face ?? null;
-      if (face) {
+      const face2 = o.picture?.("card") ?? card.face ?? null;
+      if (face2) {
         g.save();
         g.clip();
-        g.drawImage(face, left, top, C.face, C.face);
+        g.drawImage(face2, left, top, C.face, C.face);
         g.restore();
       } else {
         g.textAlign = "center";
@@ -62360,10 +62397,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     renderer.autoClear = true;
     renderer.clear();
     return {
-      paint(face, view2) {
+      paint(face2, view2) {
         const v2 = PANORAMA_VIEWS[view2];
         if (!v2) return;
-        material.uniforms.face.value = face;
+        material.uniforms.face.value = face2;
         material.uniforms.forward.value.fromArray(v2.forward);
         material.uniforms.up.value.fromArray(v2.up);
         material.uniforms.right.value.crossVectors(material.uniforms.forward.value, material.uniforms.up.value);

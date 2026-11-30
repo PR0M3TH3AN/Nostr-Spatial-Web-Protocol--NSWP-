@@ -42,8 +42,7 @@ import { BACK_STEP, FADE_S, STEP_REACH } from "./actions.js";
 import { handsPresenting, meetHands } from "./engine-hands.js";
 import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
-import { vrWayActions, vrWaySection } from "./ui/vr-way.js";
-import { vrFilesActions, vrFilesSection, vrWalletActions, vrWalletSection } from "./ui/vr-wallet.js";
+import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { accountAction, filesAction, libraryAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
@@ -371,11 +370,7 @@ export function menu(options?: string): string {
       libraryAction(c, { presenting: () => vr.presenting }),
     );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn in the engine's menu too.
-    c.addSection(vrWaySection());
-    c.add(...vrWayActions(c, { presenting: () => vr.presenting }));
-    c.addSection(vrWalletSection());
-    c.addSection(vrFilesSection());
-    c.add(...vrWalletActions(c), ...vrFilesActions(c));
+    addVrWayControls(c, { presenting: () => vr.presenting });
     // Who they are here has changed: the engine is told, so it can write a name over them or take it away.
     onHereAs(() => tell({ type: "who", ...whoNow() }));
   }
