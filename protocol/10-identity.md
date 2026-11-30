@@ -594,7 +594,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, and `device: true` where it holds only a device key. Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused` |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
@@ -616,6 +616,8 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
+| `confirmed`, with `confirm`, `yes`, and `file` for a pick | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
+| `vrOff` | `state`, without `vr` ("The VR way") |
 
 A world asks `state` once the frame has loaded, and again a few times: the
 answer is how it knows a signer is there. A signer never sends anything to
@@ -788,7 +790,47 @@ always will. A world can put them to the visitor instead:
   never sends it anywhere.
 - **A world never draws these questions itself,** and nothing here lets a
   world sign a careful kind without the visitor reading it on their own
-  sign-in address's page.
+  sign-in address's page, except where the visitor chose otherwise on that
+  page: the VR way, below.
+
+### The VR way: the questions drawn in VR
+
+**Status:** the kit's half is implemented (`signer.vr`, `confirming`,
+`confirm`, `vrOff`, `createFromPhone`; `ui/vr-way.ts`). BitLogin's half is
+built behind its switch `VR_WAY`, off (its docs/vr-way.md). Nothing a
+visitor sees changes until BitLogin turns it on.
+
+In immersive VR a browser shows only what the world draws, so BitLogin's own
+page can't be seen without leaving VR. A visitor may choose, at the pairing on
+their phone and never from a world, to have these questions drawn by the
+world instead: convenient, and riskier, since a world they let in could show
+them anything. Where they did:
+
+- **`state` says `vr`:** the parts the world may draw, of `"wallet"`,
+  `"files"`, `"buy"`, `"post"` (a proposed profile, relay list or deletion)
+  and `"lists"` (a world owner's lists).
+- **A careful ask of one of those parts** (`buy`, `pay`, `file-save`,
+  `file-pick`, `propose`, `guests`) is answered by `confirm`, under the ask's
+  `id`, in place of `asking`: `confirm` (the question's own id, 24 hex),
+  `what` (`pay`, `take`, `save`, `buy`, `have`, `pick`, `sign` or `list`),
+  and the signer's own words and amounts (`title`, `warning`, `words`,
+  `sats`, `fee`, `total`, `seller`, `service`, `lines`, `files`, ...). The
+  world draws exactly those words, as one question with a yes and a no.
+- **The visitor's press** is `confirmed`, a request of its own: `confirm`,
+  `yes`, and for a pick the one `file` pressed. A world sends a yes no
+  sooner than 0.9 seconds after the question was shown, and nothing after a
+  minute. The answer to `confirmed` is what the ask was for: `bought`,
+  `paid`, `file-saved`, `file`, `signed`, or `refused`.
+- **A refusal may say what to do instead,** in `words`: "Do this on
+  BitLogin's own page." The world shows the words, and offers that page, out
+  of VR for a moment.
+- **`vrOff`** turns it off for that world at once, from the visitor's press;
+  the signer answers with `state`, without `vr`. On again only at a pairing.
+- **What is answered is checked as any answer is:** a receipt, a signed
+  note, a file. A `confirm` is only words to draw.
+
+A tip and a wallet connection are always asked on the sign-in address's own
+page, VR way or not.
 
 ## Tips, buying, and receipts
 

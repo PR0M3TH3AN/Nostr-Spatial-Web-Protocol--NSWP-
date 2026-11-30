@@ -34,7 +34,7 @@ import { askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
 import { guestHere, signInFirst } from "./ui/sign-in-here.js";
-import { outOfVr } from "./ui/vr-aside.js";
+import { vrOrAside } from "./ui/vr-way.js";
 import { refusedWords } from "./refused.js";
 
 /**
@@ -850,9 +850,11 @@ export function addGateControls(
     }
     if (gate.buying) return controls.say(`${gate.host} is still asking. Answer there.`);
     controls.say(`${gate.host} is asking: ${offer.name}, ${offer.words}. Say yes there, and the way opens.`);
-    // Buying is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts).
-    outOfVr(
+    // Buying is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts), unless the
+    // visitor chose BitLogin inside VR for buying: then its question is drawn here (ui/vr-way.ts).
+    vrOrAside(
       controls,
+      "buy",
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
           if (bought) controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);

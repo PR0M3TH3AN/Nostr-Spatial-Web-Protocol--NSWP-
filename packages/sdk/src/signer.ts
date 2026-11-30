@@ -18,6 +18,7 @@
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { checkDestination, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import { VR_CONFIRM, type VrConfirm, type VrPart } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -55,6 +56,30 @@ export interface WorldSigner {
    * anything else the identity signs: the visitor is told "do this from your phone".
    */
   readonly device: boolean;
+  /**
+   * The VR way (BitLogin's docs/vr-way.md): the parts of BitLogin this world may draw in VR, as the visitor chose at
+   * the pairing (`["wallet", "files", "buy", "post", "lists"]`), or none. Where a part is here, a careful ask of
+   * that part comes back as a question to draw (`confirming`) and not as BitLogin's own page.
+   */
+  readonly vr: readonly VrPart[];
+  /**
+   * A careful question BitLogin put to be drawn in VR, in its own words and amounts, and when it was shown (ms), or
+   * null. Draw exactly its words, and answer with `confirm`. It goes after a minute, unanswered.
+   */
+  readonly confirming: (VrConfirm & { shown: number }) | null;
+  /**
+   * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick) or no. A
+   * yes sooner than 0.9 s after it was shown, or anything after a minute, is not sent: false. What was asked then
+   * finishes as BitLogin's answer says.
+   */
+  confirm(yes: boolean, file?: string): boolean;
+  /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
+  vrOff(): void;
+  /**
+   * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
+   * then ask again."), as they come. Returns how to stop being told.
+   */
+  onRefusedWords(fn: (words: string) => void): () => void;
   /** The visitor's client, as a host to name in words, or null. */
   readonly host: string | null;
   /**
@@ -97,6 +122,12 @@ export interface WorldSigner {
    * once, and this says whether they are signed in now. Closed without pairing, they are as they were.
    */
   signInFromPhone(): { opened: boolean; done: Promise<boolean> };
+  /**
+   * Make an account from the visitor's phone, for the guest a headset is using (BitLogin's "Create an account using
+   * Phone"): its page `<sign-in address>/headset/#create`, as `signInFromPhone`. The guest becomes an account with the
+   * same key and everything it has. `done` says whether they are signed in now, and no longer a guest.
+   */
+  createFromPhone(): { opened: boolean; done: Promise<boolean> };
   /**
    * Put a note of a careful kind to the visitor themselves: their profile
    * (0), a deletion (5) or their relay list (10002). The signer signs none
@@ -296,6 +327,11 @@ const NONE: WorldSigner = {
   family: null,
   guest: null,
   device: false,
+  vr: [],
+  confirming: null,
+  confirm: () => false,
+  vrOff: () => {},
+  onRefusedWords: () => () => {},
   host: null,
   more: [],
   offers: null,
@@ -305,6 +341,7 @@ const NONE: WorldSigner = {
   copy: null,
   unlock: () => false,
   signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+  createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
   propose: () => Promise.resolve(null),
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
@@ -381,6 +418,15 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let family: boolean | null = null;
   let guest: boolean | null = null;
   let device = false;
+  let vr: VrPart[] = [];
+  let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
+  /** The press on a question, by its own id: which careful ask it answers. */
+  const answering = new Map<string, string>();
+  const wordsHeard = new Set<(words: string) => void>();
+  const heard = (words: string | undefined): void => {
+    if (!words || !vr.length) return;
+    for (const fn of [...wordsHeard]) fn(words);
+  };
   // This world's family, as BitLogin's word has it: `"https://*.<registrable domain>"` of its own origin. Asked for
   // once, before the first sign-in (the owner, 2026-11-25: "These logins should carry. especialy when on the same
   // domain."). None for a page with no registrable domain of its own (an address, a local name) or not on https.
@@ -474,6 +520,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         put.delete(id);
         clearTimeout(earlier.timer);
         earlier.finish(null);
+        if (confirming?.ask === id) {
+          confirming = null;
+          changed();
+        }
       }
       const timer = setTimeout(() => {
         put.delete(request.id);
@@ -516,18 +566,38 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
+      vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
+      if (!vr.length && confirming) confirming = null;
       tellRefused({ device });
       for (const go of [...firstAnswer]) go();
       return changed();
     }
-    const personal = put.get(reply.id);
+    // What the visitor's press on a question did: the answer to the careful ask it was put for.
+    const askedFor = answering.get(reply.id);
+    if (askedFor !== undefined) answering.delete(reply.id);
+    const forAsk = askedFor ?? reply.id;
+    const personal = put.get(forAsk);
     if (personal) {
       const end = (answer: SignerReply | null): void => {
-        put.delete(reply.id);
+        put.delete(forAsk);
         clearTimeout(personal.timer);
+        if (confirming?.ask === forAsk) {
+          confirming = null;
+          changed();
+        }
         personal.finish(answer);
       };
-      if (reply.t !== "asking") return end(reply.t === "refused" ? null : reply);
+      // The VR way: a question to draw, in BitLogin's own words. It holds for a minute, and no longer.
+      if (reply.t === "confirm" && askedFor === undefined) {
+        const { t: _t, id: _id, ...asked } = reply;
+        clearTimeout(personal.timer);
+        personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
+        confirming = { ...asked, ask: forAsk, shown: Date.now() };
+        changed();
+        return;
+      }
+      if (reply.t === "refused") heard(reply.words);
+      if (reply.t !== "asking" || askedFor !== undefined) return end(reply.t === "refused" || reply.t === "confirm" ? null : reply);
       if (personal.shown) return;
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
@@ -599,6 +669,30 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       /* no signer: it stays "none" */
     }
   })();
+
+  /** BitLogin's own headset page, from the visitor's press: to sign in from a phone, or to make the guest an account there. */
+  const fromPhone = (mode: "" | "#create", ok: () => boolean): { opened: boolean; done: Promise<boolean> } => {
+    const nothing = { opened: false, done: Promise.resolve(false) };
+    if (!windowAt) return nothing;
+    let win: Window | null = null;
+    try {
+      win = window.open(`${new URL(windowAt).origin}/headset/${mode}`, "bitlogin-headset", "popup");
+    } catch {
+      win = null;
+    }
+    if (!win) return nothing;
+    const opened = win;
+    const done = new Promise<boolean>((answer) => {
+      const look = setInterval(() => {
+        if (!opened.closed || disposed) return;
+        clearInterval(look);
+        // No word comes back from that page: the signer is asked how it stands now, once, and answers in a moment.
+        tell({ t: "state", id: `s${++n}` });
+        setTimeout(() => answer(ok()), 1500);
+      }, 400);
+    });
+    return { opened: true, done };
+  };
 
   const passWithGrant = (session: string): Promise<{ pass: NostrEvent; device?: NostrEvent } | null> => {
     if (state !== "unlocked" || !frame) return Promise.resolve(null);
@@ -683,26 +777,57 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return state !== "none" && showPage();
     },
     signInFromPhone() {
-      const nothing = { opened: false, done: Promise.resolve(false) };
-      if (state === "none" || state === "unlocked" || !windowAt) return nothing;
-      let win: Window | null = null;
-      try {
-        win = window.open(`${new URL(windowAt).origin}/headset/`, "bitlogin-headset", "popup");
-      } catch {
-        win = null;
+      if (state === "none" || state === "unlocked" || !windowAt) return { opened: false, done: Promise.resolve(false) };
+      return fromPhone("", () => state === "unlocked");
+    },
+    createFromPhone() {
+      // Only for a guest: it is the guest that becomes the account.
+      if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
+      return fromPhone("#create", () => state === "unlocked" && guest !== true);
+    },
+    get vr() {
+      return vr;
+    },
+    get confirming() {
+      if (!confirming) return null;
+      const { ask: _ask, ...shown } = confirming;
+      return shown;
+    },
+    confirm(yes, file) {
+      const c = confirming;
+      if (!c || !frame) return false;
+      const age = Date.now() - c.shown;
+      if ((yes && age < VR_CONFIRM.guardMs) || age > VR_CONFIRM.withinMs) return false;
+      // A pick is answered by one of the files it offered, and no other.
+      if (yes && c.what === "pick" && !c.files?.some((f) => f.id === file)) return false;
+      confirming = null;
+      changed();
+      const id = `c${++n}`;
+      answering.set(id, c.ask);
+      // What the press does may take a moment (a payment, a purchase): as long as a question to the person may.
+      const personal = put.get(c.ask);
+      if (personal) {
+        clearTimeout(personal.timer);
+        personal.timer = setTimeout(() => {
+          put.delete(c.ask);
+          answering.delete(id);
+          personal.finish(null);
+        }, ASK_PERSON_MS);
       }
-      if (!win) return nothing;
-      const opened = win;
-      const done = new Promise<boolean>((ok) => {
-        const look = setInterval(() => {
-          if (!opened.closed || disposed) return;
-          clearInterval(look);
-          // No word comes back from that page: the signer is asked how it stands now, once, and answers in a moment.
-          tell({ t: "state", id: `s${++n}` });
-          setTimeout(() => ok(state === "unlocked"), 1500);
-        }, 400);
-      });
-      return { opened: true, done };
+      tell({ t: "confirmed", id, confirm: c.confirm, yes, ...(yes && file ? { file } : {}) });
+      return true;
+    },
+    vrOff() {
+      if (!vr.length) return;
+      // Off is the safe direction: at once here, whatever the signer says next.
+      vr = [];
+      confirming = null;
+      changed();
+      tell({ t: "vrOff", id: `o${++n}` });
+    },
+    onRefusedWords(fn) {
+      wordsHeard.add(fn);
+      return () => wordsHeard.delete(fn);
     },
     propose(note) {
       const asked = { kind: note.kind, content: note.content, tags: note.tags ?? [] };

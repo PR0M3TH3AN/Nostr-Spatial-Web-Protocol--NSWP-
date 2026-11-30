@@ -147,6 +147,13 @@ The screens are BitLogin's words in the kit's drawing. What the visitor
 was told when they chose VR still holds: a world they let in could show
 them anything here.
 
+**As built (2026-11-30), BitLogin's question has a tab of its own,** "BitLogin
+asks", there only while a question is up, and the menu comes up on it: a card
+with the heading and amounts and its two presses, then BitLogin's words as
+lines. Inside You, its lines would have come after You's own rows. The yes
+press appears once 0.9 s have passed, rather than an edge filling. The
+wallet and Files screens follow in a second PR.
+
 ### Hands are never under the menu
 
 **The owner, 2026-11-24:** "B I think. But we need to make sure that the

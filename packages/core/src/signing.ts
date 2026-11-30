@@ -16,6 +16,7 @@ import type { EventTemplate, NostrEvent } from "./event.js";
 import { cleanLine } from "./chat.js";
 import { cleanOrigin } from "./destination.js";
 import { hasEventShape, isHex64 } from "./event.js";
+import { cleanVr, readVrConfirm, type VrConfirm, type VrPart } from "./vr-way.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
@@ -270,7 +271,14 @@ export type SignerRequest =
    * change. The sign-in address checks that the account is one of the world's keepers, builds the new list itself
    * and signs it; the world sends it to relays.
    */
-  | { t: "guests"; id: string; world: string; list: NostrEvent | null; change: "allow" | "unallow" | "block" | "unblock"; key: string; none?: true };
+  | { t: "guests"; id: string; world: string; list: NostrEvent | null; change: "allow" | "unallow" | "block" | "unblock"; key: string; none?: true }
+  /**
+   * The VR way (vr-way.ts): the visitor's press on a question the signer put as a `confirm`, by that question's own
+   * id. `file` is the one file pressed, for a pick. What it did is the answer to this.
+   */
+  | { t: "confirmed"; id: string; confirm: string; yes: boolean; file?: string }
+  /** The VR way off for this world, at once, from the visitor's press in it. On again only at a pairing. */
+  | { t: "vrOff"; id: string };
 
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -312,7 +320,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[] }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -348,10 +356,12 @@ export type SignerReply =
   /** Answers `have`: they hold none that this world may be told of. */
   | { t: "none"; id: string }
   /**
-   * It said no. Never why, except a signer holding only a device key, which may say in `words` what to do instead
-   * (NSWP-10, "A device's own key": "Do this from your phone").
+   * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
+   * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
    */
-  | { t: "refused"; id: string; words?: string };
+  | { t: "refused"; id: string; words?: string }
+  /** The VR way: a careful ask put to the kit to draw, in BitLogin's own words and amounts (vr-way.ts), answered by `confirmed`. */
+  | ({ t: "confirm"; id: string } & VrConfirm);
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -435,9 +445,15 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(pubkey && d.unlocked && typeof d.guest === "boolean" ? { guest: d.guest } : {}),
       // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
       ...(pubkey && d.unlocked && d.device === true ? { device: true } : {}),
+      // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
+      ...(pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
+  if (d.t === "confirm") {
+    const asked = readVrConfirm(d);
+    return asked ? { t: "confirm", id: d.id, ...asked } : null;
+  }
   if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };

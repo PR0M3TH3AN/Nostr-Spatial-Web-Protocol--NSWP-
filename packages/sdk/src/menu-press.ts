@@ -10,6 +10,8 @@ import { MENU_LIMITS, menuFileKind } from "@nswp/core";
 import { boxAt, sliderTrack, type Measure, type MenuDrawing } from "./menu-drawing.js";
 import type { Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
+import { worldSigner } from "./ui/identity.js";
+import { vrHas } from "./ui/vr-way.js";
 
 /** Ask for words on a keyboard in the headset (the kit's, keyboard.ts): null where there is none, or they gave up. */
 export type AskWords = (o: { title: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
@@ -25,9 +27,29 @@ export interface PressOptions {
   setSection(id: string): void;
 }
 
-/** A row that takes a file: from the headset's own storage, which only a flat page can offer, out of VR a moment. */
+/**
+ * A row that takes a file: from the visitor's BitLogin Files, drawn in VR, where they chose BitLogin inside VR for
+ * files (ui/vr-way.ts); otherwise from the headset's own storage, which only a flat page can offer, out of VR a moment.
+ */
 export function pickFile(controls: Controls, item: { id: string; accept?: readonly string[] }): void {
   const accept = item.accept ?? [];
+  const take = (file: Blob & { type: string; size: number }): void => {
+    const kind = menuFileKind(file.type);
+    if (!kind || !accept.includes(kind)) return controls.say("That kind of file can't go here.");
+    if (file.size > MENU_LIMITS.file) return controls.say("That file is too large to hand over: 64 MB at most.");
+    if (file.size < 1) return controls.say("That file is empty.");
+    controls.run(item.id, undefined, file);
+  };
+  if (vrHas("files")) {
+    // BitLogin puts its list as a question (`file-pick`), drawn in the menu; the one file pressed comes back.
+    void worldSigner()
+      .pickFile()
+      .then((got) => {
+        if (got) take(new File([got.bytes as BlobPart], got.name, { type: got.type }));
+      })
+      .catch(() => {});
+    return;
+  }
   outOfVr(
     controls,
     () => {
@@ -40,12 +62,7 @@ export function pickFile(controls: Controls, item: { id: string; accept?: readon
       picker.addEventListener("change", () => {
         const file = picker.files?.[0];
         done();
-        if (!file) return;
-        const kind = menuFileKind(file.type);
-        if (!kind || !accept.includes(kind)) return controls.say("That kind of file can't go here.");
-        if (file.size > MENU_LIMITS.file) return controls.say("That file is too large to hand over: 64 MB at most.");
-        if (file.size < 1) return controls.say("That file is empty.");
-        controls.run(item.id, undefined, file);
+        if (file) take(file);
       });
       document.body.append(picker);
       picker.click();

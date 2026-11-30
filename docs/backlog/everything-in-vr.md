@@ -7,7 +7,7 @@
 - **Who:** the NSWP builder (the headset menu, `outOfVr`); BitLogin (its
   screens, a headset purse); BitPortal (the shell); BitBrowser (a trusted
   panel in VR).
-- **State:** chosen by the owner (below): a choice of 2D (safer) or VR (riskier), BitBrowser's trusted panel in parallel, no purse.
+- **State:** chosen by the owner (below): a choice of 2D (safer) or VR (riskier), BitBrowser's trusted panel in parallel, no purse. 2026-11-30: BitLogin's half is built behind `VR_WAY` (off); the kit draws its questions (`ui/vr-way.ts`, "BitLogin asks"), "Use BitLogin inside VR: on" and "Create an account using Phone". Its wallet and Files screens are next.
 
 ## What stands in the way
 

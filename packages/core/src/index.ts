@@ -40,6 +40,7 @@ export * from "./layout.js";
 export * from "./avatar.js";
 export * from "./list.js";
 export * from "./pass.js";
+export * from "./vr-way.js";
 export * from "./bridge.js";
 export * from "./local.js";
 export * from "./settings.js";
