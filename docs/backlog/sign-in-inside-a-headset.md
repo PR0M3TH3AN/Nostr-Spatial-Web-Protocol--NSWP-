@@ -67,6 +67,23 @@ owner: no merging).
   kit's three parts, then BitLogin's half. The Bag, scores, saves and
   public notes stay with the phone.
 
+## Device keys are a third choice, not what "Step out" means (the orchestrator, 2026-11-30)
+
+BitLogin found, preparing the release that switches the VR way on, that
+with device keys on as well, a headset paired with "Step out to BitLogin
+each time" would no longer hold the account's key: room passes only, and
+"Do this from your phone" for the rest, a plain note included. That takes
+away what is live (Way 1 signs notes; BitLogin's own page on the headset
+does the wallet, Files and buying one press out), and it is not the safer
+way the owner described ("BitLogin's real page, one press out of VR and
+one back").
+
+So the release switches on the VR way only. "Step out" stays today's
+Way 1. Device keys stay built and off (the kit's half is live since
+0.99.0 and changes nothing), to be put to the owner as a third choice at
+the pairing, for a lent or shared headset: be here as me, everything else
+from my phone. Told to the owner the same day.
+
 ## Must not
 
 - Draw a password or recovery phrase field in a world, or pass one through
