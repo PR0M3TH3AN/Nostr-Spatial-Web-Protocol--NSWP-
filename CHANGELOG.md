@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Things from the bag kept on the bar, in every world** (core `pinnedItems`, `PINNED_ITEMS_MOST`; SDK `bagging.ts`, `ui/model.ts` (`kept`), `ui/hud.ts`, `ui/port-below.ts`; protocol/11 and 03; tests `settings`, `bag`; `trials/menu-client.mjs`, the visit `bag`). The owner: "all worlds should have the same HUD with user pinned items traveling across worlds seamlessly".
+  - **"Keep this on your bar"** on a thing's card in the Bag, as on a tab: six at most. Each is a key on the bar after every key of the place's own (a client's and its world's), its picture its face. One press holds it; a press on the one in hand puts it away. Where things can't be held, it is dimmed, never dropped.
+  - **It travels as the pinned tabs do** (`pinnedItems`, the items' addresses): through a client in its first word to the next world, whole; on a link, if it fits, and left off first when the link would be too long (each address is long: with every other setting, about two fit).
+
 - **What is in their hand is in their hand in the next world, through a client** (SDK `ui/port-below.ts`, `bagging.ts`, `sites/shared/world.ts`; tests `port-below`, `bag`; `trials/menu-client.mjs`, the visit `bag`). The owner: "why dont items stay in my hand when i move from world to world?"
   - **The fault:** a client's menu never said what was held to the next world. It left `holding` out of everything it said down, so as not to hand a world its own report back, and so the next page was never told. Now its first word to the next page says what was in their hand in the world they left, once. That page takes it up only where it is in their own bag, as ever (protocol/17-items.md).
   - **A thing held but not in their bag isn't carried** (it was put on the link, and the next world quietly refused it), and the door says so as they go: "… stays here: it isn't in your bag, so it isn't carried through a door." (`Bagging.leftBehind()`.)

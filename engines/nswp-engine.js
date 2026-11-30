@@ -90,7 +90,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.100.0";
+  var KIT_VERSION = "0.101.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5156,6 +5156,7 @@ var NSWP = (() => {
 
   // packages/core/dist/settings.js
   var PINS_MOST = 4;
+  var PINNED_ITEMS_MOST = 6;
   var PIN_NAME = /^[a-z][a-z0-9-]{0,11}$/;
   var LOOK_RANGE = [0.25, 3];
   var FOV_RANGE = [50, 110];
@@ -5219,6 +5220,8 @@ var NSWP = (() => {
       out.filesAnywhere = false;
     if (Array.isArray(s.pins))
       out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
+    if (Array.isArray(s.pinnedItems))
+      out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
     if (s.holding === "")
       out.holding = "";
     else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
@@ -5253,6 +5256,10 @@ var NSWP = (() => {
     const text2 = toBase64Url(JSON.stringify(clean3));
     if (text2.length <= SETTINGS_LINK_LIMIT)
       return text2;
+    if (clean3.pinnedItems) {
+      const { pinnedItems: _things, ...rest } = clean3;
+      return encodeSettings(rest);
+    }
     if (clean3.pins) {
       const { pins: _left, ...rest } = clean3;
       return encodeSettings(rest);
@@ -56555,14 +56562,15 @@ else diffuseColor.rgb = pGlow * 0.3;`
       view() {
         const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
         const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const bar = [...pressable.filter((a) => a.hotbar && a.lead), ...pressable.filter((a) => a.hotbar && !a.lead)].slice(0, 6);
+        const own2 = pressable.filter((a) => !a.kept);
+        const bar = [...[...own2.filter((a) => a.hotbar && a.lead), ...own2.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read3(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read3(a.short) || read3(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read3(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read3(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true };
+          return { id: a.id, label: read3(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read3(a.short) || read3(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read3(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read3(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
-        const extra = [...new Set(showing2.map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown4 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read3(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
+        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
+        const shown4 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read3(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
         return {
           title: opts.title,
           address: opts.address ?? "",
@@ -57361,6 +57369,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Between the place's own keys and the tabs the visitor pinned: a line, so it is plain which are theirs. */
 .hotbar .theirs { flex: none; align-self: stretch; width: 1px; margin: 2px 2px 8px; background: rgba(var(--ink), ${alpha(SHEET_LOOK.bar.theirs)}); }
 .key.pin .arch { border-style: dashed; }
+/* A thing they keep on their bar: its own picture in the arch. Dimmed where it can't be held here, never dropped. */
+.key.kept .arch canvas { width: 100%; height: 100%; border-radius: inherit; image-rendering: auto; }
+.key.kept.faint { opacity: .45; }
 /* A key is a small doorway: an arch, standing on a sill that lights when it is on. */
 .key .arch { width: ${SHEET_LOOK.key.arch[0]}px; height: ${SHEET_LOOK.key.arch[1]}px; display: grid; place-items: center; border-radius: ${SHEET_LOOK.key.corners[0]}px ${SHEET_LOOK.key.corners[0]}px ${SHEET_LOOK.key.corners[1]}px ${SHEET_LOOK.key.corners[1]}px;
   background: rgba(var(--accent), ${alpha(SHEET_LOOK.key.fill)}); border: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.key.edge)}); transition: background .15s, border-color .15s, transform .15s; }
@@ -58541,22 +58552,34 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       pinIt.disabled = !here?.pinned && view2.pinsFull;
       pinWords.textContent = here?.pinned ? "On your bar. Take it off" : view2.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
       pinIt.title = here?.pinned ? "" : view2.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
-      const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : ""]);
+      const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : "", view2.hotbar.map((i) => i.kept && i.picture ? markOf2(i.picture()) : 0)]);
       if (barNow !== barDrawn) {
         barDrawn = barNow;
+        const firstKept = view2.hotbar.findIndex((i) => i.kept);
         hotbar.replaceChildren(
-          ...view2.hotbar.map((item, i) => {
+          ...view2.hotbar.flatMap((item, i) => {
+            const picture2 = item.kept ? item.picture?.() ?? null : null;
+            let face = icon(item.icon ?? "door");
+            if (picture2) {
+              const c = document.createElement("canvas");
+              c.width = c.height = 96;
+              try {
+                c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
+                face = c;
+              } catch {
+              }
+            }
             const b = el(
               "button",
-              { class: `key ${item.tone}`, type: "button", "aria-label": item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
-              el("span", { class: "arch" }, icon(item.icon ?? "door")),
+              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}`, type: "button", "aria-label": item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+              el("span", { class: "arch" }, face),
               el("span", { class: "sill" }),
               el("span", { class: "name" }, item.short),
               el("kbd", { class: "num mono" }, item.key)
             );
             b.style.setProperty("--i", String(i));
             b.addEventListener("click", () => press(item));
-            return b;
+            return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
           }),
           ...view2.pins.length && view2.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
           ...view2.pins.map((pin, i) => {
@@ -60896,6 +60919,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return void 0;
     }
   }
+  var PINNED_KEY = "nswp:bag:pinned";
+  function keptPinned() {
+    try {
+      const kept2 = globalThis.localStorage?.getItem(PINNED_KEY);
+      return kept2 ? cleanSettings({ pinnedItems: JSON.parse(kept2) }).pinnedItems ?? null : null;
+    } catch {
+      return null;
+    }
+  }
+  function keepPinned(list) {
+    try {
+      globalThis.localStorage?.setItem(PINNED_KEY, JSON.stringify(list));
+    } catch {
+    }
+  }
   function keepHolding(held2) {
     try {
       globalThis.localStorage?.setItem(HELD_KEY, JSON.stringify(held2));
@@ -61005,6 +61043,25 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       change2(item, true);
     };
     let cardActs = [];
+    let pinned = (() => {
+      const came = arrivedSettings().pinnedItems;
+      if (came) keepPinned(came);
+      return came ? [...came] : keptPinned();
+    })();
+    const setPinned = (list) => {
+      pinned = list.slice(0, PINNED_ITEMS_MOST);
+      keepPinned(pinned);
+    };
+    reportSettings(
+      "pinnedItems",
+      () => pinned ? { pinnedItems: pinned } : {},
+      // Their own client says what they keep there now: taken as their own press would be.
+      (said2) => {
+        if (!said2.pinnedItems) return;
+        setPinned(said2.pinnedItems);
+        refresh();
+      }
+    );
     let putAway = false;
     let cameHolding = (() => {
       const came = arrivedSettings().holding ?? keptHolding();
@@ -61050,6 +61107,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const a of actions) shown4.push(a.id);
         controls2.add(...actions.map((a) => ({ section: "bag", ...a })));
       };
+      for (const item of pinned ?? []) {
+        if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
+        add({
+          id: `bag-kept-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+          kept: true,
+          icon: "save",
+          picture: still(item),
+          on: () => opts.holding() === item,
+          faint: () => opts.rule() === "none",
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+          short: () => titleOf(item),
+          act: pressThing(item)
+        });
+      }
       controls2.addSection({
         id: "bag",
         label: "Bag",
@@ -61223,6 +61294,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             }
           });
         }
+        const onBar = (pinned ?? []).includes(item);
+        const barFull = !onBar && (pinned ?? []).length >= PINNED_ITEMS_MOST;
+        add({
+          id: "bag-keep",
+          icon: "check",
+          on: () => onBar,
+          label: onBar ? "On your bar. Take it off" : barFull ? "Your bar is full" : "Keep this on your bar",
+          short: "Bar",
+          act: () => {
+            if (onBar) setPinned((pinned ?? []).filter((i) => i !== item));
+            else if (barFull) return say3(`Take a thing off your bar to keep ${titleOf(item)} on it: ${PINNED_ITEMS_MOST} at most.`);
+            else setPinned([...pinned ?? [], item]);
+            say3(onBar ? `${titleOf(item)} is off your bar.` : `${titleOf(item)} is on your bar, in every world: one press there holds it.`);
+            refresh();
+          }
+        });
         if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change2(item, false) });
       } else if (chosen && offers3().includes(chosen)) {
         const item = chosen;

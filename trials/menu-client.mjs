@@ -911,6 +911,21 @@ VISITS.bag = async () => {
     const worldsBag = () => world3().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
     check("bag/and it is in hand in the world itself", await until3(async () => (await worldsBag()).some((l) => /^Put .* away/i.test(l)), 10000), await worldsBag());
     await page3.screenshot({ path: join(SHOTS, "menu-client-8-bag.png") });
+    // Kept on their bar, from its card in the client's Bag, and the Bag tab pinned there too (the owner: "user pinned
+    // items traveling across worlds seamlessly"). Both pressed with the mouse.
+    const keep = hud3.getByRole("button", { name: /^Keep this on your bar/ }).first();
+    check("bag/the thing's card offers to keep it on the bar", await until3(() => keep.isVisible(), 15000), (await bagTab()).map(([, label]) => label));
+    await pressUntil(keep, () => page3.evaluate((c) => (window.__client.settings().pinnedItems ?? []).includes(c), COORD));
+    const keptKey = hud3.getByRole("button", { name: /kept on your bar/ }).first();
+    check("bag/kept: it is a key on the client's bar, and in the settings that travel", (await until3(() => keptKey.isVisible(), 10000)) === true && (await page3.evaluate((c) => window.__client.settings().pinnedItems, COORD))?.includes(COORD) === true, await page3.evaluate(() => window.__client.settings().pinnedItems ?? null));
+    const pinTab = hud3.getByRole("button", { name: /^Keep this tab on your bar/ }).first();
+    if (await until3(() => pinTab.isVisible(), 8000)) await pressUntil(pinTab, () => page3.evaluate(() => (window.__client.settings().pins ?? []).includes("bag")));
+    // After all of a place's own keys, the client's and the world's: the things they keep there are theirs.
+    const barOrder = await page3.evaluate(() => window.__client.menu ? window.__client.below.port.view().hotbar.map((i) => [i.id, i.kept === true]) : null);
+    results["bag/the bar's keys, in order"] = barOrder;
+    check("bag/the thing they keep comes after every key of the client's and the world's", !!barOrder && barOrder.length > 1 && barOrder.at(-1)[1] === true && barOrder.slice(0, -1).every(([, kept]) => !kept), barOrder);
+    check("bag/and the Bag tab pinned there too", await until3(() => page3.evaluate(() => (window.__client.settings().pins ?? []).includes("bag")), 8000), await page3.evaluate(() => window.__client.settings().pins ?? null));
+    await page3.screenshot({ path: join(SHOTS, "menu-client-8-bag-kept-on-bar.png") });
     // Through to the next world, as a client takes a visitor on past its Airlock: it loads the next world, and its
     // first word to it carries their settings, what they hold among them. The next world takes it up because it is
     // in the visitor's own bag there too (protocol/17-items.md: never otherwise, since a link is anyone's to write).
@@ -920,6 +935,13 @@ VISITS.bag = async () => {
     check("bag/through to the next world, the blaster is still in hand there, as soon as it is up", await until3(() => next3()?.evaluate((c) => window.__nswpTest.state.holding === c, COORD), 30000), await next3()?.evaluate(() => window.__nswpTest.state.holding ?? null));
     check("bag/and the client says it is in hand there", await until3(() => page3.evaluate((c) => window.__client.below.world?.state.holding === c, COORD), 15000), await page3.evaluate(() => window.__client.below.world?.state.holding ?? null));
     await page3.screenshot({ path: join(SHOTS, "menu-client-8-bag-next-world.png") });
+    // What they keep on their bar went with them: the next world was told, in the client's first word to it.
+    check("bag/the next world knows what they keep on their bar: the thing, and the tab", await until3(() => next3()?.evaluate((c) => window.__nswpTest.controls.view().hotbar.some((i) => i.kept === true && i.label.includes("kept on your bar")) && window.__nswpTest.controls.pins.includes("bag"), COORD), 15000), await next3()?.evaluate(() => ({ hotbar: window.__nswpTest.controls.view().hotbar.map((i) => i.id), pins: window.__nswpTest.controls.pins })));
+    // One press on the thing's key on the client's bar puts it away there; another holds it again.
+    await pressUntil(keptKey, () => page3.evaluate(() => window.__client.below.world?.state.holding === ""));
+    check("bag/one press on its key on the bar puts it away in the next world", await until3(() => next3()?.evaluate(() => window.__nswpTest.state.holding === null || window.__nswpTest.state.holding === ""), 15000), await next3()?.evaluate(() => window.__nswpTest.state.holding ?? null));
+    await pressUntil(keptKey, () => page3.evaluate((c) => window.__client.below.world?.state.holding === c, COORD));
+    check("bag/and another holds it again", await until3(() => next3()?.evaluate((c) => window.__nswpTest.state.holding === c, COORD), 15000), await next3()?.evaluate(() => window.__nswpTest.state.holding ?? null));
     // Put away again from the client's Bag.
     const away = hud3.getByRole("button", { name: /Put .*away|Put it away/i }).first();
     if (await until3(() => away.isVisible(), 8000)) {

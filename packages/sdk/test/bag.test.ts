@@ -515,6 +515,56 @@ describe("the Bag tab, as it is laid out", () => {
     }
   });
 
+  it("keeps a thing on the bar from its card, where one press holds it and another puts it away, in every world", async () => {
+    arriveWith({});
+    resetSettings();
+    try {
+      localStorage.removeItem("nswp:bag:pinned");
+    } catch {
+      /* none kept */
+    }
+    let held = "";
+    const { bag } = set({ had: bagEvent([LANTERN, BOOK]), readOnly: true });
+    const m = menu();
+    const items = { known: () => null, describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    let rule = "allowed";
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => rule, holding: () => held, hold: async (item) => ((held = item), { ok: true, said: item ? "Held." : "Put away." }), place: () => "The Gallery" });
+    await bag.load();
+    bagging.refresh();
+    await m.press(tile);
+    expect(m.actions.get("bag-keep")?.label).toBe("Keep this on your bar");
+    await m.press("bag-keep");
+    const key = `bag-kept-${maker.slice(0, 8)}-brass-lantern`;
+    expect(m.actions.get(key)?.kept).toBe(true);
+    expect(m.actions.get("bag-keep")?.label).toBe("On your bar. Take it off");
+    // It travels with them, as the tabs they pin do.
+    expect(currentSettings().pinnedItems).toEqual([LANTERN]);
+    // One press on it there: put away (it was in hand from the press on its tile), then held again.
+    await m.press(key);
+    expect(held).toBe("");
+    await m.press(key);
+    expect(held).toBe(LANTERN);
+    // Where things can't be held, dimmed, not dropped.
+    rule = "none";
+    bagging.refresh();
+    expect(m.actions.get(key)?.faint?.()).toBe(true);
+    await m.press("bag-keep");
+    expect(m.actions.has(key)).toBe(false);
+    expect(currentSettings().pinnedItems).toEqual([]);
+    resetSettings();
+  });
+
+  it("draws the things kept on the bar after the place's own keys, and not as rows of a tab", async () => {
+    const { createControls } = await import("../src/ui/model.js");
+    const c = createControls({ title: "A place" });
+    for (let i = 0; i < 7; i++) c.add({ id: `own-${i}`, section: "travel", label: `Own ${i}`, hotbar: true, act: () => {} });
+    c.add({ id: "kept-1", section: "bag", label: "A lantern", kept: true, act: () => {} });
+    const view = c.view();
+    expect(view.hotbar.map((i) => i.id)).toEqual(["own-0", "own-1", "own-2", "own-3", "own-4", "own-5", "kept-1"]);
+    expect(view.hotbar.at(-1)?.kept).toBe(true);
+    expect(view.sections.find((s) => s.id === "bag")).toBeUndefined();
+  });
+
   it("puts taking a thing in hand first, straight under the thing chosen: ahead of everything else", async () => {
     const m = await tab("allowed", async () => ({ ok: true, said: "Held." }));
     // The press takes it in hand at once, and says so first while its files are fetched.

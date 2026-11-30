@@ -23,6 +23,10 @@ Last made from template commit `a2d1457` (built with the signatures and preview 
 mirrored into `sites/previews/` by `node scripts/capture-previews.mjs
 --elsewhere-only`, so the Workshop's door can show it.
 
+To be made next from template commit `56718a2` (kit 0.101.0, vendored after the template's PR 150, merged at
+`a1ad884`). Until it is, the live Starter never says it speaks the menu's words to a client: a world made from the
+template before PR 150 drew its own menu inside its client's, with no Home. Redeploying is the owner's word.
+
 On 2026-11-21 its announcement alone was signed again, from `world.json`'s `world`, with what it offers, and published to relays on the owner's word.
 
 On 2026-11-20 its announcement alone was signed again, to add `category:

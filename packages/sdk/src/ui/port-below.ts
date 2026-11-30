@@ -119,7 +119,9 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
   };
   // In the menu's own order, the client's own extra tabs after, and the world's own last of all.
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
-  const bar = [...base.hotbar, ...onBar].slice(0, BAR_MOST);
+  // The client's keys and the world's, then the things the visitor keeps on their bar themselves (`kept`), after all
+  // of a place's own: their order is theirs, wherever they are.
+  const bar = [...[...base.hotbar.filter((i) => !i.kept), ...onBar].slice(0, BAR_MOST), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {

@@ -102,6 +102,14 @@ export interface TravelSettings {
    */
   pins?: string[];
   /**
+   * Which things from their bag they keep on their bar, by their coordinates, in the order they pinned them:
+   * `PINNED_ITEMS_MOST` at most (the owner, 2026-11-30: "user pinned items traveling across worlds seamlessly"). One
+   * press on one there holds it, and a press on the one held puts it away. A thing a world doesn't allow is drawn
+   * dimmed there, not dropped. Only they pin, as with tabs; and a thing is held from the bar only as it would be
+   * from their Bag: where it is in their own bag, by the next world's rule (protocol/17-items.md).
+   */
+  pinnedItems?: string[];
+  /**
    * What was in their hand, so that it is in their hand in the next world too; or `""`, when they put it away
    * themselves. A link can say this falsely, so a world acts on it only as far as is safe whoever wrote the
    * link: the thing is taken in hand only if it is in the visitor's own bag, as they signed it, and its logic
@@ -112,6 +120,8 @@ export interface TravelSettings {
 
 /** The most tabs of the menu a visitor may keep on their bar. */
 export const PINS_MOST = 4;
+/** The most things from their bag a visitor may keep on their bar. */
+export const PINNED_ITEMS_MOST = 6;
 /** A tab's name as it may travel: a short plain word, so a link can carry nothing else in its place. */
 const PIN_NAME = /^[a-z][a-z0-9-]{0,11}$/;
 
@@ -162,6 +172,7 @@ export function cleanSettings(input: unknown): TravelSettings {
   // Only off travels: on is the visitor's own press, in each place (protocol/11-the-visitors-console.md).
   if (s.filesAnywhere === false) out.filesAnywhere = false;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name): name is string => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
+  if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
   else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
     const from = s.holding as Record<string, unknown>;
@@ -204,7 +215,12 @@ export function encodeSettings(settings: TravelSettings | undefined): string {
   if (!hasSettings(clean)) return "";
   const text = toBase64Url(JSON.stringify(clean));
   if (text.length <= SETTINGS_LINK_LIMIT) return text;
-  // Too long to send whole: what is on their bar is the least of it, and goes first, so the rest still travels.
+  // Too long to send whole: what is on their bar is the least of it, and goes first, so the rest still travels:
+  // the things they keep there (each a long address), then the tabs.
+  if (clean.pinnedItems) {
+    const { pinnedItems: _things, ...rest } = clean;
+    return encodeSettings(rest);
+  }
   if (clean.pins) {
     const { pins: _left, ...rest } = clean;
     return encodeSettings(rest);

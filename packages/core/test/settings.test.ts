@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAirlockUrl, buildWayUrl, cleanSettings, PINS_MOST, decodeArrival, decodeSettings, encodeArrival, encodeSettings, parseAirlockFragment, SETTINGS_LINK_LIMIT, wayWithoutDestination, type TravelSettings } from "../src/index.js";
+import { buildAirlockUrl, buildWayUrl, cleanSettings, PINNED_ITEMS_MOST, PINS_MOST, decodeArrival, decodeSettings, encodeArrival, encodeSettings, parseAirlockFragment, SETTINGS_LINK_LIMIT, wayWithoutDestination, type TravelSettings } from "../src/index.js";
 
 const mine: TravelSettings = { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, full: true, intense: true, look: 1.5, fov: 90 };
 
@@ -55,6 +55,29 @@ describe("settings that travel", () => {
     expect(cleanSettings({ intense: "yes", look: 0, fov: 12.4 })).toEqual({ look: 0.25, fov: 50 });
     expect(cleanSettings({ look: "fast", fov: null })).toEqual({});
     expect(cleanSettings({ fov: 84.6 })).toEqual({ fov: 85 });
+  });
+});
+
+describe("the things from their bag a visitor keeps on their bar", () => {
+  const thing = (d: string) => `37303:${"ab".repeat(32)}:${d}`;
+  it("travel as items' addresses, six at most, each once, in the order they were pinned", () => {
+    const seven = ["a", "b", "c", "d", "e", "f", "g"].map(thing);
+    expect(cleanSettings({ pinnedItems: [thing("a"), thing("a"), thing("b")] })).toEqual({ pinnedItems: [thing("a"), thing("b")] });
+    expect(cleanSettings({ pinnedItems: seven }).pinnedItems).toEqual(seven.slice(0, 6));
+    expect(PINNED_ITEMS_MOST).toBe(6);
+  });
+  it("carry nothing that isn't an item's address", () => {
+    expect(cleanSettings({ pinnedItems: ["people", `37300:${"ab".repeat(32)}:a-world`, "https://x.example", 7, null, thing("ok")] }).pinnedItems).toEqual([thing("ok")]);
+    expect(cleanSettings({ pinnedItems: thing("a") })).toEqual({});
+  });
+  it("are the first thing left off a link too long to carry everything", () => {
+    const all: TravelSettings = { sound: { off: false, effects: 0.8, music: 0.6, voices: 1, hum: true }, text: 1.2, motion: true, look: 0.75, fov: 80, pictures: true, models: true, chat: true, items: true, pins: ["people", "sound", "travel", "bag"], holding: { item: thing("blaster"), tints: { body: "#ff3b3b" }, script: "c".repeat(64) }, pinnedItems: ["a", "b", "c", "d", "e", "f"].map(thing) };
+    const back = decodeSettings(encodeSettings(all));
+    expect(back.pinnedItems).toBeUndefined();
+    expect(back.pins).toEqual(["people", "sound", "travel", "bag"]);
+    expect(back.holding).toMatchObject({ item: thing("blaster") });
+    // Two fit with everything else.
+    expect(decodeSettings(encodeSettings({ ...all, pinnedItems: [thing("a"), thing("b")] })).pinnedItems).toEqual([thing("a"), thing("b")]);
   });
 });
 

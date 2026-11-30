@@ -169,6 +169,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Between the place's own keys and the tabs the visitor pinned: a line, so it is plain which are theirs. */
 .hotbar .theirs { flex: none; align-self: stretch; width: 1px; margin: 2px 2px 8px; background: rgba(var(--ink), ${a(LOOK.bar.theirs)}); }
 .key.pin .arch { border-style: dashed; }
+/* A thing they keep on their bar: its own picture in the arch. Dimmed where it can't be held here, never dropped. */
+.key.kept .arch canvas { width: 100%; height: 100%; border-radius: inherit; image-rendering: auto; }
+.key.kept.faint { opacity: .45; }
 /* A key is a small doorway: an arch, standing on a sill that lights when it is on. */
 .key .arch { width: ${LOOK.key.arch[0]}px; height: ${LOOK.key.arch[1]}px; display: grid; place-items: center; border-radius: ${LOOK.key.corners[0]}px ${LOOK.key.corners[0]}px ${LOOK.key.corners[1]}px ${LOOK.key.corners[1]}px;
   background: rgba(var(--accent), ${a(LOOK.key.fill)}); border: 1px solid rgba(var(--accent), ${a(LOOK.key.edge)}); transition: background .15s, border-color .15s, transform .15s; }
@@ -1621,22 +1624,38 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
     // The bar's own keys, likewise: only when something on them has changed. Rebuilt for a change elsewhere in the
     // menu, a bar the visitor was sliding along would stop where it was.
-    const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : ""]);
+    // A kept thing's picture comes when its model has been fetched: the bar is drawn again when it does.
+    const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : "", view.hotbar.map((i) => (i.kept && i.picture ? markOf(i.picture()) : 0))]);
     if (barNow !== barDrawn) {
       barDrawn = barNow;
+      const firstKept = view.hotbar.findIndex((i) => i.kept);
       hotbar.replaceChildren(
-        ...view.hotbar.map((item, i) => {
+        ...view.hotbar.flatMap((item, i) => {
+          // A thing they keep there: its picture, drawn small, where the place's own keys have an icon.
+          const picture = item.kept ? (item.picture?.() ?? null) : null;
+          let face: Node | null = icon(item.icon ?? "door");
+          if (picture) {
+            const c = document.createElement("canvas");
+            c.width = c.height = 96;
+            try {
+              c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
+              face = c;
+            } catch {
+              /* its icon, then */
+            }
+          }
           const b = el(
             "button",
-            { class: `key ${item.tone}`, type: "button", "aria-label": item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
-            el("span", { class: "arch" }, icon(item.icon ?? "door")),
+            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}`, type: "button", "aria-label": item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+            el("span", { class: "arch" }, face),
             el("span", { class: "sill" }),
             el("span", { class: "name" }, item.short),
             el("kbd", { class: "num mono" }, item.key),
           );
           b.style.setProperty("--i", String(i));
           b.addEventListener("click", () => press(item));
-          return b;
+          // The things they keep, apart from the place's own keys.
+          return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
         }),
         // The tabs they pinned, after the place's own keys: each brings the menu up on its tab, or puts it away.
         ...(view.pins.length && view.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : []),
