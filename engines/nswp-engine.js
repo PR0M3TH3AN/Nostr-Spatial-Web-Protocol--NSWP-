@@ -61020,6 +61020,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             if (far) return far.asked < far.of ? `Still looking: ${far.asked} of your ${far.of} relays asked.` : "Still looking: waiting for your slowest relays.";
             return "Looking for your bag.";
           }
+          if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
           if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers3().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : "Things are put in it at your home."} ${here}`;
           return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
         },
@@ -61047,6 +61048,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
       });
       if (!me) return;
+      const itemsOn = () => add({
+        id: "bag-items-on",
+        icon: "check",
+        tone: "primary",
+        label: "Turn items on",
+        act: () => {
+          setShowsItems(true);
+          say3("Items are on: drawn, and working where a place lets them, here and in the next world.");
+          refresh();
+        }
+      });
       const housekeeping = () => {
         add({
           id: "bag-items",
@@ -61063,6 +61075,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         });
       };
       if (has === null) {
+        if (!showsItems()) itemsOn();
         housekeeping();
         if (!looked) {
           looked = true;
@@ -61097,6 +61110,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           refresh();
         }
       });
+      if (!showsItems()) itemsOn();
       const firstOfTheirs = shown4.length;
       if (chosen && has.includes(chosen)) {
         const item = chosen;
@@ -61180,7 +61194,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             on: () => chosen === item,
             // In the bag (and in hand, which is in the bag): the bag in its corner.
             mark: "bag",
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}`,
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
             act: choose(item)
           })
@@ -61198,7 +61212,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             on: () => chosen === item,
             // Not theirs yet: greyed, and still theirs to choose and take.
             faint: () => true,
-            label: () => `${titleOf(item)}, offered here, not in your bag`,
+            label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
             act: choose(item)
           })

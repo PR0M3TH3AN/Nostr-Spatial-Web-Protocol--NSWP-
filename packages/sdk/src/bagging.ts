@@ -236,6 +236,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           if (far) return far.asked < far.of ? `Still looking: ${far.asked} of your ${far.of} relays asked.` : "Still looking: waiting for your slowest relays.";
           return "Looking for your bag.";
         }
+        if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
         if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? (offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item.") : "Things are put in it at your home."} ${here}`;
         return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
       },
@@ -264,6 +265,19 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     });
     // A guest carries nothing: the tab has nothing in it, and isn't shown.
     if (!me) return;
+    /** The way back to items, first and plain, while they are off. */
+    const itemsOn = (): void =>
+      add({
+        id: "bag-items-on",
+        icon: "check",
+        tone: "primary",
+        label: "Turn items on",
+        act: () => {
+          setShowsItems(true);
+          say("Items are on: drawn, and working where a place lets them, here and in the next world.");
+          refresh();
+        },
+      });
     const housekeeping = (): void => {
       add({
         id: "bag-items",
@@ -280,6 +294,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       });
     };
     if (has === null) {
+      if (!showsItems()) itemsOn();
       housekeeping();
       if (!looked) {
         looked = true;
@@ -317,6 +332,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         refresh();
       },
     });
+    // Items switched off: the first thing in the tab, plain, so it can't be missed (the owner's own switch had been
+    // pressed off once and kept, and every tile was a bare letter with nothing to say why). Their choice stays theirs.
+    if (!showsItems()) itemsOn();
     // ---- The thing they chose: what to do with it comes first, with its picture.
     const firstOfTheirs = shown.length;
     if (chosen && has.includes(chosen)) {
@@ -411,7 +429,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           on: () => chosen === item,
           // In the bag (and in hand, which is in the bag): the bag in its corner.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: choose(item),
         }),
@@ -430,7 +448,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           on: () => chosen === item,
           // Not theirs yet: greyed, and still theirs to choose and take.
           faint: () => true,
-          label: () => `${titleOf(item)}, offered here, not in your bag`,
+          label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: choose(item),
         }),
