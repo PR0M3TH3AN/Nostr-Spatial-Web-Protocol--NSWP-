@@ -12,8 +12,13 @@
   NSWP-17 by the names below. Not briefed to build.
 - **State:** **tried in the playground** (D150, 2026-11-30, on the owner's
   "Yes, try it"): the dart blaster, the mug and a box are held by their
-  grips, with pictures sent to the owner. Not in the kit; the artist not
-  yet asked for hands.
+  grips, with pictures sent to the owner. Not in the kit. **The 3D artist
+  was asked for the hands the same day** (the owner, asked "Ask the 3D
+  artist for those hand changes now?": "Yes, ask the artist"): a palm
+  point on each hand, a trigger finger that bends alone, an opposing
+  thumb, and the clips `hand-wrap`, `hand-pinch`, `hand-flat`,
+  `hand-relaxed` and `hand-point`, on the Docent's hands and the
+  visitor's alike. In work.
 
 ## The answer: yes, and in the thing's own data
 
