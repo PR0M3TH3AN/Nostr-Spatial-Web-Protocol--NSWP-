@@ -92,8 +92,8 @@ export interface DocentFigure extends Figure {
    * mark, large.
    */
   setChest(banner: HTMLCanvasElement | null): void;
-  /** What its screens show now, for tests: a picture or the face its mark chooses; a banner or its mark. */
-  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation" };
+  /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
+  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation"; head: "hat" | "accessory" | "none" };
   /** Steps taken: for tests. */
   readonly steps: number;
 }
@@ -675,7 +675,11 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return hat;
     },
     get showing() {
-      return { face: faceWanted ? ("picture" as const) : ("set" as const), chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const) };
+      return {
+        face: faceWanted ? ("picture" as const) : ("set" as const),
+        chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const),
+        head: hat?.visible ? ("hat" as const) : body?.accessory?.visible ? ("accessory" as const) : ("none" as const),
+      };
     },
     setFace(picture) {
       faceWanted = picture;

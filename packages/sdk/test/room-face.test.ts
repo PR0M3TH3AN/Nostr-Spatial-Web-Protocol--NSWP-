@@ -86,3 +86,38 @@ describe("the emoji on a member's face", () => {
     expect(r.s.self.face).toBeUndefined();
   });
 });
+
+describe("the hat on a member's head (the `wear` word)", () => {
+  const party = `37303:${"a".repeat(64)}:party`;
+  it("is a hat's coordinate and its colours; the same said again is nothing new; `wear:` alone is none", () => {
+    const r = room();
+    const worn: { item: string; tints: Record<string, string> }[] = [];
+    r.s.on("wearing", (_m: Member, w: { item: string; tints: Record<string, string> }) => worn.push(w));
+    const ada = r.arrive(1);
+    ada.say(`wear:${party} tint:cone=ff5fa2,pom=ffe14d`);
+    expect(ada.member.wearing).toEqual({ item: party, tints: { cone: "#ff5fa2", pom: "#ffe14d" } });
+    ada.say(`wear:${party} tint:cone=ff5fa2,pom=ffe14d`);
+    expect(worn).toHaveLength(1);
+    // Her own colours changed: said again.
+    ada.say(`wear:${party} tint:cone=46d95a`);
+    expect(worn.at(-1)).toEqual({ item: party, tints: { cone: "#46d95a" } });
+    // Anything unreadable is ignored; "wear:" is nothing on her head.
+    ada.say("wear:https://evil.example/hat");
+    expect(ada.member.wearing?.item).toBe(party);
+    ada.say("wear:");
+    expect(ada.member.wearing).toBeUndefined();
+    expect(worn.at(-1)).toEqual({ item: "", tints: {} });
+  });
+  it("is said by this visitor to everyone, and to anyone who comes in later", () => {
+    const r = room();
+    const ben = r.arrive(2);
+    r.s.setWearing(party, { cone: "#ff5fa2" });
+    expect(r.s.self.wearing).toEqual({ item: party, tints: { cone: "#ff5fa2" } });
+    expect(ben.sent).toContain(`wear:${party} tint:cone=ff5fa2`);
+    const cal = r.arrive(3);
+    expect(cal.sent).toContain(`wear:${party} tint:cone=ff5fa2`);
+    r.s.setWearing("");
+    expect(r.s.self.wearing).toBeUndefined();
+    expect(ben.sent.at(-1)).toBe("wear:");
+  });
+});

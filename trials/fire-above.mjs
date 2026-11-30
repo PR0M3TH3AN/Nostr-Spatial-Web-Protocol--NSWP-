@@ -1,0 +1,170 @@
+// Fire and Reload above a client (asked by BitPortal's trials through the orchestrator, 2026-11-30): over a world,
+// the world's own keys for a held thing (`item-use`, `item-second`) are on the world's own bar. Are they on the
+// client's merged bar, and what does a visitor on a phone press to fire and reload?
+//
+// The stand-in client (trials/stand-in-client) frames this checkout's Grove. The dart blaster, by its own signed
+// description (sites/items/dart-blaster.event.json), is taken in hand by the world's test hook (`hold`, twice: the
+// second is the yes to its logic), as trials/item-presses.mjs does. Every relay is this script, which answers for
+// the blaster; its files are served from the Grove's build at the kit's file host's address, never reached.
+//
+// - At a desk: the client's merged bar, with the stand-in's one key of its own (Home), then with six of its own,
+//   as a shell with a full bar has; and a press on Fire on the client's bar.
+// - On a phone (390 by 844, touch): what the world draws under the thumb, whether the client's layer covers it, and
+//   a real tap on Fire and on Reload.
+//
+//   npm run build && npm run trial -- trials/fire-above.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
+
+const CLIENT = "https://client.localhost";
+const WORLD = "https://grove.localhost";
+const ITEMS = "https://grove.bitblocks.network";
+const DIST = join(NSWP, "sites", "grove", "dist");
+if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
+const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
+const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:${BLASTER.tags.find((t) => t[0] === "d")[1]}`;
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".webp": "image/webp", ".txt": "text/plain" };
+const shots = join(SHOTS, "fire-above");
+mkdirSync(shots, { recursive: true });
+
+const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
+const clientJs = bundle.outputFiles[0].text;
+const clientPage = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>stand-in client</title>
+<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
+<iframe id="view" src="${WORLD}/" allow="xr-spatial-tracking *; microphone *; autoplay *; gamepad *; clipboard-write *; fullscreen 'none'"></iframe>
+<script type="module" src="/app.js"></script>`;
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+const serve = (route, pathname) => {
+  const on = normalize(join(DIST, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
+  if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) });
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const visit = async (name, contextOptions) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...contextOptions });
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage });
+    if (url.origin === WORLD || (url.origin === ITEMS && url.pathname.startsWith("/items/"))) return serve(route, url.pathname);
+    return route.abort();
+  });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+    ws.onMessage((m) => {
+      let msg;
+      try { msg = JSON.parse(String(m)); } catch { return; }
+      if (msg[0] !== "REQ") return;
+      const [, sub, ...filters] = msg;
+      if (filters.some((f) => f.kinds?.includes(BLASTER.kind) && f.authors?.includes(BLASTER.pubkey))) ws.send(JSON.stringify(["EVENT", sub, BLASTER]));
+      ws.send(JSON.stringify(["EOSE", sub]));
+    });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
+  const until = async (fn, ms = 60000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(fn).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page.waitForTimeout(250);
+    }
+  };
+  await page.goto(`${CLIENT}/`, { timeout: 120000 });
+  const world = () => page.frames().find((f) => f.url().startsWith(WORLD));
+  await until(() => world()?.evaluate(() => window.__nswpTest?.state?.ready === true), 120000);
+  await until(() => page.evaluate(() => window.__client.below.world?.sections.length > 0));
+  // Taken in hand: the first time it says it runs its maker's code; the second is their yes.
+  const first = await world().evaluate((c) => window.__nswpTest.hold(c), COORD);
+  const held = first.ok ? first : await world().evaluate((c) => window.__nswpTest.hold(c), COORD);
+  check(`${name}: the dart blaster is in hand, its logic running`, held.ok && !!(await until(() => world().evaluate(() => window.__nswpTest.play()?.script === "running"), 20000)), { first, held });
+  const sent = () => world().evaluate(() => window.__nswpTest.play()?.sent ?? 0);
+  const words = () => world().evaluate(() => window.__nswpTest.play()?.words ?? "");
+  return { page, world, until, errors, sent, words, ctx };
+};
+
+try {
+  // ------------------------------------------------------------------ at a desk
+  {
+    const v = await visit("desk", { viewport: { width: 1280, height: 800 } });
+    const bar = () => v.page.evaluate(() => window.__client.below.port.view().hotbar.map((i) => `${i.id}:${i.label}`));
+    const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("item-use:")) ? bar() : null), 10000);
+    results["desk: the client's bar, with one key of its own"] = one ?? (await bar());
+    check("desk: with one key of the client's own, Fire and Reload are on the client's bar after it", !!one && one.some((x) => x === "item-use:Fire") && one.some((x) => x === "item-second:Reload"), one ?? (await bar()));
+    await v.page.screenshot({ path: join(shots, "desk-client-bar.png") });
+    // A press on Fire on the client's bar is the world's first press.
+    const before = await v.sent();
+    await v.page.locator("nswp-hud").getByRole("button", { name: "Fire", exact: true }).first().click();
+    const after = await v.until(async () => ((await v.sent()) > before ? v.sent() : null), 8000);
+    check("desk: a press on Fire on the client's bar fires in the world", !!after, { before, after: await v.sent() });
+    // A shell with a fuller bar: six keys of its own.
+    await v.page.evaluate(() => {
+      for (let i = 0; i < 6; i++) window.__client.controls.add({ id: `own-${i}`, section: "travel", label: `Own ${i}`, hotbar: true, act: () => {} });
+    });
+    await v.page.waitForTimeout(800);
+    const full = await bar();
+    results["desk: the client's bar, with six keys of its own"] = full;
+    check("desk: with six keys of the client's own, Fire and Reload are still on the client's bar", full.some((x) => x === "item-use:Fire") && full.some((x) => x === "item-second:Reload"), full);
+    await v.page.screenshot({ path: join(shots, "desk-client-bar-full.png") });
+    check("desk: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+  // ------------------------------------------------------------------ on a phone
+  {
+    const v = await visit("phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    // A touch first, so the world knows it is pressed with a finger: on the view, in the middle, which is a walk.
+    await v.page.touchscreen.tap(195, 300);
+    const thumbs = await v.until(async () => {
+      const t = await v.world().evaluate(() => window.__nswpTest.thumbs?.());
+      return t?.buttons?.length ? t : null;
+    }, 10000);
+    results["phone: what the world draws under the thumb"] = thumbs ?? (await v.world().evaluate(() => window.__nswpTest.thumbs?.()));
+    check("phone: Fire and Reload are drawn under the thumb, in the world's frame", !!thumbs && thumbs.buttons.some((b) => b.label === "Fire") && thumbs.buttons.some((b) => b.label === "Reload"), thumbs);
+    const bar = await v.page.evaluate(() => window.__client.below.port.view().hotbar.map((i) => `${i.id}:${i.label}`));
+    results["phone: the client's bar"] = bar;
+    await v.page.screenshot({ path: join(shots, "phone-thumbs-above-a-client.png") });
+    if (thumbs) {
+      // The frame fills the client's page, so a point in it is the same point in the page. What is on top there:
+      // the frame (and so the world's button), or something of the client's.
+      for (const label of ["Fire", "Reload"]) {
+        const b = thumbs.buttons.find((x) => x.label === label);
+        const at = [b.x + b.w / 2, b.y + b.h / 2];
+        const top = await v.page.evaluate(([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}` : null;
+        }, at);
+        check(`phone: nothing of the client's covers ${label}`, top === "iframe#view", { at, top });
+      }
+      const fire = thumbs.buttons.find((x) => x.label === "Fire");
+      const before = await v.sent();
+      await v.page.touchscreen.tap(fire.x + fire.w / 2, fire.y + fire.h / 2);
+      const after = await v.until(async () => ((await v.sent()) > before ? v.sent() : null), 8000);
+      check("phone: a real tap on Fire fires", !!after, { before, after: await v.sent(), words: await v.words() });
+      const reload = thumbs.buttons.find((x) => x.label === "Reload");
+      const wordsBefore = await v.words();
+      await v.page.touchscreen.tap(reload.x + reload.w / 2, reload.y + reload.h / 2);
+      await v.page.waitForTimeout(1500);
+      results["phone: what the blaster says before and after a tap on Reload"] = [wordsBefore, await v.words()];
+    }
+    check("phone: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify(results, null, 1));
+if (fail.length) {
+  console.error(`fire-above: ${fail.length} failed: ${fail.join("; ")}`);
+  process.exit(1);
+}
+console.log(`fire-above: ${Object.values(results).filter((r) => r === "ok").length} checks, all as expected`);

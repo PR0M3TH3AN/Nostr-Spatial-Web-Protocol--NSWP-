@@ -5189,6 +5189,21 @@ var NSWP = (() => {
   var TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
   var TINT_COLOR = /^#[0-9a-f]{6}$/;
   var level = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(1, Math.max(0, v2)) * 100) / 100 : void 0;
+  function thingThrough(said2) {
+    if (!said2 || typeof said2 !== "object" || Array.isArray(said2))
+      return null;
+    const from = said2;
+    const item = itemCoordinate(from.item);
+    if (!item || item.length > 160)
+      return null;
+    const out = { item };
+    if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
+      const tints = Object.fromEntries(Object.entries(from.tints).filter((pair) => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase())).slice(0, 6).map(([slot, color]) => [slot, color.toLowerCase()]));
+      if (Object.keys(tints).length)
+        out.tints = tints;
+    }
+    return out;
+  }
   function cleanSettings(input) {
     const out = {};
     if (!input || typeof input !== "object" || Array.isArray(input))
@@ -5249,20 +5264,19 @@ var NSWP = (() => {
       out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
     if (s.holding === "")
       out.holding = "";
-    else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
-      const from = s.holding;
-      const item = itemCoordinate(from.item);
-      if (item && item.length <= 160) {
-        const held2 = { item };
-        if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
-          const tints = Object.fromEntries(Object.entries(from.tints).filter((pair) => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase())).slice(0, 6).map(([slot, color]) => [slot, color.toLowerCase()]));
-          if (Object.keys(tints).length)
-            held2.tints = tints;
-        }
-        if (typeof from.script === "string" && /^[0-9a-f]{64}$/.test(from.script))
-          held2.script = from.script;
-        out.holding = held2;
+    else {
+      const held2 = thingThrough(s.holding);
+      if (held2) {
+        const script = s.holding.script;
+        out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held2, script } : held2;
       }
+    }
+    if (s.wearing === "")
+      out.wearing = "";
+    else {
+      const worn = thingThrough(s.wearing);
+      if (worn)
+        out.wearing = worn;
     }
     return out;
   }
@@ -5291,6 +5305,10 @@ var NSWP = (() => {
     }
     if (clean3.holding !== void 0) {
       const { holding: _put, ...rest } = clean3;
+      return encodeSettings(rest);
+    }
+    if (clean3.wearing !== void 0) {
+      const { wearing: _off, ...rest } = clean3;
       return encodeSettings(rest);
     }
     return "";
@@ -7684,6 +7702,16 @@ ${roomName}`)));
   var HEX2 = /^#[0-9a-f]{6}$/;
   var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
   var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
+  var canBeWorn = (item) => item.behaviors.includes("wearable") && item.fits.includes("head");
+  var HAT_BUDGET = {
+    bytes: 1e5,
+    triangles: 800,
+    meshes: 8,
+    materials: ITEM_LIMITS.tints,
+    texture: 0,
+    joints: 0,
+    morphs: 0
+  };
   var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
   var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use"];
   var NAME3 = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -7985,6 +8013,25 @@ ${roomName}`)));
       out[slot] = `#${color}`;
     }
     return out;
+  }
+  function buildWear(item, tints = {}) {
+    const coordinate2 = itemCoordinate(item);
+    if (!coordinate2)
+      return "wear:";
+    const chosen = buildTints(tints);
+    return chosen === "tint:" ? `wear:${coordinate2}` : `wear:${coordinate2} ${chosen}`;
+  }
+  function parseWear(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300)
+      return null;
+    const [said2, colours, ...more] = text2.slice(5).split(" ");
+    if (more.length)
+      return null;
+    const item = itemCoordinate(said2);
+    if (said2 && !item)
+      return null;
+    const tints = colours === void 0 ? {} : parseTints(colours);
+    return tints && (item || !colours) ? { item, tints } : null;
   }
   var HEALTH = {
     /** How much someone has when nothing has reached them. */
@@ -10448,6 +10495,7 @@ postMessage({ t: "started" });
         identity: /* @__PURE__ */ new Set(),
         recording: /* @__PURE__ */ new Set(),
         holding: /* @__PURE__ */ new Set(),
+        wearing: /* @__PURE__ */ new Set(),
         face: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
@@ -10482,6 +10530,8 @@ postMessage({ t: "started" });
       __publicField(this, "held", "");
       /** The emoji this visitor shows on their face until they change it, or "". */
       __publicField(this, "face", "");
+      /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
+      __publicField(this, "worn", "");
       /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
       __publicField(this, "tints", "");
       __publicField(this, "passUntil", 0);
@@ -10847,6 +10897,14 @@ postMessage({ t: "started" });
               else delete peer.member.face;
               this.emit("face", peer.member, emoji);
             }
+          } else if (e.data.startsWith("wear:")) {
+            const worn = parseWear(e.data);
+            const was = peer.member.wearing;
+            if (worn && (worn.item !== (was?.item ?? "") || buildTints(worn.tints) !== buildTints(was?.tints ?? {}))) {
+              if (worn.item) peer.member.wearing = worn;
+              else delete peer.member.wearing;
+              this.emit("wearing", peer.member, worn);
+            }
           } else if (e.data.startsWith("hold:")) {
             const item = itemCoordinate(e.data.slice(5));
             if ((peer.member.holding ?? "") !== item) {
@@ -11034,7 +11092,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held && !this.face) return;
+      if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -11047,6 +11105,7 @@ postMessage({ t: "started" });
           if (this.held) ch.send(`hold:${this.held}`);
           if (this.held && this.tints) ch.send(this.tints);
           if (this.face) ch.send(`face:${this.face}`);
+          if (this.worn && this.worn !== "wear:") ch.send(this.worn);
         } catch {
         }
         if (--left > 0) setTimeout(say3, 1500);
@@ -11286,6 +11345,26 @@ postMessage({ t: "started" });
           } catch {
           }
         }
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
+     * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
+     * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
+     * for themselves, or draws none.
+     */
+    setWearing(item, tints = {}) {
+      const next = buildWear(item, tints);
+      if (next === this.worn || next === "wear:" && !this.worn) return;
+      this.worn = next;
+      const said2 = parseWear(next);
+      if (said2?.item) this.self.wearing = said2;
+      else delete this.self.wearing;
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.worn !== next) return;
+        this.tellAll(next);
         if (--left > 0) setTimeout(say3, 700);
       };
       say3();
@@ -51833,6 +51912,17 @@ void main() {
   }
 
   // packages/sdk/src/items.ts
+  function overHatLimits(bytes, count3) {
+    const over = [];
+    if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
+    if (count3.triangles > HAT_BUDGET.triangles) over.push(`${count3.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
+    if (count3.meshes > HAT_BUDGET.meshes) over.push(`${count3.meshes} parts of ${HAT_BUDGET.meshes} at most`);
+    if (count3.materials > HAT_BUDGET.materials) over.push(`${count3.materials} materials of ${HAT_BUDGET.materials} at most`);
+    if (count3.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
+    if (count3.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
+    if (count3.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
+    return over.join(", ") || "more than a hat may have";
+  }
   function applyTints(root, item, tints = {}) {
     root.traverse((o) => {
       const mesh = o;
@@ -51944,8 +52034,35 @@ void main() {
       }
       return got;
     };
+    const wornMade = /* @__PURE__ */ new Map();
+    const readWorn = (sha2562, bytes) => {
+      let got = wornMade.get(sha2562);
+      if (!got) {
+        got = new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "").then((read6) => {
+          const extra = [];
+          read6.scene.traverse((o) => {
+            if (o.isLight || o.isCamera) extra.push(o);
+          });
+          for (const o of extra) o.removeFromParent();
+          return { scene: read6.scene, clips: (read6.animations ?? []).slice(0, 8) };
+        }).catch(() => null);
+        wornMade.set(sha2562, got);
+      }
+      return got;
+    };
     return {
       ...store2,
+      async worn(item, tints) {
+        if (!canBeWorn(item)) return { ok: false, said: `${item.title} isn't something to wear.` };
+        if (item.script) return { ok: false, said: `${item.title} does things of its own, which a hat may not.` };
+        if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
+        const checked = await store2.modelBytes(item);
+        if (!checked) return { ok: false, said: `${item.title} couldn't be fetched just now, or its file isn't what its maker signed.` };
+        if (!readGlb(checked.bytes, HAT_BUDGET).ok) return { ok: false, said: `${item.title} isn't worn: it has ${overHatLimits(checked.bytes.length, checked.count)}.` };
+        const read6 = await readWorn(item.model.sha256, checked.bytes);
+        if (!read6) return { ok: false, said: `${item.title}'s file couldn't be read.` };
+        return { ok: true, model: tinted(read6.scene.clone(true), item, tints), clips: read6.clips };
+      },
       async model(item, tints) {
         if (!showsItems()) return marker(item);
         const got = await load3(item);
@@ -53239,6 +53356,14 @@ if (fuv.x <= 1.0) {
     const walkedAt = new Vector3();
     let disposed = false;
     const materials = [];
+    let hat = null;
+    let hatMoves = null;
+    let hatStill = () => false;
+    let drawnAt = 0;
+    const showWorn = (level2) => {
+      if (body?.accessory) body.accessory.visible = level2 < 2 && !hat;
+      if (hat) hat.visible = level2 < 2;
+    };
     let faceWanted = null;
     let bannerWanted = null;
     const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
@@ -53272,6 +53397,7 @@ if (fuv.x <= 1.0) {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
+      showWorn(drawnAt);
       holder.add(body.model);
       materials.push(...body.materials);
       figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
@@ -53287,7 +53413,9 @@ if (fuv.x <= 1.0) {
       if (!b) return;
       const { file, model: model2 } = b;
       b.lods.forEach((l, i) => l && (l.visible = i === level2));
-      if (b.accessory) b.accessory.visible = level2 < 2;
+      drawnAt = level2;
+      showWorn(level2);
+      if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
       b.measure();
       headEuler.setFromQuaternion(head.quaternion, "YXZ");
       const want2 = headEuler.y + Math.PI;
@@ -53391,8 +53519,32 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
+      wear(next, o = {}) {
+        if (hat === next) return;
+        hatMoves?.stopAllAction();
+        hatMoves = null;
+        hat?.removeFromParent();
+        hat = next;
+        if (next) {
+          headSocket.add(next);
+          hatStill = o.still ?? (() => false);
+          const idle = o.clips?.find((c) => c.name === (o.idle ?? "idle"));
+          if (idle) {
+            hatMoves = new AnimationMixer(next);
+            hatMoves.clipAction(idle).play();
+          }
+        }
+        showWorn(drawnAt);
+      },
+      get worn() {
+        return hat;
+      },
       get showing() {
-        return { face: faceWanted ? "picture" : "set", chest: designated ? "designation" : bannerWanted ? "banner" : "mark" };
+        return {
+          face: faceWanted ? "picture" : "set",
+          chest: designated ? "designation" : bannerWanted ? "banner" : "mark",
+          head: hat?.visible ? "hat" : body?.accessory?.visible ? "accessory" : "none"
+        };
       },
       setFace(picture2) {
         faceWanted = picture2;
@@ -53406,6 +53558,8 @@ if (fuv.x <= 1.0) {
       },
       dispose() {
         disposed = true;
+        hatMoves?.stopAllAction();
+        hat?.removeFromParent();
         swap("face", null);
         swap("chest", null);
         for (const m of materials) m.dispose();
@@ -53669,6 +53823,16 @@ if (fuv.x <= 1.0) {
       }
       allowScript(described.script.sha256);
     }
+    return { ok: true };
+  }
+  function mayWear(described, o) {
+    if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
+    if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
+    if (!described) return { ok: false, said: "That item's description couldn't be found." };
+    if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
+    if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
+    if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
+    if (described.use === "granted") return { ok: false, said: `${described.title} has to be granted by its maker, which can't be checked here yet.` };
     return { ok: true };
   }
 
@@ -54963,6 +55127,8 @@ if (fuv.x <= 1.0) {
     let holdTurn = Promise.resolve();
     let mineModel = null;
     let mineTints = {};
+    let myHat = null;
+    let wearTurn = Promise.resolve();
     const heardTints = (a, said2) => {
       const described = a?.heldItem ? d.items?.known(a.heldItem) : null;
       const tints = parseTints(said2);
@@ -55103,6 +55269,58 @@ if (fuv.x <= 1.0) {
       a.torso.add(model2);
       a.held = model2;
     };
+    const stillHats = () => d.theme?.().motion === false;
+    const hatMaterials = (model2) => {
+      const out = /* @__PURE__ */ new Set();
+      model2.traverse((o) => {
+        const mesh = o;
+        if (mesh.isMesh) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) out.add(m);
+      });
+      return out;
+    };
+    const hatColours = (model2) => {
+      const out = {};
+      for (const m of hatMaterials(model2)) {
+        const slot = m.userData.nswpTint;
+        if (slot) out[slot] = `#${m.color.getHexString()}${m.userData.nswpGlows ? ` glowing #${m.emissive.getHexString()}` : ""}`;
+      }
+      return out;
+    };
+    const putOnHat = (a) => {
+      if (!isDocent(a.figure)) return;
+      a.figure.wear(a.worn?.model ?? null, a.worn ? { clips: a.worn.clips, idle: a.worn.idle, still: stillHats } : {});
+      if (!a.worn) return;
+      const known = new Set(a.materials.map((m) => m.material));
+      for (const material of hatMaterials(a.worn.model)) {
+        if (known.has(material)) continue;
+        const opacity = material.opacity;
+        material.transparent = true;
+        a.materials.push({ material, opacity });
+      }
+    };
+    const takeOffHat = (a) => {
+      if (!a.worn) return;
+      if (isDocent(a.figure)) a.figure.wear(null);
+      const gone = hatMaterials(a.worn.model);
+      a.materials = a.materials.filter((m) => !gone.has(m.material));
+      for (const m of gone) if (m.userData.nswpTint) m.dispose();
+      delete a.worn;
+    };
+    const showWorn = async (a, said2) => {
+      if (!a) return;
+      a.wornSaid = said2;
+      takeOffHat(a);
+      const item = said2?.item ?? "";
+      if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+      const described = await d.items.describe(item);
+      if (!described || a.wornSaid !== said2 || !canBeWorn(described) || described.use === "granted") return;
+      if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
+      const got = await d.items.worn(described, cleanTints(described, said2.tints));
+      if (!got.ok || a.wornSaid !== said2 || !avatars.has(a.member.pubkey)) return;
+      a.worn = { model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle" };
+      putOnHat(a);
+      changed();
+    };
     const dress = (a, look) => {
       const was = a.figure;
       const docent = wantsDocent() ? docentFileNow() : null;
@@ -55150,6 +55368,7 @@ if (fuv.x <= 1.0) {
         material.transparent = true;
         return { material, opacity };
       });
+      if (a.worn) putOnHat(a);
     };
     const wantsDocent = () => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
     let waiting3 = false;
@@ -55345,6 +55564,7 @@ if (fuv.x <= 1.0) {
       const a = { member, root, label, target: null, placed: false };
       dress(a, member.look);
       showPicture(a);
+      if (member.wearing) void showWorn(a, member.wearing);
       return a;
     };
     let hiddenAll = false;
@@ -55466,6 +55686,7 @@ if (fuv.x <= 1.0) {
       dropPicture(a);
       dropBubble(a);
       dropModel(a);
+      takeOffHat(a);
       a.docentMark?.material.map?.dispose();
       a.docentMark?.material.dispose();
       a.figure.dispose();
@@ -55569,6 +55790,11 @@ if (fuv.x <= 1.0) {
         changed();
       });
       if (mine) s.setHolding(mine);
+      s.on("wearing", (m, worn) => {
+        void showWorn(avatars.get(m.pubkey), worn.item ? worn : void 0);
+        changed();
+      });
+      if (myHat) s.setWearing(myHat.item, myHat.tints);
       s.on("play", (m, said2) => said2.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said2) : play2?.heard(m.pubkey, said2));
       sayTints();
       s.on("look", (m, look2) => {
@@ -55767,6 +55993,40 @@ if (fuv.x <= 1.0) {
         holdTurn = result.then(() => changed(), () => changed());
         return result;
       },
+      get wearing() {
+        return myHat?.item ?? "";
+      },
+      setWearing(itemIn2, tints) {
+        const turn = async () => {
+          const item = itemCoordinate(itemIn2);
+          if (!item) {
+            const had = myHat;
+            myHat = null;
+            session2?.setWearing("");
+            return { ok: true, said: had ? `${had.title} is off.` : "You are wearing nothing on your head." };
+          }
+          if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
+          const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
+          const guest = session2?.self.guestAccount === true || signerNamed() && worldSigner().guest === true;
+          const may = mayWear(described, { rule: itemsRule(), guest, guestItems: rulesNow().guestItems !== false });
+          if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
+          const chosen = cleanTints(described, tints ?? {});
+          if (myHat?.item === item) {
+            myHat.tints = chosen;
+            applyTints(myHat.model, described, chosen);
+            session2?.setWearing(item, chosen);
+            return { ok: true, said: `${described.title}: its colours are changed.` };
+          }
+          const got = await d.items.worn(described, chosen);
+          if (!got.ok) return got;
+          myHat = { item, tints: chosen, model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle", title: described.title };
+          session2?.setWearing(item, chosen);
+          return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
+        };
+        const result = wearTurn.then(turn, turn);
+        wearTurn = result.then(() => changed(), () => changed());
+        return result;
+      },
       get play() {
         return play2;
       },
@@ -55797,7 +56057,14 @@ if (fuv.x <= 1.0) {
         if (!wantsDocent() || docentFileNow() === null) return null;
         const me = session2?.self;
         const pictures = d.pictures !== false;
-        return { ...pictures && me?.picture ? { picture: me.picture } : {}, ...pictures && me?.banner ? { banner: me.banner } : {}, ...me?.face ? { face: me.face } : {} };
+        const hat = myHat;
+        return {
+          ...pictures && me?.picture ? { picture: me.picture } : {},
+          ...pictures && me?.banner ? { banner: me.banner } : {},
+          ...me?.face ? { face: me.face } : {},
+          // Their hat, as the others see it: a copy for the picture, its own clip at rest.
+          ...hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}
+        };
       },
       selfLook() {
         if (session2) return session2.self.look;
@@ -56037,6 +56304,12 @@ if (fuv.x <= 1.0) {
             // What they say they hold, and whether anything is drawn for it: for tests.
             holding: a.heldItem || null,
             heldDrawn: !!a.held,
+            // What they say they wear, and whether a hat is drawn on their head: for tests.
+            wearing: a.wornSaid?.item || null,
+            hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+            wearTints: a.wornSaid?.tints ?? null,
+            // The colours its tinted parts are drawn in, by slot.
+            hatColours: a.worn ? hatColours(a.worn.model) : null,
             tints: a.tints ?? null,
             hands: [!!a.target?.left, !!a.target?.right],
             audioLevel: Math.round(level2 * 1e3) / 1e3,
@@ -61248,6 +61521,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return void 0;
     }
   }
+  var WORN_KEY = "nswp:wearing";
+  function keptWearing() {
+    try {
+      const kept2 = globalThis.localStorage?.getItem(WORN_KEY);
+      return kept2 ? cleanSettings({ wearing: JSON.parse(kept2) }).wearing : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  function keepWearing(worn) {
+    try {
+      globalThis.localStorage?.setItem(WORN_KEY, JSON.stringify(worn));
+    } catch {
+    }
+  }
   var PINNED_KEY = "nswp:bag:pinned";
   function keptPinned() {
     try {
@@ -61300,6 +61588,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
     };
     const titleOf = (item) => items2.known(item)?.title ?? item.split(":")[2] ?? "an item";
+    const wearing = () => opts.wearing?.() ?? "";
+    const isHat = (item) => {
+      const described = items2.known(item);
+      return !!opts.wear && !!described && canBeWorn(described);
+    };
+    const inUse = (item) => opts.holding() === item || !!item && wearing() === item;
     const change2 = (item, adding) => {
       const now = async () => {
         const done = await (adding ? bag.add(item, titleOf(item)) : bag.remove(item, titleOf(item)));
@@ -61326,6 +61620,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
       return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
     };
+    const wearIt = async (item) => {
+      const wasOff = !showsItems();
+      if (wasOff) setShowsItems(true);
+      puttingOn = item;
+      tookOff = false;
+      refresh();
+      let done;
+      try {
+        done = await opts.wear(item, bag.tints(item));
+      } catch {
+        done = { ok: false, said: "That couldn't be put on just now." };
+      }
+      puttingOn = "";
+      return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+    };
+    const takeOffNow = async () => {
+      tookOff = true;
+      say3((await opts.wear("")).said);
+      refresh();
+    };
     const bagIt = async (item, me) => {
       if (!me) return "It isn't kept: no bag is kept on this visit.";
       if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
@@ -61337,7 +61651,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const pressThing = (item) => async () => {
       chosen = item;
-      if (taking === item) return say3("It is on its way: its files are being fetched and checked.");
+      if (taking === item || puttingOn === item) return say3("It is on its way: its files are being fetched and checked.");
+      if (opts.wear && wearing() === item) return takeOffNow();
       if (opts.holding() === item) {
         putAway = true;
         say3((await opts.hold("")).said);
@@ -61349,8 +61664,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const me = opts.me();
       const inBag = !!me && (bag.items() ?? []).includes(item);
-      const [held2, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
-      say3(bagged ? `${held2.said} ${bagged}` : held2.said);
+      if (opts.wear && !items2.known(item)) await items2.describe(item);
+      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+      say3(bagged ? `${done.said} ${bagged}` : done.said);
       refresh();
     };
     const fromCopy = async () => {
@@ -61392,6 +61708,29 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     );
     let putAway = false;
+    let tookOff = false;
+    let puttingOn = "";
+    let cameWearing = (() => {
+      const came = arrivedSettings().wearing ?? keptWearing();
+      return came && typeof came === "object" ? came : null;
+    })();
+    const wearOn = async (has) => {
+      const came = cameWearing;
+      cameWearing = null;
+      if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
+      const described = await items2.describe(came.item);
+      if (!described || !canBeWorn(described) || wearing()) return;
+      puttingOn = came.item;
+      refresh();
+      let done = { ok: false, said: "" };
+      try {
+        done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+      } catch {
+      }
+      puttingOn = "";
+      if (done.ok) say3(`${described.title} is still on your head.`);
+      refresh();
+    };
     let cameHolding = (() => {
       const came = arrivedSettings().holding ?? keptHolding();
       return came && typeof came === "object" ? came : null;
@@ -61415,10 +61754,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     };
     let drawnHolding = "";
+    let drawnWearing = "";
     const refresh = () => {
       drawnHolding = opts.holding();
+      drawnWearing = wearing();
       const held2 = heldNow();
       if (held2 !== void 0) keepHolding(held2);
+      const wornThrough = wornNow();
+      if (wornThrough !== void 0 && opts.wear) keepWearing(wornThrough);
       for (const id2 of shown4) controls2.remove(id2);
       shown4 = [];
       const me = opts.me();
@@ -61431,6 +61774,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const has = me ? bag.items() : null;
       const rule = opts.rule();
       if (has && cameHolding) void carryOn(has);
+      if (has && cameWearing) void wearOn(has);
       const offers3 = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
       const add = (...actions) => {
         for (const a of actions) shown4.push(a.id);
@@ -61443,9 +61787,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           kept: true,
           icon: "save",
           picture: still(item),
-          on: () => opts.holding() === item,
+          on: () => inUse(item),
           faint: () => opts.rule() === "none",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
           short: () => titleOf(item),
           act: pressThing(item)
         });
@@ -61473,7 +61817,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const tints = bag.tints(item.id);
           return {
             title: item.title,
-            tag: opts.holding() === item.id ? "In your hand" : has?.includes(item.id) ? "In your bag" : "Offered here",
+            tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
             proven: false,
             sub: `Made by ${item.maker.slice(0, 8)}\u2026`,
             copy: item.id,
@@ -61501,8 +61845,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               picture: still(item),
               on: () => chosen === item,
               // Not theirs yet: greyed, and still theirs to take with a press.
-              faint: () => opts.holding() !== item,
-              label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+              faint: () => !inUse(item),
+              label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
               short: () => titleOf(item),
               act: pressThing(item)
             })
@@ -61535,6 +61879,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           act: () => {
             setShowsItems(!showsItems());
             if (!showsItems() && opts.holding()) void opts.hold("");
+            if (!showsItems() && wearing()) void opts.wear?.("");
             say3(showsItems() ? "Items are drawn, here and in the next world that allows them." : "No item is fetched, drawn or run for you, here or in the next world.");
             refresh();
           }
@@ -61576,11 +61921,34 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           refresh();
         }
       });
+      const worn = wearing();
+      const takeOff = () => ({
+        id: "bag-off",
+        icon: "close",
+        tone: chosen === worn ? "primary" : "normal",
+        label: `Take ${titleOf(worn)} off`,
+        short: "Off",
+        act: () => takeOffNow()
+      });
       if (!showsItems()) itemsOn();
       const firstOfTheirs = shown4.length;
       if (chosen && has.includes(chosen)) {
         const item = chosen;
-        if (taking === item)
+        if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
+        else if (worn === item) add(takeOff());
+        else if (isHat(item) && rule !== "none")
+          add({
+            id: "bag-wear",
+            icon: "check",
+            tone: "primary",
+            label: `Wear ${titleOf(item)}`,
+            short: "Wear",
+            act: async () => {
+              say3((await wearIt(item)).said);
+              refresh();
+            }
+          });
+        else if (taking === item)
           add({ id: "bag-taking", icon: "check", label: `Taking ${titleOf(item)} in hand\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
         else if (holding2 === item) add(away());
         else if (rule === "none") {
@@ -61643,10 +62011,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } else if (chosen && offers3().includes(chosen)) {
         const item = chosen;
         if (holding2 === item) add(away());
+        else if (worn === item) add(takeOff());
         else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
       }
       cardActs = shown4.slice(firstOfTheirs);
       if (holding2 && holding2 !== chosen) add(away());
+      if (worn && worn !== chosen) add(takeOff());
       const listed = has.slice(0, pages * PAGE2);
       for (const item of listed) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
       add(
@@ -61659,7 +62029,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             on: () => chosen === item,
             // In the bag (and in hand, which is in the bag): the bag in its corner.
             mark: "bag",
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
             act: pressThing(item)
           })
@@ -61705,6 +62075,39 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const tints = bag.tints(item);
       return { item, ...Object.keys(tints).length ? { tints } : {}, ...script && scriptAllowed(script) ? { script } : {} };
     };
+    const wornNow = () => {
+      const item = wearing();
+      if (!item) return tookOff ? "" : void 0;
+      if (notInBag(item)) return void 0;
+      const tints = bag.tints(item);
+      return { item, ...Object.keys(tints).length ? { tints } : {} };
+    };
+    if (opts.wear)
+      reportSettings(
+        "wearing",
+        () => {
+          const worn = wornNow();
+          return worn === void 0 ? {} : { wearing: worn };
+        },
+        // Their own client says what is on their head now: acted on exactly as a link's word is, and no further.
+        (said2) => {
+          const next = said2.wearing;
+          if (next === void 0) return;
+          void (async () => {
+            if (next === "") {
+              if (!wearing()) return;
+              tookOff = true;
+              await opts.wear("").catch(() => {
+              });
+              return refresh();
+            }
+            if (wearing() === next.item) return;
+            tookOff = false;
+            cameWearing = next;
+            refresh();
+          })();
+        }
+      );
     reportSettings(
       "holding",
       () => {
@@ -61738,14 +62141,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     );
     refresh();
     const watch2 = setInterval(() => {
-      if (!taking && opts.holding() !== drawnHolding) refresh();
+      if (!taking && opts.holding() !== drawnHolding || !puttingOn && wearing() !== drawnWearing) refresh();
     }, 400);
     watch2.unref?.();
     return {
       refresh,
       leftBehind() {
-        const item = opts.holding();
-        return item && notInBag(item) ? `${titleOf(item)} stays here: it isn't in your bag, so it isn't carried through a door.` : null;
+        const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
+        if (!left.length) return null;
+        const names = left.map(titleOf).join(" and ");
+        return `${names} ${left.length > 1 ? "stay" : "stays"} here: ${left.length > 1 ? "they aren't" : "it isn't"} in your bag, so ${left.length > 1 ? "they aren't" : "it isn't"} carried through a door.`;
       }
     };
   }

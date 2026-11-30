@@ -150,6 +150,7 @@ ignored, which is how new ones can be added.
 | `rec:0` | "I have stopped." Said twice |
 | `say:<id>:<words>` | A few written words to the room. See "Words", below |
 | `face:<one emoji>` | The emoji this member shows on their face until they change it (a client's `/face`); `face:` with nothing after it clears it. One emoji (a pictograph drawn as an emoji, a flag or a keycap, kept whole); anything else is nothing. Said three times, 700 ms apart, and with their look to anyone who comes in later. A receiver takes a change from one member no oftener than every two seconds, shows it only if it shows the room's words at all, and never from someone blocked. Drawn by each viewer's own emoji font: nothing is fetched |
+| `wear:<coordinate>` or `wear:<coordinate> tint:<slot>=<rrggbb>,…` | The hat this member wears on their head ([NSWP-17](17-items.md), "Worn things"): its coordinate, and the colours they chose for it, four at most, written as the colours of a thing in hand are. `wear:` alone is nothing on their head. Said three times, 700 ms apart, again whenever its colours change, and with their look to anyone who comes in later. Anything unreadable is ignored. Each receiver fetches and checks the hat for itself, or draws none |
 
 ## Words
 

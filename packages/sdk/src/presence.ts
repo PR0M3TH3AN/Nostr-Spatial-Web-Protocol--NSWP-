@@ -848,6 +848,14 @@ export function createPresence(d: PresenceOptions): Presence {
     });
     return out;
   };
+  const hatColours = (model: THREE.Object3D): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const m of hatMaterials(model)) {
+      const slot = m.userData.nswpTint as string | undefined;
+      if (slot) out[slot] = `#${(m as THREE.MeshStandardMaterial).color.getHexString()}${m.userData.nswpGlows ? ` glowing #${(m as THREE.MeshStandardMaterial).emissive.getHexString()}` : ""}`;
+    }
+    return out;
+  };
   /** Put what they wear on their figure, where it is a Docent: its materials fade with the rest of them as they come close. */
   const putOnHat = (a: Avatar) => {
     if (!isDocent(a.figure)) return;
@@ -1988,6 +1996,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+          wearTints: a.wornSaid?.tints ?? null,
+          // The colours its tinted parts are drawn in, by slot.
+          hatColours: a.worn ? hatColours(a.worn.model) : null,
           tints: a.tints ?? null,
           hands: [!!a.target?.left, !!a.target?.right] as [boolean, boolean],
           audioLevel: Math.round(level * 1000) / 1000,

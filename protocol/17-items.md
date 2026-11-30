@@ -590,6 +590,53 @@ may leave it out of that first word: the world hears it from the link, and
 either way is the same. A thing they hold that isn't in their bag isn't
 carried at all, and the door says so as they go.
 
+## Worn things
+
+A hat is an item whose `behavior` is `wearable` and which `fits` the
+`head`. A visitor wears one at a time, on their head, as they hold one
+thing in their hand: one press on it in the Bag puts it on, and a press on
+the one worn takes it off. Its card says "Wear" and "Take off". A thing can
+be both kept on their bar and worn, and worn while something else is in
+their hand.
+
+- **Said as a held thing is.** In a room a visitor says `wear:` and the
+  hat's coordinate, with the colours they chose for it as a held thing's
+  are said ([NSWP-06](06-rooms.md)): `wear:37303:<maker>:party
+  tint:cone=ff5fa2,pom=ffe14d`. `wear:` alone is nothing on their head.
+  Everyone who sees them fetches and checks it for themselves, as with a
+  thing in hand, or draws none.
+- **Drawn on the Docent's head,** at the point the figure's file names for
+  it (`headTop`, -Z forward, +Y up): the hat's origin, the middle of its
+  base, sits on it as it is, with no offset and nothing scaled. It is drawn
+  in place of the look's own accessory, which is back when it comes off.
+  The wearer's own Docent wears it in their selfies. A Docent drawn far off
+  (the kit's furthest level of detail) draws no hat, as it draws no
+  accessory. On the simple figure, and on a person's own model, nothing is
+  drawn: the hat is still said, and shows wherever they are drawn as the
+  Docent.
+- **Its colours** are its materials named `tint:<part>`, as a held thing's
+  are. A part that glows (its material has an emissive colour, which its
+  maker lists) glows in the colour chosen.
+- **It moves only by its own clip.** The clip its `idle` moment names (or
+  one named `idle`) loops; a visitor who wants no motion sees it stand as
+  its file has it.
+- **A hat's limits are far smaller than a held thing's:** everyone in a
+  crowd may wear one, on every head someone sees. Read by the same reader
+  (`readGlb`), it may weigh 100 KB, have 800 triangles, 8 parts, a material
+  to each colour its wearer may choose (4), and no picture, skeleton or
+  shapes that morph; and it names no script. A hat over them is not worn,
+  and a plain line says why. It is never drawn made simpler, nor as a
+  marker.
+- **A world's rule.** A world that draws no items draws no hats. A guest
+  account wears one only where the world and the hat's maker let guests
+  ("Guests", above). A hat that has to be granted isn't worn, yet.
+- **Through a door,** as what is in their hand goes: one of the settings
+  that travel ([NSWP-11](11-the-visitors-console.md), `wearing`), the hat's
+  address and its colours, put on in the next world only where it is in
+  their own bag, as they signed it. Someone who took it off themselves
+  arrives with nothing on their head. A site keeps what its visitor last
+  wore there too.
+
 **The visitor's switch.** "Items: off" in the Bag tab, and nothing of
 anyone's is fetched, drawn or run for them. It is one of the settings that
 travel ([NSWP-11](11-the-visitors-console.md)), so it is off in the next

@@ -554,6 +554,85 @@ describe("the Bag tab, as it is laid out", () => {
     resetSettings();
   });
 
+  it("wears a hat with one press and takes it off with another, from its tile or the bar, and carries it through a door", async () => {
+    const HAT = `37303:${maker}:party`;
+    const party = { id: HAT, title: "Party hat", maker, behaviors: ["wearable"], fits: ["head"], tints: [], clips: {}, summary: "", script: null };
+    arriveWith({});
+    resetSettings();
+    try {
+      localStorage.removeItem("nswp:bag:pinned");
+      localStorage.removeItem("nswp:wearing");
+    } catch {
+      /* none kept */
+    }
+    let held = "";
+    let worn = "";
+    const { bag } = set({ had: bagEvent([LANTERN, HAT]), readOnly: true });
+    const m = menu();
+    const items = { known: (i: string) => (i === HAT ? party : null), describe: async (i: string) => (i === HAT ? party : null) } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    const bagging = addBagControls(m.controls, {
+      bag,
+      items,
+      me: () => me,
+      rule: () => "allowed",
+      holding: () => held,
+      hold: async (item) => ((held = item), { ok: true, said: item ? "Held." : "Put away." }),
+      wearing: () => worn,
+      wear: async (item) => ((worn = item), { ok: true, said: item ? "Worn." : "Taken off." }),
+    });
+    await bag.load();
+    bagging.refresh();
+    const hatTile = `bag-${maker.slice(0, 8)}-party`;
+    await m.press(hatTile);
+    // On her head, not in her hand; the card says so, with the way to take it off first.
+    expect([worn, held]).toEqual([HAT, ""]);
+    expect(m.actions.get("bag-off")?.label).toBe("Take Party hat off");
+    const label = m.actions.get(hatTile)?.label;
+    expect(typeof label === "function" ? label() : label).toBe("Party hat, on your head");
+    // Worn and held at once: a hat and a thing in hand.
+    await m.press(tile);
+    expect([worn, held]).toEqual([HAT, LANTERN]);
+    expect(currentSettings().wearing).toEqual({ item: HAT });
+    // Pinned to the bar and worn: one press there takes it off, another puts it on.
+    await m.press(hatTile);
+    expect(worn).toBe("");
+    expect(currentSettings().wearing).toBe("");
+    await m.press(hatTile);
+    await m.press("bag-keep");
+    const key = `bag-kept-${maker.slice(0, 8)}-party`;
+    expect(m.actions.get(key)?.on?.()).toBe(true);
+    await m.press(key);
+    expect(worn).toBe("");
+    await m.press(key);
+    expect(worn).toBe(HAT);
+    expect(m.actions.has("bag-wear")).toBe(false);
+    await m.press("bag-off");
+    expect(worn).toBe("");
+    expect(m.actions.get("bag-wear")?.label).toBe("Wear Party hat");
+    resetSettings();
+  });
+
+  it("puts on in the next world the hat they came wearing, only where it is in their own bag", async () => {
+    const HAT = `37303:${maker}:party`;
+    const party = { id: HAT, title: "Party hat", maker, behaviors: ["wearable"], fits: ["head"], tints: [], clips: {}, summary: "", script: null };
+    const items = { known: (i: string) => (i === HAT ? party : null), describe: async (i: string) => (i === HAT ? party : null) } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    for (const [has, put] of [[[HAT], true], [[LANTERN], false]] as const) {
+      arriveWith({ wearing: { item: HAT, tints: { cone: "#46d95a" } } });
+      let worn = "";
+      let tints: Record<string, string> | undefined;
+      const { bag } = set({ had: bagEvent([...has]), readOnly: true });
+      const m = menu();
+      const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => worn, wear: async (item, t) => ((worn = item), (tints = t), { ok: true, said: "Worn." }) });
+      await bag.load();
+      bagging.refresh();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(worn).toBe(put ? HAT : "");
+      if (put) expect([tints, m.said.at(-1)]).toEqual([{ cone: "#46d95a" }, "Party hat is still on your head."]);
+    }
+    arriveWith({});
+    resetSettings();
+  });
+
   it("draws the things kept on the bar after the place's own keys, and not as rows of a tab", async () => {
     const { createControls } = await import("../src/ui/model.js");
     const c = createControls({ title: "A place" });
