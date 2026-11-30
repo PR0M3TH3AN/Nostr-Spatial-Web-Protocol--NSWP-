@@ -237,17 +237,19 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
             if (age < 0.0 || age > rippleS || r.w <= 0.0) continue;
             vec2 d = p - vec2(r.x * aspect, r.y);
             float dist = length(d);
-            float fade = (1.0 - age / rippleS) * r.w;
+            float fade = (1.0 - age / rippleS) * min(r.w, 1.5);
             if (still > 0.5) {
               // Under reduced motion: a brief brightening where it touched, and nothing moves.
-              glint += 0.28 * fade * exp(-dist * dist * 70.0);
+              // Gentle: light added to a dark picture shows strongly once it is made sRGB.
+              glint += 0.05 * fade * exp(-dist * dist * 70.0);
               continue;
             }
             float front = dist - age * 0.45;
-            float ring = sin(front * 42.0) * exp(-front * front * 60.0) * fade;
-            bend += (dist > 1e-4 ? d / dist : vec2(0.0)) * ring * 0.03;
-            light += ring * 0.14;
-            glint += abs(ring) * 0.22;
+            // Two or three rings at the front, bending what is behind more than lighting it.
+            float ring = sin(front * 40.0) * exp(-front * front * 160.0) * fade;
+            bend += (dist > 1e-4 ? d / dist : vec2(0.0)) * ring * 0.025;
+            light += ring * 0.06;
+            glint += max(ring, 0.0) * 0.05;
           }
         }
         vec3 colour;

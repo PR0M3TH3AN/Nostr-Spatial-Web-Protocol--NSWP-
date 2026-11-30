@@ -158,7 +158,10 @@ try {
   check("glass, the same window without its water, is still", glassMoved < 0.6, measured.surface);
 
   // ---- 2. A ripple shows where it is asked for.
-  // Against the water's own change over the same time: what the ripple adds, near its point and far from it.
+  // Against the water's own change over the same time: what the ripple adds, near its point and far from it. A
+  // picture takes a second or more here, longer than a ripple's front stays near its point, so the page's clock is
+  // slowed tenfold for this (performance.now, which the window keeps its time by), and put back after.
+  await page.evaluate(() => { const real = performance.now.bind(performance); const t0 = real(); window.__realNow = real; performance.now = () => t0 + (real() - t0) * 0.1; });
   await page.waitForTimeout(300);
   const a0 = await grab();
   await page.waitForTimeout(250);
@@ -173,6 +176,7 @@ try {
   const addsNear = rippled.near - calm.near;
   const addsFar = rippled.far - calm.far;
   check("a ripple changes the water most near where it was asked", addsNear > 2 && addsNear > addsFar * 2, measured.ripple);
+  await page.evaluate(() => { performance.now = window.__realNow; });
   await page.waitForTimeout(2800);
 
   // ---- 3. Motion off: the surface still, a ripple a brightening that fades, near its point.
