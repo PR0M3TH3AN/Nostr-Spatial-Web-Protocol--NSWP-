@@ -243,12 +243,12 @@ With the kit that has the second part:
 
 The engine-made worlds (Godot) come next; then it is the menu everywhere without the switch.
 
-## 13. BitLogin inside VR (ten minutes; once BitLogin turns on its VR way, and the kit with it is live)
+## 13. BitLogin inside VR (ten minutes; live now: BitLogin since 2026-11-30, kit 0.100.0)
 
 **Why:** you chose a visitor's choice of 2D (safer) or VR (riskier) for BitLogin's screens, and "Allow them in VR"
 for buying and posts. With the VR way chosen at the pairing, BitLogin's questions are drawn in the world's menu, in
 BitLogin's own words, and nothing leaves VR for them. The kit's half is built (`trials/vr-way.mjs`); BitLogin's is
-behind its switch until it releases.
+live (released on your "Yes, release 4ecaaed"). Nobody has tried it with a real headset and phone.
 
 1. Pair the headset from your phone, and choose "Use BitLogin inside VR" when the phone asks.
 2. In a world, open the menu: You says "Use BitLogin inside VR: on".
@@ -267,6 +267,38 @@ behind its switch until it releases.
 - Say: whether the moment before the yes press was too long, too short, or not noticed.
 - Say: whether anything took you out of VR.
 - Say: whether turning it off said clearly what happens next.
+
+## 14. BitLogin inside VR, in BitPortal's own room (ten minutes; live since kit 0.100.0)
+
+**Why:** you said "Yes, build it" for the portal's own room to have the VR way beside its own permissions. It was
+tried with BitLogin's real pages and the real room in a made-up headset, never with a real one.
+
+1. In the portal's room, in the headset, signed out: You, "Sign In using Phone". It leaves VR and opens BitLogin's
+   page; pair from your phone and choose "Use BitLogin inside VR" (the phone names BitPortal and Tessera there).
+2. Back in the room it says "Your phone signed you in. BitPortal asks for more than a world does...". You shows no
+   Guest card. Press "Back into VR": the menu has Wallet and Files.
+3. Press "Sign in, at bitlogin.network" in the headset. It leaves VR and opens BitLogin's window in that same press.
+   The Allow screen says BitPortal will have both at once. Allow it, then "Back into VR".
+4. In the menu: You says who you are, and Wallet and Files are still there.
+5. From a guest (sign out first): "Create an account using Phone" the same way.
+
+- Say: whether the window opened on the first press each time, or needed a second.
+- Say: whether the words on the Allow screen and on the phone were clear about what BitPortal gets.
+- Say: whether Wallet and Files were there before the Allow, after it, and after leaving and coming back.
+- Say: anything that said "Guest" or "Secure this account" once you were signed in.
+
+## 15. The water on the doors (two minutes; live since kit 0.100.0)
+
+**Why:** you asked for "a water like shader over the 360 photo... almost like a stargate" with a ripple where a
+person walks through. Its cost was measured only on this laptop's software drawing, and the ripple has never been
+seen moving on a real graphics card.
+
+1. In the portal's room and in the Grove, look at a door from across the room and close up.
+2. Walk through one. With a second person in the room, watch them walk through one.
+
+- Say: whether the water moves, and whether it is too much, too little or right.
+- Say: whether you saw your own ripple before you left (the room holds you for under half a second), and theirs.
+- Say: whether the room felt slower in the headset than before.
 
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 

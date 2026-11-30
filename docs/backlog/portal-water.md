@@ -10,7 +10,7 @@ BitPortal on his "Yes, send it"):
 > worlds we link to? If not then this water effect would help them to
 > look better as well."
 
-**State:** the kit's half built (2026-11-30): `createPortalWindow` is water by default (`surface`, `picture`, `motion`), `ripplePortal`, `PORTAL_WATER`, the kit's own doors ripple at a crossing; `trials/portal-water.mjs`. BitPortal's half (its doors' crossings, other people's after Join the room) once it is in a kit version.
+**State:** **live in kit 0.100.0** (2026-11-30): every portal window is water by default, with a ripple where the visitor crosses and where someone else left within 1.5 m of a door (`ripplePortal`, `presence.onGone`); BitPortal's doors too, over a 360, a flat preview or generated art. Not built: Godot. Not measured on a headset; the ripple not yet seen on a real graphics card (the owner's Quest check 15).
 
 ## What it is
 

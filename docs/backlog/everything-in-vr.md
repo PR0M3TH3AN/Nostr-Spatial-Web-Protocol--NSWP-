@@ -194,6 +194,22 @@ in-VR way?" with the widening above said to him: "Yes, build it". So:
 - **BitPortal:** the second frame in the room, and the kit's screens in
   its menu, shown only where the visitor chose the VR way.
 
+## Live: the VR way in BitPortal's own room (2026-11-30)
+
+BitLogin 9153e1d (its main c53a0e6, build `f920f8eb29534200`, the owner's
+"Yes, release 9153e1d") and kit 0.100.0 (his "Yes, release 0.100.0").
+BitLogin ran its two-frame case with BitPortal's real room in a made-up
+headset: every step passed. Found on the way and mended before the kit's
+release: the room showed a guest after a phone sign-in; "Sign in here"
+refused inside a headset (it now leaves VR and opens BitLogin's window in
+the same press); the VR way's tab ids were too long for a client's menu
+(`bl-asks`, `bl-wallet`, `bl-files` now); and above a world only the
+question goes up, first, the wallet and Files staying the visitor's own.
+
+Open: on a flat screen in the shell the question can be missed (BitPortal,
+in work); a tip still goes to BitLogin's own page; nothing tried with a
+real headset and phone (the owner's Quest checks 13 and 14).
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
