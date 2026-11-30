@@ -7,7 +7,8 @@
  *
  * A bag is one note that is replaced whole, like a follow list. So it is changed the way a follow list is
  * (people.ts): from the newest that can be found now, one item at a time, with everything else kept; nothing is
- * changed when no relay could be reached; and a first bag is written only on a second press.
+ * changed when no relay could be reached; and a first bag is written in the same press, only where there is surely
+ * none yet (enough of their relays answered and none has one, nor this device), as `start` does.
  *
  * The `hand` is whatever can have the bag signed. Reading a bag needs none: a bag is public.
  */
@@ -131,7 +132,6 @@ export function createBag(opts: BagOptions): Bag {
   let looking: Promise<void> | null = null;
   /** How far a look in waves has gone (`looking()`), or null. */
   let progress: { asked: number; of: number } | null = null;
-  let offered: { item: string; at: number } | null = null;
 
   const look = async (who: string): Promise<void> => {
     const kept = readKept(who);
@@ -194,7 +194,7 @@ export function createBag(opts: BagOptions): Bag {
     const who = opts.me();
     const it = title || "It";
     const item = itemCoordinate(itemIn);
-    if (!who) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+    if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -204,12 +204,10 @@ export function createBag(opts: BagOptions): Bag {
     if (!at.bag) {
       if (!at.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find your bag, so nothing was changed. Try again in a moment." };
       if (!adding) return { ok: false, why: "already", said: `${it} isn't in your bag.` };
-      if (!offered || offered.item !== item || now() - offered.at > 120_000) {
-        offered = { item, at: now() };
-        return { ok: false, why: "no-bag", said: "No bag of yours was found. If you have none yet, press again to start one." };
-      }
+      // A first bag, in this one press (the owner, 2026-11-30: no "press again"), but never over one that may be
+      // somewhere unasked: only where enough of their relays answered and none has one.
+      if (!at.none) return { ok: false, why: "unreachable", said: "Too few of your relays answered to be sure you have no bag yet, so nothing was changed. Try again in a moment." };
     }
-    offered = null;
     const has = bagIn(at.bag).includes(item);
     if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
     const made = changeBag(at.bag, { ...(adding ? { add: item } : { remove: item }), now: now() / 1000, fromNothing: at.bag === null });
@@ -233,7 +231,7 @@ export function createBag(opts: BagOptions): Bag {
   let starting: Promise<BagResult> | null = null;
   const start = async (itemsIn: string[]): Promise<BagResult> => {
     const who = opts.me();
-    if (!who) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+    if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
     const items = [...new Set(itemsIn.map((i) => itemCoordinate(i)).filter(Boolean))].slice(0, BAG_LIMITS.items);

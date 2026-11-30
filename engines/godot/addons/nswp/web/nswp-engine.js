@@ -60681,7 +60681,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let known = null;
     let looking = null;
     let progress = null;
-    let offered = null;
     const look = async (who2) => {
       const kept2 = readKept(who2);
       const onNewer = (later) => {
@@ -60730,7 +60729,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const who2 = opts.me();
       const it = title || "It";
       const item = itemCoordinate(itemIn2);
-      if (!who2) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+      if (!who2) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
       if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
       if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
       if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -60740,12 +60739,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!at.bag) {
         if (!at.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find your bag, so nothing was changed. Try again in a moment." };
         if (!adding) return { ok: false, why: "already", said: `${it} isn't in your bag.` };
-        if (!offered || offered.item !== item || now() - offered.at > 12e4) {
-          offered = { item, at: now() };
-          return { ok: false, why: "no-bag", said: "No bag of yours was found. If you have none yet, press again to start one." };
-        }
+        if (!at.none) return { ok: false, why: "unreachable", said: "Too few of your relays answered to be sure you have no bag yet, so nothing was changed. Try again in a moment." };
       }
-      offered = null;
       const has = bagIn(at.bag).includes(item);
       if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
       const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
@@ -60765,7 +60760,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let starting = null;
     const start2 = async (itemsIn) => {
       const who2 = opts.me();
-      if (!who2) return { ok: false, why: "signed-out", said: "Sign in to keep a bag." };
+      if (!who2) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
       if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
       if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
       const items2 = [...new Set(itemsIn.map((i) => itemCoordinate(i)).filter(Boolean))].slice(0, BAG_LIMITS.items);
@@ -60988,7 +60983,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         icon: "save",
         note: () => {
           const here = rule === "play" ? "Items are part of play here: what people hold can reach you." : rule === "allowed" ? "Items work here." : "Nothing carried is drawn or works in this place.";
-          if (!me) return "Sign in to keep a bag.";
+          if (!me) return "No bag is kept on this visit.";
           if (has === null) {
             if (looked && !lookingNow) return "Your bag couldn't be looked for just now.";
             const far = bag.looking();
@@ -61085,17 +61080,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             label: `Can't be held here: ${opts.place?.() || "this place"} doesn't have items`,
             act: () => say3("Each place says whether things can be carried in it. Most let them; this one has turned them off.")
           });
-        } else if (!showsItems()) {
-          add({
-            id: "bag-turn-on",
-            icon: "check",
-            tone: "primary",
-            label: `Turn items on, to hold ${titleOf(item)}`,
-            act: () => {
-              setShowsItems(true);
-              refresh();
-            }
-          });
         } else {
           add({
             id: "bag-hold",
@@ -61104,6 +61088,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
             label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
             act: async () => {
+              const wasOff = !showsItems();
+              if (wasOff) setShowsItems(true);
               taking = item;
               putAway = false;
               refresh();
@@ -61115,7 +61101,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               }
               taking = "";
               asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-              say3(done.said);
+              say3(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
               refresh();
             }
           });

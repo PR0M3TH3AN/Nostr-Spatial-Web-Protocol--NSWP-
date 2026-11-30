@@ -226,7 +226,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       icon: "save",
       note: () => {
         const here = rule === "play" ? "Items are part of play here: what people hold can reach you." : rule === "allowed" ? "Items work here." : "Nothing carried is drawn or works in this place.";
-        if (!me) return "Sign in to keep a bag.";
+        // No key of theirs here, so no bag: said plainly, never as a reason to sign in.
+        if (!me) return "No bag is kept on this visit.";
         if (has === null) {
           // Said once a look is over and found nothing to say: while one goes on, it is being looked for.
           if (looked && !lookingNow) return "Your bag couldn't be looked for just now.";
@@ -333,17 +334,6 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           label: `Can't be held here: ${opts.place?.() || "this place"} doesn't have items`,
           act: () => say("Each place says whether things can be carried in it. Most let them; this one has turned them off."),
         });
-      } else if (!showsItems()) {
-        add({
-          id: "bag-turn-on",
-          icon: "check",
-          tone: "primary",
-          label: `Turn items on, to hold ${titleOf(item)}`,
-          act: () => {
-            setShowsItems(true);
-            refresh();
-          },
-        });
       } else {
         add({
           id: "bag-hold",
@@ -352,6 +342,11 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
           label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
           act: async () => {
+            // Their items switch off: the press to hold a thing is their word that they want items, so it turns
+            // them on in the same press, and says so. It was a second press before (the owner, 2026-11-30: "too
+            // many steps to equip an item").
+            const wasOff = !showsItems();
+            if (wasOff) setShowsItems(true);
             taking = item;
             putAway = false;
             refresh();
@@ -363,7 +358,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
             }
             taking = "";
             asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-            say(done.said);
+            say(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
             refresh();
           },
         });
