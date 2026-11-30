@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { buildDevicesOut, finalizeEvent, getPublicKey, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
-import { createDevicesOut, DEVICES_OUT_EVERY_MS } from "../src/devices-out.js";
+import { createDevicesOut, DEVICES_OUT_EVERY_MS, DEVICES_OUT_RETRY_MS } from "../src/devices-out.js";
 
 const key = (n: number) => sha256(utf8ToBytes(`nswp devices out test key ${n}`));
 const ID = getPublicKey(key(1));
@@ -65,5 +65,32 @@ describe("an identity's list of devices signed out", () => {
     const silent = createDevicesOut({ relays: ["wss://a.example"], query: relays([], "timeout").query, now: () => T * 1000, storage: storage() });
     expect(await silent.ask(ID)).toBeUndefined();
     expect(silent.known(ID)).toBeUndefined();
+  });
+
+  it("is tried again after an hour where no relay answered, and not for a day once one did", async () => {
+    const list = finalizeEvent(buildDevicesOut({ devices: [{ device: DEVICE, before: T }], createdAt: T }), key(1));
+    let said = "timeout";
+    const asked: Filter[] = [];
+    const query = async (urls: string[], filter: Filter): Promise<QueryResult> => {
+      asked.push(filter);
+      const found = said === "eose" && (filter.authors ?? []).includes(ID) && filter.kinds?.includes(37312) ? [list] : [];
+      return { events: found, relays: Object.fromEntries(urls.map((u) => [u, said])) };
+    };
+    let now = T * 1000;
+    const out = createDevicesOut({ relays: ["wss://a.example", "wss://b.example", "wss://c.example"], query, now: () => now, storage: storage() });
+    expect(await out.ask(ID)).toBeUndefined();
+    const once = asked.length;
+    now += DEVICES_OUT_RETRY_MS - 1;
+    expect(await out.ask(ID)).toBeUndefined();
+    expect(asked.length).toBe(once);
+    // An hour on, the relays are back: read, and kept for the day.
+    said = "eose";
+    now += 2;
+    expect((await out.ask(ID))?.get(DEVICE)).toBe(T);
+    const read = asked.length;
+    expect(read).toBeGreaterThan(once);
+    now += DEVICES_OUT_RETRY_MS * 2;
+    await out.ask(ID);
+    expect(asked.length).toBe(read);
   });
 });

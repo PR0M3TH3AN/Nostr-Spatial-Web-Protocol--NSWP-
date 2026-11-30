@@ -1,8 +1,8 @@
 /**
  * Each identity's list of devices signed out (protocol/10-identity.md, "Signing a device out"; kind 37312,
  * `d` = `nswp-devices-out`), read from their relays when someone arrives by a pass a headset's own key made: at most
- * once a day for each identity, and kept on this device meanwhile. The grant's own expiry is the backstop where no
- * relay answers.
+ * once a day for each identity, and kept on this device meanwhile. Only a read the relays answered counts for the
+ * day: one that reached nobody is tried again after an hour. The grant's own expiry is the backstop meanwhile.
  *
  *   const out = createDevicesOut();
  *   out.known(identity);               // what was last read, for checking a pass now; undefined if never
@@ -15,6 +15,8 @@ import { askOwn } from "./relay-book.js";
 
 /** How often one identity's list is read: once a day. */
 export const DEVICES_OUT_EVERY_MS = 24 * 3600 * 1000;
+/** How soon a read that reached no relay is tried again: an hour. One bad moment doesn't leave a device trusted for a day. */
+export const DEVICES_OUT_RETRY_MS = 3600 * 1000;
 /** The most identities whose lists are kept on this device; the longest unread go first. */
 export const DEVICES_OUT_KEPT = 200;
 const KEY = "nswp:devices-out";
@@ -25,8 +27,8 @@ export interface DevicesOut {
   /** The list last read for this identity: each device key and the time before which its grants are refused. */
   known(identity: string): ReadonlyMap<string, number> | undefined;
   /**
-   * Read this identity's list from their relays, unless it was read (or tried) in the last day: then what is
-   * known. Undefined where it has never been read and no relay answered.
+   * Read this identity's list from their relays, unless it was read in the last day, or tried in the last hour
+   * without reaching a relay: then what is known. Undefined where it has never been read and no relay answered.
    */
   ask(identity: string): Promise<ReadonlyMap<string, number> | undefined>;
 }
@@ -74,7 +76,7 @@ export function createDevicesOut(opts: DevicesOutOptions = {}): DevicesOut {
       /* a private window: kept for this page only */
     }
   };
-  /** When each identity was last tried, kept or not: an identity whose relays didn't answer isn't asked again for a day either. */
+  /** When each identity was last tried without reaching a relay: not asked again for an hour. */
   const tried = new Map<string, number>();
   const asking = new Map<string, Promise<ReadonlyMap<string, number> | undefined>>();
 
@@ -89,14 +91,15 @@ export function createDevicesOut(opts: DevicesOutOptions = {}): DevicesOut {
     ask(identity) {
       if (!isHex64(identity)) return Promise.resolve(undefined);
       const at = now();
-      const last = Math.max(read()[identity]?.at ?? 0, tried.get(identity) ?? 0);
-      if (at - last < DEVICES_OUT_EVERY_MS) return Promise.resolve(known(identity));
+      if (at - (read()[identity]?.at ?? 0) < DEVICES_OUT_EVERY_MS || at - (tried.get(identity) ?? -Infinity) < DEVICES_OUT_RETRY_MS) return Promise.resolve(known(identity));
       const already = asking.get(identity);
       if (already) return already;
-      tried.set(identity, at);
       const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), now })
         .then((got) => {
-          if (got.state === "unreached") return known(identity);
+          if (got.state === "unreached") {
+            tried.set(identity, at);
+            return known(identity);
+          }
           // The newest of theirs that reads; none at all is a list with nobody on it.
           const newest = got.events.filter((e: NostrEvent) => e.pubkey === identity).sort((a, b) => b.created_at - a.created_at);
           let out = new Map<string, number>();
@@ -111,7 +114,10 @@ export function createDevicesOut(opts: DevicesOutOptions = {}): DevicesOut {
           write();
           return out as ReadonlyMap<string, number>;
         })
-        .catch(() => known(identity))
+        .catch(() => {
+          tried.set(identity, at);
+          return known(identity);
+        })
         .finally(() => asking.delete(identity));
       asking.set(identity, going);
       return going;

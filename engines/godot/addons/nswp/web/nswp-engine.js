@@ -6582,16 +6582,18 @@ ${roomName}`)));
       c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
     let pubkey = event.pubkey;
     let device = "";
+    let until = expiresAt;
     if (opts.device !== void 0) {
       const granted2 = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
       if (granted2) {
-        pubkey = granted2;
+        pubkey = granted2.identity;
         device = event.pubkey;
-        if (session2 === granted2)
+        until = Math.min(expiresAt, granted2.until);
+        if (session2 === granted2.identity)
           c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
       }
     }
-    return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+    return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
   }
   var DEVICE_GRANT_KIND = 27305;
   var DEVICES_OUT_KIND = 37312;
@@ -6661,7 +6663,7 @@ ${roomName}`)));
     const before = at.devicesOut?.get(device);
     if (before !== void 0 && grant.created_at < before)
       fail("device_signed_out", "device", "The identity has signed this device out.");
-    return ok ? grant.pubkey : null;
+    return ok ? { identity: grant.pubkey, until: expiresAt } : null;
   }
   function parseDevicesOut(event, identity) {
     const c = new Collector();
@@ -10773,6 +10775,7 @@ postMessage({ t: "started" });
 
   // packages/sdk/src/devices-out.ts
   var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
+  var DEVICES_OUT_RETRY_MS = 3600 * 1e3;
   var DEVICES_OUT_KEPT = 200;
   var KEY4 = "nswp:devices-out";
   function createDevicesOut(opts = {}) {
@@ -10819,13 +10822,14 @@ postMessage({ t: "started" });
       ask(identity) {
         if (!isHex64(identity)) return Promise.resolve(void 0);
         const at = now();
-        const last = Math.max(read6()[identity]?.at ?? 0, tried.get(identity) ?? 0);
-        if (at - last < DEVICES_OUT_EVERY_MS) return Promise.resolve(known(identity));
+        if (at - (read6()[identity]?.at ?? 0) < DEVICES_OUT_EVERY_MS || at - (tried.get(identity) ?? -Infinity) < DEVICES_OUT_RETRY_MS) return Promise.resolve(known(identity));
         const already = asking.get(identity);
         if (already) return already;
-        tried.set(identity, at);
         const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).then((got) => {
-          if (got.state === "unreached") return known(identity);
+          if (got.state === "unreached") {
+            tried.set(identity, at);
+            return known(identity);
+          }
           const newest2 = got.events.filter((e) => e.pubkey === identity).sort((a, b) => b.created_at - a.created_at);
           let out = /* @__PURE__ */ new Map();
           for (const e of newest2) {
@@ -10838,7 +10842,10 @@ postMessage({ t: "started" });
           read6()[identity] = { at, out: [...out] };
           write();
           return out;
-        }).catch(() => known(identity)).finally(() => asking.delete(identity));
+        }).catch(() => {
+          tried.set(identity, at);
+          return known(identity);
+        }).finally(() => asking.delete(identity));
         asking.set(identity, going);
         return going;
       }
