@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Items used by their own numbers, and a cast member in the café (D138, D139, 2026-11-30; $0.0083)
+
+- **An item's flight is its data** (D138, free): the range's item files
+  carry speed, gravity and spread; the arena reads them as weapons and
+  fires projectiles under gravity, stopped by walls and by low cover below
+  its top. Two skills: **Pick Up** (30 of 30, 0.4 s) and **Lead & Arc**
+  (lead a mover by flight time, raise the aim for the drop): the disc
+  launcher downed 62 targets with it and none without; the dart blaster
+  hit 60% against 46%. The viewer draws every fighter as the Docent in
+  team paint, holding its item at the shot's elevation.
+- **A cast member in the café** (D139, 48 requests): 11 of 12 at first,
+  because the mind's rewrite of "Make a coffee" left out brewing. Mended
+  by rules first for the body too: where the free rules can carry out the
+  player's own words, the body gets those, and the mind's task only where
+  they can't. Then 12 of 12, faces in 9 replies, no emoji spoken.
+- **The builders' plugin is published on Tessera** by the owner's own
+  word (listing nswp-agents-for-builders); no release archive yet, which
+  installs need.
+- *For items (the kit):* speed, gravity and spread belong in an item's
+  data beside clip and fire rate; one skill then aims any of them. *For
+  the protocol:* a cast member's body takes the player's own words where
+  the free rules can do them, and the mind's rewrite only where they
+  can't.
+
 ## A small new game built with the toolkit: a café (D136, 2026-11-30; free)
 
 - **The owner's test** of whether the toolkit is quicker than from scratch
