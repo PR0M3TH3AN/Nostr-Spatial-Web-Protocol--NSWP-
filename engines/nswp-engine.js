@@ -52474,6 +52474,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
 
   // packages/sdk/src/docent-walk.ts
   var NECK = { turn: 80, up: 45, down: 60 };
+  var WALK_STANDING = 0.995;
   var WALK_BOB = 0.018;
   var vAdd = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
   var vSub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
@@ -52545,7 +52546,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
     }
     /** The height of the hips, standing: a little short of straight. */
     get standing() {
-      return this.reach * 0.97;
+      return this.reach * WALK_STANDING;
     }
     get forward() {
       return { x: Math.sin(this.heading), y: 0, z: Math.cos(this.heading) };
@@ -52858,7 +52859,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
       shoulderHeight: at("leftUpperArm").y - hipY
     };
     const hips = scene.getObjectByName("hips");
-    hips.position.y -= hipY - ((thigh + shin) * 0.97 + ankleY);
+    hips.position.y -= hipY - ((thigh + shin) * WALK_STANDING + ankleY);
+    scene.userData.ankleY = ankleY;
     scene.updateMatrixWorld(true);
     const shoulder = at("leftUpperArm");
     const torso = docentTorso(scene) ?? {
@@ -53003,6 +53005,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
     let heading = 0;
     let turning = false;
     let wait = 0;
+    let posed = false;
     const walkedAt = new Vector3();
     let disposed = false;
     const materials = [];
@@ -53042,6 +53045,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
         walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
         walkedAt.copy(at);
       }
+      if (!posed) moves = "full";
       if (moves === "glide") {
         model2.position.copy(at);
         model2.rotation.set(0, heading, 0);
@@ -53057,6 +53061,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
         dt = wait;
       }
       wait = 0;
+      posed = true;
       const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
       walkedAt.copy(at);
       const rise = pose.pelvis.y - walker.standing;
@@ -53139,6 +53144,30 @@ else diffuseColor.rgb = pGlow * 0.3;`
     };
     if (now) dress(now);
     return figure2;
+  }
+  function docentStance(figure2) {
+    const model2 = figure2.model.getObjectByName("docent");
+    if (!model2) return null;
+    model2.updateWorldMatrix(true, true);
+    const at = (name) => docentPlaceOf(model2.getObjectByName(name));
+    const deg = (r) => Math.round(r * 1800 / Math.PI) / 10;
+    const knee = (side) => {
+      const [hip, knee2, foot] = [at(`${side}UpperLeg`), at(`${side}LowerLeg`), at(`${side}Foot`)];
+      return deg(knee2.clone().sub(hip).angleTo(foot.clone().sub(knee2)));
+    };
+    const arm = (side) => {
+      const d = at(`${side}LowerArm`).sub(at(`${side}UpperArm`)).normalize();
+      return deg(Math.asin(MathUtils.clamp(d.y, -1, 1)));
+    };
+    const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
+    const hips = at("hips");
+    const floor = figure2.group.localToWorld(figure2.head.position.clone()).y - DOCENT_STANDING_EYES;
+    return {
+      knees: [knee("right"), knee("left")],
+      arms: [arm("right"), arm("left")],
+      hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
+      feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) - floor) * 1e3) / 1e3
+    };
   }
   function isDocent(figure2) {
     return typeof figure2.step === "function";
@@ -55698,6 +55727,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
             look: a.member.look,
             figure: isDocent(a.figure) ? "docent" : "simple",
             steps: isDocent(a.figure) ? a.figure.steps : 0,
+            stance: isDocent(a.figure) ? docentStance(a.figure) : null,
             guest: a.member.guest,
             identity: a.member.identity ?? null
           };

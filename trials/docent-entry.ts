@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { generatedLook } from "@nswp/core";
-import { createDocent, docentFile, docentPlan, type DocentFigure } from "../packages/sdk/src/docent.js";
+import { createDocent, docentFile, docentPlan, docentStance, type DocentFigure } from "../packages/sdk/src/docent.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(960, 640);
@@ -124,6 +124,11 @@ window.docentTrial = {
       levels: [0, 1, 2].map((l) => plan.filter((p) => p.level === l).length),
       steps: crowd.reduce((s, p) => s + p.d.steps, 0),
     };
+  },
+  /** How each one stands now (`docentStance`), with the level and moves the room chose for it. */
+  stances() {
+    const plan = docentPlan(crowd.map((p) => p.d.head.position.distanceTo(camera.position)));
+    return crowd.map((p, i) => ({ ...docentStance(p.d), ...plan[i] }));
   },
   /** Point the camera: from where, at what. */
   look(from: number[], at: number[]) {

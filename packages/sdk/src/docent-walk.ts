@@ -64,6 +64,13 @@ export interface WalkerPose {
 /** How far a head turns, tips up and tips down from the body's front, in degrees: past the turn, the body turns. */
 export const NECK = { turn: 80, up: 45, down: 60 } as const;
 
+/**
+ * How much of a leg's reach the hips stand at, standing still: a person's knees nearly straight (about 11 degrees
+ * for the Docent). The playground stood at 0.97, which on the Docent's short legs bent the knees 26 degrees: a
+ * crouch, seen from behind as a body pitched forward.
+ */
+export const WALK_STANDING = 0.995;
+
 /** How far the hips rise and fall in a step, in metres. */
 const WALK_BOB = 0.018;
 
@@ -166,7 +173,7 @@ export class Walker {
   }
   /** The height of the hips, standing: a little short of straight. */
   get standing() {
-    return this.reach * 0.97;
+    return this.reach * WALK_STANDING;
   }
   private get forward(): Vec {
     return { x: Math.sin(this.heading), y: 0, z: Math.cos(this.heading) };
