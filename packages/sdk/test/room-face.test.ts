@@ -1,0 +1,88 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getPublicKey } from "@nswp/core";
+
+/**
+ * The emoji on a member's face (NSWP-06, the `face` word; the chat's `/face`): one emoji, said with their look, taken
+ * at most once in two seconds from a member. As in room-avatar.test.ts, a session is stood up with stand-ins for the
+ * other members' connections and handed what a channel would.
+ */
+const WORLD = "https://world.example/";
+const key = (n: number) => sha256(utf8ToBytes(`nswp room face test key ${n}`));
+type Member = import("../src/room.js").Member;
+let RoomSession: typeof import("../src/room.js").RoomSession;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  vi.stubGlobal("location", { origin: "https://world.example", pathname: "/" });
+  vi.stubGlobal("RTCPeerConnection", class {
+    connectionState = "connected";
+    signalingState = "stable";
+    close() {}
+    getTransceivers() { return []; }
+  });
+  ({ RoomSession } = await import("../src/room.js"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function room() {
+  const s = new RoomSession({ world: WORLD, relays: [] });
+  const faces: [string, string][] = [];
+  s.on("face", (m: Member, emoji: string) => faces.push([m.pubkey.slice(0, 4), emoji]));
+  const internals = s as unknown as { createPeer(pubkey: string): { member: Member; open: boolean; pose?: unknown }; wirePoseChannel(peer: unknown, ch: unknown): void };
+  const arrive = (n: number) => {
+    const pubkey = getPublicKey(key(100 + n));
+    const peer = internals.createPeer(pubkey);
+    const sent: string[] = [];
+    const ch: Record<string, unknown> = { readyState: "open", send: (t: string) => void sent.push(t) };
+    internals.wirePoseChannel(peer, ch);
+    (ch.onopen as () => void)();
+    const say = (text: string) => (ch.onmessage as (e: { data: string }) => void)({ data: text });
+    return { member: peer.member, say, sent };
+  };
+  return { s, faces, arrive };
+}
+
+describe("the emoji on a member's face", () => {
+  it("is one emoji, kept whole; anything else is nothing; and the same said again is nothing new", () => {
+    const r = room();
+    const ada = r.arrive(1);
+    ada.say("face:👍🏽");
+    expect(ada.member.face).toBe("👍🏽");
+    ada.say("face:👍🏽");
+    expect(r.faces).toHaveLength(1);
+    vi.advanceTimersByTime(2500);
+    ada.say("face:hello");
+    expect(ada.member.face).toBeUndefined();
+    expect(r.faces.at(-1)?.[1]).toBe("");
+  });
+  it("is taken at most once in two seconds from one member", () => {
+    const r = room();
+    const ada = r.arrive(1);
+    ada.say("face:😀");
+    ada.say("face:😢");
+    expect(ada.member.face).toBe("😀");
+    vi.advanceTimersByTime(2100);
+    ada.say("face:😢");
+    expect(ada.member.face).toBe("😢");
+  });
+  it("is said by this visitor to everyone, a few times, and with their look to anyone who comes in later", () => {
+    const r = room();
+    const ben = r.arrive(2);
+    r.s.setFace("🎉 and words");
+    // Not one emoji alone: nothing to show.
+    r.s.setFace("hello");
+    expect(r.s.self.face).toBeUndefined();
+    r.s.setFace("🎉");
+    expect(r.s.self.face).toBe("🎉");
+    // Someone coming in later is told it with the rest of how this visitor looks.
+    const cal = r.arrive(3);
+    expect(cal.sent.some((t) => t === "face:🎉")).toBe(true);
+    void ben;
+    r.s.setFace("");
+    expect(r.s.self.face).toBeUndefined();
+  });
+});

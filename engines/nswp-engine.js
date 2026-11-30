@@ -4668,6 +4668,31 @@ var NSWP = (() => {
   function bubbleSeconds(text2) {
     return Math.min(12, 4 + [...text2].length * 0.06);
   }
+  var FACE_EMOJI_MS = 5e3;
+  var FACE_EMOJI_MOST = 8;
+  function emojiOnly(text2) {
+    if (typeof text2 !== "string")
+      return null;
+    const line3 = text2.trim();
+    if (!line3 || line3.length > 200)
+      return null;
+    const Seg = Intl.Segmenter;
+    const parts3 = Seg ? [...new Seg(void 0, { granularity: "grapheme" }).segment(line3)].map((s) => s.segment) : [...line3];
+    const out = [];
+    for (const part of parts3) {
+      if (/^\s+$/u.test(part))
+        continue;
+      const pictograph = /\p{Extended_Pictographic}/u.test(part) && (/\p{Emoji_Presentation}/u.test(part) || part.includes("\uFE0F") || part.includes("\u200D") || /\p{Emoji_Modifier}/u.test(part));
+      const flag = /^\p{Regional_Indicator}{2}$/u.test(part);
+      const keycap = /^[0-9#*]️?⃣$/u.test(part);
+      if (!pictograph && !flag && !keycap)
+        return null;
+      out.push(part);
+      if (out.length > FACE_EMOJI_MOST)
+        return null;
+    }
+    return out.length ? out : null;
+  }
 
   // packages/core/dist/rating.js
   var SITE_MARKS = ["nswp:world", "bitlogin:site"];
@@ -10361,6 +10386,7 @@ postMessage({ t: "started" });
     return Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
   };
   var AVATAR_EVERY_MS = 3e3;
+  var FACE_EVERY_MS = 2e3;
   function modelOf(note, author) {
     if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
     return readLookModel(note) ?? void 0;
@@ -10422,6 +10448,7 @@ postMessage({ t: "started" });
         identity: /* @__PURE__ */ new Set(),
         recording: /* @__PURE__ */ new Set(),
         holding: /* @__PURE__ */ new Set(),
+        face: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
         video: /* @__PURE__ */ new Set(),
@@ -10453,6 +10480,8 @@ postMessage({ t: "started" });
       __publicField(this, "avatar", null);
       /** The item this visitor says they are holding, by its coordinate, or "". */
       __publicField(this, "held", "");
+      /** The emoji this visitor shows on their face until they change it, or "". */
+      __publicField(this, "face", "");
       /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
       __publicField(this, "tints", "");
       __publicField(this, "passUntil", 0);
@@ -10809,7 +10838,16 @@ postMessage({ t: "started" });
             }
           } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
           else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
-          else if (e.data.startsWith("hold:")) {
+          else if (e.data.startsWith("face:")) {
+            const emoji = emojiOnly(e.data.slice(5))?.[0] ?? "";
+            const now = Date.now();
+            if ((peer.member.face ?? "") !== emoji && now - (peer.faceAt ?? -FACE_EVERY_MS) >= FACE_EVERY_MS) {
+              peer.faceAt = now;
+              if (emoji) peer.member.face = emoji;
+              else delete peer.member.face;
+              this.emit("face", peer.member, emoji);
+            }
+          } else if (e.data.startsWith("hold:")) {
             const item = itemCoordinate(e.data.slice(5));
             if ((peer.member.holding ?? "") !== item) {
               if (item) peer.member.holding = item;
@@ -10996,7 +11034,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held) return;
+      if (!this.look && !this.pass && !this.held && !this.face) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -11008,6 +11046,7 @@ postMessage({ t: "started" });
           if (avatar) ch.send(`avatar:${avatar}`);
           if (this.held) ch.send(`hold:${this.held}`);
           if (this.held && this.tints) ch.send(this.tints);
+          if (this.face) ch.send(`face:${this.face}`);
         } catch {
         }
         if (--left > 0) setTimeout(say3, 1500);
@@ -11247,6 +11286,24 @@ postMessage({ t: "started" });
           } catch {
           }
         }
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
+     * Show an emoji on this visitor's face until they change it (the chat's `/face`), or "" to clear it. The others are
+     * told the emoji and nothing else, now and as anyone comes in later. Anything that isn't one emoji is "".
+     */
+    setFace(emoji) {
+      const next = emojiOnly(emoji)?.[0] ?? "";
+      if (next === this.face) return;
+      this.face = next;
+      if (next) this.self.face = next;
+      else delete this.self.face;
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.face !== next) return;
+        this.tellAll(`face:${next}`);
         if (--left > 0) setTimeout(say3, 700);
       };
       say3();
@@ -52916,6 +52973,20 @@ if (fuv.x <= 1.0) {
     }
     return got;
   }
+  function emojiDots(emoji) {
+    if (typeof document === "undefined") return null;
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = EYE_DOTS;
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#0a0f15";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    g.fillText(emoji, canvas.width / 2, canvas.height / 2 + 1);
+    return canvas;
+  }
 
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
@@ -55109,7 +55180,25 @@ if (fuv.x <= 1.0) {
     };
     onChatChange(() => {
       if (!showsChat()) for (const a of avatars.values()) dropBubble(a);
+      for (const a of avatars.values()) paintFace(a);
     });
+    const paintFace = (a) => {
+      const f = a.figure;
+      if (!isDocent(f)) return;
+      const now = Date.now();
+      const written = a.faceWritten && a.faceWritten.until > now ? a.faceWritten.emoji : "";
+      const emoji = showsChat() ? written || (a.member.face ?? "") : "";
+      a.faceShown = emoji;
+      f.setFace((emoji ? emojiDots(emoji) : null) ?? a.facePicture ?? null);
+    };
+    const faceFromChat = (a, text2) => {
+      const emoji = emojiOnly(text2)?.[0];
+      if (!emoji || !showsChat() || !isDocent(a.figure)) return;
+      a.faceWritten = { emoji, until: Date.now() + FACE_EMOJI_MS };
+      clearTimeout(a.faceTimer);
+      a.faceTimer = setTimeout(() => paintFace(a), FACE_EMOJI_MS + 20);
+      paintFace(a);
+    };
     const showDocentScreens = (a) => {
       const f = a.figure;
       if (!isDocent(f)) return;
@@ -55120,7 +55209,10 @@ if (fuv.x <= 1.0) {
           if (a.figure === f && avatars.has(a.member.pubkey)) set(c);
         });
       };
-      show(a.member.picture, EYE_DOTS, (c) => f.setFace(c));
+      show(a.member.picture, EYE_DOTS, (c) => {
+        a.facePicture = c;
+        paintFace(a);
+      });
       show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
     };
     const dropPicture = (a) => {
@@ -55359,6 +55451,7 @@ if (fuv.x <= 1.0) {
       const a = avatars.get(pubkey);
       if (!a) return;
       avatars.delete(pubkey);
+      clearTimeout(a.faceTimer);
       play2?.left(pubkey);
       a.audio?.disconnect();
       stopTune(a);
@@ -55522,6 +55615,11 @@ if (fuv.x <= 1.0) {
       s.on("said", (m, line3) => {
         const a = avatars.get(m.pubkey);
         if (a) showBubble(a, line3.text, bubbleSeconds(line3.text));
+        if (a) faceFromChat(a, line3.text);
+      });
+      s.on("face", (m) => {
+        const a = avatars.get(m.pubkey);
+        if (a) paintFace(a);
       });
       s.on("pose", (m, pose) => {
         const a = avatars.get(m.pubkey);
@@ -55941,6 +56039,7 @@ if (fuv.x <= 1.0) {
             steps: isDocent(a.figure) ? a.figure.steps : 0,
             stance: isDocent(a.figure) ? docentStance(a.figure) : null,
             screens: isDocent(a.figure) ? a.figure.showing : null,
+            faceEmoji: a.faceShown ?? "",
             guest: a.member.guest,
             identity: a.member.identity ?? null
           };
@@ -63011,6 +63110,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!s) return;
       controls2.chat.attach(
         (text2) => {
+          const face = /^\/face(?:\s+(.*))?$/su.exec(text2.trim());
+          if (face) {
+            const asked2 = (face[1] ?? "").trim();
+            const emoji = asked2 ? emojiOnly(asked2)?.[0] : "";
+            if (emoji === void 0) return "Only an emoji goes on your face: /face \u{1F600}, or /face alone to clear it.";
+            s.setFace(emoji);
+            controls2.chat.add({ note: true, text: emoji ? `Your face shows ${emoji} to everyone here until you change it: /face alone clears it.` : "Your face is your own again." });
+            return null;
+          }
           const how = s.say(text2);
           if (how === "slow") return "That is a lot at once. Wait a moment, then send it again.";
           if (how === "said" && s.members.length === 0) controls2.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });

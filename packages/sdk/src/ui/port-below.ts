@@ -288,6 +288,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
    * a thing in their own bag: bagging.ts): taken each time that world describes itself, and said once, to the next
    * page, so that what they held is in their hand there too (the owner, 2026-11-30: "why dont items stay in my hand
    * when i move from world to world?"). That page takes it up only where it is in their own bag (protocol/17-items.md).
+   * A client whose own settings leave `holding` out says nothing here, and that is right too where it carries it on
+   * the link its own Airlock builds, as BitPortal's shell does: the world hears it from the link. Not to be mended.
    */
   let heldAsTheyLeft: MenuSettings["holding"] = undefined;
   const watchers = new Set<() => void>();

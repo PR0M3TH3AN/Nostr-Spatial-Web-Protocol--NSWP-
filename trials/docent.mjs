@@ -165,6 +165,20 @@ try {
   await ada.ev(([x, z]) => window.__nswpTest.teleport(x, z), [ax, az + 1.2]);
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-face-and-chest.png") });
+  // An emoji written alone in the room goes on the writer's face for five seconds (slice 3), read from the line Ben
+  // already gets; then her picture is back.
+  const faceOf = async () => (await ben.info())[0]?.faceEmoji ?? null;
+  await ada.ev(() => window.__nswpTest.controls.chat.send("🎉"));
+  check("Ada writes 🎉 alone: Ben sees it on her face", !!(await until(ben, (people) => people[0]?.faceEmoji === "🎉", 8000)), await faceOf());
+  await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-emoji.png") });
+  check("five seconds on, her face is her picture again", !!(await until(ben, (people) => people[0]?.faceEmoji === "" && people[0]?.screens?.face === "picture", 9000)), { face: await faceOf(), screens: (await ben.info())[0]?.screens });
+  // "/face 😎" holds one until she changes it; "/face" alone clears it.
+  await ada.ev(() => window.__nswpTest.controls.chat.send("/face 😎"));
+  check("/face 😎: Ben sees it on her face", !!(await until(ben, (people) => people[0]?.faceEmoji === "😎", 8000)), await faceOf());
+  await ben.page.waitForTimeout(6500);
+  check("and it stays past five seconds, until she changes it", (await faceOf()) === "😎", await faceOf());
+  await ada.ev(() => window.__nswpTest.controls.chat.send("/face"));
+  check("/face alone: her face is her picture again", !!(await until(ben, (people) => people[0]?.faceEmoji === "", 8000)), await faceOf());
   // Ben turns other people's pictures off: her eye and chest go back to her face from the set and her mark.
   await ben.ev(() => window.__nswpTest.controls.run("people-pictures"));
   check("with Ben's pictures off, her eye shows the face her mark chooses and her chest her mark", !!(await until(ben, (people) => people[0]?.screens?.face === "set" && people[0]?.screens?.chest === "mark", 10000)), (await ben.info())[0]?.screens);

@@ -16,6 +16,7 @@ import {
   buildSignal,
   CHAT_LIMITS,
   createChatGate,
+  emojiOnly,
   parseSay,
   type ChatGate,
   ROOM_RELAYS,
@@ -94,6 +95,8 @@ export interface Member {
   recording: boolean;
   /** The item they say they are holding, by its coordinate (protocol/17-items.md). Left out when they hold nothing. */
   holding?: string;
+  /** The emoji they show on their face until they change it (`/face`, the room word `face`). Left out for none. */
+  face?: string;
   /**
    * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
    * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -190,6 +193,8 @@ interface Events {
   recording: (member: Member, on: boolean) => void;
   /** A member took an item in hand, or put it away: its coordinate, or "". */
   holding: (member: Member, item: string) => void;
+  /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
+  face: (member: Member, emoji: string) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
   play: (member: Member, said: string) => void;
   audio: (member: Member, stream: MediaStream) => void;
@@ -248,6 +253,8 @@ interface Peer {
   avatar?: string;
   /** When a new look note was last taken from them, in milliseconds: no oftener than `AVATAR_EVERY_MS`. */
   avatarAt?: number;
+  /** When their face's emoji last changed here: a new one is taken no oftener than every two seconds. */
+  faceAt?: number;
   /** What that note came to, checked once for the key their pass names: its signature isn't checked again at every redraw. */
   avatarRead?: { text: string; author: string; model: LookModel | undefined };
   /** The last pass they showed, word for word, so the same one isn't checked twice. */
@@ -351,6 +358,8 @@ const hexToBytes = (hex: string): Uint8Array => {
  * visit as a rule; a member who sends new ones faster is heard this often and no more.
  */
 export const AVATAR_EVERY_MS = 3000;
+/** The least time between two changes of one member's face (`face`) that are taken: the rest are dropped. */
+const FACE_EVERY_MS = 2000;
 
 /** The model a look note names, if it is really a look note signed by `author`. */
 function modelOf(note: unknown, author: string): LookModel | undefined {
@@ -418,6 +427,7 @@ export class RoomSession {
     identity: new Set(),
     recording: new Set(),
     holding: new Set(),
+    face: new Set(),
     play: new Set(),
     screen: new Set(),
     video: new Set(),
@@ -449,6 +459,8 @@ export class RoomSession {
   private avatar: string | null = null;
   /** The item this visitor says they are holding, by its coordinate, or "". */
   private held = "";
+  /** The emoji this visitor shows on their face until they change it, or "". */
+  private face = "";
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   private tints = "";
   private passUntil = 0;
@@ -853,7 +865,18 @@ export class RoomSession {
           }
         } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
         else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
-        else if (e.data.startsWith("hold:")) {
+        else if (e.data.startsWith("face:")) {
+          // The emoji they show on their face until they change it: one, or "" for none. The same said again costs
+          // nothing; a change is taken no oftener than every two seconds from each member.
+          const emoji = emojiOnly(e.data.slice(5))?.[0] ?? "";
+          const now = Date.now();
+          if ((peer.member.face ?? "") !== emoji && now - (peer.faceAt ?? -FACE_EVERY_MS) >= FACE_EVERY_MS) {
+            peer.faceAt = now;
+            if (emoji) peer.member.face = emoji;
+            else delete peer.member.face;
+            this.emit("face", peer.member, emoji);
+          }
+        } else if (e.data.startsWith("hold:")) {
           // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing".
           const item = itemCoordinate(e.data.slice(5));
           if ((peer.member.holding ?? "") !== item) {
@@ -1067,7 +1090,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held) return;
+    if (!this.look && !this.pass && !this.held && !this.face) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1081,6 +1104,8 @@ export class RoomSession {
         if (this.held) ch.send(`hold:${this.held}`);
         // And the colours they chose for it, which go with it.
         if (this.held && this.tints) ch.send(this.tints);
+        // The emoji on their face, with their look, so someone who comes in later sees it.
+        if (this.face) ch.send(`face:${this.face}`);
       } catch {
         /* the channel closed under us */
       }
@@ -1351,6 +1376,26 @@ export class RoomSession {
           /* that connection is closing */
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Show an emoji on this visitor's face until they change it (the chat's `/face`), or "" to clear it. The others are
+   * told the emoji and nothing else, now and as anyone comes in later. Anything that isn't one emoji is "".
+   */
+  setFace(emoji: string): void {
+    const next = emojiOnly(emoji)?.[0] ?? "";
+    if (next === this.face) return;
+    this.face = next;
+    if (next) this.self.face = next;
+    else delete this.self.face;
+    // Said a few times, because the channel doesn't try again.
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.face !== next) return;
+      this.tellAll(`face:${next}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

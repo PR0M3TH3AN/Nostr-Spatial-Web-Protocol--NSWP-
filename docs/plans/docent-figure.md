@@ -261,6 +261,16 @@ Pictures go to the orchestrator with each; none is committed.
 - **Proposed names:** `DocentFigure.setFace`, `setChest` and `showing`; `screens` in a person's info, for tests.
 - Not yet: the emoji (slice 3), the blink, a designation on an agent's chest (slice 4).
 
+## Slice 3, as built (2026-11-30)
+
+- **A chat line that is only emoji** shows its first on the writer's face for `FACE_EMOJI_MS` (5 s), read from the
+  line every reader has. **`/face 😀`** sets one until changed (the room word `face`, said with the look; a change
+  taken at most once in 2 s); `/face` alone clears it.
+- **The face, first that applies:** the emoji just written; the `/face` one; their picture; the face their mark
+  chooses. Only for a viewer who shows the room's words; drawn by the viewer's own emoji font into the 24 by 24 dots.
+- **Proposed names:** `RoomSession.setFace(emoji)`, `Member.face`, the room event `face`; `faceEmoji` in a person's
+  room info, for tests.
+
 ## Not in phase 1
 
 A headset driving the body, sizes, hands closing as the visitor's, sitting, a

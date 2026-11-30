@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { mayShareScreen, screenNotHere } from "./client-frame.js";
-import { CHAT_LIMITS, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
+import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
 
@@ -759,6 +759,17 @@ export function addRoomControls(
     if (!s) return;
     controls.chat.attach(
       (text) => {
+        // "/face 😀" shows an emoji on their face until they change it, to everyone here; "/face" alone clears it.
+        // It isn't said to the room as words.
+        const face = /^\/face(?:\s+(.*))?$/su.exec(text.trim());
+        if (face) {
+          const asked = (face[1] ?? "").trim();
+          const emoji = asked ? emojiOnly(asked)?.[0] : "";
+          if (emoji === undefined) return "Only an emoji goes on your face: /face 😀, or /face alone to clear it.";
+          s.setFace(emoji);
+          controls.chat.add({ note: true, text: emoji ? `Your face shows ${emoji} to everyone here until you change it: /face alone clears it.` : "Your face is your own again." });
+          return null;
+        }
         const how = s.say(text);
         if (how === "slow") return "That is a lot at once. Wait a moment, then send it again.";
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
