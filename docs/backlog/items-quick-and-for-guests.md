@@ -9,6 +9,8 @@
   be quick to add to my bag/inventory and if its allowed by the world
   then guests should be able to as well. All bitportal worlds should
   allow guests to use items."
+  And: "and all worlds should have the same HUD with user pinned items
+  traveling across worlds seamlessly. Same for items in hand".
 - **Who:** the kit (the Bag, items, what is carried through a door) and
   BitPortal (the room, the shell's menu, every world's settings).
 - **State:** live faults, briefed the same day, ahead of new work.
@@ -51,3 +53,17 @@
    BitPortal's shell some of its tabs are dropped; and in a narrow window
    its first sheet came up as an empty blurred panel. To be reproduced as
    the owner has it (his own Brave, through the portal) and mended.
+7. **One HUD in every world, and what is pinned travels:** the same bar,
+   the same tabs in the same order in every world, with the things a
+   visitor pinned carried from world to world as what is in their hand
+   is. BitPortal compares the nine worlds in its shell and lists each
+   difference with its cause; the builder says what of a visitor's bar is
+   carried today and carries the rest.
+
+## Briefed (2026-11-30)
+
+The NSWP builder, ahead of the Docent's second slice: a guest's bag made
+without a word and items on to start with; one press to take and hold;
+what is held, and what is pinned, carried through a door. BitPortal:
+reproduce as the owner has it, the Arcade's HUD and every world against
+the Grove, every world's and item's say on guests, and its own fixes.
