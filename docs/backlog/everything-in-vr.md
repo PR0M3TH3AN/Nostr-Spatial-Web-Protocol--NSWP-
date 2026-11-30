@@ -149,6 +149,38 @@ Not tried on a real headset and phone. For BitLogin's next release: the
 pairing line to say outright that a world let in can read the person's
 files; the pairing hash timed on the owner's Quest and phone.
 
+## The VR way in BitPortal's own room (open, put to the owner 2026-11-30)
+
+Found the day the VR way went live: it does not reach the portal's own
+room. The room signs through BitLogin's application client, which has no
+VR way; the VR way is in BitLogin's signer page, which the kit's world
+signer talks to. And once the visitor allows BitPortal's own set ("Sign
+in here"), every BitLogin frame at that address is an application and
+answers the VR way's asks with "Do this on BitLogin's own page."
+
+BitLogin's written answer (read from its main 8e03209, nothing run):
+
+- **What it would build:** the rule kept per frame, not per address. A
+  second frame in the room, the kit's world signer, restores the family's
+  grant as a plain family site with the VR way; the application client's
+  frame keeps the set and never has `vr`. No session carries both, so
+  every floor stands as written. About a day and a half in BitLogin, a
+  kit piece (a place hands the menu its signer outright), and the room
+  drawing the kit's screens.
+- **What it widens:** a page at that address would hold both at once,
+  the set's silent powers (signing its kinds, reading sealed notes,
+  private messages) and the VR way's self-pressed ones (the wallet, Files,
+  buying), where today it has one or the other. For any known application
+  in a known family, not only the portal; only where the person chose the
+  VR way for the family and allowed the set; turned off for both by "Turn
+  off BitLogin inside VR". No screen the person saw says they get both, so
+  the Allow's words would have to.
+- **The alternative:** leave it, and have the room say "In this room,
+  your wallet and files open on BitLogin's own page."
+
+The orchestrator's recommendation: build it, with the Allow screen saying
+so. The owner's to decide.
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
