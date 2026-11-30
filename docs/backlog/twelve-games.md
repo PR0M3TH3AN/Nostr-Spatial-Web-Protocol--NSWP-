@@ -36,3 +36,12 @@
   of the twelve (look and feel, bodies, items, skills, scenes, talk and
   quests, layers, size), and an order that builds each layer once. The
   owner's to choose where to start.
+
+## Where to start (the owner, 2026-11-30)
+
+Offered the plan's order, asked "Which game should the playground start
+with?", the owner said: "Start with bowling". The agents session was
+briefed the same day: bowling as an area of the playground, built for the
+layer under it (things that move as things do, and a match as data), with
+agents as bowlers by rules. A physics library, if one is wanted, is the
+owner's word in that session before anything is fetched. Not started.

@@ -10,7 +10,7 @@ Yes. The playground has shown the three things real games need from agents:
 skills that are general (items never seen before, D140), skills that add up
 (sixteen of eighteen hold with every other one on, D146), and a body with
 human limits (D151, D154). What the twelve games need beyond that is not
-mostly more skills. It is **eight layers the skills stand on**, each needed by
+mostly more skills. It is **nine layers the skills stand on**, each needed by
 several games. Build a layer once, in the smallest game that needs it, and
 every later game gets it.
 
@@ -30,7 +30,7 @@ every later game gets it.
 - **Three tiers:** NPC (rules, free), Cast member (a model as the voice),
   Companion (memory across worlds).
 
-## The eight layers
+## The nine layers
 
 | # | Layer | What it is | Games that need it | Today |
 |---|---|---|---|---|
@@ -42,6 +42,8 @@ every later game gets it.
 | 6 | **Vehicles** | A thing with seats and controls that a body sits in and operates; the vehicle is its own body with its own skills (drive, fly, dive), driven by whoever holds the controls | 7, 8, 9, 11, 12 (a pod) | Sitting, grips and "operate" exist; no vehicle |
 | 7 | **Close work and powers** | Strikes with reach, arc and time; blocking; bows; spells as things sent with effects; effects beyond health (slow, burn, stun, heal) | 6, 10, 12, 2 | Shots and `health` only |
 | 8 | **A director** | Something above the agents that paces a game: waves, a hunt, a story's beats, traffic. It gives hints and sets scenes; agents still act by their own senses and skills | 2, 3, 6, 10, 11, 12 | Scripted scenes and triggers (D141) |
+
+| 9 | **What a player means, in every way of playing** | A game says what a player can mean (`aim`, `use`, `take`, `throw`, `strike`, `steer`, `choose`) and never a key; the kit turns each into a headset first, then an intense desk, a casual desk and a phone. Agents mean things the same way. (`docs/backlog/intent-in-every-mode.md`; the owner, 2026-11-30) | all | Getting about only (`actions.ts`); an item's two presses |
 
 Two more, smaller and wanted by many: **crowds for nothing** (D102: far ones
 cheap, near ones full) and **what someone knows and says** (alibis, clues,
