@@ -1952,6 +1952,26 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A small new game built with the toolkit: a café (D136, 2026-11-30; free)
+
+- **The owner's test** of whether the toolkit is quicker than from scratch
+  ("Yes, build it"): a bartender on the free rules serves twelve customers
+  who order in their own words, each scored by what they mean ("Can I get
+  a coffee?" counts only if they end up holding a mug with coffee in it).
+- **8 of 12 with no engine change:** chained orders worked from data alone
+  ("make me a tea" boiled the kettle first). **12 of 12** after two
+  general rules (51 lines): `readyWhen` on a carried thing, made ready
+  before it is handed over; and a line with no verb that asks ("An orange
+  juice, please") means "bring me" it (the first try took any verbless
+  line and broke prohibitions; narrowed to lines that ask).
+- **Cost:** 192 lines of data, a 132-line loop and a 45-line test, on
+  11,880 lines of toolkit; no new skill; about six minutes of the agent's
+  working time. From scratch wasn't built, so that side isn't measured.
+- *For the worlds' format:* `readyWhen` on things that are carried (a cup
+  full, a lantern lit). *For rules:* a verbless line is a request only
+  when it asks. *For the kit:* a service game needed only data; worth a
+  template world for "a counter, a shelf, things made on request".
+
 ## A guide, a checker, a harness and a plugin for builders (D134, D135, 2026-11-30; free)
 
 - **A guide for developers and coding agents** (the owner's "Yes we need
