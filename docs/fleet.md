@@ -324,6 +324,7 @@ when. Ask the orchestrator before using one that isn't here.
 | `scripts/lan-address.mjs`: `lanAddress`, `anyAddress`, `waitForLanAddress`; the env `LAN_WAIT_MS` | the BitPortal session | the local sites served at the machine's own network address, never a VPN's (#348) | 2026-11-23 |
 | `nextVersion`, `cutVersion` (`scripts/release-prepare.mjs`); the env `NSWP_RELEASE_WORK`, `NSWP_RELEASE_WAIT_MS`, `NSWP_RELEASE_POLL_MS` | the BitPortal session | `npm run release:prepare` (#344) | 2026-11-23 |
 | The hello's `"first":true` (NSWP-06), `buildHello(..., { first })`, `Member.joinedAfterYou`; a frame's `view.moving` | the BitPortal session | only the one arriving steps aside. The engine event `stepAside` given earlier is not used: a frame's existing `nudge` does it | 2026-11-22 |
+| Kind **27305**, the device grant (ephemeral, carried with the pass, never from a relay); kind **37312** with `d` = `nswp-devices-out`, the list of devices signed out; the tags `nswp:device`, `nswp:origin`, `nswp:label`; `device` in the arrival context; `VerifiedPass.device`. BitLogin's half: the signer's `state.device: true`, the pass reply `{ t: "signed", event, device }`, refusals reading "do this from your phone" | the NSWP builder | device keys, Way 2: a headset holds a key of its own (`docs/plans/headset-device-keys.md`) | 2026-11-25 |
 
 ## Trying things together
 

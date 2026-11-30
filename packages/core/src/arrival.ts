@@ -35,6 +35,11 @@ export interface Arrival {
   /** The secret half of the session key the pass names, as 64 hex characters. A throwaway, made for this trip. */
   sessionKey?: string;
   /**
+   * The device grant behind the pass (protocol/10-identity.md, "A device's own key"), where the pass was made by a
+   * headset's own key: the identity saying that device key may make passes here. Present only with `pass`.
+   */
+  device?: NostrEvent;
+  /**
    * The visitor left a headset session to make this trip. A world offers the
    * way back into one before anything else (protocol/02-doors.md). It says
    * what they were doing, not who they are.
@@ -166,6 +171,11 @@ export function decodeArrival(value: string): Result<Arrival> {
       out.pass = json.pass as NostrEvent;
       out.sessionKey = json.sessionKey as string;
     } else c.warn("invalid_pass", "pass", "Ignoring a pass that doesn't come with the session key it names.");
+  }
+  if (json.device !== undefined) {
+    // A device grant is about the pass: kept with it, and only where it is an event made by another key than the pass.
+    if (out.pass && hasEventShape(json.device) && (json.device as NostrEvent).pubkey !== out.pass.pubkey) out.device = json.device as NostrEvent;
+    else c.warn("invalid_device", "device", "Ignoring a device grant that doesn't come with a pass it could be for.");
   }
   if (json.immersive !== undefined && json.immersive !== false) {
     if (json.immersive === true) out.immersive = true;

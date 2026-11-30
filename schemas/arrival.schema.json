@@ -5,7 +5,7 @@
   "description": "The JSON inside #nswp=<base64url, no padding>. Destinations must read it, then remove it from the URL with history.replaceState before loading third-party scripts. Assertions and receipts are untrusted until verified server-side. See spec §4.4.",
   "type": "object",
   "required": ["v"],
-  "dependentRequired": { "pass": ["sessionKey"], "sessionKey": ["pass"] },
+  "dependentRequired": { "pass": ["sessionKey"], "sessionKey": ["pass"], "device": ["pass"] },
   "properties": {
     "v": { "type": "string", "pattern": "^nswp/arrival/" },
     "entry": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
@@ -16,6 +16,7 @@
     "look": { "type": "string", "maxLength": 600 },
     "pass": { "$ref": "pass.schema.json" },
     "sessionKey": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The secret half of the session key the pass names. Present only with `pass`." },
+    "device": { "$ref": "device-grant.schema.json", "description": "The device grant behind the pass, where a headset's own key made it (protocol/10-identity.md, \"A device's own key\"). Present only with `pass`." },
     "immersive": { "type": "boolean", "description": "True when the visitor left a headset session to make this trip." },
     "home": { "type": "boolean", "description": "True when this world is where the visitor starts, and their own client has brought them home." },
     "joined": { "type": "boolean", "description": "True when the visitor was in a room where they came from and stays among people here: the world joins its open room without asking again." },

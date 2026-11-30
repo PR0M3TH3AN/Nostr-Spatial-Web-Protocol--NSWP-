@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Device keys, part 1: the protocol, the vectors and the core's checks** (NSWP-10, "A device's own key"; NSWP-03's `device`; NSWP-06's `device:` message; core `pass.ts` and `arrival.ts`; `schemas/device-grant.schema.json`, `schemas/arrival.schema.json`; `scripts/generate-vectors.ts`, `vectors/passes.json`, `vectors/arrivals.json`; `docs/plans/headset-device-keys.md`). The owner, 2026-11-25: "Yes, build the core". A headset signed in from a phone holds a key of its own, never the account's.
+  - **The device grant, kind 27305:** the identity, on the phone, says a device key may make passes for it at one site or a family (`https://*.domain`), for 30 days at most, with an optional label. It travels beside the pass: `device` in the arrival context, `device:<grant>` before `id:` in a room. Never from a relay.
+  - **`verifyRoomPass(..., { device, devicesOut })`:** a pass signed by the device key, with a grant that checks out, is the identity's. `VerifiedPass.device` says which device made it ("" where the identity signed it). A pass whose grant fails is the device key's own: a stranger's. Each refusal has its code and a vector.
+  - **The list of devices signed out, kind 37312** (`d` = `nswp-devices-out`): `buildDevicesOut` and `parseDevicesOut`. A grant made before a device's time there is refused; a later one holds. The kit reads it in part 3.
+  - **NSWP-10 says the old-kit catch:** a world on a kit from before device keys sees a device pass as a stranger, so a world by invitation refuses them there. And a device key can't touch the Bag, scores, saves, public notes, messages, the wallet or Files: "do this from your phone".
+  - **Nothing in a world changes yet.** Part 2 wires the kit's arrivals and rooms.
+
 ## 0.98.0
 
 - **The headset's menu, step 5: the flat menu's own drawing is the headset's menu, in every world** (SDK `console.ts`; `engine-console.ts`; `room-controls.ts`; `messaging.ts`; `console-drawing.ts`, `ui/sheet-asked.ts` and their tests removed; `sites/shared/world.ts`; `trials/xr-console.mjs` and `trials/godot-console.mjs` removed; `trials/README.md`; `docs/owner-quest-checks.md`, check 12; `docs/other-engines.md`; `docs/plans/headset-menu.md`). The owner, 2026-11-25: "the menus in VR should look the same or better than the flat screens"; and, by the orchestrator, step 5 doesn't wait for his Quest.

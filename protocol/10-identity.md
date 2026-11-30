@@ -90,6 +90,125 @@ nowhere: it names a key they can't speak with.
 A pass that fails is ignored, and its owner stays a guest. It is not an error
 to show to anyone.
 
+## A device's own key
+
+A headset signed in from a phone needn't hold the account's own key. The phone
+gives the headset a **device key** of its own, and signs a **device grant**:
+"until this time, this device key may make passes for me, at this site or
+family". The headset's signer then makes passes with the device key, and the
+account's key stays on the phone. A world that is tricked into a yes in a
+headset gets at most what the device key can do.
+
+```json
+{
+  "kind": 27305,
+  "created_at": 1794430800,
+  "tags": [
+    ["nswp:device", "<device public key>"],
+    ["nswp:origin", "https://museum.example"],
+    ["expiration", "1797022800"],
+    ["nswp:label", "Meta Quest Browser"]
+  ],
+  "content": ""
+}
+```
+
+| Tag | What it is |
+|---|---|
+| `nswp:device` | The device's public key, 64 hex characters. Never the identity key |
+| `nswp:origin` | The site the device may make passes for, as its origin, or a family as `https://*.domain` (the domain and every site under it) |
+| `expiration` | When it stops: 30 days after `created_at` at most |
+| `nswp:label` | Optional. What the device is called, as the phone showed it: one line, at most 64 characters |
+
+Signed by the identity key on the phone. Kind 27305 is experimental and in the
+ephemeral range, as the pass is: it travels with the pass and isn't kept by a
+relay.
+
+**Where it travels:** beside the pass it stands behind. In the arrival context
+it is `device` ([NSWP-03](03-arrival.md)). In a room it is the text
+`device:<the grant, as JSON>`, said with `id:` ("In a room", below). A pass
+made by a device key, with no grant beside it, is the device key's own pass:
+a stranger's.
+
+### Checking a pass made by a device key
+
+A pass that comes with a device grant is believed only when everything in
+"Checking a pass" holds (with the pass signed by the device key), and also:
+
+- the grant is a validly signed event of kind 27305, with exactly one
+  `nswp:device`, one `nswp:origin` and one `expiration`;
+- `nswp:device` is the key that signed the pass, and is not the key that
+  signed the grant;
+- `nswp:origin` is the reader's own origin, or a family the reader's origin
+  is in;
+- `expiration` is in the future, and at most 30 days after the grant's
+  `created_at`, which is not more than 120 seconds ahead of the reader's
+  clock;
+- the identity's list of devices signed out (below) doesn't name the device
+  with a time after the grant's `created_at`.
+
+Then the pass is the **identity's** (the key that signed the grant), and the
+reader may show that it was made by a device. The pass's session key must not
+be the identity key either. A pass that fails is ignored, as always: its owner
+stays a guest. The vectors cover each line (`vectors/passes.json`).
+
+### Signing a device out
+
+The phone signs a device out by publishing the identity's **list of devices
+signed out**: a replaceable event of kind 37312, `d` = `nswp-devices-out`,
+signed by the identity key.
+
+```json
+{
+  "kind": 37312,
+  "created_at": 1794500000,
+  "tags": [
+    ["d", "nswp-devices-out"],
+    ["nswp:device", "<device public key>", "1794500000"]
+  ],
+  "content": ""
+}
+```
+
+Each `nswp:device` tag names a device key and a time. A grant for that device
+made before that time is refused. A device signed out and paired again later
+has a newer grant, which holds. A reader reads only the identity's own list,
+passes over an entry that isn't a key and a time, reads at most 200 devices,
+and takes the later time where a device is named twice. It names public device
+keys only.
+
+A world reads the list from the identity's relays when someone arrives by a
+device pass, at most once a day for each identity, and keeps it meanwhile. The
+grant's own expiry is the backstop where no relay answers.
+
+### What a device key can and can't do
+
+| | |
+|---|---|
+| Passes, and so being themselves in a room and in a world | **Yes** |
+| A world's saves, the Bag, scores, achievements and public notes | **No**: they stay with the identity key, on the phone |
+| Private messages, the wallet, Files | **No**: they belong to the identity key |
+
+A signer that holds only a device key refuses anything that needs the identity
+key, and says so in words a visitor can act on: **"do this from your phone"**.
+
+### A reader that doesn't know device keys
+
+A world on a kit from before device keys reads a pass made by a device key, and
+ignores the grant beside it. It sees **the device key's own pass: a stranger**,
+by the device's name and look. Two things follow:
+
+- **In a world by invitation, or one whose rooms show only named people,** a
+  visitor arriving by a device pass is refused there, as anyone not on its
+  list is: their invitation is for the identity, and the world sees the
+  device. They are let in once that world's kit knows device keys, or by
+  signing in there from the phone.
+- **In an open world**, they are a guest-like stranger: shown, heard and able
+  to do what any visitor may, but not as themselves.
+
+So a client offering device keys says plainly, the first time, that some
+worlds will see the headset as someone new.
+
 ## Names
 
 - A name comes from a pass and from nowhere else. A reader tidies it before
@@ -192,6 +311,7 @@ text message on the channel they already share ([NSWP-06](06-rooms.md)):
 | Text | Meaning |
 |---|---|
 | `id:<the pass, as JSON>` | "This is who I am." At most 4,000 characters. Said when the channel opens and three more times, 1.5 seconds apart, like a look |
+| `device:<the device grant, as JSON>` | The grant behind a pass made by a device key ("A device's own key"). At most 2,000 characters. Said just before each `id:` that needs it. A reader believes it only with that pass |
 
 A member who never says it is a guest. A member whose pass checks out is shown
 by name from then on, for as long as the pass lasts. When it expires they are

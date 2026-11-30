@@ -12,7 +12,7 @@ const root = join(import.meta.dirname, "../../..");
 const load = (p: string) => JSON.parse(readFileSync(join(root, p), "utf8"));
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
-for (const s of ["entry-assertion", "pass", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list"]) {
+for (const s of ["entry-assertion", "pass", "device-grant", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list"]) {
   ajv.addSchema(load(`schemas/${s}.schema.json`), `${s}.schema.json`);
 }
 const validate = (schema: string, data: unknown) => ajv.validate(`${schema}.schema.json`, data);
@@ -52,6 +52,10 @@ describe("JSON Schemas agree with the vectors", () => {
     const { vectors } = load("vectors/passes.json");
     for (const v of vectors) if (v.expect.valid) expect(validate("pass", v.event), v.name).toBe(true);
     for (const n of ["wrong_kind", "no_session_key"]) expect(validate("pass", vectors.find((v: { name: string }) => v.name === n).event), n).toBe(false);
+    // A device grant that came with a pass that checks out is one by its shape; a pass is not a device grant.
+    for (const v of vectors) if (v.expect.valid && v.device) expect(validate("device-grant", v.device), v.name).toBe(true);
+    expect(validate("device-grant", vectors.find((v: { name: string }) => v.name === "a_pass_is_not_a_grant").device)).toBe(false);
+    expect(validate("pass", vectors.find((v: { name: string }) => v.name === "made_by_a_device").device)).toBe(false);
   });
 
   it("grants", () => {

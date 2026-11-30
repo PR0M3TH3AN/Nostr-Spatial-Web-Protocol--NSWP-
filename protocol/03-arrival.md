@@ -35,6 +35,7 @@ The value is the base64url encoding, without padding, of a JSON object:
 | `look` | The visitor's look, inline ([NSWP-05](05-looks.md)). At most 600 characters |
 | `pass` | A pass: the visitor's identity key saying that a session key speaks for them here ([NSWP-10](10-identity.md)) |
 | `sessionKey` | The secret half of that session key: a throwaway made for this trip. A pass and its key travel together or not at all; one without the other is dropped |
+| `device` | The device grant behind the pass, where a headset's own key made it ([NSWP-10](10-identity.md), "A device's own key"): the identity saying that device key may make passes here. Present only with `pass`; one without a pass is dropped |
 | `immersive` | `true` when the visitor left a headset session to make this trip. The world offers the way back into one before anything else ([NSWP-02](02-doors.md)). It says what they were doing, not who they are |
 | `home` | `true` when this world is where the visitor starts, and their own client has brought them home ([NSWP-07](07-homes.md)). The world offers the way to their doors, since the way home leads nowhere new |
 | `joined` | `true` when the visitor was in a room where they came from and stays among people here. The world joins its **open** room without asking again, tells them so at once, and puts leaving where joining was ([NSWP-02](02-doors.md), "Staying joined"). |
