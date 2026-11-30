@@ -19,8 +19,9 @@ import { worldSigner } from "./identity.js";
 import { vrHas } from "./vr-way.js";
 import { setKeptElsewhere } from "../save-file.js";
 
-export const VR_WALLET_TAB = "bitlogin-wallet";
-export const VR_FILES_TAB = "bitlogin-files";
+// Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
+export const VR_WALLET_TAB = "bl-wallet";
+export const VR_FILES_TAB = "bl-files";
 /** How often a claim is asked while an invoice waits to be paid, and for how long. */
 export const VR_RECEIVE = { everyMs: 3000, forMs: 10 * 60_000 } as const;
 

@@ -17,7 +17,8 @@ import { worldSigner } from "./identity.js";
 import { outOfVr, whenScreenGone, type Opened, type VrAsideWhy } from "./vr-aside.js";
 
 /** The tab a question is drawn in, there only while one is up. */
-export const VR_ASKS_TAB = "bitlogin-asks";
+// Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
+export const VR_ASKS_TAB = "bl-asks";
 /** What BitLogin says where something is done only on its own page. */
 export const OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
 
