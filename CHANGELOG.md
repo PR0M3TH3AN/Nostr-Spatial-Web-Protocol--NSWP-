@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Portal windows of water, with a ripple where someone crosses** (SDK `three.ts`, `home.ts`; `sites/shared/world.ts`; test `portal-water`; `trials/portal-water.mjs`; `docs/backlog/portal-water.md`). The owner, 2026-11-30: "can the portals have a water like shader over the 360 photo? ... Almost like a stargate or something? And have it do like a ripple from where a person walks through it?"
+  - **`createPortalWindow` is water by default** (`PortalWindowOptions.surface`, `"water"` or `"glass"`). What is behind is bent by a slow swell, with a faint shimmer and a soft glow just inside the arch: calm until touched. `"glass"` is the window as it was. A window made with no options keeps working, and only its look changes.
+  - **`ripplePortal(window, at, strength = 1)`:** rings that spread from the point of the window nearest `at` and fade over `PORTAL_WATER.rippleS` (2.5 s). A window holds the latest `PORTAL_WATER.ripples` (8).
+  - **A flat picture as well as a panorama** (`picture`, `"pano"` or `"flat"`), for a world with no 360 behind its door.
+  - **Under reduced motion** (the kit's Motion setting where a world hands it, `motion`, else the browser's), the water is still, and a ripple is a gentle brightening where it touched, which fades.
+  - **One material, one pass:** the mesh keeps its own time as it is drawn, so no world ticks it. The ripples' sums are worked out only while one is spreading.
+  - **The kit's own doors** (`gate.showThrough`) are water, still where the visitor turned Motion off, and ripple where the visitor crosses.
+
 ## 0.99.0
 
 - **BitLogin inside VR, the VR way, part 2: the wallet and Files, drawn in the menu** (core `qr.ts`, `vr-way.ts`, `signing.ts`; SDK `signer.ts`, `ui/vr-wallet.ts`, `save-file.ts`, `camera.ts`, `ui/identity.ts`, `three.ts`, `engine-menu.ts`; NSWP-10, "The VR way"; tests core `qr`, `vr-way`, `signer-vr-way`, `vr-wallet`; `trials/vr-way.mjs`; `docs/owner-quest-checks.md`, check 13). Off until BitLogin releases its half, as part 1.

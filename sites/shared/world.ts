@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -224,6 +224,9 @@ type TestHooks = {
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
+  /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
+  windows?: () => (THREE.Mesh | null)[];
+  rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
   /** What the hand in a slot points at: a button of the console, something on a panel, a door, or nothing. */
@@ -570,7 +573,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           const image = new Image();
           image.src = URL.createObjectURL(new Blob([bytes], { type: "image/webp" }));
           await image.decode();
-          entry.window = gate.showThrough(panoramaTexture(image));
+          // On a surface of water, still where the visitor turned Motion off.
+          entry.window = gate.showThrough(panoramaTexture(image), { motion: () => controls.theme.motion });
           state.previews = ((state.previews as number | undefined) ?? 0) + 1;
         } catch {
           /* the doorway keeps its field of light */
@@ -579,6 +583,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     }
   }
   hooks.doors = () => gates.map((g) => ({ label: g.door.label, to: g.door.to, url: g.place.url, position: g.gate.group.position.toArray() }));
+  hooks.windows = () => gates.map((g) => g.window);
+  hooks.rippleDoor = (i, at, strength) => {
+    const w = gates[i]?.window;
+    if (w) ripplePortal(w, new THREE.Vector3(...at), strength);
+  };
   // The tiles beside each door, for automation: what each says, and where it is on the screen just now.
   hooks.offers = () =>
     gates.map((g) => ({
@@ -608,6 +617,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     state.left = how;
     stroll.stop();
     sounds.play("cross");
+    // The door's water ripples where they cross: from the point of it nearest them.
+    if (g.window) ripplePortal(g.window, camera.getWorldPosition(new THREE.Vector3()));
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
     await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
