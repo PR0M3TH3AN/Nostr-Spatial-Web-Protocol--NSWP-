@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent's face and chest** (SDK `docent-screens.ts`, `docent.ts`, `presence.ts`, `picture.ts` (`loadPictureDots`); core pass `banner`; the face atlas in `packages/sdk/assets/docent/`; protocol/10; vectors `passes`; tests `docent`; `trials/docent.mjs`). The second slice of `docs/plans/docent-figure.md`.
+  - **Its eye** shows their profile picture as lit dots, 24 by 24, in a ring that glows their look's light; with none, a face from the artist's set, chosen by their mark (`PERSON_FACES`), the same for them everywhere.
+  - **Its chest** shows their banner, cropped from its middle to 3:2, 36 by 24 dots, with their mark small in its corner; with none, their mark, large.
+  - **Pictures come from the pass, under the picture rules,** and only for a viewer who sees pictures: a guest has none, a blocked person is never drawn, and a world may turn pictures on faces and chests off for everyone in it (`PresenceOptions.pictures`). The pass gains `banner`, by the rules of `picture`, which the visitor's own client fills from their Nostr profile.
+
 - **The same console in every world; the bar steps aside only while a round is played** (SDK `ui/model.ts` (`setPlaying`, a view's `level` and `playing`), `ui/port-below.ts`, `menu-above.ts`; core `MenuWorld.playing`; the Arcade; spec §21.3, protocol/11 §1 and 02; `docs/controls-kit.md`; tests `playing`, `port-below`, `world-port`; `trials/arcade-bar.mjs`). The owner: "all worlds should have the same HUD with user pinned items traveling across worlds seamlessly".
   - **`quiet` is drawn as `full`:** the title card, the bar with the visitor's pins, "Keep this tab on your bar". It means only that the keyboard is the world's (the bar's number keys, M and T are off; the summons stays) and that the world picks the corner of the mark. `hidden` is as it was.
   - **While a round is played** (`controls.setPlaying(true)`, `playing: true` in the world's description), the bar and the title step aside, one mark in the world's corner, a line says "Playing: the bar comes back when the round ends.", and it is back the moment the round ends. On a phone the bar stays; in a headset, the wrist. The Arcade plays a round from its first lantern to its last, or to "Start the run again".

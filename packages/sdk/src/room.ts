@@ -77,6 +77,8 @@ export interface Member {
   name: string;
   /** Where a proven member's picture is, as their pass says. Never there for a guest. */
   picture?: string;
+  /** Where a proven member's banner is, as their pass says (the Docent's chest). Never there for a guest. */
+  banner?: string;
   /** What a proven member wrote about themselves, as their pass says. Their own words. Never there for a guest. */
   about?: string;
   color: number;
@@ -503,7 +505,7 @@ export class RoomSession {
     const mine = opts.look ? decodeLook(opts.look) : null;
     this.look = mine?.ok ? opts.look! : null;
     this.self = { pubkey, guest: true, name: guestName(pubkey), color: guestColor(pubkey), look: generatedLook(pubkey), recording: false };
-    if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...(proven.guest ? { guestAccount: true as const } : {}), ...(proven.picture ? { picture: proven.picture } : {}), ...(proven.about ? { about: proven.about } : {}) });
+    if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...(proven.guest ? { guestAccount: true as const } : {}), ...(proven.picture ? { picture: proven.picture } : {}), ...(proven.banner ? { banner: proven.banner } : {}), ...(proven.about ? { about: proven.about } : {}) });
     this.self.look = seenLook(this.self, mine?.ok ? mine.value : undefined);
     // A model of their own goes only with a name: a guest has no key it could be tied to.
     if (proven && opts.avatar) {
@@ -960,6 +962,8 @@ export class RoomSession {
     }
     if (checked.value.picture) peer.member.picture = checked.value.picture;
     else delete peer.member.picture;
+    if (checked.value.banner) peer.member.banner = checked.value.banner;
+    else delete peer.member.banner;
     if (checked.value.about) peer.member.about = checked.value.about;
     else delete peer.member.about;
     this.emit("identity", peer.member);
@@ -979,6 +983,7 @@ export class RoomSession {
       delete peer.shown;
       delete peer.member.identity;
       delete peer.member.picture;
+      delete peer.member.banner;
       delete peer.member.about;
       delete peer.member.guestAccount;
       delete peer.member.device;
@@ -990,6 +995,7 @@ export class RoomSession {
       this.pass = null;
       delete this.self.identity;
       delete this.self.picture;
+      delete this.self.banner;
       delete this.self.about;
       delete this.self.model;
       delete this.self.guestAccount;
@@ -1019,6 +1025,7 @@ export class RoomSession {
       delete peer.passUntil;
       delete peer.member.identity;
       delete peer.member.picture;
+      delete peer.member.banner;
       delete peer.member.about;
       delete peer.member.guestAccount;
       delete peer.member.device;

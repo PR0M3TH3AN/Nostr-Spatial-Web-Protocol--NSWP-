@@ -6718,6 +6718,10 @@ ${roomName}`)));
     const picture2 = cleanPicture(shown4);
     if (shown4 && !picture2)
       c.warn("picture_ignored", "tags.picture", "The picture's address isn't one that can be fetched, so none is shown.");
+    const hung = getTags(event, "banner")[0]?.[1] ?? "";
+    const banner = cleanPicture(hung);
+    if (hung && !banner)
+      c.warn("banner_ignored", "tags.banner", "The banner's address isn't one that can be fetched, so none is shown.");
     const told = getTags(event, "about")[0]?.[1] ?? "";
     const about = cleanAbout(told);
     if (told !== about)
@@ -6735,7 +6739,7 @@ ${roomName}`)));
           c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
       }
     }
-    return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+    return c.result({ pubkey, session: session2 ?? "", name, picture: picture2, banner, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
   }
   var DEVICE_GRANT_KIND = 27305;
   var DEVICES_OUT_KIND = 37312;
@@ -9276,7 +9280,20 @@ postMessage({ t: "started" });
     g.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size);
     return canvas;
   }
-  async function byFetch(url) {
+  function cropToDots(width, height) {
+    return (image, w, h) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const g = canvas.getContext("2d");
+      const scale = Math.min(w / width, h / height);
+      const [sw, sh] = [width * scale, height * scale];
+      g.imageSmoothingQuality = "high";
+      g.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
+      return canvas;
+    };
+  }
+  async function byFetch(url, shape = badge) {
     const res = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", signal: AbortSignal.timeout(PICTURE_LIMITS.waitMs) });
     if (!res.ok) return null;
     const type = res.headers.get("content-type") ?? "";
@@ -9286,12 +9303,12 @@ postMessage({ t: "started" });
     if (blob.size > PICTURE_LIMITS.bytes) return null;
     const bitmap = await createImageBitmap(blob);
     try {
-      return badge(bitmap, bitmap.width, bitmap.height);
+      return shape(bitmap, bitmap.width, bitmap.height);
     } finally {
       bitmap.close();
     }
   }
-  function byImage(url) {
+  function byImage(url, shape = badge) {
     return new Promise((done) => {
       const img = new Image();
       const timer = setTimeout(() => done(null), PICTURE_LIMITS.waitMs);
@@ -9301,7 +9318,7 @@ postMessage({ t: "started" });
       img.onload = () => {
         clearTimeout(timer);
         try {
-          done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? badge(img, img.naturalWidth, img.naturalHeight) : null);
+          done(img.naturalWidth > 0 && img.naturalWidth <= 8192 && img.naturalHeight <= 8192 ? shape(img, img.naturalWidth, img.naturalHeight) : null);
         } catch {
           done(null);
         }
@@ -9321,6 +9338,18 @@ postMessage({ t: "started" });
     if (!asked2) {
       asked2 = byFetch(url).catch(() => null).then((got) => got ?? byImage(url)).catch(() => null);
       loaded.set(url, asked2);
+    }
+    return asked2;
+  }
+  function loadPictureDots(address, width, height) {
+    const url = cleanPicture(address);
+    const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
+    if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+    const key = `${w}x${h} ${url}`;
+    let asked2 = loaded.get(key);
+    if (!asked2) {
+      asked2 = byFetch(url, cropToDots(w, h)).catch(() => null).then((got) => got ?? byImage(url, cropToDots(w, h))).catch(() => null);
+      loaded.set(key, asked2);
     }
     return asked2;
   }
@@ -10477,7 +10506,7 @@ postMessage({ t: "started" });
       const mine = opts.look ? decodeLook(opts.look) : null;
       this.look = mine?.ok ? opts.look : null;
       this.self = { pubkey, guest: true, name: guestName(pubkey), color: guestColor(pubkey), look: generatedLook(pubkey), recording: false };
-      if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...proven.guest ? { guestAccount: true } : {}, ...proven.picture ? { picture: proven.picture } : {}, ...proven.about ? { about: proven.about } : {} });
+      if (proven) Object.assign(this.self, { guest: false, identity: proven.pubkey, name: proven.name || (proven.guest ? guestName(proven.pubkey) : shortNpub(proven.pubkey)), ...proven.guest ? { guestAccount: true } : {}, ...proven.picture ? { picture: proven.picture } : {}, ...proven.banner ? { banner: proven.banner } : {}, ...proven.about ? { about: proven.about } : {} });
       this.self.look = seenLook(this.self, mine?.ok ? mine.value : void 0);
       if (proven && opts.avatar) {
         const text2 = JSON.stringify(opts.avatar);
@@ -10868,6 +10897,8 @@ postMessage({ t: "started" });
       }
       if (checked.value.picture) peer.member.picture = checked.value.picture;
       else delete peer.member.picture;
+      if (checked.value.banner) peer.member.banner = checked.value.banner;
+      else delete peer.member.banner;
       if (checked.value.about) peer.member.about = checked.value.about;
       else delete peer.member.about;
       this.emit("identity", peer.member);
@@ -10885,6 +10916,7 @@ postMessage({ t: "started" });
         delete peer.shown;
         delete peer.member.identity;
         delete peer.member.picture;
+        delete peer.member.banner;
         delete peer.member.about;
         delete peer.member.guestAccount;
         delete peer.member.device;
@@ -10896,6 +10928,7 @@ postMessage({ t: "started" });
         this.pass = null;
         delete this.self.identity;
         delete this.self.picture;
+        delete this.self.banner;
         delete this.self.about;
         delete this.self.model;
         delete this.self.guestAccount;
@@ -10924,6 +10957,7 @@ postMessage({ t: "started" });
         delete peer.passUntil;
         delete peer.member.identity;
         delete peer.member.picture;
+        delete peer.member.banner;
         delete peer.member.about;
         delete peer.member.guestAccount;
         delete peer.member.device;
@@ -52775,6 +52809,114 @@ else diffuseColor.rgb = pGlow * 0.3;`
     limbAtLength(knee, foot, shin);
   }
 
+  // packages/sdk/src/docent-screens.ts
+  var PERSON_FACES = ["idle", "smile", "happy", "curious", "thoughtful", "wink", "ok", "star"];
+  var EYE_DOTS = [24, 24];
+  var CHEST_DOTS = [36, 24];
+  function ledPanel(material, dots, faceU = 1, rim = null) {
+    const u = {
+      ledAtlas: { value: null },
+      ledGrid: { value: new Vector2(dots[0], dots[1]) },
+      ledCols: { value: 1 },
+      ledTile: { value: 0 },
+      ledFaceU: { value: faceU },
+      ledRim: { value: rim ? rim.clone() : new Color(0, 0, 0) },
+      ledRimOn: { value: rim ? 1 : 0 }
+    };
+    material.userData.led = u;
+    material.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>
+uniform sampler2D ledAtlas; uniform vec2 ledGrid; uniform float ledCols, ledTile, ledFaceU, ledRimOn; uniform vec3 ledRim;
+vec4 ledTexel(vec2 cell) {
+  vec2 t = vec2(mod(ledTile, ledCols), floor(ledTile / ledCols));
+  vec2 uv = (t + (cell + 0.5) / ledGrid) / vec2(ledCols);
+  return texture2D(ledAtlas, uv);
+}`
+      ).replace(
+        "#include <emissivemap_fragment>",
+        `vec2 fuv = vec2(vMapUv.x / ledFaceU, vMapUv.y);
+if (fuv.x <= 1.0) {
+  vec2 p = fuv * ledGrid;
+  vec2 cell = floor(p);
+  vec4 c = ledTexel(cell);
+  float dot_ = 1.0 - smoothstep(0.36, 0.48, length(fract(p) - 0.5));
+  vec3 led = c.rgb * c.a * (0.25 + 0.75 * dot_);
+  diffuseColor.rgb = led * 0.35;
+  totalEmissiveRadiance = led * dot_ * 1.6;
+} else {
+  diffuseColor.rgb = mix(vec3(0.05), ledRim, ledRimOn);
+  totalEmissiveRadiance = ledRim * ledRimOn * 1.2;
+}`
+      );
+    };
+    material.customProgramCacheKey = () => "nswp-docent-led";
+    const show = (texture, columns, tile) => {
+      const first = u.ledAtlas.value === null;
+      u.ledAtlas.value = texture;
+      u.ledCols.value = columns;
+      u.ledTile.value = tile;
+      if (first) material.needsUpdate = true;
+    };
+    return {
+      tile: (atlas, columns, tile) => show(atlas, columns, tile),
+      picture: (texture) => show(texture, 1, 0)
+    };
+  }
+  function dotsTexture(canvas) {
+    const t = new CanvasTexture(canvas);
+    t.magFilter = t.minFilter = NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = SRGBColorSpace;
+    t.flipY = false;
+    return t;
+  }
+  function personFace(mark) {
+    const n = Number.parseInt(mark, 16);
+    return PERSON_FACES[(Number.isFinite(n) ? n : 0) % PERSON_FACES.length];
+  }
+  function drawMark(g, mark, colour, x, y, cell) {
+    g.fillStyle = colour;
+    markGrid(mark).forEach((row, r) => row.forEach((on3, c) => on3 && g.fillRect(x + c * cell, y + r * cell, cell, cell)));
+  }
+  function chestPicture(mark, light, banner) {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = CHEST_DOTS;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#0a0f15";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    if (banner) {
+      g.drawImage(banner, 0, 0, canvas.width, canvas.height);
+      g.fillStyle = "#0a0f15";
+      g.fillRect(canvas.width - 7, canvas.height - 7, 7, 7);
+      drawMark(g, mark, light, canvas.width - 6, canvas.height - 6, 1);
+    } else drawMark(g, mark, light, (canvas.width - 20) / 2, (canvas.height - 20) / 2, 4);
+    return canvas;
+  }
+  var atlases = /* @__PURE__ */ new Map();
+  function faceAtlas(at) {
+    let got = atlases.get(at);
+    if (!got) {
+      got = Promise.all([
+        fetch(`${at}docent-faces.json`, { credentials: "omit" }).then((r) => r.ok ? r.json() : null),
+        new TextureLoader().loadAsync(`${at}docent-faces.png`)
+      ]).then(([data, texture]) => {
+        const faces = data?.faces;
+        if (!faces) return null;
+        texture.magFilter = texture.minFilter = NearestFilter;
+        texture.generateMipmaps = false;
+        texture.colorSpace = SRGBColorSpace;
+        texture.flipY = false;
+        const first = Object.fromEntries(Object.entries(faces).flatMap(([name, f]) => typeof f.tiles?.[0] === "number" ? [[name, f.tiles[0]]] : []));
+        return { texture, columns: data.columns ?? 16, first };
+      }).catch(() => null);
+      atlases.set(at, got);
+    }
+    return got;
+  }
+
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
   var DOCENT_STANDING_EYES = 1.6;
@@ -52980,6 +53122,9 @@ else diffuseColor.rgb = pGlow * 0.3;`
       lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
       accessory,
       materials: [...own2.values()],
+      // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
+      eye: own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null,
+      chest: own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null,
       // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
       turnHand(side, fingers, palm) {
         const f = fingers.clone().normalize();
@@ -53018,6 +53163,34 @@ else diffuseColor.rgb = pGlow * 0.3;`
     const walkedAt = new Vector3();
     let disposed = false;
     const materials = [];
+    let faceWanted = null;
+    let bannerWanted = null;
+    const shown4 = { face: null, chest: null };
+    const swap = (which, next) => {
+      shown4[which]?.dispose();
+      shown4[which] = next;
+    };
+    const showFace = () => {
+      const b = body;
+      if (!b?.eye) return;
+      if (faceWanted) {
+        const t = dotsTexture(faceWanted);
+        swap("face", t);
+        return b.eye.picture(t);
+      }
+      swap("face", null);
+      void faceAtlas(docentFolder(options.at)).then((atlas) => {
+        if (!atlas || body !== b || faceWanted || disposed) return;
+        b.eye.tile(atlas.texture, atlas.columns, atlas.first[personFace(wearing.mark)] ?? atlas.first.idle ?? 0);
+      });
+    };
+    const showChest = () => {
+      const b = body;
+      if (!b?.chest || typeof document === "undefined") return;
+      const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted));
+      swap("chest", t);
+      b.chest.picture(t);
+    };
     const dress = (file) => {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
@@ -53025,6 +53198,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
       holder.add(body.model);
       materials.push(...body.materials);
       figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
+      showFace();
+      showChest();
       return true;
     };
     const now = docentFileNow(options.at);
@@ -53139,10 +53314,23 @@ else diffuseColor.rgb = pGlow * 0.3;`
         return walker?.steps ?? 0;
       },
       step,
+      get showing() {
+        return { face: faceWanted ? "picture" : "set", chest: bannerWanted ? "banner" : "mark" };
+      },
+      setFace(picture2) {
+        faceWanted = picture2;
+        showFace();
+      },
+      setChest(banner) {
+        bannerWanted = banner;
+        showChest();
+      },
       tick() {
       },
       dispose() {
         disposed = true;
+        swap("face", null);
+        swap("chest", null);
         for (const m of materials) m.dispose();
         materials.length = 0;
         holder.clear();
@@ -54872,6 +55060,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
         a.docentMark = markSprite(look.mark);
         figure2.head.add(a.docentMark);
       }
+      if (isDocent(figure2)) queueMicrotask(() => showDocentScreens(a));
       if (a.model) showFigure(figure2, false);
       if (a.mark) figure2.head.add(a.mark);
       a.figure = figure2;
@@ -54921,6 +55110,19 @@ else diffuseColor.rgb = pGlow * 0.3;`
     onChatChange(() => {
       if (!showsChat()) for (const a of avatars.values()) dropBubble(a);
     });
+    const showDocentScreens = (a) => {
+      const f = a.figure;
+      if (!isDocent(f)) return;
+      const may = d.pictures !== false && showsPictures() && !a.member.guest;
+      const show = (address, dots, set) => {
+        if (!may || !address) return set(null);
+        void loadPictureDots(address, dots[0], dots[1]).then((c) => {
+          if (a.figure === f && avatars.has(a.member.pubkey)) set(c);
+        });
+      };
+      show(a.member.picture, EYE_DOTS, (c) => f.setFace(c));
+      show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
+    };
     const dropPicture = (a) => {
       if (!a.picture) return;
       a.picture.removeFromParent();
@@ -54929,6 +55131,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
       delete a.picture;
     };
     const showPicture = (a) => {
+      showDocentScreens(a);
       const from = !a.member.guest && showsPictures() ? a.member.picture ?? "" : "";
       if (from === (a.pictureFrom ?? "")) return;
       a.pictureFrom = from;
@@ -55737,6 +55940,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
             figure: isDocent(a.figure) ? "docent" : "simple",
             steps: isDocent(a.figure) ? a.figure.steps : 0,
             stance: isDocent(a.figure) ? docentStance(a.figure) : null,
+            screens: isDocent(a.figure) ? a.figure.showing : null,
             guest: a.member.guest,
             identity: a.member.identity ?? null
           };

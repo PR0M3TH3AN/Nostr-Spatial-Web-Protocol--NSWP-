@@ -25,6 +25,7 @@ import { generatedLook, type Look } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
+import { CHEST_DOTS, chestPicture, dotsTexture, EYE_DOTS, faceAtlas, ledPanel, personFace, type LedPanel } from "./docent-screens.js";
 
 /**
  * How many Docents move fully at once, and how far off each level of detail starts, in metres: the nearest first.
@@ -73,6 +74,18 @@ export interface DocentFigure extends Figure {
    * finest; `moves` how much of it to work out (`docentPlan`).
    */
   step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves): void;
+  /**
+   * What its eye shows: a picture already in dots (24 by 24: their profile picture, `loadPictureDots`), or null for
+   * the face from the artist's set their mark chooses.
+   */
+  setFace(picture: HTMLCanvasElement | null): void;
+  /**
+   * What its chest shows: their banner already in dots (36 by 24), their mark small in its corner; or null for their
+   * mark, large.
+   */
+  setChest(banner: HTMLCanvasElement | null): void;
+  /** What its screens show now, for tests: a picture or the face its mark chooses; a banner or its mark. */
+  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" };
   /** Steps taken: for tests. */
   readonly steps: number;
 }
@@ -307,6 +320,9 @@ interface Body {
   /** The look's accessory, the file's own node for it (none for `none`), shown but on a far Docent. */
   accessory: THREE.Object3D | null;
   materials: THREE.Material[];
+  /** Its eye's and its chest's screens, where the file has them. */
+  eye: LedPanel | null;
+  chest: LedPanel | null;
   /**
    * Its legs and arms as they are now, read from its own bones on every step: phase 2 lengthens a limb by moving
    * the next joint and its slide along it (bitportal-art PLAYER.md), and nothing here assumes they are as built.
@@ -398,6 +414,9 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     lods: ["LOD0", "LOD1", "LOD2"].map((n) => model.getObjectByName(n)),
     accessory,
     materials: [...own.values()],
+    // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
+    eye: own.get("eye") ? ledPanel(own.get("eye") as THREE.MeshStandardMaterial, EYE_DOTS, 0.75, new THREE.Color(look.light)) : null,
+    chest: own.get("screen") ? ledPanel(own.get("screen") as THREE.MeshStandardMaterial, CHEST_DOTS) : null,
     // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
     turnHand(side, fingers, palm) {
       const f = fingers.clone().normalize();
@@ -443,6 +462,35 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const walkedAt = new THREE.Vector3();
   let disposed = false;
   const materials: THREE.Material[] = [];
+  // What its screens show: pictures in dots, or null for its own (the face its mark chooses; its mark).
+  let faceWanted: HTMLCanvasElement | null = null;
+  let bannerWanted: HTMLCanvasElement | null = null;
+  const shown: { face: THREE.Texture | null; chest: THREE.Texture | null } = { face: null, chest: null };
+  const swap = (which: "face" | "chest", next: THREE.Texture | null) => {
+    shown[which]?.dispose();
+    shown[which] = next;
+  };
+  const showFace = () => {
+    const b = body;
+    if (!b?.eye) return;
+    if (faceWanted) {
+      const t = dotsTexture(faceWanted);
+      swap("face", t);
+      return b.eye.picture(t);
+    }
+    swap("face", null);
+    void faceAtlas(docentFolder(options.at)).then((atlas) => {
+      if (!atlas || body !== b || faceWanted || disposed) return;
+      b.eye!.tile(atlas.texture, atlas.columns, atlas.first[personFace(wearing.mark)] ?? atlas.first.idle ?? 0);
+    });
+  };
+  const showChest = () => {
+    const b = body;
+    if (!b?.chest || typeof document === "undefined") return;
+    const t = dotsTexture(chestPicture(wearing.mark, wearing.light, bannerWanted));
+    swap("chest", t);
+    b.chest.picture(t);
+  };
 
   const dress = (file: DocentFile | null): boolean => {
     if (!file || disposed) return false;
@@ -451,6 +499,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
+    showFace();
+    showChest();
     return true;
   };
   const now = docentFileNow(options.at);
@@ -580,9 +630,22 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    get showing() {
+      return { face: faceWanted ? ("picture" as const) : ("set" as const), chest: bannerWanted ? ("banner" as const) : ("mark" as const) };
+    },
+    setFace(picture) {
+      faceWanted = picture;
+      showFace();
+    },
+    setChest(banner) {
+      bannerWanted = banner;
+      showChest();
+    },
     tick() {},
     dispose() {
       disposed = true;
+      swap("face", null);
+      swap("chest", null);
       for (const m of materials) m.dispose();
       materials.length = 0;
       holder.clear();

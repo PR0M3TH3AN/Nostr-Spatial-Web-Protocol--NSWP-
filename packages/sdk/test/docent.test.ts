@@ -266,3 +266,48 @@ describe("many at once", () => {
     expect(docentPlan([40, 1, 13])).toEqual([{ level: 2, moves: "glide" }, { level: 0, moves: "full" }, { level: 2, moves: "far" }]);
   });
 });
+
+describe("the Docent's screens", () => {
+  it("are panels of lit dots on its own eye and chest, every Docent's the same program", async () => {
+    const { ledPanel, EYE_DOTS } = await import("../src/docent-screens.js");
+    const a = new THREE.MeshStandardMaterial();
+    const b = new THREE.MeshStandardMaterial();
+    const pa = ledPanel(a, EYE_DOTS, 0.75, new THREE.Color("#47f561"));
+    ledPanel(b, EYE_DOTS, 0.75, null);
+    expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
+    const u = a.userData.led as { ledCols: { value: number }; ledTile: { value: number }; ledRimOn: { value: number }; ledFaceU: { value: number } };
+    expect([u.ledRimOn.value, u.ledFaceU.value]).toEqual([1, 0.75]);
+    // A face of the set: one tile of the atlas's sixteen columns. A picture: all of it, a dot to a pixel.
+    const atlas = new THREE.Texture();
+    pa.tile(atlas, 16, 22);
+    expect([u.ledCols.value, u.ledTile.value]).toEqual([16, 22]);
+    pa.picture(new THREE.Texture());
+    expect([u.ledCols.value, u.ledTile.value]).toEqual([1, 0]);
+  });
+  it("show a face from the artist's set chosen by the mark, the same for the same mark, and every one of them in the atlas", async () => {
+    const { personFace, PERSON_FACES } = await import("../src/docent-screens.js");
+    const { readFileSync } = await import("node:fs");
+    const atlas = JSON.parse(readFileSync(new URL("../assets/docent/docent-faces.json", import.meta.url), "utf8")) as { faces: Record<string, unknown> };
+    for (const face of PERSON_FACES) expect(atlas.faces[face], face).toBeDefined();
+    expect(personFace("0003")).toBe(personFace("0003"));
+    const seen = new Set(["0000", "0001", "0002", "0003", "0004", "0005", "0006", "0007"].map(personFace));
+    expect(seen.size).toBe(PERSON_FACES.length);
+  });
+  it("say what they show, and go back to the face set and the mark", async () => {
+    ready();
+    const d = createDocent(look);
+    await d.ready;
+    expect(d.showing).toEqual({ face: "set", chest: "mark" });
+    expect(d.model.getObjectByName("docent")).toBeTruthy();
+    // Its own eye and chest are the panels.
+    const mats: THREE.Material[] = [];
+    d.model.traverse((o) => (o as THREE.Mesh).isMesh && mats.push((o as THREE.Mesh).material as THREE.Material));
+    const eye = mats.find((m) => m.name === "eye")!;
+    const chest = mats.find((m) => m.name === "screen")!;
+    expect(eye.userData.led).toBeDefined();
+    expect(chest.userData.led).toBeDefined();
+    d.setFace(null);
+    d.setChest(null);
+    expect(d.showing).toEqual({ face: "set", chest: "mark" });
+  });
+});

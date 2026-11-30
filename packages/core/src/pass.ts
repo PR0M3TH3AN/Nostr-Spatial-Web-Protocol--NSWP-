@@ -81,6 +81,8 @@ export interface RoomPassInput {
   name?: string;
   /** Where their picture is: the one in their Nostr profile. Left out unless it is an https address. */
   picture?: string;
+  /** Where their banner is: the one in their Nostr profile. By the rules of `picture`. */
+  banner?: string;
   /** A few words about themselves, from their Nostr profile. Cleaned and cut short; left out when nothing is left. */
   about?: string;
   createdAt?: number;
@@ -100,6 +102,8 @@ export function buildRoomPass(input: RoomPassInput): EventTemplate {
   if (name) tags.push(["name", name]);
   const picture = cleanPicture(input.picture);
   if (picture) tags.push(["picture", picture]);
+  const banner = cleanPicture(input.banner);
+  if (banner) tags.push(["banner", banner]);
   const about = cleanAbout(input.about);
   if (about) tags.push(["about", about]);
   return { kind: ROOM_PASS_KIND, created_at: created, tags, content: "" };
@@ -131,6 +135,8 @@ export interface VerifiedPass {
   name: string;
   /** Where their picture is, or "" for none. It is theirs because their own key signed it; what is there is not checked. */
   picture: string;
+  /** Where their banner is, or "" for none: by the rules of `picture`, and shown on the Docent's chest. */
+  banner: string;
   /** What they wrote about themselves, cleaned, or "" for none. Their own words, not a fact. */
   about: string;
   expiresAt: number;
@@ -197,6 +203,9 @@ export function verifyRoomPass(event: unknown, opts: VerifyPassOptions): Result<
   const shown = getTags(event, "picture")[0]?.[1] ?? "";
   const picture = cleanPicture(shown);
   if (shown && !picture) c.warn("picture_ignored", "tags.picture", "The picture's address isn't one that can be fetched, so none is shown.");
+  const hung = getTags(event, "banner")[0]?.[1] ?? "";
+  const banner = cleanPicture(hung);
+  if (hung && !banner) c.warn("banner_ignored", "tags.banner", "The banner's address isn't one that can be fetched, so none is shown.");
   const told = getTags(event, "about")[0]?.[1] ?? "";
   const about = cleanAbout(told);
   if (told !== about) c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
@@ -214,7 +223,7 @@ export function verifyRoomPass(event: unknown, opts: VerifyPassOptions): Result<
       if (session === granted.identity) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
     }
   }
-  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+  return c.result({ pubkey, session: session ?? "", name, picture, banner, about, expiresAt: until, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
 }
 
 // ---------------------------------------------------------------------------------------------- device keys
