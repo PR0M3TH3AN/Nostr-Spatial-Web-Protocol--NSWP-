@@ -61277,9 +61277,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     bag.onChange(soon2);
     onItemsChange(soon2);
     previews?.onChange(soon2);
+    const notInBag = (item) => {
+      const has = opts.me() ? bag.items() : null;
+      return !opts.me() || has !== null && !has.includes(item);
+    };
     const heldNow = () => {
       const item = opts.holding();
       if (!item) return putAway ? "" : void 0;
+      if (notInBag(item)) return void 0;
       const script = items2.known(item)?.script?.sha256;
       const tints = bag.tints(item);
       return { item, ...Object.keys(tints).length ? { tints } : {}, ...script && scriptAllowed(script) ? { script } : {} };
@@ -61320,7 +61325,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!taking && opts.holding() !== drawnHolding) refresh();
     }, 400);
     watch2.unref?.();
-    return { refresh };
+    return {
+      refresh,
+      leftBehind() {
+        const item = opts.holding();
+        return item && notInBag(item) ? `${titleOf(item)} stays here: it isn't in your bag, so it isn't carried through a door.` : null;
+      }
+    };
   }
 
   // packages/sdk/src/item-preview.ts

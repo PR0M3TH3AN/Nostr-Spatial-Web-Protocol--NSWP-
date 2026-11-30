@@ -273,11 +273,18 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   // off in every world it showed.
   // What is in hand is not said with the rest either: this page knows it only from the world, and saying it back
   // would be the world's own word returned to it. It is said when the visitor takes something up or puts it away
-  // in this menu (`hold`, below), and at no other time.
+  // in this menu (`hold`, below), and once to the next page, in its first word (`heldAsTheyLeft`).
   const settingsNow = (): MenuSettings => {
     const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings());
     return rest;
   };
+  /**
+   * What was in their hand in the world they were last in, as this page's own settings say it (a Bag here says only
+   * a thing in their own bag: bagging.ts): taken each time that world describes itself, and said once, to the next
+   * page, so that what they held is in their hand there too (the owner, 2026-11-30: "why dont items stay in my hand
+   * when i move from world to world?"). That page takes it up only where it is in their own bag (protocol/17-items.md).
+   */
+  let heldAsTheyLeft: MenuSettings["holding"] = undefined;
   const watchers = new Set<() => void>();
   const viewers = new Set<() => void>();
   const sayers = new Set<(text: string) => void>();
@@ -488,7 +495,10 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (speaks) {
         const settings = settingsNow();
         saidSettings = JSON.stringify(settings);
-        say({ has: true, v: menuVersionOf(data), settings });
+        // What they held where they were: said in this first word only, and then forgotten.
+        const held = heldAsTheyLeft;
+        heldAsTheyLeft = undefined;
+        say({ has: true, v: menuVersionOf(data), settings: held === undefined ? settings : { ...settings, holding: held } });
         // What the menu covers of this world's view, with the answer: a new page has been told nothing of it.
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);
@@ -516,6 +526,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (world && text && text === worldText) return;
       worldText = text;
       world = word.world;
+      heldAsTheyLeft = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings()).holding;
       // A picture lasts as long as the thing it is of: gone with a row or a card the world no longer describes.
       const still = new Set(world.sections.flatMap((s) => [...s.rows.map((r) => r.id), ...(s.card ? [`${MENU_CARD_PICTURE}${s.id}`] : [])]));
       for (const key of [...pictures.keys()]) if (!still.has(key)) pictures.delete(key);

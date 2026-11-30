@@ -456,6 +456,32 @@ describe("signing out of a world, and what is in hand", () => {
     await expect(put).resolves.toBe(true);
   });
 
+  it("says what was in their hand to the next page, once, in its first word: so it is in their hand there too", async () => {
+    const c = make();
+    const { reportSettings } = await import("../src/settings.js");
+    // This page's Bag says they hold the lantern (it says only a thing in their own bag).
+    const stop = reportSettings("holding", () => ({ holding: { item: LANTERN, tints: { accent: "#8b5cf6" } } }));
+    try {
+      c.here();
+      c.from(holding(LANTERN));
+      // Through a door: the next page loads, and its first word carries what they held.
+      c.load();
+      c.sent.length = 0;
+      c.here(1, "https://grove.example");
+      expect(c.words()[0]).toEqual({ nswp: "menu", has: true, v: 1, settings: { holding: { item: LANTERN, tints: { accent: "#8b5cf6" } } } });
+      // Once only: a setting changed there says the rest, and nothing of what is held.
+      c.controls.setTheme({ scale: 1.2 }, true);
+      expect(JSON.stringify(c.words().slice(1))).not.toMatch(/holding/);
+      // And a page loaded after one that never described itself is told nothing of it.
+      c.load();
+      c.sent.length = 0;
+      c.here(1, "https://arcade.example");
+      expect(JSON.stringify(c.words())).not.toMatch(/holding/);
+    } finally {
+      stop();
+    }
+  });
+
   it("says nothing to a page that doesn't speak the words", async () => {
     const c = make();
     c.here(0);

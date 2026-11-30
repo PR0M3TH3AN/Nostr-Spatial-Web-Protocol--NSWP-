@@ -814,12 +814,14 @@ say(state());
 VISITS.bag = async () => {
   {
     const WORLD3 = "https://gallery.localhost";
+    // The next world, through a door: the Grove's build, where the visitor's (stand-in) bag has the blaster too.
+    const NEXT3 = "https://grove.localhost";
     const ITEMS = "https://grove.bitblocks.network";
     const GROVE = join(NSWP, "sites", "grove", "dist");
     const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
     const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:${BLASTER.tags.find((t) => t[0] === "d")[1]}`;
     const ctx3 = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-    await ctx3.addInitScript(`if (location.origin === ${JSON.stringify(WORLD3)}) window.__nswpTrial = { has: [${JSON.stringify(COORD)}] };`);
+    await ctx3.addInitScript(`if (location.origin === ${JSON.stringify(WORLD3)} || location.origin === ${JSON.stringify(NEXT3)}) window.__nswpTrial = { has: [${JSON.stringify(COORD)}] };`);
     const refused3 = new Set();
     const serveFrom = (route, root, pathname) => {
       const on = normalize(join(root, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
@@ -831,6 +833,7 @@ VISITS.bag = async () => {
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
       if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage.replace(`${WORLD}/`, `${WORLD3}/`) });
       if (url.origin === WORLD3) return serveFrom(route, DIST, url.pathname);
+      if (url.origin === NEXT3) return serveFrom(route, GROVE, url.pathname);
       if (url.origin === ITEMS && url.pathname.startsWith("/items/")) return serveFrom(route, GROVE, url.pathname);
       refused3.add(url.origin);
       return route.abort();
@@ -908,6 +911,15 @@ VISITS.bag = async () => {
     const worldsBag = () => world3().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
     check("bag/and it is in hand in the world itself", await until3(async () => (await worldsBag()).some((l) => /^Put .* away/i.test(l)), 10000), await worldsBag());
     await page3.screenshot({ path: join(SHOTS, "menu-client-8-bag.png") });
+    // Through to the next world, as a client takes a visitor on past its Airlock: it loads the next world, and its
+    // first word to it carries their settings, what they hold among them. The next world takes it up because it is
+    // in the visitor's own bag there too (protocol/17-items.md: never otherwise, since a link is anyone's to write).
+    await page3.evaluate((u) => (document.getElementById("view").src = u), `${NEXT3}/`);
+    const next3 = () => page3.frames().find((f) => f.url().startsWith(NEXT3));
+    await until3(() => next3()?.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+    check("bag/through to the next world, the blaster is still in hand there, as soon as it is up", await until3(() => next3()?.evaluate((c) => window.__nswpTest.state.holding === c, COORD), 30000), await next3()?.evaluate(() => window.__nswpTest.state.holding ?? null));
+    check("bag/and the client says it is in hand there", await until3(() => page3.evaluate((c) => window.__client.below.world?.state.holding === c, COORD), 15000), await page3.evaluate(() => window.__client.below.world?.state.holding ?? null));
+    await page3.screenshot({ path: join(SHOTS, "menu-client-8-bag-next-world.png") });
     // Put away again from the client's Bag.
     const away = hud3.getByRole("button", { name: /Put .*away|Put it away/i }).first();
     if (await until3(() => away.isVisible(), 8000)) {
