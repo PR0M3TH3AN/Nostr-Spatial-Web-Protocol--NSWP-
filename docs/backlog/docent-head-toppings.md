@@ -25,7 +25,9 @@ The six there are, on the Docent: `none`, `antenna` (as it is now),
 New, from his words: `horns` (devil horns), `aerial` (a TV aerial, two
 wires in a V), and `bubbles` ("maybe some bubbles from a hose. Like its
 an underwater dive suit?": a diver's air hose with a few bubbles rising,
-still under reduced motion). And of the one it has: "we can make the old
+still under reduced motion), and `party` ("lets do a party hat option
+as well": a cone hat with a pom, beside the plain `hat`). And of the one
+it has: "we can make the old
 antenna one of the options", so `antenna` stays in the list.
 
 New, the orchestrator's: `propeller` (a beanie's, turning slowly),
