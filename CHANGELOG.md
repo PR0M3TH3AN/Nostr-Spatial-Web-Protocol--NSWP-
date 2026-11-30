@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.99.0
+
 - **BitLogin inside VR, the VR way, part 2: the wallet and Files, drawn in the menu** (core `qr.ts`, `vr-way.ts`, `signing.ts`; SDK `signer.ts`, `ui/vr-wallet.ts`, `save-file.ts`, `camera.ts`, `ui/identity.ts`, `three.ts`, `engine-menu.ts`; NSWP-10, "The VR way"; tests core `qr`, `vr-way`, `signer-vr-way`, `vr-wallet`; `trials/vr-way.mjs`; `docs/owner-quest-checks.md`, check 13). Off until BitLogin releases its half, as part 1.
   - **Wallet**, a tab there only where the visitor chose it. Its card shows what the wallet holds, as BitLogin read it, at each mint.
     - **Receive:** type an amount, and the invoice is drawn as a code to scan with the paying phone, with "Waiting for the payment.", Copy invoice and Back. The claim is asked every 3 s for ten minutes, and the sats arriving is said.
