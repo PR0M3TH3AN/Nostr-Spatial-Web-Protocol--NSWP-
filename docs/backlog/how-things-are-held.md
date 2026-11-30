@@ -171,3 +171,12 @@ hands. The shape gained one word: **`closed`**, how far a grip's hand
 closes (0 to 1; left out: wrap 0.6, pinch 1, flat 1, trigger 0.48). Not
 done: the visitor's own hands in VR; the kit's mug model in the café; the
 kit and NSWP-17.
+
+## Which things need to say it (D153, 2026-11-30)
+
+Not every thing. One that says nothing is guessed from its size, which is
+right for boxes and crates; things with a handle above them, and guns,
+are where the guess goes wrong. A gun that doesn't say is guessed from two
+more optional words, `length` and `height`. So the words an item may say,
+none required: `grip`, `carry`, `muzzle`, `trigger`, `closed`, `length`,
+`height`.
