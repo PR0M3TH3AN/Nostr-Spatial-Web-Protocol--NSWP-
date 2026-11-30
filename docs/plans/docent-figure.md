@@ -235,7 +235,14 @@ Pictures go to the orchestrator with each; none is committed.
   calls and 141,000 triangles (3 at LOD0, 8 at LOD1, 39 at LOD2); thirty within 12 m: 112 calls, 138,000
   triangles. A Quest's processor is slower: as a guess, two to four times the posing time. Reading this
   frame's matrices instead of three's `getWorldPosition` halved it.
-- **Not yet tried in a headset:** a tracked hand reached for, and the cost on a Quest.
+- **Mended after the merge (the orchestrator, from the pictures):** a crouch in the Grove, which was the
+  playground's standing height (hips at 0.97 of the leg's reach) bending the Docent's short legs 26 degrees at
+  the knee, never the head's pitch; it now stands at 0.995 (about 10 degrees). And a far figure in the bind
+  pose: a Docent first seen beyond 30 m was never posed, and one past the cap waited 0.2 s first; each is now
+  posed once before it rests. `trials/docent.mjs` checks both (knees, hips over feet, soles on the floor,
+  arms down; nobody's arms within 20 degrees of level).
+- **Not yet tried in a headset:** a tracked hand reached for, and the cost on a Quest. `DOCENT_LIMITS` is read
+  afresh every frame, so a headset may lower `rigs` while it runs.
 
 ## Not in phase 1
 

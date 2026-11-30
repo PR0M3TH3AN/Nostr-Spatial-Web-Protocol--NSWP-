@@ -23,15 +23,18 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { generatedLook, type Look } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
-import { limitArm, limitLeg, NECK, twoBone, Walker, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
+import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
 
 /**
  * How many Docents move fully at once, and how far off each level of detail starts, in metres: the nearest first.
  * Under `lod1` the finest; to `lod2` the middle one; beyond, or past the first `rigs`, the plainest, its limbs set
  * `farHz` times a second; beyond `glide`, it glides without stepping.
+ *
+ * Read afresh every frame, so a world may lower them while it runs, with no Docent made again: in a headset,
+ * `DOCENT_LIMITS.rigs = 8`, say, where sixteen cost too much (measured on a laptop only, so far).
  */
-export const DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 } as const;
+export const DOCENT_LIMITS: { rigs: number; lod1: number; lod2: number; glide: number; farHz: number } = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
 
 /** What an agent's chest says it is (the agents' `designation`): drawn on its chest screen. A person never has one. */
 export interface DocentDesignation {
@@ -225,7 +228,9 @@ function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[]): Doc
   // The walker stands with its knees a touch bent: the hips come down to meet it, so its feet land where its steps
   // put them. Done to the file once, so every copy stands so.
   const hips = scene.getObjectByName("hips")!;
-  hips.position.y -= hipY - ((thigh + shin) * 0.97 + ankleY);
+  hips.position.y -= hipY - ((thigh + shin) * WALK_STANDING + ankleY);
+  // How high its ankles stand above its soles, for reading where its feet are (`docentStance`).
+  scene.userData.ankleY = ankleY;
   scene.updateMatrixWorld(true);
   const shoulder = at("leftUpperArm");
   const torso = docentTorso(scene) ?? {
@@ -432,6 +437,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let heading = 0;
   let turning = false;
   let wait = 0;
+  /** Posed once at least: until then it stands in the file's bind pose, arms out, so the first step always poses it. */
+  let posed = false;
   /** Where the walker last walked the body to. */
   const walkedAt = new THREE.Vector3();
   let disposed = false;
@@ -478,6 +485,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
       walkedAt.copy(at);
     }
+    // Never left in the bind pose: a Docent first seen far off, or past the cap, is posed fully once, then rests.
+    if (!posed) moves = "full";
     if (moves === "glide") {
       model.position.copy(at);
       model.rotation.set(0, heading, 0);
@@ -493,6 +502,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       dt = wait;
     }
     wait = 0;
+    posed = true;
     const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
     walkedAt.copy(at);
     // The body bobs with its hips; the joints are given from its own floor.
@@ -583,6 +593,37 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   };
   if (now) dress(now);
   return figure;
+}
+
+/**
+ * How a Docent stands now, for tests and trials: each knee's bend from straight and each upper arm's angle from
+ * level (-90 hanging straight down, 0 held out level), in degrees; how far its hips are from over the middle of its
+ * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
+ * metres. Right then left. Null before its body is drawn.
+ */
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number } | null {
+  const model = figure.model.getObjectByName("docent");
+  if (!model) return null;
+  model.updateWorldMatrix(true, true);
+  const at = (name: string) => docentPlaceOf(model.getObjectByName(name)!);
+  const deg = (r: number) => Math.round((r * 1800) / Math.PI) / 10;
+  const knee = (side: string) => {
+    const [hip, knee, foot] = [at(`${side}UpperLeg`), at(`${side}LowerLeg`), at(`${side}Foot`)];
+    return deg(knee.clone().sub(hip).angleTo(foot.clone().sub(knee)));
+  };
+  const arm = (side: string) => {
+    const d = at(`${side}LowerArm`).sub(at(`${side}UpperArm`)).normalize();
+    return deg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+  };
+  const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
+  const hips = at("hips");
+  const floor = figure.group.localToWorld(figure.head.position.clone()).y - DOCENT_STANDING_EYES;
+  return {
+    knees: [knee("right"), knee("left")],
+    arms: [arm("right"), arm("left")],
+    hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1000) / 1000,
+    feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) - floor) * 1000) / 1000,
+  };
 }
 
 /** Whether a figure is a Docent. */

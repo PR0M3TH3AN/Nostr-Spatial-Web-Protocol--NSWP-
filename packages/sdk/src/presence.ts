@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { bubbleSeconds, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
-import { createDocent, docentFile, docentFileNow, docentPlan, isDocent } from "./docent.js";
+import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
@@ -150,6 +150,8 @@ export interface AvatarInfo {
   figure: "docent" | "simple";
   /** Steps their Docent has taken here: for tests. */
   steps: number;
+  /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
+  stance: ReturnType<typeof docentStance>;
   /** True until their pass has checked out. */
   guest: boolean;
   /** The identity key behind them, if proven. */
@@ -1784,6 +1786,7 @@ export function createPresence(d: PresenceOptions): Presence {
           look: a.member.look,
           figure: isDocent(a.figure) ? ("docent" as const) : ("simple" as const),
           steps: isDocent(a.figure) ? a.figure.steps : 0,
+          stance: isDocent(a.figure) ? docentStance(a.figure) : null,
           guest: a.member.guest,
           identity: a.member.identity ?? null,
         };

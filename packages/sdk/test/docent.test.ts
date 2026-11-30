@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { generatedLook } from "@nswp/core";
-import { createDocent, docentFile, docentPlan, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
+import { createDocent, docentFile, docentPlan, docentStance, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { twoBone, Walker } from "../src/docent-walk.js";
 import { inPalette } from "../src/docent-paint.js";
 import { docentForTests } from "./docent-file.js";
@@ -98,6 +98,37 @@ describe("a Docent", () => {
     const body = d.model.children[0]!;
     expect(body.position.z).toBeLessThan(-3);
     expect(Math.abs(Math.cos(body.rotation.y) + 1)).toBeLessThan(0.05);
+  });
+  it("stands upright when still, whatever its head's pitch: hips over feet, knees near straight, feet on the floor, arms down", async () => {
+    ready();
+    for (const pitch of [-0.5, 0, 0.5]) {
+      const d = createDocent(look);
+      await d.ready;
+      const dt = 1 / 60;
+      for (let t = 0; t < 1.5; t += dt) {
+        d.head.position.set(2, 1.6, -3);
+        d.head.quaternion.setFromEuler(new THREE.Euler(pitch, 0.3, 0, "YXZ"));
+        d.step(dt);
+      }
+      const s = docentStance(d)!;
+      expect(Math.max(...s.knees)).toBeLessThan(15);
+      expect(s.hipsOff).toBeLessThan(0.03);
+      expect(Math.abs(s.feetUp)).toBeLessThan(0.02);
+      expect(Math.max(...s.arms)).toBeLessThan(-60);
+      // The pitch is the neck's and the head's, never the body's.
+      expect(d.model.getObjectByName("docent")!.rotation.x).toBe(0);
+      expect(Math.abs(d.model.getObjectByName("spine")!.rotation.x)).toBeLessThan(0.01);
+    }
+  });
+  it("is never left in the bind pose, arms out, however far off or capped it is first seen", async () => {
+    ready();
+    for (const moves of ["glide", "far"] as const) {
+      const d = createDocent(look);
+      await d.ready;
+      d.head.position.set(0, 1.6, -40);
+      d.step(1 / 60, 2, moves);
+      expect(Math.max(...docentStance(d)!.arms)).toBeLessThan(-60);
+    }
   });
   it("turns its body to follow its head once the head is turned well round, and not before", () => {
     ready();
@@ -224,6 +255,13 @@ describe("many at once", () => {
     expect(plan[7]).toEqual({ level: 1, moves: "full" });
     expect(plan[20]).toEqual({ level: 2, moves: "far" });
     expect(plan[49]).toEqual({ level: 2, moves: "glide" });
+    // A headset may lower the cap while it runs: read afresh on each choice.
+    DOCENT_LIMITS.rigs = 4;
+    try {
+      expect(docentPlan(far).filter((p) => p.moves === "full")).toHaveLength(4);
+    } finally {
+      DOCENT_LIMITS.rigs = 16;
+    }
     // Order doesn't matter: the nearest are chosen wherever they are in the list.
     expect(docentPlan([40, 1, 13])).toEqual([{ level: 2, moves: "glide" }, { level: 0, moves: "full" }, { level: 2, moves: "far" }]);
   });
