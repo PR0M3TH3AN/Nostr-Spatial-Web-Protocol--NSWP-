@@ -4,6 +4,24 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The headset's menu, step 4: the flat menu's own drawing in an engine's world, behind `?menu=sheet`** (SDK `engine-console.ts`: `SHEET_IN_ENGINES`; `menu-press.ts`: `pressMenu`, `pickFile`; `console-sheet.ts`; the Godot add-on's `nswp_visitor.gd`; `test/engine.test.ts`; `trials/godot-menu-sheet.mjs`). The owner, 2026-11-25: "Yes, build it" (`docs/plans/headset-menu.md`).
+  - **What an engine is handed:** with `?menu=sheet`, `NSWP.console()` hands the same menu as the kit's own worlds draw (`createMenuDrawing`), as one picture: the sheet, with the bar 5 cm under it, 1.0 m wide.
+    - Its `rows` are the sheet's pressable things and the bar's keys (`bar:act:…`, `bar:tab:…`), each lit as the flat menu lights what is under the mouse.
+    - It answers `scrolls: true`.
+    - It takes two new optional inputs: `scroll` (how far to move the list, in the flat menu's pixels) and `at` (where on the picture a press landed, for a song's bar).
+    - An engine that shows today's console shows this unchanged: the picture's size, where it floats and its rows all come from the answer.
+  - **One place for what a press does** (`menu-press.ts`), asked by the kit's scene and the engine script alike: tabs, the strip's arrows, rows, Keep this tab on your bar, Close, the bar's keys, copying, typed rows, a song's bar, and rows that take a file (`outOfVr`, `"file"`; `vr-aside.test.ts` lists its place there now).
+  - **The Godot add-on:**
+    - a press says where it landed;
+    - where the kit says the menu scrolls, a stick pushed while a hand points at it scrolls it;
+    - the kit's hands are told the sticks are at rest meanwhile, so they don't walk or turn the visitor.
+
+    With today's console nothing changes: it says no `scrolls`.
+  - **The engine script:** +1139/−21 lines against main. Sorted, it is +1130/−12, so 9 lines moved; the rest is the drawing and the press logic, which it now carries, about 52 KB more (2667 to 2719 KB).
+  - **Tried:**
+    - `trials/godot-menu-sheet.mjs` (new), in the Godot example with stand-in hands: its 9 checks of the menu passed. They cover the menu button bringing it up; 1.0 m wide, as tall as its picture, and saying it scrolls; the flat menu's rows with the bar's keys; every tab lit as the flat menu's hover; a tab pointed at lit over its own place; a trigger bringing a tab up; a stick pushed while pointing that doesn't move the visitor; and Close putting it away. Its tenth check failed only on Godot's two audio worklets, which it loads from the local sites service, and that service wasn't running.
+    - `trials/menu-in-headset.mjs`, 23 of 23, after the press logic moved.
+
 ## 0.97.0
 
 - **The headset's menu, step 3 (second part): typed rows, a song's bar, rows that take a file, and the chat panel, behind `?menu=sheet`** (SDK `console-sheet.ts`; `menu-drawing.ts`: `layChat`, `drawChat`, `chatAt`, `chatSides`, `CHAT_LOOK`, `sliderTrack`; `ui/vr-aside.ts`: `VR_ASIDE` gains `"file"`, given 2026-11-25; `ui/sheet-asked.ts`; `console.ts`: `createConsole({ ask })`; `room-controls.ts`; `messaging.ts`; `sites/shared/world.ts`; `trials/menu-in-headset.mjs`; `docs/owner-quest-checks.md`, check 12).

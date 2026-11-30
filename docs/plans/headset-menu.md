@@ -281,7 +281,9 @@ one at a time, each from main.
    - the chat, posts and letters panel, and the wrist;
    - the hands drawn last, with `trials/hands-over-menu.mjs` widened to
      the new menu.
-4. **The engine script and the Godot add-on.**
+4. **The engine script and the Godot add-on,** behind the same `?menu=sheet`: the menu handed to an
+   engine as one picture (the sheet with the bar under it), its rows lit as the flat menu's hover, and
+   `scroll` and `at` for a stick and a song's bar.
 5. **On by default,** and `console-drawing.ts` taken out. **This doesn't
    wait for the owner's Quest** (the orchestrator, on the owner's standing
    "anything waiting on me to test, ship it to live"): it goes on once
