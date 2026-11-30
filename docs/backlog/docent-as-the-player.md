@@ -15,8 +15,13 @@
 - **Who:** a plan first (this entry). Then the 3D artist (a player's
   Docent), the kit (the figure, the looks, rooms), NSWP-05 and NSWP-06 by
   names given, BitPortal ("Your look"). Not briefed to build.
-- **State:** asked; the orchestrator's answer is yes, with the shape and
-  the open choices below.
+- **State:** **started, 2026-11-30.** The owner, asked "Start building
+  the Docent as the player's body now?": "Yes, start it". Briefed the same
+  day: the NSWP builder on phase 1 (a plan at `docs/plans/docent-figure.md`
+  first, then slices); the 3D artist on the range the legs and arms can
+  change, the screens taking a picture and the paint taking a look. The
+  agents session was told the kit takes the body's code, read only.
+  Nothing built yet.
 
 ## What is already there to build on
 
