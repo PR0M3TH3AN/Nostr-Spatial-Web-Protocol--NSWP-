@@ -139,6 +139,67 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     void now();
   };
 
+  /**
+   * Take a thing in hand. Their items switch off: the press to hold a thing is their word that they want items, so
+   * it turns them on in the same press, and says so (the owner, 2026-11-30: "too many steps to equip an item").
+   * Returns what to say.
+   */
+  const holdIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
+    const wasOff = !showsItems();
+    if (wasOff) setShowsItems(true);
+    taking = item;
+    putAway = false;
+    refresh();
+    let done: { ok: boolean; said: string };
+    try {
+      done = await opts.hold(item, bag.tints(item));
+    } catch {
+      done = { ok: false, said: "That couldn't be taken in hand just now." };
+    }
+    taking = "";
+    // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
+    asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+    return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+  };
+  /**
+   * Put a thing offered here in their bag, where this page can write it (a client, which holds the key that signs
+   * the bag); what to say of it, or null where it was asked first and is said by the asking. Where no page here
+   * can (a world with no client), the bag is unchanged, said in one plain line. The place for a world's narrower
+   * ask, adding one thing it offers (BitLogin's `bagAdd`, to come), is here: `bag.canChange()` then says yes.
+   */
+  const bagIt = async (item: string, me: string | null): Promise<string | null> => {
+    if (!me) return "It isn't kept: no bag is kept on this visit.";
+    if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+    if (opts.allowed && !opts.allowed() && opts.ask) {
+      say(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say(done.said), refresh()))));
+      return null;
+    }
+    return (await bag.add(item, titleOf(item))).said;
+  };
+  /**
+   * One press on a thing, on its tile (the owner, 2026-11-30: "too many steps to equip an item"): the thing held is
+   * put away; a thing in their bag is held; a thing offered here is held, and put in their bag in the same press
+   * where this page can. Its card opens with it, with what else there is to do with it.
+   */
+  const pressThing = (item: string) => async (): Promise<void> => {
+    chosen = item;
+    if (taking === item) return say("It is on its way: its files are being fetched and checked.");
+    if (opts.holding() === item) {
+      putAway = true;
+      say((await opts.hold("")).said);
+      return refresh();
+    }
+    if (opts.rule() === "none") {
+      refresh();
+      return say(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+    }
+    const me = opts.me();
+    const inBag = !!me && (bag.items() ?? []).includes(item);
+    const [held, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+    say(bagged ? `${held.said} ${bagged}` : held.said);
+    refresh();
+  };
+
   /** Put in whatever item they copied, or typed on the headset's keyboard. */
   const fromCopy = async () => {
     let text = "";
@@ -215,7 +276,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     // Their bag is known: what they arrived holding is taken in hand again, once.
     if (has && cameHolding) void carryOn(has);
     /** What is offered here that they don't have, where they could take it. */
-    const offers = (): string[] => (has && bag.canChange() ? [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !has.includes(i)))].slice(0, 12) : []);
+    // Shown wherever there are some, a bag that can be written or not: one press holds one anywhere (pressThing).
+    const offers = (): string[] => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
     const add = (...actions: UiAction[]) => {
       for (const a of actions) shown.push(a.id);
       controls.add(...actions.map((a) => ({ section: "bag", ...a })));
@@ -263,8 +325,33 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         };
       },
     });
-    // A guest carries nothing: the tab has nothing in it, and isn't shown.
-    if (!me) return;
+    /** The things offered here, as tiles: one press holds one (`pressThing`). */
+    const offerTiles = (offered: string[]): void => {
+      for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      add(
+        ...offered.map(
+          (item): UiAction => ({
+            id: `bag-offer-${item.split(":")[1]!.slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+            kind: "tile",
+            icon: "save",
+            picture: still(item),
+            on: () => chosen === item,
+            // Not theirs yet: greyed, and still theirs to take with a press.
+            faint: () => opts.holding() !== item,
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            short: () => titleOf(item),
+            act: pressThing(item),
+          }),
+        ),
+      );
+    };
+    // No key of theirs here, so no bag: what is offered can still be held, with one press. With nothing offered the
+    // tab has nothing in it, and isn't shown.
+    if (!me) {
+      cardActs = [];
+      offerTiles(offers());
+      return;
+    }
     /** The way back to items, first and plain, while they are off. */
     const itemsOn = (): void =>
       add({
@@ -360,23 +447,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
           label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
           act: async () => {
-            // Their items switch off: the press to hold a thing is their word that they want items, so it turns
-            // them on in the same press, and says so. It was a second press before (the owner, 2026-11-30: "too
-            // many steps to equip an item").
-            const wasOff = !showsItems();
-            if (wasOff) setShowsItems(true);
-            taking = item;
-            putAway = false;
-            refresh();
-            let done: { ok: boolean; said: string };
-            try {
-              done = await opts.hold(item, bag.tints(item));
-            } catch {
-              done = { ok: false, said: "That couldn't be taken in hand just now." };
-            }
-            taking = "";
-            asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-            say(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
+            say((await holdIt(item)).said);
             refresh();
           },
         });
@@ -405,7 +476,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
-      add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+      if (holding === item) add(away());
+      else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown.slice(firstOfTheirs);
     // Something else is in their hand than the thing they are looking at: the way to put it away is still here.
@@ -414,11 +486,6 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const listed = has.slice(0, pages * PAGE);
     // What each is called is asked for a page at a time, for the things on show.
     for (const item of listed) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
-    const choose = (item: string) => () => {
-      chosen = chosen === item ? null : item;
-      asking = "";
-      refresh();
-    };
     add(
       ...listed.map(
         (item): UiAction => ({
@@ -431,29 +498,12 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           mark: "bag",
           label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
-          act: choose(item),
+          act: pressThing(item),
         }),
       ),
     );
     // What is offered here, after what they have.
-    const offered = offers();
-    for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
-    add(
-      ...offered.map(
-        (item): UiAction => ({
-          id: `bag-offer-${item.split(":")[1]!.slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
-          kind: "tile",
-          icon: "save",
-          picture: still(item),
-          on: () => chosen === item,
-          // Not theirs yet: greyed, and still theirs to choose and take.
-          faint: () => true,
-          label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
-          short: () => titleOf(item),
-          act: choose(item),
-        }),
-      ),
-    );
+    offerTiles(offers());
     if (has.length > listed.length) {
       add({
         id: "bag-more",

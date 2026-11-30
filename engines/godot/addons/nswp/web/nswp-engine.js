@@ -60943,6 +60943,49 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
       void now();
     };
+    const holdIt = async (item) => {
+      const wasOff = !showsItems();
+      if (wasOff) setShowsItems(true);
+      taking = item;
+      putAway = false;
+      refresh();
+      let done;
+      try {
+        done = await opts.hold(item, bag.tints(item));
+      } catch {
+        done = { ok: false, said: "That couldn't be taken in hand just now." };
+      }
+      taking = "";
+      asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+      return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+    };
+    const bagIt = async (item, me) => {
+      if (!me) return "It isn't kept: no bag is kept on this visit.";
+      if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+      if (opts.allowed && !opts.allowed() && opts.ask) {
+        say3(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say3(done.said), refresh()))));
+        return null;
+      }
+      return (await bag.add(item, titleOf(item))).said;
+    };
+    const pressThing = (item) => async () => {
+      chosen = item;
+      if (taking === item) return say3("It is on its way: its files are being fetched and checked.");
+      if (opts.holding() === item) {
+        putAway = true;
+        say3((await opts.hold("")).said);
+        return refresh();
+      }
+      if (opts.rule() === "none") {
+        refresh();
+        return say3(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+      }
+      const me = opts.me();
+      const inBag = !!me && (bag.items() ?? []).includes(item);
+      const [held2, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+      say3(bagged ? `${held2.said} ${bagged}` : held2.said);
+      refresh();
+    };
     const fromCopy = async () => {
       let text2 = "";
       const keyboard2 = opts.presenting?.() ? opts.keyboard?.() ?? null : null;
@@ -61002,7 +61045,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const has = me ? bag.items() : null;
       const rule = opts.rule();
       if (has && cameHolding) void carryOn(has);
-      const offers3 = () => has && bag.canChange() ? [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !has.includes(i)))].slice(0, 12) : [];
+      const offers3 = () => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
       const add = (...actions) => {
         for (const a of actions) shown4.push(a.id);
         controls2.add(...actions.map((a) => ({ section: "bag", ...a })));
@@ -61047,7 +61090,30 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           };
         }
       });
-      if (!me) return;
+      const offerTiles = (offered) => {
+        for (const item of offered) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
+        add(
+          ...offered.map(
+            (item) => ({
+              id: `bag-offer-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
+              kind: "tile",
+              icon: "save",
+              picture: still(item),
+              on: () => chosen === item,
+              // Not theirs yet: greyed, and still theirs to take with a press.
+              faint: () => opts.holding() !== item,
+              label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+              short: () => titleOf(item),
+              act: pressThing(item)
+            })
+          )
+        );
+      };
+      if (!me) {
+        cardActs = [];
+        offerTiles(offers3());
+        return;
+      }
       const itemsOn = () => add({
         id: "bag-items-on",
         icon: "check",
@@ -61132,20 +61198,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
             label: asking === item ? `Let it run, and hold ${titleOf(item)}` : `Hold ${titleOf(item)}`,
             act: async () => {
-              const wasOff = !showsItems();
-              if (wasOff) setShowsItems(true);
-              taking = item;
-              putAway = false;
-              refresh();
-              let done;
-              try {
-                done = await opts.hold(item, bag.tints(item));
-              } catch {
-                done = { ok: false, said: "That couldn't be taken in hand just now." };
-              }
-              taking = "";
-              asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
-              say3(wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said);
+              say3((await holdIt(item)).said);
               refresh();
             }
           });
@@ -61173,17 +61226,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change2(item, false) });
       } else if (chosen && offers3().includes(chosen)) {
         const item = chosen;
-        add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
+        if (holding2 === item) add(away());
+        else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
       }
       cardActs = shown4.slice(firstOfTheirs);
       if (holding2 && holding2 !== chosen) add(away());
       const listed = has.slice(0, pages * PAGE2);
       for (const item of listed) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
-      const choose = (item) => () => {
-        chosen = chosen === item ? null : item;
-        asking = "";
-        refresh();
-      };
       add(
         ...listed.map(
           (item) => ({
@@ -61196,28 +61245,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             mark: "bag",
             label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
-            act: choose(item)
+            act: pressThing(item)
           })
         )
       );
-      const offered = offers3();
-      for (const item of offered) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
-      add(
-        ...offered.map(
-          (item) => ({
-            id: `bag-offer-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
-            kind: "tile",
-            icon: "save",
-            picture: still(item),
-            on: () => chosen === item,
-            // Not theirs yet: greyed, and still theirs to choose and take.
-            faint: () => true,
-            label: () => `${titleOf(item)}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
-            short: () => titleOf(item),
-            act: choose(item)
-          })
-        )
-      );
+      offerTiles(offers3());
       if (has.length > listed.length) {
         add({
           id: "bag-more",

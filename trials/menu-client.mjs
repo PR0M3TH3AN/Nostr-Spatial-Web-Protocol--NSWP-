@@ -873,13 +873,14 @@ VISITS.bag = async () => {
     check("bag/the item's own name is in the row, from its signed description", rows0?.some(([, label]) => /Dart blaster/.test(label)) === true, rows0);
     check("bag/the world says nothing of the Bag: it is the client's alone", (await page3.evaluate(() => window.__client.below.world.sections.some((s) => s.id === "bag"))) === false);
     check("bag/nothing is in hand to begin with, by the world's word", (await page3.evaluate(() => window.__client.below.world.state.holding)) === "");
-    // Chosen, then taken up, with a real mouse in the client's menu.
+    // Taken up with one press on it, with a real mouse in the client's menu (the owner, 2026-11-30: "too many steps
+    // to equip an item"). The menu brought up on the Bag is the first press: the visitor's own, on the bar or its mark.
+    let presses = 1;
     await page3.evaluate(() => window.__client.menu.setOpen(true, "bag"));
     // Pressed with a real mouse where the thing is, once it has stopped moving, and pressed again only if a good
     // while passes with nothing to show for it (the Bag's rows are drawn again whenever the world says anything, and
-    // a press may find nothing). A good while, because choosing a thing is a press that un-chooses it when made
-    // twice: pressed again after six seconds, on a busy machine where the first press's doing took longer to show,
-    // the thing was chosen and un-chosen in turn and four checks failed.
+    // a press may find nothing). A good while, because a press on the thing does something each time: pressed
+    // again too soon, a held thing would be put away again.
     const pressUntil = async (target, shows) => {
       for (let i = 0; i < 3; i++) {
         await pressWhenOnTop(page3, target, 20000);
@@ -889,16 +890,20 @@ VISITS.bag = async () => {
     };
     const tile = hud3.getByRole("button", { name: /blaster/i }).first();
     await until3(() => tile.isVisible());
-    const hold = hud3.getByRole("button", { name: /^Hold/ }).first();
-    await pressUntil(tile, () => hold.isVisible());
     let box;
-    results["bag/the client's Bag rows once the item is chosen"] = (await bagTab()).map(([, label]) => label);
-    // The blaster does things of its own: the first press says so, in the client's menu, and holds nothing.
+    // One press on the thing takes it in hand. The blaster does things of its own: that press says so first, on the
+    // button in its card, and holds nothing until their yes.
     const letIt = hud3.getByRole("button", { name: /^Let it run, and hold/ }).first();
-    const askedFirst = await pressUntil(hold, () => letIt.isVisible());
-    check("bag/a thing with logic of its own is asked about first, by the client's own Bag", askedFirst && (await page3.evaluate(() => window.__client.below.world.state.holding)) === "", (await bagTab()).map(([, label]) => label));
-    await pressUntil(letIt, () => page3.evaluate((c) => window.__client.below.world.state.holding === c, COORD));
+    const askedFirst = await pressUntil(tile, () => letIt.isVisible());
+    if (askedFirst) presses++;
+    results["bag/the client's Bag rows once the thing is pressed"] = (await bagTab()).map(([, label]) => label);
+    check("bag/one press on the thing: one with logic of its own is asked about first, by the client's own Bag, and nothing is held yet", askedFirst && (await page3.evaluate(() => window.__client.below.world.state.holding)) === "", (await bagTab()).map(([, label]) => label));
+    if (await pressUntil(letIt, () => page3.evaluate((c) => window.__client.below.world.state.holding === c, COORD))) presses++;
     check("bag/taken up in the client's Bag, the world says it is in hand", await until3(() => page3.evaluate((c) => window.__client.below.world.state.holding === c, COORD), 30000), await page3.evaluate(() => window.__client.below.world.state.holding));
+    // From the menu closed to the thing in hand: the menu, the thing, and the yes its own logic asks for (a thing with
+    // none needs no yes). It was four: the menu, choosing the thing, Hold, and the yes.
+    results["bag/presses from the menu closed to the blaster in hand"] = presses;
+    check("bag/three presses from the menu closed to the blaster in hand, its yes among them", presses === 3, presses);
     // Read in the world's own page: its own controls, which it draws for nobody here, now offer to put the thing away.
     const worldsBag = () => world3().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.label) ?? []);
     check("bag/and it is in hand in the world itself", await until3(async () => (await worldsBag()).some((l) => /^Put .* away/i.test(l)), 10000), await worldsBag());
