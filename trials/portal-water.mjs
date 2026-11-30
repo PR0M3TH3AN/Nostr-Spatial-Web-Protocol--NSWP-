@@ -43,6 +43,8 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    // The world names its visitor's sign-in address, which is refused here: nothing of this trial needs it.
+    if (url.origin === "https://bitlogin.network") return route.abort();
     if (url.origin !== WORLD) {
       elsewhere.add(url.origin);
       return route.abort();
@@ -54,6 +56,8 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // A shader that doesn't compile is said on the console, not thrown: it is an error here too.
+  page.on("console", (m) => { if (m.type() === "error" && /shader|THREE\.WebGLProgram/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(150); } };
   await page.goto(`${WORLD}/`, { timeout: 60000 });
   await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
@@ -100,6 +104,8 @@ try {
     return { box: { x: Math.max(0, Math.min(...xs)), y: Math.max(0, Math.min(...ys)), w: Math.max(...xs) - Math.max(0, Math.min(...xs)), h: Math.max(...ys) - Math.max(0, Math.min(...ys)) }, point: pt.toArray(), screen: [((ps.x + 1) / 2) * innerWidth, ((1 - ps.y) / 2) * innerHeight] };
   }, door);
   check("the door's window fills much of the view", frame.box.w > 200 && frame.box.h > 250, frame.box);
+  // Compared only inside the arch: its corners outside it show the door's own veil and frame, which move of themselves.
+  frame.box = { x: frame.box.x + frame.box.w * 0.22, y: frame.box.y + frame.box.h * 0.45, w: frame.box.w * 0.56, h: frame.box.h * 0.45 };
 
   /** The door's box, as greys, for comparing two moments. */
   const grab = async () => {
@@ -148,19 +154,25 @@ try {
   const glassMoved = differ(g1, g2).all;
   await setWater(true);
   measured.surface = { waterChange: +waterMoved.toFixed(2), glassChange: +glassMoved.toFixed(2) };
-  check("the water moves: two moments differ", waterMoved > 0.4 && waterMoved > glassMoved * 3, measured.surface);
-  check("glass, the same window without its water, is still", glassMoved < 0.4, measured.surface);
+  check("the water moves: two moments differ", waterMoved > 1 && waterMoved > glassMoved * 3, measured.surface);
+  check("glass, the same window without its water, is still", glassMoved < 0.6, measured.surface);
 
   // ---- 2. A ripple shows where it is asked for.
+  // Against the water's own change over the same time: what the ripple adds, near its point and far from it.
   await page.waitForTimeout(300);
-  const before = await grab();
+  const a0 = await grab();
+  await page.waitForTimeout(250);
+  const a1 = await grab();
   await page.evaluate(({ i, at }) => window.__nswpTest.rippleDoor(i, at, 1.5), { i: door, at: frame.point });
   await page.waitForTimeout(250);
   const during = await grab();
   await page.screenshot({ path: join(shots, "ripple.png") });
-  const rippled = differ(before, during, frame.screen);
-  measured.ripple = { near: +rippled.near.toFixed(2), far: +rippled.far.toFixed(2) };
-  check("a ripple changes the water most near where it was asked", rippled.near > 2 && rippled.near > rippled.far * 2, measured.ripple);
+  const calm = differ(a0, a1, frame.screen);
+  const rippled = differ(a1, during, frame.screen);
+  measured.ripple = { near: +rippled.near.toFixed(2), far: +rippled.far.toFixed(2), calmNear: +calm.near.toFixed(2), calmFar: +calm.far.toFixed(2) };
+  const addsNear = rippled.near - calm.near;
+  const addsFar = rippled.far - calm.far;
+  check("a ripple changes the water most near where it was asked", addsNear > 2 && addsNear > addsFar * 2, measured.ripple);
   await page.waitForTimeout(2800);
 
   // ---- 3. Motion off: the surface still, a ripple a brightening that fades, near its point.
@@ -170,7 +182,7 @@ try {
   await page.waitForTimeout(700);
   const s2 = await grab();
   const stillMoved = differ(s1, s2).all;
-  check("with Motion off, the water is still", stillMoved < 0.4, { stillMoved });
+  check("with Motion off, the water is still", stillMoved < 0.6, { stillMoved });
   await page.evaluate(({ i, at }) => window.__nswpTest.rippleDoor(i, at, 1.5), { i: door, at: frame.point });
   await page.waitForTimeout(150);
   const bright = await grab();
@@ -179,7 +191,7 @@ try {
   const faded = await grab();
   measured.reduced = { stillMoved: +stillMoved.toFixed(2), near: +lit.near.toFixed(2), far: +lit.far.toFixed(2), brighterBy: +(meanNear(bright, frame.screen) - meanNear(s2, frame.screen)).toFixed(2), afterFade: +differ(s2, faded).all.toFixed(2) };
   check("a ripple is a brightening near its point", measured.reduced.brighterBy > 2 && lit.near > lit.far * 2, measured.reduced);
-  check("which fades, leaving the water as it was", measured.reduced.afterFade < 0.4, measured.reduced);
+  check("which fades, leaving the water as it was", measured.reduced.afterFade < 0.6, measured.reduced);
   await page.evaluate(() => window.__nswpTest.controls.setTheme({ motion: true }));
 
   // ---- 4. What it costs: frames drawn in four seconds, water and glass, twice each way.

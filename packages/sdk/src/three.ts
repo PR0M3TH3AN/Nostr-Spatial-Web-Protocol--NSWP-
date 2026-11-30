@@ -202,18 +202,19 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       toLocal: { value: new THREE.Matrix3() },
       center: { value: new THREE.Vector3() },
       reach: { value: Number.isFinite(reach) ? reach : 0 },
-      flat: { value: opts.picture === "flat" ? 1 : 0 },
+      flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
       water: { value: water ? 1 : 0 },
       still: { value: 0 },
       time: { value: 0 },
       aspect: { value: aspect },
       rippleS: { value: PORTAL_WATER.rippleS },
+      rippling: { value: 0 },
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform sampler2D pano; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
-      uniform float flat; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS;
+      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
       uniform vec4 ripples[${PORTAL_WATER.ripples}];
       varying vec3 vWorld; varying vec2 vUv;
       void main(){
@@ -221,12 +222,16 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
         // The water: slow crossing swells, and the rings of each ripple, as a small bend of where the picture is read.
         vec2 bend = vec2(0.0);
         float light = 0.0;
+        // Light added, not multiplied: a ripple shows on a dark picture as well as a bright one.
+        float glint = 0.0;
         if (water > 0.5) {
           vec2 p = vec2(vUv.x * aspect, vUv.y);
           float t = still > 0.5 ? 0.0 : time;
-          bend += 0.0035 * vec2(sin(p.y * 9.0 + t * 0.9) + sin((p.x + p.y) * 6.0 - t * 0.6), sin(p.x * 8.0 - t * 0.7) + sin((p.x - p.y) * 5.0 + t * 0.5));
-          light += 0.035 * sin(p.x * 14.0 + p.y * 9.0 + t * 1.3) * sin(p.y * 12.0 - t * 1.1);
-          for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {
+          // Calm until touched: a slow swell, and a faint shimmer on it.
+          bend += 0.0011 * vec2(sin(p.y * 7.0 + t * 0.6) + sin((p.x + p.y) * 4.5 - t * 0.45), sin(p.x * 6.0 - t * 0.5) + sin((p.x - p.y) * 4.0 + t * 0.35));
+          light += 0.03 * sin(p.x * 11.0 + p.y * 7.0 + t * 0.9) * sin(p.y * 9.0 - t * 0.8);
+          // The ripples, only while one is spreading (said from the mesh as it is drawn): nothing to work out otherwise.
+          if (rippling > 0.5) for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {
             vec4 r = ripples[i];
             float age = time - r.z;
             if (age < 0.0 || age > rippleS || r.w <= 0.0) continue;
@@ -235,17 +240,18 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
             float fade = (1.0 - age / rippleS) * r.w;
             if (still > 0.5) {
               // Under reduced motion: a brief brightening where it touched, and nothing moves.
-              light += 0.35 * fade * fade * exp(-dist * dist * 18.0);
+              glint += 0.28 * fade * exp(-dist * dist * 70.0);
               continue;
             }
             float front = dist - age * 0.45;
             float ring = sin(front * 42.0) * exp(-front * front * 60.0) * fade;
-            bend += (dist > 1e-4 ? d / dist : vec2(0.0)) * ring * 0.018;
-            light += ring * 0.12;
+            bend += (dist > 1e-4 ? d / dist : vec2(0.0)) * ring * 0.03;
+            light += ring * 0.14;
+            glint += abs(ring) * 0.22;
           }
         }
         vec3 colour;
-        if (flat > 0.5) {
+        if (flatPicture > 0.5) {
           colour = texture2D(pano, clamp(vUv + bend, 0.0, 1.0)).rgb;
         } else {
           vec3 eye = cameraPosition;
@@ -262,14 +268,13 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
           // A soft glow at the edge: the arch, where there is one, else the window's own border.
           float edge;
           if (useMask > 0.5) {
-            float e = 0.03;
-            float a = texture2D(mask, vUv + vec2(e, 0.0)).a + texture2D(mask, vUv - vec2(e, 0.0)).a + texture2D(mask, vUv + vec2(0.0, e * aspect)).a + texture2D(mask, vUv - vec2(0.0, e * aspect)).a;
-            edge = 1.0 - clamp(a * 0.25, 0.0, 1.0);
+            // One read of the mask, blurred by reading a smaller copy of it: lower just inside its edge.
+            edge = 1.0 - smoothstep(0.55, 1.0, texture2D(mask, vUv, 3.0).a);
           } else {
             vec2 m = min(vUv, 1.0 - vUv);
             edge = 1.0 - smoothstep(0.0, 0.06, min(m.x * aspect, m.y));
           }
-          colour = colour * (1.0 + light) + vec3(0.55, 0.8, 1.0) * (edge * 0.45 + max(light, 0.0) * 0.25);
+          colour = colour * (1.0 + light) + vec3(0.55, 0.8, 1.0) * (edge * 0.4 + max(light, 0.0) * 0.2 + glint);
         }
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
@@ -286,8 +291,10 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     rotation.extractRotation(mesh.matrixWorld);
     (material.uniforms.toLocal!.value as THREE.Matrix3).setFromMatrix4(rotation).invert();
     (material.uniforms.center!.value as THREE.Vector3).setFromMatrixPosition(mesh.matrixWorld);
-    material.uniforms.time!.value = clock();
+    const now = clock();
+    material.uniforms.time!.value = now;
     material.uniforms.still!.value = motion() ? 0 : 1;
+    material.uniforms.rippling!.value = (material.uniforms.ripples!.value as THREE.Vector4[]).some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS) ? 1 : 0;
   };
   return mesh;
 }

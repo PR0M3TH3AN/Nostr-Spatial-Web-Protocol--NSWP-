@@ -10,7 +10,7 @@ BitPortal on his "Yes, send it"):
 > worlds we link to? If not then this water effect would help them to
 > look better as well."
 
-**State:** not built. Kit first (the builder), then BitPortal.
+**State:** the kit's half built (2026-11-30): `createPortalWindow` is water by default (`surface`, `picture`, `motion`), `ripplePortal`, `PORTAL_WATER`, the kit's own doors ripple at a crossing; `trials/portal-water.mjs`. BitPortal's half (its doors' crossings, other people's after Join the room) once it is in a kit version.
 
 ## What it is
 

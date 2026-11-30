@@ -20,9 +20,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe("a portal window's surface", () => {
   it("is water unless asked for glass, and a panorama unless asked for a flat picture", () => {
     const plain = createPortalWindow(plane(), pano());
-    expect([uniforms(plain).water!.value, uniforms(plain).flat!.value]).toEqual([1, 0]);
+    expect([uniforms(plain).water!.value, uniforms(plain).flatPicture!.value]).toEqual([1, 0]);
     const glass = createPortalWindow(plane(), pano(), { surface: "glass", picture: "flat" });
-    expect([uniforms(glass).water!.value, uniforms(glass).flat!.value]).toEqual([0, 1]);
+    expect([uniforms(glass).water!.value, uniforms(glass).flatPicture!.value]).toEqual([0, 1]);
     expect(uniforms(plain).aspect!.value).toBeCloseTo(2 / 3);
   });
 
