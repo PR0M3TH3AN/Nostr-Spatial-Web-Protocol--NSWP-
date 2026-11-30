@@ -93,7 +93,14 @@ the same way. The orchestrator says what is live.
     heading, `KIT_VERSION`, the engine script rebuilt. The same holds for
     anything else two sessions could both reach for: an event kind, a tag's
     name, a port. It is asked for before it is used, and written on the
-    board.
+    board. **After bringing `main` into a branch,** build the core again
+    (`npm run build -w @nswp/core`), then the engine script
+    (`npm run build:engine`), and read its `KIT_VERSION` and its sorted-line
+    counts against `main` before pushing: the engine script is built from
+    the core's built files, and a merge can keep an older built script with
+    no conflict to notice. PR 708 put main's engine script back to 0.100.0
+    after 0.101.0 that way (2026-11-30); `engine:check` passed, built from
+    the same stale core.
 12. **A branch handed over to be merged is left alone** until it is merged
     or answered. The orchestrator gates the exact commit it was told of and
     merges only if the head is still that commit; a push meanwhile means the
