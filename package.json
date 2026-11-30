@@ -10,6 +10,7 @@
     "test": "node scripts/check-test-files.mjs && vitest run",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/sdk && tsc -p packages/bridge && tsc -p sites",
     "gate": "sh scripts/heavy.sh node scripts/gate.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
     "vectors": "tsx scripts/generate-vectors.ts",
     "vectors:check": "tsx scripts/generate-vectors.ts --check",
     "nswp": "tsx packages/cli/src/index.ts",
