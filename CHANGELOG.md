@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Leaner checks, as fleet rule 16 asks** (`scripts/check-changed.mjs`, `npm run check:changed`; `scripts/release-gated.mjs`; `scripts/release-prepare.mjs`; `scripts/release-all.mjs`; `packages/core/test/release-gated.test.ts`).
+  - **`npm run check:changed`:** what a pull request runs. The type check, then `vitest related` on the code files changed against `origin/main` (committed on the branch, changed and not committed, and new). It takes no lock and exits with the first failure's code. `npm run check:changed -- <ref>` checks against another.
+  - **`release:all` doesn't run the tests again that `release:prepare`'s full gate just passed.** release:prepare records the tree its gate passed on, outside the repository (`~/.cache/nswp/release-gated.json`). release:all skips its own test step where NSWP's main folder holds that very tree with nothing uncommitted, and says so.
+    - It compares the tree, not the commit: release:all runs at the merge of the version's pull request, a commit of its own that holds the same files when nothing else merged meanwhile.
+    - Where anything differs, it runs them as before.
+    - Its builds, the engine check and the Godot export still run: they make what is deployed.
+
 - **The headset's menu, step 4: the flat menu's own drawing in an engine's world, behind `?menu=sheet`** (SDK `engine-console.ts`: `SHEET_IN_ENGINES`; `menu-press.ts`: `pressMenu`, `pickFile`; `console-sheet.ts`; the Godot add-on's `nswp_visitor.gd`; `test/engine.test.ts`; `trials/godot-menu-sheet.mjs`). The owner, 2026-11-25: "Yes, build it" (`docs/plans/headset-menu.md`).
   - **What an engine is handed:** with `?menu=sheet`, `NSWP.console()` hands the same menu as the kit's own worlds draw (`createMenuDrawing`), as one picture: the sheet, with the bar 5 cm under it, 1.0 m wide.
     - Its `rows` are the sheet's pressable things and the bar's keys (`bar:act:…`, `bar:tab:…`), each lit as the flat menu lights what is under the mouse.

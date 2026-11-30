@@ -21,6 +21,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } fr
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gatedHere } from "./release-gated.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const go = process.argv.includes("--go");
@@ -194,7 +195,10 @@ const done = [];
 let work = null;
 try {
   console.log("\nTests and builds, before anything is deployed");
-  step("NSWP: tests", () => run("npm", ["test"], root));
+  // The full gate passed on these very files in release:prepare (fleet rule 16): its tests aren't run again here.
+  const gated = gatedHere(root);
+  if (gated) console.log(`  ✔  NSWP: tests (passed in release:prepare's full gate for ${gated.version}, on this same tree: ${String(gated.tree).slice(0, 7)})`);
+  else step("NSWP: tests", () => run("npm", ["test"], root));
   step("NSWP: build", () => run("npm", ["run", "build"], root));
   step("NSWP: the engine script is what the source builds", () => run("npm", ["run", "engine:check"], root));
   step("BitPortal: types, tests, vendored files", () => {

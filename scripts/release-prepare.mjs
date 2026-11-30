@@ -33,6 +33,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordGated } from "./release-gated.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -194,6 +195,8 @@ async function main() {
     run("npm", ["run", "gate"], cut);
     run("git", ["add", "-A"], cut);
     run("git", ["commit", "-m", `Kit ${number}`], cut);
+    // What the full gate just passed on, so that release:all doesn't run the same tests again on the same files.
+    if (!dry) say(`  ✔  the gated tree recorded (${recordGated(cut, number).tree.slice(0, 7)})`);
     const merged = await pullRequest("NSWP", cut, branch, `Kit ${number}`, `The version, as fleet rule 11 says: the \`## Next\` heading gets ${number} under it, \`KIT_VERSION\`, the build, the engine script rebuilt. Made by \`npm run release:prepare\`; the full gate exited 0 on this commit.`);
 
     // ---------------------------------------------------------------- 2. NSWP's main folder, at that merge, built
