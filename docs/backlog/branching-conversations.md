@@ -10,7 +10,13 @@
   like for you to weigh in before we make any decisions."
 - **Who:** the agents session (`nswp-agents`) for a first piece in the
   playground. The kit and the protocol later, not briefed.
-- **State:** being thought about. Nothing decided, nothing built.
+- **State:** the first piece is being built in the playground by the
+  agents session, on the owner's word there (2026-11-30): "yes build this
+  out before moving to more skills. I think we will want to adjust this
+  and the skills together as we go." Decided with it: each visitor's own
+  story, kept in the world's save for that visitor; shared only where the
+  world's maker says so. The owner: "i seem each world almost like a
+  level". Nothing in the kit or the protocol yet.
 
 ## The agents session's proposal
 
@@ -67,3 +73,36 @@ Agreed with all of that. What it leaves open, most important first:
    or ask their sign-in address for anything; something sold in a
    conversation goes through the ordinary buying path. The model chooses
    among declared options and never writes an effect.
+
+## A world is a level: two saves (the owner, 2026-11-30)
+
+- **The level save** (a world's, for one visitor): who they talked to,
+  flags, quest steps here, how its characters feel about them. Decided,
+  and what the first piece builds (in the browser for the playground,
+  behind a small interface; the kit's saves, NSWP-12, later).
+- **What travels between levels:** a quest that starts in one world and
+  ends in another. The agents session left this to the kit. The
+  orchestrator's recommendations, asked for by the owner the same day:
+  1. **No new kind of thing.** What a visitor brings is what already
+     travels: an item in the Bag (NSWP-17; a world already chooses which
+     items it takes) and an achievement from another world (NSWP-16). A
+     topic's condition reads "carries this item" or "has this achievement
+     from that world".
+  2. **Two grades of truth, said plainly.** Today both are the visitor's
+     own claim: fine for story and for soft doors, forgeable by anyone
+     who edits their own notes, and so is a level save. Anything worth
+     something (a reward, a paid unlock, a board) needs the granting world
+     to sign it, which is `achievements-granted` and
+     `worlds-with-their-own-server`. A conversation's format should let a
+     condition say which grade it asks for.
+  3. **A world reads what is brought and never writes another world's
+     save.** The maker lists whose facts their world takes.
+  4. **Shared consequences wait for an authority.** In a room with no
+     server, "changed for everyone" is only as true as the peers agree.
+     First worlds should keep story consequences personal.
+  5. **Keep it in the playground until the format settles.** The owner
+     expects to adjust it with the skills; the kit takes it (options on a
+     console, a quest log tab, saves) once it has stopped moving and a
+     second world wants it.
+  6. **A guest's story** stays on the device and goes up when the account
+     is secured; it is the same key, so nothing is lost.
