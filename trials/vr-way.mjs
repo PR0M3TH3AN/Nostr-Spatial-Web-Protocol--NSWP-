@@ -1,0 +1,181 @@
+// BitLogin inside VR, "the VR way" (packages/sdk/src/ui/vr-way.ts; BitLogin's docs/vr-way.md), in the Grove, with a
+// stand-in for BitLogin's signer that says the visitor chose it at the pairing (`state.vr`):
+//   - You says "Use BitLogin inside VR: on";
+//   - a careful ask (saving a file) comes back as BitLogin's question, and the flat menu comes up on its own tab,
+//     "BitLogin asks", in BitLogin's words and amounts, with no window opened;
+//   - the press that says yes isn't there for the first 0.9 s; a real mouse press on it afterwards answers, and the
+//     signer hears `confirmed` no sooner than 0.9 s after it put the question; what it then says is what was asked for;
+//   - BitLogin's words where it says no are said, and "Open BitLogin's own page" is offered;
+//   - in a made-up Quest 3 (iwer), the same ask doesn't end the session: the question is in the headset's menu, and
+//     buying from there would stay in VR too;
+//   - "Use BitLogin inside VR: on" pressed turns it off, and the signer is told (`vrOff`).
+//
+// What is real: this checkout's build of the Grove, its kit, a real Chrome, real mouse presses on the flat page. Made
+// up: BitLogin (a stand-in signer page, answering as docs/vr-way.md says), and the headset. The ask itself is made by
+// the trial through the world's own signer (`__nswpTest.signer()`), as a world would make it. Nothing is fetched from
+// anywhere else.
+//
+//   npm run build && npm run trial -- trials/vr-way.mjs
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const WORLD = "https://grove.test";
+const SIGN_IN = "https://bitlogin.network";
+const DIST = join(NSWP, "sites", "grove", "dist");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
+if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+
+const ME = "ab".repeat(32);
+/**
+ * BitLogin's hidden signer, stood in: signed in, with BitLogin inside VR chosen. A careful ask is put back as a
+ * `confirm`; the press on it is timed; what each is asked and when is told to the trial.
+ */
+const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const WORLD = ${JSON.stringify(WORLD)};
+let vr = ["wallet", "files", "buy", "post", "lists"];
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, WORLD);
+const state = (id) => ({ t: "state", ...(id ? { id } : {}), unlocked: true, pubkey: ${JSON.stringify(ME)}, name: "Ada", ...(vr.length ? { vr } : {}) });
+let n = 0;
+const put = new Map();
+addEventListener("message", (e) => {
+  const d = e.data;
+  if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
+  window.__asked?.(d.t, d.t === "confirmed" ? { yes: d.yes, after: put.has(d.confirm) ? performance.now() - put.get(d.confirm).at : null } : null);
+  if (d.t === "state") return say(state(d.id));
+  if (d.t === "vrOff") { vr = []; return say(state(d.id)); }
+  if (d.t === "file-save") {
+    const confirm = (++n).toString(16).padStart(24, "0");
+    put.set(confirm, { at: performance.now(), name: d.name, size: d.bytes?.length ?? 0, private: d.private !== false });
+    return say({ t: "confirm", id: d.id, confirm, what: "save", name: d.name, size: d.bytes?.length ?? 0, private: d.private !== false });
+  }
+  if (d.t === "confirmed") {
+    const p = put.get(d.confirm);
+    put.delete(d.confirm);
+    if (!p || !d.yes) return say({ t: "refused", id: d.id, words: "Nothing was done." });
+    return say({ t: "file-saved", id: d.id, name: p.name, size: p.size, private: p.private });
+  }
+  if (d.t === "buy") return say({ t: "refused", id: d.id, words: "Do this on BitLogin's own page." });
+  say({ t: "refused", id: d.id });
+});
+say({ t: "ready" });
+say(state());
+</script>`;
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  const asked = [];
+  await ctx.exposeFunction("__asked", (t, more) => void asked.push({ t, ...(more ?? {}) }));
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
+  const elsewhere = new Set();
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN) {
+      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in BitLogin page</title>" });
+    }
+    if (url.origin !== WORLD) {
+      elsewhere.add(url.origin);
+      return route.abort();
+    }
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const popups = [];
+  page.on("popup", (p) => popups.push(p));
+  const said = [];
+  await page.exposeFunction("__said", (t) => void said.push(t));
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
+  await page.goto(`${WORLD}/`, { timeout: 60000 });
+  await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+  await page.evaluate(() => window.__nswpTest.controls.onSay((t) => window.__said(t)));
+  await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "unlocked"), 20000);
+
+  const youRows = () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.map((i) => i.label) ?? []);
+  const asksTab = () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bitlogin-asks"); return s ? { card: s.card ? { title: s.card.title, sub: s.card.sub, tag: s.card.tag } : null, items: s.items.map((i) => i.label) } : null; });
+  const hud = page.locator("nswp-hud");
+
+  check("the signer's choice is known", JSON.stringify(await page.evaluate(() => window.__nswpTest.signer().vr)) === JSON.stringify(["wallet", "files", "buy", "post", "lists"]), await page.evaluate(() => window.__nswpTest.signer().vr));
+  check("You says Use BitLogin inside VR: on", (await youRows()).includes("Use BitLogin inside VR: on"), await youRows());
+
+  // ---- 1. On a flat screen: a careful ask, drawn as BitLogin's question, answered by a real press after the guard.
+  await page.evaluate(() => { window.__saved = window.__nswpTest.signer().saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true }); });
+  const shown = await until(asksTab, 5000);
+  check("the question comes up on its own tab, BitLogin asks", shown?.card?.tag === "BitLogin asks" && shown.card.title === "Save notes.txt to your files", shown);
+  check("with BitLogin's amounts as it read them", shown?.card?.sub === "3 bytes · kept private", shown?.card);
+  const early = await asksTab();
+  check("the press that says yes isn't there at first", !early?.items.includes("Save it"), early);
+  const yes = hud.getByRole("button", { name: "Save it" }).first();
+  check("the flat menu is open on it", await until(() => page.evaluate(() => !!window.__nswpTest.hud && document.querySelector("nswp-hud") !== null), 3000), null);
+  const visible = await until(() => yes.isVisible(), 5000);
+  check("after a moment it is, in the flat menu", !!visible, await asksTab());
+  const box = await yes.boundingBox();
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const press = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
+  check("a real press answers it: the signer hears yes", press?.yes === true, asked);
+  check("no sooner than 0.9 s after it put the question", typeof press?.after === "number" && press.after >= 900, press);
+  const saved = await until(() => page.evaluate(() => window.__saved), 5000);
+  check("and what it then says is what was asked for", saved?.name === "notes.txt" && saved.size === 3, saved);
+  check("the tab goes once it is answered", (await asksTab()) === null, await asksTab());
+  check("no window was opened for any of it", popups.length === 0, popups.map((p) => p.url()));
+
+  // ---- 2. BitLogin says no, and why: said, and its own page offered.
+  said.length = 0;
+  await page.evaluate(() => window.__nswpTest.signer().buy(`30078:${"cd".repeat(32)}:a-hat`));
+  await until(() => said.includes("Do this on BitLogin's own page."), 5000);
+  check("BitLogin's words are said where it says no", said.includes("Do this on BitLogin's own page."), said);
+  check("and its own page is offered under You", (await youRows()).includes("Open bitlogin.network's own page"), await youRows());
+
+  // ---- 3. In a made-up headset: the same ask stays in VR, and is in the headset's menu.
+  const presenting = () => page.evaluate(() => window.__nswpTest.state.xr === "presenting");
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+  const enter = hud.getByRole("button", { name: /Enter VR/ }).first();
+  await until(() => enter.isVisible(), 10000);
+  const eb = await enter.boundingBox();
+  if (eb) await page.mouse.click(eb.x + eb.width / 2, eb.y + eb.height / 2);
+  check("a real press starts a session in the made-up headset", await until(presenting, 30000), await page.evaluate(() => window.__nswpTest.state.xr));
+  asked.length = 0;
+  await page.evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.png", type: "image/png", bytes: new Uint8Array(2048), private: false }); });
+  const inVr = await until(asksTab, 5000);
+  check("in the headset, the question is in the menu", inVr?.card?.title === "Save photo.png to your files" && inVr.card.sub === "2 KB · public: anyone with its address can fetch it", inVr);
+  await page.waitForTimeout(1200);
+  check("and the session goes on: nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
+  const placed = await page.evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
+  check("the press that says yes is drawn in the headset's menu", Array.isArray(placed), placed);
+  await page.evaluate(() => window.__nswpTest.controls.run("bitlogin-asks-no"));
+  const no = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
+  check("No answers it, at once", no?.yes === false, asked);
+  check("and still nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
+
+  // ---- 4. Turned off from a press: at once, and the signer is told.
+  asked.length = 0;
+  await page.evaluate(() => window.__nswpTest.controls.run("vr-way"));
+  await until(() => asked.find((a) => a.t === "vrOff"), 5000);
+  check("Use BitLogin inside VR: on, pressed, tells the signer vrOff", asked.some((a) => a.t === "vrOff"), asked);
+  check("and it is off", !(await youRows()).includes("Use BitLogin inside VR: on") && (await page.evaluate(() => window.__nswpTest.signer().vr.length)) === 0, await youRows());
+  check("nothing went wrong on the page", errors.length === 0, errors);
+  check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+} finally {
+  await browser.close();
+}
+
+console.log(JSON.stringify(results, null, 2));
+const total = Object.keys(results).length;
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

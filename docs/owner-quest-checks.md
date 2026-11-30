@@ -243,6 +243,26 @@ With the kit that has the second part:
 
 The engine-made worlds (Godot) come next; then it is the menu everywhere without the switch.
 
+## 13. BitLogin inside VR (ten minutes; once BitLogin turns on its VR way, and the kit with it is live)
+
+**Why:** you chose a visitor's choice of 2D (safer) or VR (riskier) for BitLogin's screens, and "Allow them in VR"
+for buying and posts. With the VR way chosen at the pairing, BitLogin's questions are drawn in the world's menu, in
+BitLogin's own words, and nothing leaves VR for them. The kit's half is built (`trials/vr-way.mjs`); BitLogin's is
+behind its switch until it releases.
+
+1. Pair the headset from your phone, and choose "Use BitLogin inside VR" when the phone asks.
+2. In a world, open the menu: You says "Use BitLogin inside VR: on".
+3. Do something careful: buy a thing in a paid world, or delete one of your posts from Posts.
+4. The menu comes up on "BitLogin asks", with BitLogin's words and amounts. Watch the yes press: it comes a moment
+   after the question does.
+5. Answer No once, and yes once.
+6. Press "Use BitLogin inside VR: on".
+
+- Say: whether the question was readable, and whether it looked like BitLogin's or like the world's.
+- Say: whether the moment before the yes press was too long, too short, or not noticed.
+- Say: whether anything took you out of VR.
+- Say: whether turning it off said clearly what happens next.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room

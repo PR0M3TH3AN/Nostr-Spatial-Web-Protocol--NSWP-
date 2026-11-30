@@ -4,6 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitLogin inside VR, the VR way: BitLogin's questions drawn in the menu** (core `vr-way.ts`, `signing.ts`; SDK `signer.ts`, `ui/vr-way.ts`, `three.ts`, `engine-menu.ts`, `front-room.ts`, `room-controls.ts`, `menu-press.ts`; NSWP-10, "The VR way"; tests core `vr-way`, `signer-vr-way`, `vr-way`, `vr-aside`; `trials/vr-way.mjs`; `docs/owner-quest-checks.md`, check 13). Off until BitLogin releases its half (`VR_WAY`), and changes nothing a visitor sees before then. The owner, 2026-11-25: "the only thing that should force us out of VR is the initial phone pairing and the browsers immersive VR site to site limitation".
+  - **The signer knows what the visitor chose,** at the pairing on their phone: `signer.vr`, the parts of `["wallet", "files", "buy", "post", "lists"]` it may draw.
+  - **A careful ask of one of those parts comes back as BitLogin's question** (`confirm`) in place of BitLogin's page: a purchase, a payment, saving or picking a file, a proposed profile, relay list or deletion, a world owner's list. `signer.confirming` holds it, and `signer.confirm(yes, file?)` answers it (`confirmed`). A yes isn't sent sooner than 0.9 s after it was shown, and nothing after a minute. What comes back is checked as before.
+  - **"BitLogin asks":** a tab of its own, flat and in a headset, there only while a question is up, and the menu comes up on it. A card shows BitLogin's heading and amounts, with "Don't pay" or "No" and the press that says yes, which appears after 0.9 s. BitLogin's words follow as lines, and a pick's files as presses.
+  - **Nothing leaves VR for those parts:** buying in a front room, deleting a post and a row that takes a file stay in the headset where the visitor chose it (`vrOrAside`; a file comes from their BitLogin Files). Otherwise they go out of VR for a moment, as before.
+  - **BitLogin's words where it says no** are said, and where it says "Do this on BitLogin's own page." that page is offered under You for a minute.
+  - **"Use BitLogin inside VR: on"** under You turns it off for that world at once (`signer.vrOff`, `vrOff`). On again only at a pairing.
+  - **"Create an account using Phone"** for the guest a headset is using: BitLogin's `/headset/#create` (`signer.createFromPhone()`, shaped as `signInFromPhone()`).
+  - **Still to come:** the wallet and Files screens (`walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave`).
+
 - **Device keys: a pass never outlives its grant, and an unreached sign-out list is tried again after an hour** (core `pass.ts`; SDK `devices-out.ts`; `scripts/generate-vectors.ts`, `vectors/passes.json`; NSWP-10; tests `devices-out`). The orchestrator's two follow-ups to part 3.
   - **`VerifiedPass.expiresAt` for a headset's pass is the earlier of the pass's own expiry and its grant's.** A room lets them go, or makes them a guest, when the grant runs out, as for any pass that runs out. New vector `a_pass_outliving_its_grant`.
   - **Only a read of the list of devices signed out that some relay answered counts for the day.** One that reached no relay, or failed, is tried again after an hour (`DEVICES_OUT_RETRY_MS`), so one bad moment doesn't leave a signed-out headset trusted for a second day.

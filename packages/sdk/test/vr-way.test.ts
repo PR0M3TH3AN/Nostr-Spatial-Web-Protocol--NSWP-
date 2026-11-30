@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VR_CONFIRM, type VrConfirm } from "@nswp/core";
+
+/**
+ * BitLogin's questions drawn in the menu, the VR way (ui/vr-way.ts). The signer is a stand-in holding the question;
+ * the menu is the kit's own model, so what is checked is what both menus, flat and headset, draw from.
+ */
+type Shown = VrConfirm & { shown: number };
+const fake = {
+  state: "unlocked" as string,
+  guest: null as boolean | null,
+  host: "bitlogin.network",
+  panel: false,
+  vr: ["wallet", "files", "buy", "post", "lists"] as string[],
+  confirming: null as Shown | null,
+  presses: [] as [boolean, string | undefined][],
+  watchers: new Set<() => void>(),
+  words: new Set<(w: string) => void>(),
+  onChange(fn: () => void) {
+    this.watchers.add(fn);
+    return () => this.watchers.delete(fn);
+  },
+  onRefusedWords(fn: (w: string) => void) {
+    this.words.add(fn);
+    return () => this.words.delete(fn);
+  },
+  confirm(yes: boolean, file?: string) {
+    if (!this.confirming || (yes && Date.now() - this.confirming.shown < VR_CONFIRM.guardMs)) return false;
+    this.presses.push([yes, file]);
+    this.confirming = null;
+    return true;
+  },
+  vrOff() {
+    this.vr = [];
+  },
+  unlock: () => true,
+  createFromPhone: () => ({ opened: true, done: Promise.resolve(true) }),
+};
+const ask = (c: VrConfirm) => {
+  fake.confirming = { ...c, shown: Date.now() };
+  for (const fn of fake.watchers) fn();
+};
+
+let mod: typeof import("../src/ui/vr-way.js");
+let createControls: typeof import("../src/ui/model.js").createControls;
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  Object.assign(fake, { state: "unlocked", guest: null, vr: ["wallet", "files", "buy", "post", "lists"], confirming: null, presses: [], watchers: new Set(), words: new Set() });
+  vi.doMock("../src/ui/identity.js", () => ({ worldSigner: () => fake }));
+  mod = await import("../src/ui/vr-way.js");
+  ({ createControls } = await import("../src/ui/model.js"));
+});
+afterEach(() => {
+  vi.doUnmock("../src/ui/identity.js");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function menu(presenting = false) {
+  const controls = createControls({ title: "A world" });
+  const signals: string[] = [];
+  controls.onSignal((s) => signals.push(s));
+  controls.addSection({ id: "you", label: "You" });
+  controls.addSection(mod.vrWaySection());
+  controls.add(...mod.vrWayActions(controls, { presenting: () => presenting }));
+  const tab = () => controls.view().sections.find((s) => s.id === mod.VR_ASKS_TAB);
+  const ids = () => tab()?.items.map((i) => i.id) ?? [];
+  return { controls, signals, tab, ids, you: () => controls.view().sections.find((s) => s.id === "you")?.items.map((i) => i.id) ?? [] };
+}
+
+describe("BitLogin's question, drawn in the menu", () => {
+  it("isn't there without a question", () => {
+    expect(menu().tab()).toBeUndefined();
+  });
+
+  it("comes up on its own tab, in BitLogin's words and amounts, with the yes only after 0.9 s", async () => {
+    const m = menu();
+    ask({ confirm: "ab".repeat(12), what: "buy", title: "A hat", seller: "A seller", sats: 600, total: 600, fee: 3, service: "api.bitunlock.network", lines: [{ role: "seller", sats: 600, paid: false, label: "A seller" }] });
+    expect(m.signals).toContain(`show:${mod.VR_ASKS_TAB}`);
+    const card = m.tab()!.card!;
+    expect(card).toMatchObject({ title: "A hat", tag: "BitLogin asks", proven: false });
+    expect(card.sub).toBe("600 sats · at most 3 sats for routing · from A seller · through api.bitunlock.network");
+    expect(m.ids()).toEqual(["bitlogin-asks-no", "bitlogin-asks-line-0"]);
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-line-0")).toMatchObject({ kind: "line", label: "A seller: 600 sats" });
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-no")?.label).toBe("Don't pay");
+    // Pressed too soon, by its id: not there, so nothing happens.
+    expect(m.controls.run("bitlogin-asks-yes")).toBe(false);
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    expect(m.ids()).toContain("bitlogin-asks-yes");
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-yes")?.label).toBe("Buy for 600 sats");
+    expect(m.controls.run("bitlogin-asks-yes")).toBe(true);
+    await Promise.resolve();
+    expect(fake.presses).toEqual([[true, undefined]]);
+  });
+
+  it("draws a proposed note's words as BitLogin wrote them, and a no answers at once", async () => {
+    const m = menu();
+    ask({ confirm: "cd".repeat(12), what: "sign", title: "Change your profile", warning: "This world asks to change your profile.", words: ["Name: Ada", "About: hello"] });
+    expect(m.tab()!.items.filter((i) => i.kind === "line").map((i) => i.label)).toEqual(["This world asks to change your profile.", "Name: Ada", "About: hello"]);
+    expect(m.controls.run("bitlogin-asks-no")).toBe(true);
+    await Promise.resolve();
+    expect(fake.presses).toEqual([[false, undefined]]);
+  });
+
+  it("offers a pick's files, each its own press, and no yes", async () => {
+    const m = menu();
+    ask({ confirm: "ef".repeat(12), what: "pick", files: [{ id: "f1", name: "a.png", size: 2048, type: "image/png", private: true, folder: "Pictures" }] });
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    expect(m.ids()).not.toContain("bitlogin-asks-yes");
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-file-0")?.label).toBe("a.png · 2 KB · Pictures");
+    m.controls.run("bitlogin-asks-file-0");
+    await Promise.resolve();
+    expect(fake.presses).toEqual([[true, "f1"]]);
+  });
+
+  it("offers BitLogin's own page for a minute where it said that is where it is done", () => {
+    const m = menu();
+    expect(m.you()).not.toContain("bitlogin-own-page");
+    for (const fn of fake.words) fn(mod.OWN_PAGE_WORDS);
+    expect(m.you()).toContain("bitlogin-own-page");
+    vi.advanceTimersByTime(VR_CONFIRM.withinMs + 1);
+    expect(m.you()).not.toContain("bitlogin-own-page");
+  });
+
+  it("says BitLogin inside VR is on, and turns it off from a press", async () => {
+    const m = menu();
+    expect(m.you()).toContain("vr-way");
+    m.controls.run("vr-way");
+    await Promise.resolve();
+    expect(fake.vr).toEqual([]);
+    expect(m.you()).not.toContain("vr-way");
+  });
+
+  it("offers Create an account using Phone to a guest in a headset only", () => {
+    expect(menu(true).you()).not.toContain("create-from-phone");
+    fake.guest = true;
+    expect(menu(false).you()).not.toContain("create-from-phone");
+    expect(menu(true).you()).toContain("create-from-phone");
+  });
+});

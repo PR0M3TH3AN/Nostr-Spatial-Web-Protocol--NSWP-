@@ -13,7 +13,12 @@ const src = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : f.endsWith(".ts") ? [join(dir, f)] : []));
 const sources = files(src).map((f) => ({ file: relative(src, f).replaceAll("\\", "/"), text: readFileSync(f, "utf8") }));
 
-/** Every place the kit goes out of VR, and why. Signing in from a phone is the one the owner means to stay. */
+/**
+ * Every place the kit goes out of VR, and why. Signing in from a phone is the one the owner means to stay, and making
+ * a guest an account from the phone (ui/vr-way.ts) goes with it: the pairing. A `vrOrAside` place goes out only where
+ * the visitor didn't choose BitLogin inside VR for that part, and counts here as a way out. ui/vr-way.ts's "Open
+ * BitLogin's own page" takes the way out its question's part would (`vrAsideFor`, typed to `VrAsideWhy`).
+ */
 const PLACES = [
   ["front-room.ts", "buy"],
   ["menu-press.ts", "file"],
@@ -25,6 +30,7 @@ const PLACES = [
   ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
+  ["ui/vr-way.ts", "secure"],
 ];
 
 describe("going out of VR, kept to a few", () => {
@@ -38,7 +44,7 @@ describe("going out of VR, kept to a few", () => {
     for (const { file, text } of sources) {
       if (file === "ui/vr-aside.ts") continue;
       // The reason is outOfVr's last argument: a string after a comma, then the call's close.
-      for (const m of text.matchAll(/outOfVr\([\s\S]*?,\s*"([a-z-]+)",?\s*\)(?=\s*[.;)])/g)) found.push([file, m[1]!]);
+      for (const m of text.matchAll(/(?:outOfVr|vrOrAside)\([\s\S]*?,\s*"([a-z-]+)",?\s*\)(?=\s*[.;)])/g)) found.push([file, m[1]!]);
     }
     for (const [, why] of found) expect(VR_ASIDE as readonly string[], why).toContain(why);
     expect(found.sort()).toEqual([...PLACES].sort());

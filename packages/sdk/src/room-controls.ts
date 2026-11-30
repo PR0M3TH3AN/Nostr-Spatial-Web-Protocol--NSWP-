@@ -11,6 +11,7 @@ import { type Member, type RoomSession } from "./room.js";
 
 import type { Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
+import { vrOrAside } from "./ui/vr-way.js";
 import { signInFirst } from "./ui/sign-in-here.js";
 import { filesAnywhere, setFilesAnywhere } from "./file-hosts.js";
 import { chatSwitch, modelsSwitch, picturesSwitch } from "./visitor-switches.js";
@@ -855,11 +856,13 @@ export function addRoomControls(
   const removeNote = async (id: string): Promise<{ ok: boolean; said: string }> => {
     const host = notes.host?.() ?? "your sign-in address";
     const key = notes.pubkey?.();
-    // Put to them on their sign-in address's own page: in a headset, out of VR for a moment for it (ui/vr-aside.ts).
-    // Asked in the press itself, so that a window it needs may open.
+    // Put to them on their sign-in address's own page: in a headset, out of VR for a moment for it (ui/vr-aside.ts),
+    // unless they chose BitLogin inside VR for posts: then its question is drawn here (ui/vr-way.ts). Asked in the
+    // press itself, so that a window it needs may open.
     let asked: Promise<NostrEvent | null> = Promise.resolve(null);
-    outOfVr(
+    vrOrAside(
       controls,
+      "post",
       () => {
         asked = (notes.propose?.({ kind: DELETION_KIND, content: "", tags: [["e", id], ["k", "1"]] }) ?? Promise.resolve(null)).catch(() => null);
         return { shown: true, gone: asked.then(() => undefined) };
