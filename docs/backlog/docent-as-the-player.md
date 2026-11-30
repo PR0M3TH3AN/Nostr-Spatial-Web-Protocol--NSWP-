@@ -136,3 +136,34 @@
   pictures on faces and chests off for everyone in it); the room word
   `face` and the command `/face`; the pass tag `banner` (BitLogin asked
   to fill it in its next release; until then a chest shows the mark).
+
+## The model's side, delivered (bitportal-art e72e624, 2026-11-30)
+
+The artist's note is `assets/robot/docent/PLAYER.md`; names given as
+proposed.
+
+- **Limbs that lengthen, nothing stretched:** each segment is a sleeve
+  with a thinner piston sliding in it, on eight new slide joints
+  (`<side>UpperArmSlide`, `<side>LowerArmSlide`, `<side>UpperLegSlide`,
+  `<side>LowerLegSlide`). Ranges, as a factor of what each is: upper arm
+  0.80 to 1.25, forearm 0.80 to 1.34, thigh 0.78 to 1.29, shin 0.78 to
+  1.22. Standing eye height 1.42 to 1.74 m (1.57 as built), which fits
+  players of about 1.52 to 1.86 m; arms 0.40 to 0.65 m shoulder to wrist.
+- **Past the range** (decided by the orchestrator, on the artist's
+  advice): the whole body is scaled by the remainder, up to 8 percent
+  (0.92 for a 1.4 m player, 1.075 for a 2.0 m one), and there it stops.
+- **How a player is read:** the legs from the headset's eye height, the
+  arms from the controllers' reach. The Docent's hips sit lower in its
+  height than a person's, so its legs come out shorter than the player's
+  own; a headset doesn't measure legs.
+- **Screens:** the eye 24 by 24 (material `eye`), the chest 36 by 24
+  (material `screen`); a picture is drawn in as lit dots. A banner is 3
+  to 1 and the chest 3 to 2: the banner's middle is used. The eye shows a
+  picture or a face, one at a time.
+- **Paint:** the look's `color` is the shell, `accent` the trim (the
+  neck, the joints, the collars), `light` everything that glows; `finish`
+  is `matte`, `gloss` or `sheen`, a few numbers and no textures.
+- **Sizes:** one file, 1.00 MB; 11,964, 5,577 and 1,524 triangles at the
+  three levels; 57 joints.
+- **A change to its look, said by the artist:** as built, a short length
+  of each piston now shows at rest.
