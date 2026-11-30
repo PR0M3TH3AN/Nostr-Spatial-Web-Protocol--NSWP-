@@ -52375,6 +52375,25 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     };
   }
 
+  // packages/sdk/src/gone.ts
+  var GONE_FRESH_MS = 3e3;
+  function goneFrom(s, o) {
+    const lastHeard = /* @__PURE__ */ new Map();
+    s.on("pose", (m, pose) => {
+      const heard = lastHeard.get(m.pubkey);
+      if (heard) {
+        heard.at.fromArray(pose.head.position);
+        heard.t = Date.now();
+      } else lastHeard.set(m.pubkey, { at: new Vector3().fromArray(pose.head.position), t: Date.now() });
+    });
+    s.on("leave", (m) => {
+      const heard = lastHeard.get(m.pubkey);
+      lastHeard.delete(m.pubkey);
+      if (o.quitting?.() || s.isBlocked(m.pubkey)) return;
+      o.tell(m.pubkey, heard && !o.hidden?.() && Date.now() - heard.t <= GONE_FRESH_MS ? heard.at.clone() : null);
+    });
+  }
+
   // packages/sdk/src/blocks.ts
   var BLOCK_LIMIT = 500;
   var KEY6 = "nswp:blocked";
@@ -53808,6 +53827,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     const avatars = /* @__PURE__ */ new Map();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
+    const goneFns = /* @__PURE__ */ new Set();
+    let quitting = false;
     let roomName = null;
     let sendTimer;
     let micTrack = null;
@@ -54340,7 +54361,12 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     const leave = () => {
       if (sendTimer) clearInterval(sendTimer);
       sendTimer = void 0;
-      session2?.leave();
+      quitting = true;
+      try {
+        session2?.leave();
+      } finally {
+        quitting = false;
+      }
       session2 = null;
       stopScreen();
       screens.clear();
@@ -54432,6 +54458,19 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         const pending = pendingStreams.get(m.pubkey);
         if (pending) attachAudio(a, pending);
         changed();
+      });
+      goneFrom(s, {
+        quitting: () => quitting,
+        hidden: () => hiddenAll,
+        tell: (pubkey, at) => {
+          for (const fn of [...goneFns]) {
+            try {
+              fn(pubkey, at);
+            } catch (err) {
+              console.error("nswp-sdk onGone listener failed", err);
+            }
+          }
+        }
       });
       s.on("leave", (m) => {
         screens.delete(m.pubkey);
@@ -54632,6 +54671,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         const right = new Vector3(1, 0, 0).applyQuaternion(d.camera.getWorldQuaternion(q2));
         const pan = MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
         return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
+      },
+      onGone(fn) {
+        goneFns.add(fn);
+        return () => goneFns.delete(fn);
       },
       pressAt(raycaster) {
         const who2 = this.personAt(raycaster);

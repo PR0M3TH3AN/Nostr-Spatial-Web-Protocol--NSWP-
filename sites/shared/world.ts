@@ -1085,6 +1085,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return dragging || stroll.going || ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   };
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()) });
+  // Someone else going through a door: its water ripples where they went, from the place they last sent, within
+  // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
+  presence.onGone((_who, at) => {
+    if (!at) return;
+    for (const g of gates) {
+      const w = g.window;
+      if (!w) continue;
+      w.geometry.computeBoundingBox();
+      const box = w.geometry.boundingBox!;
+      const local = w.worldToLocal(at.clone());
+      const nearest = w.localToWorld(new THREE.Vector3(THREE.MathUtils.clamp(local.x, box.min.x, box.max.x), THREE.MathUtils.clamp(local.y, box.min.y, box.max.y), 0));
+      if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
+    }
+  });
   // What someone has done here goes on their card, where this world keeps score or marks anything.
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
