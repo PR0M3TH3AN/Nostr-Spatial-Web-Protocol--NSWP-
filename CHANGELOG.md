@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitLogin inside VR above a world: its question always reaches the client's menu, and the visitor's Wallet and Files stay the visitor's** (SDK `menu-above.ts`; tests `kit-tab-ids`; `trials/menu-client.mjs`, the visit `vrway`). A client takes only two tabs of a world's own (`MENU_LIMITS.ownTabs`), so the VR way's three couldn't all arrive above a world.
+  - **Wallet and Files (`bl-wallet`, `bl-files`) are never sent up**, from a world or from a page of the client's own. They are the visitor's, as the client's own Wallet and Files already are. In a headset the world draws its own menu, and they are in it there.
+  - **"BitLogin asks" (`bl-asks`) is said first of all a world's tabs,** so a client's limits (its sixteen tabs, a world's two of its own) always keep it. A question is never put where it can't be answered. While one is up, a world's last tab of its own gives way to it.
+  - **On a flat screen in a client,** someone who chose the VR way sees the client's own Wallet and Files as before, and BitLogin's question as a tab of the client's menu, answered there.
+  - **No change to the core,** and no limit raised.
+
 - **The VR way's tabs arrive in a client's menu** (SDK `ui/vr-way.ts`, `ui/vr-wallet.ts`, `ui/identity.ts`, `three.ts`; tests `kit-tab-ids`, `vr-way`, `vr-way-controls`; `trials/vr-way.mjs`). Live since 0.99.0, found by BitPortal's headset trial: in BitPortal's shell a flat screen never showed Wallet, Files or "BitLogin asks". Their ids were longer than the twelve letters a client takes for a tab, and a client's menu dropped them with their rows.
   - **Their ids are now `bl-asks`, `bl-wallet` and `bl-files`** (`VR_ASKS_TAB`, `VR_WALLET_TAB`, `VR_FILES_TAB`). The limit is unchanged. Nothing a visitor keeps names the old ids: a pinned tab is kept only if its id is a client's, so those were never kept.
   - **A test now reads the kit's own source for every tab it can make** (a section added or handed out, the model's own, and every row's `section`) and puts each to the client's own reading (`cleanMenuWorld`). The kit's one-time questions on moving are left out of it, since they are never said to a client. Another case shows the VR way's three tabs arriving in a client's menu from a page of its own, as BitPortal's room is.

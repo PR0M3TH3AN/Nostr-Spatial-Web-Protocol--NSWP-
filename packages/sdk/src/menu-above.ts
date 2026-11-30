@@ -128,7 +128,18 @@ const CLIENTS: readonly string[] = [
   // The kit's one-time questions on how a visitor moves. At a desk each is asked by whoever draws the console,
   // which above a world is the client; in a headset the world draws the console, and asks there.
   ...KIT_QUESTION_TABS,
+  // The VR way's Wallet and Files (ui/vr-wallet.ts, `VR_WALLET_TAB`, `VR_FILES_TAB`): the visitor's own, as the
+  // client's own Wallet and Files are, and never a world's to send up, from a world or from a page of the client's.
+  // In a headset the world draws its own menu, and they are in it there.
+  "bl-wallet",
+  "bl-files",
 ];
+/**
+ * BitLogin's question in the VR way (ui/vr-way.ts, `VR_ASKS_TAB`): said first of all a world's tabs, so that a
+ * client's limits (its sixteen tabs, a world's two of its own) always keep it and a question is never put where it
+ * can't be answered. While one is up, a world's last tab of its own gives way to it.
+ */
+const ASKS_FIRST = "bl-asks";
 /** Rows that are the visitor's in a tab the world otherwise fills: the way home and their own doors, under Travel. */
 const VISITORS_ROWS: readonly string[] = ["back", "home", "go-home", "doors", "list"];
 const COLOR = /^#[0-9a-f]{6}$/;
@@ -186,7 +197,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
     state,
     target: view.target ? [view.target, ...view.detail].slice(0, 6) : [],
     loading: view.loading,
-    sections: view.sections
+    sections: [...view.sections]
+      .sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST))
       .filter((s) => !leftOut.includes(s.id))
       .map((s) => ({
         id: s.id,

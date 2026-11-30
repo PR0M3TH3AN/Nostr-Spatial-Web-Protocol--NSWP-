@@ -53,7 +53,7 @@ describe("every tab the kit makes", () => {
   });
 });
 
-describe("the VR way's three tabs, in a client's menu", () => {
+describe("the VR way's tabs, in a client's menu", () => {
   const fake = {
     state: "unlocked",
     vr: ["wallet", "files", "buy", "post", "lists"],
@@ -77,16 +77,37 @@ describe("the VR way's three tabs, in a client's menu", () => {
     vi.unstubAllGlobals();
   });
 
-  it("arrive there for a page of the client's own (BitPortal's room), when the signer's state has vr", async () => {
+  const menu = async (ownTabs: number) => {
     const { createControls } = await import("../src/ui/model.js");
     const { addVrWayControls } = await import("../src/ui/vr-way-controls.js");
+    const ids = { asks: (await import("../src/ui/vr-way.js")).VR_ASKS_TAB, ...(await import("../src/ui/vr-wallet.js")) };
     const { describeWorld } = await import("../src/menu-above.js");
     const controls = createControls({ title: "A world" });
-    controls.addSection({ id: "you", label: "You" });
+    // A world's own tabs, before the VR way's, each with a row so it is said.
+    for (let i = 0; i < ownTabs; i++) {
+      controls.addSection({ id: `own-${i}`, label: `Own ${i}` });
+      controls.add({ id: `own-row-${i}`, section: `own-${i}`, label: "Something", act: () => {} });
+    }
     addVrWayControls(controls);
-    // What the page says of itself, read as the client reads it. (Above a world, a client takes only
-    // `MENU_LIMITS.ownTabs` tabs of a world's own: that is put to the orchestrator, and not settled here.)
-    const read = cleanMenuWorld(describeWorld(controls.view(), {}, "", true), { own: true });
-    expect(read?.sections.map((s) => s.id)).toEqual(expect.arrayContaining(["bl-asks", "bl-wallet", "bl-files"]));
+    const read = (own: boolean) => cleanMenuWorld(describeWorld(controls.view(), {}, "", own), { own })?.sections.map((s) => s.id) ?? [];
+    return { read, ids };
+  };
+
+  it("never send Wallet and Files up, from a world or from a page of the client's own: they are the visitor's", async () => {
+    const m = await menu(0);
+    for (const own of [false, true]) {
+      expect(m.read(own)).not.toContain(m.ids.VR_WALLET_TAB);
+      expect(m.read(own)).not.toContain(m.ids.VR_FILES_TAB);
+    }
+  });
+
+  it("send BitLogin's question up first, so it arrives even above a world that already has two tabs of its own", async () => {
+    const m = await menu(2);
+    const above = m.read(false);
+    expect(above[0]).toBe(m.ids.asks);
+    expect(above).toContain(m.ids.asks);
+    // Of the world's own two, its last gives way while the question is up.
+    expect(above.filter((id) => id.startsWith("own-"))).toEqual(["own-0"]);
+    expect(m.read(true)[0]).toBe(m.ids.asks);
   });
 });
