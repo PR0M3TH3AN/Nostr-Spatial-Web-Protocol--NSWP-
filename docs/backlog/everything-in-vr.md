@@ -75,6 +75,16 @@ said plainly, chosen by them there and changeable there. Going through a
 door to another site still leaves immersive VR for a moment, as browsers
 require (BitBrowser's work can shorten it).
 
+## Buying and post approvals in the VR way (the owner, 2026-11-30)
+
+Asked whether the VR way should also allow buying through BitUnlock (the
+signer reaching api.bitunlock.network, beside the person's own mints and
+file servers) and a world's post and list approvals drawn in VR: "Yes to
+both". So the pairing's words say a world "could show you anything, and
+act on your wallet and files and post as you, within your limits". A
+wallet connection (NWC) stays on BitLogin's own page; sending a token
+waits for the wallet to have it.
+
 ## Must not
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
