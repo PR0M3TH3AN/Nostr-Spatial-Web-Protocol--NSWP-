@@ -1,5 +1,5 @@
 {
-  "description": "Passes (protocol/10-identity.md). Verify each `event` as a world at `origin`, at time `now`, for a member using the session key `session` when one is given. `errors` and `warnings` are sorted issue codes. On success, `pubkey` is the identity and `name` what a reader may show; `guest`, where given, whether the pass is a guest account's (`[\"nswp:guest\", \"1\"]`).",
+  "description": "Passes (protocol/10-identity.md). Verify each `event` as a world at `origin`, at time `now`, for a member using the session key `session` when one is given. Where `device` is given, it is the device grant that came with the pass (kind 27305, \"A device's own key\"), and `devicesOut` the identity's devices signed out, each `[device key, before]`. `errors` and `warnings` are sorted issue codes. On success, `pubkey` is the identity and `name` what a reader may show; `guest`, where given, whether the pass is a guest account's (`[\"nswp:guest\", \"1\"]`); `device`, where given, the device key that made it (\"\" for none).",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -744,6 +744,945 @@
         ],
         "warnings": []
       }
+    },
+    {
+      "name": "made_by_a_device",
+      "description": "Key 2, a headset's own key, made the pass; key 1's grant says key 2 may make passes at the museum. It is key 1's pass, made by key 2.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ],
+          [
+            "nswp:label",
+            "Meta Quest Browser"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "00ae6668e05b37722b48cc38373ee8389a680a88658ef8c7c221a8b886902adb",
+        "sig": "7d9647622e77237039a3b41ddb2e30c8d7d05540d1ab1d0347d09f0d92fe720581ca8219078571a96bebaaf8b5ca050d6c668416b87cf60c223106119a842cfa"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "device": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+      }
+    },
+    {
+      "name": "a_device_for_a_family",
+      "description": "The grant is for a family of sites, https://*.museum.example: a world on one of its sites takes it.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://east.museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "9d8fed918cb1c4601b4e9167a65f8ae763b8191820ecc29fdb67a46a4b5dd175",
+        "sig": "a0f71a1d05d736507278c6f1d131b38c90ee2eaff93b5681c0cc08323f1e8736d8a4fb1a51225409c62297137b1a0c51973b8f0d1152212f1278fbdd4bc0cfe4"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://*.museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "f01938dbd671c729dd3ca6980f5cc26f34faa8bc992146a60869cfcbbb2183c1",
+        "sig": "573f266097d221f732c600e9dcd97353048b407770bef941f0b1d31f80e53f9b4f205351b9b3bd6ebf7075defa81d86f94773a4074124f60a66a754d52d69235"
+      },
+      "origin": "https://east.museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "device": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+      }
+    },
+    {
+      "name": "a_device_without_its_grant",
+      "description": "The same pass with no grant beside it: it is key 2's own pass, a stranger's. A reader that doesn't know device grants reads every device pass so.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "name": "Alice",
+        "device": ""
+      }
+    },
+    {
+      "name": "a_device_for_another_site",
+      "description": "Key 1 let key 2 make passes at another site, not here.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://other.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "0328180dfa7ce9dd49ef1b6107e640d1dcd43d8156dca23bd89e9cc2781b271d",
+        "sig": "252df2b7996b8c93e15a8a8bed7ead0dec15a9b9f722e7ac7a88d3c1667a4e005050a9c0adc5f459ed144ccce25d6f4abce8952164f7006749c7c33c1bfb376f"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_origin_mismatch"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_family_doesnt_reach_its_neighbour",
+      "description": "A grant for https://*.museum.example says nothing at https://notmuseum.example.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://notmuseum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "006bd5cff31c5c358e7caaf9db1cbb3205719308801fdf12c95e29137ec8d148",
+        "sig": "b14f2f6418a80e960dec18034f45d82e1974b24a083fa11324a2ac631dab690e4852f8a18df6dcf1e5a9cad97689736d0e6460b60d8d9e68c2b8a4ce92ce175d"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://*.museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "f01938dbd671c729dd3ca6980f5cc26f34faa8bc992146a60869cfcbbb2183c1",
+        "sig": "573f266097d221f732c600e9dcd97353048b407770bef941f0b1d31f80e53f9b4f205351b9b3bd6ebf7075defa81d86f94773a4074124f60a66a754d52d69235"
+      },
+      "origin": "https://notmuseum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_origin_mismatch"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_grant_for_another_device",
+      "description": "Key 1 granted some other device: the key that made this pass isn't the one the grant names.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "8da1cf877a56e8f7de1ba5038602c15f3fe5445603664c0d23affa65e0f9a7e1",
+        "sig": "e8d7bdee868bf12c577d451ff98d3bd45e0dd4badbc30764b73c6c3f97b344a7fa677706629b2a9e2ebb3e8c36062f7625b556e8b0c7fcce24b0b55e4143951c"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_mismatch"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_grant_run_out",
+      "description": "Thirty-one days after it was made: the grant has run out, so the pass speaks for nobody.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1797109200,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797123600"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "70a72fb534ffe6e30f506531ca6f355be9e3430108c6216bad4bef1875c16288",
+        "sig": "0ed0a98729cf7d2662b4f0769cd63e51a078d82a78b42d48e5783bf5ba782e78244c7324e1987647d3dd9c7b1e77919443a2e58302473497cef476977d648d80"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ],
+          [
+            "nswp:label",
+            "Meta Quest Browser"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "00ae6668e05b37722b48cc38373ee8389a680a88658ef8c7c221a8b886902adb",
+        "sig": "7d9647622e77237039a3b41ddb2e30c8d7d05540d1ab1d0347d09f0d92fe720581ca8219078571a96bebaaf8b5ca050d6c668416b87cf60c223106119a842cfa"
+      },
+      "origin": "https://museum.example",
+      "now": 1797109260,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_grant_expired"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_grant_too_long",
+      "description": "A grant may last thirty days at most; this one claims sixty.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1799611200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "5d951f0998a058f3504f8aeb1b2cdf6778a9885acc81dd2d210b4fb010f9b966",
+        "sig": "a068e68e64d99dc09b76bd80ddf82b7ef62582063e0cea63ae48af1fa169421aae194423de76ad71e3d9d076429a3bc0081a30f78c78a3c959544c7132106f76"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_ttl_too_long"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_grant_naming_the_identity",
+      "description": "A grant can't name the identity key as the device.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+        "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794517200"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "5c19d1b5204e0f8aabb539bdedf002449b11b521f009e5388f6549107f2eb2c1",
+        "sig": "1b4c16c643a2426c071520b29426f1ace88c7e38531590523bb3ea3796fa81ada59508eb822a4e81e18384ba842dceee1e60c8aa6ce21de03c582b79a0682672"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "bad_device_grant"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_pass_is_not_a_grant",
+      "description": "What came as the grant is a pass, of kind 27300.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+        "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+      },
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "bad_device_grant"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_device_signed_out",
+      "description": "Key 1's list of devices signed out names key 2, before a time after the grant was made: its passes speak for nobody.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ],
+          [
+            "nswp:label",
+            "Meta Quest Browser"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "00ae6668e05b37722b48cc38373ee8389a680a88658ef8c7c221a8b886902adb",
+        "sig": "7d9647622e77237039a3b41ddb2e30c8d7d05540d1ab1d0347d09f0d92fe720581ca8219078571a96bebaaf8b5ca050d6c668416b87cf60c223106119a842cfa"
+      },
+      "devicesOut": [
+        [
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          1794430800
+        ]
+      ],
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": false,
+        "errors": [
+          "device_signed_out"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_device_granted_again",
+      "description": "Key 2 was signed out before a time, and granted again after it: the new grant holds.",
+      "event": {
+        "kind": 27300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "nswp:session",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1794445200"
+          ],
+          [
+            "name",
+            "Alice"
+          ]
+        ],
+        "content": "",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+        "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+      },
+      "device": {
+        "kind": 27305,
+        "created_at": 1794427200,
+        "tags": [
+          [
+            "nswp:device",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "nswp:origin",
+            "https://museum.example"
+          ],
+          [
+            "expiration",
+            "1797019200"
+          ],
+          [
+            "nswp:label",
+            "Meta Quest Browser"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "00ae6668e05b37722b48cc38373ee8389a680a88658ef8c7c221a8b886902adb",
+        "sig": "7d9647622e77237039a3b41ddb2e30c8d7d05540d1ab1d0347d09f0d92fe720581ca8219078571a96bebaaf8b5ca050d6c668416b87cf60c223106119a842cfa"
+      },
+      "devicesOut": [
+        [
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          1794423600
+        ]
+      ],
+      "origin": "https://museum.example",
+      "now": 1794430860,
+      "session": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "name": "Alice",
+        "device": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+      }
     }
-  ]
+  ],
+  "devicesOut": {
+    "description": "An identity's list of devices signed out (kind 37312, d \"nswp-devices-out\"), read for `identity`. `out` is each device key with the time before which its grants are refused, sorted by key.",
+    "vectors": [
+      {
+        "name": "one_device_out",
+        "description": "Key 1 signs out key 2: its grants made before T0 are refused.",
+        "event": {
+          "kind": 37312,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "d",
+              "nswp-devices-out"
+            ],
+            [
+              "nswp:device",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              "1794430800"
+            ]
+          ],
+          "content": "",
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "id": "bcdcd72288bc1c45d9749d6e75e2fb446b5fce6cbd49422d8883c57d11239699",
+          "sig": "565dc910443978c573b6671dbcfff8056bcbdec6b49f33f7bcbcb0fef76ae5e8e3881e82e5373f76640fedccabf48d509d959305b40f788d710417f47dd97025"
+        },
+        "identity": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "expect": {
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "out": [
+            [
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              1794430800
+            ]
+          ]
+        }
+      },
+      {
+        "name": "the_latest_time_for_a_device",
+        "description": "A device named twice is out before the later of its times.",
+        "event": {
+          "kind": 37312,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "d",
+              "nswp-devices-out"
+            ],
+            [
+              "nswp:device",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              "1794430700"
+            ],
+            [
+              "nswp:device",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              "1794430800"
+            ]
+          ],
+          "content": "",
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "id": "5b24be43de2d8378b0719bb5ed57ef7c4772fdc66da825b28f7a6379a54152d1",
+          "sig": "903a6c1400b3cac0786db9bda299a1b50665d50adb598417453f6b37031fd02124b003a594a850a85c94acdf0e86370f2f6781b3517faafa07b7890f1d260986"
+        },
+        "identity": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "expect": {
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "out": [
+            [
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              1794430800
+            ]
+          ]
+        }
+      },
+      {
+        "name": "an_entry_that_cant_be_read",
+        "description": "An entry that isn't a key and a time is passed over; the rest stand.",
+        "event": {
+          "kind": 37312,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "d",
+              "nswp-devices-out"
+            ],
+            [
+              "nswp:device",
+              "not-a-key",
+              "1"
+            ],
+            [
+              "nswp:device",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              "soon"
+            ],
+            [
+              "nswp:device",
+              "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+              "1794430800"
+            ]
+          ],
+          "content": "",
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "id": "11311e078d142060b4a6c1dace2f0e3b54bbbd1ced0582a3b0aaab69b2d67230",
+          "sig": "3200e3b4598166ad10c5e555a166e5f087b8a23058bccdbeaa9b6f43b45aca8d0b2e5b0b53c10e3529ae0322e940e0c1e49cf6ba32bef6aa9e09971d080ff18c"
+        },
+        "identity": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "expect": {
+          "valid": true,
+          "errors": [],
+          "warnings": [
+            "entry_ignored"
+          ],
+          "out": [
+            [
+              "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+              1794430800
+            ]
+          ]
+        }
+      },
+      {
+        "name": "someone_elses_list",
+        "description": "Key 2's list says nothing about key 1's devices.",
+        "event": {
+          "kind": 37312,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "d",
+              "nswp-devices-out"
+            ],
+            [
+              "nswp:device",
+              "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+              "1794430800"
+            ]
+          ],
+          "content": "",
+          "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "id": "7530335b7b2ce0216671a163bdf3eb79369c57bea1a5c0df2e244dc3fb9a9e0b",
+          "sig": "ab408d2428174a1d138d4db62303729bea68ba8b1f77ccf5e006e40dd7d6bb1592e7c8686b6baef6633de9e0744bf3ff7d2da920d8522cf26064e5d668ac57ff"
+        },
+        "identity": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "expect": {
+          "valid": false,
+          "errors": [
+            "not_theirs"
+          ],
+          "warnings": []
+        }
+      },
+      {
+        "name": "another_d",
+        "description": "A list under another d is not the devices signed out.",
+        "event": {
+          "kind": 37312,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "d",
+              "something-else"
+            ],
+            [
+              "nswp:device",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+              "1794430800"
+            ]
+          ],
+          "content": "",
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "id": "5a14c28a62c6f2a11a6d3af5720eda2fd402ecf9a34a97bb3761c219150801f0",
+          "sig": "a0d58e29f5e0f09d668ce91d440332ac00d29a4fb1686128a095cdcc16766f4fcd3b88e91a99d8f955f718562baebc1ea69b9459518439398ee47b131963c95a"
+        },
+        "identity": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "expect": {
+          "valid": false,
+          "errors": [
+            "wrong_d"
+          ],
+          "warnings": []
+        }
+      }
+    ]
+  }
 }

@@ -111,6 +111,16 @@ export interface VerifyPassOptions {
   /** The session key the pass must speak for: the key the member is using. */
   session?: string;
   now?: number;
+  /**
+   * The device grant that came with the pass (kind 27305, "A device's own key"), where one did: then the pass is
+   * believed as the identity's that signed the grant, made by its device key, or not at all.
+   */
+  device?: unknown;
+  /**
+   * The identity's devices signed out (`parseDevicesOut`, kind 37312): each device key, with the time before which its
+   * grants are refused. Read from that identity's own list; left out where none was had.
+   */
+  devicesOut?: ReadonlyMap<string, number>;
 }
 
 export interface VerifiedPass {
@@ -130,6 +140,11 @@ export interface VerifiedPass {
    * address made for a visitor nobody was signed in as, not yet secured. The same key in every world of its family.
    */
   guest: boolean;
+  /**
+   * The device key that made the pass, where a device grant came with it (`VerifyPassOptions.device`): the headset's
+   * own key, which speaks for `pubkey` because the identity's grant says so. "" for a pass the identity signed itself.
+   */
+  device: string;
 }
 
 /** Check a pass. Nothing about it is believed until this says so. */
@@ -185,5 +200,160 @@ export function verifyRoomPass(event: unknown, opts: VerifyPassOptions): Result<
   const told = getTags(event, "about")[0]?.[1] ?? "";
   const about = cleanAbout(told);
   if (told !== about) c.warn("about_cleaned", "tags.about", "What they wrote about themselves was tidied or cut short before being shown.");
-  return c.result({ pubkey: event.pubkey, session: session ?? "", name, picture, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1" });
+  // Made by a device key: believed as the identity's that granted it, and only as theirs.
+  let pubkey = event.pubkey;
+  let device = "";
+  if (opts.device !== undefined) {
+    const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+    if (granted) {
+      pubkey = granted;
+      device = event.pubkey;
+      if (session === granted) c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
+    }
+  }
+  return c.result({ pubkey, session: session ?? "", name, picture, about, expiresAt, id: event.id, guest: getTags(event, "nswp:guest")[0]?.[1] === "1", device });
+}
+
+// ---------------------------------------------------------------------------------------------- device keys
+
+/** A device grant (protocol/10-identity.md, "A device's own key"): the identity says a device key may make passes. */
+export const DEVICE_GRANT_KIND = 27305;
+/** The identity's list of devices signed out: replaceable, under the `d` below. */
+export const DEVICES_OUT_KIND = 37312;
+export const DEVICES_OUT_D = "nswp-devices-out";
+export const DEVICE_LIMITS = {
+  /** The longest a grant may last: as BitLogin's own grants. */
+  maxTtlSec: 30 * 86400,
+  /** What a device is called, as the phone showed it. */
+  labelChars: 64,
+  /** The most devices one list of devices signed out names; more are passed over. */
+  listed: 200,
+} as const;
+
+/** A site's origin, or a family as `https://*.domain`: where a device grant lets passes be made. */
+const FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
+
+/** Whether a grant's `nswp:origin` covers a reader's origin: the very origin, or a family it is in. */
+export function deviceOriginCovers(granted: string, reader: string): boolean {
+  if (granted === reader) return true;
+  const family = FAMILY.exec(granted)?.[1];
+  if (!family) return false;
+  try {
+    const u = new URL(reader);
+    return u.protocol === "https:" && (u.hostname === family || u.hostname.endsWith(`.${family}`));
+  } catch {
+    return false;
+  }
+}
+
+export interface DeviceGrantInput {
+  /** The device's public key: the headset's own, never the identity key. */
+  device: string;
+  /** The site's address (its origin is used), or a family as `https://*.domain`. */
+  origin: string;
+  /** What the device is called, as the phone shows it. Cleaned; left out when nothing is left. */
+  label?: string;
+  createdAt?: number;
+  ttlSec?: number;
+}
+
+/** A device grant, ready for the identity key to sign (on the person's phone). */
+export function buildDeviceGrant(input: DeviceGrantInput): EventTemplate {
+  const created = input.createdAt ?? nowSeconds();
+  const ttl = Math.max(60, Math.min(input.ttlSec ?? DEVICE_LIMITS.maxTtlSec, DEVICE_LIMITS.maxTtlSec));
+  const origin = FAMILY.test(input.origin) ? input.origin : new URL(input.origin).origin;
+  const tags: string[][] = [
+    ["nswp:device", input.device],
+    ["nswp:origin", origin],
+    ["expiration", String(created + ttl)],
+  ];
+  const label = input.label ? [...cleanName(input.label)].slice(0, DEVICE_LIMITS.labelChars).join("").trim() : "";
+  if (label) tags.push(["nswp:label", label]);
+  return { kind: DEVICE_GRANT_KIND, created_at: created, tags, content: "" };
+}
+
+/**
+ * Check a device grant for a pass made by `maker`, at `origin`. Says who the identity is when it holds, and adds its
+ * errors to `c` when it doesn't.
+ */
+function checkDeviceGrant(grant: unknown, at: { origin: string; now: number; maker: string; devicesOut?: ReadonlyMap<string, number> | undefined }, c: Collector): string | null {
+  if (!verifyEvent(grant)) {
+    c.error("bad_device_grant", "device", "The device grant is not a validly signed Nostr event.");
+    return null;
+  }
+  if (grant.kind !== DEVICE_GRANT_KIND) {
+    c.error("bad_device_grant", "device.kind", `A device grant is kind ${DEVICE_GRANT_KIND}.`);
+    return null;
+  }
+  const one = (name: string) => {
+    const t = getTags(grant, name);
+    return t.length === 1 && t[0]![1] ? t[0]![1] : undefined;
+  };
+  const device = one("nswp:device");
+  const origin = one("nswp:origin");
+  const exp = one("expiration");
+  if (device === undefined || origin === undefined || exp === undefined || !/^\d+$/.test(exp)) {
+    c.error("bad_device_grant", "device.tags", "A device grant has exactly one nswp:device, nswp:origin and expiration.");
+    return null;
+  }
+  let ok = true;
+  const fail = (code: string, path: string, words: string) => {
+    c.error(code, path, words);
+    ok = false;
+  };
+  if (!isHex64(device) || device === grant.pubkey) fail("bad_device_grant", "device.tags.nswp:device", "The device key must be 64 lowercase hex characters, and not the identity key.");
+  else if (device !== at.maker) fail("device_mismatch", "device.tags.nswp:device", "The pass was made by a key the grant doesn't name.");
+  if (!deviceOriginCovers(origin, at.origin)) fail("device_origin_mismatch", "device.tags.nswp:origin", "The device grant is for another site.");
+  const expiresAt = Number(exp);
+  if (expiresAt <= at.now) fail("device_grant_expired", "device.tags.expiration", "The device grant has expired.");
+  if (expiresAt - grant.created_at > DEVICE_LIMITS.maxTtlSec) fail("device_ttl_too_long", "device.tags.expiration", `A device grant may last at most ${DEVICE_LIMITS.maxTtlSec / 86400} days.`);
+  if (grant.created_at > at.now + PASS_LIMITS.skewSec) fail("device_grant_in_future", "device.created_at", "The device grant is dated in the future.");
+  const before = at.devicesOut?.get(device);
+  if (before !== undefined && grant.created_at < before) fail("device_signed_out", "device", "The identity has signed this device out.");
+  return ok ? grant.pubkey : null;
+}
+
+export interface DevicesOutInput {
+  /** Each device signed out, with the time before which its grants are refused (now, for one signed out now). */
+  devices: { device: string; before: number }[];
+  createdAt?: number;
+}
+
+/** The identity's list of devices signed out, ready for the identity key to sign. It replaces the one before. */
+export function buildDevicesOut(input: DevicesOutInput): EventTemplate {
+  return { kind: DEVICES_OUT_KIND, created_at: input.createdAt ?? nowSeconds(), tags: [["d", DEVICES_OUT_D], ...input.devices.map((d) => ["nswp:device", d.device, String(d.before)])], content: "" };
+}
+
+/**
+ * Read an identity's list of devices signed out: each device key, with the time before which its grants are refused.
+ * Only the identity's own list counts; an entry that can't be read is passed over, with a warning.
+ */
+export function parseDevicesOut(event: unknown, identity: string): Result<Map<string, number>> {
+  const c = new Collector();
+  const out = new Map<string, number>();
+  if (!verifyEvent(event)) {
+    c.error("bad_signature", "", "The list is not a validly signed Nostr event.");
+    return c.result(out);
+  }
+  if (event.kind !== DEVICES_OUT_KIND) c.error("wrong_kind", "kind", `Expected kind ${DEVICES_OUT_KIND}.`);
+  if (event.pubkey !== identity) c.error("not_theirs", "pubkey", "Only the identity's own list says which of its devices are signed out.");
+  const d = getTags(event, "d");
+  if (d.length !== 1 || d[0]![1] !== DEVICES_OUT_D) c.error("wrong_d", "tags.d", `Expected one d tag, "${DEVICES_OUT_D}".`);
+  let bad = false;
+  let over = false;
+  for (const t of getTags(event, "nswp:device")) {
+    const [, key, before] = t;
+    if (!key || !isHex64(key) || !before || !/^\d+$/.test(before) || !Number.isSafeInteger(Number(before))) {
+      bad = true;
+      continue;
+    }
+    if (!out.has(key) && out.size >= DEVICE_LIMITS.listed) {
+      over = true;
+      continue;
+    }
+    out.set(key, Math.max(out.get(key) ?? 0, Number(before)));
+  }
+  if (bad) c.warn("entry_ignored", "tags.nswp:device", "An entry that isn't a device key and a time was passed over.");
+  if (over) c.warn("too_many", "tags.nswp:device", `Only the first ${DEVICE_LIMITS.listed} devices are read.`);
+  return c.result(out);
 }

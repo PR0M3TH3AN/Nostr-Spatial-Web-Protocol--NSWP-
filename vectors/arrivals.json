@@ -151,6 +151,83 @@
       }
     },
     {
+      "name": "with_a_device_grant",
+      "description": "A pass made by a headset's own key, with the identity's device grant beside it.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInBhc3MiOnsia2luZCI6MjczMDAsImNyZWF0ZWRfYXQiOjE3OTQ0MzA4MDAsInRhZ3MiOltbIm5zd3A6c2Vzc2lvbiIsIjIzYTM1NTMzZWFlYTg2YmE2NTZjYTU2NzQ2ZTg3N2YwODI5NDVjYTE3NGUyZWMxM2U1MmFkMTgxNTg0MDQ2MWYiXSxbIm5zd3A6b3JpZ2luIiwiaHR0cHM6Ly9tdXNldW0uZXhhbXBsZSJdLFsiZXhwaXJhdGlvbiIsIjE3OTQ0NDUyMDAiXSxbIm5hbWUiLCJBbGljZSJdXSwiY29udGVudCI6IiIsInB1YmtleSI6IjlmMjkxZWYxZDliNjllM2YxYmVjNDkzNWYwZmM1M2IyZTQ3MTgzMDUwOWFkY2Y4MTI4MDc2NDA2YmM1YjZiZDYiLCJpZCI6IjZmODRmYTk2Yzg2NjUxMTBmYTJlNzlhYmMwMTE1MmEwN2RkZTVmN2E1Yzg5YWQ2ODJhOTc2OTgzYmUzNTA2NjUiLCJzaWciOiJmMDA3MmY4ZmE3ZDQ3MDE0Y2UwMzI0MWI2NWJlNjE5YjE1YzQzYjAxZTUyZDlhYWQzMTJiYmFjNWI2YzgzN2JmZmQ3M2E0YTdlMWYzODI2MjVlNTZkMDA3MDA4MGJhMzU3ZDExZDYzOGRkNWQ0NmJlODg0MzZjYTJlMzgzMWZmNiJ9LCJzZXNzaW9uS2V5IjoiMjA0NjExMmY3N2VmN2UxMTdjMDM4OThlNTNhZWM0MGM3ZDMzZThhYTVhMTY0ZWZlNjZkN2I3NjcyYzRkYjRjOSIsImRldmljZSI6eyJraW5kIjoyNzMwNSwiY3JlYXRlZF9hdCI6MTc5NDQyNzIwMCwidGFncyI6W1sibnN3cDpkZXZpY2UiLCI5ZjI5MWVmMWQ5YjY5ZTNmMWJlYzQ5MzVmMGZjNTNiMmU0NzE4MzA1MDlhZGNmODEyODA3NjQwNmJjNWI2YmQ2Il0sWyJuc3dwOm9yaWdpbiIsImh0dHBzOi8vbXVzZXVtLmV4YW1wbGUiXSxbImV4cGlyYXRpb24iLCIxNzk3MDE5MjAwIl1dLCJjb250ZW50IjoiIiwicHVia2V5IjoiMDFiNTM3MGUzOTc4NDMwMWMzZTM0N2IwMTMwMjY2ZWJiMDA1YzVjNjE0MWJlNTgyZTMyY2RhN2MzNjcyODVjNiIsImlkIjoiZjEyN2VkOTljNmY0YTlhNGY4N2I0OWRkYjcxNjI2YmEzZjk0ZTNkNmQxMmM0NjNlYjA3YWU4ZTc5NTY1ODQ5YSIsInNpZyI6Ijk0NDJlNWNkMTYxMzg3MjY5NzAyMWE1MGE5ZmU5NmRjNmZmNzEzOWFkYzM0NDdlNDcyYWUxMGRjNWZiNjMzNGY4MjNhMjdlZDMwN2U4Y2YyODQ5M2ZiOGUyN2Q3NmZjMWMwMTk3OWE2M2NmMWZjMDFkM2NiNjBjMDE5NWJkMzVmIn19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "",
+            "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "id": "6f84fa96c8665110fa2e79abc01152a07dde5f7a5c89ad682a976983be350665",
+            "sig": "f0072f8fa7d47014ce03241b65be619b15c43b01e52d9aad312bbac5b6c837bffd73a4a7e1f382625e56d0070080ba357d11d638dd5d46be88436ca2e3831ff6"
+          },
+          "sessionKey": "2046112f77ef7e117c03898e53aec40c7d33e8aa5a164efe66d7b7672c4db4c9",
+          "device": {
+            "kind": 27305,
+            "created_at": 1794427200,
+            "tags": [
+              [
+                "nswp:device",
+                "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1797019200"
+              ]
+            ],
+            "content": "",
+            "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "id": "f127ed99c6f4a9a4f87b49ddb71626ba3f94e3d6d12c463eb07ae8e79565849a",
+            "sig": "9442e5cd1613872697021a50a9fe96dc6ff7139adc3447e472ae10dc5fb6334f823a27ed307e8cf28493fb8e27d76fc1c01979a63cf1fc01d3cb60c0195bd35f"
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_device_grant_without_a_pass_dropped",
+      "description": "A device grant is about a pass: without one, it is dropped.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsImRldmljZSI6eyJraW5kIjoyNzMwNSwiY3JlYXRlZF9hdCI6MTc5NDQyNzIwMCwidGFncyI6W1sibnN3cDpkZXZpY2UiLCI5ZjI5MWVmMWQ5YjY5ZTNmMWJlYzQ5MzVmMGZjNTNiMmU0NzE4MzA1MDlhZGNmODEyODA3NjQwNmJjNWI2YmQ2Il0sWyJuc3dwOm9yaWdpbiIsImh0dHBzOi8vbXVzZXVtLmV4YW1wbGUiXSxbImV4cGlyYXRpb24iLCIxNzk3MDE5MjAwIl1dLCJjb250ZW50IjoiIiwicHVia2V5IjoiMDFiNTM3MGUzOTc4NDMwMWMzZTM0N2IwMTMwMjY2ZWJiMDA1YzVjNjE0MWJlNTgyZTMyY2RhN2MzNjcyODVjNiIsImlkIjoiZjEyN2VkOTljNmY0YTlhNGY4N2I0OWRkYjcxNjI2YmEzZjk0ZTNkNmQxMmM0NjNlYjA3YWU4ZTc5NTY1ODQ5YSIsInNpZyI6Ijk0NDJlNWNkMTYxMzg3MjY5NzAyMWE1MGE5ZmU5NmRjNmZmNzEzOWFkYzM0NDdlNDcyYWUxMGRjNWZiNjMzNGY4MjNhMjdlZDMwN2U4Y2YyODQ5M2ZiOGUyN2Q3NmZjMWMwMTk3OWE2M2NmMWZjMDFkM2NiNjBjMDE5NWJkMzVmIn19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance"
+        },
+        "warnings": [
+          "invalid_device"
+        ]
+      }
+    },
+    {
       "name": "pass_with_another_key_dropped",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInBhc3MiOnsia2luZCI6MjczMDAsImNyZWF0ZWRfYXQiOjE3OTQ0MzA4MDAsInRhZ3MiOltbIm5zd3A6c2Vzc2lvbiIsIjIzYTM1NTMzZWFlYTg2YmE2NTZjYTU2NzQ2ZTg3N2YwODI5NDVjYTE3NGUyZWMxM2U1MmFkMTgxNTg0MDQ2MWYiXSxbIm5zd3A6b3JpZ2luIiwiaHR0cHM6Ly9tdXNldW0uZXhhbXBsZSJdLFsiZXhwaXJhdGlvbiIsIjE3OTQ0NDUyMDAiXSxbIm5hbWUiLCJBbGljZSJdXSwiY29udGVudCI6IiIsInB1YmtleSI6IjAxYjUzNzBlMzk3ODQzMDFjM2UzNDdiMDEzMDI2NmViYjAwNWM1YzYxNDFiZTU4MmUzMmNkYTdjMzY3Mjg1YzYiLCJpZCI6IjAzZjVkNThiM2QyMTI2NzI0ZDk3ZWExNDc4MTQwYmFmNTQ1YTRiMDhiYjg5OTFhMWY5NzhhMTYwMzE0YWJkNjgiLCJzaWciOiJiNGZjMTk2ZDEyNjc2ZDRiNzE1MDAxMGNjYWI3MmU0NDM4NzliZWM1OTE2YjdkZmYwODY1ODBlZmFhMDZiOWNhY2RkNjZmZjc1YWEwZDVjNjZmZmRlZTM5ZDVmNjExZjFhYmRiZDcxOGYwMGMwMGViYjNiYTFkN2JiOTRhNDFiNiJ9LCJzZXNzaW9uS2V5IjoiNWJjNWNhMTkyNGJkNjY0YzYxMjk5OTk0NzA2MGJkMzc4NWQxZTU2OGUzYjBmZGU1NjNiNzNmZWEwYTRiOTk1OSJ9",
       "expect": {

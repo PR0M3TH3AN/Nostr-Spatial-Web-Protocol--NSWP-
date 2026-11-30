@@ -25,6 +25,9 @@ import {
   buildEntryAssertion,
   buildListEvent,
   buildRoomPass,
+  buildDeviceGrant,
+  buildDevicesOut,
+  parseDevicesOut,
   buildWorldEvent,
   checkDestination,
   decodeArrival,
@@ -478,6 +481,8 @@ for (const v of assertionVectors) {
 }
 
 const arrivalPass = sign(buildRoomPass({ session: PK3, origin: "https://museum.example", name: "Alice", createdAt: T0 }));
+const arrivalDevicePass = sign(buildRoomPass({ session: PK3, origin: "https://museum.example", name: "Alice", createdAt: T0 }), KEY2);
+const arrivalGrant = sign(buildDeviceGrant({ device: PK2, origin: "https://museum.example", createdAt: T0 - 3600 }));
 const arrivalVectors = [
   { name: "entry_and_return_airlock", value: encodeArrival({ entry: "main-entrance", airlock: "https://airlock.example/go" }), expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", airlock: "https://airlock.example/go" }, warnings: [] as string[] } },
   { name: "with_assertion", value: encodeArrival({ entry: "main-entrance", assertion: goodAssertion }), expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", assertion: goodAssertion }, warnings: [] } },
@@ -505,6 +510,18 @@ const arrivalVectors = [
     name: "pass_without_its_key_dropped",
     value: encodeArrival({ entry: "main-entrance", pass: arrivalPass }),
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance" }, warnings: ["invalid_pass"] },
+  },
+  {
+    name: "with_a_device_grant",
+    description: "A pass made by a headset's own key, with the identity's device grant beside it.",
+    value: encodeArrival({ entry: "main-entrance", pass: arrivalDevicePass, sessionKey: bytesToHex(KEY3), device: arrivalGrant }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", pass: arrivalDevicePass, sessionKey: bytesToHex(KEY3), device: arrivalGrant }, warnings: [] },
+  },
+  {
+    name: "a_device_grant_without_a_pass_dropped",
+    description: "A device grant is about a pass: without one, it is dropped.",
+    value: encodeArrival({ entry: "main-entrance", device: arrivalGrant }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance" }, warnings: ["invalid_device"] },
   },
   {
     name: "pass_with_another_key_dropped",
@@ -803,7 +820,10 @@ const goodPass = sign(buildRoomPass({ session: PK3, origin: `${MUSEUM}/world`, n
 const rawPass = (tags: string[][], kind = 27300): NostrEvent => sign({ kind, created_at: T0, tags, content: "" });
 const passTags = (over: Record<string, string | null> = {}): string[][] =>
   Object.entries({ "nswp:session": PK3, "nswp:origin": MUSEUM, expiration: String(T0 + 4 * 3600), ...over }).flatMap(([k, v]) => (v === null ? [] : [[k, v]]));
-type PassVector = { name: string; description: string; event: unknown; origin: string; now: number; session?: string; expect: { valid: boolean; errors: string[]; warnings: string[]; pubkey?: string; name?: string; picture?: string; about?: string } };
+// A device's own key: key 2 is a headset's, which key 1, the identity on the phone, lets make passes at the museum.
+const deviceGrant = sign(buildDeviceGrant({ device: PK2, origin: MUSEUM, label: "Meta Quest Browser", createdAt: T0 - 3600 }));
+const devicePass = sign(buildRoomPass({ session: PK3, origin: MUSEUM, name: "Alice", createdAt: T0 }), KEY2);
+type PassVector = { name: string; description: string; event: unknown; origin: string; now: number; session?: string; device?: unknown; devicesOut?: [string, number][]; expect: { valid: boolean; errors: string[]; warnings: string[]; pubkey?: string; name?: string; picture?: string; about?: string; guest?: boolean; device?: string } };
 const passVectors: PassVector[] = [
   { name: "valid", description: "Key 1 says the session key speaks for it at the museum, for four hours.", event: goodPass, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice" } },
   { name: "valid_without_a_name", description: "A name is optional. Without one a reader shows the key.", event: sign(buildRoomPass({ session: PK3, origin: MUSEUM, createdAt: T0 })), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "" } },
@@ -879,9 +899,22 @@ const passVectors: PassVector[] = [
   { name: "wrong_kind", description: "An entry assertion's kind is not a pass.", event: rawPass(passTags(), 27235), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["wrong_kind"], warnings: [] } },
   { name: "names_itself", description: "The session key must be a throwaway, never the identity key.", event: rawPass(passTags({ "nswp:session": PK1 })), origin: MUSEUM, now: T0 + 60, expect: { valid: false, errors: ["invalid_session"], warnings: [] } },
   { name: "no_session_key", description: "A pass that speaks for no key.", event: rawPass(passTags({ "nswp:session": null })), origin: MUSEUM, now: T0 + 60, expect: { valid: false, errors: ["missing_tag"], warnings: [] } },
+  // A device's own key ("A device's own key"): key 2 is the headset's, key 1 the identity on the phone.
+  { name: "made_by_a_device", description: "Key 2, a headset's own key, made the pass; key 1's grant says key 2 may make passes at the museum. It is key 1's pass, made by key 2.", event: devicePass, device: deviceGrant, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", device: PK2 } },
+  { name: "a_device_for_a_family", description: "The grant is for a family of sites, https://*.museum.example: a world on one of its sites takes it.", event: sign(buildRoomPass({ session: PK3, origin: "https://east.museum.example", name: "Alice", createdAt: T0 }), KEY2), device: sign(buildDeviceGrant({ device: PK2, origin: "https://*.museum.example", createdAt: T0 - 3600 })), origin: "https://east.museum.example", now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", device: PK2 } },
+  { name: "a_device_without_its_grant", description: "The same pass with no grant beside it: it is key 2's own pass, a stranger's. A reader that doesn't know device grants reads every device pass so.", event: devicePass, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK2, name: "Alice", device: "" } },
+  { name: "a_device_for_another_site", description: "Key 1 let key 2 make passes at another site, not here.", event: devicePass, device: sign(buildDeviceGrant({ device: PK2, origin: "https://other.example", createdAt: T0 - 3600 })), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_origin_mismatch"], warnings: [] } },
+  { name: "a_family_doesnt_reach_its_neighbour", description: "A grant for https://*.museum.example says nothing at https://notmuseum.example.", event: sign(buildRoomPass({ session: PK3, origin: "https://notmuseum.example", createdAt: T0 }), KEY2), device: sign(buildDeviceGrant({ device: PK2, origin: "https://*.museum.example", createdAt: T0 - 3600 })), origin: "https://notmuseum.example", now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_origin_mismatch"], warnings: [] } },
+  { name: "a_grant_for_another_device", description: "Key 1 granted some other device: the key that made this pass isn't the one the grant names.", event: devicePass, device: sign(buildDeviceGrant({ device: PK3, origin: MUSEUM, createdAt: T0 - 3600 })), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_mismatch"], warnings: [] } },
+  { name: "a_grant_run_out", description: "Thirty-one days after it was made: the grant has run out, so the pass speaks for nobody.", event: sign(buildRoomPass({ session: PK3, origin: MUSEUM, createdAt: T0 + 31 * 86400 }), KEY2), device: deviceGrant, origin: MUSEUM, now: T0 + 31 * 86400 + 60, session: PK3, expect: { valid: false, errors: ["device_grant_expired"], warnings: [] } },
+  { name: "a_grant_too_long", description: "A grant may last thirty days at most; this one claims sixty.", event: devicePass, device: sign({ kind: 27305, created_at: T0 - 3600, tags: [["nswp:device", PK2], ["nswp:origin", MUSEUM], ["expiration", String(T0 - 3600 + 60 * 86400)]], content: "" }), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_ttl_too_long"], warnings: [] } },
+  { name: "a_grant_naming_the_identity", description: "A grant can't name the identity key as the device.", event: goodPass, device: sign({ kind: 27305, created_at: T0 - 3600, tags: [["nswp:device", PK1], ["nswp:origin", MUSEUM], ["expiration", String(T0 + 86400)]], content: "" }), origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["bad_device_grant"], warnings: [] } },
+  { name: "a_pass_is_not_a_grant", description: "What came as the grant is a pass, of kind 27300.", event: devicePass, device: goodPass, origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["bad_device_grant"], warnings: [] } },
+  { name: "a_device_signed_out", description: "Key 1's list of devices signed out names key 2, before a time after the grant was made: its passes speak for nobody.", event: devicePass, device: deviceGrant, devicesOut: [[PK2, T0]], origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: false, errors: ["device_signed_out"], warnings: [] } },
+  { name: "a_device_granted_again", description: "Key 2 was signed out before a time, and granted again after it: the new grant holds.", event: devicePass, device: deviceGrant, devicesOut: [[PK2, T0 - 7200]], origin: MUSEUM, now: T0 + 60, session: PK3, expect: { valid: true, errors: [], warnings: [], pubkey: PK1, name: "Alice", device: PK2 } },
 ];
 for (const v of passVectors) {
-  const r = verifyRoomPass(v.event, { origin: v.origin, now: v.now, ...(v.session ? { session: v.session } : {}) });
+  const r = verifyRoomPass(v.event, { origin: v.origin, now: v.now, ...(v.session ? { session: v.session } : {}), ...(v.device !== undefined ? { device: v.device } : {}), ...(v.devicesOut ? { devicesOut: new Map(v.devicesOut) } : {}) });
   expectEqual(`pass/${v.name} valid`, r.ok, v.expect.valid);
   expectEqual(`pass/${v.name} errors`, r.ok ? [] : codes(r.errors), [...v.expect.errors].sort());
   expectEqual(`pass/${v.name} warnings`, codes(r.warnings), [...v.expect.warnings].sort());
@@ -889,6 +922,25 @@ for (const v of passVectors) {
   if (r.ok && v.expect.picture !== undefined) expectEqual(`pass/${v.name} picture`, r.value.picture, v.expect.picture);
   if (r.ok && v.expect.about !== undefined) expectEqual(`pass/${v.name} about`, r.value.about, v.expect.about);
   if (r.ok && v.expect.guest !== undefined) expectEqual(`pass/${v.name} guest`, r.value.guest, v.expect.guest);
+  if (r.ok && v.expect.device !== undefined) expectEqual(`pass/${v.name} device`, r.value.device, v.expect.device);
+}
+
+// ---------------------------------------------------------------------- devices signed out
+const outList = (devices: { device: string; before: number }[], key = KEY1) => sign(buildDevicesOut({ devices, createdAt: T0 }), key);
+type DevicesOutVector = { name: string; description: string; event: unknown; identity: string; expect: { valid: boolean; errors: string[]; warnings: string[]; out?: [string, number][] } };
+const devicesOutVectors: DevicesOutVector[] = [
+  { name: "one_device_out", description: "Key 1 signs out key 2: its grants made before T0 are refused.", event: outList([{ device: PK2, before: T0 }]), identity: PK1, expect: { valid: true, errors: [], warnings: [], out: [[PK2, T0]] } },
+  { name: "the_latest_time_for_a_device", description: "A device named twice is out before the later of its times.", event: outList([{ device: PK2, before: T0 - 100 }, { device: PK2, before: T0 }]), identity: PK1, expect: { valid: true, errors: [], warnings: [], out: [[PK2, T0]] } },
+  { name: "an_entry_that_cant_be_read", description: "An entry that isn't a key and a time is passed over; the rest stand.", event: sign({ kind: 37312, created_at: T0, tags: [["d", "nswp-devices-out"], ["nswp:device", "not-a-key", "1"], ["nswp:device", PK2, "soon"], ["nswp:device", PK3, String(T0)]], content: "" }), identity: PK1, expect: { valid: true, errors: [], warnings: ["entry_ignored"], out: [[PK3, T0]] } },
+  { name: "someone_elses_list", description: "Key 2's list says nothing about key 1's devices.", event: outList([{ device: PK3, before: T0 }], KEY2), identity: PK1, expect: { valid: false, errors: ["not_theirs"], warnings: [] } },
+  { name: "another_d", description: "A list under another d is not the devices signed out.", event: sign({ kind: 37312, created_at: T0, tags: [["d", "something-else"], ["nswp:device", PK2, String(T0)]], content: "" }), identity: PK1, expect: { valid: false, errors: ["wrong_d"], warnings: [] } },
+];
+for (const v of devicesOutVectors) {
+  const r = parseDevicesOut(v.event, v.identity);
+  expectEqual(`devices-out/${v.name} valid`, r.ok, v.expect.valid);
+  expectEqual(`devices-out/${v.name} errors`, r.ok ? [] : codes(r.errors), [...v.expect.errors].sort());
+  expectEqual(`devices-out/${v.name} warnings`, codes(r.warnings), [...v.expect.warnings].sort());
+  if (r.ok && v.expect.out) expectEqual(`devices-out/${v.name} out`, [...r.value.entries()].sort(), [...v.expect.out].sort());
 }
 
 // ---------------------------------------------------------------------- grants
@@ -1044,9 +1096,13 @@ const files: Record<string, unknown> = {
   },
   "passes.json": {
     description:
-      "Passes (protocol/10-identity.md). Verify each `event` as a world at `origin`, at time `now`, for a member using the session key `session` when one is given. `errors` and `warnings` are sorted issue codes. On success, `pubkey` is the identity and `name` what a reader may show; `guest`, where given, whether the pass is a guest account's (`[\"nswp:guest\", \"1\"]`).",
+      "Passes (protocol/10-identity.md). Verify each `event` as a world at `origin`, at time `now`, for a member using the session key `session` when one is given. Where `device` is given, it is the device grant that came with the pass (kind 27305, \"A device's own key\"), and `devicesOut` the identity's devices signed out, each `[device key, before]`. `errors` and `warnings` are sorted issue codes. On success, `pubkey` is the identity and `name` what a reader may show; `guest`, where given, whether the pass is a guest account's (`[\"nswp:guest\", \"1\"]`); `device`, where given, the device key that made it (\"\" for none).",
     testKeys,
     vectors: passVectors,
+    devicesOut: {
+      description: "An identity's list of devices signed out (kind 37312, d \"nswp-devices-out\"), read for `identity`. `out` is each device key with the time before which its grants are refused, sorted by key.",
+      vectors: devicesOutVectors,
+    },
   },
   "grants.json": {
     description:
