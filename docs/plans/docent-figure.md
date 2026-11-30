@@ -24,14 +24,47 @@ when the first other person is drawn; a visitor alone fetches nothing.
 **Taken from the playground** (nswp-agents `agents/playground` `1eb288d`, read
 with `git show`), rewritten as kit code and trimmed to what phase 1 draws:
 
+Only what the agents session calls **settled** (tested and used for weeks):
+walker stepping and planted feet, `twoBone` (D114, D131), the neck's range
+(D47, D115), clips owning only their bones, and the hinge and hip limits
+(D149).
+
 | Playground | Kit | What is taken |
 |---|---|---|
-| `src/walker/walker.ts` | `docent-walk.ts` | The two-legged gait: the clock, planted feet, the swing to where the body will be, the hips' rise and sway, `twoBone`, the arm swing (`arms`). Not taken: four legs, manners, carrying, reaching, sitting |
-| `src/docent/limits.ts` | `docent-walk.ts` | `limitLeg`, `limitArm`, the torso the limbs keep out of |
-| `src/docent/rig.ts` | `docent.ts` | The bones by their VRM names, limb lengths measured from the bones (not constants: phase 2 changes them), the neck's share of a head turn, the LOD switch, the mixer for the `hand-relaxed-*` clips. Not taken: aim, trigger, grip, held things |
-| `src/gaze.ts` | `docent-walk.ts` | Only the neck's limits (80° either side; past that the body turns) |
+| `src/walker/walker.ts` | `docent-walk.ts` | The two-legged gait: the clock, planted feet, the swing to where the body will be, the hips' rise, sway and lean, `twoBone`, the arm swing (`arms`), the shapes `LegShape` and `ArmShape`. Pure arithmetic, no three.js, so it is tested without a page. Not taken: four legs, manners, reaching and holding out (`reachFor`, `holdOut`), carrying (`carryWith`, `bodyPoint`), sitting (`sit`, phase 2) |
+| `src/walker/legs.ts` | `docent-walk.ts` | The runner that hands a pose (legs, arms, lean) to a rig, and the rig interface it hands it to. Not taken: the code-made legs it draws |
+| `src/docent/limits.ts` | `docent-walk.ts` | `limitLeg`, `limitArm`, the hinge limits (one way, at most 150°), the hip's range |
+| `src/docent/rig.ts` | `docent.ts` | The bones by their VRM names, the shapes measured from the bones, limbs posed by turning bones toward points, the eased neck and head, the LOD switch, a clip owning only the bones it keys, the `hand-relaxed-*` clips at rest. Not taken: `turnHand`, the palm node, the hand clips sampled at an amount, the trigger finger, `aim`, `grip` |
+| `src/gaze.ts` | `docent-walk.ts` | Only the neck's range (`HEAD`: 80° either way, 45° up, 60° down; past that the body turns) |
 | `src/docent/paint.ts` | `docent-paint.ts` | `paintBody`, the finishes |
 | `src/docent/screens-three.ts`, `faces.ts` | `docent-screens.ts` | The LED shader, the blink lid, the rim's glow, `checkAtlas` |
+
+**Left for phase 2, as still moving there** (D150 to D152): hands and holding
+(the palm node, the hand clips' amounts, `closed`, the trigger finger), the
+rounded torso that re-solves an arm pushed out of it, carry places and the
+offer on a hand-over. `src/held.ts` (the grip and carry format) belongs to
+items and phase 2; `src/embed/agent.ts` is an agent's glue (the kit takes its
+pattern, not the file); `src/idle.ts` and the arena's aim numbers are the
+agents' own.
+
+**What the playground learned, kept from the start:**
+
+1. **A clip owns only the bones it keys.** Playing a whole-body clip once
+   stopped the rig posing the other limbs, and they fell to the T-pose.
+2. **The torso is measured from the skin, as an ellipse.** Measured from the
+   shoulders it was 6 cm inside the belly; as a box its corners pushed elbows
+   out and dragged the hands. Phase 1 takes the hinge limits only; the torso
+   comes with the arms that reach (phase 2, or the question below).
+3. **The hand turns from its own rest axes** (fingers along ±X, palm −Y, as
+   the palm node's), the wrist placed by the palm node's offset, not the hand
+   bone. Phase 2's, recorded so it isn't relearned.
+4. **Placements come from the shapes, never human numbers or constants**
+   (the Docent's arms are 0.5 m, its chest 0.21 m deep): read for each figure
+   each time, since phase 2 draws it to the player's size.
+5. **three's types lack `KeyframeTrack.createInterpolant`:** a typed
+   wrapper, in one place.
+6. **A page in a hidden tab doesn't render:** the trial's pictures are taken
+   with its page in front, or they are stale frames.
 
 The agents session keeps its copies; nothing there changes.
 
@@ -154,15 +187,18 @@ the look, so someone arriving later sees it.
   visitor's is sampling clips already there.
 - **The own-body rule in one place** (`presence.ts`, plus the selfie and the
   mirror), so a headset's own body (seen only in the mirror) changes one rule.
-- Sitting (`walker.sit`) is phase 2's, taken then.
+- Sitting (`walker.sit`) is phase 2's, taken then, with the hands and
+  holding once the agents session has settled them (D150 to D152).
 
 ## One question for the orchestrator
 
 **A headset visitor's tracked hands in phase 1.** Today others see them as two
 floating hands. Drawn as a Docent with its arms hanging, those hands would be
 lost. Proposed: the arms reach for tracked hands at the Docent's own size
-(`twoBone` and `limitArm`, which phase 2 needs anyway; no sizing, no closing
-fingers), and a hand past reach is drawn at full reach. The alternative is
+(`twoBone` and `limitArm`, which are settled and which phase 2 needs anyway;
+no sizing, no closing fingers, the hand at rest), and a hand past reach is
+drawn at full reach. It would bring forward the torso as an ellipse from the
+skin, which the agents session counts as still moving. The alternative is
 floating hands beside a Docent until phase 2.
 
 ## Slices, each its own PR under rule 16
