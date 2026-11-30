@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A guide, a checker, a harness and a plugin for builders (D134, D135, 2026-11-30; free)
+
+- **A guide for developers and coding agents** (the owner's "Yes we need
+  very good docs and agent tooling"): the playground's
+  `docs/BUILDING-WITH-AGENTS.md`: what you get, starting an agent, bodies,
+  writing a skill and the six rules it keeps, checking and measuring, and
+  a recipe for a coding agent that ends in its nevers (keys, paid runs,
+  publishing).
+- **Tooling:** `checkSkill` and `checkOffers` (every shipped skill, more
+  than 25, passes unchanged); an `onOff` harness that reproduces a
+  measured round (Use Cover's 5 downs against 89); a real, tested template
+  skill to copy.
+- **A builders' plugin laid out for Tessera** (the owner's "We could use
+  Tessera to share and discover skills"): two skills,
+  `add-agents-to-a-world` and `write-an-agent-skill`. **Not drafted or
+  published:** even a draft sends an encrypted event to relays, which is
+  the owner's own word.
+- **Not done:** the real test of whether this is quicker than from
+  scratch, a small new game built with it, its lines and hours measured.
+- *For the kit:* ship the checker and the on/off harness with the skill
+  shape, so every world's skill is held to the same tests. *For Tessera:*
+  two kinds of listing, in-world skills as data and recipes for coding
+  agents; a listing's description should say which.
+
 ## One skill system (D133, 2026-11-30; free)
 
 - **One shape** (the owner's "The room and arena skills should become one
