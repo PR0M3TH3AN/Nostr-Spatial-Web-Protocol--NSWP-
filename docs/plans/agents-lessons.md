@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Which things need to say how they are held, and guns that don't say (D153, 2026-11-30; free)
+
+- **The owner asked** whether every item needs the new handling words.
+  No: a thing that says nothing is guessed from its size, which is right
+  for boxes and crates. He said "Do the pass" for the things where the
+  guess was wrong.
+- **Handles declared:** the lantern and the paint tin (tool shed); the oil
+  can, both buoys and the lifebelt (boat house); the watering can
+  (greenhouse). Each is held by a handle above it (the lifebelt at its top
+  edge), hanging at the side.
+- **A gun that doesn't say is guessed** (`guessGun`): a handle and trigger
+  at the back, the other hand cupped under, or for a long one (over
+  0.45 m) flat under the front; the shot leaves the middle of the front.
+  It uses the item's `length` and `height`, two new optional words a host
+  with the model can measure; without them it is pistol-sized, 0.3 by
+  0.2 m. Every flying shot now leaves its muzzle, declared or guessed;
+  shots that arrive at once are unaffected, so D122 to D146's rounds are
+  unchanged. Lead & Arc still helps all seven held-out items.
+- **Stand-ins** are drawn the kit's way round, at their own size, with a
+  handle.
+- **Checks:** the playground's gate, 1,028 of 1,028. On
+  `agents/playground`, not merged. Not done: the visitor's hands in VR,
+  the kit's mug model in the café.
+- *For items (the kit):* `length` and `height` join `grip`, `carry`,
+  `muzzle`, `trigger` and `closed` as words an item may say; most things
+  need none of them, and the checker says which are guessing.
+
 ## The artist's hands, fitted: fingers that close on what is held (D152, 2026-11-30; free)
 
 - **From bitportal-art ff11fec** (the Docent's hands reshaped, at 0.85;
