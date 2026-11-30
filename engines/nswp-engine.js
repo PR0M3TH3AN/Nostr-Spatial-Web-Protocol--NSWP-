@@ -56018,8 +56018,14 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     ...MENU_VISITOR_TABS.filter((t) => t !== "following" && t !== "messages"),
     // The kit's one-time questions on how a visitor moves. At a desk each is asked by whoever draws the console,
     // which above a world is the client; in a headset the world draws the console, and asks there.
-    ...KIT_QUESTION_TABS
+    ...KIT_QUESTION_TABS,
+    // The VR way's Wallet and Files (ui/vr-wallet.ts, `VR_WALLET_TAB`, `VR_FILES_TAB`): the visitor's own, as the
+    // client's own Wallet and Files are, and never a world's to send up, from a world or from a page of the client's.
+    // In a headset the world draws its own menu, and they are in it there.
+    "bl-wallet",
+    "bl-files"
   ];
+  var ASKS_FIRST = "bl-asks";
   var VISITORS_ROWS = ["back", "home", "go-home", "doors", "list"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
@@ -56063,7 +56069,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       state,
       target: view2.target ? [view2.target, ...view2.detail].slice(0, 6) : [],
       loading: view2.loading,
-      sections: view2.sections.filter((s) => !leftOut.includes(s.id)).map((s) => ({
+      sections: [...view2.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
         id: s.id,
         label: s.label,
         ...s.icon ? { icon: s.icon } : {},

@@ -52,6 +52,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const ABOUT = {
   main: [34, "one menu, the client's, over the Gallery: the keys, the rows, the tabs both fill, Home"],
   launch: [11, "\"Enter VR\" above and \"Launch\" in the world, with a made-up headset; settings carried to the next world"],
+  vrway: [45, "BitLogin inside VR, in a client: only BitLogin's question goes up, first, answered by a press in the menu above; in a made-up headset the world's own menu has Wallet, Files and the question, and each works"],
   bag: [5, "the kit's Bag in the client's page, over a stand-in relay and file host; a thing taken up and put away"],
   question: [17, "the one-time question on moving at a desk, asked once by the client and never by the world"],
   music: [20, "the visitor's own music in the client's page: its controls, the world stepping back, through a door"],
@@ -689,6 +690,117 @@ VISITS.launch = async () => {
     check("headset/and it reaches the next world, with the client's first word to it", !!told && told.fade === after?.fade && told.turn === 90 && told.filesAnywhere === undefined, told);
     await ctx2.close();
   }
+};
+
+// ---- BitLogin inside VR in a client (the orchestrator, 2026-12-01, on shape A). The world's signer is a stand-in
+// for BitLogin's that says the visitor chose it (`state.vr`), answers the wallet and files, and puts a careful ask
+// as a question. On a flat screen the client's menu is above: the world's Wallet and Files are the visitor's and are
+// not sent up, and BitLogin's question is, first, and is answered there. In a made-up headset the world draws its
+// own menu: Wallet, Files and the question are all in it, and each is used. The made-up headset has no hands, so in
+// it a row is pressed through the world's own controls, as its menu in the headset does.
+VISITS.vrway = async () => {
+  const SIGN_IN = "https://bitlogin.network";
+  const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const WORLD = ${JSON.stringify(WORLD)};
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, WORLD);
+const state = (id) => ({ t: "state", ...(id ? { id } : {}), unlocked: true, pubkey: "${"ab".repeat(32)}", name: "Ada", vr: ["wallet", "files", "buy", "post", "lists"] });
+let n = 0;
+const put = new Map();
+addEventListener("message", (e) => {
+  const d = e.data;
+  if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
+  window.__asked?.(d.t, d.t === "confirmed" ? { yes: d.yes, after: put.has(d.confirm) ? performance.now() - put.get(d.confirm).at : null } : null);
+  if (d.t === "state") return say(state(d.id));
+  if (d.t === "walletState") return say({ t: "wallet-state", id: d.id, balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] });
+  if (d.t === "walletReceive") return say({ t: "invoice", id: d.id, invoice: "lnbc1u1pjexampleinvoicefortrial", quote: "q1", sats: d.sats });
+  if (d.t === "walletClaim") return say({ t: "wallet-state", id: d.id, balance: 1200, mints: [], claimed: false });
+  if (d.t === "filesList") return say({ t: "files", id: d.id, files: [{ id: "f1", name: "notes.txt", size: 11, type: "text/plain", private: true, folder: "Notes" }] });
+  if (d.t === "fileOpen") return say({ t: "file", id: d.id, name: "notes.txt", type: "text/plain", bytes: new TextEncoder().encode("hello world") });
+  if (d.t === "file-save") {
+    const confirm = (++n).toString(16).padStart(24, "0");
+    put.set(confirm, { at: performance.now(), name: d.name, size: d.bytes?.length ?? 0 });
+    return say({ t: "confirm", id: d.id, confirm, what: "save", name: d.name, size: d.bytes?.length ?? 0, private: true });
+  }
+  if (d.t === "confirmed") {
+    const p = put.get(d.confirm);
+    put.delete(d.confirm);
+    if (!p || !d.yes) return say({ t: "refused", id: d.id, words: "Nothing was done." });
+    return say({ t: "file-saved", id: d.id, name: p.name, size: p.size, private: true });
+  }
+  say({ t: "refused", id: d.id });
+});
+say({ t: "ready" });
+say(state());
+</script>`;
+  const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+  const ctx2 = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await ctx2.addInitScript(`if (location.origin === ${JSON.stringify(WORLD)}) { ${IWER}; new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }).installRuntime({ forceInstall: true }); }`);
+  const asked = [];
+  await ctx2.exposeFunction("__asked", (what, more) => void asked.push({ t: what, ...(more ?? {}) }));
+  await serve(ctx2);
+  // BitLogin's signer, stood in: routed after the rest, so it is this that answers its address.
+  await ctx2.route(`${SIGN_IN}/**`, (route) => route.fulfill({ status: 200, contentType: TYPES[".html"], body: new URL(route.request().url()).pathname === "/signer/" ? signerPage : "<!doctype html><title>stand-in BitLogin</title>" }));
+  const page2 = await ctx2.newPage();
+  const until2 = async (ask, ms = 30000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page2.waitForTimeout(100);
+    }
+  };
+  await page2.goto(`${CLIENT}/?home=${encodeURIComponent(`${CLIENT}/home.html`)}`, { timeout: 60000 });
+  const world2 = () => page2.frames().find((f) => f.url().startsWith(WORLD));
+  await until2(() => page2.evaluate(() => !!window.__client.below.world), 60000);
+  const chose = await until2(() => world2()?.evaluate(() => (window.__nswpTest?.signer?.()?.vr ?? []).length === 5), 30000);
+  check("vrway/the world's signer says the visitor chose BitLogin inside VR", !!chose, await world2()?.evaluate(() => window.__nswpTest?.signer?.()?.vr ?? null));
+  const keptAbove = () => page2.evaluate(() => window.__client.below.world?.sections.map((s) => s.id) ?? []);
+  const above = await keptAbove();
+  check("vrway/flat: the client's menu has no VR Wallet or Files from the world: they are the visitor's", !above.includes("bl-wallet") && !above.includes("bl-files"), above);
+  results["vrway/flat: the world's tabs the client keeps"] = above;
+
+  // ---- A question on a flat screen: it goes up first, and is answered in the client's menu with a real press.
+  await world2().evaluate(() => { window.__saved = window.__nswpTest.signer().saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true }); });
+  const withAsk = await until2(async () => { const ids = await keptAbove(); return ids.includes("bl-asks") ? ids : null; }, 10000);
+  check("vrway/flat: BitLogin's question arrives in the client's menu, said first", withAsk?.[0] === "bl-asks", withAsk ?? (await keptAbove()));
+  const yes = page2.locator("nswp-hud").getByRole("button", { name: "Save it" }).first();
+  const pressedAt = await pressWhenOnTop(page2, yes, 20000);
+  check("vrway/flat: its press, Save it, is in the client's menu and is pressed there", !!pressedAt, await keptAbove());
+  const press = await until2(() => asked.find((a) => a.t === "confirmed") ?? null, 10000);
+  check("vrway/flat: the press above reaches the world's signer as a yes, no sooner than 0.9 s after the question", press?.yes === true && typeof press.after === "number" && press.after >= 900, press);
+  const saved = await until2(() => world2().evaluate(() => window.__saved), 10000);
+  check("vrway/flat: and what was asked for is done", saved?.name === "notes.txt", saved);
+  const askGone = await until2(async () => ((await keptAbove()).includes("bl-asks") ? null : true), 5000);
+  check("vrway/flat: the question's tab goes once it is answered", askGone === true, await keptAbove());
+  await page2.screenshot({ path: join(SHOTS, "menu-client-vrway-flat.png") });
+
+  // ---- In a made-up headset: the world's own menu, with Wallet, Files and the question.
+  await world2().evaluate(() => window.__nswpTest.controls.run("vr"));
+  const launch = await until2(() => world2().evaluate(() => (window.__nswpTest.state.xr === "presenting" ? "in" : document.getElementById("nswp-enter-vr") ? "launch" : null)), 20000);
+  if (launch === "launch") await page2.mouse.click(550, 320);
+  const inVr = () => world2().evaluate(() => window.__nswpTest.state.xr === "presenting");
+  check("vrway/headset: a session starts in the made-up headset", await until2(inVr, 20000), await world2().evaluate(() => window.__nswpTest.state.xr));
+  const tabs = () => world2().evaluate(() => window.__nswpTest.controls.view().sections.map((s) => s.id));
+  const own = await until2(async () => { const ids = await tabs(); return ids.includes("bl-wallet") && ids.includes("bl-files") ? ids : null; }, 10000);
+  check("vrway/headset: the world's own menu has Wallet and Files", !!own, await tabs());
+  const card = (id) => world2().evaluate((id) => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === id); return s?.card ? { title: s.card.title, text: s.card.text } : null; }, id);
+  check("vrway/headset: Wallet shows what it holds", (await until2(async () => ((await card("bl-wallet"))?.title === "1,200 sats" ? true : null), 10000)) === true, await card("bl-wallet"));
+  asked.length = 0;
+  await world2().evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.txt", type: "text/plain", bytes: new Uint8Array([4]), private: true }); });
+  check("vrway/headset: BitLogin's question is in the world's own menu", !!(await until2(async () => ((await tabs()).includes("bl-asks") ? true : null), 10000)), await tabs());
+  await page2.waitForTimeout(1200);
+  const drawnYes = await world2().evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
+  check("vrway/headset: its press is drawn in the headset's menu", Array.isArray(drawnYes), drawnYes);
+  await world2().evaluate(() => window.__nswpTest.controls.run("bitlogin-asks-yes"));
+  const press2 = await until2(() => asked.find((a) => a.t === "confirmed") ?? null, 10000);
+  check("vrway/headset: answered there, the signer hears a yes", press2?.yes === true, asked);
+  check("vrway/headset: and what was asked for is done", (await until2(() => world2().evaluate(() => window.__saved2), 10000))?.name === "photo.txt");
+  await world2().evaluate(() => window.__nswpTest.controls.run("wallet-receive", "100"));
+  check("vrway/headset: Wallet's Receive makes an invoice to scan", (await until2(async () => ((await card("bl-wallet"))?.title === "Receive 100 sats" ? true : null), 10000)) === true, await card("bl-wallet"));
+  await world2().evaluate(() => window.__nswpTest.controls.run("files-0"));
+  check("vrway/headset: Files opens a file on its card", (await until2(async () => ((await card("bl-files"))?.text === "hello world" ? true : null), 10000)) === true, await card("bl-files"));
+  check("vrway/headset: and nothing left VR", await inVr(), await world2().evaluate(() => window.__nswpTest.state.xr));
+  await ctx2.close();
 };
 
 // ---- The kit's own Bag, run in the client's page, which isn't a world; and what is taken up there reaching the
