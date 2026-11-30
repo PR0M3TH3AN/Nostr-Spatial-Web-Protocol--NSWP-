@@ -1952,6 +1952,39 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Flank and Suppress: two that work a dug-in enemy together (D155, 2026-11-30; free)
+
+- **The body, where bodies have human limits:** it ducks behind low cover
+  for 0.6 s when a shot goes by close, and fires at no one while ducked;
+  ducked, it neither sees nor is seen across the cover; a shot that
+  misses it, or that its cover stops, counts as a near miss.
+- **Flank (on):** an enemy dug in behind low cover, and a friend loaded
+  to cover: it goes round the side to where the cover doesn't cover. A
+  defender behind a short wall was downed 61 times without it and 155
+  with it (119 and 309 on 60 fresh rounds); ours took 45 hits without and
+  24 with.
+- **Suppress (off unless a round turns it on):** covering fire at the
+  cover while a friend flanks. With Flank it adds 2 to 3% more downs and
+  costs some hits, so it is kept off.
+- **Five faults of working together, found and mended:** both suppressed
+  and reloaded at once; the flank set off under an empty gun; a clip
+  topped up after every covering shot; the flank stopped when the
+  defender peeked; covering fire never counted as a near miss.
+- **A number that moved:** Keep Your Head still halves strain, but its
+  gain in hits fell from 36% to 5% now that bodies duck and hide; its
+  test was restated.
+- **Checks:** the playground's gate, 1,034 of 1,035; the one failure is
+  the timing test for many bodies, with the machine at load 11 (8.1 ms
+  with the change and 7.4 ms without, both over its 5 ms bar). On
+  `agents/playground`, not merged. Not seen drawn: the session's window
+  was closed. Not done: a teammate staying in a fight for a friend; a
+  round where suppression pays.
+- *For agents:* skills for two bodies fail in the join, not in either
+  skill (who reloads, who goes, who counts what); test the pair, and a
+  skill that doesn't pay stays off by default with its measure kept.
+  *For worlds:* low cover that hides a ducked body is a different thing
+  from a wall, and a world should say which is which.
+
 ## Dodge and Evade: a body that sees shots coming (D154, 2026-11-30; free)
 
 - **Only where bodies have human limits** (`arena.strain`, D151), so
