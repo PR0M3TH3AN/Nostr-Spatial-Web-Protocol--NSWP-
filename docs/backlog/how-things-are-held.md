@@ -113,7 +113,7 @@ thing that is held should say as much.
 - **Sizes:** triangles unchanged; `docent.glb` 924 to 966 KB; each
   visitor's hand 143 to 200 KB.
 
-## Open, the owner's: the Docent's hand is about 1.4 times a human's
+## The Docent's hand is about 1.4 times a human's (the owner, 2026-11-30: "Yes, reshape them")
 
 Found by the artist against the kit's own mug and dart blaster and a
 0.5 m box (palm 14 by 12.4 by 8 cm; fingers 13 cm long, 3.8 cm thick,
@@ -128,5 +128,12 @@ rooted in the middle of the palm's thickness):
   fore-end and cups under the right instead.
 
 The artist's offer: root the fingers 2 cm nearer the palm's face, thin
-the palm to about 6 cm, and perhaps scale the hand to about 0.85. Put to
-the owner 2026-11-30; nothing changed in the Docent's shape until he says.
+the palm to about 6 cm, and perhaps scale the hand to about 0.85.
+
+**Decided.** Put to the owner with the recommendation to take the fingers
+and the palm first and look at pictures before deciding on the scale;
+asked "Should the artist reshape the Docent's hands so they fit what it
+holds?", he said "Yes, reshape them". The artist was briefed the same
+day: the fingers and the palm now; the scale not applied, shown to him as
+pictures at full size and at about 0.85 for his choice. The arms' reach
+is not part of it.
