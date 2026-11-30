@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A first bag in one press, holding turns items on, and no "sign in" for a bag** (SDK `bag.ts`, `bagging.ts`; tests `bag`). From the owner's live faults as a guest (`docs/backlog/items-quick-and-for-guests.md`).
+  - **A first bag is started in the same press** that puts a thing in it, where there is surely none yet (enough of their relays answered, none has one, nor this device). "No bag of yours was found… press again to start one" is gone. Where too few relays answered to be sure, nothing is changed and it says so.
+  - **Holding a thing with items switched off** turns items on in the same press, and says so. It was a second press on "Turn items on".
+  - **Nobody is told to sign in to keep a bag.** Where no key of theirs is here, it says that no bag is kept on this visit.
+
 - **Other people are drawn as the Docent** (SDK `docent.ts`, `docent-walk.ts`, `docent-paint.ts`, `presence.ts`; the file `packages/sdk/assets/docent/`, served by every world at `docent/kit/`; tests `docent`; `trials/docent.mjs`). The first slice of `docs/plans/docent-figure.md`: the 3D artist's robot becomes the standard figure for everyone who wears no model of their own.
   - **In their own look's colours:** `color` is its shell, `accent` its trim (the neck, the joints' cups, the collars), `light` everything that glows, and `finish` how the shell takes the light: matte, gloss, or a soft sheen. Its look's `accessory` too: the file's own antenna, halo, hat, crest or fins, painted with it, and none on a far Docent. The 3D artist's player Docent (bitportal-art 552b432), shipped on the owner's "Yes, ship it", with where it comes from beside it. A world's palette still applies; a world with a material of its own, or one that dresses everyone itself, keeps the simple figure, as does an engine that isn't JavaScript's.
   - **Walked from where their head is:** the legs step and the feet stay planted as the head moves, the arms swing, the body turns to follow a head turned well round, and the neck and head take the rest. In a headset, an arm reaches for each tracked hand at the Docent's own size, and a hand past reach is drawn at full reach. Their mark is over its head, as over a model of their own.

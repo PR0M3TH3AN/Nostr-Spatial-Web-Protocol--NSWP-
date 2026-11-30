@@ -73,16 +73,25 @@ describe("a visitor's bag", () => {
     expect((await bag.add(BOOK)).why).toBe("already");
   });
 
-  it("changes nothing when no relay could be reached, and starts a first bag only on a second press", async () => {
+  it("changes nothing when no relay could be reached, and starts a first bag in the same press", async () => {
     const down = set({ had: bagEvent([LANTERN]) });
     down.net.down = true;
     expect((await down.bag.add(BOOK)).why).toBe("unreachable");
     expect(down.h.signed).toBe(0);
+    // Surely none (every relay answered, none has one, nor this device): one press starts it, never "press again".
     const none = set();
-    expect((await none.bag.add(LANTERN)).why).toBe("no-bag");
-    expect(none.h.signed).toBe(0);
-    expect((await none.bag.add(LANTERN)).ok).toBe(true);
+    const first = await none.bag.add(LANTERN, "Brass lantern");
+    expect(first).toEqual({ ok: true, said: "Brass lantern is in your bag. Anyone can see what is in it." });
+    expect(none.h.signed).toBe(1);
     expect(bagIn(none.net.kept.at(-1)!)).toEqual([LANTERN]);
+  });
+
+  it("tells nobody to sign in to keep a bag", async () => {
+    const bag = createBag({ me: () => null, hand: hand(), storage: memory(), now: clock, query: relays().query, publish: relays().publish });
+    for (const said of [(await bag.add(LANTERN)).said, (await bag.start([LANTERN])).said]) {
+      expect(said).not.toMatch(/sign in/i);
+      expect(said).toBe("No bag is kept on this visit: nothing here holds a key of yours.");
+    }
   });
 
   it("isn't taken from a hand that gives back another bag, and is kept when no relay took it", async () => {
@@ -169,6 +178,22 @@ describe("the Bag tab", () => {
     const none = await tab("none");
     expect(none.actions.has(`bag-${maker.slice(0, 8)}-brass-lantern`)).toBe(true);
     expect(none.actions.has("bag-hold")).toBe(false);
+  });
+
+  it("holds a thing in one press with their items switched off, turning items on and saying so", async () => {
+    arriveWith({});
+    forgetItemsSwitch();
+    setShowsItems(false);
+    try {
+      const off = await tab("allowed");
+      expect(off.actions.get("bag-hold")?.label).toBe("Hold brass-lantern");
+      await off.press("bag-hold");
+      expect(off.held()).toBe(LANTERN);
+      expect(showsItems()).toBe(true);
+      expect(off.said.at(-1)).toBe("Items are on for you again, here and in the next world. Held.");
+    } finally {
+      setShowsItems(true);
+    }
   });
 
   describe("what was in their hand goes through a door with them", () => {
