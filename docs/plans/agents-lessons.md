@@ -1952,6 +1952,55 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Bowling: the first of the twelve games, and three of the layers under them (D156, 2026-11-30; free)
+
+- **Asked by the owner** ("Start with bowling", then "Start bowling now";
+  `docs/plans/twelve-games.md`, sheet 5). Nothing fetched or installed:
+  the physics is written in the playground.
+- **Things that move as things do** (`src/physics/moves.ts`, general): a
+  thing says `weight` (kg), `friction`, `bounce`, `roll` (rolling
+  resistance), and `stands` with how high its weight sits; the shape from
+  its declared box (ball, post or box). A ball slides and grips by its
+  slip, rolls, and hooks with side turn where the floor grips; a standing
+  thing rocks back when nudged and goes over past its tipping point (a
+  pin's 21.5 degrees). On a lane with oil, gutters and kickbacks, about
+  29% of pocket hits strike.
+- **A match as data** (`src/match.ts`): frames, tries, a frame ending
+  early, the last frame's extra tries, turns, scoring by name (`pins`,
+  `bowling`). A perfect game is 300; a known card scores 167.
+- **Bowlers by rules, average game over 20 seeds (40 fresh agree):** a
+  beginner 126; with Aim a Throw 149; with Read the Lane too 167; steady
+  (nerve 2) 178; shaky (nerve 0.6) 146. Over eight nights of two lanes,
+  Take a Turn off put 81 balls out of turn and Wait Politely off crowded
+  the next approach for 257 s; on, neither. All 117 cheers and
+  commiserations fitted what happened.
+- **What a player means, in every way of playing** (`src/intent.ts`):
+  bowling's meanings in the four ways, the headset's first, the help
+  said. Built: the console (a mouse, or a headset's pointer), a drag or
+  swipe, hold and let go. The headset's own throw is tested without a
+  headset and waits for the owner's Quest. A player and a Docent throw
+  through one call, `letGo`; nerve and strain scatter a Docent's release.
+- **What the list of meanings lacked:** a kind, `release` (a way, a speed
+  and a turn at once); a meaning, `place` (where to stand); "next ball"
+  is not a meaning (the match moves on by itself); and an intense desk's
+  keys meet the walking keys (A and D), so the keys must change with
+  where the player is.
+- **What was wrong in the plan's sheet:** pins needed tumbling and
+  kickbacks to strike believably; a head-on ball strikes about as often
+  as a hooking pocket ball, so the physics is believable and not yet
+  real; bowling also needs a little of the levels layer (the approach as
+  a marked place) and of bodies.
+- **The alley** is in the playground beside the range: three lanes, the
+  visitor's first, the Docents Ana and Bo bowling their own match and
+  waiting for a turn. The playground's gate: 1,050 of 1,050. On
+  `agents/playground`, not merged. **Not seen by eye:** the browser pane
+  wasn't painted, so it was checked by state and a drawing test. Not
+  done: the ball in the artist's pinch, an arm swing, small talk and the
+  counter's greeting, the Quest.
+- *For the kit:* `weight`, `friction`, `bounce`, `roll` and `stands` are
+  words a thing or an item would say. *For the plan:* the layers are not
+  as separate as drawn; the smallest game needed five of nine.
+
 ## Flank and Suppress: two that work a dug-in enemy together (D155, 2026-11-30; free)
 
 - **The body, where bodies have human limits:** it ducks behind low cover
