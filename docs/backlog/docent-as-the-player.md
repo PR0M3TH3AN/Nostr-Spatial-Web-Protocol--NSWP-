@@ -21,7 +21,11 @@
   first, then slices); the 3D artist on the range the legs and arms can
   change, the screens taking a picture and the paint taking a look. The
   agents session was told the kit takes the body's code, read only.
-  Nothing built yet.
+  Phase 1, slice 1 built (2026-11-30): other people are drawn as the
+  Docent in their look's colours, walked from where their heads are, an
+  arm reaching a tracked hand at the Docent's own size; three levels of
+  detail and at most 16 moving fully (`docent.ts`, `trials/docent.mjs`).
+  The screens, the emoji, the own body and the tell are slices 2 to 4.
 
 ## What is already there to build on
 

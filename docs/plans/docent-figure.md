@@ -216,6 +216,27 @@ floating hands beside a Docent until phase 2.
 
 Pictures go to the orchestrator with each; none is committed.
 
+## Slice 1, as built (2026-11-30)
+
+- **The file** is the artist's player Docent (bitportal-art 552b432, `PLAYER.md`, `TOPPINGS.md`): 57 joints with the
+  limbs' eight slides, regions by quarter for `primary`, `trim` and `accent` (the look's `color`, `accent`
+  and `light`), finishes as numbers. Shipped on the owner's "Yes, ship it" (`assets/docent/PROVENANCE.md`).
+- **Phase 2's room:** each figure reads its limbs' lengths from its own bones on every step and never turns a
+  slide; a limb's rest direction is measured from where its joints are, not from its child's translation.
+  The torso is the ellipse from the skin, as the orchestrator chose with (a); its numbers move when the agents
+  session's do.
+- **The look's `accessory`** is the file's own node under `headTop` (`accessory-<choice>`), shown for the look
+  that names it and hidden at LOD2. `headSocket` (proposed name) is the place a worn thing hangs, on `headTop`
+  (`docs/backlog/hats.md`).
+- **What it costs** (`trials/docent.mjs`, this laptop, Chrome, several runs): posing, the room's choice
+  included, about 0.2 ms a frame for one Docent, 0.3 to 0.5 ms for ten, and 1.3 to 2.5 ms for fifty or for
+  thirty all within 12 m (sixteen moving fully); it varies that much from run to run. Three draw calls each,
+  and one or two more for an accessory, worn only nearer than LOD2. Fifty spread from 2 to 40 m: 167 draw
+  calls and 141,000 triangles (3 at LOD0, 8 at LOD1, 39 at LOD2); thirty within 12 m: 112 calls, 138,000
+  triangles. A Quest's processor is slower: as a guess, two to four times the posing time. Reading this
+  frame's matrices instead of three's `getWorldPosition` halved it.
+- **Not yet tried in a headset:** a tracked hand reached for, and the cost on a Quest.
+
 ## Not in phase 1
 
 A headset driving the body, sizes, hands closing as the visitor's, sitting, a

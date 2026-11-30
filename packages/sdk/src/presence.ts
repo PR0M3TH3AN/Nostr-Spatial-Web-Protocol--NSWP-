@@ -9,6 +9,8 @@
 import * as THREE from "three";
 import { bubbleSeconds, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
+import { createDocent, docentFile, docentFileNow, docentPlan, isDocent } from "./docent.js";
+import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
@@ -107,6 +109,13 @@ export interface PresenceOptions {
   /** Draw other people in this world's own way (spec §4.2, "What a world may change"). */
   figureStyle?: FigureStyle;
   /**
+   * What other people are drawn as, where they wear no model of their own (docs/plans/docent-figure.md): the Docent,
+   * the kit's standard figure, in each one's look's colours; or `"simple"`, the figure made of a look's parts
+   * (figure.ts). Left out, the Docent. A world with a `figureStyle.material` of its own, or one that dresses everyone
+   * itself (`dress: "own"`), and any page where the Docent's file can't be had, draws the simple figure.
+   */
+  figure?: "docent" | "simple";
+  /**
    * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"): its manifest's
    * `avatar`, as `parseManifest` reads it. Asked each time it matters. Left out, or with no `vrm` or `glb` in its
    * `formats`, everyone is drawn as their simple look, as before; with `dress: "own"`, too, since the world dresses
@@ -137,6 +146,10 @@ export interface AvatarInfo {
   audioLevel: number;
   /** How they are being drawn. */
   look: Member["look"];
+  /** What their figure is: the Docent, or the simple figure (while the Docent's file is coming, or where it can't be had). */
+  figure: "docent" | "simple";
+  /** Steps their Docent has taken here: for tests. */
+  steps: number;
   /** True until their pass has checked out. */
   guest: boolean;
   /** The identity key behind them, if proven. */
@@ -389,6 +402,8 @@ interface Avatar {
   member: Member;
   /** Their own model, drawn in place of their figure, with what it was made for (hash and height). */
   model?: THREE.Object3D;
+  /** Their mark over their head, while they are drawn as the Docent. */
+  docentMark?: THREE.Sprite;
   modelFor?: string;
   /** What is wanted of their model now, and the mark drawn over it. */
   wantModel?: string;
@@ -782,7 +797,9 @@ export function createPresence(d: PresenceOptions): Presence {
   /** Put a member's figure together from how they look, in place of any they had. */
   const dress = (a: Avatar, look: Member["look"]) => {
     const was = a.figure;
-    const figure = createFigure(look, d.figureStyle, { proven: !a.member.guest });
+    const docent = wantsDocent() ? docentFileNow() : null;
+    if (docent === undefined) waitForDocent();
+    const figure = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
     figure.head.position.copy(was?.head.position ?? figure.head.position);
     figure.head.quaternion.copy(was?.head.quaternion ?? figure.head.quaternion);
     figure.head.add(a.label);
@@ -805,19 +822,47 @@ export function createPresence(d: PresenceOptions): Presence {
     if (a.beam) figure.head.add(a.beam);
     if (a.bubble) figure.head.add(a.bubble);
     a.root.add(figure.group);
+    // The Docent wears their mark over its head, as a model of their own does: the one cue no file can hide.
+    a.docentMark?.removeFromParent();
+    a.docentMark?.material.map?.dispose();
+    a.docentMark?.material.dispose();
+    delete a.docentMark;
+    if (isDocent(figure)) {
+      a.docentMark = markSprite(look.mark);
+      figure.head.add(a.docentMark);
+    }
     // Wearing their own model: the figure's own shape isn't drawn, only what hangs from it.
-    if (a.model) figure.metal.visible = false;
+    if (a.model) showFigure(figure, false);
     if (a.mark) figure.head.add(a.mark);
     a.figure = figure;
     a.head = figure.head;
     a.torso = figure.torso;
     a.hands = figure.hands;
     placeOverHead(a);
-    a.materials = [figure.metal, a.label.material, ...(a.picture ? [a.picture.material] : [])].map((material: THREE.Material) => {
+    a.materials = [...(isDocent(figure) ? figure.materials : [figure.metal]), a.label.material, ...(a.picture ? [a.picture.material] : [])].map((material: THREE.Material) => {
       const opacity = material === a.label.material || material === a.picture?.material ? 1 : material.opacity;
       material.transparent = true;
       return { material, opacity };
     });
+  };
+
+  /** Whether people are drawn as the Docent here: this world's choice, and whether it dresses everyone its own way. */
+  const wantsDocent = (): boolean => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
+  /** Fetch the Docent's file once, and dress everyone again as it arrives. Where it can't be had, nobody changes. */
+  let waiting = false;
+  const waitForDocent = () => {
+    if (waiting) return;
+    waiting = true;
+    void docentFile().then((file) => {
+      if (!file) return;
+      for (const a of avatars.values()) if (!isDocent(a.figure) && wantsDocent()) dress(a, a.member.look);
+      changed();
+    });
+  };
+  /** Show or hide a figure's own shape, leaving what hangs from it: a model of their own is drawn in its place. */
+  const showFigure = (figure: Figure, on: boolean) => {
+    if (isDocent(figure)) figure.model.visible = on;
+    else figure.metal.visible = on;
   };
 
   /** Take what a member wrote from over their head. */
@@ -913,7 +958,8 @@ export function createPresence(d: PresenceOptions): Presence {
     delete a.modelFor;
     delete a.mark;
     a.lift = 0;
-    a.figure.metal.visible = true;
+    showFigure(a.figure, true);
+    if (a.docentMark) a.docentMark.visible = true;
     placeOverHead(a);
   };
   /** Their name, picture and mark over their head: over their model's head, where they wear one. */
@@ -922,13 +968,16 @@ export function createPresence(d: PresenceOptions): Presence {
     a.label.position.y = 0.42 + lift;
     if (a.picture) a.picture.position.y = 0.63 + lift;
     if (a.mark) a.mark.position.y = 0.3 + lift;
+    // Clear of the Docent's antenna, under their name.
+    if (a.docentMark) a.docentMark.position.set(-0.17, 0.3, 0);
   };
   const wearModel = (a: Avatar, key: string, model: THREE.Object3D, mark: string) => {
     dropModel(a);
     a.model = model;
     a.modelFor = key;
     a.root.add(model);
-    a.figure.metal.visible = false;
+    showFigure(a.figure, false);
+    if (a.docentMark) a.docentMark.visible = false;
     a.mark = markSprite(mark);
     a.figure.head.add(a.mark);
     a.lift = (model.userData.lookHeight ?? LOOK_HEIGHT.standard) - LOOK_HEIGHT.standard;
@@ -1113,6 +1162,8 @@ export function createPresence(d: PresenceOptions): Presence {
     dropPicture(a);
     dropBubble(a);
     dropModel(a);
+    a.docentMark?.material.map?.dispose();
+    a.docentMark?.material.dispose();
     a.figure.dispose();
   };
 
@@ -1638,6 +1689,7 @@ export function createPresence(d: PresenceOptions): Presence {
       placeMine(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
+      const docents: { a: Avatar; far: number }[] = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
         // Personal space: nobody's avatar can fill your view.
@@ -1677,7 +1729,11 @@ export function createPresence(d: PresenceOptions): Presence {
             mesh.visible = true;
           } else mesh.visible = false;
         });
+        if (isDocent(a.figure) && !a.model && a.root.visible) docents.push({ a, far: a.head.position.distanceTo(v) });
       }
+      // The Docents stand, walk and look from where their heads are: the nearest fully, the rest more simply.
+      const plan = docentPlan(docents.map((x) => x.far));
+      docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i]!.level, plan[i]!.moves));
       tendModels(dt);
       play?.update(dt);
     },
@@ -1726,6 +1782,8 @@ export function createPresence(d: PresenceOptions): Presence {
           musicVolume: Math.round((a.tuneVolume ?? 0) * 1000) / 1000,
           musicLevel: Math.round(rms(a.tuneMeter, levelBuf) * 1000) / 1000,
           look: a.member.look,
+          figure: isDocent(a.figure) ? ("docent" as const) : ("simple" as const),
+          steps: isDocent(a.figure) ? a.figure.steps : 0,
           guest: a.member.guest,
           identity: a.member.identity ?? null,
         };

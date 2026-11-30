@@ -1,0 +1,230 @@
+// The Docent as the kit's figure (packages/sdk/src/docent.ts, docent-walk.ts, docent-paint.ts;
+// docs/plans/docent-figure.md, slice 1): measured from the artist's own file, painted in a look, walked and turned
+// from where the head is, an arm reaching a tracked hand within its own reach, and the cap on how many move fully.
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { generatedLook } from "@nswp/core";
+import { createDocent, docentFile, docentPlan, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
+import { twoBone, Walker } from "../src/docent-walk.js";
+import { inPalette } from "../src/docent-paint.js";
+import { docentForTests } from "./docent-file.js";
+
+let file: Awaited<ReturnType<typeof docentForTests>>;
+beforeAll(async () => {
+  file = await docentForTests();
+});
+afterEach(() => resetDocentFiles());
+
+const ready = () => setDocentFile(file.scene, file.animations)!;
+const look = generatedLook("docent-test-seed");
+const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+/** Moves a Docent's head as a room would, frame by frame: `at(t)` its eyes, `yaw(t)` which way it faces. */
+const walk = (d: ReturnType<typeof createDocent>, seconds: number, at: (t: number) => THREE.Vector3, yaw: (t: number) => number = () => 0) => {
+  const dt = 1 / 60;
+  for (let t = 0; t < seconds; t += dt) {
+    d.head.position.copy(at(t));
+    d.head.quaternion.setFromEuler(new THREE.Euler(0, yaw(t), 0, "YXZ"));
+    d.step(dt);
+    d.group.updateMatrixWorld(true);
+  }
+};
+
+describe("the Docent's file", () => {
+  it("is measured from its own bones, read by name", () => {
+    const f = ready();
+    // The artist's measurements (bitportal-art DELIVERY.md): thigh 0.33, shin 0.345, elbow 0.234 out, forearm 0.266.
+    expect(f.legs.thigh).toBeCloseTo(0.33, 2);
+    expect(f.legs.shin).toBeCloseTo(0.345, 2);
+    expect(f.arms.upper).toBeCloseTo(0.234, 2);
+    expect(f.arms.fore).toBeCloseTo(0.266, 2);
+    // The torso from the skin: about as wide as the shoulders reach in, and deep enough for the round belly.
+    expect(f.torso.halfX).toBeGreaterThan(0.15);
+    expect(f.torso.halfX).toBeLessThan(0.36);
+    expect(f.torso.halfZ).toBeGreaterThan(0.1);
+    // Its eyes, standing as the walker stands it, a little under the artist's 1.567 m.
+    expect(f.eyes).toBeGreaterThan(1.45);
+    expect(f.eyes).toBeLessThan(1.6);
+  });
+  it("is fetched once, and a file that can't be had leaves the figure empty", async () => {
+    expect(await docentFile("/nowhere/")).toBeNull();
+    const d = createDocent(look, { at: "/nowhere/" });
+    expect(await d.ready).toBe(false);
+    expect(d.model.children).toHaveLength(0);
+    expect(docentFile("/nowhere/")).toBe(docentFile("/nowhere/"));
+  });
+});
+
+describe("a Docent", () => {
+  it("is a copy of the one file, in its own look's paint", async () => {
+    ready();
+    const a = createDocent(look);
+    const b = createDocent(generatedLook("someone else"));
+    expect(await a.ready).toBe(true);
+    const meshes = (d: typeof a) => {
+      const all: THREE.Mesh[] = [];
+      d.model.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
+      return all;
+    };
+    // The same shapes, never copied; materials of its own: body, eye and chest.
+    expect(meshes(a).map((m) => m.geometry)).toEqual(meshes(b).map((m) => m.geometry));
+    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "screen"]);
+    for (const m of a.materials) expect(b.materials).not.toContain(m);
+    const paint = (a.metal.userData as { paint: Record<string, { value: THREE.Color }> }).paint;
+    expect(`#${paint.pShell!.value.getHexString()}`).toBe(look.color);
+    expect(`#${paint.pTrim!.value.getHexString()}`).toBe(look.accent);
+    expect(`#${paint.pGlow!.value.getHexString()}`).toBe(look.light);
+    // One program for every Docent's body.
+    expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
+  });
+  it("shows one level of detail at a time", () => {
+    ready();
+    const d = createDocent(look);
+    d.head.position.set(0, 1.6, 0);
+    for (const level of [0, 1, 2] as const) {
+      d.step(1 / 60, level);
+      expect(["LOD0", "LOD1", "LOD2"].map((n) => d.model.getObjectByName(n)!.visible)).toEqual([0, 1, 2].map((i) => i === level));
+    }
+  });
+  it("walks under its head, its feet on the floor and its planted feet still", () => {
+    ready();
+    const d = createDocent(look);
+    // Walking toward -z (where a head faces at yaw 0) at 1.2 m/s, eyes 1.6 m above the floor at y = 0.
+    walk(d, 3, (t) => new THREE.Vector3(0, 1.6, -1.2 * t));
+    expect(d.steps).toBeGreaterThan(4);
+    const feet = ["leftFoot", "rightFoot"].map((n) => world(d.model.getObjectByName(n)!));
+    // The ankles near the floor (the Docent's own 0.105 m), and the body where the head is, facing the way it walks.
+    for (const f of feet) expect(f.y).toBeGreaterThan(-0.02);
+    for (const f of feet) expect(f.y).toBeLessThan(0.3);
+    const body = d.model.children[0]!;
+    expect(body.position.z).toBeLessThan(-3);
+    expect(Math.abs(Math.cos(body.rotation.y) + 1)).toBeLessThan(0.05);
+  });
+  it("turns its body to follow its head once the head is turned well round, and not before", () => {
+    ready();
+    const d = createDocent(look);
+    walk(d, 0.5, () => new THREE.Vector3(0, 1.6, 0));
+    const body = d.model.children[0]!;
+    const facing = body.rotation.y;
+    walk(d, 1, () => new THREE.Vector3(0, 1.6, 0), () => 0.4);
+    expect(body.rotation.y).toBeCloseTo(facing, 3);
+    // The head's turn goes to the neck and head instead.
+    expect(Math.abs(d.model.getObjectByName("head")!.rotation.y)).toBeGreaterThan(0.2);
+    walk(d, 3, () => new THREE.Vector3(0, 1.6, 0), () => Math.PI / 2);
+    expect(Math.abs(Math.atan2(Math.sin(body.rotation.y - (Math.PI / 2 + Math.PI)), Math.cos(body.rotation.y - (Math.PI / 2 + Math.PI))))).toBeLessThan(0.1);
+  });
+  it("reaches a tracked hand within its own reach, and stops at full reach past it", () => {
+    ready();
+    const d = createDocent(look);
+    walk(d, 0.3, () => new THREE.Vector3(0, 1.6, 0));
+    const right = d.hands[1];
+    right.visible = true;
+    const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
+    // In front of the right shoulder, a little low: within reach.
+    right.position.copy(shoulder).add(new THREE.Vector3(0.05, -0.2, -0.3));
+    walk(d, 0.2, () => new THREE.Vector3(0, 1.6, 0));
+    expect(world(d.model.getObjectByName("rightHand")!).distanceTo(right.position)).toBeLessThan(0.05);
+    // Two metres ahead: the arm straight toward it, never stretched.
+    right.position.copy(shoulder).add(new THREE.Vector3(0, 0, -2));
+    walk(d, 0.2, () => new THREE.Vector3(0, 1.6, 0));
+    const f = ready();
+    const reach = world(d.model.getObjectByName("rightHand")!).distanceTo(world(d.model.getObjectByName("rightUpperArm")!));
+    expect(reach).toBeLessThan(f.arms.upper + f.arms.fore + 0.005);
+    expect(reach).toBeGreaterThan(f.arms.upper + f.arms.fore - 0.05);
+  });
+  it("never turns a limb's slide, and reads its limbs' lengths from its own bones on every step", async () => {
+    ready();
+    const d = createDocent(look);
+    await d.ready;
+    const named = (n: string) => d.model.getObjectByName(n)!;
+    // The artist's player file: eight slides beside the humanoid bones.
+    const slides = ["UpperArmSlide", "LowerArmSlide", "UpperLegSlide", "LowerLegSlide"].flatMap((n) => [`left${n}`, `right${n}`]);
+    expect(slides.every((n) => d.model.getObjectByName(n))).toBe(true);
+    walk(d, 1.5, (t) => new THREE.Vector3(0, 1.6, -t));
+    for (const n of slides) expect(named(n).quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(1e-6);
+    // Phase 2's way to lengthen a thigh: its next joint and its slide moved together, by the same k.
+    const thigh = world(named("leftLowerLeg")).distanceTo(world(named("leftUpperLeg")));
+    for (const side of ["left", "right"]) for (const n of [`${side}LowerLeg`, `${side}UpperLegSlide`]) named(n).position.multiplyScalar(1.2);
+    walk(d, 0.5, (t) => new THREE.Vector3(0, 1.6, -1.5 - t));
+    expect(world(named("leftLowerLeg")).distanceTo(world(named("leftUpperLeg")))).toBeCloseTo(thigh * 1.2, 3);
+    // The knee still where a thigh that long puts it: the foot on the floor, not pulled up short.
+    expect(world(named("leftFoot")).y).toBeLessThan(0.3);
+  });
+  it("keeps a place on its head for something worn there: the file's own `headTop`", async () => {
+    ready();
+    const d = createDocent(look);
+    await d.ready;
+    expect(d.headSocket.parent).toBe(d.model.getObjectByName("headTop"));
+    expect(d.headSocket.parent!.parent).toBe(d.model.getObjectByName("head"));
+  });
+  it("wears the look's accessory, and only that one, and none far off", async () => {
+    ready();
+    // Shown: every mesh of it drawn, it and each of its parents visible.
+    const drawn = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+      return true;
+    };
+    const shown = (d: ReturnType<typeof createDocent>) =>
+      ["antenna", "halo", "hat", "crest", "fins"].filter((n) => {
+        const meshes: THREE.Object3D[] = [];
+        d.model.getObjectByName(`accessory-${n}`)!.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o));
+        return meshes.length > 0 && meshes.every(drawn);
+      });
+    for (const accessory of ["antenna", "halo", "hat", "crest", "fins", "none"] as const) {
+      const d = createDocent({ ...look, accessory });
+      await d.ready;
+      d.head.position.set(0, 1.6, 0);
+      d.step(1 / 60, 0);
+      expect(shown(d)).toEqual(accessory === "none" ? [] : [accessory]);
+      d.step(1 / 60, 2);
+      expect(shown(d)).toEqual([]);
+    }
+    // Painted as the body is: the same material as its body.
+    const d = createDocent({ ...look, accessory: "hat" });
+    const hat = d.model.getObjectByName("accessory-hat")!;
+    const mats = new Set<THREE.Material>();
+    hat.traverse((o) => (o as THREE.Mesh).isMesh && mats.add((o as THREE.Mesh).material as THREE.Material));
+    expect([...mats]).toEqual([d.metal]);
+  });
+  it("takes a world's palette as the nearest of its colours", () => {
+    const p = inPalette(look, ["#000000", "#ffffff"]);
+    expect([p.color, p.accent, p.light].every((c) => c === "#000000" || c === "#ffffff")).toBe(true);
+    expect(p.mark).toBe(look.mark);
+  });
+});
+
+describe("the walker", () => {
+  it("keeps a planted foot where it was planted", () => {
+    const w = new Walker({ x: 0, z: 0 }, 0, { thigh: 0.33, shin: 0.345, hipWidth: 0.15, lift: 0.08 });
+    let last: { x: number; z: number; planted: boolean }[] | null = null;
+    let slid = 0;
+    for (let i = 0; i < 300; i++) {
+      const pose = w.follow({ x: 0, z: i * 0.02 }, 0, 1 / 60);
+      const now = pose.legs.map((l) => ({ x: l.foot.x, z: l.foot.z, planted: l.planted }));
+      if (last) now.forEach((f, k) => f.planted && last![k]!.planted && (slid += Math.hypot(f.x - last![k]!.x, f.z - last![k]!.z)));
+      last = now;
+    }
+    expect(w.steps).toBeGreaterThan(6);
+    // Six metres walked: a planted foot slides a few centimetres in all, where a leg swung by a clock slides metres.
+    expect(slid).toBeLessThan(0.02 * 6);
+  });
+  it("solves two bones, and says how far an end is out of reach", () => {
+    const s = twoBone({ x: 0, y: 0, z: 0 }, { x: 0, y: -2, z: 0 }, 0.5, 0.5, { x: 0, y: 0, z: 1 });
+    expect(s.short).toBeCloseTo(1, 3);
+    expect(Math.hypot(s.end.x, s.end.y, s.end.z)).toBeCloseTo(1, 3);
+  });
+});
+
+describe("many at once", () => {
+  it("moves the nearest sixteen fully, the rest a few times a second, and lets the far ones glide", () => {
+    const far = Array.from({ length: 50 }, (_, i) => i * 0.7);
+    const plan = docentPlan(far);
+    expect(plan.filter((p) => p.moves === "full")).toHaveLength(DOCENT_LIMITS.rigs);
+    expect(plan.slice(0, 16).every((p) => p.moves === "full")).toBe(true);
+    expect(plan.slice(0, 6).every((p) => p.level === 0)).toBe(true);
+    expect(plan[7]).toEqual({ level: 1, moves: "full" });
+    expect(plan[20]).toEqual({ level: 2, moves: "far" });
+    expect(plan[49]).toEqual({ level: 2, moves: "glide" });
+    // Order doesn't matter: the nearest are chosen wherever they are in the list.
+    expect(docentPlan([40, 1, 13])).toEqual([{ level: 2, moves: "glide" }, { level: 0, moves: "full" }, { level: 2, moves: "far" }]);
+  });
+});
