@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.100.0
+
 - **BitLogin inside VR above a world: its question always reaches the client's menu, and the visitor's Wallet and Files stay the visitor's** (SDK `menu-above.ts`; tests `kit-tab-ids`; `trials/menu-client.mjs`, the visit `vrway`). A client takes only two tabs of a world's own (`MENU_LIMITS.ownTabs`), so the VR way's three couldn't all arrive above a world.
   - **Wallet and Files (`bl-wallet`, `bl-files`) are never sent up**, from a world or from a page of the client's own. They are the visitor's, as the client's own Wallet and Files already are. In a headset the world draws its own menu, and they are in it there.
   - **"BitLogin asks" (`bl-asks`) is said first of all a world's tabs,** so a client's limits (its sixteen tabs, a world's two of its own) always keep it. A question is never put where it can't be answered. While one is up, a world's last tab of its own gives way to it.
