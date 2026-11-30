@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Other people are drawn as the Docent** (SDK `docent.ts`, `docent-walk.ts`, `docent-paint.ts`, `presence.ts`; the file `packages/sdk/assets/docent/`, served by every world at `docent/kit/`; tests `docent`; `trials/docent.mjs`). The first slice of `docs/plans/docent-figure.md`: the 3D artist's robot becomes the standard figure for everyone who wears no model of their own.
+  - **In their own look's colours:** `color` is its shell, `accent` its trim, `light` everything that glows, and `finish` how the shell shines (`sheen` is its pearl). A world's palette still applies; a world with a material of its own, or one that dresses everyone itself, keeps the simple figure, as does an engine that isn't JavaScript's.
+  - **Walked from where their head is:** the legs step and the feet stay planted as the head moves, the arms swing, the body turns to follow a head turned well round, and the neck and head take the rest. In a headset, an arm reaches for each tracked hand at the Docent's own size, and a hand past reach is drawn at full reach. Their mark is over its head, as over a model of their own.
+  - **Many at once:** one file for everyone, fetched once from the world itself; three levels of detail; the nearest 16 within 12 m move fully, the rest have their limbs set five times a second, and beyond 30 m they glide (`DOCENT_LIMITS`). Until the file has arrived, or where it can't be had, people are drawn as before.
+  - **For a world's own figures:** `createDocent(look, options?)` and `DOCENT_LIMITS` from `nswp-sdk/three`.
+
 ## 0.100.0
 
 - **BitLogin inside VR above a world: its question always reaches the client's menu, and the visitor's Wallet and Files stay the visitor's** (SDK `menu-above.ts`; tests `kit-tab-ids`; `trials/menu-client.mjs`, the visit `vrway`). A client takes only two tabs of a world's own (`MENU_LIMITS.ownTabs`), so the VR way's three couldn't all arrive above a world.

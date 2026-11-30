@@ -1,0 +1,135 @@
+// The crowd half of trials/docent.mjs: a page of its own with N Docents walking in circles at different distances,
+// made and moved by the kit's own code (packages/sdk/src/docent.ts), chosen each frame as a room chooses them
+// (`docentPlan`). It measures what posing them costs in JavaScript each frame, and what drawing them takes (draw
+// calls, triangles), for 0, 1, 10 and 50, and for 30 all near.
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { generatedLook } from "@nswp/core";
+import { createDocent, docentFile, docentPlan, type DocentFigure } from "../packages/sdk/src/docent.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(960, 640);
+renderer.setPixelRatio(1);
+document.body.style.margin = "0";
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a2230);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30281e, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(3, 6, 4);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x3a4250, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+const camera = new THREE.PerspectiveCamera(60, 960 / 640, 0.05, 200);
+camera.position.set(0, 1.6, 6);
+camera.lookAt(0, 1.2, 0);
+
+interface Walking {
+  d: DocentFigure;
+  /** The middle of its circle, its radius, how fast it goes round and where it starts. */
+  x: number;
+  z: number;
+  r: number;
+  w: number;
+  a: number;
+}
+let crowd: Walking[] = [];
+let time = 0;
+
+/** Where each one's head is at a moment: going round its circle, facing the way it goes (a head faces -Z). */
+const place = (p: Walking, t: number) => {
+  // Standing (no circle): where it is, its head turned `a` from facing -Z.
+  if (p.r === 0) {
+    p.d.head.position.set(p.x, 1.6, p.z);
+    p.d.head.rotation.set(0, p.a, 0, "YXZ");
+    return;
+  }
+  const a = p.a + p.w * t;
+  p.d.head.position.set(p.x + Math.cos(a) * p.r, 1.6, p.z + Math.sin(a) * p.r);
+  // Going round anticlockwise seen from above, its way is (-sin a, cos a): a head facing -Z turned to it.
+  const way = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(Math.sign(p.w));
+  p.d.head.rotation.set(0, Math.atan2(-way.x, -way.z), 0, "YXZ");
+};
+
+/** One frame: the room's choice of how each is drawn, each one stepped, and the frame drawn. */
+const frame = (dt: number) => {
+  time += dt;
+  const t0 = performance.now();
+  for (const p of crowd) place(p, time);
+  const plan = docentPlan(crowd.map((p) => p.d.head.position.distanceTo(camera.position)));
+  crowd.forEach((p, i) => p.d.step(dt, plan[i]!.level, plan[i]!.moves));
+  const t1 = performance.now();
+  renderer.render(scene, camera);
+  renderer.getContext().finish();
+  const t2 = performance.now();
+  return { step: t1 - t0, draw: t2 - t1, plan };
+};
+
+declare global {
+  interface Window {
+    docentTrial: unknown;
+  }
+}
+window.docentTrial = {
+  /** Put `n` Docents in the scene: the first few near and in front, the rest further and further off. */
+  async setup(n: number, layout: "crowd" | "close" | "near" | "facing") {
+    for (const p of crowd) {
+      scene.remove(p.d.group);
+      p.d.dispose();
+    }
+    crowd = [];
+    time = 0;
+    const file = await docentFile("/docent/kit/");
+    if (!file) return false;
+    for (let i = 0; i < n; i++) {
+      const d = createDocent(generatedLook(`docent trial ${i}`));
+      scene.add(d.group);
+      // Close: four abreast, 3 m off, walking small circles. Crowd: spread from 2 m to 40 m away.
+      const near = layout === "close" || layout === "facing";
+      const far = near ? 3 : 2 + ((layout === "near" ? 9 : 38) * i) / Math.max(1, n - 1);
+      const across = near ? (i - 1.5) * 1.6 : Math.sin(i * 2.4) * Math.min(12, far * 0.45);
+      // Facing: standing, each turned toward the camera and a little to one side.
+      if (layout === "facing") crowd.push({ d, x: across, z: 6 - far - 0.8, r: 0, w: 0, a: Math.PI + (1.5 - i) * 0.3 });
+      else crowd.push({ d, x: across, z: 6 - far - 0.8, r: layout === "close" ? 0.6 : 0.8 + (i % 3) * 0.5, w: (i % 2 ? 1 : -1) * (layout === "close" ? 1.4 : 0.9), a: i });
+    }
+    for (let k = 0; k < 30; k++) frame(1 / 60);
+    return true;
+  },
+  /** Run `count` frames of 1/60 s and say what they cost, on average, and what is drawn. */
+  measure(count: number) {
+    let step = 0;
+    let draw = 0;
+    let plan: ReturnType<typeof frame>["plan"] = [];
+    renderer.info.reset();
+    renderer.info.autoReset = false;
+    for (let k = 0; k < count; k++) {
+      renderer.info.reset();
+      const f = frame(1 / 60);
+      step += f.step;
+      draw += f.draw;
+      plan = f.plan;
+    }
+    renderer.info.autoReset = true;
+    return {
+      people: crowd.length,
+      stepMs: Math.round((step / count) * 100) / 100,
+      drawMs: Math.round((draw / count) * 10) / 10,
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      full: plan.filter((p) => p.moves === "full").length,
+      far: plan.filter((p) => p.moves === "far").length,
+      glide: plan.filter((p) => p.moves === "glide").length,
+      levels: [0, 1, 2].map((l) => plan.filter((p) => p.level === l).length),
+      steps: crowd.reduce((s, p) => s + p.d.steps, 0),
+    };
+  },
+  /** Point the camera: from where, at what. */
+  look(from: number[], at: number[]) {
+    camera.position.set(from[0]!, from[1]!, from[2]!);
+    camera.lookAt(at[0]!, at[1]!, at[2]!);
+    frame(1 / 60);
+  },
+};
+document.title = "ready";

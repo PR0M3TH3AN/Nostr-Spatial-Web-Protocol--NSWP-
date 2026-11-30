@@ -52406,6 +52406,736 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     };
   }
 
+  // packages/sdk/src/docent-paint.ts
+  var DOCENT_FINISHES = {
+    matte: { metalness: 0, roughness: 0.78, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0 },
+    gloss: { metalness: 0, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04, sheen: 0 },
+    sheen: { metalness: 0, roughness: 0.5, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 1 }
+  };
+  function docentPaint(look) {
+    return { shell: new Color(look.color), trim: new Color(look.accent), glow: new Color(look.light), finish: Object.hasOwn(DOCENT_FINISHES, look.finish) ? look.finish : "gloss" };
+  }
+  function inPalette(look, palette) {
+    const colours = palette.map((c) => new Color(c));
+    const near = (hex) => {
+      const c = new Color(hex);
+      let best = colours[0] ?? c;
+      let far = Infinity;
+      for (const p of colours) {
+        const d = (p.r - c.r) ** 2 + (p.g - c.g) ** 2 + (p.b - c.b) ** 2;
+        if (d < far) [best, far] = [p, d];
+      }
+      return `#${best.getHexString()}`;
+    };
+    return { ...look, color: near(look.color), accent: near(look.accent), light: near(look.light) };
+  }
+  function paintedBody(body, paint2) {
+    const f = DOCENT_FINISHES[paint2.finish];
+    const m = new MeshPhysicalMaterial({
+      map: body.map,
+      metalnessMap: body.metalnessMap,
+      roughnessMap: body.roughnessMap,
+      aoMap: body.aoMap,
+      normalMap: body.normalMap,
+      emissive: new Color(16777215),
+      emissiveMap: body.emissiveMap,
+      metalness: 1,
+      roughness: 1,
+      clearcoat: f.clearcoat,
+      clearcoatRoughness: f.clearcoatRoughness,
+      // A soft fabric-like sheen in a pale of the shell's own colour.
+      sheen: f.sheen,
+      sheenRoughness: 0.35,
+      sheenColor: paint2.shell.clone().lerp(new Color(16777215), 0.5)
+    });
+    m.name = "body";
+    const u = {
+      pShell: { value: paint2.shell.clone() },
+      pTrim: { value: paint2.trim.clone() },
+      pGlow: { value: paint2.glow.clone() },
+      pMetal: { value: f.metalness },
+      pRough: { value: f.roughness }
+    };
+    m.userData.paint = u;
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 pShell, pTrim, pGlow; uniform float pMetal, pRough;").replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+int region = int(step(0.5, vMapUv.x)) + 2 * int(step(0.5, vMapUv.y)); // 0 shell, 1 trim, 2 and 3 glow
+if (region == 0) diffuseColor.rgb = pShell;
+else if (region == 1) diffuseColor.rgb = pTrim;
+else diffuseColor.rgb = pGlow * 0.3;`
+      ).replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (region == 0) metalnessFactor = pMetal; else if (region >= 2) metalnessFactor = 0.0;").replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (region == 0) roughnessFactor = pRough; else if (region >= 2) roughnessFactor = 0.25;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance = region >= 2 ? pGlow * 0.7 : vec3(0.0);");
+    };
+    m.customProgramCacheKey = () => "nswp-docent-body";
+    return m;
+  }
+
+  // packages/sdk/src/docent-walk.ts
+  var NECK = { turn: 80, up: 45, down: 60 };
+  var WALK_BOB = 0.018;
+  var vAdd = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+  var vSub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  var vMul = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+  var vLen = (a) => Math.hypot(a.x, a.y, a.z);
+  var vMix = (a, b, t) => vAdd(a, vMul(vSub(b, a), t));
+  var walkClamp = (v2, lo, hi) => Math.max(lo, Math.min(hi, v2));
+  var walkSmooth = (lo, hi, v2) => {
+    const t = walkClamp((v2 - lo) / (hi - lo), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  function twoBone(root, end, upper, lower, bendsToward) {
+    const reach = upper + lower - 1e-4;
+    const least = Math.abs(upper - lower) + 1e-4;
+    let to = vSub(end, root);
+    const far = vLen(to);
+    let short = 0;
+    let d = far;
+    if (far > reach) {
+      short = far - reach;
+      d = reach;
+    } else if (far < least) d = least;
+    to = far > 1e-6 ? vMul(to, d / far) : { x: 0, y: -d, z: 0 };
+    const at = vAdd(root, to);
+    const along = (upper * upper - lower * lower + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const dir = vMul(to, 1 / d);
+    const dot = bendsToward.x * dir.x + bendsToward.y * dir.y + bendsToward.z * dir.z;
+    let bend = vSub(bendsToward, vMul(dir, dot));
+    const bendLen = vLen(bend);
+    bend = bendLen > 1e-6 ? vMul(bend, 1 / bendLen) : { x: 0, y: 0, z: 1 };
+    return { mid: vAdd(vAdd(root, vMul(dir, along)), vMul(bend, out)), end: at, short };
+  }
+  function gaitAt(speed, legLength) {
+    const scale = Math.sqrt(0.92 / legLength);
+    const frequency = (0.7 + 0.4 * speed) * scale;
+    const duty = walkClamp(0.62 - 0.24 * walkSmooth(1.6, 3, speed * scale * scale), 0.3, 0.75);
+    return { frequency, duty, travel: speed * duty / frequency };
+  }
+  var Walker = class {
+    constructor(at, heading, shape) {
+      __publicField(this, "shape");
+      /** Steps taken since the start: for tests. */
+      __publicField(this, "steps", 0);
+      __publicField(this, "position");
+      __publicField(this, "heading");
+      __publicField(this, "velocity", { x: 0, y: 0, z: 0 });
+      __publicField(this, "phase", 0);
+      __publicField(this, "height");
+      __publicField(this, "legs");
+      /** How fast the hips swing round as the body turns, in metres a second. */
+      __publicField(this, "spin", 0);
+      __publicField(this, "armSwing", [0, 0]);
+      __publicField(this, "armReach", 0);
+      __publicField(this, "leanNow", 0);
+      __publicField(this, "last", null);
+      this.shape = shape;
+      this.position = { x: at.x, y: 0, z: at.z };
+      this.heading = heading;
+      this.height = this.standing;
+      const leg = (side, offset) => {
+        const home2 = this.homeOf(side);
+        return { side, offset, planted: true, at: home2, from: { ...home2 }, swing: 0 };
+      };
+      this.legs = [leg(-1, 0), leg(1, 0.5)];
+    }
+    get reach() {
+      return this.shape.thigh + this.shape.shin;
+    }
+    /** The height of the hips, standing: a little short of straight. */
+    get standing() {
+      return this.reach * 0.97;
+    }
+    get forward() {
+      return { x: Math.sin(this.heading), y: 0, z: Math.cos(this.heading) };
+    }
+    /** To the body's left (+x when it faces +z, as the model's axes are). */
+    get left() {
+      return { x: Math.cos(this.heading), y: 0, z: -Math.sin(this.heading) };
+    }
+    homeOf(side) {
+      return vAdd(this.position, vMul(this.left, side * this.shape.hipWidth));
+    }
+    get speed() {
+      return Math.hypot(this.velocity.x, this.velocity.z);
+    }
+    /** Whether both feet are on the ground under their hips: standing still. */
+    get settled() {
+      return this.legs.every((l) => {
+        const home2 = this.homeOf(l.side);
+        return l.planted && Math.hypot(l.at.x - home2.x, l.at.z - home2.z) <= 0.07;
+      });
+    }
+    /** The body is here now, facing this way: where its legs are, `dt` seconds on. */
+    follow(at, heading, dt) {
+      if (dt > 0) {
+        const now = { x: (at.x - this.position.x) / dt, y: 0, z: (at.z - this.position.z) / dt };
+        this.velocity = vMix(this.velocity, now, walkClamp(dt / 0.12, 0, 1));
+        const turned = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
+        const spin = Math.min(1.4, Math.abs(turned) / dt * this.shape.hipWidth);
+        this.spin += (spin - this.spin) * walkClamp(dt / 0.12, 0, 1);
+      }
+      this.position = { x: at.x, y: 0, z: at.z };
+      this.heading = heading;
+      const speed = Math.max(this.speed, this.spin);
+      const moving2 = speed > 0.08;
+      const gait = gaitAt(speed, this.reach);
+      if (moving2) this.phase = (this.phase + gait.frequency * dt) % 1;
+      const half = gait.travel / 2;
+      const reachable = Math.sqrt(Math.max(0.01, this.reach ** 2 - half ** 2));
+      const want2 = moving2 ? Math.min(this.standing, reachable * 0.95 - WALK_BOB) : this.standing;
+      this.height += (want2 - this.height) * walkClamp(dt / 0.15, 0, 1);
+      const swingTime = moving2 ? (1 - gait.duty) / gait.frequency : 0.28;
+      const outOfReach = Math.sqrt(Math.max(0, (this.reach * 0.98) ** 2 - (this.height + WALK_BOB) ** 2)) - 0.05;
+      for (const leg of this.legs) {
+        const home2 = this.homeOf(leg.side);
+        const other = this.legs.find((l) => l !== leg);
+        let local2 = (this.phase + leg.offset) % 1;
+        if (moving2) {
+          if (leg.planted && other.planted && local2 < gait.duty && Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
+            this.phase = (gait.duty - leg.offset + 1) % 1;
+            local2 = gait.duty;
+          }
+          const onGround = local2 < gait.duty;
+          if (leg.planted && !onGround) this.lift(leg);
+          if (!leg.planted) {
+            leg.swing = onGround ? 1 : (local2 - gait.duty) / (1 - gait.duty);
+            const left = (1 - leg.swing) * swingTime;
+            const direction = vMul(this.velocity, 1 / Math.max(speed, 1e-6));
+            const target2 = vAdd(vAdd(home2, vMul(this.velocity, left)), vMul(direction, half));
+            if (onGround) this.plant(leg, target2);
+            else leg.at = this.arc(leg.from, target2, leg.swing);
+          }
+        } else if (leg.planted) {
+          if (Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
+        } else {
+          leg.swing = Math.min(1, leg.swing + dt / swingTime);
+          if (leg.swing >= 1) this.plant(leg, home2);
+          else leg.at = this.arc(leg.from, home2, leg.swing);
+        }
+      }
+      const bob = moving2 ? Math.cos(this.phase * 4 * Math.PI) * WALK_BOB * Math.min(1, speed) : 0;
+      const sway = moving2 ? Math.sin(this.phase * 2 * Math.PI) * 0.02 : 0;
+      const pelvis = vAdd({ x: this.position.x, y: this.height + bob, z: this.position.z }, vMul(this.left, sway));
+      const legs = this.legs.map((leg) => {
+        const hip = vAdd(pelvis, vMul(this.left, leg.side * this.shape.hipWidth));
+        const solved = twoBone(hip, leg.at, this.shape.thigh, this.shape.shin, this.forward);
+        return { hip, knee: solved.mid, foot: solved.end, planted: leg.planted };
+      });
+      this.swingArms(moving2, speed, gait.duty, dt);
+      this.leanNow += ((moving2 ? Math.min(0.14, 0.035 * speed) : 0) - this.leanNow) * walkClamp(dt / 0.12, 0, 1);
+      this.last = { pelvis, heading: this.heading, lean: this.leanNow, legs };
+      return this.last;
+    }
+    /** Each arm swings against the leg on its own side: forward as that foot is behind, back as it is ahead. */
+    swingArms(moving2, speed, duty, dt) {
+      if (dt <= 0) return;
+      const reach = Math.max(0, Math.min(0.7, moving2 ? 0.2 + 0.12 * speed : 0));
+      this.armReach += (reach - this.armReach) * walkClamp(dt / 0.25, 0, 1);
+      this.legs.forEach((leg, i) => {
+        const local2 = (this.phase + leg.offset) % 1;
+        const want2 = -this.armReach * Math.cos(2 * Math.PI * (local2 - (duty - 0.5) / 2));
+        this.armSwing[i] += (want2 - this.armSwing[i]) * walkClamp(dt / 0.05, 0, 1);
+      });
+    }
+    /**
+     * Where the arms are, for the last pose, right then left: hanging from the shoulders and swung forward or back,
+     * the elbow bending a little more as the arm comes forward and never backward.
+     */
+    arms(shape) {
+      const pose = this.last;
+      if (!pose) return [];
+      const forward = this.forward;
+      const way = (a) => ({ x: forward.x * Math.sin(a), y: -Math.cos(a), z: forward.z * Math.sin(a) });
+      return this.legs.map((leg, i) => {
+        const swing = this.armSwing[i];
+        const shoulder = vAdd(
+          vAdd(pose.pelvis, { x: forward.x * Math.sin(pose.lean) * shape.shoulderHeight, y: shape.shoulderHeight * Math.cos(pose.lean), z: forward.z * Math.sin(pose.lean) * shape.shoulderHeight }),
+          vMul(this.left, leg.side * shape.shoulderWidth)
+        );
+        const bend = 0.12 + 0.6 * Math.max(0, swing);
+        const elbow = vAdd(shoulder, vMul(way(swing), shape.upper));
+        const hand = vAdd(elbow, vMul(way(swing + bend), shape.fore));
+        return { shoulder, elbow, hand, swing };
+      });
+    }
+    lift(leg) {
+      leg.planted = false;
+      leg.from = { ...leg.at };
+      leg.swing = 0;
+    }
+    plant(leg, at) {
+      leg.planted = true;
+      leg.at = { x: at.x, y: 0, z: at.z };
+      leg.swing = 0;
+      this.steps++;
+    }
+    /** Through the air from one spot to another: slow off the ground, slow onto it. */
+    arc(from, to, t) {
+      const at = vMix(from, to, t * t * (3 - 2 * t));
+      return { x: at.x, y: Math.sin(Math.PI * t) * this.shape.lift, z: at.z };
+    }
+  };
+  var LIMB_DEG = Math.PI / 180;
+  var MOST_BEND = 150 * LIMB_DEG;
+  var limbA = new Vector3();
+  var limbB = new Vector3();
+  var limbC = new Vector3();
+  function limbAtLength(from, p, length) {
+    limbA.subVectors(p, from);
+    if (limbA.lengthSq() < 1e-12) limbA.set(0, -1, 0);
+    p.copy(from).addScaledVector(limbA.normalize(), length);
+  }
+  function insideTorso(p, t, gap = 0.03) {
+    if (p.y < t.minY || p.y > t.maxY) return false;
+    return (p.x / (t.halfX + gap)) ** 2 + (p.z / (t.halfZ + gap)) ** 2 < 1;
+  }
+  function outOfTorsoAt(p, side, t, gap = 0.03) {
+    if (!insideTorso(p, t, gap)) return false;
+    const a = t.halfX + gap;
+    const b = t.halfZ + gap;
+    if (Math.abs(p.x) < 1e-6 && Math.abs(p.z) < 1e-6) p.x = side * 1e-3;
+    const k = 1 / Math.sqrt((p.x / a) ** 2 + (p.z / b) ** 2);
+    p.x *= k * 1.001;
+    p.z *= k * 1.001;
+    return true;
+  }
+  function reElbow(shoulder, elbow, hand, upper, fore, toward) {
+    const to = limbA.subVectors(hand, shoulder);
+    const d = to.length();
+    if (d >= upper + fore - 1e-4 || d <= Math.abs(upper - fore) + 1e-4) return false;
+    const dir = to.clone().divideScalar(d);
+    const along = (upper * upper - fore * fore + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const bend = toward.clone().sub(shoulder);
+    bend.addScaledVector(dir, -bend.dot(dir));
+    if (bend.lengthSq() < 1e-9) return false;
+    bend.normalize();
+    elbow.copy(shoulder).addScaledVector(dir, along).addScaledVector(bend, out);
+    return true;
+  }
+  function limbHinge(root, mid, end, lower, bendsToward) {
+    const up = limbB.subVectors(mid, root).normalize();
+    const down = limbC.subVectors(end, mid);
+    if (down.lengthSq() < 1e-12) return;
+    down.normalize();
+    let bend = Math.acos(MathUtils.clamp(up.dot(down), -1, 1));
+    const across = new Vector3().subVectors(end, root);
+    const fromRoot = new Vector3().subVectors(mid, root);
+    const off = fromRoot.clone().sub(across.clone().multiplyScalar(fromRoot.dot(across) / Math.max(1e-9, across.lengthSq())));
+    const wrongWay = off.lengthSq() > 1e-6 && off.dot(bendsToward) < 0;
+    if (!wrongWay && bend <= MOST_BEND) return;
+    if (bend > MOST_BEND) bend = MOST_BEND;
+    const axis = new Vector3().crossVectors(up, bendsToward);
+    if (axis.lengthSq() < 1e-9) axis.set(1, 0, 0);
+    axis.normalize();
+    end.copy(mid).addScaledVector(up.clone().applyAxisAngle(axis, -bend), lower);
+  }
+  function limitArm(side, shoulder, elbow, hand, upper, fore, torso) {
+    if (elbow.x * side < 0.04) elbow.x = side * 0.04;
+    if (hand.x * side < -0.2) hand.x = side * -0.2;
+    const pushed = elbow.clone();
+    if (outOfTorsoAt(pushed, side, torso)) {
+      if (!reElbow(shoulder, elbow, hand, upper, fore, pushed) || insideTorso(elbow, torso, 0.02)) elbow.copy(pushed);
+    }
+    limbAtLength(shoulder, elbow, upper);
+    const bendsToward = new Vector3(side * 0.6, -0.4, -0.7).normalize();
+    for (let n = 0; n < 3; n++) {
+      if (outOfTorsoAt(hand, side, torso)) {
+        const before = elbow.clone();
+        if (!reElbow(shoulder, elbow, hand, upper, fore, before) || insideTorso(elbow, torso, 0.02)) elbow.copy(before);
+      }
+      limbAtLength(elbow, hand, fore);
+      limbHinge(shoulder, elbow, hand, fore, bendsToward);
+    }
+  }
+  function limitLeg(side, hip, knee, foot, thigh, shin) {
+    const d = new Vector3().subVectors(knee, hip);
+    if (d.lengthSq() > 1e-12) {
+      d.normalize();
+      const forward = Math.atan2(d.z, -d.y);
+      const out = Math.atan2(d.x * side, -d.y);
+      const f = MathUtils.clamp(forward, -40 * LIMB_DEG, 125 * LIMB_DEG);
+      const o = MathUtils.clamp(out, -20 * LIMB_DEG, 50 * LIMB_DEG);
+      if (f !== forward || o !== out) knee.copy(hip).addScaledVector(new Vector3(Math.tan(o) * side, -1, Math.tan(f)).normalize(), thigh);
+    }
+    limbAtLength(hip, knee, thigh);
+    limbHinge(hip, knee, foot, shin, new Vector3(0, 0, 1));
+    limbAtLength(knee, foot, shin);
+  }
+
+  // packages/sdk/src/docent.ts
+  var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+  var DOCENT_STANDING_EYES = 1.6;
+  var DOCENT_NECK_SHARE = 0.3;
+  var DOCENT_TURN_AT = 45 * Math.PI / 180;
+  var DOCENT_JUMP = 1.5;
+  var DOCENT_LIMBS = {
+    legs: [
+      { side: 1, up: "leftUpperLeg", low: "leftLowerLeg", end: "leftFoot" },
+      { side: -1, up: "rightUpperLeg", low: "rightLowerLeg", end: "rightFoot" }
+    ],
+    arms: [
+      { side: 1, up: "leftUpperArm", low: "leftLowerArm", end: "leftHand" },
+      { side: -1, up: "rightUpperArm", low: "rightLowerArm", end: "rightHand" }
+    ]
+  };
+  var docentLoader = null;
+  var docentFiles = /* @__PURE__ */ new Map();
+  var docentLoaded = /* @__PURE__ */ new Map();
+  var docentFolder = (at) => {
+    const a = at ?? "/docent/kit/";
+    return a.endsWith("/") ? a : `${a}/`;
+  };
+  function docentFile(at) {
+    const base = docentFolder(at);
+    let got = docentFiles.get(base);
+    if (!got) {
+      got = (docentLoader ?? (docentLoader = new GLTFLoader())).loadAsync(`${base}docent.glb`).then((gltf) => measureDocent(gltf.scene, gltf.animations)).catch(() => null).then((file) => {
+        docentLoaded.set(base, file);
+        return file;
+      });
+      docentFiles.set(base, got);
+    }
+    return got;
+  }
+  function docentFileNow(at) {
+    return docentLoaded.get(docentFolder(at));
+  }
+  function docentTorso(model2) {
+    let mesh = null;
+    let most = 0;
+    model2.traverse((o) => {
+      const m = o;
+      if (m.isSkinnedMesh && m.geometry.attributes.position.count > most) {
+        most = m.geometry.attributes.position.count;
+        mesh = m;
+      }
+    });
+    const skinned = mesh;
+    if (!skinned) return null;
+    const torsoBones = new Set(skinned.skeleton.bones.flatMap((b, i) => /^(hips|spine|chest|upperChest)$/i.test(b.name) ? [i] : []));
+    const geo = skinned.geometry;
+    const pos = geo.attributes.position;
+    const si = geo.attributes.skinIndex;
+    const sw = geo.attributes.skinWeight;
+    if (!torsoBones.size || !si || !sw) return null;
+    const toModel = new Matrix4().copy(model2.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
+    const pts = [];
+    for (let i = 0; i < pos.count; i++) {
+      let best = -1;
+      let w = 0;
+      for (let k = 0; k < 4; k++)
+        if (sw.getComponent(i, k) > w) {
+          w = sw.getComponent(i, k);
+          best = si.getComponent(i, k);
+        }
+      if (torsoBones.has(best)) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
+    }
+    if (pts.length < 20) return null;
+    const halfX = Math.max(...pts.map((p) => Math.abs(p.x)));
+    const ys = pts.filter((p) => Math.abs(p.x) >= halfX * 0.85).map((p) => p.y);
+    const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+    const fronts = pts.filter((p) => p.y >= lo && p.y <= hi).map((p) => p.z).sort((a, b) => b - a);
+    return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))] };
+  }
+  function measureDocent(scene, clips) {
+    const names = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
+    names.push("hips", "spine", "neck", "head");
+    if (names.some((n) => !scene.getObjectByName(n))) return null;
+    scene.updateMatrixWorld(true);
+    const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new Vector3()));
+    const hipY = at("leftUpperLeg").y;
+    const ankleY = at("leftFoot").y;
+    const thigh = at("leftUpperLeg").distanceTo(at("leftLowerLeg"));
+    const shin = at("leftLowerLeg").distanceTo(at("leftFoot"));
+    const legs = { thigh, shin, hipWidth: Math.abs(at("leftUpperLeg").x), lift: 0.08 };
+    const arms = {
+      upper: at("leftUpperArm").distanceTo(at("leftLowerArm")),
+      fore: at("leftLowerArm").distanceTo(at("leftHand")),
+      shoulderWidth: Math.abs(at("leftUpperArm").x),
+      shoulderHeight: at("leftUpperArm").y - hipY
+    };
+    const hips = scene.getObjectByName("hips");
+    hips.position.y -= hipY - ((thigh + shin) * 0.97 + ankleY);
+    scene.updateMatrixWorld(true);
+    const shoulder = at("leftUpperArm");
+    const torso = docentTorso(scene) ?? {
+      halfX: Math.abs(shoulder.x) * 0.72,
+      minY: hipY - (hipY - ankleY) * 0.15,
+      maxY: shoulder.y + 0.06,
+      halfZ: Math.max(0.12, Math.abs(shoulder.x) * 0.62)
+    };
+    const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
+    return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z) };
+  }
+  function docentPlan(distances, limits = DOCENT_LIMITS) {
+    const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
+    const plan = new Array(distances.length);
+    let full = 0;
+    for (const [d, i] of order) {
+      if (d < limits.lod2 && full < limits.rigs) {
+        full++;
+        plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
+      } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+    }
+    return plan;
+  }
+  var docQ = new Quaternion();
+  var docP = new Vector3();
+  var docD = new Vector3();
+  var headEuler = new Euler();
+  var wrapTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  var docVec = (v2) => new Vector3(v2.x, v2.y, v2.z);
+  var docS = new Vector3();
+  var docentPlaceOf = (o, v2 = new Vector3()) => v2.setFromMatrixPosition(o.matrixWorld);
+  var docentTurnOf = (o, q2 = new Quaternion()) => (o.matrixWorld.decompose(docP, q2, docS), q2);
+  function aimBone(bone, rest, target2) {
+    docD.subVectors(target2, docentPlaceOf(bone, new Vector3()));
+    if (docD.lengthSq() < 1e-10) return;
+    docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
+    bone.quaternion.setFromUnitVectors(rest, docD);
+    bone.updateMatrixWorld(true);
+  }
+  var DOCENT_UNSEEN = new MeshBasicMaterial({ visible: false });
+  var docentPlace = () => {
+    const m = new Mesh(new BufferGeometry(), DOCENT_UNSEEN);
+    m.userData.nswpNoHit = true;
+    return m;
+  };
+  function makeDocentBody(file, look) {
+    const model2 = clone(file.scene);
+    model2.name = "docent";
+    model2.userData.nswpNoHit = true;
+    const bone = (name) => model2.getObjectByName(name);
+    model2.updateMatrixWorld(true);
+    const at = (name) => model2.worldToLocal(docentPlaceOf(bone(name)));
+    const limb = (l) => ({
+      side: l.side,
+      up: bone(l.up),
+      low: bone(l.low),
+      end: bone(l.end),
+      upRest: at(l.low).sub(at(l.up)).normalize(),
+      lowRest: at(l.end).sub(at(l.low)).normalize()
+    });
+    const own2 = /* @__PURE__ */ new Map();
+    const paint2 = docentPaint(look);
+    model2.traverse((o) => {
+      const mesh = o;
+      if (!mesh.isMesh) return;
+      mesh.userData.nswpNoHit = true;
+      if (Array.isArray(mesh.material)) return;
+      const name = mesh.material.name;
+      if (!own2.has(name)) own2.set(name, name === "body" ? paintedBody(mesh.material, paint2) : mesh.material.clone());
+      mesh.material = own2.get(name);
+    });
+    for (const side of ["left", "right"]) {
+      const clip = file.clips.find((c) => c.name === `hand-relaxed-${side}`);
+      for (const t of clip?.tracks ?? []) {
+        const [name, path] = t.name.split(".");
+        const b = name ? model2.getObjectByName(name) : void 0;
+        if (!b || path !== "quaternion") continue;
+        const at2 = t.createInterpolant();
+        b.quaternion.fromArray(at2.evaluate(clip.duration * 0.5));
+      }
+    }
+    const hands2 = { 1: bone("leftHand"), [-1]: bone("rightHand") };
+    const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
+    const legs = { ...file.legs };
+    const arms = { ...file.arms };
+    return {
+      model: model2,
+      file,
+      limbs,
+      legs,
+      arms,
+      // A segment's length is how far its next joint sits along it: the translation phase 2 sets.
+      measure() {
+        legs.thigh = limbs.legs[0].low.position.length();
+        legs.shin = limbs.legs[0].end.position.length();
+        arms.upper = limbs.arms[0].low.position.length();
+        arms.fore = limbs.arms[0].end.position.length();
+      },
+      spine: bone("spine"),
+      neck: bone("neck"),
+      head: bone("head"),
+      lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
+      materials: [...own2.values()],
+      // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
+      turnHand(side, fingers, palm) {
+        const f = fingers.clone().normalize();
+        const p = palm.clone().sub(f.clone().multiplyScalar(palm.dot(f)));
+        if (p.lengthSq() < 1e-9) return;
+        p.normalize();
+        const restX = new Vector3(side, 0, 0);
+        const rest = new Matrix4().makeBasis(restX, new Vector3(0, -1, 0), restX.clone().cross(new Vector3(0, -1, 0)));
+        const want2 = new Matrix4().makeBasis(f, p, f.clone().cross(p));
+        const inModel = new Quaternion().setFromRotationMatrix(want2.multiply(rest.transpose()));
+        const h = hands2[side];
+        const world2 = docentTurnOf(model2).multiply(inModel);
+        h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world2));
+        h.updateMatrixWorld(true);
+      }
+    };
+  }
+  function createDocent(look, options = {}) {
+    const wearing = typeof look === "string" ? generatedLook(look) : look;
+    const group = new Group();
+    const head = new Group();
+    const torso = docentPlace();
+    const hands2 = [docentPlace(), docentPlace()];
+    hands2.forEach((h) => h.visible = false);
+    const holder = new Group();
+    holder.userData.nswpNoHit = true;
+    const headSocket = new Group();
+    headSocket.name = "head-socket";
+    group.add(head, torso, ...hands2, holder);
+    let body = null;
+    let walker = null;
+    let heading = 0;
+    let turning = false;
+    let wait = 0;
+    const walkedAt = new Vector3();
+    let disposed = false;
+    const materials = [];
+    const dress = (file) => {
+      if (!file || disposed) return false;
+      body = makeDocentBody(file, wearing);
+      body.head.add(headSocket);
+      holder.add(body.model);
+      materials.push(...body.materials);
+      figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
+      return true;
+    };
+    const now = docentFileNow(options.at);
+    const ready2 = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
+    const local2 = (v2, at, rise) => docVec(v2).sub(at).setY(v2.y - rise).applyAxisAngle(Object3D.DEFAULT_UP, -heading);
+    const step = (dt, level2 = 0, moves = "full") => {
+      const b = body;
+      if (!b) return;
+      const { file, model: model2 } = b;
+      b.lods.forEach((l, i) => l && (l.visible = i === level2));
+      b.measure();
+      headEuler.setFromQuaternion(head.quaternion, "YXZ");
+      const want2 = headEuler.y + Math.PI;
+      const turned = wrapTurn(want2 - heading);
+      const moving2 = (walker?.speed ?? 0) > 0.3;
+      if (!walker) heading = want2;
+      else if (moving2) heading += turned * (1 - Math.exp(-dt * 6));
+      else {
+        if (Math.abs(turned) > DOCENT_TURN_AT) turning = true;
+        if (turning) heading += turned * (1 - Math.exp(-dt * 5));
+        if (Math.abs(turned) < 0.08) turning = false;
+      }
+      heading = wrapTurn(heading);
+      const at = new Vector3(head.position.x - Math.sin(heading) * file.eyeZ, head.position.y - DOCENT_STANDING_EYES, head.position.z - Math.cos(heading) * file.eyeZ);
+      if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+        walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
+        walkedAt.copy(at);
+      }
+      if (moves === "glide") {
+        model2.position.copy(at);
+        model2.rotation.set(0, heading, 0);
+        return;
+      }
+      if (moves === "far") {
+        wait += dt;
+        if (wait < 1 / DOCENT_LIMITS.farHz) {
+          model2.position.set(at.x, model2.position.y, at.z);
+          model2.rotation.set(0, heading, 0);
+          return;
+        }
+        dt = wait;
+      }
+      wait = 0;
+      const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
+      walkedAt.copy(at);
+      const rise = pose.pelvis.y - walker.standing;
+      model2.position.set(at.x, at.y + rise, at.z);
+      model2.rotation.set(0, heading, 0);
+      b.spine.rotation.x = pose.lean;
+      model2.updateWorldMatrix(true, true);
+      const ground = new Vector3(at.x, 0, at.z);
+      const lift = new Vector3(0, file.ankleY, 0);
+      const jointAt = (o) => model2.worldToLocal(docentPlaceOf(o));
+      pose.legs.forEach((l, i) => {
+        const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1));
+        const knee = local2(l.knee, ground, rise).add(lift);
+        const foot = local2(l.foot, ground, rise).add(lift);
+        limitLeg(m.side, jointAt(m.up), knee, foot, b.legs.thigh, b.legs.shin);
+        aimBone(m.up, m.upRest, model2.localToWorld(knee.clone()));
+        aimBone(m.low, m.lowRest, model2.localToWorld(foot.clone()));
+        m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
+      });
+      const swung = walker.arms(b.arms);
+      swung.forEach((a, i) => {
+        const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
+        const tracked = hands2[m.side === 1 ? 0 : 1];
+        const shoulder = jointAt(m.up);
+        let elbow;
+        let hand;
+        if (tracked.visible) {
+          const to = model2.worldToLocal(group.localToWorld(tracked.position.clone()));
+          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.7, y: -1, z: -0.4 });
+          elbow = docVec(solved.mid);
+          hand = docVec(solved.end);
+        } else {
+          elbow = local2(a.elbow, ground, rise).add(lift);
+          hand = local2(a.hand, ground, rise).add(lift);
+          elbow.x += m.side * 0.03;
+          hand.x += m.side * 0.05;
+          hand.z += b.arms.fore * 0.3;
+        }
+        limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
+        aimBone(m.up, m.upRest, model2.localToWorld(elbow.clone()));
+        aimBone(m.low, m.lowRest, model2.localToWorld(hand.clone()));
+        b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
+      });
+      const yaw = MathUtils.clamp(wrapTurn(want2 - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
+      const pitch = MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
+      b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
+      b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
+    };
+    const figure2 = {
+      group,
+      head,
+      torso,
+      hands: hands2,
+      metal: DOCENT_UNSEEN,
+      look: wearing,
+      options,
+      ready: ready2,
+      headSocket,
+      get model() {
+        return holder;
+      },
+      get materials() {
+        return materials;
+      },
+      get steps() {
+        return walker?.steps ?? 0;
+      },
+      step,
+      tick() {
+      },
+      dispose() {
+        disposed = true;
+        for (const m of materials) m.dispose();
+        materials.length = 0;
+        holder.clear();
+        body = null;
+        torso.geometry.dispose();
+        for (const h of hands2) h.geometry.dispose();
+      }
+    };
+    if (now) dress(now);
+    return figure2;
+  }
+  function isDocent(figure2) {
+    return typeof figure2.step === "function";
+  }
+
   // packages/sdk/src/gone.ts
   var GONE_FRESH_MS = 3e3;
   function goneFrom(s, o) {
@@ -54064,7 +54794,9 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     };
     const dress = (a, look) => {
       const was = a.figure;
-      const figure2 = createFigure(look, d.figureStyle, { proven: !a.member.guest });
+      const docent = wantsDocent() ? docentFileNow() : null;
+      if (docent === void 0) waitForDocent();
+      const figure2 = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
       figure2.head.position.copy(was?.head.position ?? figure2.head.position);
       figure2.head.quaternion.copy(was?.head.quaternion ?? figure2.head.quaternion);
       figure2.head.add(a.label);
@@ -54086,18 +54818,41 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       if (a.beam) figure2.head.add(a.beam);
       if (a.bubble) figure2.head.add(a.bubble);
       a.root.add(figure2.group);
-      if (a.model) figure2.metal.visible = false;
+      a.docentMark?.removeFromParent();
+      a.docentMark?.material.map?.dispose();
+      a.docentMark?.material.dispose();
+      delete a.docentMark;
+      if (isDocent(figure2)) {
+        a.docentMark = markSprite(look.mark);
+        figure2.head.add(a.docentMark);
+      }
+      if (a.model) showFigure(figure2, false);
       if (a.mark) figure2.head.add(a.mark);
       a.figure = figure2;
       a.head = figure2.head;
       a.torso = figure2.torso;
       a.hands = figure2.hands;
       placeOverHead(a);
-      a.materials = [figure2.metal, a.label.material, ...a.picture ? [a.picture.material] : []].map((material) => {
+      a.materials = [...isDocent(figure2) ? figure2.materials : [figure2.metal], a.label.material, ...a.picture ? [a.picture.material] : []].map((material) => {
         const opacity = material === a.label.material || material === a.picture?.material ? 1 : material.opacity;
         material.transparent = true;
         return { material, opacity };
       });
+    };
+    const wantsDocent = () => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
+    let waiting3 = false;
+    const waitForDocent = () => {
+      if (waiting3) return;
+      waiting3 = true;
+      void docentFile().then((file) => {
+        if (!file) return;
+        for (const a of avatars.values()) if (!isDocent(a.figure) && wantsDocent()) dress(a, a.member.look);
+        changed();
+      });
+    };
+    const showFigure = (figure2, on3) => {
+      if (isDocent(figure2)) figure2.model.visible = on3;
+      else figure2.metal.visible = on3;
     };
     const dropBubble = (a) => {
       if (!a.bubble) return;
@@ -54179,7 +54934,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       delete a.modelFor;
       delete a.mark;
       a.lift = 0;
-      a.figure.metal.visible = true;
+      showFigure(a.figure, true);
+      if (a.docentMark) a.docentMark.visible = true;
       placeOverHead(a);
     };
     const placeOverHead = (a) => {
@@ -54187,13 +54943,15 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       a.label.position.y = 0.42 + lift;
       if (a.picture) a.picture.position.y = 0.63 + lift;
       if (a.mark) a.mark.position.y = 0.3 + lift;
+      if (a.docentMark) a.docentMark.position.set(-0.17, 0.3, 0);
     };
     const wearModel = (a, key, model2, mark) => {
       dropModel(a);
       a.model = model2;
       a.modelFor = key;
       a.root.add(model2);
-      a.figure.metal.visible = false;
+      showFigure(a.figure, false);
+      if (a.docentMark) a.docentMark.visible = false;
       a.mark = markSprite(mark);
       a.figure.head.add(a.mark);
       a.lift = (model2.userData.lookHeight ?? LOOK_HEIGHT.standard) - LOOK_HEIGHT.standard;
@@ -54360,6 +55118,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       dropPicture(a);
       dropBubble(a);
       dropModel(a);
+      a.docentMark?.material.map?.dispose();
+      a.docentMark?.material.dispose();
       a.figure.dispose();
     };
     const v2 = new Vector3();
@@ -54842,6 +55602,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         placeMine(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
+        const docents = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
           const near = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
@@ -54877,7 +55638,10 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
               mesh.visible = true;
             } else mesh.visible = false;
           });
+          if (isDocent(a.figure) && !a.model && a.root.visible) docents.push({ a, far: a.head.position.distanceTo(v2) });
         }
+        const plan = docentPlan(docents.map((x) => x.far));
+        docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves));
         tendModels(dt);
         play2?.update(dt);
       },
@@ -54924,6 +55688,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
             musicVolume: Math.round((a.tuneVolume ?? 0) * 1e3) / 1e3,
             musicLevel: Math.round(rms(a.tuneMeter, levelBuf) * 1e3) / 1e3,
             look: a.member.look,
+            figure: isDocent(a.figure) ? "docent" : "simple",
+            steps: isDocent(a.figure) ? a.figure.steps : 0,
             guest: a.member.guest,
             identity: a.member.identity ?? null
           };
@@ -54969,6 +55735,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       clips: () => []
     };
     presence = createPresence({
+      // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, until it can draw the Docent.
+      figure: "simple",
       scene: world2.scene,
       camera: world2.camera,
       rig: world2.rig,

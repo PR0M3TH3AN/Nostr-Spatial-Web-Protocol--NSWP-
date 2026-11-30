@@ -1,0 +1,578 @@
+/**
+ * The Docent: the standard figure the kit draws for a person (docs/backlog/docent-as-the-player.md, phase 1;
+ * docs/plans/docent-figure.md). The 3D artist's robot, made for the owner of this project (assets/docent/
+ * PROVENANCE.md), in the person's look's colours, walked from where their head is.
+ *
+ *   const docent = createDocent(look);          // at once; its body arrives when the file has (`ready`)
+ *   scene.add(docent.group);
+ *   docent.head.position.copy(eyes);  docent.head.quaternion.copy(facing);
+ *   docent.step(dt);                            // every frame: the body stands, walks and looks from the head
+ *
+ * One file for everyone, fetched once from where the world serves the kit's docentFiles (`docent/kit/`) and never from
+ * anyone else. Each figure is a copy of it sharing its shapes and its pictures, with three materials of its own
+ * (body, eye, chest), whose programs are shared. Its bones, lengths and materials are read from the file by name,
+ * never by place, so a newer file from the artist drops in.
+ *
+ * As a `Figure` (figure.ts) it has a head, a torso and two hands: places the kit already hangs a person's name,
+ * picture and what they hold on. The head is where their eyes are, facing -Z. A hand made visible is a hand being
+ * tracked: the arm on that side reaches for it, at the Docent's own size, and a hand past reach is drawn at full
+ * reach.
+ */
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { generatedLook, type Look } from "@nswp/core";
+import { docentPaint, paintedBody } from "./docent-paint.js";
+import { limitArm, limitLeg, NECK, twoBone, Walker, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
+import type { Figure } from "./figure.js";
+
+/**
+ * How many Docents move fully at once, and how far off each level of detail starts, in metres: the nearest first.
+ * Under `lod1` the finest; to `lod2` the middle one; beyond, or past the first `rigs`, the plainest, its limbs set
+ * `farHz` times a second; beyond `glide`, it glides without stepping.
+ */
+export const DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 } as const;
+
+/** What an agent's chest says it is (the agents' `designation`): drawn on its chest screen. A person never has one. */
+export interface DocentDesignation {
+  emoji: string;
+  title?: string;
+}
+
+export interface DocentOptions {
+  /** Where the world serves the kit's Docent docentFiles. Left out, "/docent/kit/". */
+  at?: string;
+  /** For an agent a world draws: what its chest shows. Never for a person. */
+  designation?: DocentDesignation | null;
+  /** Their pass checked out, so the mark they wear is their identity key's. Never set on anyone's say-so. */
+  proven?: boolean;
+}
+
+/** How a Docent moves this frame: fully, its limbs set a few times a second, or gliding without a step. */
+export type DocentMoves = "full" | "far" | "glide";
+
+export interface DocentFigure extends Figure {
+  /** The Docent's own copy of the model, once its file has arrived: what hides it while its wearer has a model of their own. */
+  readonly model: THREE.Object3D;
+  /** True once the body is drawn; false where the file couldn't be had, and the figure stays empty. */
+  readonly ready: Promise<boolean>;
+  /** Every material of its own, for fading it as someone comes close. */
+  readonly materials: readonly THREE.Material[];
+  /**
+   * Where something worn on the head hangs, as a held thing hangs at a hand: on the head's bone, so it turns with
+   * the head (docs/backlog/hats.md). Empty for now; at the artist's named socket once the file has one.
+   */
+  readonly headSocket: THREE.Object3D;
+  readonly options: DocentOptions;
+  /**
+   * Stand, walk and look from where the head is now, `dt` seconds on. `level` is the level of detail to draw, 0 the
+   * finest; `moves` how much of it to work out (`docentPlan`).
+   */
+  step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves): void;
+  /** Steps taken: for tests. */
+  readonly steps: number;
+}
+
+/** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
+const DOCENT_STANDING_EYES = 1.6;
+/** The neck takes this share of a turn; the head the rest. */
+const DOCENT_NECK_SHARE = 0.3;
+/** Standing still, the body turns to follow the head once it is turned this far from the front. */
+const DOCENT_TURN_AT = (45 * Math.PI) / 180;
+/** A move this far in one step is a jump, not a walk: the legs start again where they land. */
+const DOCENT_JUMP = 1.5;
+
+const DOCENT_LIMBS = {
+  legs: [
+    { side: 1, up: "leftUpperLeg", low: "leftLowerLeg", end: "leftFoot" },
+    { side: -1, up: "rightUpperLeg", low: "rightLowerLeg", end: "rightFoot" },
+  ],
+  arms: [
+    { side: 1, up: "leftUpperArm", low: "leftLowerArm", end: "leftHand" },
+    { side: -1, up: "rightUpperArm", low: "rightLowerArm", end: "rightHand" },
+  ],
+} as const;
+
+/** The file, read once, and what is measured from it once. */
+interface DocentFile {
+  scene: THREE.Object3D;
+  clips: THREE.AnimationClip[];
+  legs: LegShape;
+  arms: ArmShape;
+  torso: Torso;
+  /** Where the ankles are above the floor, the eyes above the floor and before the body's middle. */
+  ankleY: number;
+  eyes: number;
+  eyeZ: number;
+}
+
+let docentLoader: GLTFLoader | null = null;
+const docentFiles = new Map<string, Promise<DocentFile | null>>();
+const docentLoaded = new Map<string, DocentFile | null>();
+
+const docentFolder = (at: string | undefined): string => {
+  const a = at ?? "/docent/kit/";
+  return a.endsWith("/") ? a : `${a}/`;
+};
+
+/**
+ * The Docent's file from `at`, fetched once for every figure on the page and measured. Null where it couldn't be
+ * had or isn't the Docent: then the kit's simple figure is drawn instead.
+ */
+export function docentFile(at?: string): Promise<DocentFile | null> {
+  const base = docentFolder(at);
+  let got = docentFiles.get(base);
+  if (!got) {
+    got = (docentLoader ??= new GLTFLoader())
+      .loadAsync(`${base}docent.glb`)
+      .then((gltf) => measureDocent(gltf.scene, gltf.animations))
+      .catch(() => null)
+      .then((file) => {
+        docentLoaded.set(base, file);
+        return file;
+      });
+    docentFiles.set(base, got);
+  }
+  return got;
+}
+
+/** The file from `at` if it has already arrived (null if it couldn't be had), or undefined while it hasn't. */
+export function docentFileNow(at?: string): DocentFile | null | undefined {
+  return docentLoaded.get(docentFolder(at));
+}
+
+/** For tests: hand in a file as if it had been fetched from `at`. */
+export function setDocentFile(scene: THREE.Object3D, clips: THREE.AnimationClip[], at?: string): DocentFile | null {
+  const base = docentFolder(at);
+  const file = measureDocent(scene, clips);
+  docentLoaded.set(base, file);
+  docentFiles.set(base, Promise.resolve(file));
+  return file;
+}
+
+/** For tests: forget every file. */
+export function resetDocentFiles(): void {
+  docentFiles.clear();
+  docentLoaded.clear();
+}
+
+/**
+ * The torso as an ellipse, from the skin the hips, spine and chest move: as wide as it is where it is widest, and as
+ * deep in front, over the height where it is nearly that wide (the playground's D150: a guess from the shoulders
+ * left the Docent's belly 6 cm outside it). Null where the body has no such skin.
+ */
+function docentTorso(model: THREE.Object3D): Torso | null {
+  let mesh: THREE.SkinnedMesh | null = null;
+  let most = 0;
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (m.isSkinnedMesh && m.geometry.attributes.position!.count > most) {
+      most = m.geometry.attributes.position!.count;
+      mesh = m;
+    }
+  });
+  const skinned = mesh as THREE.SkinnedMesh | null;
+  if (!skinned) return null;
+  const torsoBones = new Set(skinned.skeleton.bones.flatMap((b, i) => (/^(hips|spine|chest|upperChest)$/i.test(b.name) ? [i] : [])));
+  const geo = skinned.geometry;
+  const pos = geo.attributes.position!;
+  const si = geo.attributes.skinIndex;
+  const sw = geo.attributes.skinWeight;
+  if (!torsoBones.size || !si || !sw) return null;
+  const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(skinned.matrixWorld).multiply(skinned.bindMatrix);
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    let best = -1;
+    let w = 0;
+    for (let k = 0; k < 4; k++)
+      if (sw.getComponent(i, k) > w) {
+        w = sw.getComponent(i, k);
+        best = si.getComponent(i, k);
+      }
+    if (torsoBones.has(best)) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toModel));
+  }
+  if (pts.length < 20) return null;
+  const halfX = Math.max(...pts.map((p) => Math.abs(p.x)));
+  const ys = pts.filter((p) => Math.abs(p.x) >= halfX * 0.85).map((p) => p.y);
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+  // Its front, at the wide height, the furthest few left out: a screen or a badge standing proud.
+  const fronts = pts
+    .filter((p) => p.y >= lo && p.y <= hi)
+    .map((p) => p.z)
+    .sort((a, b) => b - a);
+  return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))]! };
+}
+
+/** The Docent's measurements, from its own bones. Null for a file without the bones a Docent has. */
+function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[]): DocentFile | null {
+  const names: string[] = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
+  names.push("hips", "spine", "neck", "head");
+  if (names.some((n) => !scene.getObjectByName(n))) return null;
+  scene.updateMatrixWorld(true);
+  const at = (name: string) => scene.worldToLocal(scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()));
+  const hipY = at("leftUpperLeg").y;
+  const ankleY = at("leftFoot").y;
+  const thigh = at("leftUpperLeg").distanceTo(at("leftLowerLeg"));
+  const shin = at("leftLowerLeg").distanceTo(at("leftFoot"));
+  const legs: LegShape = { thigh, shin, hipWidth: Math.abs(at("leftUpperLeg").x), lift: 0.08 };
+  const arms: ArmShape = {
+    upper: at("leftUpperArm").distanceTo(at("leftLowerArm")),
+    fore: at("leftLowerArm").distanceTo(at("leftHand")),
+    shoulderWidth: Math.abs(at("leftUpperArm").x),
+    shoulderHeight: at("leftUpperArm").y - hipY,
+  };
+  // The walker stands with its knees a touch bent: the hips come down to meet it, so its feet land where its steps
+  // put them. Done to the file once, so every copy stands so.
+  const hips = scene.getObjectByName("hips")!;
+  hips.position.y -= hipY - ((thigh + shin) * 0.97 + ankleY);
+  scene.updateMatrixWorld(true);
+  const shoulder = at("leftUpperArm");
+  const torso = docentTorso(scene) ?? {
+    halfX: Math.abs(shoulder.x) * 0.72,
+    minY: hipY - (hipY - ankleY) * 0.15,
+    maxY: shoulder.y + 0.06,
+    halfZ: Math.max(0.12, Math.abs(shoulder.x) * 0.62),
+  };
+  const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
+  return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z) };
+}
+
+/**
+ * Which level of detail each Docent is drawn at and how much of it moves, given how far each is from the viewer, in
+ * the same order: the nearest `rigs` within `lod2` move fully, the rest a few times a second, and the far ones glide.
+ */
+export function docentPlan(distances: readonly number[], limits: { rigs: number; lod1: number; lod2: number; glide: number } = DOCENT_LIMITS): { level: 0 | 1 | 2; moves: DocentMoves }[] {
+  const order = distances.map((d, i) => [d, i] as const).sort((a, b) => a[0] - b[0]);
+  const plan = new Array<{ level: 0 | 1 | 2; moves: DocentMoves }>(distances.length);
+  let full = 0;
+  for (const [d, i] of order) {
+    if (d < limits.lod2 && full < limits.rigs) {
+      full++;
+      plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
+    } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+  }
+  return plan;
+}
+
+const docQ = new THREE.Quaternion();
+const docP = new THREE.Vector3();
+const docD = new THREE.Vector3();
+const headEuler = new THREE.Euler();
+const wrapTurn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const docVec = (v: Vec) => new THREE.Vector3(v.x, v.y, v.z);
+
+const docS = new THREE.Vector3();
+/**
+ * Where an object is and which way it turns in the world, from matrices already worked out this frame: three's own
+ * `getWorldPosition` works out every ancestor's again on each call, which was most of what posing a Docent cost.
+ */
+const docentPlaceOf = (o: THREE.Object3D, v = new THREE.Vector3()) => v.setFromMatrixPosition(o.matrixWorld);
+const docentTurnOf = (o: THREE.Object3D, q = new THREE.Quaternion()) => (o.matrixWorld.decompose(docP, q, docS), q);
+
+/**
+ * Turns `bone` (resting unrotated) so its child lies toward `target`, in the world. Its parent's matrix is this
+ * frame's: the model's were worked out as the step began, and each limb is aimed from its root down.
+ */
+function aimBone(bone: THREE.Object3D, rest: THREE.Vector3, target: THREE.Vector3) {
+  docD.subVectors(target, docentPlaceOf(bone, new THREE.Vector3()));
+  if (docD.lengthSq() < 1e-10) return;
+  docD.normalize().applyQuaternion(docentTurnOf(bone.parent!, docQ).invert());
+  bone.quaternion.setFromUnitVectors(rest, docD);
+  bone.updateMatrixWorld(true);
+}
+
+/** A place a figure hangs things on, drawing nothing itself. */
+const DOCENT_UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
+const docentPlace = () => {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), DOCENT_UNSEEN);
+  m.userData.nswpNoHit = true;
+  return m;
+};
+
+/** A Docent posed by its own bones: made once the file is here. */
+interface Body {
+  model: THREE.Object3D;
+  file: DocentFile;
+  limbs: { legs: Limb[]; arms: Limb[] };
+  spine: THREE.Object3D;
+  neck: THREE.Object3D;
+  head: THREE.Object3D;
+  lods: (THREE.Object3D | undefined)[];
+  materials: THREE.Material[];
+  /**
+   * Its legs and arms as they are now, read from its own bones on every step: phase 2 lengthens a limb by moving
+   * the next joint and its slide along it (bitportal-art PLAYER.md), and nothing here assumes they are as built.
+   */
+  legs: LegShape;
+  arms: ArmShape;
+  measure(): void;
+  /** Turns a hand so its fingers run and its palm faces as asked, in the model's space. */
+  turnHand(side: number, fingers: THREE.Vector3, palm: THREE.Vector3): void;
+}
+interface Limb {
+  side: number;
+  up: THREE.Object3D;
+  low: THREE.Object3D;
+  end: THREE.Object3D;
+  upRest: THREE.Vector3;
+  lowRest: THREE.Vector3;
+}
+
+function makeDocentBody(file: DocentFile, look: Look): Body {
+  const model = cloneSkinned(file.scene);
+  model.name = "docent";
+  model.userData.nswpNoHit = true;
+  const bone = (name: string) => model.getObjectByName(name)!;
+  // Every joint rests unrotated, so a bone's own axes are the model's: the way from one joint to the next, measured
+  // where they are, is the way the bone points at rest, whatever lies between them (a limb's slides, PLAYER.md).
+  model.updateMatrixWorld(true);
+  const at = (name: string) => model.worldToLocal(docentPlaceOf(bone(name)));
+  const limb = (l: (typeof DOCENT_LIMBS.legs)[number] | (typeof DOCENT_LIMBS.arms)[number]): Limb => ({
+    side: l.side,
+    up: bone(l.up),
+    low: bone(l.low),
+    end: bone(l.end),
+    upRest: at(l.low).sub(at(l.up)).normalize(),
+    lowRest: at(l.end).sub(at(l.low)).normalize(),
+  });
+  // Its own materials, by their names: the body in their paint, the eye and the chest its own to fade.
+  const own = new Map<string, THREE.Material>();
+  const paint = docentPaint(look);
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.userData.nswpNoHit = true;
+    if (Array.isArray(mesh.material)) return;
+    const name = mesh.material.name;
+    if (!own.has(name)) own.set(name, name === "body" ? paintedBody(mesh.material as THREE.MeshStandardMaterial, paint) : mesh.material.clone());
+    mesh.material = own.get(name)!;
+  });
+  // The hands at rest, a little curled: the artist's `hand-relaxed-*` clips, held half way.
+  for (const side of ["left", "right"]) {
+    const clip = file.clips.find((c) => c.name === `hand-relaxed-${side}`);
+    for (const t of clip?.tracks ?? []) {
+      const [name, path] = t.name.split(".");
+      const b = name ? model.getObjectByName(name) : undefined;
+      if (!b || path !== "quaternion") continue;
+      // Three's types leave out a track's own interpolant.
+      const at = (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
+      b.quaternion.fromArray(at.evaluate(clip!.duration * 0.5) as unknown as number[]);
+    }
+  }
+  const hands: Record<number, THREE.Object3D> = { 1: bone("leftHand"), [-1]: bone("rightHand") };
+  const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
+  const legs: LegShape = { ...file.legs };
+  const arms: ArmShape = { ...file.arms };
+  return {
+    model,
+    file,
+    limbs,
+    legs,
+    arms,
+    // A segment's length is how far its next joint sits along it: the translation phase 2 sets.
+    measure() {
+      legs.thigh = limbs.legs[0]!.low.position.length();
+      legs.shin = limbs.legs[0]!.end.position.length();
+      arms.upper = limbs.arms[0]!.low.position.length();
+      arms.fore = limbs.arms[0]!.end.position.length();
+    },
+    spine: bone("spine"),
+    neck: bone("neck"),
+    head: bone("head"),
+    lods: ["LOD0", "LOD1", "LOD2"].map((n) => model.getObjectByName(n)),
+    materials: [...own.values()],
+    // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
+    turnHand(side, fingers, palm) {
+      const f = fingers.clone().normalize();
+      const p = palm.clone().sub(f.clone().multiplyScalar(palm.dot(f)));
+      if (p.lengthSq() < 1e-9) return;
+      p.normalize();
+      const restX = new THREE.Vector3(side, 0, 0);
+      const rest = new THREE.Matrix4().makeBasis(restX, new THREE.Vector3(0, -1, 0), restX.clone().cross(new THREE.Vector3(0, -1, 0)));
+      const want = new THREE.Matrix4().makeBasis(f, p, f.clone().cross(p));
+      const inModel = new THREE.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()));
+      const h = hands[side]!;
+      const world = docentTurnOf(model).multiply(inModel);
+      h.quaternion.copy(docentTurnOf(h.parent!).invert().multiply(world));
+      h.updateMatrixWorld(true);
+    },
+  };
+}
+
+/**
+ * The Docent for a look (or a key or seed to generate one from). It is made at once; its body is drawn when the
+ * file has arrived (`ready`). Moved by its head and hands, as a `Figure` is, and `step` each frame.
+ */
+export function createDocent(look: Look | string, options: DocentOptions = {}): DocentFigure {
+  const wearing = typeof look === "string" ? generatedLook(look) : look;
+  const group = new THREE.Group();
+  const head = new THREE.Group();
+  const torso = docentPlace();
+  const hands: [THREE.Mesh, THREE.Mesh] = [docentPlace(), docentPlace()];
+  hands.forEach((h) => (h.visible = false));
+  const holder = new THREE.Group();
+  holder.userData.nswpNoHit = true;
+  const headSocket = new THREE.Group();
+  headSocket.name = "head-socket";
+  group.add(head, torso, ...hands, holder);
+  let body: Body | null = null;
+  let walker: Walker | null = null;
+  let heading = 0;
+  let turning = false;
+  let wait = 0;
+  /** Where the walker last walked the body to. */
+  const walkedAt = new THREE.Vector3();
+  let disposed = false;
+  const materials: THREE.Material[] = [];
+
+  const dress = (file: DocentFile | null): boolean => {
+    if (!file || disposed) return false;
+    body = makeDocentBody(file, wearing);
+    body.head.add(headSocket);
+    holder.add(body.model);
+    materials.push(...body.materials);
+    figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
+    return true;
+  };
+  const now = docentFileNow(options.at);
+  const ready = now !== undefined ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
+
+  const local = (v: Vec, at: THREE.Vector3, rise: number) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);
+
+  const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full") => {
+    const b = body;
+    if (!b) return;
+    const { file, model } = b;
+    b.lods.forEach((l, i) => l && (l.visible = i === level));
+    b.measure();
+    // Which way the head faces, and so which way the body does: a person turns their body to follow their head
+    // once it is turned well round, and walks the way they look.
+    headEuler.setFromQuaternion(head.quaternion, "YXZ");
+    const want = headEuler.y + Math.PI;
+    const turned = wrapTurn(want - heading);
+    const moving = (walker?.speed ?? 0) > 0.3;
+    if (!walker) heading = want;
+    else if (moving) heading += turned * (1 - Math.exp(-dt * 6));
+    else {
+      if (Math.abs(turned) > DOCENT_TURN_AT) turning = true;
+      if (turning) heading += turned * (1 - Math.exp(-dt * 5));
+      if (Math.abs(turned) < 0.08) turning = false;
+    }
+    heading = wrapTurn(heading);
+    // Where it stands: under its eyes, its feet on the floor they stand on.
+    const at = new THREE.Vector3(head.position.x - Math.sin(heading) * file.eyeZ, head.position.y - DOCENT_STANDING_EYES, head.position.z - Math.cos(heading) * file.eyeZ);
+    if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+      walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
+      walkedAt.copy(at);
+    }
+    if (moves === "glide") {
+      model.position.copy(at);
+      model.rotation.set(0, heading, 0);
+      return;
+    }
+    if (moves === "far") {
+      wait += dt;
+      if (wait < 1 / DOCENT_LIMITS.farHz) {
+        model.position.set(at.x, model.position.y, at.z);
+        model.rotation.set(0, heading, 0);
+        return;
+      }
+      dt = wait;
+    }
+    wait = 0;
+    const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
+    walkedAt.copy(at);
+    // The body bobs with its hips; the joints are given from its own floor.
+    const rise = pose.pelvis.y - walker.standing;
+    model.position.set(at.x, at.y + rise, at.z);
+    model.rotation.set(0, heading, 0);
+    b.spine.rotation.x = pose.lean;
+    model.updateWorldMatrix(true, true);
+    const ground = new THREE.Vector3(at.x, 0, at.z);
+    const lift = new THREE.Vector3(0, file.ankleY, 0);
+    const jointAt = (o: THREE.Object3D) => model.worldToLocal(docentPlaceOf(o));
+
+    pose.legs.forEach((l, i) => {
+      // The walker's legs are its right then its left.
+      const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1))!;
+      const knee = local(l.knee, ground, rise).add(lift);
+      const foot = local(l.foot, ground, rise).add(lift);
+      limitLeg(m.side, jointAt(m.up), knee, foot, b.legs.thigh, b.legs.shin);
+      aimBone(m.up, m.upRest, model.localToWorld(knee.clone()));
+      aimBone(m.low, m.lowRest, model.localToWorld(foot.clone()));
+      // The foot stays level with the body.
+      m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
+    });
+    const swung = walker.arms(b.arms);
+    swung.forEach((a, i) => {
+      const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1))!;
+      // A tracked hand, the figure's own [left, right]: the arm reaches for it.
+      const tracked = hands[m.side === 1 ? 0 : 1];
+      const shoulder = jointAt(m.up);
+      let elbow: THREE.Vector3;
+      let hand: THREE.Vector3;
+      if (tracked.visible) {
+        const to = model.worldToLocal(group.localToWorld(tracked.position.clone()));
+        const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.7, y: -1, z: -0.4 });
+        elbow = docVec(solved.mid);
+        hand = docVec(solved.end);
+      } else {
+        elbow = local(a.elbow, ground, rise).add(lift);
+        hand = local(a.hand, ground, rise).add(lift);
+        // An arm at rest hangs a little out from the body, the elbow a little bent.
+        elbow.x += m.side * 0.03;
+        hand.x += m.side * 0.05;
+        hand.z += b.arms.fore * 0.3;
+      }
+      limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
+      aimBone(m.up, m.upRest, model.localToWorld(elbow.clone()));
+      aimBone(m.low, m.lowRest, model.localToWorld(hand.clone()));
+      // The fingers on down the forearm, the palm toward the body and a little back.
+      b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
+    });
+    // Where it looks: the rest of the head's turn, and its tilt, within what a neck does.
+    const yaw = THREE.MathUtils.clamp(wrapTurn(want - heading), (-NECK.turn * Math.PI) / 180, (NECK.turn * Math.PI) / 180);
+    const pitch = THREE.MathUtils.clamp(headEuler.x, (-NECK.down * Math.PI) / 180, (NECK.up * Math.PI) / 180);
+    b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
+    b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
+  };
+
+  const figure: DocentFigure = {
+    group,
+    head,
+    torso,
+    hands,
+    metal: DOCENT_UNSEEN,
+    look: wearing,
+    options,
+    ready,
+    headSocket,
+    get model() {
+      return holder;
+    },
+    get materials() {
+      return materials;
+    },
+    get steps() {
+      return walker?.steps ?? 0;
+    },
+    step,
+    tick() {},
+    dispose() {
+      disposed = true;
+      for (const m of materials) m.dispose();
+      materials.length = 0;
+      holder.clear();
+      body = null;
+      torso.geometry.dispose();
+      for (const h of hands) h.geometry.dispose();
+    },
+  };
+  if (now) dress(now);
+  return figure;
+}
+
+/** Whether a figure is a Docent. */
+export function isDocent(figure: Figure): figure is DocentFigure {
+  return typeof (figure as Partial<DocentFigure>).step === "function";
+}

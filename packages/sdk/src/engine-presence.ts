@@ -68,6 +68,8 @@ export function enginePresence(): Presence | null {
     clips: () => [],
   } as unknown as Items;
   presence = createPresence({
+    // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, until it can draw the Docent.
+    figure: "simple",
     scene: world.scene,
     camera: world.camera,
     rig: world.rig,

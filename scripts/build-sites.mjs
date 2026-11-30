@@ -230,6 +230,9 @@ for (const s of sites) {
     // The kit's held hands, for a Quest's controllers (packages/sdk/src/held-hands.ts), beside its sounds: served by the
     // world itself, never fetched from anyone else. Their licence and where they come from go with them.
     cpSync(join(root, "packages", "sdk", "assets", "hands"), join(out, "hands", "kit"), { recursive: true });
+    // The kit's Docent, the figure other people are drawn as (packages/sdk/src/docent.ts): served by the world itself
+    // the same way, with where it comes from.
+    cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
     if (existsSync(join(dir, "sounds"))) copySounds(join(dir, "sounds"), join(out, "sounds"));
     // Previews this world mirrors by hash: its own, and those of the worlds its portals lead to.
     mkdirSync(join(out, "previews"), { recursive: true });
