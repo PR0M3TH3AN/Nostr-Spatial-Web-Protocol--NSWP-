@@ -161,3 +161,13 @@ is not part of it.
   body in VR". Not asked for as work yet.
 - **Open:** the Docent's arms reach 0.5 m, so its left hand can't reach
   the blaster's fore-end and cups under the right.
+
+## Fitted in the playground (D152, 2026-11-30)
+
+The Docent's reshaped hands are in the playground: the palm node on the
+grip, fingers posed by the clips, the blaster held in `trigger` with the
+left hand cupped under, the mug pinched by its handle, a box in two flat
+hands. The shape gained one word: **`closed`**, how far a grip's hand
+closes (0 to 1; left out: wrap 0.6, pinch 1, flat 1, trigger 0.48). Not
+done: the visitor's own hands in VR; the kit's mug model in the café; the
+kit and NSWP-17.
