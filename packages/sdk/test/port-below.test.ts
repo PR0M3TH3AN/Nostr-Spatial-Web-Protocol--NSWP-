@@ -62,6 +62,21 @@ const make = (o: { origin?: string; home?: (left: boolean) => void; more?: Parti
   return { controls, below, sent, from, here, pressed, load: () => frameFns.get("load")?.(), focused: () => focused, words: () => sent.map((s) => s.word) };
 };
 
+describe("a round being played, above a world", () => {
+  it("draws a quiet world as a full one, and has the bar step aside only while it says a round is being played", () => {
+    const c = make();
+    c.here();
+    const world = (extra: Record<string, unknown>) => ({ nswp: "menu", world: { title: "The Arcade", level: "quiet", corner: "top-right", keys: false, state: {}, sections: [], ...extra } });
+    c.from(world({}));
+    expect(c.below.port.view()).toMatchObject({ presence: "full", level: "quiet", playing: false });
+    c.from(world({ playing: true }));
+    expect(c.below.port.view()).toMatchObject({ presence: "quiet", playing: true, corner: "top-right" });
+    expect(c.below.port.presence).toBe("quiet");
+    c.from(world({}));
+    expect(c.below.port.view().presence).toBe("full");
+  });
+});
+
 describe("meeting the page in the frame", () => {
   it("answers a world that speaks the words at once, with the visitor's settings, to that world's origin only", () => {
     const c = make();
@@ -194,7 +209,8 @@ describe("what the menu draws over a world", () => {
     c.here();
     c.from({ nswp: "menu", world: { ...described(), level: "quiet", corner: "top-right", keys: false } });
     const view = c.below.port.view();
-    expect([view.presence, view.corner, view.keys, c.below.port.presence]).toEqual(["quiet", "top-right", { menu: null, hotbar: false, chat: null }, "quiet"]);
+    // A quiet world is drawn as every world is (spec §21.3), with the keys its own.
+    expect([view.presence, view.level, view.corner, view.keys, c.below.port.presence]).toEqual(["full", "quiet", "top-right", { menu: null, hotbar: false, chat: null }, "full"]);
   });
 });
 

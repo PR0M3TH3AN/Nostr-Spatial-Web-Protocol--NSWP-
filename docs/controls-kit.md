@@ -946,16 +946,20 @@ A world with an interface of its own leads, and the kit stays out of its way
 ```ts
 const controls = createControls({ title, presence: "quiet", corner: "top-right", keys: { hotbar: false } });
 
-controls.setPresence("full");   // a lobby, a menu screen
-controls.setPresence("quiet");  // during play: one mark in a corner
+controls.setPresence("full");   // a world with no interface of its own
+controls.setPresence("quiet");  // a game: the same console, the keyboard the world's
 controls.setPresence("hidden"); // a cutscene, or a world that draws these itself
+
+controls.setPlaying(true);      // a round begins: the bar steps aside, one mark in the corner
+controls.setPlaying(false);     // the round is over: the bar is back at once
 ```
 
 | Level | Flat screen | Headset |
 |---|---|---|
 | `"full"` | Name, hotbar, the menu's button (the mark, no words; "Menu, M" on hover with a mouse) | The Menu button low in front, the same mark, and the wrist |
-| `"quiet"` | One mark in the chosen corner; it opens the same sheet. Where the visit started by touch (a phone), the bar too: there is no keyboard to keep for play, and without it nothing is there to press for what it carries | The wrist. The Menu button, smaller, only where no hand is tracked |
+| `"quiet"` | The same as `"full"`, in every world. The keyboard is the world's: the bar's number keys, M and T are off (the summons stays) | The same as `"full"` |
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
+| While a round is played (`setPlaying(true)`, any level but hidden) | One mark in the chosen corner; it opens the same sheet. A line says the bar comes back when the round ends. Where the visit started by touch (a phone), the bar too: there is no keyboard to keep for play | The wrist. The Menu button, smaller, only where no hand is tracked |
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 

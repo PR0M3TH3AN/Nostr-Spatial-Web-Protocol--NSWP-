@@ -190,7 +190,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
   const about = help.trim().length <= MENU_LIMITS.note ? help.trim() : "";
   return {
     title: view.title.slice(0, MENU_LIMITS.title),
-    level: view.presence,
+    level: view.level,
+    ...(view.playing ? { playing: true as const } : {}),
     corner: view.corner,
     // A world that has taken every key says so, and the client leaves the digits alone.
     keys: view.keys.hotbar || view.keys.menu !== null,

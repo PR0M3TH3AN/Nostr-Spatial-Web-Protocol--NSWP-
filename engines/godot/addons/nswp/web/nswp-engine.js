@@ -7482,6 +7482,8 @@ ${roomName}`)));
     };
     if (CORNERS.includes(input.corner))
       world2.corner = input.corner;
+    if (input.playing === true)
+      world2.playing = true;
     if (Array.isArray(input.target)) {
       const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
       if (lines[0])
@@ -56449,6 +56451,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
     let detail = [];
     let loading4 = null;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
+    let playing = false;
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
     let claimed = false;
@@ -56494,7 +56498,13 @@ else diffuseColor.rgb = pGlow * 0.3;`
         changed();
       },
       get presence() {
-        return presence3;
+        return drawnAs();
+      },
+      setPlaying(on3) {
+        if (on3 === playing) return;
+        playing = on3;
+        if (on3 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+        changed();
       },
       setPresence(next) {
         if (!PRESENCES.includes(next) || next === presence3) return;
@@ -56587,9 +56597,12 @@ else diffuseColor.rgb = pGlow * 0.3;`
           }),
           pinsFull: (pins ?? []).length >= PINS_MOST,
           theme,
-          presence: presence3,
+          presence: drawnAs(),
+          level: presence3,
+          playing,
           corner,
-          keys: claimed ? { menu: null, hotbar: false, chat: null } : keys,
+          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
+          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
           chat: chat.view(),
           feed: feed.view(),
           letters: letters.view()
@@ -56876,7 +56889,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
     const about = help.trim().length <= MENU_LIMITS.note ? help.trim() : "";
     return {
       title: view2.title.slice(0, MENU_LIMITS.title),
-      level: view2.presence,
+      level: view2.level,
+      ...view2.playing ? { playing: true } : {},
       corner: view2.corner,
       // A world that has taken every key says so, and the client leaves the digits alone.
       keys: view2.keys.hotbar || view2.keys.menu !== null,

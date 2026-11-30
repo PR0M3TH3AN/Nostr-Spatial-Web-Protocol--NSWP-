@@ -22,9 +22,13 @@ moment to moment:
 
 | Level | What shows | For |
 |---|---|---|
-| Full | The world's name, a row of things always at hand, a menu | A world with no interface of its own |
-| Quiet | One small mark, in a corner the world picks | A world with its own interface, or any world during play |
+| Full | The world's name, a row of things always at hand with the visitor's own pins, a menu | A world with no interface of its own |
+| Quiet | The same as Full; the keyboard is the world's (the row's number keys, the menu's key and the chat's are off) | A world with its own interface, a game |
 | Hidden | Nothing at all | A world whose own interface fills the screen |
+
+The console is the same in every world: a world chooses less only by hiding it altogether.
+
+**While a round is being played,** a world says so (`playing`, [NSWP-02](02-doors.md), "A world's description"), and the row and its name step aside in any level but Hidden. One small mark, in a corner the world picks, opens everything else. A line says the row comes back when the round ends, and it is back the moment it ends. It is for the length of a round, never a whole visit. On a touch screen the row stays; in a headset, the wrist.
 
 A world may also take every key for itself while it needs them.
 
