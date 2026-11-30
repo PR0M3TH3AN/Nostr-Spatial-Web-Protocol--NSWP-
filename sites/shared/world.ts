@@ -619,6 +619,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sounds.play("cross");
     // The door's water ripples where they cross: from the point of it nearest them.
     if (g.window) ripplePortal(g.window, camera.getWorldPosition(new THREE.Vector3()));
+    // What they hold that isn't in their bag stays here: said as they go, so it isn't a surprise on the other side.
+    const left = bagging.leftBehind();
+    if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
     await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
@@ -628,6 +631,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (!back || state.leaving) return;
     state.leaving = true;
     sounds.play("cross");
+    const left = bagging.leftBehind();
+    if (left) controls.say(left);
     await crossing.leave({ title: "home", address: new URL(back).host });
     document.body.classList.add("leaving");
     await portal.home({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });

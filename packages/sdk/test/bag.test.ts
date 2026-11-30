@@ -215,7 +215,7 @@ describe("the Bag tab", () => {
       await bag.load();
       bagging.refresh();
       await new Promise((ok) => setTimeout(ok, 20));
-      return { ...m, held: () => held, tints: () => tints, leaving: () => currentSettings().holding };
+      return { ...m, held: () => held, tints: () => tints, leaving: () => currentSettings().holding, leftBehind: () => bagging.leftBehind(), hold: (item: string) => void (held = item) };
     };
     const forget = () => {
       arriveWith({});
@@ -233,6 +233,20 @@ describe("the Bag tab", () => {
       expect(there.tints()).toEqual({ accent: "#8b5cf6" });
       expect(there.said.join(" ")).toContain("still in your hand");
       expect(there.leaving()).toMatchObject({ item: LANTERN });
+      forget();
+    });
+
+    it("isn't carried where it isn't in their bag, and the door says it stays here", async () => {
+      // In hand and in their bag: carried, and nothing is left behind.
+      const there = await arrive(undefined, { inBag: [LANTERN] });
+      there.hold(LANTERN);
+      expect(there.leaving()).toMatchObject({ item: LANTERN });
+      expect(there.leftBehind()).toBeNull();
+      // In hand and not in their bag (held with one press where the bag can't be written): the next world wouldn't
+      // take it up, so the link doesn't say it, and the door says so.
+      there.hold(BOOK);
+      expect(there.leaving()).toBeUndefined();
+      expect(there.leftBehind()).toBe("Brass lantern stays here: it isn't in your bag, so it isn't carried through a door.");
       forget();
     });
 

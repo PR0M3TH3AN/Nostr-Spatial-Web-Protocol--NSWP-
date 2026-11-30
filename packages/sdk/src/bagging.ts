@@ -88,6 +88,12 @@ function keepHolding(held: HeldThrough | ""): void {
 
 export interface Bagging {
   refresh(): void;
+  /**
+   * What stays here when they go through a door: the thing in their hand where it isn't in their bag, which the
+   * next world wouldn't take up (a link is anyone's to write, so a world takes up only a thing in the visitor's own
+   * bag: protocol/17-items.md). A line to say as they go, or null where nothing is left behind.
+   */
+  leftBehind(): string | null;
 }
 
 const PAGE = 24;
@@ -537,9 +543,16 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   // What is in their hand goes with them through the next door (settings.ts): the thing, its colours, and the mark
   // of its own logic where that is running for them. Nothing in hand says nothing, so what they arrived holding
   // goes on through a place where it couldn't be held: unless they put it away themselves, which is said.
+  /** In their hand, and known not to be in their bag: it isn't carried through a door. */
+  const notInBag = (item: string): boolean => {
+    const has = opts.me() ? bag.items() : null;
+    return !opts.me() || (has !== null && !has.includes(item));
+  };
   const heldNow = (): HeldThrough | "" | undefined => {
     const item = opts.holding();
     if (!item) return putAway ? "" : undefined;
+    // Not carried: the next world wouldn't take it up, and saying it would be saying something untrue.
+    if (notInBag(item)) return undefined;
     const script = items.known(item)?.script?.sha256;
     const tints = bag.tints(item);
     return { item, ...(Object.keys(tints).length ? { tints } : {}), ...(script && scriptAllowed(script) ? { script } : {}) };
@@ -581,5 +594,11 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (!taking && opts.holding() !== drawnHolding) refresh();
   }, 400);
   (watch as { unref?: () => void }).unref?.();
-  return { refresh };
+  return {
+    refresh,
+    leftBehind() {
+      const item = opts.holding();
+      return item && notInBag(item) ? `${titleOf(item)} stays here: it isn't in your bag, so it isn't carried through a door.` : null;
+    },
+  };
 }

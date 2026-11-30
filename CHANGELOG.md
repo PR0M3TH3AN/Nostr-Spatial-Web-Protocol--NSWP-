@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What is in their hand is in their hand in the next world, through a client** (SDK `ui/port-below.ts`, `bagging.ts`, `sites/shared/world.ts`; tests `port-below`, `bag`; `trials/menu-client.mjs`, the visit `bag`). The owner: "why dont items stay in my hand when i move from world to world?"
+  - **The fault:** a client's menu never said what was held to the next world. It left `holding` out of everything it said down, so as not to hand a world its own report back, and so the next page was never told. Now its first word to the next page says what was in their hand in the world they left, once. That page takes it up only where it is in their own bag, as ever (protocol/17-items.md).
+  - **A thing held but not in their bag isn't carried** (it was put on the link, and the next world quietly refused it), and the door says so as they go: "… stays here: it isn't in your bag, so it isn't carried through a door." (`Bagging.leftBehind()`.)
+
 ## 0.101.0
 
 - **One press to take a thing and hold it** (SDK `bagging.ts`; tests `bag`; `trials/menu-client.mjs`, the visit `bag`). From the owner's live faults (`docs/backlog/items-quick-and-for-guests.md`): "There are too many steps to equip an item."
