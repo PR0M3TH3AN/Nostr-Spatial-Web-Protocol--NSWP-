@@ -116,3 +116,33 @@ export function createChatGate(limits: { burst: number; perMs: number; remembere
 export function bubbleSeconds(text: string): number {
   return Math.min(12, 4 + [...text].length * 0.06);
 }
+
+/** How long an emoji written alone in the room shows on the writer's face, in milliseconds (the Docent's eye). */
+export const FACE_EMOJI_MS = 5000;
+/** The most emoji a line may be and still be shown on a face. */
+const FACE_EMOJI_MOST = 8;
+
+/**
+ * The emoji in a line that is nothing else, in order, each kept whole (joined sequences, skin tones, flags and the
+ * keycaps' and symbols' emoji forms); or null where the line has anything else in it, more than eight, or none. An
+ * emoji is a pictograph drawn as an emoji (not one shown as text, like a plain "©"), a flag, or a keycap. Spaces
+ * between them are allowed.
+ */
+export function emojiOnly(text: unknown): string[] | null {
+  if (typeof text !== "string") return null;
+  const line = text.trim();
+  if (!line || line.length > 200) return null;
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
+  const parts = Seg ? [...new Seg(undefined, { granularity: "grapheme" }).segment(line)].map((s) => s.segment) : [...line];
+  const out: string[] = [];
+  for (const part of parts) {
+    if (/^\s+$/u.test(part)) continue;
+    const pictograph = /\p{Extended_Pictographic}/u.test(part) && (/\p{Emoji_Presentation}/u.test(part) || part.includes("️") || part.includes("‍") || /\p{Emoji_Modifier}/u.test(part));
+    const flag = /^\p{Regional_Indicator}{2}$/u.test(part);
+    const keycap = /^[0-9#*]️?⃣$/u.test(part);
+    if (!pictograph && !flag && !keycap) return null;
+    out.push(part);
+    if (out.length > FACE_EMOJI_MOST) return null;
+  }
+  return out.length ? out : null;
+}

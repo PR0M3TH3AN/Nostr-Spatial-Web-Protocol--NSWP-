@@ -582,6 +582,14 @@ it. Anything else is as if nothing had been said. Someone who put it away
 themselves arrives with nothing. A site also keeps what its visitor last
 held there, for when they come back or load it again.
 
+Through a client that draws the menu above the world, the client says it to
+the next world itself, once, in its first word to it (the kit's client end,
+`port-below.ts`), under the same rule. A client that carries it on the link
+its own Airlock builds, as BitPortal's shell does (with the script's mark),
+may leave it out of that first word: the world hears it from the link, and
+either way is the same. A thing they hold that isn't in their bag isn't
+carried at all, and the door says so as they go.
+
 **The visitor's switch.** "Items: off" in the Bag tab, and nothing of
 anyone's is fetched, drawn or run for them. It is one of the settings that
 travel ([NSWP-11](11-the-visitors-console.md)), so it is off in the next

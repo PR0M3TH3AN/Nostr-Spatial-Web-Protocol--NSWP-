@@ -7,7 +7,7 @@
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
 import * as THREE from "three";
-import { bubbleSeconds, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { bubbleSeconds, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { inPalette } from "./docent-paint.js";
@@ -17,7 +17,7 @@ import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } 
 import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, STRIDE } from "./sound-store.js";
 
 import { loadPicture, loadPictureDots, onPicturesChange, showsPictures } from "./picture.js";
-import { CHEST_DOTS, EYE_DOTS } from "./docent-screens.js";
+import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
 import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
 import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
@@ -162,6 +162,8 @@ export interface AvatarInfo {
   stance: ReturnType<typeof docentStance>;
   /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
   screens: { face: "picture" | "set"; chest: "banner" | "mark" } | null;
+  /** The emoji their Docent's eye shows now (written alone in the room, or set with `/face`), or "": for tests. */
+  faceEmoji: string;
   /** True until their pass has checked out. */
   guest: boolean;
   /** The identity key behind them, if proven. */
@@ -414,6 +416,12 @@ interface Avatar {
   member: Member;
   /** Their own model, drawn in place of their figure, with what it was made for (hash and height). */
   model?: THREE.Object3D;
+  /** Their picture in the dots of the Docent's eye, while there is one to show, and an emoji they wrote, until when. */
+  facePicture?: HTMLCanvasElement | null;
+  faceWritten?: { emoji: string; until: number };
+  faceTimer?: ReturnType<typeof setTimeout>;
+  /** The emoji their Docent's eye shows now, or "". */
+  faceShown?: string;
   /** Their mark over their head, while they are drawn as the Docent. */
   docentMark?: THREE.Sprite;
   modelFor?: string;
@@ -900,7 +908,32 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   onChatChange(() => {
     if (!showsChat()) for (const a of avatars.values()) dropBubble(a);
+    // What people show on their faces from the chat is the chat's: off with it, and back with it.
+    for (const a of avatars.values()) paintFace(a);
   });
+  /**
+   * What a Docent's eye shows, first that applies: an emoji they wrote alone in the room just now (`FACE_EMOJI_MS`);
+   * the emoji they set on their face (`/face`, the room word `face`); their picture; the face their mark chooses. An
+   * emoji only where this visitor shows the chat at all; each drawn by this visitor's own emoji font.
+   */
+  const paintFace = (a: Avatar) => {
+    const f = a.figure;
+    if (!isDocent(f)) return;
+    const now = Date.now();
+    const written = a.faceWritten && a.faceWritten.until > now ? a.faceWritten.emoji : "";
+    const emoji = showsChat() ? written || (a.member.face ?? "") : "";
+    a.faceShown = emoji;
+    f.setFace((emoji ? emojiDots(emoji) : null) ?? a.facePicture ?? null);
+  };
+  /** An emoji written alone in the room, on the writer's face for a few seconds. */
+  const faceFromChat = (a: Avatar, text: string) => {
+    const emoji = emojiOnly(text)?.[0];
+    if (!emoji || !showsChat() || !isDocent(a.figure)) return;
+    a.faceWritten = { emoji, until: Date.now() + FACE_EMOJI_MS };
+    clearTimeout(a.faceTimer);
+    a.faceTimer = setTimeout(() => paintFace(a), FACE_EMOJI_MS + 20);
+    paintFace(a);
+  };
 
   /**
    * What a Docent's screens show of a member: their profile picture on its eye, their banner on its chest, as lit dots
@@ -919,7 +952,10 @@ export function createPresence(d: PresenceOptions): Presence {
         if (a.figure === f && avatars.has(a.member.pubkey)) set(c);
       });
     };
-    show(a.member.picture, EYE_DOTS, (c) => f.setFace(c));
+    show(a.member.picture, EYE_DOTS, (c) => {
+      a.facePicture = c;
+      paintFace(a);
+    });
     show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
   };
 
@@ -1190,6 +1226,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const a = avatars.get(pubkey);
     if (!a) return;
     avatars.delete(pubkey);
+    clearTimeout(a.faceTimer);
     play?.left(pubkey);
     a.audio?.disconnect();
     stopTune(a);
@@ -1381,6 +1418,13 @@ export function createPresence(d: PresenceOptions): Presence {
     s.on("said", (m, line) => {
       const a = avatars.get(m.pubkey);
       if (a) showBubble(a, line.text, bubbleSeconds(line.text));
+      // A line that is only emoji goes on the writer's face too, for a few seconds.
+      if (a) faceFromChat(a, line.text);
+    });
+    // The emoji someone set on their face until they change it.
+    s.on("face", (m) => {
+      const a = avatars.get(m.pubkey);
+      if (a) paintFace(a);
     });
     s.on("pose", (m, pose) => {
       const a = avatars.get(m.pubkey);
@@ -1822,6 +1866,7 @@ export function createPresence(d: PresenceOptions): Presence {
           steps: isDocent(a.figure) ? a.figure.steps : 0,
           stance: isDocent(a.figure) ? docentStance(a.figure) : null,
           screens: isDocent(a.figure) ? a.figure.showing : null,
+          faceEmoji: a.faceShown ?? "",
           guest: a.member.guest,
           identity: a.member.identity ?? null,
         };

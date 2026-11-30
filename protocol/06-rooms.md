@@ -149,8 +149,13 @@ ignored, which is how new ones can be added.
 | `rec:1` | "I am recording what I see." Said every 2 seconds while true. It holds for 6 seconds, so a lost message can't leave it stuck on |
 | `rec:0` | "I have stopped." Said twice |
 | `say:<id>:<words>` | A few written words to the room. See "Words", below |
+| `face:<one emoji>` | The emoji this member shows on their face until they change it (a client's `/face`); `face:` with nothing after it clears it. One emoji (a pictograph drawn as an emoji, a flag or a keycap, kept whole); anything else is nothing. Said three times, 700 ms apart, and with their look to anyone who comes in later. A receiver takes a change from one member no oftener than every two seconds, shows it only if it shows the room's words at all, and never from someone blocked. Drawn by each viewer's own emoji font: nothing is fetched |
 
 ## Words
+
+A line that is only emoji (eight at most) is also shown on the writer's face for a few seconds (the reference
+kit: 5, `FACE_EMOJI_MS`), its first emoji, where a world draws faces that can show one (the kit's Docent). Nothing
+more is sent for it: it is read from the line every reader already has.
 
 A member may write a few words to the room: `say:`, eight hex digits that
 tell this line from their others, a colon, and the words.

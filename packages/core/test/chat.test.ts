@@ -109,3 +109,20 @@ describe("room chat: how long a line stays up", () => {
     expect(bubbleSeconds("x".repeat(240))).toBe(12);
   });
 });
+
+describe("a line that is only emoji", () => {
+  it("is its emoji, in order, each whole: joined, skin tones, flags, keycaps", async () => {
+    const { emojiOnly, FACE_EMOJI_MS } = await import("../src/chat.js");
+    expect(emojiOnly("😀 👍")).toEqual(["😀", "👍"]);
+    expect(emojiOnly("👨‍👩‍👧")).toEqual(["👨‍👩‍👧"]);
+    expect(emojiOnly("👍🏽")).toEqual(["👍🏽"]);
+    expect(emojiOnly("🇫🇷")).toEqual(["🇫🇷"]);
+    expect(emojiOnly("1️⃣")).toEqual(["1️⃣"]);
+    expect(emojiOnly("  ❤️  ")).toEqual(["❤️"]);
+    expect(FACE_EMOJI_MS).toBe(5000);
+  });
+  it("is nothing where there is anything else in it, a symbol drawn as text, or more than eight", async () => {
+    const { emojiOnly } = await import("../src/chat.js");
+    for (const no of ["hello 😀", "©", "1", "", "   ", "😀".repeat(9), 7, null]) expect(emojiOnly(no), String(no)).toBeNull();
+  });
+});

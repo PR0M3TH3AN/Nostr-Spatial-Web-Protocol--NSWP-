@@ -169,3 +169,22 @@ export function faceAtlas(at: string): Promise<FaceAtlas | null> {
 export function resetFaceAtlases(): void {
   atlases.clear();
 }
+
+/**
+ * An emoji as the eye's dots: drawn by this viewer's own emoji font, filling 24 by 24, on the dark of the lens.
+ * Nothing is fetched for it. Null where there is no page to draw on.
+ */
+export function emojiDots(emoji: string): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = EYE_DOTS;
+  const g = canvas.getContext("2d");
+  if (!g) return null;
+  g.fillStyle = "#0a0f15";
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  g.fillText(emoji, canvas.width / 2, canvas.height / 2 + 1);
+  return canvas;
+}

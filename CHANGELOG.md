@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An emoji on the Docent's face** (core `emojiOnly`, `FACE_EMOJI_MS`; SDK `room.ts` (the word `face`, `setFace`, `Member.face`), `presence.ts`, `room-controls.ts` (`/face`), `docent-screens.ts`; protocol/06 and 17; tests `chat`, `room-face`; `trials/docent.mjs`). The third slice of `docs/plans/docent-figure.md`; the owner: "we could allow them to use a chat command to display any emojis they pick in chat in their face".
+  - **A chat line that is only emoji** (eight at most: joined sequences, skin tones, flags and keycaps kept whole) shows its first on the writer's face for five seconds. Nothing more is sent for it: it is read from the line everyone already gets.
+  - **`/face 😀`** shows one until they change it, to everyone in the room, and to anyone who comes in later; `/face` alone clears it. A change is taken at most once in two seconds from a member.
+  - **What the face shows, first that applies:** an emoji written just now; the one set with `/face`; their picture; the face their mark chooses. An emoji only for a visitor who shows the room's words, never from someone blocked, and drawn by each viewer's own emoji font.
+
 - **The Docent's face and chest** (SDK `docent-screens.ts`, `docent.ts`, `presence.ts`, `picture.ts` (`loadPictureDots`); core pass `banner`; the face atlas in `packages/sdk/assets/docent/`; protocol/10; vectors `passes`; tests `docent`; `trials/docent.mjs`). The second slice of `docs/plans/docent-figure.md`.
   - **Its eye** shows their profile picture as lit dots, 24 by 24, in a ring that glows their look's light; with none, a face from the artist's set, chosen by their mark (`PERSON_FACES`), the same for them everywhere.
   - **Its chest** shows their banner, cropped from its middle to 3:2, 36 by 24 dots, with their mark small in its corner; with none, their mark, large.
