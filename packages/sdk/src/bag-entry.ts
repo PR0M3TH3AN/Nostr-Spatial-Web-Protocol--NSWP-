@@ -16,6 +16,6 @@
  */
 export { createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { addBagControls, itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
-export { allowScript, mayHold, scriptAllowed } from "./hold.js";
+export { allowScript, mayHold, mayWear, scriptAllowed } from "./hold.js";
 export { createItemStore, type ItemStore, type ItemStoreOptions } from "./item-store.js";
 export type { ItemPreviews } from "./item-preview.js";

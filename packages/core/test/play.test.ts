@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAG_KIND, bagIn, bagTints, buildDid, buildHit, buildItem, buildShot, buildState, buildTints, changeBag, cleanAsk, cleanTints, parseTints, tintBag, TINT_PALETTE, createRate, finalizeEvent, GRAVITY, ITEM_BOX_CSP, itemBoxCsp, ITEM_BOX_HTML, meetsPerson, parseDid, parseHit, parseItem, parseShot, parseState, PLAY_LIMITS, shotAt, struck } from "../src/index.js";
+import { BAG_KIND, bagIn, bagTints, buildDid, buildHit, buildItem, buildShot, buildState, buildTints, buildWear, canBeWorn, changeBag, parseWear, HAT_BUDGET, readGlb, cleanAsk, cleanTints, parseTints, tintBag, TINT_PALETTE, createRate, finalizeEvent, GRAVITY, ITEM_BOX_CSP, itemBoxCsp, ITEM_BOX_HTML, meetsPerson, parseDid, parseHit, parseItem, parseShot, parseState, PLAY_LIMITS, shotAt, struck } from "../src/index.js";
 import { TEST_KEY_1 } from "./helpers.js";
 
 const H = (c: string) => c.repeat(64);
@@ -213,5 +213,28 @@ describe("an item that does something, as its description says it", () => {
     expect(item.effects).toEqual(blaster.effects);
     expect(Object.keys(item.sounds)).toEqual(["fire", "impact"]);
     expect(item.does).toEqual(blaster.does);
+  });
+});
+
+describe("what someone wears on their head", () => {
+  const party = `37303:${"a".repeat(64)}:party`;
+  it("is said as its coordinate and the colours chosen for it, as a held thing's are", () => {
+    expect(buildWear(party, { cone: "#ff5fa2", pom: "#ffe14d" })).toBe(`wear:${party} tint:cone=ff5fa2,pom=ffe14d`);
+    expect(parseWear(buildWear(party, { cone: "#ff5fa2", pom: "#ffe14d" }))).toEqual({ item: party, tints: { cone: "#ff5fa2", pom: "#ffe14d" } });
+    expect(parseWear(buildWear(party))).toEqual({ item: party, tints: {} });
+    // Nothing on their head.
+    expect(buildWear("")).toBe("wear:");
+    expect(parseWear("wear:")).toEqual({ item: "", tints: {} });
+  });
+  it("is nothing at all where it is anything else", () => {
+    for (const bad of ["wear:https://evil.example/hat", `wear:${party} tint:cone=red`, `wear:${party} tint:a=000000 more`, "wear: tint:cone=ff0000", `hold:${party}`, 7, `wear:${party} ${"x".repeat(300)}`]) expect(parseWear(bad)).toBeNull();
+  });
+  it("is an item that is wearable and fits the head, and nothing else", () => {
+    expect(canBeWorn({ behaviors: ["wearable"], fits: ["head"] })).toBe(true);
+    expect(canBeWorn({ behaviors: ["wearable"], fits: ["back"] })).toBe(false);
+    expect(canBeWorn({ behaviors: ["holdable"], fits: ["head"] })).toBe(false);
+    // A hat's model may have no picture, no skeleton and a material to each colour its wearer may choose.
+    expect(HAT_BUDGET).toMatchObject({ texture: 0, joints: 0, morphs: 0, materials: 4, triangles: 800, bytes: 100_000 });
+    expect(readGlb(new Uint8Array(8), HAT_BUDGET)).toEqual({ ok: false, why: "not-glb" });
   });
 });

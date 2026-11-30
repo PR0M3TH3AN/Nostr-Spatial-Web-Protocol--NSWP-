@@ -18,7 +18,7 @@
  * Fetching a model tells the place that keeps it the visitor's address, as fetching a picture does. A visitor
  * who would rather not has one switch for all items (`showsItems`).
  */
-import { tintSlot, type Item } from "@nswp/core";
+import { canBeWorn, HAT_BUDGET, readGlb, tintSlot, type GlbCount, type Item } from "@nswp/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createItemStore, ITEM_BUDGET, showsItems, type ItemStore, type ItemStoreOptions, type ModelNamed } from "./item-store.js";
@@ -39,6 +39,28 @@ export interface Items extends ItemStore {
   clips(item: Item): THREE.AnimationClip[];
   /** Something to draw for one of the things an item sends out: checked and counted like its model, or a marker. */
   sent(item: Item, name: string, tints?: Record<string, string>): Promise<THREE.Object3D>;
+  /**
+   * A hat as it is worn (protocol/17-items.md, "Worn things"): its own model, read against the hat's limits
+   * (`HAT_BUDGET`) and left exactly as its maker placed it, its origin on the wearer's head, with its clips. Where it
+   * can't be worn, a plain line says why: a hat is never drawn as a marker, nor made simpler.
+   */
+  worn(item: Item, tints?: Record<string, string>): Promise<Worn>;
+}
+
+/** A hat ready to wear, or why it isn't. */
+export type Worn = { ok: true; model: THREE.Object3D; clips: THREE.AnimationClip[] } | { ok: false; said: string };
+
+/** Why a hat's file is over the hat's limits, in a few plain words: "1,200 triangles of 800 at most". */
+export function overHatLimits(bytes: number, count: GlbCount): string {
+  const over: string[] = [];
+  if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1000)} KB of ${HAT_BUDGET.bytes / 1000} KB at most`);
+  if (count.triangles > HAT_BUDGET.triangles) over.push(`${count.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
+  if (count.meshes > HAT_BUDGET.meshes) over.push(`${count.meshes} parts of ${HAT_BUDGET.meshes} at most`);
+  if (count.materials > HAT_BUDGET.materials) over.push(`${count.materials} materials of ${HAT_BUDGET.materials} at most`);
+  if (count.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
+  if (count.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
+  if (count.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
+  return over.join(", ") || "more than a hat may have";
 }
 
 /**
@@ -170,8 +192,42 @@ export function createItems(opts: ItemsOptions = {}): Items {
     return got;
   };
 
+  /** A hat's model, once: read as its maker placed it, never fitted. Null where it can't be read. */
+  const wornMade = new Map<string, Promise<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] } | null>>();
+  const readWorn = (sha256: string, bytes: Uint8Array) => {
+    let got = wornMade.get(sha256);
+    if (!got) {
+      got = new GLTFLoader()
+        .parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, "")
+        .then((read) => {
+          const extra: THREE.Object3D[] = [];
+          read.scene.traverse((o) => {
+            if ((o as THREE.Light).isLight || (o as THREE.Camera).isCamera) extra.push(o);
+          });
+          for (const o of extra) o.removeFromParent();
+          return { scene: read.scene, clips: (read.animations ?? []).slice(0, 8) };
+        })
+        .catch(() => null);
+      wornMade.set(sha256, got);
+    }
+    return got;
+  };
+
   return {
     ...store,
+    async worn(item, tints) {
+      if (!canBeWorn(item)) return { ok: false, said: `${item.title} isn't something to wear.` };
+      // A hat is a thing to look at: one that does things of its own is not one.
+      if (item.script) return { ok: false, said: `${item.title} does things of its own, which a hat may not.` };
+      if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
+      const checked = await store.modelBytes(item);
+      if (!checked) return { ok: false, said: `${item.title} couldn't be fetched just now, or its file isn't what its maker signed.` };
+      // Read by the kit's one reader against the hat's limits: over them, it isn't worn.
+      if (!readGlb(checked.bytes, HAT_BUDGET).ok) return { ok: false, said: `${item.title} isn't worn: it has ${overHatLimits(checked.bytes.length, checked.count)}.` };
+      const read = await readWorn(item.model.sha256, checked.bytes);
+      if (!read) return { ok: false, said: `${item.title}'s file couldn't be read.` };
+      return { ok: true, model: tinted(read.scene.clone(true), item, tints), clips: read.clips };
+    },
     async model(item, tints) {
       if (!showsItems()) return marker(item);
       const got = await load(item);

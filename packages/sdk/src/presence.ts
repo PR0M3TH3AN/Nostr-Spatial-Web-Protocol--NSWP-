@@ -7,7 +7,7 @@
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
 import * as THREE from "three";
-import { bubbleSeconds, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { inPalette } from "./docent-paint.js";
@@ -22,6 +22,7 @@ import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
 import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
 import { createPlay, mayHold, type Play, type PlayOptions } from "./play.js";
+import { mayWear } from "./hold.js";
 import type { ItemBoxOptions } from "./item-box.js";
 import { devicesOut } from "./devices-out.js";
 import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
@@ -233,6 +234,15 @@ export interface Presence {
   setTints(tints: Record<string, string>): void;
   /** The colours chosen for what is in hand now. */
   readonly tints: Record<string, string>;
+  /** The hat this visitor wears on their head, by its coordinate, or "". */
+  readonly wearing: string;
+  /**
+   * Put a hat on, in the colours they chose for it, or take it off with "" (protocol/17-items.md, "Worn things").
+   * One at a time: another takes the place of the one worn. The same hat again only recolours it. It is drawn on
+   * their Docent for the others, in place of their look's accessory, and said to the room. Refused, with a few words
+   * why, where the world has no items, the thing isn't a hat, or its file is over a hat's limits.
+   */
+  setWearing(item: string, tints?: Record<string, string>): Promise<{ ok: boolean; said: string }>;
   /**
    * Items in play (play.ts): what the item in hand does on a press, the things sent out, and how this visitor is.
    * Null in a world that draws no items.
@@ -261,7 +271,7 @@ export interface Presence {
    * pass says (in a room), and the emoji they set on their face. Null where this world draws people as the simple
    * figure, or the Docent's file couldn't be had.
    */
-  selfDocent(): { picture?: string; banner?: string; face?: string } | null;
+  selfDocent(): { picture?: string; banner?: string; face?: string; wearing?: string; hat?: () => THREE.Object3D | null } | null;
   /** How this visitor looks to the others: for a selfie, or a mirror. */
   selfLook(): Member["look"] | string;
   /** Show for a few seconds where one member is: a column of light over their head. */
@@ -464,6 +474,9 @@ interface Avatar {
   held?: THREE.Object3D;
   /** The colours they say they chose for it. */
   tints?: Record<string, string>;
+  /** The hat they say they wear and its colours, and what is drawn for it: its model, its clips, its idle clip's name. */
+  wornSaid?: { item: string; tints: Record<string, string> };
+  worn?: { model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string };
   /** Shown while they are being pointed out. */
   beam?: THREE.Sprite;
   beamUntil?: number;
@@ -646,6 +659,9 @@ export function createPresence(d: PresenceOptions): Presence {
   let holdTurn: Promise<unknown> = Promise.resolve();
   let mineModel: THREE.Object3D | null = null;
   let mineTints: Record<string, string> = {};
+  /** The hat this visitor wears, its colours and what is drawn for it; and the last put on asked for, so the next waits its turn. */
+  let myHat: { item: string; tints: Record<string, string>; model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string; title: string } | null = null;
+  let wearTurn: Promise<unknown> = Promise.resolve();
   /** Someone said the colours of what they hold: it is recoloured, and what they send out next is too. */
   const heardTints = (a: Avatar | undefined, said: string): void => {
     const described = a?.heldItem ? d.items?.known(a.heldItem) : null;
@@ -820,6 +836,58 @@ export function createPresence(d: PresenceOptions): Presence {
     a.held = model;
   };
 
+  // ---- What people wear on their heads (protocol/17-items.md, "Worn things"): a hat, said as its coordinate and its
+  // colours, fetched and checked by everyone who sees them, and drawn on their Docent at its head in place of their
+  // look's accessory. On the simple figure, and on a model of their own, nothing is drawn.
+  const stillHats = () => d.theme?.().motion === false;
+  const hatMaterials = (model: THREE.Object3D): Set<THREE.Material> => {
+    const out = new Set<THREE.Material>();
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) out.add(m);
+    });
+    return out;
+  };
+  /** Put what they wear on their figure, where it is a Docent: its materials fade with the rest of them as they come close. */
+  const putOnHat = (a: Avatar) => {
+    if (!isDocent(a.figure)) return;
+    a.figure.wear(a.worn?.model ?? null, a.worn ? { clips: a.worn.clips, idle: a.worn.idle, still: stillHats } : {});
+    if (!a.worn) return;
+    const known = new Set(a.materials.map((m) => m.material));
+    for (const material of hatMaterials(a.worn.model)) {
+      if (known.has(material)) continue;
+      const opacity = material.opacity;
+      material.transparent = true;
+      a.materials.push({ material, opacity });
+    }
+  };
+  /** Take what they wear off, and let its own colours go. */
+  const takeOffHat = (a: Avatar) => {
+    if (!a.worn) return;
+    if (isDocent(a.figure)) a.figure.wear(null);
+    const gone = hatMaterials(a.worn.model);
+    a.materials = a.materials.filter((m) => !gone.has(m.material));
+    for (const m of gone) if (m.userData.nswpTint) m.dispose();
+    delete a.worn;
+  };
+  const showWorn = async (a: Avatar | undefined, said: { item: string; tints: Record<string, string> } | undefined) => {
+    if (!a) return;
+    a.wornSaid = said;
+    takeOffHat(a);
+    const item = said?.item ?? "";
+    // A world that draws no items draws no hats, and a visitor who turned items off is shown none.
+    if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+    const described = await d.items.describe(item);
+    if (!described || a.wornSaid !== said || !canBeWorn(described) || described.use === "granted") return;
+    // A guest account's hat, where this world or its maker keeps guests from it: not drawn.
+    if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
+    const got = await d.items.worn(described, cleanTints(described, said!.tints));
+    if (!got.ok || a.wornSaid !== said || !avatars.has(a.member.pubkey)) return;
+    a.worn = { model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle" };
+    putOnHat(a);
+    changed();
+  };
+
   /** Put a member's figure together from how they look, in place of any they had. */
   const dress = (a: Avatar, look: Member["look"]) => {
     const was = a.figure;
@@ -871,6 +939,8 @@ export function createPresence(d: PresenceOptions): Presence {
       material.transparent = true;
       return { material, opacity };
     });
+    // What they wear stays on their head through a change of look, where the new figure is a Docent.
+    if (a.worn) putOnHat(a);
   };
 
   /** Whether people are drawn as the Docent here: this world's choice, and whether it dresses everyone its own way. */
@@ -1106,6 +1176,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const a = { member, root, label, target: null, placed: false } as unknown as Avatar;
     dress(a, member.look);
     showPicture(a);
+    if (member.wearing) void showWorn(a, member.wearing);
     return a;
   };
 
@@ -1241,6 +1312,7 @@ export function createPresence(d: PresenceOptions): Presence {
     dropPicture(a);
     dropBubble(a);
     dropModel(a);
+    takeOffHat(a);
     a.docentMark?.material.map?.dispose();
     a.docentMark?.material.dispose();
     a.figure.dispose();
@@ -1368,6 +1440,12 @@ export function createPresence(d: PresenceOptions): Presence {
     });
     // What this visitor already holds is said to the room they have just joined.
     if (mine) s.setHolding(mine);
+    s.on("wearing", (m, worn) => {
+      void showWorn(avatars.get(m.pubkey), worn.item ? worn : undefined);
+      changed();
+    });
+    // And what they wear.
+    if (myHat) s.setWearing(myHat.item, myHat.tints);
     s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
     s.on("look", (m, look) => {
@@ -1582,6 +1660,42 @@ export function createPresence(d: PresenceOptions): Presence {
       holdTurn = result.then(() => changed(), () => changed());
       return result;
     },
+    get wearing() {
+      return myHat?.item ?? "";
+    },
+    setWearing(itemIn, tints) {
+      const turn = async (): Promise<{ ok: boolean; said: string }> => {
+        const item = itemCoordinate(itemIn);
+        if (!item) {
+          const had = myHat;
+          myHat = null;
+          session?.setWearing("");
+          return { ok: true, said: had ? `${had.title} is off.` : "You are wearing nothing on your head." };
+        }
+        if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
+        const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
+        const guest = session?.self.guestAccount === true || (signerNamed() && worldSigner().guest === true);
+        const may = mayWear(described, { rule: itemsRule(), guest, guestItems: rulesNow().guestItems !== false });
+        if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
+        const chosen = cleanTints(described, tints ?? {});
+        // The same hat again: only its colours change.
+        if (myHat?.item === item) {
+          myHat.tints = chosen;
+          applyTints(myHat.model, described, chosen);
+          session?.setWearing(item, chosen);
+          return { ok: true, said: `${described.title}: its colours are changed.` };
+        }
+        const got = await d.items.worn(described, chosen);
+        if (!got.ok) return got;
+        myHat = { item, tints: chosen, model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle", title: described.title };
+        session?.setWearing(item, chosen);
+        // Said plainly where this world draws nobody's hat.
+        return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
+      };
+      const result = wearTurn.then(turn, turn);
+      wearTurn = result.then(() => changed(), () => changed());
+      return result;
+    },
     get play() {
       return play;
     },
@@ -1612,7 +1726,14 @@ export function createPresence(d: PresenceOptions): Presence {
       if (!wantsDocent() || docentFileNow() === null) return null;
       const me = session?.self;
       const pictures = d.pictures !== false;
-      return { ...(pictures && me?.picture ? { picture: me.picture } : {}), ...(pictures && me?.banner ? { banner: me.banner } : {}), ...(me?.face ? { face: me.face } : {}) };
+      const hat = myHat;
+      return {
+        ...(pictures && me?.picture ? { picture: me.picture } : {}),
+        ...(pictures && me?.banner ? { banner: me.banner } : {}),
+        ...(me?.face ? { face: me.face } : {}),
+        // Their hat, as the others see it: a copy for the picture, its own clip at rest.
+        ...(hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}),
+      };
     },
     selfLook() {
       if (session) return session.self.look;
@@ -1864,6 +1985,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // What they say they hold, and whether anything is drawn for it: for tests.
           holding: a.heldItem || null,
           heldDrawn: !!a.held,
+          // What they say they wear, and whether a hat is drawn on their head: for tests.
+          wearing: a.wornSaid?.item || null,
+          hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
           tints: a.tints ?? null,
           hands: [!!a.target?.left, !!a.target?.right] as [boolean, boolean],
           audioLevel: Math.round(level * 1000) / 1000,

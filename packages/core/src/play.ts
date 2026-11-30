@@ -12,6 +12,7 @@
  * - **The world** decides what that means. Where it says nothing, these are the rules.
  */
 import { isHex64 } from "./event.js";
+import { itemCoordinate } from "./bag.js";
 
 /** How fast things fall, in metres a second, each second. The same everywhere, so an arc is the same for all. */
 export const GRAVITY = 9.8;
@@ -188,6 +189,30 @@ export function parseTints(text: unknown): Record<string, string> | null {
     out[slot] = `#${color}`;
   }
   return out;
+}
+
+/**
+ * What someone wears on their head, as they say it to a room (protocol/17-items.md, "Worn things"): the hat's
+ * coordinate and the colours they chose for it, as a held thing's are said: "wear:37303:<maker>:party
+ * tint:cone=ff5fa2,pom=ffe14d". "wear:" alone is wearing nothing. Everyone who hears it fetches and checks the hat
+ * for themselves, or draws none.
+ */
+export function buildWear(item: string, tints: Record<string, string> = {}): string {
+  const coordinate = itemCoordinate(item);
+  if (!coordinate) return "wear:";
+  const chosen = buildTints(tints);
+  return chosen === "tint:" ? `wear:${coordinate}` : `wear:${coordinate} ${chosen}`;
+}
+
+/** Read it: the hat ("" for none) and its colours. Null for anything that isn't that. */
+export function parseWear(text: unknown): { item: string; tints: Record<string, string> } | null {
+  if (typeof text !== "string" || !text.startsWith("wear:") || text.length > 300) return null;
+  const [said, colours, ...more] = text.slice(5).split(" ");
+  if (more.length) return null;
+  const item = itemCoordinate(said);
+  if (said && !item) return null;
+  const tints = colours === undefined ? {} : parseTints(colours);
+  return tints && (item || !colours) ? { item, tints } : null;
 }
 
 // ---------------------------------------------------------------- a person's state

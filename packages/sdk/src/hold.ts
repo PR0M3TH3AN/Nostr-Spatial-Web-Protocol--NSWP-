@@ -5,7 +5,7 @@
  * It is a file of its own, with no renderer in it, so that a client's page can run the kit's Bag (`nswp-sdk/bag`)
  * without loading one. Moved out of play.ts word for word; play.ts still hands these on.
  */
-import { cleanItemsRule, type Item } from "@nswp/core";
+import { canBeWorn, cleanItemsRule, type Item } from "@nswp/core";
 import { showsItems } from "./item-store.js";
 
 const SCRIPT_KEPT = "nswp:item-scripts";
@@ -52,5 +52,21 @@ export function mayHold(described: Item | null, o: { rule: string; scripts: bool
     }
     allowScript(described.script.sha256);
   }
+  return { ok: true };
+}
+
+/**
+ * Whether a thing may be worn on the head here (protocol/17-items.md, "Worn things"), and the words for it where it
+ * may not: a world that draws no items draws no hats, and a guest wears one only where the world and the hat's maker
+ * let guests. A hat runs nothing of its own, so there is nothing to ask about.
+ */
+export function mayWear(described: Item | null, o: { rule: string; guest?: boolean; guestItems?: boolean }): { ok: true } | { ok: false; said: string } {
+  if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
+  if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
+  if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
+  if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
+  if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
+  if (described.use === "granted") return { ok: false, said: `${described.title} has to be granted by its maker, which can't be checked here yet.` };
   return { ok: true };
 }

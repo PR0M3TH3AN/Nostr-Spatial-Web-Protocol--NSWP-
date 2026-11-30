@@ -98,6 +98,9 @@ export interface SelfDocent {
   picture?: string;
   banner?: string;
   face?: string;
+  /** The hat they wear, by its coordinate, and a copy of it to put on for the picture. */
+  wearing?: string;
+  hat?: () => THREE.Object3D | null;
 }
 
 export interface SelfieOptions extends PictureOptions {
@@ -130,8 +133,11 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     // Their Docent, standing where they stand and facing the camera, as the others see them: posed before the picture.
     docent.head.position.copy(at);
     docent.head.quaternion.setFromEuler(new THREE.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
-    for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
     const me = opts.docent!;
+    // Their hat on their head, as the others see it, standing as its file has it.
+    const hat = me.hat?.() ?? null;
+    if (hat) docent.wear(hat, { still: () => true });
+    for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
     const [face, banner] = await Promise.all([me.picture ? loadPictureDots(me.picture, 24, 24) : null, me.banner ? loadPictureDots(me.banner, 36, 24) : null]);
     docent.setFace((me.face ? emojiDots(me.face) : null) ?? face);
     docent.setChest(banner);

@@ -47,6 +47,9 @@ import {
   type VerifiedPass,
   createRate,
   itemCoordinate,
+  buildTints,
+  buildWear,
+  parseWear,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
@@ -97,6 +100,11 @@ export interface Member {
   holding?: string;
   /** The emoji they show on their face until they change it (`/face`, the room word `face`). Left out for none. */
   face?: string;
+  /**
+   * The hat they say they wear on their head, by its coordinate, and the colours they chose for it (the room word
+   * `wear`, protocol/17-items.md, "Worn things"). Left out when they wear none.
+   */
+  wearing?: { item: string; tints: Record<string, string> };
   /**
    * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
    * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -193,6 +201,8 @@ interface Events {
   recording: (member: Member, on: boolean) => void;
   /** A member took an item in hand, or put it away: its coordinate, or "". */
   holding: (member: Member, item: string) => void;
+  /** A member put a hat on, changed its colours, or took it off: its coordinate ("" for none) and its colours. */
+  wearing: (member: Member, worn: { item: string; tints: Record<string, string> }) => void;
   /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
   face: (member: Member, emoji: string) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
@@ -427,6 +437,7 @@ export class RoomSession {
     identity: new Set(),
     recording: new Set(),
     holding: new Set(),
+    wearing: new Set(),
     face: new Set(),
     play: new Set(),
     screen: new Set(),
@@ -461,6 +472,8 @@ export class RoomSession {
   private held = "";
   /** The emoji this visitor shows on their face until they change it, or "". */
   private face = "";
+  /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
+  private worn = "";
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   private tints = "";
   private passUntil = 0;
@@ -876,6 +889,15 @@ export class RoomSession {
             else delete peer.member.face;
             this.emit("face", peer.member, emoji);
           }
+        } else if (e.data.startsWith("wear:")) {
+          // The hat on their head and its colours: anything unreadable is ignored, "wear:" alone is none.
+          const worn = parseWear(e.data);
+          const was = peer.member.wearing;
+          if (worn && (worn.item !== (was?.item ?? "") || buildTints(worn.tints) !== buildTints(was?.tints ?? {}))) {
+            if (worn.item) peer.member.wearing = worn;
+            else delete peer.member.wearing;
+            this.emit("wearing", peer.member, worn);
+          }
         } else if (e.data.startsWith("hold:")) {
           // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing".
           const item = itemCoordinate(e.data.slice(5));
@@ -1090,7 +1112,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held && !this.face) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1106,6 +1128,8 @@ export class RoomSession {
         if (this.held && this.tints) ch.send(this.tints);
         // The emoji on their face, with their look, so someone who comes in later sees it.
         if (this.face) ch.send(`face:${this.face}`);
+        // The hat on their head, with its colours.
+        if (this.worn && this.worn !== "wear:") ch.send(this.worn);
       } catch {
         /* the channel closed under us */
       }
@@ -1376,6 +1400,28 @@ export class RoomSession {
           /* that connection is closing */
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
+   * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
+   * for themselves, or draws none.
+   */
+  setWearing(item: string, tints: Record<string, string> = {}): void {
+    const next = buildWear(item, tints);
+    if (next === this.worn || (next === "wear:" && !this.worn)) return;
+    this.worn = next;
+    const said = parseWear(next);
+    if (said?.item) this.self.wearing = said;
+    else delete this.self.wearing;
+    // Said a few times, because the channel doesn't try again.
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.worn !== next) return;
+      this.tellAll(next);
       if (--left > 0) setTimeout(say, 700);
     };
     say();
