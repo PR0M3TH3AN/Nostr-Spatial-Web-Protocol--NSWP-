@@ -38,6 +38,8 @@ export const MENU_LIMITS = {
   bytes: 65536,
   /** Tabs of its own a world may add. */
   ownTabs: 2,
+  /** Rows in `hand`: what is in the visitor's hand does on its first and second press. */
+  hand: 2,
   /** Characters in words shown for a moment. */
   say: 200,
   /** Characters of text a `copy` row carries. */
@@ -253,6 +255,13 @@ export interface MenuWorld {
   target: string[];
   loading: { fraction: number | null; words: string } | null;
   sections: MenuSection[];
+  /**
+   * What the thing in the visitor's hand does now, its first and second press ("Fire", "Reload"; protocol/17-items.md,
+   * "Pressing it"): buttons, two at most, which lead the client's bar as they lead the world's own. They are rows of
+   * no tab, since the Bag they stand in is the visitor's own and no world fills it. Pressed by id, as any row is.
+   * Left out while nothing in hand does anything, and on a touch screen, where the world draws them under the thumb.
+   */
+  hand?: MenuRow[];
 }
 
 export interface MenuReadOptions {
@@ -508,6 +517,15 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     }
     world.sections.push(section);
   }
+  // What is in the hand: buttons only, two at most, each a row no tab has.
+  const hand = (Array.isArray(input.hand) ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
+    const row = readRow(r, false, false, opts);
+    if (!row || row.kind !== "button" || rows.has(row.id)) return [];
+    rows.add(row.id);
+    delete row.bar;
+    return [row];
+  });
+  if (hand.length) world.hand = hand;
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 

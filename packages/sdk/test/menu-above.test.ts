@@ -297,6 +297,18 @@ describe("what a world takes from above", () => {
     return vi.advanceTimersByTimeAsync(50).then(() => expect(w.pressed).toEqual([["room-join", undefined]]));
   });
 
+  it("is a press on what is in the visitor's hand, said upward as `hand`, though the Bag it stands in is never said", async () => {
+    const w = make();
+    w.controls.add({ id: "item-use", section: "bag", label: "Fire", hotbar: true, lead: true, act: (t?: string) => void w.pressed.push(["item-use", t]) });
+    w.say(HAS);
+    await vi.advanceTimersByTimeAsync(200);
+    const world = w.sent.filter((x) => x.world).at(-1)?.world as { hand?: { id: string }[]; sections: { id: string }[] };
+    expect([world.hand?.map((r) => r.id), world.sections.some((s) => s.id === "bag")]).toEqual([["item-use"], false]);
+    for (const id of ["item-use", "bag-item"]) w.say({ nswp: "menu", press: id });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(w.pressed).toEqual([["item-use", undefined]]);
+  });
+
   it("is what was typed into a row, at the press", async () => {
     const w = make();
     w.say(HAS);

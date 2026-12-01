@@ -29,7 +29,10 @@ export const WORLDS = "world:";
 /** How long a world is given to say that what the visitor took up is in their hand, before it is taken not to be. */
 const HOLD_MS = 4000;
 
-/** The most keys on the bar: the client's own come first, then the world's while there is room. */
+/**
+ * The most keys a place puts on the bar, as a world's own bar has (ui/model.ts): what is in the hand, the client's
+ * own keys, then the world's while there is room. The things the visitor keeps there follow, and the bar scrolls.
+ */
 const BAR_MOST = 6;
 
 const iconOf = (name: string | undefined): IconName | null => (name && Object.prototype.hasOwnProperty.call(ICONS, name) ? (name as IconName) : null);
@@ -75,7 +78,11 @@ const cardOf = (card: MenuCard, sent?: unknown): UiCard => ({
  *   are the world's to say.
  * - A tab every place has keeps the client's name and icon for it, and the client's rows come first in it.
  * - A tab of the world's own stands after every other, and carries the world's name.
- * - The bar is the client's keys, then the world's while there is room; the visitor's pinned tabs follow.
+ * - The bar: what is in the visitor's hand does first (`hand`, "Fire" and "Reload"), since it is what they are
+ *   doing; then the client's own keys (Home); then the world's keys while there are fewer than six in all; then the
+ *   things the visitor keeps there (`kept`). When it is full, the world's keys are what is left off, last first.
+ *   Nothing in the hand, of the client's or kept is left off: the bar scrolls past the screen's edge instead. The
+ *   visitor's pinned tabs follow.
  * - The look is the visitor's own. A world's colour doesn't tint the menu.
  */
 export function mergeView(base: UiView, world: MenuWorld | null, from: { address: string; pins: readonly string[]; pictures?: ReadonlyMap<string, unknown> }): UiView {
@@ -117,11 +124,16 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     if (standard) sections.push(section);
     else own.push(section);
   };
+  // What is in the hand does: at the head of the visitor's Bag where this client has one, as in the world's own menu.
+  const hand = (world.hand ?? []).map((row) => itemOf(row, from.pictures?.get(row.id)));
+  sections.find((s) => s.id === "bag")?.items.unshift(...hand);
   // In the menu's own order, the client's own extra tabs after, and the world's own last of all.
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
   // The client's keys and the world's, then the things the visitor keeps on their bar themselves (`kept`), after all
   // of a place's own: their order is theirs, wherever they are.
-  const bar = [...[...base.hotbar.filter((i) => !i.kept), ...onBar].slice(0, BAR_MOST), ...base.hotbar.filter((i) => i.kept)];
+  const placeKeys = base.hotbar.filter((i) => !i.kept);
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length);
+  const bar = [...hand, ...placeKeys, ...onBar.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {
@@ -619,7 +631,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     if (!world || !id.startsWith(WORLDS)) return null;
     const rowId = id.slice(WORLDS.length);
     for (const s of world.sections) for (const row of s.rows) if (row.id === rowId) return row;
-    return null;
+    return world.hand?.find((row) => row.id === rowId) ?? null;
   };
   const host = () => {
     try {
