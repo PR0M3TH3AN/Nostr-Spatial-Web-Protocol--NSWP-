@@ -60,3 +60,14 @@ Bowling: take a ball, aim, throw (with spin), next ball. In a headset the
 throw is the arm's own swing and release, the spin from the wrist. Tried
 on a desk in the playground first; the headset's waits on the owner's
 Quest.
+
+## Tried in the playground (D156, D157, 2026-11-30)
+
+Bowling's meanings in the four ways (D156), then using any thing (D157):
+which thing is meant in each way of playing, a prompt saying what a press
+does, and one table of inputs with F as use, take, talk and swing on an
+intense desk. What it corrected: a kind `release` and a meaning `place`
+were missing; "next ball" is not a meaning; an intense desk's keys must
+change with where the player is; Escape belongs to the kit's menu there;
+and a phone needs a use button for the nearest thing. The headset's own
+throw and a real phone are untried. Not in the kit.
