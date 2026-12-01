@@ -1,0 +1,116 @@
+{
+  "description": "How closed a visitor's hands are (docs/plans/docent-figure.md, phase 2, slice 3), said to a room as `hands:<lt><ls><rt><rs>`: four digits in tenths, the left trigger, the left squeeze, the right trigger and the right squeeze, 0 open to 9 fully closed (anything from 0.95 up is said as 9). From a controller, its trigger and squeeze buttons; from a tracked hand, the trigger is the pinch and the squeeze how far its other three fingers are curled. None tracked is `hands:0000`. `said`: hands as they are said. `read`: a word as a receiver reads it, or null for anything else.",
+  "said": [
+    {
+      "name": "the_right_grip_squeezed",
+      "hands": {
+        "left": {
+          "trigger": 0,
+          "squeeze": 0
+        },
+        "right": {
+          "trigger": 0,
+          "squeeze": 0.9
+        }
+      },
+      "word": "hands:0009"
+    },
+    {
+      "name": "to_the_tenth",
+      "hands": {
+        "left": {
+          "trigger": 0.34,
+          "squeeze": 0.06
+        },
+        "right": {
+          "trigger": 0.55,
+          "squeeze": 0.14
+        }
+      },
+      "word": "hands:3161"
+    },
+    {
+      "name": "fully_closed_is_said_as_9",
+      "hands": {
+        "left": {
+          "trigger": 1,
+          "squeeze": 1
+        },
+        "right": {
+          "trigger": 0.96,
+          "squeeze": 0.94
+        }
+      },
+      "word": "hands:9999"
+    },
+    {
+      "name": "none_is_open",
+      "hands": null,
+      "word": "hands:0000"
+    },
+    {
+      "name": "nothing_below_open",
+      "hands": {
+        "left": {
+          "trigger": -1,
+          "squeeze": 0
+        },
+        "right": {
+          "trigger": 0,
+          "squeeze": 0
+        }
+      },
+      "word": "hands:0000"
+    }
+  ],
+  "read": [
+    {
+      "name": "the_right_grip_squeezed",
+      "word": "hands:0009",
+      "expect": {
+        "left": {
+          "trigger": 0,
+          "squeeze": 0
+        },
+        "right": {
+          "trigger": 0,
+          "squeeze": 0.9
+        }
+      }
+    },
+    {
+      "name": "a_pinch_and_a_point",
+      "word": "hands:3161",
+      "expect": {
+        "left": {
+          "trigger": 0.3,
+          "squeeze": 0.1
+        },
+        "right": {
+          "trigger": 0.6,
+          "squeeze": 0.1
+        }
+      }
+    },
+    {
+      "name": "three_digits",
+      "word": "hands:009",
+      "expect": null
+    },
+    {
+      "name": "a_tenth_past_nine",
+      "word": "hands:00910",
+      "expect": null
+    },
+    {
+      "name": "not_a_digit",
+      "word": "hands:00a0",
+      "expect": null
+    },
+    {
+      "name": "empty",
+      "word": "hands:",
+      "expect": null
+    }
+  ]
+}

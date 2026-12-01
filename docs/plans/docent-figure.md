@@ -460,7 +460,7 @@ Proposed word: **`size:<eye>,<reach>,<sitting>`**, for example
 
 Proposed word: **`hands:<lt><ls><rt><rs>`**, four digits from 0 to 9: the left
 trigger, the left squeeze, the right trigger, the right squeeze, in tenths. For
-example `hands:0090` is the right hand's grip squeezed.
+example `hands:0009` is the right hand's grip squeezed (written `hands:0090` until slice 3, which by this order is the right trigger).
 - **From controllers:** the trigger and squeeze buttons' values.
 - **From tracked hands:** the trigger is the pinch (how near the thumb's and
   the index's tips are), and the squeeze is how far the other three fingers
