@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A plan: games played with the items visitors hold** (`docs/plans/games-with-items.md`, for the orchestrator's answer; nothing built). On the owner's pick ("Game needs from kit"): an item's numbers as data in its note, a world told where a sent thing landed, a world's say over an item's supply, a world's own bodies holding and firing the same item with no script run, and which moving part goes with which moment; with a look at whether the blaster shows its clip to its holder (at a desk yes, on a phone no) and one way for a world to ask what the kit's bars cover.
+
 ## 0.106.0
 
 - **In a headset, what you hold is in your own hand by its grip** (piece B, step 3a; SDK `presence.ts` (`Presence.ownHeld`), `held.ts` (`heldTurn`, `heldInPalm`, `mirroredGrip`, `palmOnGrip`), `held-hands.ts` (`HeldModel.hold`, `.palm`, `.holding`, `heldModelOn`); `packages/sdk/assets/hands/hand-left.glb`, `hand-right.glb`; the test hook `ownHeld`; `trials/docent-headset.mjs`).
