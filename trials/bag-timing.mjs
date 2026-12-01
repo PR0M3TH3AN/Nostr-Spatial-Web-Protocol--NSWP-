@@ -124,6 +124,9 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
     if (kind === "world") await ctx.addInitScript(`if (location.hostname === ${JSON.stringify(WORLD)}) window.__nswpTrial = { has: ${JSON.stringify(coords)} };`);
     if (kind === "own") await ctx.addInitScript(`if (location.hostname === ${JSON.stringify(WORLD)} && !location.pathname.startsWith("/client/")) window.__nswpTrial = { has: ${JSON.stringify(coords)}, own: true };`);
+    // In the client's page: each picture word it hears from the world below, by id and when, and each world word's
+    // Bag rows: what the client could have let go and when.
+    if (kind === "own") await ctx.addInitScript(`if (location.pathname.startsWith("/client/")) { window.__heard = []; addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "menu") return; if (d.picture) window.__heard.push([Date.now(), "picture", d.id]); else if (d.world) window.__heard.push([Date.now(), "world", (d.world.sections.find((s) => s.id === "bag")?.rows ?? []).filter((r) => r.kind === "tile").map((r) => r.id.split("-").slice(2).join("-")).join(",")]); }); }`);
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
       const relay = new URL(ws.url()).host;
       const wait = RELAY_MS[relay];
@@ -208,8 +211,9 @@ try {
         why: picture ? undefined : !id ? "no tile for it" : "no picture within a minute",
       }];
     }));
+    const heard = kind === "own" ? await p.evaluate(() => window.__heard ?? null) : null;
     const marks = await p.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("TIMING")).map((m) => [Math.round(performance.timeOrigin + m.startTime), m.name.slice(7)]));
-    return { marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
+    return { heard: heard && heard.map(([at, what, id]) => [at - opened, what, id]), openedAt: opened, marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
   };
   const KINDS = (process.env.KINDS ?? "world,client,own").split(",");
   for (let run = 0; run < RUNS; run++) for (const kind of KINDS) {
@@ -224,6 +228,7 @@ try {
       const most = (k) => (tiles.every((t) => typeof t[k] === "number") ? Math.max(...tiles.map((t) => t[k])) : null);
       const key = `${where}, ${visitName} visit`;
       (summary[key] ??= []).push({ named: most("named"), filesAsked: most("fileAsked"), allPictures: most("picture"), never: tiles.filter((t) => t.picture === null).length });
+      if (tiles.some((t) => t.picture === null)) (results.unpictured ??= []).push({ key, run, tiles: v.per, heard: v.heard ?? null, openedAt: v.openedAt });
     }
     if (run < RUNS - 1) {
       await ctx.close();
