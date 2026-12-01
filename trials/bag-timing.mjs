@@ -103,6 +103,13 @@ const browser = await pw.chromium.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", `--ignore-certificate-errors-spki-list=${spki}`, `--host-resolver-rules=MAP ${WORLD} 127.0.0.1:${PORT}, MAP ${CLIENT} 127.0.0.1:${PORT}, MAP ${FILES} 127.0.0.1:${PORT}, MAP * ~NOTFOUND`],
 });
 const results = {};
+// Each case `RUNS` times (a fresh guest each time), as this machine's load swings: the median, and the range.
+const RUNS = Number(process.env.RUNS ?? 3);
+const summary = {};
+const median = (xs) => {
+  const v = xs.filter((x) => typeof x === "number").sort((a, b) => a - b);
+  return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
+};
 try {
   /** A fresh guest's browser: its own storage and cache, kept across the two visits. */
   const guest = async (asClient) => {
@@ -192,13 +199,6 @@ try {
     }));
     const marks = await p.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("TIMING")).map((m) => [Math.round(performance.timeOrigin + m.startTime), m.name.slice(7)]));
     return { marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
-  };
-  // Each case `RUNS` times (a fresh guest each time), as this machine's load swings: the median, and the range.
-  const RUNS = Number(process.env.RUNS ?? 3);
-  const summary = {};
-  const median = (xs) => {
-    const v = xs.filter((x) => typeof x === "number").sort((a, b) => a - b);
-    return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
   };
   for (let run = 0; run < RUNS; run++) for (const asClient of [false, true]) {
     const where = asClient ? "under a stand-in client" : "a world alone";
