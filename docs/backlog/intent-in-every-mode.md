@@ -7,7 +7,8 @@
 - **Who:** the plan (`docs/plans/twelve-games.md`, its ninth layer); the
   agents session first, in bowling; then the kit (`actions.ts`, the
   controls) by names given. Not briefed to build in the kit.
-- **State:** a plan is next for the kit (the owner, 2026-12-01). Asked
+- **State:** planned, 2026-12-01: `docs/plans/intent-in-every-mode.md`, waiting for the orchestrator's answer; no
+  code. Before that, a plan was next for the kit (the owner, 2026-12-01). Asked
   "After the current kit work, should the builder plan game controls for
   every way of playing?" (the touch stick and buttons, a game's table of
   inputs, a world knowing how the visitor moves; VR first as he said on
