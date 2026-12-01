@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A Bag tile no longer stays unnamed when its only relay with the note opens late** (core `queryRelays`, `RELAY_ANSWER_MS`; SDK `item-store.ts`, `ITEM_ASK_AGAIN`). On the live portal (0.103.0), one tile in two first visits stayed its raw name for 45 s.
+  - **The cause:** a relay's time to answer was counted from when its connection was made, not from when it was asked. A page opening many connections at once (six items, each asked of three relays) asked the last item's relays 0.2 s before the bound; the one with the note answered just after, onto a closed connection. With no relay having said it was done, the backup relays were asked, had nothing, and the item settled as not found; nothing asked again.
+  - **Now** a relay whose connection opened late has 1.5 s from being asked, at least. And an item not found is asked for again on its own, 5 and 10 seconds later, and the Bag is told when it comes.
+
 ## 0.103.0
 
 - **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).
