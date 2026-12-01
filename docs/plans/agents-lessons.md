@@ -1952,6 +1952,40 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A squad falls back together; and the yard nobody could walk into (D171, 2026-12-01; free)
+
+- **A fault first.** The owner, with a picture from the yard's edge: "how
+  do i play this? It wont let me in the yard?" The arena's floor is shut
+  for a step at its rim, to keep fighters in, and the page asked that floor
+  where the visitor could stand. Every check from D167 to D170 had placed
+  the visitor inside, so none found it. Fixed (`WaveGame.canStand`: anywhere
+  in the yard not in a wall), with a test that walks in from each edge and
+  a headless script that walked in on the W key from all four (eb5a0d1).
+- **The owner:** "Yes, fall back" (the last of the four squad tactics
+  agreed at D167).
+- **Fall Back Together** (key `fallback`): a squad with one just down and
+  another at 3 health or less, or half of them at 2 or less, goes as one to
+  a place out of every known enemy's sight, 9 m or more off, each to its
+  own spot. They wait until each is at 4 health or 14 s have passed;
+  pressed there, they fight. Not again for 25 s.
+- **A fighter has a `squad`;** each of the yard's gates sends its own, so
+  one squad falls back while another fights on. Called and spoken: "Fall
+  back!" (cuts in) and "Go again!".
+- **Fair fight,** 60 seeds, three set-ups, both scorings: no difference
+  seen in any of six; five lean to cost (-0.08 to -0.48). Off in `ALL_ON`
+  and `FIGHT_ON`; on in `WAVE_ON`.
+- **Checked:** seven new tests; all 1,133 tests passed, but the runner
+  reported one of its own workers slow to answer on a busy machine, which
+  fails the gate's first step; the build and the secrets check were run by
+  hand after it and passed. Not rerun clean. Not checked: a fall-back seen
+  happening in the page; played by a person; a headset. On
+  `agents/playground` (e309e72), not merged.
+- *For agents:* a squad is a name on a fighter; what a group does together
+  is asked of the group in one place.
+- *For worlds and their trials:* a check must reach a place the way a
+  visitor does, on foot from outside: four reports' checks all began inside
+  the yard. A game's floor for its own bodies is not the visitor's floor.
+
 ## The yard's callouts spoken, each hostile in its own voice (D170, 2026-12-01; free)
 
 - **The owner:** "Add voices first".
