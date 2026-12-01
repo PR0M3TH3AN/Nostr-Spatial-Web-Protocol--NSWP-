@@ -51898,7 +51898,9 @@ void main() {
     };
   };
   var ITEM_KEEP_DB = "nswp-items";
-  var ITEM_KEEP_STILLS_FLAG = "nswp-items:stills";
+  var ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" };
+  var ITEM_KEEP_USE = "use";
+  var ITEM_KEEP_FILE_TOUCH_MS = 10 * 6e4;
   var ITEM_KEEP_STORES = ["notes", "stills", "files"];
   var keepAsked = (req) => new Promise((ok, no4) => (req.onsuccess = () => ok(req.result), req.onerror = () => no4(req.error)));
   async function keepInIndexedDb(factory) {
@@ -51906,9 +51908,12 @@ void main() {
     let db;
     try {
       db = await new Promise((ok, no4) => {
-        const req = factory.open(ITEM_KEEP_DB, 1);
+        const req = factory.open(ITEM_KEEP_DB, 2);
         req.onupgradeneeded = () => {
-          for (const name of ITEM_KEEP_STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
+          for (const name of ITEM_KEEP_STORES) {
+            const store2 = req.result.objectStoreNames.contains(name) ? req.transaction.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
+            if (!store2.indexNames.contains(ITEM_KEEP_USE)) store2.createIndex(ITEM_KEEP_USE, ["used", "size"]);
+          }
         };
         req.onsuccess = () => ok(req.result);
         req.onerror = () => no4(req.error);
@@ -51925,7 +51930,19 @@ void main() {
         const t = tx(store2, "readwrite");
         await Promise.all(keys.map((k) => keepAsked(t.objectStore(store2).delete(k))));
       },
-      list: async (store2) => (await keepAsked(tx(store2, "readonly").objectStore(store2).getAll())).map(({ key, used: used2, size }) => ({ key, used: used2, size })),
+      // By the index's keys alone: no picture or file is read to be listed.
+      list: (store2) => new Promise((ok, no4) => {
+        const all = [];
+        const req = tx(store2, "readonly").objectStore(store2).index(ITEM_KEEP_USE).openKeyCursor();
+        req.onerror = () => no4(req.error);
+        req.onsuccess = () => {
+          const at = req.result;
+          if (!at) return ok(all);
+          const [used2, size] = at.key;
+          all.push({ key: at.primaryKey, used: used2, size });
+          at.continue();
+        };
+      }),
       count: async (store2) => await keepAsked(tx(store2, "readonly").objectStore(store2).count()),
       clear: async () => {
         const t = tx(ITEM_KEEP_STORES, "readwrite");
@@ -51965,7 +51982,7 @@ void main() {
     const read6 = (store2, key) => use(async (b) => {
       const e = await b.get(store2, key);
       if (!e) return null;
-      void b.put(store2, { ...e, used: now() }).catch(() => {
+      if (store2 !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store2, { ...e, used: now() }).catch(() => {
       });
       return e.value;
     }, null);
@@ -51974,18 +51991,19 @@ void main() {
       await trim(b, store2);
       return true;
     }, false);
-    let stillsKept = o.memory ? false : null;
-    const stillsFlag = (to) => {
-      if (to !== void 0) stillsKept = to;
-      if (o.memory) return stillsKept === true;
+    const flags = { stills: o.memory ? false : null, files: o.memory ? false : null };
+    const keptFlag = (store2, to) => {
+      if (to !== void 0) flags[store2] = to;
+      if (o.memory) return flags[store2] === true;
+      const key = ITEM_KEEP_FLAGS[store2];
       try {
-        if (to === true) globalThis.localStorage?.setItem(ITEM_KEEP_STILLS_FLAG, "1");
-        else if (to === false) globalThis.localStorage?.removeItem(ITEM_KEEP_STILLS_FLAG);
-        else stillsKept ?? (stillsKept = globalThis.localStorage ? globalThis.localStorage.getItem(ITEM_KEEP_STILLS_FLAG) === "1" : true);
+        if (to === true) globalThis.localStorage?.setItem(key, "1");
+        else if (to === false) globalThis.localStorage?.removeItem(key);
+        else flags[store2] ?? (flags[store2] = globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true);
       } catch {
-        stillsKept ?? (stillsKept = true);
+        flags[store2] ?? (flags[store2] = true);
       }
-      return stillsKept !== false;
+      return flags[store2] !== false;
     };
     const stillKey = (model2, tints) => `${model2}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
     return {
@@ -52003,19 +52021,21 @@ void main() {
         return typeof Blob !== "undefined" && kept2 instanceof Blob ? kept2 : null;
       },
       async keepStill(model2, tints, picture2) {
-        if (await write("stills", stillKey(model2, tints), picture2, 1)) stillsFlag(true);
+        if (await write("stills", stillKey(model2, tints), picture2, 1)) keptFlag("stills", true);
       },
-      mayHaveStills: () => allowed() && stillsFlag(),
+      mayHaveStills: () => allowed() && keptFlag("stills"),
       async file(sha2562) {
         const kept2 = await read6("files", sha2562);
         return kept2 instanceof Uint8Array ? kept2 : kept2 instanceof ArrayBuffer ? new Uint8Array(kept2) : null;
       },
       async keepFile(sha2562, bytes) {
         if (bytes.length > ITEM_KEEP_LIMITS.files) return;
-        await write("files", sha2562, bytes, bytes.length);
+        if (await write("files", sha2562, bytes, bytes.length)) keptFlag("files", true);
       },
+      mayHaveFiles: () => allowed() && keptFlag("files"),
       async clear() {
-        stillsFlag(false);
+        keptFlag("stills", false);
+        keptFlag("files", false);
         const b = await ready2;
         await b?.clear().catch(() => {
         });
@@ -52074,6 +52094,15 @@ void main() {
     return pageKeep;
   }
   var AGAIN_MS = 4e3;
+  var KEPT_FILE_GRACE_MS = 1500;
+  async function keptFileHash(bytes) {
+    try {
+      const subtle = globalThis.crypto?.subtle;
+      if (subtle) return bytesToHex(new Uint8Array(await subtle.digest("SHA-256", bytes)));
+    } catch {
+    }
+    return bytesToHex(sha256(bytes));
+  }
   function createItemStore(opts = {}) {
     const query = opts.query ?? queryRelays;
     const now = opts.now ?? (() => Date.now());
@@ -52110,6 +52139,13 @@ void main() {
       setTimeout(() => {
         if (kept2.get(key) === asked2) kept2.delete(key);
       }, AGAIN_MS);
+    };
+    const keptFile = async (sha, most) => {
+      if (!keep6 || !showsItems() || !keep6.mayHaveFiles()) return null;
+      let late;
+      const bytes = await Promise.race([keep6.file(sha).catch(() => null), new Promise((ok) => late = setTimeout(() => ok(null), KEPT_FILE_GRACE_MS))]);
+      clearTimeout(late);
+      return bytes && bytes.length <= most && await keptFileHash(bytes) === sha ? bytes : null;
     };
     const file = (named2, most) => {
       let got = files2.get(named2.sha256);
@@ -52190,10 +52226,15 @@ void main() {
         if (!showsItems()) return Promise.resolve(null);
         let got = models2.get(named2.model.sha256);
         if (!got) {
-          const asking = file(named2.model, ITEM_BUDGET.bytes).then((bytes) => {
+          const sha = named2.model.sha256;
+          const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept2) => {
+            const bytes = kept2 ?? await file(named2.model, ITEM_BUDGET.bytes);
             const read6 = bytes ? readGlb(bytes) : null;
-            if (!bytes && !refused.has(named2.model.sha256)) forgetSoon(models2, named2.model.sha256, asking);
-            return bytes && read6?.ok ? { bytes, count: read6.count } : null;
+            if (!bytes && !refused.has(sha)) forgetSoon(models2, sha, asking);
+            if (!bytes || !read6?.ok) return null;
+            if (!kept2) void keep6?.keepFile(sha, bytes).catch(() => {
+            });
+            return { bytes, count: read6.count };
           });
           got = asking;
           models2.set(named2.model.sha256, got);
@@ -62256,6 +62297,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/kept-stills.ts
   var KEPT_STILL_GRACE_MS = 1500;
+  var KEPT_THUMB_MS = 2e4;
   var KEPT_STILL_WRITE_MS = 300;
   var keptStillIdle = (fn) => {
     const g = globalThis;
@@ -62300,10 +62342,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const looking = /* @__PURE__ */ new Map();
     const keeping = /* @__PURE__ */ new Set();
     const thumbs = /* @__PURE__ */ new Map();
+    const thumbSince = /* @__PURE__ */ new Map();
+    const thumbMs = o.thumbMs ?? KEPT_THUMB_MS;
     const keyOf = (item, tints) => `${item.model.sha256}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
-    const thumbOf = (item) => {
+    const thumbOf = (item, tints, key) => {
       const named2 = item.thumb;
       if (!named2 || !o.thumb) return null;
+      if (o.refused?.(item) || inner.gaveUp?.(item, tints)) return null;
+      let since = thumbSince.get(key);
+      if (since === void 0) {
+        thumbSince.set(key, since = now());
+        setTimeout(tell2, thumbMs + 1);
+      }
+      if (now() - since > thumbMs) return null;
       if (thumbs.has(named2.sha256)) return thumbs.get(named2.sha256) ?? null;
       thumbs.set(named2.sha256, null);
       void o.thumb(item).then((bytes) => bytes ? decode(new Blob([bytes])) : null).then((canvas) => {
@@ -62339,14 +62390,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             if (canvas || !keeping.has(key)) tell2();
           });
         }
-        return thumbOf(item);
+        return thumbOf(item, tints, key);
       }
       const drawn2 = inner.still(item, tints);
       if (drawn2) {
         keepDrawn(key, item, tints, drawn2);
         return drawn2;
       }
-      return thumbOf(item);
+      return thumbOf(item, tints, key);
     };
     return {
       still,
@@ -62430,7 +62481,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let asking = "";
     let taking = "";
     const say3 = (text2) => controls2.say(text2);
-    const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {} }) : null;
+    const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {}, ...items2.elsewhere ? { refused: (item) => items2.elsewhere({ model: item.model, script: null }) } : {} }) : null;
     const still = (item) => () => {
       const described = items2.known(item);
       return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
@@ -63116,7 +63167,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       onChange(fn) {
         watchers8.add(fn);
-      }
+      },
+      // Tried five times, a while apart, and never drawn.
+      gaveUp: (item, tints) => (tries.get(keyOf(item, tints)) ?? 0) > 5
     };
   }
 

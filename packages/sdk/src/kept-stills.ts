@@ -27,6 +27,10 @@ export interface KeptStillsOptions {
   keep?: ItemKeep | null;
   /** An item's own small picture, fetched and checked by its hash (`ItemStore.thumb`). Left out, none is shown. */
   thumb?: (item: Item) => Promise<Uint8Array | null>;
+  /** Whether an item's model was refused for where it is kept (`ItemStore.elsewhere`): then its thumb isn't shown. */
+  refused?: (item: Item) => boolean;
+  /** At most how long a thumb stands in for a model that hasn't been drawn, in ms. Left out, `KEPT_THUMB_MS`. */
+  thumbMs?: number;
   /** Pixels along each side of a picture. Left out, 256. */
   size?: number;
   /** A kept or fetched picture made into one to show. For tests; left out, the browser decodes it. */
@@ -44,6 +48,13 @@ export interface KeptStillsOptions {
  * world's busy page a read can take over a second (bag-timing), and a kept still is still far sooner than drawing.
  */
 export const KEPT_STILL_GRACE_MS = 1500;
+
+/**
+ * At most how long an item's `thumb` is shown while its model isn't drawn, in ms: it stands in for the model, so it
+ * goes when drawing it has given up, the model was refused, or this long has passed. A model that never draws can't
+ * keep a picture of its maker's choosing on show; the tile shows the item's letters.
+ */
+export const KEPT_THUMB_MS = 20_000;
 
 /** At most how long a drawn still waits for an idle moment before it is kept, in ms. */
 const KEPT_STILL_WRITE_MS = 300;
@@ -102,16 +113,30 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
   const keeping = new Set<string>();
   /** Items' own small pictures, by their hash: null while on their way or where there is none to show. */
   const thumbs = new Map<string, HTMLCanvasElement | null>();
+  /** When each model's thumb was first wanted, by the model's hash and the tints. */
+  const thumbSince = new Map<string, number>();
+  const thumbMs = o.thumbMs ?? KEPT_THUMB_MS;
 
   const keyOf = (item: Item, tints?: Record<string, string>) =>
     `${item.model.sha256}|${Object.entries(tints ?? {})
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([slot, color]) => `${slot}=${color}`)
       .join(",")}`;
-  /** The item's own small picture, asked for once, while none is kept or drawn. */
-  const thumbOf = (item: Item): HTMLCanvasElement | null => {
+  /**
+   * The item's own small picture, asked for once, while none is kept or drawn: and only while the model may yet be
+   * drawn (not given up on, not refused, and for `thumbMs` at most).
+   */
+  const thumbOf = (item: Item, tints: Record<string, string> | undefined, key: string): HTMLCanvasElement | null => {
     const named = item.thumb;
     if (!named || !o.thumb) return null;
+    if (o.refused?.(item) || inner.gaveUp?.(item, tints)) return null;
+    let since = thumbSince.get(key);
+    if (since === undefined) {
+      thumbSince.set(key, (since = now()));
+      // Told when its time is up, so the tile shows the letters.
+      setTimeout(tell, thumbMs + 1);
+    }
+    if (now() - since > thumbMs) return null;
     if (thumbs.has(named.sha256)) return thumbs.get(named.sha256) ?? null;
     thumbs.set(named.sha256, null);
     void o
@@ -161,7 +186,7 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
             if (canvas || !keeping.has(key)) tell();
           });
       }
-      return thumbOf(item);
+      return thumbOf(item, tints, key);
     }
     // None kept: drawn, and kept once it is.
     const drawn = inner.still(item, tints);
@@ -169,7 +194,7 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
       keepDrawn(key, item, tints, drawn);
       return drawn;
     }
-    return thumbOf(item);
+    return thumbOf(item, tints, key);
   };
 
   return {

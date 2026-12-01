@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).
+  - **A model's file is kept** once its bytes matched its hash and the kit's reader took it, and checked against its hash again each time it is read: a thing held, worn or pinned, or turning in the Bag, is read from the device on the next visit. 32 MB at most, the least recently used first; a first visit never waits for the keep.
+  - **A `thumb` stands in only while its model may yet be drawn:** where drawing it was given up on, the model was refused, or 20 seconds have passed, the tile shows the item's letters.
+
 - **The Bag's pictures kept on the device** (item pictures, PR B; SDK `kept-stills.ts` (`keptStills`, `KeptStillsOptions`, `KEPT_STILL_GRACE_MS`), `item-keep.ts` (`ItemKeep.mayHaveStills`), `bagging.ts` (`BaggingOptions.keep`), `item-store.ts` (`ItemStore.thumb`, `ITEM_BUDGET.thumb`, `pageItemKeep`), `nswp-sdk/bag` (`createItemKeep`, `ItemKeep`, `ITEM_KEEP_LIMITS`, `pageItemKeep`, `keptStills`); protocol/17).
   - **A still the Bag drew is kept,** by the model's hash and the tints, and shown on the next visit before anything is fetched or drawn: whatever draws pictures (a world's own view, a client's frame) is asked only for stills not kept. A first visit never waits for the keep (`ItemKeep.mayHaveStills`, said at once from the device); a second waits for its read, up to 1.5 s (`KEPT_STILL_GRACE_MS`).
   - **Only for the model the item's current note names:** a newer note naming another model shows the item's own small picture (`thumb`) where its maker gave one, else its letters, until the new still is drawn. A `thumb` is fetched and checked by its hash (200 KB at most) and never kept.

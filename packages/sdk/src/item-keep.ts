@@ -34,7 +34,10 @@ export interface ItemKeep {
   mayHaveStills(): boolean;
   /** A file's bytes by their hash, as they were kept: whoever reads them checks the hash. Null where none is kept. */
   file(sha256: string): Promise<Uint8Array | null>;
+  /** Keep a file's bytes: only once they matched their hash and the kit's reader took them (item-store.ts). */
   keepFile(sha256: string, bytes: Uint8Array): Promise<void>;
+  /** Whether any file may be kept here, answered at once: false where none has been since the keep was last cleared. */
+  mayHaveFiles(): boolean;
   /** Forget everything kept. */
   clear(): Promise<void>;
 }
@@ -81,8 +84,12 @@ const keepInMemory = (): Backend => {
 };
 
 const ITEM_KEEP_DB = "nswp-items";
-/** Said on the device once a still is kept, and unsaid when the keep is cleared (`mayHaveStills`). */
-const ITEM_KEEP_STILLS_FLAG = "nswp-items:stills";
+/** Said on the device once a still or a file is kept, and unsaid when the keep is cleared (`mayHaveStills`, `mayHaveFiles`). */
+const ITEM_KEEP_FLAGS = { stills: "nswp-items:stills", files: "nswp-items:files" } as const;
+/** The index every store is listed by, to trim: when each entry was used and its size, with no value read. */
+const ITEM_KEEP_USE = "use";
+/** How seldom a kept file's "used" is written again as it is read: each write is the whole file again. */
+const ITEM_KEEP_FILE_TOUCH_MS = 10 * 60_000;
 const ITEM_KEEP_STORES: Store[] = ["notes", "stills", "files"];
 const keepAsked = <T>(req: IDBRequest<T>): Promise<T> => new Promise((ok, no) => ((req.onsuccess = () => ok(req.result)), (req.onerror = () => no(req.error))));
 
@@ -92,9 +99,13 @@ async function keepInIndexedDb(factory: IDBFactory | undefined): Promise<Backend
   let db: IDBDatabase;
   try {
     db = await new Promise<IDBDatabase>((ok, no) => {
-      const req = factory.open(ITEM_KEEP_DB, 1);
+      // 2: each store listed by when it was used and its size, so a trim reads no picture or file.
+      const req = factory.open(ITEM_KEEP_DB, 2);
       req.onupgradeneeded = () => {
-        for (const name of ITEM_KEEP_STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
+        for (const name of ITEM_KEEP_STORES) {
+          const store = req.result.objectStoreNames.contains(name) ? req.transaction!.objectStore(name) : req.result.createObjectStore(name, { keyPath: "key" });
+          if (!store.indexNames.contains(ITEM_KEEP_USE)) store.createIndex(ITEM_KEEP_USE, ["used", "size"]);
+        }
       };
       req.onsuccess = () => ok(req.result);
       req.onerror = () => no(req.error);
@@ -111,7 +122,20 @@ async function keepInIndexedDb(factory: IDBFactory | undefined): Promise<Backend
       const t = tx(store, "readwrite");
       await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
     },
-    list: async (store) => ((await keepAsked(tx(store, "readonly").objectStore(store).getAll())) as Entry[]).map(({ key, used, size }) => ({ key, used, size })),
+    // By the index's keys alone: no picture or file is read to be listed.
+    list: (store) =>
+      new Promise((ok, no) => {
+        const all: { key: string; used: number; size: number }[] = [];
+        const req = tx(store, "readonly").objectStore(store).index(ITEM_KEEP_USE).openKeyCursor();
+        req.onerror = () => no(req.error);
+        req.onsuccess = () => {
+          const at = req.result;
+          if (!at) return ok(all);
+          const [used, size] = at.key as [number, number];
+          all.push({ key: at.primaryKey as string, used, size });
+          at.continue();
+        };
+      }),
     count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
     clear: async () => {
       const t = tx(ITEM_KEEP_STORES, "readwrite");
@@ -165,8 +189,9 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
     use(async (b) => {
       const e = await b.get(store, key);
       if (!e) return null;
-      // Used just now: last to go. Not waited for, so a read is never held up behind another's write.
-      void b.put(store, { ...e, used: now() }).catch(() => {});
+      // Used just now: last to go. Not waited for, so a read is never held up behind another's write; a file's only
+      // now and then, as writing it is writing the whole file again.
+      if (store !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store, { ...e, used: now() }).catch(() => {});
       return e.value;
     }, null);
   const write = (store: Store, key: string, value: unknown, size: number): Promise<boolean> =>
@@ -175,20 +200,21 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
       await trim(b, store);
       return true;
     }, false);
-  /** That a still has been kept here, said where it can be read at once: in this page, and on the device. */
-  let stillsKept: boolean | null = o.memory ? false : null;
-  const stillsFlag = (to?: boolean): boolean => {
-    if (to !== undefined) stillsKept = to;
-    if (o.memory) return stillsKept === true;
+  /** That a still or a file has been kept here, said where it can be read at once: in this page, and on the device. */
+  const flags: Record<keyof typeof ITEM_KEEP_FLAGS, boolean | null> = { stills: o.memory ? false : null, files: o.memory ? false : null };
+  const keptFlag = (store: keyof typeof ITEM_KEEP_FLAGS, to?: boolean): boolean => {
+    if (to !== undefined) flags[store] = to;
+    if (o.memory) return flags[store] === true;
+    const key = ITEM_KEEP_FLAGS[store];
     try {
-      if (to === true) globalThis.localStorage?.setItem(ITEM_KEEP_STILLS_FLAG, "1");
-      else if (to === false) globalThis.localStorage?.removeItem(ITEM_KEEP_STILLS_FLAG);
-      else stillsKept ??= globalThis.localStorage ? globalThis.localStorage.getItem(ITEM_KEEP_STILLS_FLAG) === "1" : true;
+      if (to === true) globalThis.localStorage?.setItem(key, "1");
+      else if (to === false) globalThis.localStorage?.removeItem(key);
+      else flags[store] ??= globalThis.localStorage ? globalThis.localStorage.getItem(key) === "1" : true;
     } catch {
-      // Where it can't be said, a still may be kept: it is read for, as before.
-      stillsKept ??= true;
+      // Where it can't be said, one may be kept: it is read for, as before.
+      flags[store] ??= true;
     }
-    return stillsKept !== false;
+    return flags[store] !== false;
   };
   const stillKey = (model: string, tints?: Record<string, string>) =>
     `${model}|${Object.entries(tints ?? {})
@@ -210,19 +236,21 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
       return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
     },
     async keepStill(model, tints, picture) {
-      if (await write("stills", stillKey(model, tints), picture, 1)) stillsFlag(true);
+      if (await write("stills", stillKey(model, tints), picture, 1)) keptFlag("stills", true);
     },
-    mayHaveStills: () => allowed() && stillsFlag(),
+    mayHaveStills: () => allowed() && keptFlag("stills"),
     async file(sha256) {
       const kept = await read("files", sha256);
       return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
     },
     async keepFile(sha256, bytes) {
       if (bytes.length > ITEM_KEEP_LIMITS.files) return;
-      await write("files", sha256, bytes, bytes.length);
+      if (await write("files", sha256, bytes, bytes.length)) keptFlag("files", true);
     },
+    mayHaveFiles: () => allowed() && keptFlag("files"),
     async clear() {
-      stillsFlag(false);
+      keptFlag("stills", false);
+      keptFlag("files", false);
       const b = await ready;
       await b?.clear().catch(() => {});
     },
