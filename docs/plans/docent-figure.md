@@ -364,9 +364,11 @@ gives the page.
   count, kept as a histogram in 1 cm bins, so it costs almost nothing. A
   crouch, a lean or a look at the floor doesn't shrink anyone, and a moment
   on tiptoe or a jump doesn't grow them.
-- **Timing:** the first reading comes after 5 seconds of samples. Until then
-  the Docent is its own size. A change of size is eased in at 2 cm a second
-  at most, so nobody is seen to snap.
+- **The first minute, in a world with no reading yet:** the standard Docent,
+  until the first reading comes after 5 seconds of samples. Then one eased
+  change to it. After that the drawn size changes only when the reading
+  differs from it by more than 3 cm, eased at 2 cm a second at most. It never
+  jumps each time the estimate moves.
 
 **The reach.**
 - **Samples:** the distance from where the shoulder would be to the wrist.
@@ -391,10 +393,15 @@ gives the page.
   short or young player who is standing. The reach can:
   - A standing person's reach is about 0.35 × their eye height. A seated
     adult's reach is long for how low their head is.
-  - **Proposed:** while the reach read is more than 0.42 × the eye read, the
-    visitor is taken as seated. Their standing eye is taken as the
-    reach ÷ 0.353, within the range, and the others see the Docent sitting
-    on nothing they can see, at the height their head implies.
+  - While the reach read is more than 0.42 × the eye read, the visitor is
+    taken as seated. Their standing eye is taken as the reach ÷ 0.353,
+    within the range.
+  - **The Docent sits, never on nothing** (the orchestrator, 2026-11-30). It
+    sits on a small seat the kit draws under it (`seatUnder`), a plain low
+    pedestal in their look's glow colour, at the height their head implies.
+    The seat goes when they stand. Not knees bent under the head, which reads
+    as crouching or hurt. The artist may make a better seat later, and
+    nothing waits for it.
   - Otherwise they are taken as standing, short, and the Docent is drawn at
     its smallest with its knees bent.
 - **Seated from the first moment, before any reach is seen:** the Docent is at
@@ -402,14 +409,31 @@ gives the page.
   seconds of using the controllers.
 - **What others see of a seated visitor, then:**
   - In a seat: a Docent sitting in it.
-  - On a sofa: a Docent sitting at their height, on nothing.
+  - On a sofa: a Docent sitting at their height, on the kit's small seat.
   - For the first seconds before a reach is read: a Docent at its own size,
     crouched under their head.
-- **The question for the owner** is whether "sitting on nothing" is better
-  than crouching for the sofa case. It is the question below.
+**Theirs to keep back** (the orchestrator, 2026-11-30). The size is a
+measurement of someone's body said to a room, so it is theirs to keep back.
+- **The switch:** under Your look, **"Drawn at my own size"**, against the
+  standard Docent. It is on to start with in a headset, as the owner chose
+  "Scale to the player".
+- **One line beside it** says what is told to others: their eye height,
+  their reach, and whether they are seated.
+- **Off,** nothing of it is measured or said, and others see the standard
+  Docent.
+- **Where it is:** the switch travels as their other settings do. It is the
+  kit's row in the visitor's look tab, and a client's own Your look where the
+  client has one.
 
-**Kept, not sent on.** The reading is kept by each site in the visitor's own
-browser, so a second visit starts at their size. It is never on a link.
+**Through a door: never on a link, through the client yes** (the
+orchestrator, 2026-11-30). A link is anyone's to write and shouldn't carry a
+body's measurements. But measuring afresh for a minute in every world would
+have their body change size at each door.
+- **With a client:** the reading is kept by the visitor's own client and
+  said to the next world in its first word, whole, as `pinnedItems` are.
+- **A world opened with no client** measures for itself and keeps the
+  reading for that site.
+- **Never on a link:** settings put on a link always leave it out.
 
 ## The size, said to the room
 
@@ -417,8 +441,8 @@ Proposed word: **`size:<eye>,<reach>,<sitting>`**, for example
 `size:1.62,0.58,0`.
 - **The numbers:** the standing eye height and the arm reach in metres, to
   the centimetre, and `1` while seated (a world's seat, or taken as seated).
-- **Who says it:** only a visitor in a headset whose size has been read; a
-  flat screen says nothing.
+- **Who says it:** only a visitor in a headset whose size has been read, and
+  whose "Drawn at my own size" is on. A flat screen says nothing.
 - **When:** a few times, 700 ms apart, whenever it changes by 2 cm or more
   (and no more than once in 5 seconds), and with the look to anyone who
   comes in later.
@@ -465,7 +489,8 @@ example `hands:0090` is the right hand's grip squeezed.
 The playground's `sit` (taken then): the hips at the seat, the thighs along it,
 the shins down to the floor, the arms still reaching for the hands. It is drawn
 when `size` says `1` for sitting. A world's seat sits the visitor through
-`xrInput.sit`, which sets that.
+`xrInput.sit`, which sets that. Taken as seated with no seat of the world's
+under them, the Docent sits on `seatUnder`.
 
 ## Their own body, and what stays as it is
 
@@ -490,20 +515,23 @@ when `size` says `1` for sitting. A world's seat sits the visitor through
 | `DocentFigure.setSize(size \| null)`, `.setHands(h, holding?)`, `.size` | A figure drawn to a size, its hands closed |
 | `createSizeReader()` → `SizeReader` { `sample(head, grips, dt)`, `size`, `onChange` } (`size-reader.ts`) | Reading a visitor's size in a headset |
 | `RoomSession.setSize`, `Member.size`, event `size`; `RoomSession.setHands`, `Member.hands`, event `hands` | Said to the room |
-| `nswp:size` | Where a site keeps the reading |
+| `nswp:size` | Where a site keeps the reading, for a world opened with no client |
+| Settings `size` (`PlayerSize`), said only in a client's first word and never on a link; settings `ownSize` (boolean, travels) | The reading through a door, and the switch |
+| Row `look-size`, "Drawn at my own size" | The switch, in the kit's look tab |
+| `seatUnder` | The small seat the kit draws under a Docent taken as seated, with no seat of the world's there |
 | `trials/docent-headset.mjs` | The trials, in the made-up headset |
 
-## Questions for the orchestrator
+## Answered (the orchestrator, 2026-11-30)
 
-1. **The sofa case.** A visitor seated in their own room, in a world for
-   standing: drawn sitting on nothing at their height (proposed), or as a
-   Docent with its knees bent under their head?
-2. **Saying one's size.** A visitor's height and reach go to everyone in the
-   room, as their pose already does. Is a switch wanted ("Drawn at my size",
-   in Display, on by default), or is it simply how the Docent works?
-3. **Carrying it.** Proposed: kept by each site, never on a link. Should it
-   travel through a door as a setting, so a visitor isn't read again in each
-   world?
+1. **The sofa case:** it sits, never on nothing, on the kit's small seat
+   (`seatUnder`). Written above.
+2. **A switch:** yes, "Drawn at my own size", on to start with in a headset.
+   Off, nothing is measured or said.
+3. **Through a door:** never on a link; through the visitor's own client, in
+   its first word. A world with no client measures for itself.
+
+The room words `size:` and `hands:` are right in kind. Their names are given
+with this plan's PR.
 
 ## Slices, each its own PR under rule 16
 
@@ -515,7 +543,8 @@ when `size` says `1` for sitting. A world's seat sits the visitor through
    - **For the owner's Quest:** none yet. Nothing a headset does changes in
      this slice.
 2. **The size read and said.**
-   - **What:** `SizeReader`, the word `size`, kept per site, the arms
+   - **What:** `SizeReader`, the word `size`, the switch "Drawn at my own
+     size", kept per site and carried in a client's first word, the arms
      reaching for the hands at the fitted size.
    - **Trial:** in the made-up headset, Ada's scripted head stands at 1.80 m
      and then 1.50 m, and her reach is 0.62 m. Ben sees her Docent's eye at
@@ -534,9 +563,11 @@ when `size` says `1` for sitting. A world's seat sits the visitor through
      fist, point and pinch as yours do. With the dart blaster held, its index
      finger pulls the trigger.
 4. **Sitting.**
-   - **What:** in a world's seat and on a sofa, the playground's `sit`.
+   - **What:** in a world's seat, and on a sofa on the kit's `seatUnder`, the
+     playground's `sit`.
    - **Trial:** both, from Ben.
    - **For the owner's Quest:** sit on a sofa in the Grove; on the laptop,
-     your Docent sits at your height. In a world with a seat, it sits in it.
+     your Docent sits at your height on a small seat in your look's glow
+     colour, which goes when you stand. In a world with a seat, it sits in it.
 
 Pictures go to the orchestrator with each; none is committed.
