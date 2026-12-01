@@ -117,7 +117,8 @@ input.grabbable(mesh, { release: "return" });
 | Flicks a stick left or right | Turns 30° at once. Held, it turns once |
 | Pushes a stick forward, points at the floor, lets go | Steps there, as a select would |
 | Pulls a stick back | One step back |
-| Squeezes the grip on a thing, or pinches it with tracked fingers | Picks it up. Lets go, and it stays or goes home |
+| Squeezes the grip on a thing, or pinches it with tracked fingers | Picks it up. Lets go, and it stays, goes home, or flies as thrown |
+| Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Presses B or Y | Opens or closes the console |
 

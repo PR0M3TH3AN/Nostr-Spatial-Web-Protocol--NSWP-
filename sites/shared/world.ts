@@ -217,6 +217,9 @@ type TestHooks = {
    */
   body?: (id: string, at: [number, number], yaw: number, item: string) => Promise<{ ok: boolean; said: string }>;
   sendFor?: (id: string, at: [number, number, number]) => boolean;
+  /** How the last thing let go in a headset was thrown (`XrInput.lastThrow`), and a small box to throw, for a trial. */
+  lastThrow?: () => unknown;
+  throwBox?: (x: number, y: number, z: number) => void;
   /** How the visitor plays now, as a world's own code reads it (`controls.moving()`). */
   moving?: () => string;
   /** Try a hold for what a visitor holds on a flat screen (held-view.ts), in place of the kit's; null for the kit's. */
@@ -1256,6 +1259,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.itemUse = () => presence.play?.use();
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
   hooks.moving = () => controls.moving();
+  // A headset's throw, for a trial: how the last thing let go was thrown, and a small box to throw.
+  hooks.lastThrow = () => input?.lastThrow ?? null;
+  hooks.throwBox = (x, y, z) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0xff9f1c }));
+    box.name = "trial-throw-box";
+    box.position.set(x, y, z);
+    scene.add(box);
+    if (input) input.grabbable(box, { release: "throw", far: false, reach: 0.15 });
+    else toHold.push([box, { release: "throw", far: false, reach: 0.15 }]);
+  };
   hooks.heldHold = (hold) => void (trialHold = hold);
   hooks.heldOnView = () => presence.heldOnView();
   hooks.heldHoldKit = () => HELD_HOLD;
