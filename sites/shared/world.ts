@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -211,6 +211,12 @@ type TestHooks = {
   /** How far the view is tilted by dragging, in degrees: up is positive. */
   tilt?: () => number;
   itemUse?: () => void;
+  /**
+   * One of the world's own bodies, as a game's code would stand one (`Play.bodyHolds`): a Docent at a place, facing a
+   * way, holding an item by its coordinate; and it firing at a point (`Play.sendFor`). For trials.
+   */
+  body?: (id: string, at: [number, number], yaw: number, item: string) => Promise<{ ok: boolean; said: string }>;
+  sendFor?: (id: string, at: [number, number, number]) => boolean;
   /** What this visitor carries of a thing, as a world's own code says it (`Play.supply`), and a refill: for trials. */
   supply?: (name: string, given: { carried: number; most: number } | null) => void;
   refill?: (name: string, n: number) => void;
@@ -1299,6 +1305,25 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     figures.push(figure);
     return figure.look;
   };
+  // A world's own body for a trial, run by this page as a game's code would run one: stood, holding, stepped each frame.
+  const docents: DocentFigure[] = [];
+  (window as unknown as { __dbgBodies: unknown }).__dbgBodies = docents;
+  hooks.body = async (id, [x, z], yaw, coordinate) => {
+    const docent = createDocent(id);
+    docent.head.position.set(x, rig.position.y + 1.6, z);
+    docent.head.rotation.y = THREE.MathUtils.degToRad(yaw);
+    scene.add(docent.group);
+    docents.push(docent);
+    if (!(await docent.ready)) return { ok: false, said: "its body didn't arrive" };
+    const described = await items.describe(coordinate);
+    if (!described) return { ok: false, said: "no such item" };
+    const model = await items.model(described);
+    docent.hold(model, howHeld(described));
+    if (!presence.play) return { ok: false, said: "no play here" };
+    presence.play.bodyHolds({ id, head: docent.head, held: model }, described);
+    return { ok: true, said: "" };
+  };
+  hooks.sendFor = (id, [x, y, z]) => presence.play?.sendFor(id, { at: new THREE.Vector3(x, y, z) }) ?? false;
   hooks.face = (yaw, pitch = 0) => {
     rig.rotation.y = THREE.MathUtils.degToRad(yaw);
     camera.rotation.x = THREE.MathUtils.degToRad(pitch);
@@ -1403,6 +1428,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     environment.update(t);
     for (const a of alloys) a.tick(t);
     for (const f of figures) f.tick(t);
+    for (const docent of docents) docent.step(dt);
     handle.update?.(t, dt);
     let aimed = -1;
     let tile: { door: number; offer: Offer } | null = null;
