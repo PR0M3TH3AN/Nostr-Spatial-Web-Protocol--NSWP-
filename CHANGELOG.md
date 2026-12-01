@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What an item sends leaves from its muzzle** (piece B, step 3b; SDK `play.ts`; `trials/item-presses.mjs`; protocol/17-items.md).
+  - **From the muzzle the item says,** else the worked-out one (the middle of its front, at 0.7 of its height), on the thing as the holder sees it drawn: low and to the right of the view at a desk, or in the hand in a headset.
+  - **Still toward where they aim:** the middle of the view (where the ring is), a tap, or the hand's ray. So a dart comes out of the barrel and lands where it did before.
+  - **Others see it the same,** since where a thing leaves from is what the room is told.
+  - **Unchanged:** where nothing held is drawn (another engine's world), it leaves from beside the view or the ray as before.
+
 - **Things are held by the grip they say** (piece B, step 2; core `held.ts` (`howHeld`, `HowHeld`, `HeldGrip`, `HeldCarry`, `HeldClose`, `HELD_CLOSED`, `HELD_ONE_HAND`, now core's), SDK `docent.ts`, `held.ts`; CLI `make-item`, `sign-item`; `scripts/make-items.mjs`, `sites/items/items.json`; vectors `items.json` `holding`; `trials/docent-headset.mjs`).
   - **`howHeld` reads what an item says** (its grips, carry and muzzle), and works out the rest as before. Moved into core, so every engine works it out the same, with vectors.
   - **Others' Docents hold a thing by its said grip;** `shoulder` is drawn as `side`.
