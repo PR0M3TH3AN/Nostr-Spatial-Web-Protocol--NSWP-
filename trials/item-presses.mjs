@@ -1,7 +1,8 @@
 // An item's presses come up on the bar when it is taken in hand, walked in a scripted Chrome (protocol/17-items.md,
 // "Pressing it"; item-controls.ts). Asked by the BitPortal session, 2026-11-21: its room calls
 // `itemControls.refresh()` every frame, and nothing in the reference worlds calls it after an item is taken up. Do
-// Fire and Reload come up in the Grove after taking up the dart blaster?
+// Fire and Reload come up in the Grove after taking up the dart blaster? And (piece B, step 3) does a dart fired leave
+// from the blaster's muzzle as it is drawn?
 //
 // What is real here: this checkout's own build of the Grove (sites/grove/dist, so run `npm run build` first), the
 // kit's items, play and item controls inside it, the dart blaster's own signed description
@@ -96,6 +97,19 @@ want("Reload on the bar", await bar("Reload").isVisible(), true);
 mkdirSync(SHOTS, { recursive: true });
 await page.screenshot({ path: join(SHOTS, "item-presses-held.png") });
 
+// ---- Fire, pressed on the bar: the dart leaves from the blaster's muzzle as it is drawn in the view (protocol/17-items.md,
+// "Where it is held from": the blaster says none yet, so the worked-out one, the middle of its front at 0.7 of its
+// height), toward the middle of the view as before.
+const muzzleBefore = (await page.evaluate(() => window.__nswpTest.play()))?.muzzle ?? null;
+await bar("Fire").click();
+const fired = await until(async () => { const p = await page.evaluate(() => window.__nswpTest.play()); return p?.things?.length ? p : null; }, 10000);
+const from = fired?.things?.[0]?.from ?? null;
+r.fired = { muzzle: muzzleBefore, from, sent: fired?.sent ?? 0 };
+const off = from && muzzleBefore ? Math.hypot(from[0] - muzzleBefore[0], from[1] - muzzleBefore[1], from[2] - muzzleBefore[2]) : null;
+r.fired.offMuzzle = off === null ? null : Math.round(off * 1000) / 1000;
+want("a dart fired leaves from the blaster's muzzle, within 1 cm", off !== null && off < 0.01, true);
+await page.screenshot({ path: join(SHOTS, "item-presses-fired.png") });
+
 // ---- Put away: they go.
 await page.evaluate(() => window.__nswpTest.hold(""));
 await until(async () => !(await bar("Fire").isVisible()), 5000);
@@ -111,4 +125,4 @@ if (bad.length) {
   console.error(`\nFAILED:\n- ${bad.join("\n- ")}`);
   process.exit(1);
 }
-console.log("\nPASSED: taking up the dart blaster in the Grove puts Fire and Reload on the bar, and putting it away takes them off.");
+console.log("\nPASSED: taking up the dart blaster in the Grove puts Fire and Reload on the bar, a dart fired leaves from its muzzle, and putting it away takes them off.");

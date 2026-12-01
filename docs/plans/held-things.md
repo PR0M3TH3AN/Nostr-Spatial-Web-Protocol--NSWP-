@@ -235,6 +235,18 @@ those are committed as before. Nothing else is published, and no file is served 
   older, never the other way), and from then on others see the thing held by its grip.
 - **Its hit box** moves to where it is drawn: the mug's by 1.6 cm, the pinwheel's by 0.8 cm.
 
+## Step 3b, as built: things sent leave from the muzzle
+
+- **Where a thing sent leaves from** (SDK `play.ts`, `aim`): the muzzle of what is held (said, else core's worked-out
+  one) on its model as drawn in the scene, taken at the moment it is sent. **Where it goes is unchanged:** toward the
+  middle of the view 18 m on (where the ring is), a tap, or 18 m along the hand's ray in a headset. So it leaves the
+  barrel and lands where it was aimed; a little below and to the right of the eye, it crosses the aim far off.
+- **Where nothing held is drawn in the scene** (an engine that draws it itself), from beside the view or the ray as
+  before.
+- **The room is told where it left from** (`shot:`), so everyone sees it come out of the barrel.
+- **3a** (the visitor's own held thing in a headset by its grip) is built on its own branch, `own-held-by-grip`,
+  waiting on the owner's word on the artist's newer visitor hands (bitportal-art 195af75).
+
 ## Order
 
 1. Core: the tags written by `buildItem` and read by `parseItem`, with the limits; the vectors from the generator;

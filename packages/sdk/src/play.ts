@@ -27,6 +27,7 @@ import {
   createRate,
   GRAVITY,
   HEALTH,
+  howHeld,
   meetsPerson,
   parseDid,
   parseHit,
@@ -81,7 +82,11 @@ export interface PlayOptions {
   itemsMuted?(pubkey: string): boolean;
   /** Say something of an item in play to the room. */
   tell(said: string): void;
-  /** Where a thing leaves from when this visitor sends one out, and which way. Left out, from beside their view, to where it looks. */
+  /**
+   * Where a thing is aimed from and toward when this visitor sends one out. Left out, from beside their view, to where
+   * it looks. Either way it leaves from the muzzle of what they hold where that is drawn in the scene, toward the same
+   * point.
+   */
   aim?: () => { from: THREE.Vector3; to: THREE.Vector3 } | null;
   /** Whether a shape of the world is solid to things sent out. Left out, every mesh that can be seen is. */
   solid?: (mesh: THREE.Mesh) => boolean;
@@ -816,6 +821,11 @@ export function createPlay(o: PlayOptions): Play {
       from = eye.clone().add(new THREE.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
       to = eye.clone().add(new THREE.Vector3(0, 0, -18).applyQuaternion(q));
     }
+    // From the muzzle of what they hold, as it is drawn (protocol/17-items.md, "Where it is held from": as the item
+    // says, else the middle of its front at 0.7 of its height), and still toward where they aim: the middle of the view,
+    // the ring, a tap, or where the hand's ray points. So a thing comes out of the barrel and lands where it was aimed.
+    const muzzle = muzzleNow();
+    if (muzzle) from = muzzle;
     const dir = to.clone().sub(from).normalize();
     if (lift) dir.applyAxisAngle(new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), lift);
     if (spread > 0) {
@@ -830,6 +840,17 @@ export function createPlay(o: PlayOptions): Play {
       dir.applyAxisAngle(over, off * Math.cos(round)).applyAxisAngle(across, off * Math.sin(round)).normalize();
     }
     return { from, dir };
+  };
+  /** Where what they hold sends things from now, in the world: its muzzle on its model as drawn, or null where none is drawn. */
+  const muzzleNow = (): THREE.Vector3 | null => {
+    if (!item || !model) return null;
+    let top: THREE.Object3D = model;
+    while (top.parent) top = top.parent;
+    if (top !== o.scene) return null;
+    const at = howHeld(item).muzzle;
+    if (!at) return null;
+    model.updateWorldMatrix(true, false);
+    return model.localToWorld(new THREE.Vector3(...at));
   };
   const asked = (ask: BoxAsk): void => {
     if (!item || !active()) return;
@@ -1214,7 +1235,9 @@ export function createPlay(o: PlayOptions): Play {
         flying: count("flying"),
         stuck: count("stuck"),
         falling: count("falling") + count("lying"),
-        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE.Vector3()).toArray().map((n) => Math.round(n * 100) / 100) as [number, number, number] })),
+        things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE.Vector3()).toArray().map((n) => Math.round(n * 100) / 100) as [number, number, number], from: t.shot.from.map((n) => Math.round(n * 1000) / 1000) as [number, number, number] })),
+        // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
+        muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1000) / 1000) ?? null,
         sent,
         landed,
         taken,

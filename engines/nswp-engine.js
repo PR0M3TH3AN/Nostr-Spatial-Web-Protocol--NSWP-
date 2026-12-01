@@ -55591,6 +55591,8 @@ if (fuv.x <= 1.0) {
         from = eye2.clone().add(new Vector3(0.14, -0.12, -0.35).applyQuaternion(q2));
         to = eye2.clone().add(new Vector3(0, 0, -18).applyQuaternion(q2));
       }
+      const muzzle = muzzleNow();
+      if (muzzle) from = muzzle;
       const dir = to.clone().sub(from).normalize();
       if (lift) dir.applyAxisAngle(new Vector3().crossVectors(dir, new Vector3(0, 1, 0)).normalize(), lift);
       if (spread > 0) {
@@ -55603,6 +55605,16 @@ if (fuv.x <= 1.0) {
         dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
       }
       return { from, dir };
+    };
+    const muzzleNow = () => {
+      if (!item || !model2) return null;
+      let top = model2;
+      while (top.parent) top = top.parent;
+      if (top !== o.scene) return null;
+      const at = howHeld(item).muzzle;
+      if (!at) return null;
+      model2.updateWorldMatrix(true, false);
+      return model2.localToWorld(new Vector3(...at));
     };
     const asked2 = (ask) => {
       if (!item || !active()) return;
@@ -55957,7 +55969,9 @@ if (fuv.x <= 1.0) {
           flying: count3("flying"),
           stuck: count3("stuck"),
           falling: count3("falling") + count3("lying"),
-          things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new Vector3()).toArray().map((n) => Math.round(n * 100) / 100) })),
+          things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
+          // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
+          muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1e3) / 1e3) ?? null,
           sent,
           landed,
           taken,

@@ -689,10 +689,12 @@ the same in every world):
 
 **As built so far:** the kit writes and reads all three (`buildItem`,
 `parseItem`), works out the rest by this table (`howHeld`), and draws
-others' held things in their Docent's palm by both. A visitor's own held
-thing by its grip, and what it sends leaving from its muzzle, come next;
-until then, what is sent leaves from just beside the holder's view or their
-controller's ray. The six starter items as signed say none of it yet; their
+others' held things in their Docent's palm by both. What a thing sends
+leaves from its muzzle (said, or worked out) on the thing as the holder
+sees it drawn, toward where they aim: the middle of their view, a tap, or
+their hand's ray; where nothing held is drawn, from just beside the view or
+the ray, as before. A visitor's own held thing by its grip in a headset
+comes next. The six starter items as signed say none of it yet; their
 descriptions saying all of it are written, for their publisher to sign
 again. `nswp make-item` and `nswp sign-item` say of a thing that can be
 held what of it is a guess, and sign it anyway.
