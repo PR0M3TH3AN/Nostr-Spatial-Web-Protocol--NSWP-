@@ -8,6 +8,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - **The cause:** a relay's time to answer was counted from when its connection was made, not from when it was asked. A page opening many connections at once (six items, each asked of three relays) asked the last item's relays 0.2 s before the bound; the one with the note answered just after, onto a closed connection. With no relay having said it was done, the backup relays were asked, had nothing, and the item settled as not found; nothing asked again.
   - **Now** a relay whose connection opened late has 1.5 s from being asked, at least. And an item not found is asked for again on its own, 5 and 10 seconds later, and the Bag is told when it comes.
 
+- **A client's own room shows its Bag's pictures** (SDK `menu-above.ts`, `leftOutAbove`; the world's trial hook `__nswpTrial.own`; `trials/bag-timing.mjs`, "an own page under its client"). On the live portal (0.103.0) every tile in the room's Bag was a letter, for good.
+  - **The cause:** a page of its client's own origin (`portAbove`'s `own`, as BitPortal's room is) said the visitor's own tabs upward in words, but its pictures went by the older rule that leaves those tabs out, so none of the Bag's was ever asked for: no model fetched, no still drawn or kept. The same held for every picture in the room's You and Your look.
+  - **Now** one rule says which tabs are left out, for words and pictures alike, so they can't part again.
+
 ## 0.103.0
 
 - **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).

@@ -58268,9 +58268,12 @@ if (fuv.x <= 1.0) {
     ...card.now.length ? { now: card.now } : {},
     ...card.acts?.length ? { acts: card.acts } : {}
   });
+  function leftOutAbove(own2) {
+    return own2 ? CLIENTS.filter((id2) => !MENU_VISITOR_TABS.includes(id2)) : CLIENTS;
+  }
   function describeWorld(view2, state = {}, help = "", own2 = false) {
     const onBar = new Set(view2.hotbar.map((i) => i.id));
-    const leftOut = own2 ? CLIENTS.filter((id2) => !MENU_VISITOR_TABS.includes(id2)) : CLIENTS;
+    const leftOut = leftOutAbove(own2);
     const kits = (id2) => visitorsOwnRow(id2) || own2 && id2.startsWith("look-");
     const about = help.trim().length <= MENU_LIMITS.note ? help.trim() : "";
     return {
@@ -58345,8 +58348,9 @@ if (fuv.x <= 1.0) {
     };
     const picturesOf = (view2) => {
       if (!open3) return;
+      const leftOut = leftOutAbove(opts.own === true);
       for (const s of view2.sections) {
-        if (CLIENTS.includes(s.id)) continue;
+        if (leftOut.includes(s.id)) continue;
         if (s.card?.picture) want2(`${MENU_CARD_PICTURE}${s.id}`, s.card.picture);
         for (const i of s.items) if (i.picture && named2.has(i.id)) want2(i.id, i.picture());
       }
