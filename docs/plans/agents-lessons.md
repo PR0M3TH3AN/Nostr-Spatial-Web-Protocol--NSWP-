@@ -1952,6 +1952,39 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The bartender's hands, step by step: four faults in the rig (D158, 2026-11-30; free)
+
+- **From the owner's picture** of the bartender with its arm out to the
+  side and the hand bent off it; he asked for screenshots at every step
+  of its actions, with a camera on the hand.
+- **How it was looked at:** a headless run of every café action (nothing
+  fetched), four pictures a step (behind, front, a camera on each hand)
+  and each hand's angle off its forearm. Kept as
+  `scripts/bartender-pictures.mjs`.
+- **Four faults, in the order found:**
+  1. An empty hand mid-reach was never turned; it kept last frame's turn
+     (55 degrees off).
+  2. The artist's clips all start and end at the bind pose, arms straight
+     out, so every wave snapped the arm out sideways (the owner's
+     picture). Clips are now sampled by the rig and eased over the body's
+     own pose, 0.45 s at each end; three.js's mixer skips writing an
+     unchanged value, so held stretches had shown the walker's pose.
+  3. A second reach before the first ended left the first arm out for
+     good.
+  4. **The root:** `model.localToWorld(v)` changes `v`. The arm pass
+     turned its elbow and hand targets into world coordinates and then
+     turned the hand as if in the body's own, so every hand was off its
+     forearm by the body's world turn, 20 to 150 degrees. Tests stood at
+     the origin and never saw it.
+- **Before and after:** the coffee run's left wrist reached 64 to 90
+  degrees and the carrying right 57 to 87; now 6 to 10 for an empty hand
+  at every step of every action, and 12 carrying, measured live. On
+  `agents/playground` (ebb5390, 7e55ae6), not merged.
+- *For the kit* (passed to the builder the same day, since the kit's
+  Docent came from this code and is live): check for `localToWorld` and
+  `worldToLocal` changing their argument; blend clips over the runtime's
+  pose; **rig tests turn and move the body.**
+
 ## Using things in every way of playing, and talking face to face (D157, 2026-11-30; free)
 
 - **From the owner's play-test of the alley and the café.** He said of
