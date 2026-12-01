@@ -330,9 +330,11 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   };
   const changed = () => {
     if (!has || waiting) return;
-    const wait = EVERY_MS - (performance.now() - lastAt);
-    if (wait <= 0) describe();
-    else waiting = setTimeout(describe, wait);
+    // Never in the middle of a change: a tab draws its rows again by taking them all away and putting them back, and
+    // each step says it changed. Described then, the page above was told of rows half gone and let their pictures go
+    // (the live portal, 0.103.1: a Bag tile's picture lost, between a tile taken away and put back 1.4 s later while
+    // the next tile's still was drawn). So at the soonest once what is changing now has finished.
+    waiting = setTimeout(describe, Math.max(0, EVERY_MS - (performance.now() - lastAt)));
   };
   // What the visitor changes in a headset goes back up. Inside a headset only this page can draw the console, so
   // it is here that they change how they move and turn, the volumes, the size of text. While the session runs, a

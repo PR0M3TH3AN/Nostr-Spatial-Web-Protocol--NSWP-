@@ -479,6 +479,23 @@ describe("pictures", () => {
     expect(w.asked).toHaveLength(4);
   });
 
+  it("are never let go for a tab drawing its rows again: it is described once the change is over (the live portal, 0.103.1)", async () => {
+    const w = withPictures();
+    w.say(HAS);
+    w.say({ nswp: "menu", open: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    const tilesSaid = () => w.worlds().map((world) => ((world as { sections: { id: string; rows: { id: string }[] }[] }).sections.find((s) => s.id === "camera")?.rows ?? []).map((r) => r.id).join(","));
+    const before = w.worlds().length;
+    // As the Bag draws its tiles again: each taken away, then each put back, in one go; the label changes.
+    w.controls.remove("print");
+    w.controls.add({ id: "print", section: "camera", kind: "tile", label: "A print, framed", picture: () => w.canvas, act: () => {} });
+    await vi.advanceTimersByTimeAsync(2000);
+    const after = tilesSaid().slice(before);
+    // Described once more, with the tile there: never a word without it.
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((rows) => rows === "print")).toBe(true);
+  });
+
   it("are said again for a row that went out of the description and came back: the page above let it go (the live portal, 0.103.1)", async () => {
     const w = withPictures();
     w.say(HAS);
