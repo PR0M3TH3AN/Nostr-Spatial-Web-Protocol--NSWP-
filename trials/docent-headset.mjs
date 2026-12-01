@@ -259,7 +259,7 @@ try {
   results["Cal as Ben sees him, seated"] = satC?.stance && { seat: satC.stance.seat, knees: satC.stance.knees };
   check("Ben sees Cal's Docent sitting on its small seat: its feet and the seat's foot on the floor, the seat just under its hips", !!satC && Math.abs(satC.stance.seat.feet) < 0.03 && Math.abs(satC.stance.seat.bottom) < 0.03 && satC.stance.seat.top < satC.stance.seat.hips && satC.stance.seat.hips - satC.stance.seat.top < 0.1, results["Cal as Ben sees him, seated"]);
   const [cx, cz] = await cal.ev(() => window.__nswpTest.where());
-  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 1.8), window.__nswpTest.face(180)), [cx, cz]);
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 4.5), window.__nswpTest.face(180)), [cx, cz]);
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "7-cal-seated-on-his-seat.png") });
   await ben.page.waitForTimeout(3000);
