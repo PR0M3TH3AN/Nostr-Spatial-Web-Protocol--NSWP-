@@ -579,8 +579,8 @@ them, in a place with no items too: unless the visitor has items off.
 **Kept on the visitor's device, so a bag shows at once.** A reader may
 keep what it has read of items on the device, and only there: nothing is
 mirrored anywhere. The kit keeps each item's note by its coordinate, each
-still it drew by the model's hash and the colours (and, in a later step, a
-file by its hash), a bounded number, the least recently used going first.
+still it drew by the model's hash and the colours, and each model's file by
+its hash, a bounded number, the least recently used going first.
 - A kept note shows its item at once, while the relays are asked again. It
   is checked again whenever it is read, as a note from a relay is (really
   signed, of the item's kind, by the maker its coordinate names), so nothing
@@ -594,7 +594,13 @@ file by its hash), a bounded number, the least recently used going first.
   the model the item's current note names: when a newer note names another,
   the old still is not shown again, and the tile shows the item's `thumb` or
   its name until the new model is drawn. Only what the reader drew itself is
-  kept, never a `thumb`.
+  kept, never a `thumb`. A `thumb` stands in only while the model may yet be
+  drawn: where drawing it was given up on, the model was refused, or some
+  time has passed, the tile shows the item's name.
+- A model's file is kept only once its bytes matched the hash its note
+  gives and the reader took it, and it is checked against that hash again
+  whenever it is read; so a thing held, worn or pinned is there at once on
+  the next visit, and never as anything but the file its note names.
 - Nothing is kept or read while the visitor has items off, and turning them
   off clears what was kept. Where a browser keeps nothing (a private
   window), the bag works as it does without it.
