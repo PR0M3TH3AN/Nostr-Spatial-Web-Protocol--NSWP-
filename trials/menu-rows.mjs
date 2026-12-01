@@ -10,7 +10,7 @@
 //   npm run build && node trials/menu-rows.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync } = await import("node:fs");
 
@@ -70,7 +70,7 @@ try {
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   // What in fact drew the page, asked of the browser: a machine with no card to use draws without one whatever is asked.

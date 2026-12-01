@@ -17,7 +17,7 @@
 //   npm run trial -- trials/hits-landed.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const GROVE = "https://grove.localhost";
@@ -84,7 +84,7 @@ try {
       if (url.origin !== GROVE) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const p = await c.newPage();
     const errs = [];

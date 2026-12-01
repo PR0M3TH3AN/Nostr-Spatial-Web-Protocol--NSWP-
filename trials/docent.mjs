@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 // The pictures a named visitor's pass says are theirs (slice 2: the Docent's face and chest), kept on the world's own
@@ -91,7 +91,7 @@ try {
       if (url.pathname === "/trial/banner.webp") return route.fulfill({ status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(BANNER_FILE) });
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const page = await ctx.newPage();
     const errors = [];
@@ -227,7 +227,8 @@ try {
     if (url.origin !== CROWD) return route.abort();
     const file = url.pathname.startsWith("/docent/kit/") ? join(KIT, url.pathname.slice("/docent/kit/".length)) : join(work, url.pathname === "/" ? "index.html" : url.pathname);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    // Under a world's own content rules (the Grove's, as built), as a Docent always is on a live site.
+    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "grove", "dist"))(url.pathname), body: readFileSync(file) });
   });
   const page = await ctx.newPage();
   const errors = [];

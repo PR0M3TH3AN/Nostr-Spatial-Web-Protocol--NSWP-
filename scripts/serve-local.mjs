@@ -31,6 +31,7 @@
 // trials/pages/ as they are asked for and never copied into a build (scripts/trial-pages.mjs).
 import { execFileSync } from "node:child_process";
 import { waitForLanAddress } from "./lan-address.mjs";
+import { headersOf } from "./site-headers.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
@@ -82,30 +83,6 @@ const types = {
   ".txt": "text/plain; charset=utf-8",
   ".wasm": "application/wasm",
 };
-
-/**
- * The headers a site's own host would send, as its build wrote them down, less the ones that only make sense on
- * https, and less caching (nothing is cached here). A build may say different things for different pages: one page
- * of BitPortal may be embedded by a world and no other may. So each rule is kept with the paths it is for, and every
- * rule that fits a request is applied, a later one over an earlier.
- */
-function headersOf(dist, written = join(dist, "vercel.json")) {
-  try {
-    const rules = JSON.parse(readFileSync(written, "utf8")).headers ?? [];
-    const kept = rules.map((rule) => ({
-      fits: new RegExp(`^${rule.source}$`),
-      // Left out: what only makes sense on a real https host, and caching. A policy keeps everything else it says.
-      headers: Object.fromEntries(
-        (rule.headers ?? [])
-          .filter((h) => !/strict-transport|cache-control/i.test(h.key))
-          .map((h) => [h.key, h.value.replace(/;?\s*upgrade-insecure-requests/i, "")]),
-      ),
-    }));
-    return (path) => Object.assign({}, ...kept.filter((rule) => rule.fits.test(path)).map((rule) => rule.headers));
-  } catch {
-    return () => ({});
-  }
-}
 
 // This machine's address on its own network, chosen with care (scripts/lan-address.mjs): never a VPN's, and waited
 // for a while at start, since a machine brings its VPN up before its Wi-Fi. LOCAL_HOST says it outright.

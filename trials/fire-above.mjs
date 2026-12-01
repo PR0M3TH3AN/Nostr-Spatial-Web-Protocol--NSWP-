@@ -16,7 +16,7 @@
 //   npm run build && npm run trial -- trials/fire-above.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -47,7 +47,7 @@ const check = (name, ok, got) => {
 const serve = (route, pathname) => {
   const on = normalize(join(DIST, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
   if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(on) });
+  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(DIST)(pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
 };
 
 // The world's frame is kept in its client's process. Playwright's touches are sent to the page's own process, and a
