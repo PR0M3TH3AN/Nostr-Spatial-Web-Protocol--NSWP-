@@ -1,6 +1,7 @@
 # Games played with the items visitors hold
 
-**State: a plan, for the orchestrator's answer. Nothing in it is built.** On the owner's pick ("Game needs from
+**State: approved, with five changes folded in (the orchestrator, 2026-12-01); the names as given below. Nothing in it
+is built yet; the order at the end is being followed, one PR at a time.** On the owner's pick ("Game needs from
 kit"), briefed 2026-12-01. The goal: the agents playground's wave yard (the owner's "unreal tournament style game"),
 or any world, played with the real item a visitor holds from their Bag, where today it can only copy the dart
 blaster's numbers, models and sounds and play them by its own rules (D172 to D176 in `docs/plans/agents-lessons.md`;
@@ -52,48 +53,56 @@ is ignored for it.
   seconds. A send closer than `every` to the last is refused. The counter the visitor sees is the kit's
   ("3 / 5"); a script's `show` words still show beside it.
 - **The script is told, so it needn't count:** new events `sent` (with how many are left), `empty`, `reloading` and
-  `reloaded` (names proposed). And a new ask, `reload` (rate-limited as `clip` is).
+  `reloaded`. And a new ask, `reload` (rate-limited as `clip` is).
 - **An item without `rounds`** is as today: its script counts, if it counts at all.
 - **The starter blaster** is signed again with `rounds` and the `sends` numbers, and a shorter script that leaves
   counting to the kit (a new script hash: the owner's signing, as for the grips). The old one keeps working: an old
-  note says no `rounds`.
+  note says no `rounds`. **A visitor who said yes to the old script is asked again** the first time they take up the
+  new one, by the kit's own rule (a yes is for a script's hash); step 2's PR says what they see.
 
 ## 2. A world told where a sent thing landed, and on whom or what
 
 **No new word in a room.** Every page already flies every thing from the same words (`shot:`, `shotAt`), and a person
 reached already says so (`hit:`). What is new is telling the world's own page.
 
-- **`PlayOptions.onLanded` / `play.on("landed")`** (names proposed), for every thing that comes to rest, sent by
+- **`PlayOptions.onLanded` / `play.on("landed")`**, for every thing that comes to rest, sent by
   anyone:
   `{ by, item, name, id, at: [x, y, z], on: "world" | "<pubkey>" | "<body id>", object, part: "head" | "body" | null,
   how: "flown" | "said" }`.
   - **On the world's shapes:** worked out by this page from the flight, the moment it strikes (`how: "flown"`).
     Today `onStruck` says this for shapes only; `onLanded` replaces it, and `onStruck` stays as an alias.
   - **On a person:** when that person's `hit:` arrives (`how: "said"`), or at once on this visitor's own page when
-    it reaches them. `part` is from how high on them it struck: `head` on the top 0.32 m of the shape
-    (the yard's headshot, D173), else `body`. What a head is worth is the world's.
+    it reaches them. **A head is where the head is:** `part` is `head` when the thing passes within a ball about the
+    head's own size where that person's pose places it (a ball of 0.14 m radius, its middle 0.06 m behind and 0.04 m
+    above their eyes, turned with their head), else `body`. People are of different heights now, and seated, so no
+    share of a shape's height is a head. For a world's body, the ball is on its own head joint. What a head is worth
+    is the world's.
   - **On a world's own body** (section 4): worked out here, as on a shape.
 - **What a world may trust, and what it must check:**
   - **Trusted:** that a member of the room sent it (the room's own membership), and its path, which every page works
     out the same from its words.
   - **Checked by the kit already:** a `shot:` said to start more than 3 m from its sender's head is dropped, and no
     more are taken from one sender than `PLAY_LIMITS` allows. Kept as it is: a long gun held out needs the room.
-  - **Checked by the kit, new:** a `hit:` is taken only if the flight, worked out here, passes within the person's
-    shape at about that time. Today a hit is taken of any thing still about.
+  - **Checked by the kit, new, only if it drops no honest hit:** a `hit:` is taken only if the flight, worked out
+    here, passes within a margin of the person's shape at about that time. Poses come 15 times a second and pages
+    disagree by a frame or two, so the margin is stated and measured: about 1 m and half a second to start with. Step
+    3's trial counts hits dropped with two real browsers and some lag, and its PR says that number. If any honest hit
+    is dropped at a sensible margin, the check is left out and the PR says so. Today a hit is taken of any thing still
+    about. The one hit decides either way.
   - **The world's to check, if it scores:** a person's say-so is final for whether they were reached (the owner's
     rule: the one hit decides until there is a referee). A world that keeps score counts only `how: "said"` for
     people and may refuse one its own flight check disagrees with. A world that wants one truth for a scoreboard
     names one page to keep it; the kit won't pick one.
 - **Cost at scale:** nothing said in the room; one callback per thing landed, on every page. Flights are already
-  worked out on every page: `PLAY_LIMITS.flown` (48 at once, all senders) is the bound, and section 4 asks for it
-  per sender.
+  worked out on every page: `PLAY_LIMITS.flown` (48 at once, all senders) is the bound; section 4 adds a share per
+  sender.
 
 ## 3. A world's say over an item's supply
 
 **"No end of darts" is the item's; counting them is the world's.** Held in this visitor's page only: nothing in the
 note, the bag or the room.
 
-- **`play.supply(name, { carried, most })`** and **`play.refill(name, n)`** (names proposed): the world says how many
+- **`play.supply(name, { carried, most })`** and **`play.refill(name, n)`**: the world says how many
   of a sent thing this visitor carries beyond the clip, and the most. Taking a pack is `refill("dart", 10)`.
   - **Left unsaid,** there is no end of them, as now.
   - **With `rounds`:** a reload draws from what is carried, and a dry clip with none carried can't reload.
@@ -114,17 +123,26 @@ note, the bag or the room.
 carrying it, with their yes (protocol/17's rules), and a world's body isn't a visitor. Everything a body needs to
 fire is data: the numbers (1), the moments (5), the grip and muzzle (NSWP-17, built).
 
-- **`play.bodyHolds(body, item)`** and **`play.sendFor(body, { at })`** (names proposed). A Docent the world draws
+- **`play.bodyHolds(body, item)`** and **`play.sendFor(body, { at })`**. A Docent the world draws
   holds the item in its palm by its grip (`DocentFigure.hold`, built). `sendFor` flies the thing from the muzzle on
   that model toward `at`, by the note's numbers, counting its `rounds` and any supply the world gave that body, and
   plays the moments' clips and sounds (5).
-- **In a room:** where each page runs the world's bodies itself (one seed, the same choices), nothing is said. Where
-  a world wants one page to run them and the rest to see, that page says each shot with `shot:` plus `as=<body id>`
-  (proposed), and the others fly it as any shot. A body's hit is decided by the page that runs it.
-- **Cost at scale:** 20 bodies firing twice a second is 40 `shot:` words a second (about 90 bytes each, 3.6 KB/s to
-  every member) where one page runs them, and none where each page does. Flights: `PLAY_LIMITS.flown` (48 for
-  everyone) would be met at once, so the plan asks for it per sender (48 a visitor, 48 for each body) and a world-wide
-  ceiling the world sets.
+- **In a room: each page runs the world's bodies itself** (one seed, the same choices; the playground's yard is that),
+  and nothing is said. Step 5 builds this case only.
+- **Open, not built and not named: one page running the bodies for everyone.** Two problems to decide first:
+  - **any member could say a shot as a world's body:** the room can't tell the page that runs them from any other;
+  - **who that page is, and what happens when they leave:** a hand-over, and what the others see meanwhile.
+- **How many are flown at once:**
+  - **`PLAY_LIMITS.flown` stays 48 for everyone by default:** that default has to be safe on a Quest in a full room.
+  - **`PLAY_LIMITS.flownEach`, 12** (a little over the burst of 8), so no one sender (visitor or body) takes all 48.
+  - **A world may raise the overall ceiling by its own code, up to a hard top of 192.**
+- **Cost at scale, 100 visitors and 50 bodies** (estimates; step 5 measures them on a laptop and in the made-up
+  headset):
+  - **Words:** a visitor sends at most 6 a second steadily (`PLAY_LIMITS.perSecond`), so at worst 600 `shot:` words
+    a second reach each member, about 54 KB/s. The bodies say nothing, since each page runs them.
+  - **Flights, each page, each frame:** one ray against the world's shapes and one test against each of the 150
+    people and bodies, per thing in flight. At the default 48: 48 rays and 7,200 tests a frame. At the top 192:
+    192 rays and 28,800 tests.
 
 ## 5. Which moving part goes with which moment
 
@@ -132,11 +150,11 @@ fire is data: the numbers (1), the moments (5), the grip and muzzle (NSWP-17, bu
 clips (`["clip", "use", "Flare"]`: `idle`, `touch`, `held`, `move`, `use`). The blaster's clip is shown by eleven
 clips played by its script: `fire`, `reload`, and `pose0` to `pose5`, one for each count left.
 
-- **More moments** (proposed): `reload` (a reload begins), `reloaded`, `empty` and `away`.
-- **A count's own clip:** `["clip", "left", "pose#"]`, where `#` is replaced by how many are left. With `rounds`,
+- **More moments:** `reload` (a reload begins), `reloaded`, `empty` and `away`.
+- **A count's own clip:** `["clip", "rounds", "pose#"]`, where `#` is replaced by how many are left. With `rounds`,
   the kit plays `pose<n>` after each send and `pose<full>` when a reload begins (the blaster's own order: `reload` and
   `pose5` together).
-- **Sounds by moment,** for a body with no script: `["plays", "<moment>", "<sound name>"]` (proposed), from its own
+- **Sounds by moment,** for a body with no script: `["plays", "<moment>", "<sound name>"]`, from its own
   `sound`s: `use` fire, `reload` reload, `held` equip, `away` unequip.
 - **Who plays them:** the kit, for a world's body and for another visitor's held thing (whose script doesn't run on
   this page), and for the visitor's own where the script doesn't ask otherwise. A script asking `clip` and `play`
@@ -150,9 +168,9 @@ clips played by its script: `fire`, `reload`, and `pose0` to `pose5`, one for ea
 | An item's script runs only in its box, only for its carrier, only with their yes | Unchanged. Numbers and moments as data mean a world's body and another's view need no script; nothing runs a script for anyone else. |
 | A world never signs for a visitor or writes their bag | Supply and refills live in the visitor's page, given by the world's code; nothing goes in the bag or a note. |
 | NSWP-17: what is in the hand goes through a door (item, colours, script hash) | Unchanged; what is carried and the clip's count are the world's and don't travel. |
-| Nothing new said to a room or put in a note without a name from the orchestrator | Every new word is listed below, proposed. The room gains one optional word (`as=` on `shot:`), and only where one page runs a world's bodies. |
+| Nothing new said to a room or put in a note without a name from the orchestrator | Every new word is named below. Nothing new is said to a room. |
 | The one hit decides, until there is a referee | Kept: a world counts a person's `hit:` as said; the kit's new check only refuses a hit nothing flew near. |
-| Many players, NPCs and agents in one world | Costs per second in each section; `PLAY_LIMITS.flown` asked per sender. |
+| Many players, NPCs and agents in one world | Costs per second in each section; `flown` 48 by default, `flownEach` 12, a world's ceiling up to 192. |
 
 ## Two smaller things, from today's look and the playground
 
@@ -166,9 +184,9 @@ clips played by its script: `fire`, `reload`, and `pose0` to `pose5`, one for ea
   (`placeMine`'s narrow case), seen from behind, so the body covers the clip. The Reload thumb button and the hint
   also sit over its lower half.
 
-**Proposed:** the kit's narrow case turns a held thing toward its holder as the desk case does (about 0.35 rad on a
-tall screen), and draws it clear of the thumb buttons. That fixes every item at once, with no new word. An item saying
-how it turns toward its holder (`["faces", …]`) is kept for an item the kit's turn doesn't suit, if one comes.
+**Decided:** the kit's narrow case turns a held thing toward its holder as the desk case does (about 0.35 rad on a
+tall screen), and draws it clear of the thumb buttons, with a picture from the holder's view before and after. No
+`faces` tag.
 
 ### How much of the view the kit's bars take
 
@@ -177,7 +195,7 @@ a client above says it covers. An engine's world reads it through `cover()` (`en
 way for any world's own code to reach it without holding the `Hud` that made it. The playground measured `nswp-hud`'s
 inner elements by class name instead.
 
-**Proposed** (names for the orchestrator):
+**Decided** (names given):
 - **`controls.cover()`** on the `Controls` every world has, answering what `Hud.cover()` answers, whoever draws the
   bars. A world without a HUD gets zeros.
 - **The same four as CSS variables** on the page's root: `--nswp-cover-top`, `-bottom`, `-left`, `-right`, in pixels,
@@ -185,24 +203,28 @@ inner elements by class name instead.
 - **A `cover` event** on `controls` when they change.
 - **What it costs:** nothing said; a measure on each change of the bars, not each frame.
 
-## Every word proposed (for names, rule 11)
+## Every word, as named (the orchestrator, rule 11)
 
 - **In a note:** on `sends`, `speed=`, `stick=`, `spread=`, `lift=`; the tag `rounds` with `reload=` and `every=`; the
-  clip moments `reload`, `reloaded`, `empty`, `away` and `left` (with `#`); the tag `plays`.
+  tag `plays`; the clip moments `reload`, `reloaded`, `empty`, `away`, and `rounds` (with `#`).
 - **A script hears and asks:** the events `sent`, `empty`, `reloading`, `reloaded`; the ask `reload`.
-- **In a room:** `as=` on `shot:`, only where one page runs a world's bodies.
+- **In a room:** nothing new.
 - **In the kit:** `PlayOptions.onLanded` / `play.on("landed")` (and `onStruck` kept), `play.supply`, `play.refill`,
-  `play.sentBy`, `play.bodyHolds`, `play.sendFor`, `PLAY_LIMITS.flown` per sender,
-  `ITEM_LIMITS.clips` 16, `controls.cover()`, the `cover` event, and the CSS variables `--nswp-cover-*`.
+  `play.sentBy`, `play.bodyHolds`, `play.sendFor`, `ITEM_LIMITS.clips` 16, `controls.cover()`, the `cover` event, and
+  the CSS variables `--nswp-cover-top`, `-bottom`, `-left`, `-right`.
+- **Proposed with this change, not yet named:** `PLAY_LIMITS.flownEach` (12), and the world's raised ceiling's hard
+  top (192).
 
 ## Order, once answered (each its own PR)
 
 1. **Core:** the note's numbers, `rounds`, moments and `plays`, written and read with limits; vectors; protocol/17.
 2. **The kit counts and flies by the note:** the script's new events and ask; the counter; the kit plays the moments
    for another visitor's held thing. The starter blaster's new note and script, ready for the owner to sign.
-3. **`onLanded`,** and the new check on `hit:`.
+3. **`onLanded`,** and the new check on `hit:`, only if its trial drops no honest hit.
 4. **Supply:** `supply`, `refill` and `sentBy`.
-5. **A world's bodies:** `bodyHolds` and `sendFor`, and `flown` per sender.
+5. **A world's bodies, each page running them itself:** `bodyHolds` and `sendFor`, `flownEach`, and a world's ceiling.
+   Before it, the orchestrator is told if 3 or 4 changed the plan's shape.
 6. **The phone's held thing turned toward its holder,** and `controls.cover()` with its variables (small, either
    order).
-7. **The playground's wave yard moved onto the kit's real item:** the agents session's, once these are in.
+7. **The playground's wave yard moved onto the kit's real item:** the agents session's; the orchestrator tells it
+   when the kit's pieces are live. The blaster's new note is the owner's to sign, as the grips are.

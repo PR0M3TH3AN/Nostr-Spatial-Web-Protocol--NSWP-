@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **A plan: games played with the items visitors hold** (`docs/plans/games-with-items.md`, for the orchestrator's answer; nothing built). On the owner's pick ("Game needs from kit"): an item's numbers as data in its note, a world told where a sent thing landed, a world's say over an item's supply, a world's own bodies holding and firing the same item with no script run, and which moving part goes with which moment; with a look at whether the blaster shows its clip to its holder (at a desk yes, on a phone no) and one way for a world to ask what the kit's bars cover.
+- **A plan: games played with the items visitors hold** (`docs/plans/games-with-items.md`, approved with five changes and named; nothing built yet). On the owner's pick ("Game needs from kit"): an item's numbers as data in its note, a world told where a sent thing landed, a world's say over an item's supply, a world's own bodies holding and firing the same item with no script run, and which moving part goes with which moment; with a look at whether the blaster shows its clip to its holder (at a desk yes, on a phone no) and one way for a world to ask what the kit's bars cover.
 
 - **protocol/17 says which way a sent thing faces** (`sends`): drawn turned along its flight, its model's +z the way it goes, the other way round from a held item (-z). The agents playground's darts flew tail first for want of it (D175).
 
