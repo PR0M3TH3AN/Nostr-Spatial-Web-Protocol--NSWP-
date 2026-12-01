@@ -287,19 +287,30 @@ try {
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "4-ada-hands-on-her-grips.png") });
   results["Ada's hands, close"] = (await seen(keys.ada))?.stance && { handsOff: (await seen(keys.ada)).stance.handsOff, handAngle: (await seen(keys.ada)).stance.handAngle };
-  // Controllers down, bare hands up, held where the controllers were: a tracked hand's grip is what the room is told
-  // too (three.js leaves its own grip hidden for a tracked hand; own-grips.ts reads it from the frame).
+  // Controllers down, bare hands up: a tracked hand's grip is what the room is told too (three.js leaves its own
+  // grip hidden for a tracked hand; own-grips.ts reads it from the frame). Held 0.3 m higher than the controllers
+  // were, so that Ben's view can only follow them from the hands.
+  const before = (await seen(keys.ada))?.stance?.reaching?.map((r) => r.to) ?? [];
   await ada.ev(() => {
     const d = window.__xr;
     d.primaryInputMode = "hand";
     for (const side of ["left", "right"]) {
       d.hands[side].position.copy(d.controllers[side].position);
+      d.hands[side].position.y += 0.3;
       d.hands[side].quaternion.copy(d.controllers[side].quaternion);
     }
   });
-  const bare = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.stance?.handsOff?.every((h) => h !== null) ? p : null; }, 30000);
-  results["Ada with bare hands, as Ben sees her"] = bare?.stance && { handsOff: bare.stance.handsOff, handAngle: bare.stance.handAngle, reaching: bare.stance.reaching };
-  check("with her controllers down and bare hands up, Ben still sees her hands: each palm on her hand's grip, within 3 cm", !!bare && bare.stance.handsOff.every((h) => h !== null && h < 0.03), bare?.stance?.handsOff ?? (await seen(keys.ada))?.stance?.handsOff);
+  await ada.page.waitForTimeout(1500);
+  const adaBare = await ada.ev(() => window.__nswpTest.xrHands());
+  results["Ada's page with bare hands"] = adaBare;
+  check("with bare hands, three.js's own grips are hidden in her page (the tracked hand's path)", adaBare.hands.every((h) => !h.gripShown), adaBare.hands.map((h) => h.gripShown));
+  const bare = await until(ben.page, async () => {
+    const p = await seen(keys.ada);
+    const to = p?.stance?.reaching?.map((r) => r.to) ?? [];
+    return to.length === 2 && to.every((t, i) => Math.abs(t - (before[i] ?? 0)) > 0.05) ? p : null;
+  }, 30000);
+  results["Ada with bare hands, as Ben sees her"] = (bare ?? (await seen(keys.ada)))?.stance && { before, handsOff: (bare ?? (await seen(keys.ada))).stance.handsOff, reaching: (bare ?? (await seen(keys.ada))).stance.reaching };
+  check("and Ben sees her Docent's hands follow her bare hands up, each palm on her hand's grip within 3 cm", !!bare && bare.stance.handsOff.every((h) => h !== null && h < 0.03), results["Ada with bare hands, as Ben sees her"]);
   await ben.page.screenshot({ path: join(shots, "5-ada-bare-hands.png") });
   const all = [ben, ada, cal, dee].flatMap((v) => v.errs);
   check("no page errors in the room", all.length === 0, all);
