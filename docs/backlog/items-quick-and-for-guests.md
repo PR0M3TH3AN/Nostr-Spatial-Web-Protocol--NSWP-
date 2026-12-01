@@ -142,3 +142,17 @@ own file lists is added).
   bag whole for any world today, so a world can already empty or fill a
   guest's bag. Narrowing it now would break the kit's Bag for guests.
 - **Later:** a record of what each world added, with "take these out".
+
+## 2026-12-01: a bag that couldn't be looked for isn't looked for again
+
+- **Seen** on the live portal's room (kit 0.104.0), in one of five
+  read-only looks as a fresh guest: the Bag said "No bag is kept on this
+  visit. Your bag couldn't be looked for just now.", with no tiles, for the
+  whole 45 s watched. No relay question was logged in that visit, so the
+  relays weren't reached from that browser that time. The other four looks
+  had all six tiles pictured.
+- **Wanted, not briefed:** the bag looked for again by itself a little
+  later (as an item not found now is, `ITEM_ASK_AGAIN`), and the things
+  offered here shown meanwhile, so a bad moment on the network isn't an
+  empty Bag until the visitor presses "Look again".
+

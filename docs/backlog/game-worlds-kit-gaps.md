@@ -100,3 +100,16 @@ names. The words go to COMBATRIG for comment before step 3 is built.
   the page, so a game's own words, callouts and prompts can keep clear.
   Not briefed; no names given yet.
 
+## 2026-12-01: a WebAssembly engine in a hosted world's page
+
+- **Incident:** the playground's spoken callouts (D170) run a speech engine
+  in the page as WebAssembly. The page rules the kit writes for a hosted
+  world (`script-src 'self'`) would stop it loading; the local preview
+  sends no such rule, so it was not met there.
+- **The choice:** allowing it means adding `'wasm-unsafe-eval'` to a
+  world's page rules, which loosens them for every world that takes the
+  kit's rules. Not changed. The orchestrator's view: don't, for this; bake
+  the lines to sound files at build, as D148 did, and no rule changes. A
+  world with a real need for WebAssembly (a physics engine, say) is the
+  case to decide it on, by the owner's word.
+
