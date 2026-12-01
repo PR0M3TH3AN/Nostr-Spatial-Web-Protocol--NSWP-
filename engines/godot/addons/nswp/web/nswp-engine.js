@@ -8126,8 +8126,14 @@ ${roomName}`)));
     /** How many things one person may send out: a burst, and then so many a second. */
     burst: 8,
     perSecond: 6,
-    /** How many of anyone's things are flown or left lying at once. The oldest go first. */
+    /**
+     * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
+     * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
+     * world's own body, has more than `flownEach` of them at once.
+     */
     flown: 48,
+    flownEach: 12,
+    flownTop: 192,
     /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
     agree: 0.6,
     /** The most an item's own words may be: its counter. */
@@ -55531,7 +55537,11 @@ if (fuv.x <= 1.0) {
       object.add(inner);
       object.position.fromArray(shot.from);
       o.scene.add(object);
-      while (things.length >= PLAY_LIMITS.flown) gone(things[0]);
+      const fromSender = things.filter((t) => t.by === by);
+      if (fromSender.length >= PLAY_LIMITS.flownEach) gone(fromSender[0]);
+      const worldCeiling = typeof o.flownMost === "number" && Number.isFinite(o.flownMost) ? Math.floor(o.flownMost) : PLAY_LIMITS.flown;
+      const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, worldCeiling));
+      while (things.length >= ceiling) gone(things[0]);
       const trailSeconds = send.trail ?? 0;
       const trailColor = tints[send.name] ?? item2.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
       const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 ? makeTrail(trailColor) : null, trailSeconds, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
@@ -55636,6 +55646,8 @@ if (fuv.x <= 1.0) {
         }
       }
       const me = o.me();
+      const reach = length + PERSON_SHAPE.radius;
+      const beyond = (x, z) => (x - a.x) ** 2 + (z - a.z) ** 2 > reach * reach;
       if (me && thing.by !== me && !muted(thing.by)) {
         const mine = self2();
         const t = meetsPerson(a.toArray(), b.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
@@ -55645,7 +55657,7 @@ if (fuv.x <= 1.0) {
         }
       }
       for (const p of o.people()) {
-        if (p.pubkey === thing.by) continue;
+        if (p.pubkey === thing.by || beyond(p.head.x, p.head.z)) continue;
         const shape = shapeOf2(p);
         const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
         if (t !== null && t < first) {
@@ -55653,6 +55665,27 @@ if (fuv.x <= 1.0) {
           done = () => {
             stick(thing, a.clone().addScaledVector(step, t), p.body, p.pubkey);
             thing.agreeBy = thing.t + PLAY_LIMITS.agree;
+          };
+        }
+      }
+      for (const shape of bodies.size ? bodyShapes() : []) {
+        if (shape.id === thing.by || beyond(shape.feet.x, shape.feet.z)) continue;
+        const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
+        if (t !== null && t < first) {
+          first = t;
+          done = () => {
+            const at = a.clone().addScaledVector(step, t);
+            stick(thing, at, shape.body.head, shape.id);
+            thing.agreed = true;
+            hear(thing.item, thing.send.strikes, at);
+            toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new Quaternion()))), how: "flown" });
+            if (thing.by === o.me()) {
+              hear(thing.item, thing.send.tells, null);
+              landed++;
+              mark.visible = true;
+              markUntil = clock + 0.22;
+              o.onChange?.();
+            }
           };
         }
       }
@@ -55733,6 +55766,9 @@ if (fuv.x <= 1.0) {
       }
       const muzzle = muzzleNow();
       if (muzzle) from = muzzle;
+      return { from, dir: wayTo(from, to, lift, spread) };
+    };
+    const wayTo = (from, to, lift, spread) => {
       const dir = to.clone().sub(from).normalize();
       if (lift) dir.applyAxisAngle(new Vector3().crossVectors(dir, new Vector3(0, 1, 0)).normalize(), lift);
       if (spread > 0) {
@@ -55744,17 +55780,18 @@ if (fuv.x <= 1.0) {
         const round2 = Math.random() * Math.PI * 2;
         dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
       }
-      return { from, dir };
+      return dir;
     };
-    const muzzleNow = () => {
-      if (!item || !model2) return null;
-      let top = model2;
+    const muzzleNow = () => muzzleOn(item, model2);
+    const muzzleOn = (thing, drawn2) => {
+      if (!thing || !drawn2) return null;
+      let top = drawn2;
       while (top.parent) top = top.parent;
       if (top !== o.scene) return null;
-      const at = howHeld(item).muzzle;
+      const at = howHeld(thing).muzzle;
       if (!at) return null;
-      model2.updateWorldMatrix(true, false);
-      return model2.localToWorld(new Vector3(...at));
+      drawn2.updateWorldMatrix(true, false);
+      return drawn2.localToWorld(new Vector3(...at));
     };
     const asked2 = (ask) => {
       if (!item || !active()) return;
@@ -55868,6 +55905,47 @@ if (fuv.x <= 1.0) {
         paintWords();
       }
     };
+    const bodies = /* @__PURE__ */ new Map();
+    const bodySupplies = /* @__PURE__ */ new Map();
+    const bodyAt = (b) => b.head.getWorldPosition(new Vector3());
+    const bodyMoment = (e, name) => {
+      const sound = e.item.plays[name];
+      if (sound && e.item.sounds[sound]) hear(e.item, sound, bodyAt(e.body));
+      const clip = e.item.clips[name];
+      if (clip) animate(e.item, e.body.held, clip, e.body.id);
+    };
+    const bodyCountClip = (e, left) => {
+      const named2 = e.item.clips.rounds;
+      if (named2) animate(e.item, e.body.held, named2.replace("#", String(left)), e.body.id);
+    };
+    const bodyReload = (e) => {
+      const r = e.item.rounds[0];
+      const load3 = e.load;
+      if (!r || !load3 || load3.until || load3.left >= r.count) return;
+      const stock = bodySupplies.get(e.body.id)?.get(r.of);
+      if (stock && stock.carried <= 0) return;
+      load3.taking = stock ? Math.min(r.count - load3.left, stock.carried) : r.count - load3.left;
+      if (stock) stock.carried -= load3.taking;
+      load3.until = clock + (r.reload ?? 1);
+      bodyMoment(e, "reload");
+      bodyCountClip(e, r.count);
+    };
+    const tendBodies = () => {
+      for (const e of bodies.values()) {
+        const load3 = e.load;
+        if (!load3?.until || clock < load3.until) continue;
+        load3.left = Math.min(e.item.rounds[0].count, load3.left + load3.taking);
+        load3.taking = 0;
+        load3.until = 0;
+        bodyMoment(e, "reloaded");
+      }
+    };
+    let bodiesShaped = null;
+    const bodyShapes = () => bodiesShaped ?? (bodiesShaped = [...bodies.values()].map(({ body }) => {
+      const eyes = bodyAt(body);
+      const eye2 = body.eye ?? 1.5;
+      return { id: body.id, body, feet: new Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
+    }));
     const refreshOwn = () => {
       cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
     };
@@ -56051,8 +56129,10 @@ if (fuv.x <= 1.0) {
         const dt = at === null || lastAt === null ? frame2 : Math.min(1, Math.max(0, (at - lastAt) / 1e3));
         lastAt = at;
         clock += dt;
+        bodiesShaped = null;
         for (const mixer of mixers.values()) mixer.update(dt);
         tendLoads();
+        tendBodies();
         if (mark.visible && clock > markUntil) mark.visible = false;
         refreshOwn();
         if (own2.downUntil) {
@@ -56128,7 +56208,7 @@ if (fuv.x <= 1.0) {
             drawTrail(thing);
             if (thing.agreeBy !== null && thing.t > thing.agreeBy) drop(thing);
             else if (thing.t > thing.until) drop(thing);
-            else if (thing.on !== "world" && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
+            else if (thing.on !== "world" && !bodies.has(thing.on) && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
           } else if (thing.state === "falling") {
             thing.t += dt;
             drawTrail(thing);
@@ -56233,6 +56313,7 @@ if (fuv.x <= 1.0) {
           bars: Object.fromEntries([...bars].map(([who2, b]) => [who2, { value: b.value, full: b.full }])),
           landings: landings.map((l) => ({ ...l })),
           supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
+          bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
           hits: { ...hitsSeen }
         };
       },
@@ -56240,22 +56321,70 @@ if (fuv.x <= 1.0) {
         landedFns.add(fn);
         return () => void landedFns.delete(fn);
       },
-      supply(name, given) {
-        if (!given) supplies.delete(name);
+      supply(name, given, body) {
+        const kept2 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
+        if (!given) kept2.delete(name);
         else {
           const most = Math.max(0, Math.floor(given.most));
-          supplies.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+          kept2.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
         }
         paintWords();
       },
-      refill(name, n) {
-        const stock = supplies.get(name);
+      refill(name, n, body) {
+        const stock = (body === void 0 ? supplies : bodySupplies.get(body))?.get(name);
         if (!stock || !(n > 0)) return;
         stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
         paintWords();
       },
       sentBy(pubkey) {
         return sentCount.get(pubkey) ?? 0;
+      },
+      bodyHolds(body, holding2) {
+        bodiesShaped = null;
+        if (!holding2) return void bodies.delete(body.id);
+        const r = holding2.rounds[0];
+        const e = { body, item: holding2, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
+        bodies.set(body.id, e);
+        for (const s of holding2.sends) void o.items.sent(holding2, s.name);
+        bodyMoment(e, "held");
+      },
+      sendFor(id2, { at, name }) {
+        const e = bodies.get(id2);
+        if (!e || !active()) return false;
+        const send = name ? e.item.sends.find((x) => x.name === name) : e.item.sends[0];
+        if (!send) return false;
+        const r = e.item.rounds.find((x) => x.of === send.name);
+        const load3 = r ? e.load : null;
+        if (r && load3) {
+          if (load3.until) return false;
+          if (load3.left <= 0) {
+            bodyMoment(e, "empty");
+            bodyReload(e);
+            return false;
+          }
+          if (r.every !== void 0 && clock - load3.lastAt < r.every) return false;
+        }
+        const stock = !r ? bodySupplies.get(id2)?.get(send.name) : void 0;
+        if (stock && stock.carried <= 0) {
+          bodyMoment(e, "empty");
+          return false;
+        }
+        const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
+        const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
+        const said2 = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
+        const read6 = said2 ? parseShot(said2) : null;
+        if (!read6) return false;
+        void launch(id2, e.item, read6);
+        countSent(id2);
+        bodyMoment(e, "use");
+        if (stock) stock.carried -= 1;
+        if (r && load3) {
+          load3.left -= 1;
+          load3.lastAt = clock;
+          bodyCountClip(e, load3.left);
+          if (load3.left <= 0) bodyReload(e);
+        }
+        return true;
       },
       dispose() {
         box?.stop();

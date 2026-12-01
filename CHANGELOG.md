@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's own bodies holding and firing the same items, each page running them itself** (games-with-items, step 5; core `PLAY_LIMITS.flownEach` and `flownTop`; SDK `play.ts` (`play.bodyHolds`, `play.sendFor`, `PlayBody`, `PlayOptions.flownMost`, `info().bodies`); the test hooks `body` and `sendFor`; protocol/17-items.md; `trials/body-fires.mjs`, `trials/flown-cost.ts`).
+  - **`play.bodyHolds(body, item)` and `play.sendFor(id, { at })`:** a figure the world draws fires by the item's note, from the muzzle in its hand, counting its rounds and reloading by itself, drawing on what the world gave it (`supply` and `refill` with its id), playing the moments where it stands. No script runs for it, and nothing is said to the room.
+  - **Reached as people are:** a capsule under its eyes, decided on this page (`flown`), its head by where its head is; told as `Landed` with its id. Things stuck on it stay their time.
+  - **How many fly at once:** no one sender more than 12 (`flownEach`); a world may raise the 48 by `flownMost`, never past 192 (`flownTop`).
+  - **Flight costs less with many about:** someone beyond a step's reach is passed by without the whole test. With 100 people and 50 bodies on this machine, 48 in flight went from 2.8 to about 1 ms a frame, and 192 from 11.3 to about 4.
 - **A live fault mended: a Docent's body wasn't drawn in Chromium browsers** (Chrome, Brave, the Quest's browser), in every world built by the kit; only what it held showed (`scripts/build-sites.mjs`, `scripts/build-godot-example.mjs`, SDK `docent-paint.ts` and `docent-screens.ts`; `trials/docent-under-rules.mjs`).
   - **Why:** three's loader takes a model's own pictures out of its file through `blob:` addresses, and in Chromium it fetches them. A world's `connect-src` didn't let `blob:`, so the Docent's five pictures were refused. Its paint and its eye read where on their picture each point is, and with no picture those shaders failed to compile.
   - **Now:** every page built here lets `blob:` in `connect-src`, so every model's pictures load. And a Docent material whose picture wasn't had is given one plain dot in its place (`docentPlainPicture`), so under any page's stricter rules the Docent is still drawn, in its paint.
