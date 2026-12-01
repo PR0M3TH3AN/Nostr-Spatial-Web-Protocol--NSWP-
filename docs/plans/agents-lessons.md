@@ -1952,6 +1952,37 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Disengage rebuilt as Rejoin (D165, 2026-12-01; free)
+
+- **The owner,** asked whether to switch Disengage off or rebuild it: "Try
+  rebuilding it first".
+- **Why Disengage cost, measured** (pairs, 60 fights): a side of two spent
+  18 of 40 seconds falling back. A fall-back lasted 3.3 s, moved 2.4 m and
+  healed nothing (health 2.4 in, 2.3 out); a third ended downed. Healing
+  needs about 7 quiet seconds, and the other side chases.
+- **Rejoin** (a skill of its own; Disengage is untouched, so D124's numbers
+  stand): hurt, no friend beside it, two or more enemies known, a friend
+  still up elsewhere. It goes to that friend, firing on the way, and stops
+  once beside them. It never flees to nowhere and never waits to heal.
+- **Fair fight,** 200 fights per set-up, six team set-ups, totals in downs
+  a fight. Back in 3 s: Disengage -4.66 (z -9.3), Rejoin -1.60 (z -3.2). A
+  down for good: Disengage -2.15 (z -8.0), Rejoin -0.25 (no difference
+  seen). Rejoin at any health was tried and cost more.
+- **It pays nowhere, so it is off,** and `FIGHT_ON` has neither. `ALL_ON`'s
+  Disengage default is still the owner's to say.
+- **A measuring fault, caught:** the first variants used a flag every
+  fighter shared, so the frozen rivals changed too. The unchanged skill's
+  own rows moving between runs gave it away. Those runs are discarded;
+  rerun with Rejoin as its own skill, the unchanged Disengage reproduced
+  D164 to the hundredth.
+- On `agents/playground` (dbbcbb6), not merged.
+- *For agents:* in this arena leaving a fight cannot pay, because a downed
+  fighter is back whole in 3 s and healing takes longer than a fight. What a
+  down costs and how healing works are a game's declared rules, and they
+  decide which skills belong in it. A frozen rival is frozen only if nothing
+  it reads can be switched from outside; an unchanged skill's own numbers
+  moving between runs is the sign that something was.
+
 ## The fair fight: every skill against fighters on the same rules (D164, 2026-12-01; free)
 
 - **The owner chose it:** "Re-test skills fairly". Most rounds measured a
