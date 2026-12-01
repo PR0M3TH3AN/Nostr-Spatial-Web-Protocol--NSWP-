@@ -1,0 +1,149 @@
+# Things say where they are held: `grip`, `carry` and `muzzle` in NSWP-17
+
+**State: a plan, for the orchestrator's answer. Nothing in it is built.** Piece B of the kit's turn at things held
+(docs/backlog/how-things-are-held.md, "The kit's turn"; the names as given there: `grip`, `carry`, `muzzle`). Piece A
+(built, with this plan) draws a held thing in the Docent's palm by a grip *worked out* from what an item already
+says; this is how an item comes to *say* it.
+
+Read for it, not copied: the playground's own (`src/held.ts`, `src/range/items/dart-blaster.json`, the café's mug,
+`src/docent/rig.ts`; D150, D152, D153 in its `docs/DECISIONS.md`, at nswp-agents `agents/playground` 7377f44), and
+the artist's `assets/hands/HOLDING.md` (bitportal-art 552b432).
+
+## What an item says, in its note
+
+Three new tags, each optional, in the kind 37303 note beside `size`, `collider` and `aim`. Every point and way is in
+the item's own space as it is drawn, as `aim` already is: **metres from the middle of its base, its front toward
+-z, +y up.** Numbers are written as `aim`'s are: three to a string, space apart, at most three decimals.
+
+### `grip`: where a hand takes it
+
+```
+["grip", "<at x y z>", "<palm x y z>", "<fingers x y z>", "<close>", "closed=<0..1>", "trigger=<x y z>"]
+```
+
+- **`at`**: where the middle of the palm goes (the artist's palm node: on the palm's face). The wrist sits back
+  from it by the palm's own length, which is the body's to know (the Docent's and the visitor's hands: 0.070 m).
+- **`palm`**: the way the palm faces, out of it, toward the thing. **`fingers`**: the way the fingers run. Ways
+  need not be of length 1; a reader makes them so, and makes `fingers` square to `palm`. These match the artist's
+  palm nodes (-Y out of the palm, -Z along the fingers) and WebXR's hand joints.
+- **`close`**: how the hand closes, from a closed list: `wrap` (round a handle, a gun's grip, a pot), `pinch` (a
+  card, a dart, a teacup's handle), `flat` (under a tray or a box, or cupped under another hand).
+- **After the four, optional, as `key=value`** (as `sends` writes its own extras):
+  - `closed=<n>`: how far the hand closes, 0 open to 1 closed, where its fingers meet the thing (D152). Left out:
+    wrap 0.6, pinch 1, flat 1.
+  - `trigger=<x y z>`: where the index lies along the frame to pull (D150). A grip with one takes the artist's
+    `hand-trigger` clip; its `closed` left out is 0.48 (where the Docent's fingers meet the kit's blaster).
+- **One grip, or two.** One is held in one hand: the right, as others are drawn (the room says nothing of which
+  hand). Two take both hands; **the one further toward -x is the left hand's** (D150), the other the main hand's.
+  A thing held in the left hand alone (a visitor's own, in a headset) has its grip mirrored across its middle
+  (x, and the x of `palm` and `fingers`, turned over).
+
+### `carry`: how it is carried when nothing is done with it
+
+```
+["carry", "<style>"]
+```
+
+From a closed list: `side` (hanging in one hand), `level` (upright and steady, before the body: a cup of tea),
+`front` (both hands before the chest: a box, a tray), `aimed` (brought up along its `aim`), `shoulder`. One only.
+
+### `muzzle`: where what it sends leaves it
+
+```
+["muzzle", "<x y z>"]
+```
+
+A point. Only an item that `sends` something has one: `aim` is a sight, not where a dart comes from (D150). A
+thing sent leaves the muzzle the way the item points (-z, as held), not the middle of the holder's view.
+
+### What D153 also named, and the kit leaves out
+
+`length` and `height` were the playground's for guessing a gun that says neither (its things have no box). Every
+item here says its `size`, and piece A's guess reads it: they would say nothing new. `by: "hand" | "foot"` is the
+playground's for a world's functions, not for holding.
+
+## Limits
+
+- At most **two** `grip` tags, one `carry`, one `muzzle`. More are not read (as `ITEM_LIMITS` caps colliders).
+- Every number within **4 m** (`ITEM_LIMITS.metres`), as `aim`'s are. A point within the item's box grown by
+  **0.1 m** on each side (a fist may hang just above a handle; nothing is held from across a room).
+- A way not of length 0, and `palm` and `fingers` at least **30°** apart (else no hand can be turned to them).
+- `closed` from 0 to 1.
+- **Building a note** (`buildItem`, `nswp sign-item`): a grip, carry or muzzle out of these is refused, and nothing
+  is signed, as a bad `aim` is now.
+
+## What a reader does with one it doesn't know
+
+- **A `carry` it doesn't know** is ignored, and the carry worked out (below), as an unknown `behavior` is now.
+- **A `grip` whose `close` it doesn't know** keeps its point and ways, and closes as `wrap`: the point is what
+  matters, and a newer close is most likely a kind of wrap. An unknown `key=value` after the four is ignored.
+- **A `grip`, `carry` or `muzzle` out of the limits** in a note from a relay (a maker's own tool, not the kit's) is
+  dropped, that tag alone, and the rest worked out: a note is never refused for it, as an `aim` out of bounds is
+  read as none now.
+
+## The worked-out fallback (piece A, as built)
+
+What a reader does where a thing says none of it, or only some (`howHeld`, `packages/sdk/src/held.ts`):
+
+| what it says | how it is held |
+|---|---|
+| no grip, an `aim` | **aimed**: the main hand round a handle under its back (a third of the way from the back on one over 0.45 m), the index along the frame toward its front, the other hand cupped flat under the first (on a long one, flat under its front) |
+| no grip, wider than **0.35 m** | **front**: two flat hands under it, toward its back |
+| no grip, anything else | **side**: hanging from the right hand as by a handle on its top, the fist 5 cm above it, over its middle |
+| a grip or two, no `carry` | the grips as said; carried `aimed` where it has an `aim`, `front` with two grips, else `side` |
+| a `carry`, no grip | the grips worked out as above; carried as said |
+| no `muzzle`, it `sends` | from the middle of its front, at 0.7 of its height (D153) |
+
+Its box is from its colliders, else its `size` about the middle of its base. Every reader that draws a held thing
+uses the same rule, so a thing that says nothing looks the same in every world.
+
+## What the checker says of a thing that is guessing
+
+- **`nswp make-item`** writes a description that says no grip (it can't know where a hand goes), and says so on its
+  last line, with what a reader will do: "held by a guess: hanging from one hand as by a handle on its top. Add
+  `grip` (and `carry`) where it is held otherwise."
+- **`nswp sign-item`** signs a holdable thing that says no grip, and warns, for each: "`<title>` says no grip: held
+  by a guess (side | aimed | front)". It never refuses for it: most things are held well enough by the guess
+  (boxes, crates, a lantern by its handle), and a maker may say it later.
+- **A world's own things** (a box, a kettle, in its own data) take the same words, as `seat` and `facing` will;
+  `npm run check` warns of a portable thing that says no grip, once the kit has portable things of a world's own.
+
+## Vectors, from the generator
+
+`scripts/generate-vectors.ts` gains cases in `vectors/items.json` (its own section, `held`), checked by
+`npm run vectors:check`: a note with one grip, two, with `closed` and `trigger`, a `carry` of each style, a
+`muzzle`; and the readings of each refused or ignored case above (two grips' left hand by -x; an unknown carry; an
+unknown close as wrap; a grip out of the box dropped). And piece A's guess for each of the six starter items, so
+any engine's reader works it out the same.
+
+## The six starter items, by the guess alone (what the live sites will show until they are signed again)
+
+They and the hats are signed by the publisher key, so they say no grip until the owner signs them again. Measured
+from their shapes as made (`scripts/make-items.mjs`, `scripts/blaster-model.mjs`):
+
+| item | the guess | looks | what it should say when signed again |
+|---|---|---|---|
+| **Brass lantern** | side, the fist 5 cm above its top | **right, nearly**: its iron handle is its top (a bar at 0.397 m), so the fist is just above the bar | `grip` on the bar: `0 0.397 0`, palm `-1 0 0`, fingers `0 -1 0`, `wrap`; `side` |
+| **Dart blaster** | aimed, the right hand round a handle under its back, the left cupped under | **close**: its grip, raked back, is under its back (its middle 0.108 m back of the base's middle, 0.05 up); the guess's palm 1.5 cm ahead of it and on its middle, not its side | `grip` round its grip with the trigger in its guard (`0.0225 0.056 0.108`, palm `-1 0 0`, fingers `0 -0.35 -1`, `wrap`, `trigger=0 0.092 0.053`), a second `flat` under it; `aimed`; `muzzle` `0 0.141 -0.153` |
+| **Tin mug** | side, the fist above its rim | **wrong**: a mug hanging under a fist from nothing. The artist's measure: the Docent's hand is wider than the mug is tall, so it is pinched by its handle (at +x, 0.071 m out), as a teacup | `grip` on the handle, `pinch`; `level` |
+| **Old book** | side, the fist above its top edge | **wrong**: hanging from nothing | `grip` round its spine (at -x), palm on the spine, fingers over the cover; `side` |
+| **Paper pinwheel** | side, the fist above its wheel | **wrong**: held by the paper; a pinwheel is held by its stick, low | `grip` round the stick at 0.08 m, fingers across it; `side` (or `level`, upright) |
+| **Lantern-tree seedling** | side, the fist above its glowing tip | **wrong**: held by its tip; a pot plant is held by its pot | `grip` round the pot (0.13 m across) or `flat` under it; `level` |
+
+So four of the six look wrong by the guess alone, and they are the ones a person holds by something other than its
+top. A guess can't find a handle on a side: that is what `grip` is for.
+
+## Names proposed
+
+- The tags `grip`, `carry`, `muzzle` (given); the grip's extras `closed`, `trigger` (the playground's).
+- In core: `ItemGrip`, `ItemCarry`, `ITEM_CLOSES`, `ITEM_CARRIES`, `Item.grips`, `Item.carry`, `Item.muzzle`.
+- The kit's `howHeld` (piece A) reading a said grip before guessing; `HowHeld.guessed` false where all of it was said.
+
+## Order, once answered
+
+1. Core: the tags written by `buildItem` and read by `parseItem`, with the limits; the vectors from the generator;
+   protocol/17-items.md's "Holding one" says them.
+2. The kit: `howHeld` reads them; `nswp make-item` and `sign-item` say what is guessed.
+3. The visitor's own held thing in a headset by its grip (the artist's visitor hands close as it says), and a thing
+   sent from its `muzzle`: each its own PR.
+4. The owner's step: the six starter items and the hats signed again with the grips above.
