@@ -155,6 +155,9 @@ export interface ItemStore {
   onChange(fn: (coordinate: string) => void): () => void;
 }
 
+/** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
+export const ITEM_ASK_AGAIN = { ms: 5000, times: 2 } as const;
+
 /** How long after a file failed to come it may be asked for again: a bad moment on the network isn't for the rest of the visit. */
 const AGAIN_MS = 4000;
 /** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
@@ -253,7 +256,23 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     }
     refused.clear();
   });
-  return {
+  /** Asked again on its own, an item that wasn't found: how many times so far. */
+  const again = new Map<string, number>();
+  /**
+   * An item that wasn't found is asked for again on its own, a little later, a few times: a relay may only have
+   * been slow, and a Bag shows the thing's letters until someone presses "Look again". Whoever shows it is told.
+   */
+  const askAgain = (coordinate: string): void => {
+    const n = (again.get(coordinate) ?? 0) + 1;
+    if (n > ITEM_ASK_AGAIN.times) return;
+    again.set(coordinate, n);
+    setTimeout(() => {
+      if (settled.get(coordinate) || !showsItems()) return;
+      void self.describe(coordinate).then((found) => found && changed(coordinate));
+    }, ITEM_ASK_AGAIN.ms * n);
+  };
+  let self: ItemStore;
+  return (self = {
     describe(coordinateIn) {
       const coordinate = itemCoordinate(coordinateIn);
       if (!coordinate) return Promise.resolve(null);
@@ -304,8 +323,11 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
           return item;
         })().then((item) => {
           if (!settled.has(coordinate)) settled.set(coordinate, item);
-          // One that wasn't found is asked for again another time: a relay may only have been slow.
-          if (!item) described.delete(coordinate);
+          // One that wasn't found is asked for again another time, and on its own: a relay may only have been slow.
+          if (!item) {
+            described.delete(coordinate);
+            askAgain(coordinate);
+          } else again.delete(coordinate);
           return item;
         });
         described.set(coordinate, found);
@@ -355,5 +377,5 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
         return null;
       }
     },
-  };
+  });
 }

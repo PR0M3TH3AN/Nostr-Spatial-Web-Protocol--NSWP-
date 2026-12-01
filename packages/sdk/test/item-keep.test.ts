@@ -1,9 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
 import { createItemKeep, ITEM_KEEP_LIMITS, noteFor } from "../src/item-keep.js";
-import { createItemStore } from "../src/item-store.js";
+import { createItemStore, ITEM_ASK_AGAIN } from "../src/item-store.js";
 import { forgetItemsSwitch, setShowsItems } from "../src/items.js";
 
 /**
@@ -150,5 +150,37 @@ describe("an item described with nothing kept", () => {
     const store2 = createItemStore({ relays: ["wss://one.example"], query: good.query.bind(good), viewer: () => null, keep });
     expect((await store2.describe(LANTERN))?.title).toBe("Brass lantern");
     expect(await createItemKeep({ memory: true }).note(LANTERN)).toBeNull();
+  });
+});
+
+describe("an item that wasn't found", () => {
+  afterEach(() => vi.useRealTimers());
+  it("is asked for again on its own a little later, and whoever shows it is told when it comes (the live portal, 0.103.0)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The first time, its only relay with the note was too late to be heard; the next time it answers.
+    let asked = 0;
+    const query = async (_r: string[], filter: Filter, _t?: number, each?: { onEvent?: (e: NostrEvent) => void }): Promise<QueryResult> => {
+      if (filter.kinds?.includes(5)) return { events: [], relays: {} };
+      asked++;
+      const events = asked === 1 ? [] : [note("Tin mug", 100)];
+      events.forEach((e) => each?.onEvent?.(e));
+      return { events, relays: { "wss://one.example": "eose" } };
+    };
+    const store = createItemStore({ relays: ["wss://one.example"], query, viewer: () => null, keep: null });
+    const changed: string[] = [];
+    store.onChange((c) => changed.push(c));
+    expect(await store.describe(LANTERN)).toBeNull();
+    expect(store.known(LANTERN)).toBeNull();
+    await vi.advanceTimersByTimeAsync(ITEM_ASK_AGAIN.ms + 10);
+    expect([asked, store.known(LANTERN)?.title, changed]).toEqual([2, "Tin mug", [LANTERN]]);
+  });
+  it("is asked again only a few times, where it really isn't there", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let asked = 0;
+    const query = async (): Promise<QueryResult> => (asked++, { events: [], relays: { "wss://one.example": "eose" } });
+    const store = createItemStore({ relays: ["wss://one.example"], query, viewer: () => null, keep: null });
+    expect(await store.describe(LANTERN)).toBeNull();
+    await vi.advanceTimersByTimeAsync(ITEM_ASK_AGAIN.ms * 10);
+    expect(asked).toBe(1 + ITEM_ASK_AGAIN.times);
   });
 });

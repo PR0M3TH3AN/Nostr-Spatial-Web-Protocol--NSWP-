@@ -5794,6 +5794,7 @@ var NSWP = (() => {
     }
     return { relays: [...own2, ...added], own: own2.length, added };
   }
+  var RELAY_ANSWER_MS = 1500;
   async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
     const byId = /* @__PURE__ */ new Map();
     const status = {};
@@ -5813,14 +5814,25 @@ var NSWP = (() => {
         }
         resolve();
       };
-      const timer = setTimeout(() => done("timeout"), timeoutMs);
+      let timer = setTimeout(() => done("timeout"), timeoutMs);
+      const started = Date.now();
       try {
         ws = new WebSocket(url);
       } catch (e) {
         done(`error: ${e instanceof Error ? e.message : String(e)}`);
         return;
       }
-      ws.onopen = () => ws.send(JSON.stringify(["REQ", subId, filter]));
+      ws.onopen = () => {
+        if (status[url])
+          return;
+        ws.send(JSON.stringify(["REQ", subId, filter]));
+        const left = timeoutMs - (Date.now() - started);
+        const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+        if (left < fair) {
+          clearTimeout(timer);
+          timer = setTimeout(() => done("timeout"), fair);
+        }
+      };
       ws.onerror = () => done("error: connection failed");
       ws.onclose = () => done("closed");
       ws.onmessage = (msg) => {
@@ -52093,6 +52105,7 @@ void main() {
     }
     return pageKeep;
   }
+  var ITEM_ASK_AGAIN = { ms: 5e3, times: 2 };
   var AGAIN_MS = 4e3;
   var KEPT_FILE_GRACE_MS = 1500;
   async function keptFileHash(bytes) {
@@ -52168,7 +52181,18 @@ void main() {
       }
       refused.clear();
     });
-    return {
+    const again = /* @__PURE__ */ new Map();
+    const askAgain = (coordinate2) => {
+      const n = (again.get(coordinate2) ?? 0) + 1;
+      if (n > ITEM_ASK_AGAIN.times) return;
+      again.set(coordinate2, n);
+      setTimeout(() => {
+        if (settled.get(coordinate2) || !showsItems()) return;
+        void self2.describe(coordinate2).then((found2) => found2 && changed(coordinate2));
+      }, ITEM_ASK_AGAIN.ms * n);
+    };
+    let self2;
+    return self2 = {
       describe(coordinateIn) {
         const coordinate2 = itemCoordinate(coordinateIn);
         if (!coordinate2) return Promise.resolve(null);
@@ -52210,7 +52234,10 @@ void main() {
             return item;
           })().then((item) => {
             if (!settled.has(coordinate2)) settled.set(coordinate2, item);
-            if (!item) described.delete(coordinate2);
+            if (!item) {
+              described.delete(coordinate2);
+              askAgain(coordinate2);
+            } else again.delete(coordinate2);
             return item;
           });
           described.set(coordinate2, found2);
