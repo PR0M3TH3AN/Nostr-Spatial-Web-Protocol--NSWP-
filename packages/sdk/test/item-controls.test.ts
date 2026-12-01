@@ -1,5 +1,6 @@
 // Pressing what is in hand (item-controls.ts): a tap is the item's first press, sent where it was pressed.
 import * as THREE from "three";
+import { MEANING_TABLE } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItemControls, TAP_MS } from "../src/item-controls.js";
 import { resetForm } from "../src/form.js";
@@ -95,6 +96,31 @@ describe("a press on the view, with something in hand that does something", () =
       does = null;
       item.refresh();
       expect(sights).toEqual([true, false, true, false]);
+      item.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      asDesk();
+    }
+  });
+
+  it("fires at the left mouse and reloads at R, from the one table: the same presses as before it read them there", () => {
+    vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
+    const keys = new Set<(e: unknown) => void>();
+    vi.stubGlobal("addEventListener", (type: string, fn: (e: unknown) => void) => void (type === "keydown" && keys.add(fn)));
+    vi.stubGlobal("removeEventListener", (type: string, fn: (e: unknown) => void) => void keys.delete(fn));
+    try {
+      const actions = new Map<string, UiAction>();
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const done: string[] = [];
+      const play = { does: { use: "Fire", second: "Reload" }, use: () => void done.push("use"), second: () => void done.push("second") } as unknown as Play;
+      const dom = new EventTarget();
+      const item = addItemControls(controls, { play: () => play, holdingHand: () => -1, dom: dom as unknown as HTMLElement, sight: () => {} });
+      dom.dispatchEvent(Object.assign(new Event("mousedown"), { button: 0 }));
+      for (const fn of keys) fn({ code: "KeyR", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
+      // Another key is nothing of the item's.
+      for (const fn of keys) fn({ code: "KeyF", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
+      expect(done).toEqual(["use", "second"]);
+      expect([MEANING_TABLE.intense.fire?.mouse, MEANING_TABLE.intense.sight?.mouse, MEANING_TABLE.intense.second?.code]).toEqual([0, 2, "KeyR"]);
       item.dispose();
     } finally {
       vi.unstubAllGlobals();

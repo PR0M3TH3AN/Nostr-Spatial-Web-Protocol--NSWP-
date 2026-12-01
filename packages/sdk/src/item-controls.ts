@@ -16,7 +16,8 @@
  *   is still how they walk. So an item that reloads on a press when it is empty is reloaded by a click.
  * - **At a desk in the intense way of moving,** the mouse button is the first press, since the pointer is the
  *   view's there, and the other mouse button, held, aims along the item's sight where it has one. R is the second
- *   press, in either way of moving.
+ *   press, in either way of moving. Which buttons and which key are the one table's (core `MEANING_TABLE`), as
+ *   every world's are.
  * - **In a headset,** the trigger of the hand that holds it is the first press (`trigger`, which the world calls
  *   from its own handling of a trigger, after anything of its console that the hand was pointing at).
  *
@@ -25,6 +26,7 @@
 import type * as THREE from "three";
 import type { Play } from "./play.js";
 import type { Controls } from "./ui/model.js";
+import { meaningBindings } from "@nswp/core";
 import { currentForm } from "./form.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
 
@@ -119,12 +121,15 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     sighting = on;
     o.sight?.(on);
   };
+  // Which mouse button fires and which raises the sight, and which key is the second press: from the one table
+  // (core `MEANING_TABLE`; docs/plans/intent-in-every-mode.md), the same as every world's, never written here.
+  const desk = meaningBindings("intense");
   const onDown = (e: MouseEvent) => {
     if (!document.pointerLockElement || !does()) return;
-    if (e.button === 0 && does()?.use) o.play()?.use();
+    if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
     // The other button brings the sight up and leaves it up, and the next press of it puts it down: nothing has
     // to be held while they aim (the owner, 2026-11-20).
-    else if (e.button === 2) sight(!sighting);
+    else if (e.button === desk.sight?.mouse) sight(!sighting);
   };
   // The other mouse button is the item's while the pointer is the view's: no menu comes up for it.
   const onMenu = (e: Event) => {
@@ -134,7 +139,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (!document.pointerLockElement) sight(false);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === "KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
   };
   o.dom?.addEventListener("mousedown", onDown);
   o.dom?.addEventListener("contextmenu", onMenu);

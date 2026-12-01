@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's desk presses read from the one table** (intent in every mode, step 2b; SDK `item-controls.ts`): which mouse button fires, which raises the sight and which key is the second press come from core `MEANING_TABLE`, as every world's meanings do. The same presses as before: the left mouse fires, the right raises the sight, R reloads. The thumb buttons keep the item's own words (NSWP-17's `does`).
+
 - **What a player means, as data, and the one table of inputs** (intent in every mode, step 2; core `MEANINGS`, `MEANING_KINDS`, `PLAYING_WAYS`, `MEANING_TABLE`, `meaningBindings`, `meaningsOfKey`, `meaningSaid`; SDK `controls.means` with `on`, `is`, `mean`, `done`; `trials/means.mjs`). A world says what a player can mean, from one list and in its own words, and hears it from every way of playing by one table in core, the same in every world; its own code and its agents mean the same things through the same call. The intense desk's keys come from the table (F use, C crouch held, R reload, Q swap, G let go, the number row while choosing). A headset's second press is in the table as not bound, until the owner chooses its button.
 
 - **A world told how the visitor plays** (intent in every mode, step 1; `controls.moving()`, `controls.onMoving`, `controls.setMoving`; `trials/moving.mjs`): `"headset"`, `"intense"`, `"casual"` or `"touch"`, told by the world's page as it changes, so a world's own code lays out for how they play. Read on the visitor's own page only; nothing is said to a room.
