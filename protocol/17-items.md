@@ -116,7 +116,9 @@ What a thing is, is said once by its maker, in an addressable note
   `drops` (it let go and fell), `strikes` (it reached a person), and `tells`
   (heard only by whoever sent it, when it reached a person). And `trail`:
   a streak of light behind it as it flies, so many seconds of its flight
-  long (0.6 at most). Four things at most.
+  long (0.6 at most). Four things at most. **A thing sent is drawn turned
+  along its flight, its model's +z the way it goes:** the other way round
+  from a held item, whose front is its -z.
 - **`effect`** is what one of those things asks of a person it reaches. It
   is words, never code: take 1 to 5 from their `health`. A reader ignores
   an effect on anything else.
