@@ -287,6 +287,11 @@ declare global {
        * a bag to check it by (trials/menu-client.mjs).
        */
       has?: string[];
+      /**
+       * For a trial on this machine only: this page is its client's own (`portAbove`'s `own`), as a client's room is,
+       * so it says the visitor's own tabs upward, the Bag among them (trials/bag-timing.mjs).
+       */
+      own?: boolean;
     };
   }
 }
@@ -383,6 +388,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let musicAbove = false;
   let stepBack: (on: boolean) => void = () => {};
   const above = portAbove(controls, {
+    ...(isLocalHost(location.hostname) && window.__nswpTrial?.own === true ? { own: true } : {}),
     playing: (on) => {
       musicAbove = on;
       stepBack(on);

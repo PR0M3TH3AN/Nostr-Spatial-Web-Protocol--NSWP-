@@ -722,4 +722,43 @@ describe("a page of its client's own origin", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(pressed).toEqual(["bag-item", "home"]);
   });
+
+  it("says its Bag's pictures up too, a still drawn later as it comes; a world's Bag says neither (the live portal, 0.103.0)", async () => {
+    /** A page with two Bag tiles: one pictured now, one whose still is drawn later; and the pictures it said up. */
+    const page = (own: boolean) => {
+      const controls = createControls({ title: "The room" });
+      const now = { width: 256, height: 256, name: "lantern" } as unknown as CanvasImageSource;
+      let later: CanvasImageSource | null = null;
+      controls.add({ id: "bag-lantern", section: "bag", kind: "tile", label: "Brass lantern", picture: () => now, act: () => {} });
+      controls.add({ id: "bag-mug", section: "bag", kind: "tile", label: "Tin mug", picture: () => later, act: () => {} });
+      const sent: Record<string, unknown>[] = [];
+      let hear: ((word: unknown) => void) | null = null;
+      portAbove(controls, {
+        own,
+        above: { framed: () => true, sinceHere: () => 0, say: (word) => sent.push(word), hear: (fn) => void (hear = fn) },
+        keys: { addEventListener: (() => {}) as never, removeEventListener: (() => {}) as never },
+        picture: async (from) => ({ bitmapOf: (from as { name: string }).name }),
+      });
+      hear!(HAS);
+      hear!({ nswp: "menu", open: true });
+      const pictures = () => Object.fromEntries(sent.filter((w) => w.picture).map((w) => [w.id as string, w.picture]));
+      // The Bag draws its tiles again when a still is ready (bagging.ts, `previews.onChange`): its controls change.
+      const drawn = (name: string) => {
+        later = { width: 256, height: 256, name } as unknown as CanvasImageSource;
+        controls.add({ id: "bag-mug", section: "bag", kind: "tile", label: "Tin mug", picture: () => later, act: () => {} });
+      };
+      return { pictures, drawn };
+    };
+    const own = page(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(own.pictures()).toEqual({ "bag-lantern": { bitmapOf: "lantern" } });
+    own.drawn("mug");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(own.pictures()).toEqual({ "bag-lantern": { bitmapOf: "lantern" }, "bag-mug": { bitmapOf: "mug" } });
+    // A world's own Bag is the client's to draw: neither its words nor its pictures go up.
+    const world = page(false);
+    world.drawn("mug");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(world.pictures()).toEqual({});
+  });
 });
