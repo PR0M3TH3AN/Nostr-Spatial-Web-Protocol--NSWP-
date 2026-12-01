@@ -1952,6 +1952,41 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Hostiles that call out and take turns; the page's words clear of the kit's bars (D168, 2026-12-01; free)
+
+- **The owner:** "Yes please continue" (the squad tactics that made FEAR
+  and Half-Life fun to fight), and of the yard's text: "Fix the subtitle
+  text stuff so it's not behind the users menu bar".
+- **Barks** (`src/arena/barks.ts`): a few words for what a fighter really
+  does: contact, flanking and the friend's "Covering!", reloading, hit, man
+  down, lost them. One voice at a time; shown over each hostile and at the
+  foot of the view with where it came from. Words only, not sound yet.
+- **Take Turns** (key `turns`): two of a side fire at once, one more per
+  four; the rest wait behind cover; the one the player aims at has a turn.
+  Against the D164 rivals, 60 seeds: three against three -1.48 (se 0.49)
+  with respawn, -1.02 (se 0.41) with downs for good; pairs 0. So it is off
+  in `ALL_ON` and `FIGHT_ON` and on only in the yard's set, `WAVE_ON`.
+- **The player's crouch in every way of playing:** C held (intense desk), C
+  or a button (casual), a button (phone), their own height in a headset.
+- **`src/embed/bars.ts`:** the kit's title, Full screen, Menu and foot bar
+  sat over the yard's status, the callouts and the line that says what a
+  press does. The page now measures the kit's bars and places its words
+  clear of them.
+- **Checked:** the full gate on the skills change; 33 related tests after
+  the bars change; the yard played by a script in a headless browser at
+  1000 by 640 and 390 by 780 (two firing at most, C drops the view 1.6 m to
+  1.0 m, no page text under a bar). Not checked: played by a person; the
+  headset's crouch and the phone's button on real devices. On
+  `agents/playground` (8c70cef), not merged.
+- *For agents:* a skill that holds back for the player's sake needs its own
+  set, apart from the set that wins: it is right for a game and wrong for a
+  fair fight. A world could give its own bark lines per kind with no change
+  to the rules. A world's own crouch should set the fighter's.
+- *For the kit:* a world's page has no way to ask how much of the view the
+  kit's own bars take; the playground reads `nswp-hud`'s elements by class
+  name, which breaks when the kit renames them
+  (`docs/backlog/game-worlds-kit-gaps.md`).
+
 ## The wave yard: the visitor as a fighter in the arena (D167, 2026-12-01; free)
 
 - **The owner** asked for tactics like FEAR's and Half-Life's, then: "a
