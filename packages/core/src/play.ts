@@ -308,11 +308,17 @@ export const ITEM_ASKS = {
   send: { burst: PLAY_LIMITS.burst, perSecond: PLAY_LIMITS.perSecond },
   /** Show its own words: a counter. */
   show: { burst: 8, perSecond: 8 },
+  /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
+  reload: { burst: 2, perSecond: 2 },
 } as const;
 export type ItemAsk = keyof typeof ITEM_ASKS;
 
-/** What an item's script is told of: its own item, and the passing of time. Nothing of the visitor or the world. */
-export const ITEM_EVENTS = ["held", "away", "use", "second", "tick"] as const;
+/**
+ * What an item's script is told of: its own item, and the passing of time. Nothing of the visitor or the world.
+ * Where its note says how many it holds (`rounds`), the kit keeps the count and tells it: `sent` (with how many are
+ * left), `empty` (one was asked for with none left), `reloading` and `reloaded`.
+ */
+export const ITEM_EVENTS = ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"] as const;
 export type ItemEvent = (typeof ITEM_EVENTS)[number];
 
 /** The longest an item's script may be, in bytes, and how long it may go without answering before it is stopped. */
@@ -334,8 +340,9 @@ export function createRate(burst: number, perSecond: number): { take(nowMs: numb
 }
 
 /** An ask as the kit takes it from a script: its name on the list, and what goes with it, tidied. Null otherwise. */
-export function cleanAsk(name: unknown, args: unknown): { ask: "play" | "clip"; name: string } | { ask: "send"; name: string; speed: number; stick: number; lift: number; spread: number } | { ask: "show"; text: string } | null {
+export function cleanAsk(name: unknown, args: unknown): { ask: "play" | "clip"; name: string } | { ask: "send"; name: string; speed: number; stick: number; lift: number; spread: number } | { ask: "show"; text: string } | { ask: "reload" } | null {
   const a = Array.isArray(args) ? args : [];
+  if (name === "reload") return { ask: "reload" };
   if (name === "play") return typeof a[0] === "string" && NAME.test(a[0]) ? { ask: "play", name: a[0] } : null;
   if (name === "clip") return typeof a[0] === "string" && CLIP.test(a[0]) ? { ask: "clip", name: a[0] } : null;
   if (name === "show") {

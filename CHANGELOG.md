@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit counts and flies by an item's note** (games-with-items, step 2; core `play.ts` (`ITEM_EVENTS` with `sent`, `empty`, `reloading`, `reloaded`; `ITEM_ASKS.reload`; `cleanAsk`), `item-box.ts` (`item.reload()`); SDK `play.ts`; `scripts/make-items.mjs`, `sites/items/items.json`; protocol/17-items.md; `trials/blaster-rounds.mjs`).
+  - **What it sends flies by its note's numbers** where the note says them, whatever its script asks.
+  - **Where the note says `rounds`, the kit keeps the count:** none sent while it reloads or closer than `every`; `empty` and a reload with none left; a reload by itself after the last, on the second press, or when the script asks; the count shown on it ("3 / 5", "Reloading"). The script is told `sent`, `empty`, `reloading`, `reloaded`.
+  - **The moments its note ties to sounds and clips are played by the kit** and said to the room as a script's asks are: the blaster's pose for the darts left, its fire and reload sounds, equip and unequip.
+  - **The starter blaster's new note** (the numbers, five rounds, its moments) and a script that only says a press fires, ready for the owner to sign. Its model is unchanged; a visitor who let the old script run is asked again for the new one.
+
 - **An item's numbers, rounds and moments as data** (games-with-items, step 1; core `item.ts` (`ItemSend.speed`, `.stick`, `.spread`, `.lift`, `ItemRounds`, `Item.rounds`, `Item.plays`, `ItemSoundMoment`, `ROUNDS_LIMITS`, `ITEM_MOMENTS` with `reload`, `reloaded`, `empty`, `away`, `rounds`, `ITEM_LIMITS.clips` 16); protocol/17-items.md; vectors `items.json` `numbers`).
   - **On `sends`:** `speed=`, `stick=`, `spread=`, `lift=`, each within what anything may.
   - **`rounds`:** how many of a thing it holds, its reload and the least time between sends (`["rounds", "dart", "5", "reload=1.4", "every=0.3"]`).

@@ -294,14 +294,32 @@ item.clip("reload")      // one of the animations in its own model, by name
 item.send("dart", { speed: 40, stick: 3, spread: 0.015 })   // one of the things it described
 item.show("4 / 5")       // its own few words: a counter, shown on it
 item.after(1400, fn)     // later, by the kit's clock
+item.reload()            // begin a reload, where its note says how many it holds
+item.on("sent", fn)      // one was sent, with how many are left (where its note says `rounds`)
+item.on("empty", fn)     // one was asked for with none left
+item.on("reloading", fn) // a reload began
+item.on("reloaded", fn)  // and ended
 ```
+
+**Where its note says how many it holds (`rounds`), the kit keeps the
+count,** whatever its script counts. A send while it reloads, or closer
+than `every` to the last, is refused. With none left, the script is told
+`empty` and it reloads. It reloads by itself when the last is sent, on its
+second press, and when its script asks. The count is shown on it
+("3 / 5", "Reloading"), its script's own words beside it. What it sends
+flies by its note's numbers (`speed=`, `stick=`, `spread=`, `lift=`) where
+its note says them, whatever the script asks. And what its note ties to a
+moment (`plays`, `clip`, a count's `rounds` clip) the kit plays at that
+moment and says to the room, as a script's own asks are. So a script can be
+as short as "a press fires": the dart blaster's, signed again, is that.
 
 **A pose stays.** An animation whose name begins `pose` is a pose and not
 a moment: the thing stays as the animation ended, until another pose is
 played. Anything else is played once, over whatever pose the thing is in,
 and the thing is as it was. So a magazine shows the darts that are left,
 and a lid stays open. Which is which is the maker's to say, in the name
-they give the animation in the model; a model has eight at most.
+they give the animation in the model; a note ties sixteen at most to its
+moments.
 
 **A little off, each time.** `spread` throws what is sent out off its aim
 at random, by up to that many radians (a tenth at most, about six degrees):
@@ -309,8 +327,8 @@ no two go quite the same way. It is worked out once, by the device of
 whoever sent it, and what is told to the room is where it really went.
 
 That is all of it. Each ask has a ceiling (`ITEM_ASKS`): six sounds, eight
-animations, six things sent out and eight changes of its words a second,
-after a small burst. What it shows is 24 plain characters at most, so it
+animations, six things sent out, eight changes of its words and two reloads
+a second, after a small burst. What it shows is 24 plain characters at most, so it
 can't pass for anything of the kit's. It is told nothing of the visitor,
 the world, or anyone in it: not even whether what it sent out reached
 anything.

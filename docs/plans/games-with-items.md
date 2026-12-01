@@ -215,6 +215,32 @@ inner elements by class name instead.
 - **Proposed with this change, not yet named:** `PLAY_LIMITS.flownEach` (12), and the world's raised ceiling's hard
   top (192).
 
+## Step 2, as built: the kit counts and flies by the note
+
+- **What it sends flies by the note** (`play.ts`): `speed=`, `stick=`, `spread=` and `lift=` where the note says them;
+  what the script asked fills in the rest.
+- **Where the note says `rounds`, the kit keeps the count:**
+  - each item taken in hand starts full;
+  - a send while it reloads, or closer than `every` to the last, is refused;
+  - a send with none left tells the script `empty` and reloads;
+  - it reloads by itself when the last is sent (as the blaster's own script did), on the second press, and when the
+    script asks `reload`;
+  - the script is told `sent` (with how many are left), `reloading` and `reloaded`;
+  - the count is shown on the item, its script's words beside it.
+- **The moments the note ties to sounds and clips** (`plays`, `clip`, the `rounds` clip `pose#`) are played by the kit
+  at each moment (`held`, `away`, `use` on each send, `empty`, `reload` with the full count's pose, `reloaded`) and said
+  to the room as a script's own asks are (`did:`): no new word, and the same two words a shot as the blaster's script
+  says today. So someone watching sees the darts that are in it.
+- **A `use` clip now plays on each send, and a `held` clip on taking up,** where a note says them: protocol/17 always
+  tied them to those moments, and nothing played them. No starter item has either.
+- **The starter blaster's new note and script** (`scripts/make-items.mjs`, `sites/items/items.json`): the dart's
+  numbers, five rounds with a 1.4 s reload, `clip` `reload` and `rounds` `pose#`, `plays` fire, reload, equip and
+  unequip; its script is now only `item.on("use", () => item.send("dart"))`. Its model's hash is unchanged; its
+  script has a new hash, so **a visitor who let the old one run is asked again** the first time they take up the new
+  one: Hold says the item "does things of its own, with code written by its maker … Press Hold again to let it", as
+  for any script not yet let. Not signed or published: the owner's step.
+- **An item whose note says none of it** is as before: its script counts, and it flies as its script asks.
+
 ## Order, once answered (each its own PR)
 
 1. **Core:** the note's numbers, `rounds`, moments and `plays`, written and read with limits; vectors; protocol/17.

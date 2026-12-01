@@ -39,6 +39,7 @@ import {
   struck,
   type Item,
   type ItemSend,
+  type ItemSoundMoment,
   type Shot,
 } from "@nswp/core";
 import * as THREE from "three";
@@ -771,7 +772,26 @@ export function createPlay(o: PlayOptions): Play {
   let words = "";
   let wordsSprite: THREE.Sprite | null = null;
   let holdingNo = 0;
-  const showWords = (text: string): void => {
+  /**
+   * How many it has, for each thing it sends whose note says how many it holds (`rounds`; docs/plans/games-with-items.md,
+   * 1): the kit keeps the count, whatever its script counts. Left, whether it is reloading and until when, and when the
+   * last was sent.
+   */
+  const loads = new Map<string, { left: number; until: number; lastAt: number }>();
+  /** The script's own words, beside the kit's count where it keeps one. */
+  let scriptWords = "";
+  /** What the kit says of the count: "3 / 5", or "Reloading". */
+  const countWords = (): string => {
+    if (!item) return "";
+    const r = item.rounds[0];
+    const heldLoad = r ? loads.get(r.of) : undefined;
+    if (!r || !heldLoad) return "";
+    return heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`;
+  };
+  const paintWords = (): void => showWords(scriptWords, true);
+  const showWords = (text: string, fromKit = false): void => {
+    if (!fromKit) scriptWords = text;
+    text = [countWords(), scriptWords].filter((t) => t).join(" · ");
     words = text;
     if (wordsSprite) {
       repaint(wordsSprite, (g, cw, ch) => {
@@ -855,6 +875,7 @@ export function createPlay(o: PlayOptions): Play {
   const asked = (ask: BoxAsk): void => {
     if (!item || !active()) return;
     if (ask.ask === "show") return showWords(ask.text);
+    if (ask.ask === "reload") return void reloadSoon();
     if (ask.ask === "play") {
       if (!item.sounds[ask.name]) return;
       hear(item, ask.name, null);
@@ -868,9 +889,24 @@ export function createPlay(o: PlayOptions): Play {
       if (said && o.me()) o.tell(said);
       return;
     }
-    if (ask.ask !== "send" || !item.sends.some((s) => s.name === ask.name)) return;
-    const { from, dir } = aim(ask.lift, ask.spread);
-    const shot: Shot = { id: nextId++, name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(ask.speed).toArray() as Shot["velocity"], stick: ask.stick };
+    const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : undefined;
+    if (ask.ask !== "send" || !sends) return;
+    // Where its note says how many it holds, the kit keeps the count: none sent while it reloads, none closer than
+    // `every` to the last, and with none left the script is told, and it reloads.
+    const r = item.rounds.find((x) => x.of === ask.name);
+    const heldLoad = r ? loads.get(r.of) : undefined;
+    if (r && heldLoad) {
+      if (heldLoad.until) return;
+      if (heldLoad.left <= 0) {
+        box?.tell("empty");
+        moment("empty");
+        return void reloadSoon();
+      }
+      if (r.every !== undefined && clock - heldLoad.lastAt < r.every) return;
+    }
+    // How it flies: as its note says, where it says; what the script asked fills in the rest.
+    const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
+    const shot: Shot = { id: nextId++, name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray() as Shot["velocity"], stick: sends.stick ?? ask.stick };
     const said = buildShot(shot);
     const read = said ? parseShot(said) : null;
     if (!said || !read) return;
@@ -878,6 +914,71 @@ export function createPlay(o: PlayOptions): Play {
     // Flown here from the same words everyone else gets, so everyone sees the same flight.
     void launch(o.me() ?? "", item, read);
     if (o.me()) o.tell(said);
+    moment("use");
+    if (r && heldLoad) {
+      heldLoad.left -= 1;
+      heldLoad.lastAt = clock;
+      box?.tell("sent", heldLoad.left);
+      countClip(heldLoad.left);
+      paintWords();
+      // The last one sent: it reloads by itself.
+      if (heldLoad.left <= 0) reloadSoon();
+    }
+  };
+  /**
+   * What goes with a moment, where its note says (`plays`, `clip`): played here, and didWord to the room as its script's
+   * asks are, so everyone sees and hears it. Nothing where the note says nothing: its script does as it always did.
+   */
+  const moment = (name: ItemSoundMoment): void => {
+    if (!item) return;
+    const sound = item.plays[name];
+    if (sound && item.sounds[sound]) {
+      hear(item, sound, null);
+      const didWord = buildDid({ kind: "sound", name: sound });
+      if (didWord && o.me()) o.tell(didWord);
+    }
+    const clip = item.clips[name];
+    if (clip) {
+      animate(item, model, clip);
+      const didWord = buildDid({ kind: "clip", name: clip });
+      if (didWord && o.me()) o.tell(didWord);
+    }
+  };
+  /** A count's own clip (`["clip", "rounds", "pose#"]`), for so many left. */
+  const countClip = (left: number): void => {
+    const countClipName = item?.clips.rounds;
+    if (!item || !countClipName) return;
+    const clip = countClipName.replace("#", String(left));
+    animate(item, model, clip);
+    const didWord = buildDid({ kind: "clip", name: clip });
+    if (didWord && o.me()) o.tell(didWord);
+  };
+  /** Begin a reload of the first thing it holds that isn't full, where its note says how (`rounds`). */
+  const reloadSoon = (): void => {
+    if (!item) return;
+    for (const r of item.rounds) {
+      const heldLoad = loads.get(r.of);
+      if (!heldLoad || heldLoad.until || heldLoad.left >= r.count) continue;
+      heldLoad.until = clock + (r.reload ?? 1);
+      box?.tell("reloading");
+      moment("reload");
+      countClip(r.count);
+      paintWords();
+      return;
+    }
+  };
+  /** Each frame: a reload that has run its time is done. */
+  const tendLoads = (): void => {
+    if (!item) return;
+    for (const r of item.rounds) {
+      const heldLoad = loads.get(r.of);
+      if (!heldLoad?.until || clock < heldLoad.until) continue;
+      heldLoad.until = 0;
+      heldLoad.left = r.count;
+      box?.tell("reloaded");
+      moment("reloaded");
+      paintWords();
+    }
   };
 
   const refreshOwn = (): void => {
@@ -889,6 +990,8 @@ export function createPlay(o: PlayOptions): Play {
   return {
     async held(next, drawnFor) {
       const no = ++holdingNo;
+      // What it was holding is put away: its own sound for that, where its note says.
+      if (item && item !== next) moment("away");
       if (box) {
         box.tell("away");
         const old = box;
@@ -903,6 +1006,10 @@ export function createPlay(o: PlayOptions): Play {
       scriptState = "none";
       stoppedBecause = "";
       words = "";
+      scriptWords = "";
+      // Taken in hand full: what it holds is counted from here, by the kit, where its note says how many.
+      loads.clear();
+      for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9 });
       refreshOwn();
       o.onChange?.();
       if (!next || !drawnFor || !active()) return;
@@ -915,6 +1022,8 @@ export function createPlay(o: PlayOptions): Play {
       // What it sends out and what it sounds like are fetched now, so the first one isn't late.
       for (const s of next.sends) void o.items.sent(next, s.name);
       for (const name of Object.keys(next.sounds)) void soundOf(next, name);
+      moment("held");
+      if (next.rounds.length) paintWords();
       if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
       const text = await o.items.script(next);
       if (!text || no !== holdingNo) return;
@@ -949,7 +1058,10 @@ export function createPlay(o: PlayOptions): Play {
     second() {
       // Another press: whatever an earlier one pointed at is no longer where anything goes.
       pointed = null;
-      if (active()) box?.tell("second");
+      if (!active()) return;
+      box?.tell("second");
+      // Where its note says how many it holds, the second press reloads.
+      if (box && item?.rounds.length) reloadSoon();
     },
     get does() {
       return item && box && (item.does.use || item.does.second) ? { use: item.does.use ?? "", second: item.does.second ?? "" } : null;
@@ -1057,6 +1169,7 @@ export function createPlay(o: PlayOptions): Play {
       lastAt = at;
       clock += dt;
       for (const mixer of mixers.values()) mixer.update(dt);
+      tendLoads();
       if (mark.visible && clock > markUntil) mark.visible = false;
       refreshOwn();
       // Health comes back by itself: one at a time after a rest, and all at once a little while after there was
@@ -1236,6 +1349,8 @@ export function createPlay(o: PlayOptions): Play {
         stuck: count("stuck"),
         falling: count("falling") + count("lying"),
         things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new THREE.Vector3()).toArray().map((n) => Math.round(n * 100) / 100) as [number, number, number], from: t.shot.from.map((n) => Math.round(n * 1000) / 1000) as [number, number, number] })),
+        // What it has left of each thing it holds a count of, whether it is reloading (seconds left), by the kit's clock.
+        loads: Object.fromEntries([...loads].map(([name, l]) => [name, { left: l.left, reloading: l.until ? Math.max(0, Math.round((l.until - clock) * 100) / 100) : 0 }])),
         // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
         muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1000) / 1000) ?? null,
         sent,

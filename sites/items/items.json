@@ -314,8 +314,8 @@
       "hand-right"
     ],
     "script": {
-      "url": "https://grove.bitblocks.network/items/665b06840668a25803caacfa80de39c9b06f7bec9e6b8526f24be0576a7c414e.js",
-      "sha256": "665b06840668a25803caacfa80de39c9b06f7bec9e6b8526f24be0576a7c414e"
+      "url": "https://grove.bitblocks.network/items/214aba9d880773469224f82b45b77fe00a23ca2de75e6ff311f5a7dc84c1a3b5.js",
+      "sha256": "214aba9d880773469224f82b45b77fe00a23ca2de75e6ff311f5a7dc84c1a3b5"
     },
     "sounds": {
       "equip": {
@@ -371,9 +371,29 @@
         "drops": "fall",
         "strikes": "hit",
         "tells": "tick",
-        "trail": 0.22
+        "trail": 0.22,
+        "speed": 40,
+        "stick": 3,
+        "spread": 0.015
       }
     ],
+    "rounds": [
+      {
+        "of": "dart",
+        "count": 5,
+        "reload": 1.4
+      }
+    ],
+    "clips": {
+      "reload": "reload",
+      "rounds": "pose#"
+    },
+    "plays": {
+      "use": "fire",
+      "reload": "reload",
+      "held": "equip",
+      "away": "unequip"
+    },
     "effects": [
       {
         "of": "dart",

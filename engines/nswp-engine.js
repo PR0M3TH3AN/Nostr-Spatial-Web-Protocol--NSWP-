@@ -8310,9 +8310,11 @@ ${roomName}`)));
     /** Send out one of the things it has described. */
     send: { burst: PLAY_LIMITS.burst, perSecond: PLAY_LIMITS.perSecond },
     /** Show its own words: a counter. */
-    show: { burst: 8, perSecond: 8 }
+    show: { burst: 8, perSecond: 8 },
+    /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
+    reload: { burst: 2, perSecond: 2 }
   };
-  var ITEM_EVENTS = ["held", "away", "use", "second", "tick"];
+  var ITEM_EVENTS = ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"];
   var SCRIPT_LIMITS = { bytes: 64e3, silentMs: 3e3 };
   function createRate(burst, perSecond) {
     let have = burst;
@@ -8331,6 +8333,8 @@ ${roomName}`)));
   }
   function cleanAsk(name, args) {
     const a = Array.isArray(args) ? args : [];
+    if (name === "reload")
+      return { ask: "reload" };
     if (name === "play")
       return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "play", name: a[0] } : null;
     if (name === "clip")
@@ -8360,6 +8364,7 @@ const item = Object.freeze({
   clip(name) { __ask("clip", [String(name)]); },
   send(name, how) { __ask("send", [String(name), { speed: Number(how && how.speed), stick: Number(how && how.stick), lift: Number(how && how.lift), spread: Number(how && how.spread) }]); },
   show(text) { __ask("show", [String(text)]); },
+  reload() { __ask("reload", []); },
   after(ms, fn) { if (typeof fn === "function" && __timers.length < 32) __timers.push({ at: __now + Math.max(0, Number(ms) || 0), fn }); },
 });
 const __run = (fn, arg) => { try { fn(arg); } catch (err) { postMessage({ t: "error", text: String(err).slice(0, 200) }); } };
@@ -55620,7 +55625,19 @@ if (fuv.x <= 1.0) {
     let words2 = "";
     let wordsSprite = null;
     let holdingNo = 0;
-    const showWords = (text2) => {
+    const loads = /* @__PURE__ */ new Map();
+    let scriptWords = "";
+    const countWords = () => {
+      if (!item) return "";
+      const r = item.rounds[0];
+      const heldLoad = r ? loads.get(r.of) : void 0;
+      if (!r || !heldLoad) return "";
+      return heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`;
+    };
+    const paintWords = () => showWords(scriptWords, true);
+    const showWords = (text2, fromKit = false) => {
+      if (!fromKit) scriptWords = text2;
+      text2 = [countWords(), scriptWords].filter((t) => t).join(" \xB7 ");
       words2 = text2;
       if (wordsSprite) {
         repaint(wordsSprite, (g, cw, ch) => {
@@ -55687,6 +55704,7 @@ if (fuv.x <= 1.0) {
     const asked2 = (ask) => {
       if (!item || !active()) return;
       if (ask.ask === "show") return showWords(ask.text);
+      if (ask.ask === "reload") return void reloadSoon();
       if (ask.ask === "play") {
         if (!item.sounds[ask.name]) return;
         hear(item, ask.name, null);
@@ -55700,15 +55718,84 @@ if (fuv.x <= 1.0) {
         if (said3 && o.me()) o.tell(said3);
         return;
       }
-      if (ask.ask !== "send" || !item.sends.some((s) => s.name === ask.name)) return;
-      const { from, dir } = aim(ask.lift, ask.spread);
-      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(ask.speed).toArray(), stick: ask.stick };
+      const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
+      if (ask.ask !== "send" || !sends) return;
+      const r = item.rounds.find((x) => x.of === ask.name);
+      const heldLoad = r ? loads.get(r.of) : void 0;
+      if (r && heldLoad) {
+        if (heldLoad.until) return;
+        if (heldLoad.left <= 0) {
+          box?.tell("empty");
+          moment("empty");
+          return void reloadSoon();
+        }
+        if (r.every !== void 0 && clock - heldLoad.lastAt < r.every) return;
+      }
+      const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
+      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
       const said2 = buildShot(shot);
       const read6 = said2 ? parseShot(said2) : null;
       if (!said2 || !read6) return;
       sent++;
       void launch(o.me() ?? "", item, read6);
       if (o.me()) o.tell(said2);
+      moment("use");
+      if (r && heldLoad) {
+        heldLoad.left -= 1;
+        heldLoad.lastAt = clock;
+        box?.tell("sent", heldLoad.left);
+        countClip(heldLoad.left);
+        paintWords();
+        if (heldLoad.left <= 0) reloadSoon();
+      }
+    };
+    const moment = (name) => {
+      if (!item) return;
+      const sound = item.plays[name];
+      if (sound && item.sounds[sound]) {
+        hear(item, sound, null);
+        const didWord = buildDid({ kind: "sound", name: sound });
+        if (didWord && o.me()) o.tell(didWord);
+      }
+      const clip = item.clips[name];
+      if (clip) {
+        animate(item, model2, clip);
+        const didWord = buildDid({ kind: "clip", name: clip });
+        if (didWord && o.me()) o.tell(didWord);
+      }
+    };
+    const countClip = (left) => {
+      const countClipName = item?.clips.rounds;
+      if (!item || !countClipName) return;
+      const clip = countClipName.replace("#", String(left));
+      animate(item, model2, clip);
+      const didWord = buildDid({ kind: "clip", name: clip });
+      if (didWord && o.me()) o.tell(didWord);
+    };
+    const reloadSoon = () => {
+      if (!item) return;
+      for (const r of item.rounds) {
+        const heldLoad = loads.get(r.of);
+        if (!heldLoad || heldLoad.until || heldLoad.left >= r.count) continue;
+        heldLoad.until = clock + (r.reload ?? 1);
+        box?.tell("reloading");
+        moment("reload");
+        countClip(r.count);
+        paintWords();
+        return;
+      }
+    };
+    const tendLoads = () => {
+      if (!item) return;
+      for (const r of item.rounds) {
+        const heldLoad = loads.get(r.of);
+        if (!heldLoad?.until || clock < heldLoad.until) continue;
+        heldLoad.until = 0;
+        heldLoad.left = r.count;
+        box?.tell("reloaded");
+        moment("reloaded");
+        paintWords();
+      }
     };
     const refreshOwn = () => {
       cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
@@ -55717,6 +55804,7 @@ if (fuv.x <= 1.0) {
     return {
       async held(next, drawnFor) {
         const no4 = ++holdingNo;
+        if (item && item !== next) moment("away");
         if (box) {
           box.tell("away");
           const old = box;
@@ -55731,6 +55819,9 @@ if (fuv.x <= 1.0) {
         scriptState = "none";
         stoppedBecause = "";
         words2 = "";
+        scriptWords = "";
+        loads.clear();
+        for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9 });
         refreshOwn();
         o.onChange?.();
         if (!next || !drawnFor || !active()) return;
@@ -55743,6 +55834,8 @@ if (fuv.x <= 1.0) {
         }
         for (const s of next.sends) void o.items.sent(next, s.name);
         for (const name of Object.keys(next.sounds)) void soundOf(next, name);
+        moment("held");
+        if (next.rounds.length) paintWords();
         if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
         const text2 = await o.items.script(next);
         if (!text2 || no4 !== holdingNo) return;
@@ -55774,7 +55867,9 @@ if (fuv.x <= 1.0) {
       },
       second() {
         pointed = null;
-        if (active()) box?.tell("second");
+        if (!active()) return;
+        box?.tell("second");
+        if (box && item?.rounds.length) reloadSoon();
       },
       get does() {
         return item && box && (item.does.use || item.does.second) ? { use: item.does.use ?? "", second: item.does.second ?? "" } : null;
@@ -55873,6 +55968,7 @@ if (fuv.x <= 1.0) {
         lastAt = at;
         clock += dt;
         for (const mixer of mixers.values()) mixer.update(dt);
+        tendLoads();
         if (mark.visible && clock > markUntil) mark.visible = false;
         refreshOwn();
         if (own2.downUntil) {
@@ -56038,6 +56134,8 @@ if (fuv.x <= 1.0) {
           stuck: count3("stuck"),
           falling: count3("falling") + count3("lying"),
           things: things.map((t) => ({ by: t.by, id: t.shot.id, state: t.state, on: t.on, onto: `${t.object.parent?.type ?? ""}:${t.object.parent?.name ?? ""}`, at: t.object.getWorldPosition(new Vector3()).toArray().map((n) => Math.round(n * 100) / 100), from: t.shot.from.map((n) => Math.round(n * 1e3) / 1e3) })),
+          // What it has left of each thing it holds a count of, whether it is reloading (seconds left), by the kit's clock.
+          loads: Object.fromEntries([...loads].map(([name, l]) => [name, { left: l.left, reloading: l.until ? Math.max(0, Math.round((l.until - clock) * 100) / 100) : 0 }])),
           // Where what they hold sends things from now, in the world: its muzzle on its model as drawn.
           muzzle: muzzleNow()?.toArray().map((n) => Math.round(n * 1e3) / 1e3) ?? null,
           sent,
