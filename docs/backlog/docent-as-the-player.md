@@ -26,6 +26,10 @@
   arm reaching a tracked hand at the Docent's own size; three levels of
   detail and at most 16 moving fully (`docent.ts`, `trials/docent.mjs`).
   The screens, the emoji, the own body and the tell are slices 2 to 4.
+  Phase 1 built (PRs 697 to 714). Phase 2, "a headset drives it", planned
+  in `docs/plans/docent-figure.md` (2026-11-30): drawn to the player's
+  size, read without posing, said as `size`; hands closing, said as
+  `hands`; sitting.
 
 ## What is already there to build on
 

@@ -288,3 +288,286 @@ look's own two pictures, BitPortal's "Your look", metallic and chrome finishes
 (NSWP-05's list has three). **Godot** (`engine-people.ts`) keeps today's figure:
 a Docent there would need the file served to the engine and each person's 49
 bone turns every frame (about 800 bytes a person), or the walker in GDScript.
+
+---
+
+# Phase 2: "a headset drives it"
+
+**For:** `docs/backlog/docent-as-the-player.md`, phase 2, and its "The model's
+side, delivered". **By:** the NSWP builder, 2026-11-30. **State:** a plan; every
+name below is proposed until the orchestrator gives it. No code in this PR.
+
+## What phase 2 is
+
+A visitor in a headset is drawn to the others as a Docent of their own size.
+Their head and hands move it, its legs walk under the head as in phase 1, its
+hands close as theirs do, and it sits where they sit. Nothing of their own body
+is drawn to them; their own hands stay the kit's blue hands. A visitor on a flat
+screen, an agent, and anyone whose size isn't known yet are drawn at the
+Docent's own size, as now.
+
+## Drawn to a size (the artist's rule)
+
+Given a standing eye height `E` and an arm reach `R` (shoulder to wrist), the
+fit is worked out from the file every time. Lengths are read from its bones and
+ranges from its `extras.bitportal.limbs`, so a new file changes the fit and not
+the code:
+
+1. **The legs, from the eye.** The legs' factor
+   `k = 1 + (E − 1.57) / (thigh + shin)` (the file's own eye height and lengths,
+   1.57 m and 0.677 m as built) goes to the thigh and the shin alike. Each
+   stops at its own range (thigh 0.78 to 1.29, shin 0.78 to 1.22), and when the
+   shin stops the thigh carries on alone. That reaches an eye height of 1.42 to
+   1.74 m.
+2. **The remainder, as the whole body.** The body is scaled by
+   `s = E / (the eye the legs reached)`, held to 0.92 to 1.075 (the eight
+   percent). That covers an eye height of about 1.31 to 1.87 m, players of
+   about 1.40 to 2.00 m.
+3. **The arms, from the reach.** At that scale, the arms' factor is
+   `R / (s × the file's shoulder-to-wrist)` (0.50 m as built). It goes to the
+   upper arm and the forearm alike, each within its own range (0.80 to 1.25,
+   0.80 to 1.34), the forearm carrying on when the upper arm stops.
+4. **Past the ranges:**
+   - A taller player's head is where the Docent's head can no longer follow,
+     so its head stops at its tallest and others see it a little shorter
+     than its player.
+   - A shorter player's Docent bends its knees to keep its head at theirs, as
+     phase 1 does for anyone whose head is low.
+   - A hand past the arm's reach is drawn at the arm's full reach, as in
+     phase 1.
+5. **How a segment is lengthened:** the next bone and its slide both get the
+   rest translation times `k` (`<side>LowerArm` and `<side>UpperArmSlide` for
+   the upper arm, and so on, as `moves` names them). A slide is never turned.
+   The whole-body scale goes on the model's root. The head, the hands, the
+   screens and the torso keep their size, so a hat or a held thing on them
+   needs nothing.
+6. **The walker and the arms** take the fitted lengths per figure (phase 1
+   already reads them from the bones, so this is passing them in). They are
+   worked out again only when the size changes.
+
+The Docent's hips sit lower in its height than a person's, so fitted to the eye
+its legs are a little shorter than its player's. The artist says so, and it is
+the right trade: a headset measures the eye, not the legs.
+
+## Reading a player's size, without asking them to pose
+
+This is the hard part. Nothing here asks the visitor to stand straight or hold
+their arms out, and nothing reads anything but the poses a headset already
+gives the page.
+
+**The eye height.**
+- **Samples:** each frame in a headset, the head's height above the floor (the
+  kit's `local-floor` space). A sample counts only when the head is upright
+  (pitch within 25°, roll within 15°) and steady (rising or falling less than
+  0.1 m a second), which is how people stand at ease.
+- **The reading:** the 90th percentile of the last 60 seconds of samples that
+  count, kept as a histogram in 1 cm bins, so it costs almost nothing. A
+  crouch, a lean or a look at the floor doesn't shrink anyone, and a moment
+  on tiptoe or a jump doesn't grow them.
+- **The first minute, in a world with no reading yet:** the standard Docent,
+  until the first reading comes after 5 seconds of samples. Then one eased
+  change to it. After that the drawn size changes only when the reading
+  differs from it by more than 3 cm, eased at 2 cm a second at most. It never
+  jumps each time the estimate moves.
+
+**The reach.**
+- **Samples:** the distance from where the shoulder would be to the wrist.
+  The shoulder is placed from the head, as the Docent's own shoulders are
+  placed from its eye: 0.36 m down and 0.28 m to that side, turned with the
+  head's heading and scaled with the fit. The wrist is placed from the grip
+  pose by the palm node's offset, as phase 1's notes say.
+- **The reading:** the 95th percentile over the visit. It never shrinks, since
+  people reach out often and rarely all the way.
+- **Before any reach is seen:** the arms start at a person's proportion,
+  0.353 × the eye height (an arm is about 0.33 of a person's height, an eye
+  0.936), and grow past it only when a longer reach is seen.
+
+**A seated visitor, which is where it gets hard:**
+- **In a world's seat** (`xrInput.sit`, seated mode): the kit knows. The
+  reading pauses, since their head is put at the seat's eye point. The
+  others see the Docent sitting, at the size last read (or its own),
+  hips at the seat's height under the head, feet forward on the floor:
+  the playground's `sit`.
+- **Seated in their own room, in a world for standing** (a sofa): the head is
+  low and stays low, and the eye height alone can't tell a seated adult from a
+  short or young player who is standing. The reach can:
+  - A standing person's reach is about 0.35 × their eye height. A seated
+    adult's reach is long for how low their head is.
+  - While the reach read is more than 0.42 × the eye read, the visitor is
+    taken as seated. Their standing eye is taken as the reach ÷ 0.353,
+    within the range.
+  - **The Docent sits, never on nothing** (the orchestrator, 2026-11-30). It
+    sits on a small seat the kit draws under it (`seatUnder`), a plain low
+    pedestal in their look's glow colour, at the height their head implies.
+    The seat goes when they stand. Not knees bent under the head, which reads
+    as crouching or hurt. The artist may make a better seat later, and
+    nothing waits for it.
+  - Otherwise they are taken as standing, short, and the Docent is drawn at
+    its smallest with its knees bent.
+- **Seated from the first moment, before any reach is seen:** the Docent is at
+  its own size with its knees bent, until a reach is read. In practice, a few
+  seconds of using the controllers.
+- **What others see of a seated visitor, then:**
+  - In a seat: a Docent sitting in it.
+  - On a sofa: a Docent sitting at their height, on the kit's small seat.
+  - For the first seconds before a reach is read: a Docent at its own size,
+    crouched under their head.
+**Theirs to keep back** (the orchestrator, 2026-11-30). The size is a
+measurement of someone's body said to a room, so it is theirs to keep back.
+- **The switch:** under Your look, **"Drawn at my own size"**, against the
+  standard Docent. It is on to start with in a headset, as the owner chose
+  "Scale to the player".
+- **One line beside it** says what is told to others: their eye height,
+  their reach, and whether they are seated.
+- **Off,** nothing of it is measured or said, and others see the standard
+  Docent.
+- **Where it is:** the switch travels as their other settings do. It is the
+  kit's row in the visitor's look tab, and a client's own Your look where the
+  client has one.
+
+**Through a door: never on a link, through the client yes** (the
+orchestrator, 2026-11-30). A link is anyone's to write and shouldn't carry a
+body's measurements. But measuring afresh for a minute in every world would
+have their body change size at each door.
+- **With a client:** the reading is kept by the visitor's own client and
+  said to the next world in its first word, whole, as `pinnedItems` are.
+- **A world opened with no client** measures for itself and keeps the
+  reading for that site.
+- **Never on a link:** settings put on a link always leave it out.
+
+## The size, said to the room
+
+Proposed word: **`size:<eye>,<reach>,<sitting>`**, for example
+`size:1.62,0.58,0`.
+- **The numbers:** the standing eye height and the arm reach in metres, to
+  the centimetre, and `1` while seated (a world's seat, or taken as seated).
+- **Who says it:** only a visitor in a headset whose size has been read, and
+  whose "Drawn at my own size" is on. A flat screen says nothing.
+- **When:** a few times, 700 ms apart, whenever it changes by 2 cm or more
+  (and no more than once in 5 seconds), and with the look to anyone who
+  comes in later.
+- **The receiver:**
+  - clamps each number to what the file can draw (eye 1.31 to 1.87, reach
+    0.37 to 0.70, sitting 0 or 1), and ignores anything unreadable;
+  - works out the fit with its own copy of the file, so the same file draws
+    everyone the same everywhere;
+  - takes a change no more than once a second from a member.
+- **Why measurements, not the file's factors:** the numbers are the
+  person's, not this file's. A new Docent file, or a person's own model
+  later, can fit to the same words.
+
+## The hands close as the visitor's do
+
+Proposed word: **`hands:<lt><ls><rt><rs>`**, four digits from 0 to 9: the left
+trigger, the left squeeze, the right trigger, the right squeeze, in tenths. For
+example `hands:0090` is the right hand's grip squeezed.
+- **From controllers:** the trigger and squeeze buttons' values.
+- **From tracked hands:** the trigger is the pinch (how near the thumb's and
+  the index's tips are), and the squeeze is how far the other three fingers
+  are curled. So the same four numbers whatever the input.
+- **When it is said:** on a change of one step or more, at most ten times a
+  second, again every 2 seconds while any is not 0, and with the look to
+  anyone who comes in later.
+- **The receiver chooses the artist's clip for each hand** and samples it at
+  the amount (each runs from open at 0 s to closed at 1 s):
+  - holding a thing whose first press is a trigger, in that hand:
+    `hand-trigger`, at the trigger;
+  - squeeze with no trigger: `hand-point`, at the squeeze (the index out, as
+    a headset's own hands do);
+  - squeeze and trigger: `hand-wrap`, at the squeeze;
+  - trigger alone: `hand-pinch`, at the trigger;
+  - neither: `hand-relaxed`.
+  - `hand-flat` is left for an open tracked hand, once the agents session's
+    code says when a hand is flat.
+- **A held thing** goes in the Docent's palm (the palm node, with the item's
+  grip) in place of today's place at the side. It is the playground's
+  holding code, taken only as far as the agents session calls it settled.
+  I'll ask the orchestrator for its newest map before that slice.
+
+## Sitting on a seat
+
+The playground's `sit` (taken then): the hips at the seat, the thighs along it,
+the shins down to the floor, the arms still reaching for the hands. It is drawn
+when `size` says `1` for sitting. A world's seat sits the visitor through
+`xrInput.sit`, which sets that. Taken as seated with no seat of the world's
+under them, the Docent sits on `seatUnder`.
+
+## Their own body, and what stays as it is
+
+- **Nothing of a visitor's own Docent is drawn to them.** Their own hands are
+  the kit's blue hands, as now.
+- **The selfie:** a headset visitor's selfie shows their own Docent at their
+  size.
+- **Flat screens, agents and Godot:** a flat-screen visitor and an agent are
+  drawn at the Docent's own size. Godot keeps today's figure, as phase 1 says.
+- **The cap and the levels of detail** stay as phase 1 has them. A far
+  Docent is drawn at its size, with the fitted lengths set once and not
+  worked out each frame.
+
+## Names proposed
+
+| Name | What |
+|---|---|
+| `PlayerSize` { `eye`, `reach`, `sitting` } (core) | A visitor's size, as said and as kept |
+| `buildSize(size)`, `parseSize(text)` (core) | The word `size:` |
+| `buildHands(h)`, `parseHands(text)`, `HandsClosed` { `left`, `right`: { `trigger`, `squeeze` } } (core) | The word `hands:` |
+| `docentFit(file, size)` → { `legs`, `upperArm`, `forearm`, `body` } (`docent.ts`) | The fit: pure, tested without a page |
+| `DocentFigure.setSize(size \| null)`, `.setHands(h, holding?)`, `.size` | A figure drawn to a size, its hands closed |
+| `createSizeReader()` → `SizeReader` { `sample(head, grips, dt)`, `size`, `onChange` } (`size-reader.ts`) | Reading a visitor's size in a headset |
+| `RoomSession.setSize`, `Member.size`, event `size`; `RoomSession.setHands`, `Member.hands`, event `hands` | Said to the room |
+| `nswp:size` | Where a site keeps the reading, for a world opened with no client |
+| Settings `size` (`PlayerSize`), said only in a client's first word and never on a link; settings `ownSize` (boolean, travels) | The reading through a door, and the switch |
+| Row `look-size`, "Drawn at my own size" | The switch, in the kit's look tab |
+| `seatUnder` | The small seat the kit draws under a Docent taken as seated, with no seat of the world's there |
+| `trials/docent-headset.mjs` | The trials, in the made-up headset |
+
+## Answered (the orchestrator, 2026-11-30)
+
+1. **The sofa case:** it sits, never on nothing, on the kit's small seat
+   (`seatUnder`). Written above.
+2. **A switch:** yes, "Drawn at my own size", on to start with in a headset.
+   Off, nothing is measured or said.
+3. **Through a door:** never on a link; through the visitor's own client, in
+   its first word. A world with no client measures for itself.
+
+The room words `size:` and `hands:` are right in kind. Their names are given
+with this plan's PR.
+
+## Slices, each its own PR under rule 16
+
+1. **The fit.**
+   - **What:** `docentFit`, the slides and the scale, `setSize`; set from a
+     test hook, nothing read yet.
+   - **Trial:** pictures of the shortest, as built and the tallest, and of
+     1.40 and 2.00 m players.
+   - **For the owner's Quest:** none yet. Nothing a headset does changes in
+     this slice.
+2. **The size read and said.**
+   - **What:** `SizeReader`, the word `size`, the switch "Drawn at my own
+     size", kept per site and carried in a client's first word, the arms
+     reaching for the hands at the fitted size.
+   - **Trial:** in the made-up headset, Ada's scripted head stands at 1.80 m
+     and then 1.50 m, and her reach is 0.62 m. Ben sees her Docent's eye at
+     hers and its hands where hers are. A seated Ada reads as seated.
+   - **For the owner's Quest:** join the Grove's room from the Quest with a
+     laptop or phone in the same room. Stand at ease for ten seconds, then
+     look at your Docent on the laptop:
+     - its eye level with yours;
+     - your hands at its hands when you reach out;
+     - it doesn't grow when you stand on tiptoe, or shrink when you crouch.
+3. **The hands.**
+   - **What:** the word `hands`, the clips, a held thing in the palm.
+   - **Trial:** the made-up headset's trigger and squeeze, each pose seen
+     from Ben.
+   - **For the owner's Quest:** on the laptop, your Docent's hands make a
+     fist, point and pinch as yours do. With the dart blaster held, its index
+     finger pulls the trigger.
+4. **Sitting.**
+   - **What:** in a world's seat, and on a sofa on the kit's `seatUnder`, the
+     playground's `sit`.
+   - **Trial:** both, from Ben.
+   - **For the owner's Quest:** sit on a sofa in the Grove; on the laptop,
+     your Docent sits at your height on a small seat in your look's glow
+     colour, which goes when you stand. In a world with a seat, it sits in it.
+
+Pictures go to the orchestrator with each; none is committed.
