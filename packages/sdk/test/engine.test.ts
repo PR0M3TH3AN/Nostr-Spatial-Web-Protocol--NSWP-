@@ -60,7 +60,7 @@ describe("what another engine takes from the kit", () => {
     // The script hands it on, and says it changed what its functions give.
     const engine = await import("../src/engine.js");
     expect(typeof engine.gate).toBe("function");
-    expect(engine.VERSION).toBe(20);
+    expect(engine.VERSION).toBe(21);
   });
 
   it("has the Godot addon take the gate from the kit's script, and open it outside a browser only in the editor", () => {
@@ -199,7 +199,17 @@ describe("crossing into a world made in another engine", () => {
       engine.ready();
       engine.failed("no");
     }).not.toThrow();
-    expect(engine.VERSION).toBe(20);
+    expect(engine.VERSION).toBe(21);
+  });
+  it("says a round is being played, as text, and the Godot addon says it through the kit's script", async () => {
+    const engine = await import("../src/engine.js");
+    expect(typeof engine.playing).toBe("function");
+    // Before there is a menu, nothing to step aside: nothing throws.
+    expect(() => [engine.playing("1"), engine.playing("0"), engine.playing(true), engine.playing("nonsense")]).not.toThrow();
+    expect(engine.VERSION).toBe(21);
+    const addon = godot("nswp.gd");
+    expect(addon).toMatch(/^func set_playing\(on: bool\) -> void:$/m);
+    expect(addon).toContain(`_js.playing("1" if on else "0")`);
   });
   it("says what of the view the kit's menu covers, and the boxes it draws, as text: nothing before there is a menu", async () => {
     const engine = await import("../src/engine.js");
@@ -207,7 +217,7 @@ describe("crossing into a world made in another engine", () => {
     expect(typeof engine.bounds).toBe("function");
     expect(JSON.parse(engine.cover())).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
     expect(JSON.parse(engine.bounds())).toEqual([]);
-    expect(engine.VERSION).toBe(20);
+    expect(engine.VERSION).toBe(21);
     // The Godot addon takes both from the kit's script, and has an answer outside a browser too.
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func cover\(\) -> Dictionary:$/m);

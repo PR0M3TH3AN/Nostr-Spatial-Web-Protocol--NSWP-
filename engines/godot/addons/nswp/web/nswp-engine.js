@@ -67,6 +67,7 @@ var NSWP = (() => {
     people: () => people,
     peopleInfo: () => peopleInfo,
     play: () => play,
+    playing: () => playing,
     presence: () => presence2,
     previewFaces: () => previewFaces,
     previewViews: () => previewViews,
@@ -57039,8 +57040,8 @@ if (fuv.x <= 1.0) {
     let detail = [];
     let loading4 = null;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
-    let playing = false;
-    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
+    let playing2 = false;
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing2 ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
     let claimed = false;
@@ -57089,8 +57090,8 @@ if (fuv.x <= 1.0) {
         return drawnAs();
       },
       setPlaying(on3) {
-        if (on3 === playing) return;
-        playing = on3;
+        if (on3 === playing2) return;
+        playing2 = on3;
         if (on3 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
         changed();
       },
@@ -57187,7 +57188,7 @@ if (fuv.x <= 1.0) {
           theme,
           presence: drawnAs(),
           level: presence3,
-          playing,
+          playing: playing2,
           corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -57621,10 +57622,10 @@ if (fuv.x <= 1.0) {
     };
     let saving = null;
     const awaited = () => !!saving && saving.left > 0 && performance.now() < saving.until;
-    let playing = false;
+    let playing2 = false;
     const hearPlaying = (on3) => {
-      if (on3 === playing) return;
-      playing = on3;
+      if (on3 === playing2) return;
+      playing2 = on3;
       opts.playing?.(on3);
     };
     setSaver({
@@ -60097,6 +60098,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function presence2(level2) {
     if (level2 === "full" || level2 === "quiet" || level2 === "hidden") controls?.setPresence(level2);
+  }
+  function playing(on3) {
+    controls?.setPlaying(on3 === true || on3 === "true" || on3 === "1" || on3 === 1);
   }
   function claim(on3) {
     controls?.claimInput(on3 === true || on3 === "true" || on3 === "1" || on3 === 1);
@@ -64181,7 +64185,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 20;
+  var VERSION = 21;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

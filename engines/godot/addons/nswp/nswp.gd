@@ -663,14 +663,25 @@ func open_console(open: bool = true) -> void:
 		_js.open("1" if open else "0")
 
 
-## How much of the screen the kit's controls take: "full", "quiet" (one small mark in a
-## corner) or "hidden" (nothing at all). For a world with an interface of its own, which
-## leads. Whatever you choose, the visitor can still bring the controls up with the summons,
-## which is theirs in every world: the key left of 1, or two fingers held still. Watch
-## `menu_toggled`, and leave their input alone while the controls are up.
+## How the kit's controls are drawn: "full"; "quiet", the same HUD with the keyboard yours
+## (the bar's number keys and the menu's own keys off); or "hidden" (nothing at all), for a
+## world with an interface of its own, which leads. Every world has the same HUD: for the
+## length of a round, call `set_playing`. Whatever you choose, the visitor can still bring
+## the controls up with the summons, which is theirs in every world: the key left of 1, or
+## two fingers held still. Watch `menu_toggled`, and leave their input alone while the
+## controls are up.
 func set_presence(level: String) -> void:
 	if _menu:
 		_js.presence(level)
+
+
+## A round is being played (true), or is over (false). While it is, the bar and your world's
+## name step aside and one small mark in the corner opens everything else; they are back the
+## moment it ends. On a phone the bar stays, and in a headset the wrist. For the length of a
+## round only, never a whole visit.
+func set_playing(on: bool) -> void:
+	if _menu:
+		_js.playing("1" if on else "0")
 
 
 ## Take every key for your own game, or give them back. The summons still works.

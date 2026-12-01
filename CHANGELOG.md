@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A round being played, in a world made with another engine** (engine script `playing()`, engine VERSION 21; Godot addon `set_playing()`; `docs/other-engines.md`, the addon's README; `trials/engine-playing.mjs`). As the Arcade's `controls.setPlaying`: while a round is played the bar and the world's name step aside, one mark in the corner opens everything else, and they are back the moment it ends; under a client the world says `playing: true`. The words for `presence("quiet")` say what it is since quiet became the same HUD: the keyboard the world's.
+
 - **Hats: worn on the Docent's head** (core `canBeWorn`, `HAT_BUDGET`, `buildWear`, `parseWear`, settings `wearing`; SDK `items.ts` (`worn`, `overHatLimits`), `docent.ts` (`wear`, `worn`), `presence.ts` (`setWearing`, `wearing`), `room.ts` (the word `wear`, `setWearing`, `Member.wearing`), `bagging.ts`, `hold.ts` (`mayWear`), `camera.ts`; protocol/02, 06, 11 and 17; tests and the `hats` trial)
   - **A hat is an item that is `wearable` and fits the `head`,** worn one at a time. In the Bag one press puts it on and a press on the one worn takes it off; its card says "Wear" and "Take off". It can be kept on the bar and worn, and worn with something in hand.
   - **Drawn on the Docent's head** at `headTop`, as its file has it, in place of the look's accessory, in the colours its wearer chose (a glowing part glows in them), its `idle` clip looping but for a visitor who wants no motion. A far Docent draws none; the simple figure and a person's own model, none. Their selfie wears it.
