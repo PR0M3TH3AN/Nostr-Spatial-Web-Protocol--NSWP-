@@ -574,6 +574,26 @@ a small view of its own, whatever draws the world. So looking in a bag
 fetches the models of the things on show, from wherever their makers keep
 them, in a place with no items too: unless the visitor has items off.
 
+**Kept on the visitor's device, so a bag shows at once.** A reader may
+keep what it has read of items on the device, and only there: nothing is
+mirrored anywhere. The kit keeps each item's note by its coordinate (and,
+in later steps, a drawn still and a file by their hashes), a bounded number,
+the least recently used going first.
+- A kept note shows its item at once, while the relays are asked again. It
+  is checked again whenever it is read, as a note from a relay is (really
+  signed, of the item's kind, by the maker its coordinate names), so nothing
+  is believed for being kept.
+- With nothing kept, the first valid note is taken the moment it comes, and
+  the other relays are heard out for a newer one.
+- A newer note (by `created_at`) replaces the one shown, never an older one
+  over a newer; a kept note its maker has deleted (kind 5 naming it) is
+  dropped.
+- Nothing is kept or read while the visitor has items off, and turning them
+  off clears what was kept. Where a browser keeps nothing (a private
+  window), the bag works as it does without it.
+- Each world is its own site, so each keeps its own; a client keeps one for
+  every world its bag shows.
+
 **What is in their hand goes through a door with them.** It is one of the
 settings that travel ([NSWP-11](11-the-visitors-console.md), `holding`):
 the item's address, the colours they chose, and the hash of its script if
