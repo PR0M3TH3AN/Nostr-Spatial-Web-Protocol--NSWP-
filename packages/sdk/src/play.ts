@@ -750,11 +750,11 @@ export function createPlay(o: PlayOptions): Play {
     object.position.fromArray(shot.from);
     o.scene.add(object);
     // No one sender more than their share; everyone's together no more than the world's ceiling. The oldest go first.
-    const own = things.filter((t) => t.by === by);
-    if (own.length >= PLAY_LIMITS.flownEach) gone(own[0]!);
+    const fromSender = things.filter((t) => t.by === by);
+    if (fromSender.length >= PLAY_LIMITS.flownEach) gone(fromSender[0]!);
     // A world's own ceiling, no higher than the top; anything but a number is the default, never no ceiling at all.
-    const asked = typeof o.flownMost === "number" && Number.isFinite(o.flownMost) ? Math.floor(o.flownMost) : PLAY_LIMITS.flown;
-    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, asked));
+    const worldCeiling = typeof o.flownMost === "number" && Number.isFinite(o.flownMost) ? Math.floor(o.flownMost) : PLAY_LIMITS.flown;
+    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, worldCeiling));
     while (things.length >= ceiling) gone(things[0]!);
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
