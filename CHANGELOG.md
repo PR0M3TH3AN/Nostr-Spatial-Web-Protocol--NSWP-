@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A Bag tile's picture is said again when the page above may have let it go** (SDK `menu-above.ts`). On the live portal (0.103.1), in one look of three, one tile of six in a client's own room stayed a letter for good while the other five were pictured.
+  - **The cause:** a picture counted as said once it was asked for, not once it had gone up. One whose row dropped out of a description for a moment (a tab drawing its tiles again, or "Still looking" while a bag is looked up again) was let go by the page above with its row, and never said again when the row came back with the same picture; one that couldn't be made, or was ready while the menu was down, was never made again.
+  - **Now** a picture counts as said only once it has gone up; one not said is made again the next time its row is described; and one whose row went out of the description is said again when it comes back.
+
 - **The Docent's hands from where the visitor grips** (phase 2, slice 3, part one; SDK `presence.ts` (`PresenceOptions.grips`), `own-grips.ts` (`createOwnGrips`, `OwnGrips`), `docent.ts` (the palm on the grip, `Body.palms`), `size-reader.ts` (`SIZE_READING.shoulder`, `.legs`, `.body`, `.wrist`, `sizeBody`); protocol/06; `trials/docent-headset.mjs`, the test hook `xrHands`).
   - **The room is told where each hand grips** (WebXR's grip space), not where it points: the same 88 bytes, each hand now the middle of the curled fingers, turned as the hand is. Held or tracked: three.js leaves its own grip hidden for a tracked hand, so its grip space is read from the frame (`own-grips.ts`, `createOwnGrips`). Which hand is which comes from the input itself, not its slot. Aiming, and the visitor's own held thing, stay on the target ray.
   - **Others see the Docent's palm on that grip,** its hand turned as the visitor's is, its elbow bent toward the forearm the grip implies.

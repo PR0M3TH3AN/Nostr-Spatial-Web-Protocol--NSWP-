@@ -478,6 +478,43 @@ describe("pictures", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(w.asked).toHaveLength(4);
   });
+
+  it("are said again for a row that went out of the description and came back: the page above let it go (the live portal, 0.103.1)", async () => {
+    const w = withPictures();
+    w.say(HAS);
+    w.say({ nswp: "menu", open: true });
+    await vi.advanceTimersByTimeAsync(500);
+    const printsSaid = () => w.sent.filter((s) => s.picture && s.id === "print").length;
+    expect(printsSaid()).toBe(1);
+    // A moment in which the tile isn't there (a tab drawing its tiles again), then the same tile, the same canvas.
+    w.controls.remove("print");
+    await vi.advanceTimersByTimeAsync(500);
+    w.controls.add({ id: "print", section: "camera", kind: "tile", label: "A print", picture: () => w.canvas, act: () => {} });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(printsSaid()).toBe(2);
+  });
+
+  it("are made again when they couldn't be made, the next time the row is described", async () => {
+    const controls = createControls({ title: "The Gallery" });
+    const canvas = { width: 256, height: 256 } as unknown as CanvasImageSource;
+    controls.add({ id: "print", section: "camera", kind: "tile", label: "A print", picture: () => canvas, act: () => {} });
+    const sent: Record<string, unknown>[] = [];
+    let hear: ((word: unknown) => void) | null = null;
+    let tries = 0;
+    portAbove(controls, {
+      above: { framed: () => true, sinceHere: () => 0, say: (word) => sent.push(word), hear: (fn) => void (hear = fn) },
+      keys: { addEventListener: (() => {}) as never, removeEventListener: (() => {}) as never },
+      // The first time, it can't be made (a canvas not ready, a failed copy); then it can.
+      picture: async () => (++tries === 1 ? null : { bitmapOf: "the print" }),
+    });
+    hear!(HAS);
+    hear!({ nswp: "menu", open: true });
+    await vi.advanceTimersByTimeAsync(500);
+    controls.setTarget("A painting");
+    await vi.advanceTimersByTimeAsync(500);
+    // Said once, from the second try.
+    expect([sent.filter((w) => w.picture).map((w) => w.id), tries]).toEqual([["print"], 2]);
+  });
 });
 
 describe("a file handed down, and something to save handed up", () => {
