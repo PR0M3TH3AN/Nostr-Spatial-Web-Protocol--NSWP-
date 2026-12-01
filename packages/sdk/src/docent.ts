@@ -194,6 +194,8 @@ const DOCENT_HANG_FORWARD = 0.05;
  */
 const DOCENT_HANG_PLUMB = 0.7;
 const DOCENT_DOWN = new THREE.Vector3(0, -1, 0);
+/** A grip whose fingers run within this of down (the cosine: 30°) keeps a little of the forearm's swing. */
+const DOCENT_HANG_DOWN = Math.cos(Math.PI / 6);
 /** A half turn about the up: a held thing's front (-Z) the way the model faces (+Z). */
 const DOCENT_TURNED_ROUND = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 /**
@@ -492,6 +494,9 @@ function aimBone(bone: THREE.Object3D, rest: THREE.Vector3, target: THREE.Vector
 /** A way in a held thing's own space (its front toward -z) in a Docent's (its front toward +z), as a unit. */
 const heldWay = (way: readonly number[]) => new THREE.Vector3(-way[0]!, way[1]!, -way[2]!).normalize();
 
+/** Whether a held thing hangs at the side: carried `side`, or `shoulder`, which the Docent can't draw yet. */
+const hangsAtSide = (how: HowHeld) => how.carry === "side" || how.carry === "shoulder";
+
 /**
  * How a held thing is turned in the palm node's space: its grip's palm (out of the palm, toward the thing) along the
  * node's -Y, and its fingers along the node's -Z.
@@ -509,8 +514,9 @@ function heldTurn(grip: HeldGrip): THREE.Quaternion {
 /**
  * Where a hand carrying a held thing at a desk puts its palm, and which way the palm faces and the fingers run, in
  * the model's own space and units. The right hand by the main grip, the thing upright and facing the way the body
- * does: `aimed` and `level` with the forearm level before the body, `front` before the chest, `shoulder` at the
- * shoulder. The left by the second grip, on the thing where the right hand has put it.
+ * does: `aimed` and `level` with the forearm level before the body, `front` before the chest (`side` and `shoulder`
+ * hang at the side, from the arm as it swings). The left by the second grip, on the thing where the right hand has
+ * put it.
  */
 function carriedGrip(side: number, grip: HeldGrip, inPalm: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3 }, shoulder: THREE.Vector3, b: Body, model: THREE.Object3D, scale: number, socket: THREE.Object3D): { at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 } {
   if (side === 1) {
@@ -527,7 +533,6 @@ function carriedGrip(side: number, grip: HeldGrip, inPalm: { thing: THREE.Object
     const place = new THREE.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
     return { at: place.add(new THREE.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
   }
-  if (inPalm.how.carry === "shoulder") return { at: new THREE.Vector3(shoulder.x, shoulder.y + 0.06, shoulder.z + 0.02), fingers, palm };
   // Aimed or level: before the chest, a little right of its middle and a little under the shoulders, clear of the
   // round belly, where the other arm still reaches to cup the hand (the Docent's arms reach 0.5 m).
   return { at: new THREE.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
@@ -1004,11 +1009,12 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       let gripped: { fingers: THREE.Vector3; palm: THREE.Vector3 } | null = null;
       /** Where a hanging thing's palm faces: the hand then runs on down the forearm, as at rest. */
       let hangsPalm: THREE.Vector3 | null = null;
+      let hangsFingers: THREE.Vector3 | null = null;
       // A held thing carried at a desk: the right hand by its main grip; the left by the second, only while the right
       // isn't tracked either, and not on a far Docent.
       const grip = inPalm ? (inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null) : null;
       const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || (!hands[1].visible && level < 2)) ? { grip, inPalm } : null;
-      if (carrying && !(m.side === -1 && carrying.inPalm.how.carry === "side")) {
+      if (carrying && !(m.side === -1 && hangsAtSide(carrying.inPalm.how))) {
         // Where the palm goes, and which way it faces and the fingers run, in the model's space (its own units).
         const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model, scale, heldSocket);
         const reach = b.palms[m.side]!;
@@ -1055,6 +1061,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
           hand.x += m.side * out;
           elbow.x += m.side * out * 0.5;
           hangsPalm = heldWay(carrying.grip.palm);
+          hangsFingers = heldWay(carrying.grip.fingers);
         }
       }
       limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
@@ -1063,7 +1070,12 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       // A tracked hand turned as it grips; one at rest, the fingers on down the forearm, the palm toward the body and
       // a little back.
       if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
-      else if (hangsPalm) b.turnHand(m.side, hand.clone().sub(elbow).normalize().lerp(DOCENT_DOWN, DOCENT_HANG_PLUMB), hangsPalm);
+      else if (hangsPalm && hangsFingers) {
+        // Turned as its grip says, the thing upright and facing the way the body does; where its fingers run down, a
+        // little of the forearm's swing kept, so it swings with the walk.
+        const fingers = hangsFingers.dot(DOCENT_DOWN) > DOCENT_HANG_DOWN ? hand.clone().sub(elbow).normalize().lerp(hangsFingers, DOCENT_HANG_PLUMB) : hangsFingers;
+        b.turnHand(m.side, fingers, hangsPalm);
+      }
       else b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
     });
     // Anything else held in a tracked hand hangs upright from the palm, facing the way the body does, its grip's point

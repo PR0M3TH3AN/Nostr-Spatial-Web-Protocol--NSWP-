@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Things are held by the grip they say** (piece B, step 2; core `held.ts` (`howHeld`, `HowHeld`, `HeldGrip`, `HeldCarry`, `HeldClose`, `HELD_CLOSED`, `HELD_ONE_HAND`, now core's), SDK `docent.ts`, `held.ts`; CLI `make-item`, `sign-item`; `scripts/make-items.mjs`, `sites/items/items.json`; vectors `items.json` `holding`; `trials/docent-headset.mjs`).
+  - **`howHeld` reads what an item says** (its grips, carry and muzzle), and works out the rest as before. Moved into core, so every engine works it out the same, with vectors.
+  - **Others' Docents hold a thing by its said grip;** `shoulder` is drawn as `side`.
+  - **`nswp make-item` and `nswp sign-item` warn** where a thing that can be held is held by a guess, and say how. They never refuse for it.
+  - **The six starter items' descriptions say how each is held,** ready for their publisher to sign again (not signed or published): the mug pinched by its handle and carried level, the lantern by its handle, the blaster by its grip with its darts from its muzzle, and so on. Their models are unchanged; their hit boxes are now said from the middle of their base, as the kit draws them.
+
 - **Items may say where they are held from** (NSWP-17, piece B step 1; core `item.ts` (`ItemGrip`, `ItemClose`, `ItemCarry`, `ITEM_CLOSES`, `ITEM_CARRIES`, `Item.grips`, `.carry`, `.muzzle`, `itemBox`, `ITEM_LIMITS.grips`, `.gripReach`, `.gripApart`); protocol/17-items.md, "Where it is held from"; vectors `items.json` `held`).
   - **`grip`:** where a hand takes it (the palm's point, the way it faces, the way the fingers run), how it closes (`wrap`, `pinch`, `flat`), and as words after those, how far (`closed=`) and where a trigger finger lies (`trigger=`). One grip, or two; the one further toward -x is the left hand's. **`carry`:** `side`, `level`, `front`, `aimed` or `shoulder` (drawn as `side` where a body can't draw it yet). **`muzzle`:** where what it sends leaves it.
   - **Written only within the limits** (two grips, points within 0.1 m of its box, palm and fingers 30° apart); **read without refusing the note:** a tag out of them is dropped alone, an unknown close is `wrap`, an unknown carry is worked out.

@@ -34,7 +34,29 @@
       "place",
       "hand-left",
       "hand-right"
-    ]
+    ],
+    "grips": [
+      {
+        "at": [
+          0,
+          0.417,
+          -0.025
+        ],
+        "palm": [
+          0,
+          0,
+          1
+        ],
+        "fingers": [
+          0,
+          -1,
+          0
+        ],
+        "close": "wrap",
+        "closed": 0.8
+      }
+    ],
+    "carry": "side"
   },
   {
     "d": "old-book",
@@ -71,7 +93,29 @@
       "place",
       "hand-left",
       "hand-right"
-    ]
+    ],
+    "grips": [
+      {
+        "at": [
+          0.085,
+          0.17,
+          0
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          -1,
+          0
+        ],
+        "close": "wrap",
+        "closed": 0.4
+      }
+    ],
+    "carry": "side"
   },
   {
     "d": "tin-mug",
@@ -90,7 +134,7 @@
       {
         "shape": "box",
         "centre": [
-          0.016,
+          0,
           0.049,
           0
         ],
@@ -108,7 +152,28 @@
       "place",
       "hand-left",
       "hand-right"
-    ]
+    ],
+    "grips": [
+      {
+        "at": [
+          0.095,
+          0.053,
+          0.05
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          0,
+          -1
+        ],
+        "close": "pinch"
+      }
+    ],
+    "carry": "level"
   },
   {
     "d": "lantern-seedling",
@@ -145,7 +210,29 @@
       "place",
       "hand-left",
       "hand-right"
-    ]
+    ],
+    "grips": [
+      {
+        "at": [
+          0.062,
+          0.04,
+          0
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          0,
+          -1
+        ],
+        "close": "wrap",
+        "closed": 0.35
+      }
+    ],
+    "carry": "level"
   },
   {
     "d": "paper-pinwheel",
@@ -166,7 +253,7 @@
         "centre": [
           0,
           0.226,
-          0.008
+          0
         ],
         "size": [
           0.223,
@@ -182,7 +269,29 @@
       "place",
       "hand-left",
       "hand-right"
-    ]
+    ],
+    "grips": [
+      {
+        "at": [
+          0.025,
+          0.08,
+          0.022
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          0,
+          -1
+        ],
+        "close": "wrap",
+        "closed": 0.85
+      }
+    ],
+    "carry": "level"
   },
   {
     "d": "dart-blaster",
@@ -284,6 +393,56 @@
       ],
       "zoom": 0.6
     },
+    "grips": [
+      {
+        "at": [
+          0.023,
+          0.059,
+          0.11
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          -0.25,
+          -1
+        ],
+        "close": "wrap",
+        "trigger": [
+          0,
+          0.095,
+          0.053
+        ]
+      },
+      {
+        "at": [
+          0,
+          -0.021,
+          0.116
+        ],
+        "palm": [
+          0,
+          1,
+          0
+        ],
+        "fingers": [
+          1,
+          0.25,
+          0
+        ],
+        "close": "flat",
+        "closed": 0.5
+      }
+    ],
+    "carry": "aimed",
+    "muzzle": [
+      0,
+      0.144,
+      -0.153
+    ],
     "tints": [
       {
         "slot": "accent",

@@ -178,6 +178,63 @@ size), `ITEM_LIMITS.grips`, `.gripReach`, `.gripApart`, the vectors' `items.json
 - **The guess's vectors** (the plan's "piece A's guess for each of the six starter items") come with step 2, when
   `howHeld` moves into core to read a said grip: the generator reads only core.
 
+## Step 2, as built (the kit reads a said grip; the checker; the starter items ready to sign)
+
+- **`howHeld` is core's** (`packages/core/src/held.ts`, exported again by the SDK under the same names), so every
+  engine works it out the same and the vectors can hold it. It takes what the item says first: its grips (each
+  closed as far as it says, else by its close, or the trigger hold where it has a trigger), its carry (else `aimed`
+  with an `aim`, `front` with two grips, `side`), its muzzle (else the middle of its front at 0.7 of its height, on
+  a thing that sends). `guessed` is false only where it said all of it.
+- **The Docent draws by it:** a said grip goes in the palm as a worked-out one does. Carried `side` at a desk, the
+  hand is turned as the grip says, the thing upright; a little of the forearm's swing is kept only where the grip's
+  fingers run down. `shoulder` is drawn as `side`.
+- **The vectors:** `vectors/items.json`'s `holding`, twelve cases: the six starter items as signed now (all
+  guessed), a long gun, a crate, and things that say all, some or `shoulder`.
+- **The checker:** `nswp make-item` ends with a warning where a thing that can be held is held by a guess, and
+  `nswp sign-item` warns for each such thing it signs: what is guessed (no grip, no carry, no muzzle on a thing that
+  sends), and how it will be held. Never a refusal.
+- **The six starter items' descriptions say all of it** (`scripts/make-items.mjs`, written to
+  `sites/items/items.json`), ready for the owner to sign. Their models are byte for byte the same. Each, as the kit
+  draws it:
+
+  | item | grip | carry |
+  |---|---|---|
+  | Brass lantern | the fist round its handle's bar, the palm toward its back | `side` |
+  | Old book | round its fore-edge, the fingers down | `side` |
+  | Tin mug | pinched by its handle, as a teacup | `level` |
+  | Lantern-tree seedling | round its pot | `level` |
+  | Paper pinwheel | its stick in the fist, low | `level` |
+  | Dart blaster | round its grip, the index to the trigger in its guard; the other hand cupped under | `aimed`, darts from its muzzle |
+
+  The book is held by its fore-edge, not its spine as the table above said: a right hand hanging at the side faces
+  the body, so the edge away from the body is the one it reaches.
+- **Their hit boxes are said from where the kit stands them** (the middle of the base). The published ones were
+  said from where the model's own points lay, so the mug's was 1.6 cm toward its handle and the pinwheel's 0.8 cm
+  back from what is drawn. Fixed in the same descriptions.
+
+### The owner's step: signing the six again (not done; his word)
+
+What he would run, from the repository, with the publisher key (`sites/sites.json`'s `publisher`):
+
+```
+npm run build -w @nswp/cli
+node packages/cli/dist/nswp.mjs sign-item sites/items/items.json --key-file <the publisher key> --out-dir sites/items
+node packages/cli/dist/nswp.mjs publish sites/items/brass-lantern.event.json
+```
+
+and the same `publish` for `old-book`, `tin-mug`, `lantern-seedling`, `paper-pinwheel` and `dart-blaster`. The first
+writes the six signed notes over the ones in `sites/items`, with no warnings (each says all of how it is held);
+those are committed as before. Nothing else is published, and no file is served anew.
+
+**What changes for someone who already holds one:**
+- **The note is newer** (a later `created_at`, the same `d`), so its coordinate is the same: every bag that names it
+  still does, and nothing is to be put in again.
+- **The model's hash is the same,** so a kept model file and the Bag's kept pictures (by model hash and colours)
+  still serve, and nothing is fetched again.
+- **A kept note is replaced** by the newer one the next time the relays answer (a newer `created_at` replaces an
+  older, never the other way), and from then on others see the thing held by its grip.
+- **Its hit box** moves to where it is drawn: the mug's by 1.6 cm, the pinwheel's by 0.8 cm.
+
 ## Order
 
 1. Core: the tags written by `buildItem` and read by `parseItem`, with the limits; the vectors from the generator;

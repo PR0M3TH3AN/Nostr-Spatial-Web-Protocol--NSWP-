@@ -688,12 +688,14 @@ the same in every world):
 | no `muzzle`, it sends | from the middle of its front, at 0.7 of its height |
 
 **As built so far:** the kit writes and reads all three (`buildItem`,
-`parseItem`) and draws others' held things in their Docent's palm by this
-table; drawing them by a grip they say comes next, and then a visitor's own
-held thing by its grip and what it sends leaving from its muzzle. Until
-then, what is sent leaves from just beside the holder's view or their
-controller's ray. The six starter items say none of it yet; until they are
-signed again, they are held by this table.
+`parseItem`), works out the rest by this table (`howHeld`), and draws
+others' held things in their Docent's palm by both. A visitor's own held
+thing by its grip, and what it sends leaving from its muzzle, come next;
+until then, what is sent leaves from just beside the holder's view or their
+controller's ray. The six starter items as signed say none of it yet; their
+descriptions saying all of it are written, for their publisher to sign
+again. `nswp make-item` and `nswp sign-item` say of a thing that can be
+held what of it is a guess, and sign it anyway.
 
 **Which hand holds it is not said.** Others draw what a visitor holds in
 their right hand; a left-handed visitor's own is mirrored across its

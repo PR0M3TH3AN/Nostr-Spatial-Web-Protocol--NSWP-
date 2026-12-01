@@ -3,9 +3,10 @@
 // the hand where it grips in a headset, the hand closed round it, and the far levels of detail.
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { generatedLook, type ItemCollider } from "@nswp/core";
+import { generatedLook, type ItemCollider, type ItemGrip } from "@nswp/core";
 import { createDocent, docentStance, resetDocentFiles, setDocentFile } from "../src/docent.js";
-import { heldBox, howHeld, HELD_CLOSED, HELD_ONE_HAND } from "../src/held.js";
+import { itemBox as heldBox } from "@nswp/core";
+import { howHeld, HELD_CLOSED, HELD_ONE_HAND } from "../src/held.js";
 import { docentForTests } from "./docent-file.js";
 
 let file: Awaited<ReturnType<typeof docentForTests>>;
@@ -245,6 +246,36 @@ describe("a Docent holding a thing", () => {
     const rested = index.quaternion.clone();
     walk(d, 0.3, at, yaw, 2);
     expect(index.quaternion.angleTo(rested)).toBeLessThan(1e-6);
+  });
+
+  it("at a desk, holds a thing by the grip it says: a mug pinched by its handle, carried level before it", () => {
+    for (const place of PLACES) {
+      const { d, at, yaw } = docentAt(place);
+      const said = { ...STARTERS["tin mug"]!, grips: [{ at: [0.095, 0.053, 0.05], palm: [-1, 0, 0], fingers: [0, 0, -1], close: "pinch" } as ItemGrip], carry: "level" as const };
+      const how = howHeld(said);
+      expect(how.guessed).toBe(false);
+      d.hold(thingFor(said), how);
+      walk(d, 0.5, at, yaw);
+      const s = docentStance(d)!.held!;
+      expect(s.palmOff).toBeLessThan(0.001);
+      expect(s.tilt).toBeLessThan(3);
+      expect(s.facing).toBeLessThan(3);
+      expect(d.closing.right).toEqual({ pose: "pinch", amount: HELD_CLOSED.pinch });
+      // Before the body, not hanging at its side: higher than a hanging hand, ahead of the hips.
+      expect(s.lowest).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("draws a thing carried at the shoulder as it would one at the side, which it can't draw yet", () => {
+    const { d, at, yaw } = docentAt(PLACES[1]);
+    const said = { ...STARTERS["old book"]!, carry: "shoulder" as const };
+    d.hold(thingFor(said), howHeld(said));
+    walk(d, 0.5, at, yaw);
+    const shoulder = docentStance(d)!.held!;
+    const { d: d2 } = docentAt(PLACES[1]);
+    d2.hold(thingFor(STARTERS["old book"]!), howHeld(STARTERS["old book"]!));
+    walk(d2, 0.5, at, yaw);
+    expect(shoulder).toEqual(docentStance(d2)!.held!);
   });
 
   it("puts it down: out of its palm, and nothing held", () => {

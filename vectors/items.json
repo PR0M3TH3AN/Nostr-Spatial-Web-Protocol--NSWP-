@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -1746,6 +1746,798 @@
         "grips": [],
         "carry": null,
         "muzzle": null
+      }
+    }
+  ],
+  "holding": [
+    {
+      "name": "brass_lantern_as_signed",
+      "description": "Says nothing: hanging from one hand as by a handle on its top.",
+      "item": {
+        "size": [
+          0.16,
+          0.4,
+          0.16
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.2,
+              0
+            ],
+            "size": [
+              0.16,
+              0.4,
+              0.16
+            ]
+          }
+        ],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.45,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "tin_mug_as_signed",
+      "description": "Says nothing, its hit box off its middle: hung over the middle of its box.",
+      "item": {
+        "size": [
+          0.118,
+          0.097,
+          0.086
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0.016,
+              0.049,
+              0
+            ],
+            "size": [
+              0.118,
+              0.097,
+              0.086
+            ]
+          }
+        ],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0.016,
+              0.148,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "old_book_as_signed",
+      "description": "Says nothing.",
+      "item": {
+        "size": [
+          0.17,
+          0.24,
+          0.046
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.12,
+              0
+            ],
+            "size": [
+              0.17,
+              0.24,
+              0.046
+            ]
+          }
+        ],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.29,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "lantern_seedling_as_signed",
+      "description": "Says nothing.",
+      "item": {
+        "size": [
+          0.22,
+          0.42,
+          0.191
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.21,
+              0
+            ],
+            "size": [
+              0.22,
+              0.42,
+              0.191
+            ]
+          }
+        ],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.47,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "paper_pinwheel_as_signed",
+      "description": "Says nothing.",
+      "item": {
+        "size": [
+          0.223,
+          0.452,
+          0.028
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.226,
+              0.008
+            ],
+            "size": [
+              0.223,
+              0.452,
+              0.028
+            ]
+          }
+        ],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.502,
+              0.008
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "dart_blaster_as_signed",
+      "description": "Says nothing, with an aim and things it sends, and no hit box: aimed, the main hand round a handle under its back, the other cupped under it; its darts from the middle of its front at 0.7 of its height.",
+      "item": {
+        "size": [
+          0.075,
+          0.24,
+          0.306
+        ],
+        "colliders": [],
+        "aim": {
+          "at": [
+            0,
+            0.217,
+            -0.076
+          ],
+          "zoom": 0.6
+        },
+        "sends": [
+          {
+            "name": "dart",
+            "model": {
+              "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "size": [
+              0.02,
+              0.02,
+              0.08
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.06,
+              0.093
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "closed": 0.48,
+            "trigger": [
+              0,
+              0.108,
+              0.032
+            ]
+          },
+          {
+            "at": [
+              0,
+              -0.01,
+              0.088
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": [
+          0,
+          0.168,
+          -0.153
+        ],
+        "guessed": true
+      }
+    },
+    {
+      "name": "a_long_gun",
+      "description": "Says nothing, with an aim, over 0.45 m long: the handle a third of the way from its back, the other hand flat under its front.",
+      "item": {
+        "size": [
+          0.06,
+          0.2,
+          0.9
+        ],
+        "colliders": [],
+        "aim": {
+          "at": [
+            0,
+            0.18,
+            0
+          ],
+          "zoom": 0.5
+        }
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.05,
+              0.18
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "closed": 0.48,
+            "trigger": [
+              0,
+              0.09,
+              0.11
+            ]
+          },
+          {
+            "at": [
+              0,
+              0.06,
+              -0.12
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "a_crate",
+      "description": "Says nothing, wider than one hand takes: two flat hands under it, before the chest.",
+      "item": {
+        "size": [
+          0.5,
+          0.3,
+          0.4
+        ],
+        "colliders": [],
+        "aim": null
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0.16,
+              0,
+              0.12
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "flat",
+            "closed": 1
+          },
+          {
+            "at": [
+              -0.16,
+              0,
+              0.12
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "flat",
+            "closed": 1
+          }
+        ],
+        "carry": "front",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "a_blaster_that_says",
+      "description": "Says its grips, its carry and its muzzle: as it says, a trigger grip closed as the trigger hold and the other as it says.",
+      "item": {
+        "d": "dart-blaster",
+        "title": "Dart blaster",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.075,
+          0.24,
+          0.306
+        ],
+        "behaviors": [
+          "holdable"
+        ],
+        "fits": [
+          "hand-right"
+        ],
+        "sends": [
+          {
+            "name": "dart",
+            "model": {
+              "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "size": [
+              0.02,
+              0.02,
+              0.08
+            ]
+          }
+        ],
+        "aim": {
+          "at": [
+            0,
+            0.217,
+            -0.076
+          ],
+          "zoom": 0.6
+        },
+        "colliders": [],
+        "grips": [
+          {
+            "at": [
+              0.0225,
+              0.056,
+              0.108
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "trigger": [
+              0,
+              0.092,
+              0.053
+            ]
+          },
+          {
+            "at": [
+              0,
+              -0.01,
+              0.105
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": [
+          0,
+          0.141,
+          -0.153
+        ]
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0.0225,
+              0.056,
+              0.108
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "trigger": [
+              0,
+              0.092,
+              0.053
+            ],
+            "closed": 0.48
+          },
+          {
+            "at": [
+              0,
+              -0.01,
+              0.105
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": [
+          0,
+          0.141,
+          -0.153
+        ],
+        "guessed": false
+      }
+    },
+    {
+      "name": "a_grip_and_no_carry",
+      "description": "Says a grip and no carry: carried hanging at the side, and guessed.",
+      "item": {
+        "size": [
+          0.16,
+          0.4,
+          0.16
+        ],
+        "colliders": [],
+        "aim": null,
+        "grips": [
+          {
+            "at": [
+              0,
+              0.4,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap"
+          }
+        ]
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.4,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "side",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "a_carry_and_no_grip",
+      "description": "Says it is carried level and no grip: its grip worked out, its carry as said.",
+      "item": {
+        "size": [
+          0.118,
+          0.097,
+          0.086
+        ],
+        "colliders": [],
+        "aim": null,
+        "carry": "level"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.147,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "level",
+        "muzzle": null,
+        "guessed": true
+      }
+    },
+    {
+      "name": "at_the_shoulder",
+      "description": "Carried at the shoulder: read as said; a body that can't draw it yet draws it as side.",
+      "item": {
+        "size": [
+          0.16,
+          0.4,
+          0.16
+        ],
+        "colliders": [],
+        "aim": null,
+        "grips": [
+          {
+            "at": [
+              0,
+              0.4,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": "shoulder"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.4,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap",
+            "closed": 0.6
+          }
+        ],
+        "carry": "shoulder",
+        "muzzle": null,
+        "guessed": false
       }
     }
   ],
