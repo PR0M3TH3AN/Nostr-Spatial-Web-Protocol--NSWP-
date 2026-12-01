@@ -1,7 +1,10 @@
 // Where the time goes before a thing in the Bag shows its picture (docs/backlog/item-pictures-fast.md, step 1: measure
 // first). For a fresh guest opening the Bag with the six starter items in it, in a world alone (this checkout's Grove)
 // and under a stand-in client whose Bag draws pictures (trials/stand-in-client, built from `with-pictures.ts`), on a first visit and
-// a second (the page loaded again, the browser's own cache kept).
+// a second (the page loaded again, the browser's own cache kept). And a third: a page of its client's own origin (as a
+// client's room is), its own Bag said up to the client above, with its pictures: the client is served at the world's
+// origin, `/client/`, and the world told it is the client's own (`__nswpTrial.own`); the tiles are read from the
+// client's menu, so a tile counts as pictured only once the world has said its picture up (the live portal, 0.103.0).
 //
 // For each tile: when its item's note came from the relays, when its model's file was asked for and came, and when
 // its picture was there; the rest of the time after the file is reading the model and drawing the still. And
@@ -52,10 +55,10 @@ const coords = events.map(coordOf);
 // The stand-in client, with pictures.
 const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "with-pictures.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
 const clientJs = bundle.outputFiles[0].text;
-const clientPage = `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
+const clientPage = (at) => `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
 <iframe id="view" src="https://${WORLD}/"></iframe>
-<script type="module" src="/app.js"></script>`;
+<script type="module" src="${at}app.js"></script>`;
 
 /** What happened, by the clock, for the visit going on now. */
 let log = [];
@@ -86,7 +89,12 @@ const server = createServer({ cert: readFileSync(join(dir, "cert.pem")), key: re
   }
   if (host === CLIENT) {
     if (url.pathname === "/app.js") return void res.writeHead(200, { "content-type": TYPES[".js"] }).end(clientJs);
-    return void res.writeHead(200, { "content-type": TYPES[".html"] }).end(clientPage);
+    return void res.writeHead(200, { "content-type": TYPES[".html"] }).end(clientPage("/"));
+  }
+  // The client at the world's own origin: the world below is its own page.
+  if (host === WORLD && url.pathname.startsWith("/client/")) {
+    if (url.pathname === "/client/app.js") return void res.writeHead(200, { "content-type": TYPES[".js"] }).end(clientJs);
+    return void res.writeHead(200, { "content-type": TYPES[".html"] }).end(clientPage("/client/"));
   }
   if (host === WORLD) {
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
@@ -112,9 +120,10 @@ const median = (xs) => {
 };
 try {
   /** A fresh guest's browser: its own storage and cache, kept across the two visits. */
-  const guest = async (asClient) => {
+  const guest = async (kind) => {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } });
-    if (!asClient) await ctx.addInitScript(`if (location.hostname === ${JSON.stringify(WORLD)}) window.__nswpTrial = { has: ${JSON.stringify(coords)} };`);
+    if (kind === "world") await ctx.addInitScript(`if (location.hostname === ${JSON.stringify(WORLD)}) window.__nswpTrial = { has: ${JSON.stringify(coords)} };`);
+    if (kind === "own") await ctx.addInitScript(`if (location.hostname === ${JSON.stringify(WORLD)} && !location.pathname.startsWith("/client/")) window.__nswpTrial = { has: ${JSON.stringify(coords)}, own: true };`);
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
       const relay = new URL(ws.url()).host;
       const wait = RELAY_MS[relay];
@@ -140,17 +149,19 @@ try {
     return ctx;
   };
   /** One visit: open the page, the Bag up as soon as it can be, and the time each tile's picture was there. */
-  const visit = async (ctx, asClient, page) => {
+  const visit = async (ctx, kind, page) => {
+    const asClient = kind !== "world";
     log = [];
     const start = Date.now();
     const p = page ?? (await ctx.newPage());
     const errors = [];
     p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     if (page) await p.reload({ timeout: 60000 });
-    else await p.goto(asClient ? `https://${CLIENT}/?bag=${coords.join(",")}&relays=${Object.keys(RELAY_MS).map((r) => `wss://${r}`).join(",")}` : `https://${WORLD}/`, { timeout: 60000 });
+    else await p.goto(kind === "client" ? `https://${CLIENT}/?bag=${coords.join(",")}&relays=${Object.keys(RELAY_MS).map((r) => `wss://${r}`).join(",")}` : kind === "own" ? `https://${WORLD}/client/` : `https://${WORLD}/`, { timeout: 60000 });
     const ready = Date.now();
-    // The Bag's tiles: the world's own, or the client's.
-    const tiles = asClient ? () => window.__client.controls.view().sections.find((s) => s.id === "bag")?.items ?? [] : () => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items ?? [];
+    // The Bag's tiles: the world's own, the client's, or the world's own as the client above draws them (its merged
+    // view: a picture only once the world has said it up).
+    const tiles = kind === "own" ? () => window.__client.below.port.view().sections.find((s) => s.id === "bag")?.items ?? [] : asClient ? () => window.__client.controls.view().sections.find((s) => s.id === "bag")?.items ?? [] : () => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items ?? [];
     await p.waitForFunction(asClient ? () => !!window.__client?.controls : () => !!window.__nswpTest?.controls, null, { timeout: 60000 });
     const opened = Date.now();
     // Asked for each tile's picture every 30 ms from the moment the Bag is up, as the menu asks while it draws them.
@@ -200,13 +211,14 @@ try {
     const marks = await p.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("TIMING")).map((m) => [Math.round(performance.timeOrigin + m.startTime), m.name.slice(7)]));
     return { marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
   };
-  for (let run = 0; run < RUNS; run++) for (const asClient of [false, true]) {
-    const where = asClient ? "under a stand-in client" : "a world alone";
-    const ctx = await guest(asClient);
-    const first = await visit(ctx, asClient);
+  const KINDS = (process.env.KINDS ?? "world,client,own").split(",");
+  for (let run = 0; run < RUNS; run++) for (const kind of KINDS) {
+    const where = { world: "a world alone", client: "under a stand-in client", own: "an own page under its client" }[kind];
+    const ctx = await guest(kind);
+    const first = await visit(ctx, kind);
     // A moment on the open Bag before leaving, as a visitor looks (what the Bag keeps is written meanwhile).
     await first.page.waitForTimeout(1000);
-    const second = await visit(ctx, asClient, first.page);
+    const second = await visit(ctx, kind, first.page);
     for (const [visitName, v] of [["first", first], ["second", second]]) {
       const tiles = Object.values(v.per);
       const most = (k) => (tiles.every((t) => typeof t[k] === "number") ? Math.max(...tiles.map((t) => t[k])) : null);

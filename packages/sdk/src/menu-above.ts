@@ -175,6 +175,15 @@ const cardOf = (card: UiCard): Record<string, unknown> => ({
 });
 
 /**
+ * The tabs a page never says upward, in words or pictures: the client's own. A page of its client's own origin
+ * (`own`) says the visitor's own tabs as well. One rule for both, so that a tab said in words has its pictures said
+ * too (the live portal, 0.103.0: the room's Bag was said up and its pictures never were, so every tile was a letter).
+ */
+export function leftOutAbove(own: boolean): readonly string[] {
+  return own ? CLIENTS.filter((id) => !(MENU_VISITOR_TABS as readonly string[]).includes(id)) : CLIENTS;
+}
+
+/**
  * What a world says of itself, from what its own menu would have drawn. Only the tabs that are the world's to fill
  * are in it: nothing of the visitor's own tabs is ever said upward.
  */
@@ -183,7 +192,7 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
   // A page of its client's own origin says the visitor's own tabs as well, and its own rows under Travel. Still not
   // said, by any page: what the client's page makes for itself from the same kit and so already has (the switches
   // that change a setting, Display's own rows, the one-time questions on moving), which would be there twice.
-  const leftOut = own ? CLIENTS.filter((id) => !(MENU_VISITOR_TABS as readonly string[]).includes(id)) : CLIENTS;
+  const leftOut = leftOutAbove(own);
   const kits = (id: string) => visitorsOwnRow(id) || (own && id.startsWith("look-"));
   // In Help the world's own menu has the kit's words on how to move, after the world's sentence about itself. Above
   // a world the first of those is the client's own to say, so only the world's sentence is said, and only if it fits.
@@ -277,8 +286,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   };
   const picturesOf = (view: UiView) => {
     if (!open) return;
+    const leftOut = leftOutAbove(opts.own === true);
     for (const s of view.sections) {
-      if (CLIENTS.includes(s.id)) continue;
+      if (leftOut.includes(s.id)) continue;
       // A row's picture goes by the row's own id, and a card's by its tab: a card has no id of its own.
       if (s.card?.picture) want(`${MENU_CARD_PICTURE}${s.id}`, s.card.picture);
       for (const i of s.items) if (i.picture && named.has(i.id)) want(i.id, i.picture());
