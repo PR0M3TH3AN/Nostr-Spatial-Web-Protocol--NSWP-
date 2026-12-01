@@ -31,7 +31,20 @@ export interface KeptStillsOptions {
   decode?: (picture: Blob) => Promise<HTMLCanvasElement | null>;
   /** A drawn still made into what is kept. For tests; left out, the browser encodes it. */
   encode?: (still: HTMLCanvasElement) => Promise<Blob | null>;
+  /** How long the keep may take to answer before whatever draws is asked anyway, in ms. Left out, `KEPT_STILL_GRACE_MS`. */
+  graceMs?: number;
+  /** Run something once the page is idle. For tests; left out, the browser's idle time. */
+  idle?: (fn: () => void) => void;
 }
+
+/** How long a first picture waits for the keep before it is drawn anyway (bag-timing: a first visit's keep is still being made). */
+export const KEPT_STILL_GRACE_MS = 120;
+
+const keptStillIdle = (fn: () => void): void => {
+  const g = globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number };
+  if (g.requestIdleCallback) g.requestIdleCallback(fn, { timeout: 4000 });
+  else setTimeout(fn, 1000);
+};
 
 /** A picture drawn onto a canvas of its own, whole and centred. Null where this page can't. */
 const keptStillDecode = (size: number) => async (picture: Blob): Promise<HTMLCanvasElement | null> => {
@@ -63,6 +76,9 @@ const keptStillEncode = (still: HTMLCanvasElement): Promise<Blob | null> =>
 /** The pictures `inner` draws, kept on the device and shown from there first. */
 export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): ItemPreviews {
   const keep = o.keep === undefined ? pageItemKeep() : o.keep;
+  const grace = o.graceMs ?? KEPT_STILL_GRACE_MS;
+  const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
+  const idle = o.idle ?? keptStillIdle;
   const decode = o.decode ?? keptStillDecode(o.size ?? 256);
   const encode = o.encode ?? keptStillEncode;
   const watchers = new Set<() => void>();
@@ -71,8 +87,8 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
   };
   /** By the model's hash and the tints, as the keep keys them: what was found kept (null: none), once looked. */
   const kept = new Map<string, HTMLCanvasElement | null>();
-  /** Looked for in the keep and not yet answered. */
-  const looking = new Set<string>();
+  /** Looked for in the keep and not yet answered, and when it was asked. */
+  const looking = new Map<string, number>();
   /** Drawn here and handed to the keep: never kept twice. */
   const keeping = new Set<string>();
   /** Items' own small pictures, by their hash: null while on their way or where there is none to show. */
@@ -105,9 +121,12 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
     if (!keep || keeping.has(key)) return;
     keeping.add(key);
     kept.set(key, still);
-    void encode(still)
-      .then((blob) => (blob ? keep.keepStill(item.model.sha256, tints ?? {}, blob) : undefined))
-      .catch(() => {});
+    // Kept once the page is idle: never while the Bag is still drawing.
+    idle(() =>
+      void encode(still)
+        .then((blob) => (blob ? keep.keepStill(item.model.sha256, tints ?? {}, blob) : undefined))
+        .catch(() => {}),
+    );
   };
 
   const still = (item: Item, tints?: Record<string, string>): HTMLCanvasElement | null => {
@@ -115,18 +134,22 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
     const key = keyOf(item, tints);
     const had = kept.get(key);
     if (had) return had;
-    // Not yet looked for: looked for first, and nothing is asked to draw until the keep has answered.
-    if (keep && had === undefined) {
+    // Not yet looked for: looked for first. Nothing is asked to draw until the keep has answered, or has taken longer
+    // than a moment (a first visit, where the keep is still being made): the device never holds up a first picture.
+    if (keep && had === undefined && !(looking.has(key) && now() - looking.get(key)! > grace)) {
       if (!looking.has(key)) {
-        looking.add(key);
+        looking.set(key, now());
+        if (grace > 0) setTimeout(() => looking.has(key) && tell(), grace + 1);
         void keep
           .still(item.model.sha256, tints ?? {})
           .then((blob) => (blob ? decode(blob) : null))
           .catch(() => null)
           .then((canvas) => {
             looking.delete(key);
+            // Drawn meanwhile: that one stands.
+            if (kept.get(key)) return;
             kept.set(key, canvas);
-            tell();
+            if (canvas || !keeping.has(key)) tell();
           });
       }
       return thumbOf(item);

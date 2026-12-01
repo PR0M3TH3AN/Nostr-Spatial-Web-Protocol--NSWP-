@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Bag's pictures kept on the device** (item pictures, PR B; SDK `kept-stills.ts` (`keptStills`, `KeptStillsOptions`), `bagging.ts` (`BaggingOptions.keep`), `item-store.ts` (`ItemStore.thumb`, `ITEM_BUDGET.thumb`, `pageItemKeep`), `nswp-sdk/bag` (`createItemKeep`, `ItemKeep`, `ITEM_KEEP_LIMITS`, `pageItemKeep`, `keptStills`); protocol/17).
+  - **A still the Bag drew is kept,** by the model's hash and the tints, and shown on the next visit before anything is fetched or drawn: whatever draws pictures (a world's own view, a client's frame) is asked only for stills not kept.
+  - **Only for the model the item's current note names:** a newer note naming another model shows the item's own small picture (`thumb`) where its maker gave one, else its letters, until the new still is drawn. A `thumb` is fetched and checked by its hash (200 KB at most) and never kept.
+
 - **An item's note kept on the device, and the first answer taken at once** (item pictures, PR A; SDK `item-keep.ts` (`createItemKeep`, `ItemKeep`, `ITEM_KEEP_LIMITS`, `noteFor`), `item-store.ts` (`ItemStoreOptions.keep`, `ItemStore.onChange`), `bagging.ts`, `relay-book.ts`; core `queryRelays`'s `onEvent`; protocol/17; `trials/bag-timing.mjs`). The owner, on 0.102.0: the items in the menu load in very slowly.
   - **Measured first** (bag-timing): a Bag tile waited for every relay asked, until the slowest finished or 4 s, though the fastest had its note in a quarter of a second; and nothing was kept, so every visit paid it again.
   - **Now** a kept note (IndexedDB, `nswp-items`, checked again as it is read) shows the item at once, the relays asked again beside the read and never after it; with none kept, the first valid note is taken the moment it comes. A newer note replaces it and the tile is drawn again; never an older over a newer; a maker's deletion drops it. Nothing kept or read with items off, which clears it; a private window keeps nothing and works as before.

@@ -13,6 +13,8 @@ type Picture = HTMLCanvasElement & { says: string };
 const picture = (says: string) => ({ says }) as Picture;
 const decode = async (blob: Blob) => picture(await blob.text());
 const encode = async (still: HTMLCanvasElement) => new Blob([(still as Picture).says]);
+/** Kept at once, rather than when the page is idle. */
+const idle = (fn: () => void) => fn();
 const settle = () => new Promise((ok) => setTimeout(ok, 10));
 
 const LANTERN = `37303:${"b".repeat(64)}:brass-lantern`;
@@ -49,7 +51,7 @@ describe("the Bag's pictures, kept on the device", () => {
     await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
     const { inner, asked } = drawer();
     let told = 0;
-    const stills = keptStills(inner, { keep, decode, encode });
+    const stills = keptStills(inner, { keep, decode, encode, idle });
     stills.onChange(() => told++);
     expect(stills.still(lantern(ONE))).toBeNull();
     await settle();
@@ -59,7 +61,7 @@ describe("the Bag's pictures, kept on the device", () => {
   it("with none kept, asks for it to be drawn once the keep has answered, and keeps what is drawn for next time", async () => {
     const keep = createItemKeep({ memory: true });
     const { inner, asked } = drawer();
-    const stills = keptStills(inner, { keep, decode, encode });
+    const stills = keptStills(inner, { keep, decode, encode, idle });
     expect(stills.still(lantern(ONE), { body: "#ff0000" })).toBeNull();
     // Nothing is asked to draw before the keep has said it has none.
     expect(asked).toEqual([]);
@@ -69,7 +71,7 @@ describe("the Bag's pictures, kept on the device", () => {
     await settle();
     // The next visit: another page, the same device. Shown from the keep, by the model's hash and the tints.
     const next = drawer();
-    const again = keptStills(next.inner, { keep, decode, encode });
+    const again = keptStills(next.inner, { keep, decode, encode, idle });
     again.still(lantern(ONE), { body: "#ff0000" });
     await settle();
     expect([(again.still(lantern(ONE), { body: "#ff0000" }) as Picture).says, next.asked]).toEqual(['drawn 1 {"body":"#ff0000"}', []]);
@@ -82,7 +84,7 @@ describe("the Bag's pictures, kept on the device", () => {
     await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
     const { inner } = drawer();
     const thumbsAsked: string[] = [];
-    const stills = keptStills(inner, { keep, decode, encode, thumb: async (item) => (thumbsAsked.push(item.thumb!.sha256), new TextEncoder().encode("thumb 2")) });
+    const stills = keptStills(inner, { keep, decode, encode, idle, thumb: async (item) => (thumbsAsked.push(item.thumb!.sha256), new TextEncoder().encode("thumb 2")) });
     stills.still(lantern(ONE));
     await settle();
     expect((stills.still(lantern(ONE)) as Picture).says).toBe("kept 1");
@@ -97,9 +99,30 @@ describe("the Bag's pictures, kept on the device", () => {
     expect(await (await keep.still(TWO, {}))!.text()).toBe("drawn 2 {}");
   });
 
+  it("never holds up a first picture for a slow keep: drawn anyway after a moment, and kept once the page is idle", async () => {
+    const memory = createItemKeep({ memory: true });
+    const keep = { ...memory, still: async (m: string, t: Record<string, string>) => (await new Promise((ok) => setTimeout(ok, 300)), memory.still(m, t)) };
+    const { inner, asked } = drawer();
+    const later: (() => void)[] = [];
+    let told = 0;
+    const stills = keptStills(inner, { keep, decode, encode, graceMs: 40, idle: (fn) => later.push(fn) });
+    stills.onChange(() => told++);
+    stills.still(lantern(ONE));
+    expect(asked).toEqual([]);
+    await new Promise((ok) => setTimeout(ok, 60));
+    // Told when the moment is up, and asked to draw then.
+    expect(told).toBe(1);
+    stills.still(lantern(ONE));
+    expect((stills.still(lantern(ONE)) as Picture).says).toBe("drawn 1 {}");
+    expect(await memory.still(ONE, {})).toBeNull();
+    later.forEach((fn) => fn());
+    await settle();
+    expect(await (await memory.still(ONE, {}))!.text()).toBe("drawn 1 {}");
+  });
+
   it("with no thumb, shows nothing until it is drawn: the tile shows the item's letters", async () => {
     const { inner } = drawer();
-    const stills = keptStills(inner, { keep: createItemKeep({ memory: true }), decode, encode });
+    const stills = keptStills(inner, { keep: createItemKeep({ memory: true }), decode, encode, idle });
     stills.still(lantern(TWO));
     await settle();
     expect(stills.still(lantern(TWO))).toBeNull();
@@ -109,7 +132,7 @@ describe("the Bag's pictures, kept on the device", () => {
     const keep = createItemKeep({ memory: true });
     await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
     const { inner, asked } = drawer();
-    const stills = keptStills(inner, { keep, decode, encode });
+    const stills = keptStills(inner, { keep, decode, encode, idle });
     setShowsItems(false);
     expect([stills.still(lantern(ONE)), stills.turning(lantern(ONE))]).toEqual([null, null]);
     await settle();
@@ -118,7 +141,7 @@ describe("the Bag's pictures, kept on the device", () => {
 
   it("with nothing to keep in, draws as before", async () => {
     const { inner, asked } = drawer();
-    const stills = keptStills(inner, { keep: null, decode, encode });
+    const stills = keptStills(inner, { keep: null, decode, encode, idle });
     expect(stills.still(lantern(ONE))).toBeNull();
     expect((stills.still(lantern(ONE)) as Picture).says).toBe("drawn 1 {}");
     expect(asked.length).toBe(2);
@@ -128,7 +151,7 @@ describe("the Bag's pictures, kept on the device", () => {
     const keep = createItemKeep({ memory: true });
     await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
     const { inner } = drawer();
-    const stills = keptStills({ ...inner, turning: () => null }, { keep, decode, encode });
+    const stills = keptStills({ ...inner, turning: () => null }, { keep, decode, encode, idle });
     stills.still(lantern(ONE));
     await settle();
     expect((stills.turning(lantern(ONE)) as Picture).says).toBe("kept 1");

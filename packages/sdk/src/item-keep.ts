@@ -58,6 +58,8 @@ interface Backend {
   remove(store: Store, keys: string[]): Promise<void>;
   /** Every entry's key, when it was used and its size: to trim by. */
   list(store: Store): Promise<{ key: string; used: number; size: number }[]>;
+  /** How many entries there are: cheap, so a write lists them only past the bound. */
+  count(store: Store): Promise<number>;
   clear(): Promise<void>;
 }
 
@@ -68,6 +70,7 @@ const keepInMemory = (): Backend => {
     put: async (store, entry) => void stores[store].set(entry.key, entry),
     remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
     list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => stores[store].size,
     clear: async () => Object.values(stores).forEach((m) => m.clear()),
   };
 };
@@ -102,6 +105,7 @@ async function keepInIndexedDb(factory: IDBFactory | undefined): Promise<Backend
       await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
     },
     list: async (store) => ((await keepAsked(tx(store, "readonly").objectStore(store).getAll())) as Entry[]).map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
     clear: async () => {
       const t = tx(ITEM_KEEP_STORES, "readwrite");
       await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
@@ -135,6 +139,8 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
   };
   /** Past the bound, the least recently used go first. */
   const trim = async (b: Backend, store: Store) => {
+    // Notes and stills are bounded by number: counted first, and listed only past it. (Files are by bytes.)
+    if (store !== "files" && (await b.count(store)) <= ITEM_KEEP_LIMITS[store]) return;
     const all = (await b.list(store)).sort((x, y) => x.used - y.used);
     const most = ITEM_KEEP_LIMITS[store];
     const gone: string[] = [];
