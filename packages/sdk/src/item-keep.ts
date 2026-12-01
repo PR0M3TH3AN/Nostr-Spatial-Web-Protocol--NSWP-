@@ -27,6 +27,11 @@ export interface ItemKeep {
   /** A still drawn of a model, in these tints, as a picture file: null where none is kept. */
   still(model: string, tints?: Record<string, string>): Promise<Blob | null>;
   keepStill(model: string, tints: Record<string, string> | undefined, picture: Blob): Promise<void>;
+  /**
+   * Whether any still may be kept here, answered at once: false on a device that has kept none since it was last
+   * cleared, so a first picture never waits for the keep to be read.
+   */
+  mayHaveStills(): boolean;
   /** A file's bytes by their hash, as they were kept: whoever reads them checks the hash. Null where none is kept. */
   file(sha256: string): Promise<Uint8Array | null>;
   keepFile(sha256: string, bytes: Uint8Array): Promise<void>;
@@ -58,6 +63,8 @@ interface Backend {
   remove(store: Store, keys: string[]): Promise<void>;
   /** Every entry's key, when it was used and its size: to trim by. */
   list(store: Store): Promise<{ key: string; used: number; size: number }[]>;
+  /** How many entries there are: cheap, so a write lists them only past the bound. */
+  count(store: Store): Promise<number>;
   clear(): Promise<void>;
 }
 
@@ -68,11 +75,14 @@ const keepInMemory = (): Backend => {
     put: async (store, entry) => void stores[store].set(entry.key, entry),
     remove: async (store, keys) => keys.forEach((k) => stores[store].delete(k)),
     list: async (store) => [...stores[store].values()].map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => stores[store].size,
     clear: async () => Object.values(stores).forEach((m) => m.clear()),
   };
 };
 
 const ITEM_KEEP_DB = "nswp-items";
+/** Said on the device once a still is kept, and unsaid when the keep is cleared (`mayHaveStills`). */
+const ITEM_KEEP_STILLS_FLAG = "nswp-items:stills";
 const ITEM_KEEP_STORES: Store[] = ["notes", "stills", "files"];
 const keepAsked = <T>(req: IDBRequest<T>): Promise<T> => new Promise((ok, no) => ((req.onsuccess = () => ok(req.result)), (req.onerror = () => no(req.error))));
 
@@ -102,6 +112,7 @@ async function keepInIndexedDb(factory: IDBFactory | undefined): Promise<Backend
       await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
     },
     list: async (store) => ((await keepAsked(tx(store, "readonly").objectStore(store).getAll())) as Entry[]).map(({ key, used, size }) => ({ key, used, size })),
+    count: async (store) => await keepAsked(tx(store, "readonly").objectStore(store).count()),
     clear: async () => {
       const t = tx(ITEM_KEEP_STORES, "readwrite");
       await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
@@ -135,6 +146,8 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
   };
   /** Past the bound, the least recently used go first. */
   const trim = async (b: Backend, store: Store) => {
+    // Notes and stills are bounded by number: counted first, and listed only past it. (Files are by bytes.)
+    if (store !== "files" && (await b.count(store)) <= ITEM_KEEP_LIMITS[store]) return;
     const all = (await b.list(store)).sort((x, y) => x.used - y.used);
     const most = ITEM_KEEP_LIMITS[store];
     const gone: string[] = [];
@@ -156,11 +169,27 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
       void b.put(store, { ...e, used: now() }).catch(() => {});
       return e.value;
     }, null);
-  const write = (store: Store, key: string, value: unknown, size: number) =>
+  const write = (store: Store, key: string, value: unknown, size: number): Promise<boolean> =>
     use(async (b) => {
       await b.put(store, { key, value, used: now(), size });
       await trim(b, store);
-    }, undefined);
+      return true;
+    }, false);
+  /** That a still has been kept here, said where it can be read at once: in this page, and on the device. */
+  let stillsKept: boolean | null = o.memory ? false : null;
+  const stillsFlag = (to?: boolean): boolean => {
+    if (to !== undefined) stillsKept = to;
+    if (o.memory) return stillsKept === true;
+    try {
+      if (to === true) globalThis.localStorage?.setItem(ITEM_KEEP_STILLS_FLAG, "1");
+      else if (to === false) globalThis.localStorage?.removeItem(ITEM_KEEP_STILLS_FLAG);
+      else stillsKept ??= globalThis.localStorage ? globalThis.localStorage.getItem(ITEM_KEEP_STILLS_FLAG) === "1" : true;
+    } catch {
+      // Where it can't be said, a still may be kept: it is read for, as before.
+      stillsKept ??= true;
+    }
+    return stillsKept !== false;
+  };
   const stillKey = (model: string, tints?: Record<string, string>) =>
     `${model}|${Object.entries(tints ?? {})
       .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -181,8 +210,9 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
       return typeof Blob !== "undefined" && kept instanceof Blob ? kept : null;
     },
     async keepStill(model, tints, picture) {
-      await write("stills", stillKey(model, tints), picture, 1);
+      if (await write("stills", stillKey(model, tints), picture, 1)) stillsFlag(true);
     },
+    mayHaveStills: () => allowed() && stillsFlag(),
     async file(sha256) {
       const kept = await read("files", sha256);
       return kept instanceof Uint8Array ? kept : kept instanceof ArrayBuffer ? new Uint8Array(kept) : null;
@@ -192,6 +222,7 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
       await write("files", sha256, bytes, bytes.length);
     },
     async clear() {
+      stillsFlag(false);
       const b = await ready;
       await b?.clear().catch(() => {});
     },

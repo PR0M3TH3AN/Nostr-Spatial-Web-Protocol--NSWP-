@@ -204,6 +204,8 @@ try {
     const where = asClient ? "under a stand-in client" : "a world alone";
     const ctx = await guest(asClient);
     const first = await visit(ctx, asClient);
+    // A moment on the open Bag before leaving, as a visitor looks (what the Bag keeps is written meanwhile).
+    await first.page.waitForTimeout(1000);
     const second = await visit(ctx, asClient, first.page);
     for (const [visitName, v] of [["first", first], ["second", second]]) {
       const tiles = Object.values(v.per);

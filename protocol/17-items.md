@@ -565,8 +565,10 @@ items, and puts it away again.
 
 **A bag shows the things themselves.** In the Bag tab each item is drawn
 from its own model: the model that would be in the visitor's hand, read and
-checked the same way, in the colours they chose. So nobody makes a thumbnail
-for an item, and nobody can make one that misleads. The one they choose is
+checked the same way, in the colours they chose. So nobody has to make a
+thumbnail for an item, and none can mislead for long: a maker's own small
+picture (`thumb`) is shown only until the model is drawn, and only where no
+drawn still is kept. The one they choose is
 shown large, turning, with taking it in hand as the first thing under it.
 Where it can't be held, the tab says so there, and says why: each place
 says whether things can be carried in it. The page draws these pictures, in
@@ -576,9 +578,9 @@ them, in a place with no items too: unless the visitor has items off.
 
 **Kept on the visitor's device, so a bag shows at once.** A reader may
 keep what it has read of items on the device, and only there: nothing is
-mirrored anywhere. The kit keeps each item's note by its coordinate (and,
-in later steps, a drawn still and a file by their hashes), a bounded number,
-the least recently used going first.
+mirrored anywhere. The kit keeps each item's note by its coordinate, each
+still it drew by the model's hash and the colours (and, in a later step, a
+file by its hash), a bounded number, the least recently used going first.
 - A kept note shows its item at once, while the relays are asked again. It
   is checked again whenever it is read, as a note from a relay is (really
   signed, of the item's kind, by the maker its coordinate names), so nothing
@@ -588,6 +590,11 @@ the least recently used going first.
 - A newer note (by `created_at`) replaces the one shown, never an older one
   over a newer; a kept note its maker has deleted (kind 5 naming it) is
   dropped.
+- A kept still is shown before anything is fetched or drawn, and only for
+  the model the item's current note names: when a newer note names another,
+  the old still is not shown again, and the tile shows the item's `thumb` or
+  its name until the new model is drawn. Only what the reader drew itself is
+  kept, never a `thumb`.
 - Nothing is kept or read while the visitor has items off, and turning them
   off clears what was kept. Where a browser keeps nothing (a private
   window), the bag works as it does without it.
