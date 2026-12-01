@@ -16,8 +16,8 @@ kit's pieces, in the order the owner gave: a headset first, then an intense desk
   visitor's own changes over it (remapping, later, is that table and nothing else).
 - **What is missing today, most of it in a headset** (section 2): the item's second press has no button; a throw
   doesn't carry the hand's speed; a swing isn't a strike; nothing tells a world how the visitor is playing.
-- **A place may ask for more than walking about, at the visitor's yes** (section 6): a stick and buttons on a touch
-  screen, the intense way offered at a desk. **On a phone, the stick, the buttons and the held thing are laid out
+- **A place may offer more than walking about, and the visitor takes it or not** (section 6, `controls.offer`): a
+  stick and buttons on a touch screen, the intense way at a desk. **On a phone, the stick, the buttons and the held thing are laid out
   together** (section 5): the orchestrator's reservation about step 6's pictures, answered there.
 - **An agent means the same things, through the same call** (section 7), so a player and an agent are one
   implementation and a fair match.
@@ -37,7 +37,7 @@ Getting about is done in every way (`actions.ts`, `input.ts`, `stroll.ts`, `form
 | `use` (Fire) | the trigger of the hand that holds it | left mouse (pointer locked) | a click where to fire | the Fire thumb button; a tap walks |
 | `second` (Reload) | **none: only on the console** | R | R, the bar | the Reload thumb button |
 | sight (aim along it) | none: the hand is the aim | right mouse, toggled | none (the right mouse needs the pointer locked) | none |
-| take, let go | the grip at a grabbable thing (`grabbable`) | none | none | none |
+| `take`, `let-go` | the grip at a grabbable thing (`grabbable`) | none | none | none |
 | crouch | the body | none | none | none |
 
 **What a world can't do today:**
@@ -49,7 +49,8 @@ Getting about is done in every way (`actions.ts`, `input.ts`, `stroll.ts`, `form
 
 ## 1. Meanings, as data
 
-**From the backlog's list, with what the playground found missing** (D156, D167, D177):
+**From the backlog's list, with what the playground found missing** (D156, D167, D177). Each is one word, in a list a
+game writes (`let-go`, not "let go"):
 
 | meaning | kind | | meaning | kind |
 |---|---|---|---|---|
@@ -58,7 +59,7 @@ Getting about is done in every way (`actions.ts`, `input.ts`, `stroll.ts`, `form
 | `second` | press | | `run` | hold |
 | `fire` | hold | | `sight` | hold |
 | `take` | press | | `steer` | amount (−1 to 1) |
-| `let go` | press | | `speed` | amount (0 to 1) |
+| `let-go` | press | | `speed` | amount (0 to 1) |
 | `throw` | **release** (a way, a speed and a turn at once) | | `brake` | amount (0 to 1) |
 | `strike` | hand-motion | | `pitch`, `roll` | amount (−1 to 1) |
 | `block` | hold | | `choose` | press (an option said or pressed) |
@@ -102,7 +103,7 @@ where the body has nothing to say.
 | `fire`, `use` | the trigger of that hand | built |
 | `second`, `reload` | **B or Y on that hand** | **missing** |
 | `take` | close the hand (grip) at a thing's grip; from afar, point and grip and it comes | built (`grabbable`) |
-| `let go` | open the hand | built |
+| `let-go` | open the hand | built |
 | `throw` | open the hand while moving it: the thing leaves with the hand's own speed and way, its turn from the wrist | **missing**: let go drops it |
 | `strike` | a swing of what is held: its speed where it meets | **missing** |
 | `block` | holding what is held across the body's front | missing |
@@ -119,12 +120,15 @@ where the body has nothing to say.
 | `swap` | B or Y held, then the other hand's grip at the holster | missing |
 
 **The headset's own rules:**
-- **The holding hand's buttons are the item's; the other hand's are the kit's.** A and X stay jump; the menu button
-  stays the menu. B or Y on the holding hand is `second`; on the free hand it does nothing, so a world can't take it.
+- **The holding hand's B or Y is `second`; A and X stay jump, on either hand.** With nothing held, B and Y do
+  nothing, and a world can't take them. The menu button stays the menu. Before step 1's code, its PR confirms that
+  B and Y are taken by nothing in the kit today (`actions.ts`, the console, the VR way's asks, BitBrowser's panel),
+  and says what each does, if anything.
 - **The trigger of the free hand selects,** as now: pointing at a panel, a door or the console. The trigger of the
   holding hand fires, except while it points at the kit's own console or a panel (as now, `itemControls.trigger`).
-- **A throw is the hand's own:** its speed over the last 0.1 s before the grip opens, as WebXR gives it, limited to
-  what a thrown thing may carry (`SEND_FLIGHT_LIMITS`, 40 m/s), with no help: a headset gets none.
+- **A throw is the hand's own, with no help at all for the first build:** its speed over the last 0.1 s before the
+  grip opens, as WebXR gives it, limited to what a thrown thing may carry (`SEND_FLIGHT_LIMITS`, 40 m/s). The owner's
+  Quest judges it; any help added later is said, never hidden.
 - **A strike is the held thing's speed where it meets a body or a shape,** told to the world as `strike` with how
   hard (a `Landed` with `how: "struck"`), so a melee game decides what it does, as it does for things sent.
 - **Help a headset doesn't get:** aim brought to the target (a casual desk's and a phone's, said; section 8).
@@ -135,15 +139,16 @@ only what is held against the bodies within a metre. Nothing is said in a room b
 
 ## 3. One table of inputs, in the kit
 
-**Each meaning's input in each way, in one place,** with words to show (`Trigger`, `F`, `Click`, `Tap`) and, on a
-keyboard, the key's code. **A game never names a key;** a visitor's own changes go over the table (remapping, later).
+**Each meaning's input in each way, in one place, as data in core** (so another engine's world says the same words;
+the SDK binds it to keys, buttons and hands): words to show (`Trigger`, `F`, `Click`, `Tap`) and, on a keyboard,
+the key's code. **A game never names a key;** a visitor's own changes go over the table (remapping, later).
 From the playground's `BINDINGS` (D157, D167, D177), checked against the keys the kit already takes (WASD, Shift,
 Space, M, T, 1 to 6, Escape, R, both mouse buttons):
 
 | meaning | headset | intense desk | casual desk | phone |
 |---|---|---|---|---|
 | `use`, `interact`, `take` | Trigger (take: Grip) | **F** | Click | Tap |
-| `let go` | Open your hand | G | Click | Tap |
+| `let-go` | Open your hand | G | Click | Tap |
 | `fire` | Trigger (held) | Left mouse (held) | Click a target | the Fire button (held), or tap a target |
 | `second`, `reload` | B or Y | R | R, or the Reload button | the Reload button |
 | `sight` | Raise it to your eye | Right mouse | Right mouse | none (the sight is the middle) |
@@ -197,26 +202,39 @@ thumb buttons on a phone held upright, its grip in the air over the door ahead).
 - **The held thing between them, low and right of the middle, its grip off the foot of the view,** as at a desk: on
   a phone upright across 0.6 and smaller (no more than 0.38 of the view's height); on its side as at a desk. The
   buttons stand to its right and above, never over it.
-- **The bar steps aside while the pad is up,** as it does while a round is played (`setPlaying`): the summons brings
-  it back. So the foot of the view is the held thing's grip, not the bar.
+- **The bar while the pad is up: undecided, the owner's, from pictures.** Stepped aside, as it is while a round is
+  played (`setPlaying`; the summons brings it back), so the foot of the view is the held thing's grip; or kept small.
+  Step 6's pictures show both, upright and on its side, for him to choose.
 - **The rest of the view still drags to look;** a tap on a target fires at it, said.
 - **In code:** `HELD_HOLD` gets a touch-pad hold beside it (`HELD_HOLD_TOUCH`), and `clearOf` stays for whatever a
   world draws itself. The pad's own sizes are the playground's (`RUN_PAST` 0.85, `STICK_REST` 0.18).
-- **Pictures first, before code:** a phone upright and on its side, with the blaster, from the holder's view, at the
-  plan's answer.
+- **Pictures first, before code:** a phone upright and on its side, with the blaster, from the holder's view, the bar
+  stepped aside and the bar kept small.
 
-## 6. A place asks for more, and a world knows how the visitor plays
+## 6. A place offers more, and a world knows how the visitor plays
 
 - **`controls.moving()`:** `"headset"`, `"intense"`, `"casual"` or `"touch"`, and `controls.onMoving(fn)` when it
   changes, so a world lays out for how the visitor plays (D157, D177). From what the kit already knows (`movingNow`,
   `currentForm`).
-- **`controls.ask({ pad?: true, intense?: true, says })`** while the visitor is in a place:
+- **`controls.offer({ pad?: true, intense?: true, says })`** while the visitor is in a place: the place offers a
+  stick and buttons, or the intense way, and the visitor takes it or not. (Not `ask`, which already means three
+  other things in the kit: the bag's, an item box's, the VR way's.)
   - **On a touch screen, `pad`:** one line says what the place offers ("This place has a stick and buttons:
-    Show them"), and a press shows them. A yes is kept for that world and that place, so asked once.
+    Show them"), and a press shows them. Taken, it is kept for that world and that place.
   - **At a casual desk, `intense`:** the same line offers the intense way, at the visitor's own press (the owner's
     rule: nothing switches by itself).
-  - **In a headset:** nothing to ask; it is already the body.
+  - **In a headset:** nothing to offer; it is already the body.
   - Put away (`done`) as they leave the place, and everything is as before.
+- **The order, and never twice:**
+  1. **The kit's own questions come first, always:** the VR way's asks, the one-time question on how they like to
+     move, sign-in. An offer waits until none of those is up and none is due; it is never drawn over one.
+  2. **One offer at a time:** a second place's offer waits for the first to be taken, turned down or put away.
+  3. **Never made twice in a visit unasked:** turned down, it isn't shown again until they come again, or until
+     they ask for it themselves, from the place's row in the menu ("Show the stick and buttons").
+- **What a world sees when the visitor says no:** the offer is told `taken: false`, and `controls.moving()` is as it
+  was. **The place must still be playable by walking about** (a tap to walk, a drag to look; with a thing in hand,
+  a tap on a target to fire at it, as now). **Where it isn't, the world says so plainly, in its own words** ("This
+  room is played with the stick and buttons"), and never takes them or the intense way by itself.
 
 ## 7. Agents mean the same things
 
@@ -233,6 +251,10 @@ drag, a thing far off walked to first. **Each help is in the table, beside its i
 shown where it applies ("Aim helped"). **A match that pits people against each other says whether it mixes ways of
 playing, and how much help each gets;** a world says it, in its own rules, from `controls.moving()`.
 
+**How someone plays is theirs, and stays on their page.** A world may read `controls.moving()` of the visitor on their
+own page only. Nothing new is said to a room about how anyone plays unless a later plan names a word for it: a match
+that wants to show who plays in a headset and who at a desk needs that word from the orchestrator first.
+
 ## 9. Order (each its own small PR, a headset's first)
 
 1. **A headset's second press, and a world told how the visitor plays:** B or Y on the holding hand is `second`;
@@ -242,23 +264,26 @@ playing, and how much help each gets;** a world says it, in its own rules, from 
 3. **A headset's throw**, with the hand's own speed and turn: the bowling ball, then any thing taken. Needs the
    owner's Quest.
 4. **A headset's strike and block**: what is held, swung. Needs the owner's Quest.
-5. **A place asks for more** (`controls.ask`), and the casual desk's clicks by meaning.
+5. **A place offers more** (`controls.offer`), and the casual desk's clicks by meaning.
 6. **The phone's pad, laid out with the held thing**: the pictures first, then the code.
 7. **Steer, speed, brake, pitch, roll** in every way: with kart racing and flying, when those are built.
 8. **Remapping**: a visitor's own keys over the table, in their settings.
 
 **For the owner's Quest, from step 1:** each headset step lists exactly what to look at and do.
 
-## Open, for the orchestrator (and the owner where marked)
+## Answered (the orchestrator, 2026-12-01)
 
-1. **The names:** `controls.means`, `means.on`, `means.is`, `means.mean`, `means.done`; `controls.moving`,
-   `onMoving`; `controls.ask`; `HELD_HOLD_TOUCH`. And the meanings' names as in section 1.
-2. **B or Y on the holding hand as `second`:** the playground has B; Y for a left hand is the same button. Or the
-   holding hand's A/X, with jump on the free hand only?
-3. **The owner's:** crouch on an intense desk, held or toggled by default? The playground holds it; most desk games
-   let a player choose.
-4. **The owner's:** on a phone, does the bar step aside while the pad is up, as it does in a round, or stay small?
-5. **A headset's throw:** with no help at all (the owner's "VR is the most important one to get right" read as: the
-   body's own throw, honestly), or a little help with the release's timing, said?
-6. **Where the table lives:** core, so another engine's world reads the same table (the Godot add-on would say the
-   same words), or the SDK only, for now?
+1. **Names, given:** `controls.means`, `means.on`, `means.is`, `means.mean`, `means.done`; `controls.moving`,
+   `controls.onMoving`; `HELD_HOLD_TOUCH`; the meanings as in section 1, `let-go` as one word. `controls.ask` became
+   **`controls.offer`** (section 6).
+2. **B or Y on the holding hand is `second`: yes.** Nothing with nothing held; A and X stay jump on either hand.
+   Step 1's PR first confirms nothing in the kit takes B or Y today.
+3. **Crouch at an intense desk: held by default,** with "toggle" in the visitor's settings (the common way and the
+   playground's; the owner is told, and can turn it round).
+4. **The bar while the pad is up on a phone: the owner's, from pictures** (section 5): both in step 6's pictures.
+5. **A headset's throw: no help at all** for the first build; his Quest judges it.
+6. **The table lives in core, as data;** the SDK binds it. The kit is first and the same for everyone.
+
+**Also changed at the answer:** an offer is never made twice in a visit unasked, never over the kit's own questions,
+and a world told no must still be playable or say plainly that it isn't (section 6); how someone plays stays on their
+own page (section 8).
