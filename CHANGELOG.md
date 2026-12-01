@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.106.0
+
 - **In a headset, what you hold is in your own hand by its grip** (piece B, step 3a; SDK `presence.ts` (`Presence.ownHeld`), `held.ts` (`heldTurn`, `heldInPalm`, `mirroredGrip`, `palmOnGrip`), `held-hands.ts` (`HeldModel.hold`, `.palm`, `.holding`, `heldModelOn`); `packages/sdk/assets/hands/hand-left.glb`, `hand-right.glb`; the test hook `ownHeld`; `trials/docent-headset.mjs`).
   - **By its grip** (as the item says, else worked out), on a palm on your hand's grip, as a Docent's palm goes. Before, it was drawn on the controller's ray, 6 cm under it, unturned.
   - **A thing with an aim points along your hand's ray,** where its darts go (from its muzzle, 3b). **Anything else hangs upright** from the palm, facing the way your hand points. In your left hand, a grip said for the right is turned over.
