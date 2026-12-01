@@ -232,7 +232,13 @@ export interface QueryResult {
   relays: Record<string, string>;
 }
 
-export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 4000): Promise<QueryResult> {
+/**
+ * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`). Each
+ * event is checked as it comes; `onEvent`, where given, is handed each new one at once, so a caller that can act on
+ * the first answer doesn't wait for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the
+ * fastest relay had sent in 0.25).
+ */
+export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
   const byId = new Map<string, NostrEvent>();
   const status: Record<string, string> = {};
   await Promise.all(
@@ -271,7 +277,17 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
               return;
             }
             if (!Array.isArray(data) || data[1] !== subId) return;
-            if (data[0] === "EVENT" && verifyEvent(data[2])) byId.set(data[2].id, data[2]);
+            if (data[0] === "EVENT" && verifyEvent(data[2])) {
+              const fresh = !byId.has(data[2].id);
+              byId.set(data[2].id, data[2]);
+              if (fresh && o.onEvent) {
+                try {
+                  o.onEvent(data[2]);
+                } catch {
+                  /* a caller's own fault doesn't stop the asking */
+                }
+              }
+            }
             else if (data[0] === "EOSE") done("eose");
             else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
           };

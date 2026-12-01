@@ -111,11 +111,11 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
 }
 
 /** Ask the relays that are working, and remember how each answered. */
-export async function askWell(filter: Filter, o: { own: string[]; usual: string[]; query?: typeof queryRelays; timeoutMs?: number; now?: () => number }): Promise<QueryResult> {
+export async function askWell(filter: Filter, o: { own: string[]; usual: string[]; query?: typeof queryRelays; timeoutMs?: number; now?: () => number; onEvent?: (event: NostrEvent) => void }): Promise<QueryResult> {
   const now = o.now ?? (() => Date.now());
   const asked = relaysWell(o, now()).relays;
   // Where none of them answers, a few that monitors have found working are asked (NIP-66).
-  return queryBacked(asked, filter, o.timeoutMs ?? 4000, { ...(o.query ? { query: o.query } : {}), now });
+  return queryBacked(asked, filter, o.timeoutMs ?? 4000, { ...(o.query ? { query: o.query } : {}), now, ...(o.onEvent ? { onEvent: o.onEvent } : {}) });
 }
 
 // ---- A person's own notes, looked for well. Asked of their own relays (NIP-65) and the usual ones, and where it is
@@ -470,15 +470,16 @@ const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
  */
-export async function queryBacked(relays: string[], filter: Filter, timeoutMs = 4000, o: { query?: typeof queryRelays; now?: () => number } = {}): Promise<QueryResult> {
+export async function queryBacked(relays: string[], filter: Filter, timeoutMs = 4000, o: { query?: typeof queryRelays; now?: () => number; onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
-  const got = await query(relays, filter, timeoutMs);
+  const each = o.onEvent ? { onEvent: o.onEvent } : {};
+  const got = await query(relays, filter, timeoutMs, each);
   learnFrom(got.relays, now());
   if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;
-  const again = await query(more, filter, timeoutMs).catch(() => null);
+  const again = await query(more, filter, timeoutMs, each).catch(() => null);
   if (!again) return got;
   learnFrom(again.relays, now());
   const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));

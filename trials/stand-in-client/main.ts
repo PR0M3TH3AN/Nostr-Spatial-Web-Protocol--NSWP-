@@ -74,14 +74,22 @@ controls.add(...signInRows(below, { ask: () => void asked.push("ask"), secure: (
 // second press on Hold is the visitor's yes): the Bag is this page's, so the asking is too. The world is then told
 // which script they let run, and runs that one and no other unasked.
 const inBag = new URL(location.href).searchParams.get("bag");
+// Built from `with-pictures.ts` (trials/bag-timing.mjs), the Bag's things are drawn as themselves, from their own
+// models, as a client that loads the renderer would. Built from this file, the page loads no renderer, and each thing
+// is its first letters.
+const three = (globalThis as { standInPictures?: Pick<typeof import("nswp-sdk/three"), "createItems" | "createItemPreviews"> }).standInPictures ?? null;
+const relaysHere = (new URL(location.href).searchParams.get("relays") ?? "wss://relay.stand-in.test").split(",");
 if (inBag) {
-  const items = createItemStore({ relays: ["wss://relay.stand-in.test"], viewer: () => null });
-  const has = [inBag];
+  const items = three ? three.createItems({ relays: relaysHere }) : createItemStore({ relays: relaysHere, viewer: () => null });
+  const previews = three && "model" in items ? three.createItemPreviews({ model: (item, tints) => (items as ReturnType<typeof three.createItems>).model(item, tints) }) : null;
+  // One item, or several by commas.
+  const has = inBag.split(",");
   const askedAbout = { sha: "" };
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
   const bagging = addBagControls(controls, {
     bag: { items: () => [...has], load: async () => [...has], canChange: () => false, add: refuse, remove: refuse, start: refuse, tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as never,
     items,
+    ...(previews ? { previews } : {}),
     me: () => "e".repeat(64),
     rule: () => below.world?.state.items ?? "allowed",
     place: () => below.world?.title || "this place",
