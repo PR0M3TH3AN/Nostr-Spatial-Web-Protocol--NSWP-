@@ -59770,8 +59770,14 @@ if (fuv.x <= 1.0) {
     };
     let coverSoon = null;
     const coverNow = () => {
-      if (hidden2) return { top: 0, bottom: 0, left: 0, right: 0 };
-      return own2 ? own2.cover() : above2.menu.cover();
+      const none = { top: 0, bottom: 0, left: 0, right: 0 };
+      if (hidden2) return none;
+      const by = own2 ?? above2.menu;
+      try {
+        return typeof by?.cover === "function" ? by.cover() : none;
+      } catch {
+        return none;
+      }
     };
     const tellCover = () => {
       if (gone || coverSoon) return;
