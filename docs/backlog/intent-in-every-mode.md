@@ -71,3 +71,37 @@ were missing; "next ball" is not a meaning; an intense desk's keys must
 change with where the player is; Escape belongs to the kit's menu there;
 and a phone needs a use button for the nearest thing. The headset's own
 throw and a real phone are untried. Not in the kit.
+
+## 2026-12-01: the wave yard gone through in every way of playing (D177)
+
+- **The owner, in the agents session:** "Can you check each game movement
+  mode and make sure the gun model looks right in each one and we have a
+  good user experience for running, aiming, reloading, crouching and
+  shooting in each movement mode? We might need to show extra buttons on
+  mobile or enable some more intense features while in certain areas. This
+  could also probably get folded back into the kit."
+- **What the playground built for itself,** and what each asks of the kit:
+  1. **A place may ask for more than walking about,** while a visitor is in
+     it and with their consent: a stick and buttons on a touch screen
+     (walk, run, FIRE held, Reload, Crouch), and the intense way offered at
+     a desk at the visitor's own press. The kit has no way for a place to
+     ask.
+  2. **A held thing on a flat screen placed by shares of the view,** not
+     metres, so it is in the same corner on every shape of screen, held so
+     its telling parts show, and raised to its sight to aim. The kit's
+     phone case hides the blaster's clip (the builder's look, the same
+     day); the turn is step 6 of `docs/plans/games-with-items.md`, the
+     placing by shares is not in it yet.
+  3. **One table of inputs per way of playing** (aim, raise to the sight,
+     fire, reload, crouch, run), as words to show and keys to bind: this
+     entry's Shape, with a game's own table.
+  4. **What room the kit's bars leave** on each shape of screen (124 px of
+     a phone's 390 on its side): `controls.cover()`, named in the games
+     plan.
+  5. **A scene cannot see how the visitor moves:** whether the intense way
+     is on, and a way to switch it at the visitor's press.
+- **State:** asked for the kit ("could also probably get folded back into
+  the kit"); not briefed. The orchestrator's view: 2 and 4 ride with the
+  games plan's step 6; 1, 3 and 5 are this entry's own piece, a plan of its
+  own after the games plan, with VR first as he said on 2026-11-30.
+
