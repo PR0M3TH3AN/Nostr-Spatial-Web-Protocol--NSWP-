@@ -65016,10 +65016,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       sighting = on3;
       o.sight?.(on3);
     };
+    const desk = meaningBindings("intense");
     const onDown = (e) => {
       if (!document.pointerLockElement || !does()) return;
-      if (e.button === 0 && does()?.use) o.play()?.use();
-      else if (e.button === 2) sight(!sighting);
+      if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
+      else if (e.button === desk.sight?.mouse) sight(!sighting);
     };
     const onMenu2 = (e) => {
       if (document.pointerLockElement && does()) e.preventDefault();
@@ -65028,7 +65029,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!document.pointerLockElement) sight(false);
     };
     const onKey = (e) => {
-      if (e.code === "KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+      if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
     };
     o.dom?.addEventListener("mousedown", onDown);
     o.dom?.addEventListener("contextmenu", onMenu2);
