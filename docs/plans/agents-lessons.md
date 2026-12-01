@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Kept general so it carries over: the full gate, and the visitor's hands in the library (D160, 2026-11-30; free)
+
+- **Asked by the owner:** "Are we keeping things all general so it
+  translates?", and then "yes 1 and 2 first": the full gate, then moving
+  what lived only in the playground into the library.
+- **The full gate,** the first since D155: 102 files and 1,070 tests
+  passed, with the build and the check that no secret is in the built
+  files.
+- **Moved into the library,** out of the trial playground, needing only a
+  small host (the renderer's canvas and headset controllers, the camera,
+  the rig) and none of the kit's types, each with a way to stop:
+  - `src/embed/hands.ts`: `playerHands` (what is meant in each way of
+    playing, the prompt, F as use, walking over first, holding the
+    pointer), `visitorBag` and `carryingWords` (the hand and the bag,
+    tested without a page), `hitBox`;
+  - `src/embed/talk-panel.ts`: `talkPanel`, `talkLines`, `WALK_AWAY`.
+- **Checked:** `test/hands.test.ts` (click to use, walk over first, F,
+  the pointer held, the hand and the bag, the panel); in the page, talk
+  opens and closes, tea goes into the hand, a ball is taken by a click.
+  On `agents/playground` (11262b3), not merged.
+- *For the kit:* both files can be taken as they are. The kit's own F
+  (`createFps`'s `onUse`) and these hands' F both run today: one has to
+  hand the press to the other.
+
 ## The visitor's own space and hands, and a fighter that danced on the spot (D159, 2026-11-30; free)
 
 - **Asked by the owner:** "can it not walk into my body so far that its
