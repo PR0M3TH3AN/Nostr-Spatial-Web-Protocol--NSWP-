@@ -1952,6 +1952,40 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The visitor's own space and hands, and a fighter that danced on the spot (D159, 2026-11-30; free)
+
+- **Asked by the owner:** "can it not walk into my body so far that its
+  head clips through my camera?"; a thing handed over "should be in their
+  hand or added to their inventory. Not just float in the air. This
+  should be a default rule."; and the ammo yard's fighter "dances around
+  in the middle" between two choices.
+- **Personal space, on by default** for every embedded agent (0.75 m; 0
+  turns it off). The cause: finding the hand-over spot blocked, it fell
+  back to the open cell nearest the visitor at any distance. Now no
+  standing spot is inside their space, a step into it is taken back,
+  coming to them it has arrived, and passing them it waits 1.5 s and then
+  goes by (waiting for good stalled every boat-house order in the tests).
+- **A handed thing is the visitor's.** It had been drawn at a fixed point
+  in the air. It is now given to the page: held in a headset's right
+  hand, or low in a flat screen's view; what was held before goes into
+  the playground's own bag, with a line saying what is held. Checked in
+  the page: tea in hand, seen from the visitor's eyes, the bartender no
+  nearer than 1.33 m. The headset's hand is not tried.
+- **The dance,** measured as A-B-A within a second over four seeds a
+  round: Fire Discipline had 438 flips, the others 0 to 4. Two skills
+  didn't cover a state: a dry fighter had no offer for a seen enemy, so
+  it turned to a footstep, lost sight, tracked and looped (Track now
+  watches a seen enemy when dry); and Fire Discipline offered to close in
+  with no rounds. After: 0, 0, 0, and 4 in the Gauntlet. A general
+  commitment to a near-tie was tried and dropped: it moved nine measured
+  results. All 51 arena tests pass. On `agents/playground` (226d773), not
+  merged.
+- *For the kit:* a visitor's own space, and hands for a world's things:
+  the kit's Bag holds only signed items (NSWP-17), so the playground's
+  bag is its own for now. *For agents:* every skill needs an offer for
+  every state it can leave a body in; a dance on the spot is a state
+  nobody offers for.
+
 ## The bartender's hands, step by step: four faults in the rig (D158, 2026-11-30; free)
 
 - **From the owner's picture** of the bartender with its arm out to the
