@@ -116,7 +116,11 @@ describe("what another engine takes from the kit", () => {
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func console\(ask: Dictionary = \{\}\) -> Dictionary:/m);
     expect(addon).toMatch(/JSON\.parse_string\(str\(_js\.console\(JSON\.stringify\(ask\)\)\)\)/);
-    expect(addon).toMatch(/JavaScriptBridge\.eval\("NSWP\.consolePixels\(\)", true\)/);
+    // Through the kit's interface, never by running a string as code: a world's page refuses 'unsafe-eval', and an
+    // eval refused there once left this console blank in a headset (trials/godot-menu-sheet.mjs, under the rules).
+    expect(addon).toMatch(/var got: Variant = _js\.consolePixels\(\)/);
+    expect(addon).toMatch(/JavaScriptBridge\.call\("js_buffer_to_packed_byte_array", got\)/);
+    expect(addon).not.toMatch(/JavaScriptBridge\.eval\(/);
     // The pixels are taken only when the kit's stamp has changed: never each frame, and never for pointing.
     expect(visitor).toMatch(/if stamp != _console_stamp or _console_picture == null:[\s\S]{0,260}var pixels := Nswp\.console_pixels\(\)/);
     expect(visitor.match(/Nswp\.console_pixels\(\)/g)).toHaveLength(1);

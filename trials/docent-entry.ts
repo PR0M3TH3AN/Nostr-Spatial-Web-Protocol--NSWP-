@@ -173,10 +173,6 @@ window.docentTrial = {
         h.visible = on;
         // Facing the camera, a Docent's left is +x.
         h.position.set(p.x + (i === 0 ? 1 : -1) * (0.28 * s + reach * 0.97), p.eye - 0.36 * s, p.z);
-        // Turned as a controller held out to that side is: its grip's fingers (its -Y) out along the arm. A tracked
-        // hand's palm follows the hand's own turn (since 3724ed3), so a stand-in left unturned would turn it away.
-        if (on) h.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), (i === 0 ? 1 : -1) * Math.PI / 2);
-        else h.quaternion.identity();
       });
     }
     for (let k = 0; k < 20; k++) frame(1 / 60);
