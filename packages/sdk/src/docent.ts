@@ -865,9 +865,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     // Its hands close as its visitor's do, toward the artist's clip for it over a few frames.
     const closeBy = 1 - Math.exp(-dt * 14);
     for (const [side, name] of [[1, "left"], [-1, "right"]] as const) {
-      const want = handsSaid ? docentHandPose(handsSaid[name], triggerIn === name) : { ...DOCENT_HAND_REST };
-      closing[name] = want;
-      b.closeHand(side, want.pose, want.amount, closeBy);
+      const handPose = handsSaid ? docentHandPose(handsSaid[name], triggerIn === name) : { ...DOCENT_HAND_REST };
+      closing[name] = handPose;
+      b.closeHand(side, handPose.pose, handPose.amount, closeBy);
     }
     // Where it looks: the rest of the head's turn, and its tilt, within what a neck does.
     const yaw = THREE.MathUtils.clamp(wrapTurn(want - heading), (-NECK.turn * Math.PI) / 180, (NECK.turn * Math.PI) / 180);

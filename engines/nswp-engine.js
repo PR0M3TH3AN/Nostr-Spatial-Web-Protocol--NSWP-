@@ -8932,6 +8932,34 @@ postMessage({ t: "started" });
     return mapFromLocal(url, await mapSoon());
   }
 
+  // packages/core/dist/hands.js
+  var HANDS_OPEN = { left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0 } };
+  var handStep = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(9, Math.max(0, Math.round(v2 * 10))) : 0;
+  function cleanHands(input) {
+    const side = (h) => {
+      const o2 = h && typeof h === "object" ? h : {};
+      return { trigger: handStep(o2.trigger) / 10, squeeze: handStep(o2.squeeze) / 10 };
+    };
+    const o = input && typeof input === "object" ? input : {};
+    return { left: side(o.left), right: side(o.right) };
+  }
+  function buildHands(hands2) {
+    const h = cleanHands(hands2 ?? HANDS_OPEN);
+    return `hands:${[h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].map((v2) => Math.round(v2 * 10)).join("")}`;
+  }
+  function parseHands(text2) {
+    if (typeof text2 !== "string")
+      return null;
+    const m = /^hands:([0-9])([0-9])([0-9])([0-9])$/.exec(text2);
+    if (!m)
+      return null;
+    const [lt, ls, rt, rs] = m.slice(1).map((d) => Number(d) / 10);
+    return { left: { trigger: lt, squeeze: ls }, right: { trigger: rt, squeeze: rs } };
+  }
+  function handsClosedAny(h) {
+    return [h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].some((v2) => v2 > 0);
+  }
+
   // packages/sdk/src/ui/theme.ts
   var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
   var UI_PRESETS = [
@@ -10506,6 +10534,7 @@ postMessage({ t: "started" });
   var AVATAR_EVERY_MS = 3e3;
   var FACE_EVERY_MS = 2e3;
   var SIZE_EVERY_MS = 1e3;
+  var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
   function modelOf(note, author) {
     if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
     return readLookModel(note) ?? void 0;
@@ -10569,6 +10598,7 @@ postMessage({ t: "started" });
         holding: /* @__PURE__ */ new Set(),
         wearing: /* @__PURE__ */ new Set(),
         size: /* @__PURE__ */ new Set(),
+        hands: /* @__PURE__ */ new Set(),
         face: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
@@ -10607,6 +10637,12 @@ postMessage({ t: "started" });
       __publicField(this, "worn", "");
       /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
       __publicField(this, "sized", "");
+      /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
+      __publicField(this, "handsSaid", "");
+      __publicField(this, "handsWant", "");
+      __publicField(this, "handsSaidAt", 0);
+      __publicField(this, "handsSoon");
+      __publicField(this, "handsAgain");
       /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
       __publicField(this, "tints", "");
       __publicField(this, "passUntil", 0);
@@ -10983,6 +11019,16 @@ postMessage({ t: "started" });
               else delete peer.member.size;
               this.emit("size", peer.member, said2 || null);
             }
+          } else if (e.data.startsWith("hands:")) {
+            const said2 = parseHands(e.data);
+            const now = Date.now();
+            const was = buildHands(peer.member.hands ?? null);
+            if (said2 && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
+              peer.handsAt = now;
+              if (handsClosedAny(said2)) peer.member.hands = said2;
+              else delete peer.member.hands;
+              this.emit("hands", peer.member, said2);
+            }
           } else if (e.data.startsWith("wear:")) {
             const worn = parseWear(e.data);
             const was = peer.member.wearing;
@@ -11178,7 +11224,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
+      if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -11193,6 +11239,7 @@ postMessage({ t: "started" });
           if (this.face) ch.send(`face:${this.face}`);
           if (this.worn && this.worn !== "wear:") ch.send(this.worn);
           if (this.sized && this.sized !== "size:") ch.send(this.sized);
+          if (this.handsSaid && this.handsSaid !== "hands:0000") ch.send(this.handsSaid);
         } catch {
         }
         if (--left > 0) setTimeout(say3, 1500);
@@ -11456,6 +11503,35 @@ postMessage({ t: "started" });
       say3();
     }
     /**
+     * Say how closed this visitor's hands are, or null for none tracked (docs/plans/docent-figure.md, phase 2, slice
+     * 3): four numbers in tenths and nothing else. Said on a change, ten times a second at most, again every 2 seconds
+     * while either is closed, and to anyone who comes in later.
+     */
+    setHands(hands2) {
+      const next = buildHands(hands2);
+      this.handsWant = next;
+      const said2 = parseHands(next);
+      if (handsClosedAny(said2)) this.self.hands = said2;
+      else delete this.self.hands;
+      this.sayHands();
+    }
+    sayHands() {
+      if (this.closed || this.handsWant === this.handsSaid || this.handsWant === "hands:0000" && !this.handsSaid) return;
+      const wait = HANDS_SAID.everyMs - (Date.now() - this.handsSaidAt);
+      if (wait > 0) {
+        this.handsSoon ?? (this.handsSoon = setTimeout(() => {
+          this.handsSoon = void 0;
+          this.sayHands();
+        }, wait));
+        return;
+      }
+      this.handsSaid = this.handsWant;
+      this.handsSaidAt = Date.now();
+      this.tellAll(this.handsSaid);
+      clearInterval(this.handsAgain);
+      this.handsAgain = this.handsSaid === "hands:0000" ? void 0 : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
+    }
+    /**
      * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
      * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
      * for themselves, or draws none.
@@ -11702,6 +11778,8 @@ postMessage({ t: "started" });
       clearInterval(this.watchTimer);
       clearInterval(this.tuneTimer);
       clearInterval(this.hearTimer);
+      clearInterval(this.handsAgain);
+      clearTimeout(this.handsSoon);
       for (const t of this.timers) clearInterval(t);
       removeEventListener("pagehide", this.onPageHide);
       for (const pubkey of [...this.peers.keys()]) this.drop(pubkey, true);
@@ -52458,6 +52536,37 @@ void main() {
   }
 
   // packages/sdk/src/own-grips.ts
+  var HAND_READING = { pinchClosed: 0.015, pinchOpen: 0.06, curlOpen: 0.95, curlClosed: 0.5 };
+  var fingerJoints = (finger) => [`${finger}-metacarpal`, `${finger}-phalanx-proximal`, `${finger}-phalanx-intermediate`, `${finger}-phalanx-distal`, `${finger}-tip`];
+  function handClosedOf(frame2, hand, space) {
+    const at = (name) => {
+      const joint = hand.get(name);
+      let pose;
+      try {
+        pose = joint ? frame2.getJointPose?.(joint, space) : void 0;
+      } catch {
+        pose = void 0;
+      }
+      const p = pose?.transform.position;
+      return p ? new Vector3(p.x, p.y, p.z) : null;
+    };
+    const R = HAND_READING;
+    const share = (v2, open3, closed) => Math.min(1, Math.max(0, (open3 - v2) / (open3 - closed)));
+    const thumb = at("thumb-tip");
+    const index = at("index-finger-tip");
+    if (!thumb || !index) return null;
+    const curls = [];
+    for (const finger of ["middle-finger", "ring-finger", "pinky-finger"]) {
+      const points = fingerJoints(finger).map(at);
+      if (points.some((p) => !p)) return null;
+      const ps = points;
+      let length = 0;
+      for (let i = 1; i < ps.length; i++) length += ps[i].distanceTo(ps[i - 1]);
+      if (length < 1e-4) return null;
+      curls.push(share(ps[ps.length - 1].distanceTo(ps[0]) / length, R.curlOpen, R.curlClosed));
+    }
+    return { trigger: share(thumb.distanceTo(index), R.pinchOpen, R.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
+  }
   function createOwnGrips(o) {
     const slots = o.controllers.map((ray, i) => {
       const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
@@ -52467,31 +52576,41 @@ void main() {
       held2.matrixAutoUpdate = false;
       held2.visible = false;
       (grip.parent ?? o.rig).add(held2);
-      const slot = { grip, held: held2, source: null };
+      const slot = { grip, held: held2, source: null, closed: null };
       if (grip !== ray) {
         grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
         grip.addEventListener("disconnected", (() => {
           slot.source = null;
+          slot.closed = null;
           held2.visible = false;
         }));
       }
       return slot;
     });
     const sideOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : null;
+    const slotOf = (side) => {
+      const said2 = slots.findIndex((s) => sideOf(s) === side);
+      const i = said2 >= 0 ? said2 : slots.every((s) => sideOf(s) === null) ? side === "left" ? 0 : 1 : -1;
+      return i >= 0 ? slots[i] : void 0;
+    };
     return {
       of(side) {
-        const said2 = slots.findIndex((s2) => sideOf(s2) === side);
-        const i = said2 >= 0 ? said2 : slots.every((s2) => sideOf(s2) === null) ? side === "left" ? 0 : 1 : -1;
-        const s = i >= 0 ? slots[i] : void 0;
+        const s = slotOf(side);
         if (!s) return null;
         if (s.grip.visible) return s.grip;
         return s.held.visible ? s.held : null;
+      },
+      closed(side) {
+        const s = slotOf(side);
+        return s && (s.grip.visible || s.held.visible) ? s.closed : null;
       },
       tend() {
         const frame2 = o.renderer.xr.getFrame?.() ?? null;
         const space = o.renderer.xr.getReferenceSpace?.() ?? null;
         for (const s of slots) {
           const source = s.source;
+          const buttons = source?.gamepad?.buttons;
+          s.closed = source?.hand ? frame2 && space ? handClosedOf(frame2, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
           if (!frame2 || !space || !source?.hand || !source.gripSpace) {
             s.held.visible = false;
             continue;
@@ -53544,6 +53663,16 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+  var DOCENT_HAND_REST = { pose: "relaxed", amount: 0.5 };
+  function docentHandPose(c, holdsTrigger = false) {
+    const t = Math.min(1, Math.max(0, c.trigger / 0.9));
+    const q2 = Math.min(1, Math.max(0, c.squeeze / 0.9));
+    if (holdsTrigger) return { pose: "trigger", amount: t };
+    if (q2 > 0 && t > 0) return { pose: "wrap", amount: q2 };
+    if (q2 > 0) return { pose: "point", amount: q2 };
+    if (t > 0) return { pose: "pinch", amount: t };
+    return { ...DOCENT_HAND_REST };
+  }
   var DOCENT_STANDING_EYES = 1.6;
   var DOCENT_EASE = 0.02;
   var DOCENT_NECK_SHARE = 0.3;
@@ -53750,16 +53879,29 @@ if (fuv.x <= 1.0) {
       if (!own2.has(name)) own2.set(name, name === "body" ? paintedBody(mesh.material, paint2) : mesh.material.clone());
       mesh.material = own2.get(name);
     });
-    for (const side of ["left", "right"]) {
-      const clip = file.clips.find((c) => c.name === `hand-relaxed-${side}`);
-      for (const t of clip?.tracks ?? []) {
-        const [name, path] = t.name.split(".");
-        const b = name ? model2.getObjectByName(name) : void 0;
-        if (!b || path !== "quaternion") continue;
-        const at2 = t.createInterpolant();
-        b.quaternion.fromArray(at2.evaluate(clip.duration * 0.5));
+    const fingerTracks = { 1: {}, [-1]: {} };
+    for (const [sideNum, side] of [[1, "left"], [-1, "right"]]) {
+      for (const pose of ["relaxed", "wrap", "pinch", "point", "trigger", "flat"]) {
+        const clip = file.clips.find((c) => c.name === `hand-${pose}-${side}`);
+        if (!clip) continue;
+        fingerTracks[sideNum][pose] = clip.tracks.flatMap((t) => {
+          const [name, path] = t.name.split(".");
+          const b = name ? model2.getObjectByName(name) : void 0;
+          return b && path === "quaternion" ? [{ bone: b, at: t.createInterpolant(), duration: clip.duration }] : [];
+        });
       }
     }
+    const fingerWant = new Quaternion();
+    const closeHand = (side, pose, amount, k) => {
+      const tracks = fingerTracks[side]?.[pose] ?? fingerTracks[side]?.relaxed ?? [];
+      for (const t of tracks) {
+        fingerWant.fromArray(t.at.evaluate(t.duration * Math.min(1, Math.max(0, amount))));
+        if (k >= 1) t.bone.quaternion.copy(fingerWant);
+        else t.bone.quaternion.slerp(fingerWant, k);
+      }
+    };
+    closeHand(1, DOCENT_HAND_REST.pose, DOCENT_HAND_REST.amount, 1);
+    closeHand(-1, DOCENT_HAND_REST.pose, DOCENT_HAND_REST.amount, 1);
     const hands2 = { 1: bone("leftHand"), [-1]: bone("rightHand") };
     const palmOf = (side, name) => {
       const node = model2.getObjectByName(name);
@@ -53812,6 +53954,7 @@ if (fuv.x <= 1.0) {
       head: bone("head"),
       lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
       palms,
+      closeHand,
       accessory,
       materials: [...own2.values()],
       // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
@@ -53856,6 +53999,9 @@ if (fuv.x <= 1.0) {
     let disposed = false;
     const materials = [];
     let sized = null;
+    let handsSaid = null;
+    let triggerIn = null;
+    const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
     let fitted = null;
     let scale = 1;
     let easingTo = null;
@@ -54032,6 +54178,12 @@ if (fuv.x <= 1.0) {
         if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
         else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
+      const closeBy = 1 - Math.exp(-dt * 14);
+      for (const [side, name] of [[1, "left"], [-1, "right"]]) {
+        const handPose = handsSaid ? docentHandPose(handsSaid[name], triggerIn === name) : { ...DOCENT_HAND_REST };
+        closing[name] = handPose;
+        b.closeHand(side, handPose.pose, handPose.amount, closeBy);
+      }
       const yaw = MathUtils.clamp(wrapTurn(want2 - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
       const pitch = MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
       b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
@@ -54057,6 +54209,13 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
+      setHands(next, o = {}) {
+        handsSaid = next;
+        triggerIn = o.trigger ?? null;
+      },
+      get closing() {
+        return { left: { ...closing.left }, right: { ...closing.right } };
+      },
       setSize(next, o = {}) {
         if (o.ease && next) {
           sized ?? (sized = { eye: DOCENT_STANDING_EYES, reach: body ? body.file.arms.upper + body.file.arms.fore : 0.5, sitting: false });
@@ -56092,6 +56251,11 @@ if (fuv.x <= 1.0) {
       ...d.onStruck ? { onStruck: d.onStruck } : {},
       onChange: () => changed()
     }) : null;
+    const closeHandsOf = (a) => {
+      if (!a || !isDocent(a.figure)) return;
+      const held2 = a.heldItem ? d.items?.known(a.heldItem) : null;
+      a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? "right" : null });
+    };
     const showHeld = async (a, item) => {
       if (!a) return;
       if (a.heldItem !== item) delete a.tints;
@@ -56108,6 +56272,7 @@ if (fuv.x <= 1.0) {
       model2.position.set(0.3, -0.12, -0.22);
       a.torso.add(model2);
       a.held = model2;
+      closeHandsOf(a);
     };
     const stillHats = () => d.theme?.().motion === false;
     const hatMaterials = (model2) => {
@@ -56209,6 +56374,7 @@ if (fuv.x <= 1.0) {
         return { material, opacity };
       });
       if (isDocent(figure2) && a.member.size) figure2.setSize(a.member.size);
+      closeHandsOf(a);
       if (a.worn) putOnHat(a);
     };
     const wantsDocent = () => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
@@ -56678,6 +56844,7 @@ if (fuv.x <= 1.0) {
         changed();
       });
       if (sizeToldRoom) s.setSize(sizeToldRoom);
+      s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
       s.on("play", (m, said2) => said2.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said2) : play2?.heard(m.pubkey, said2));
       sayTints();
       s.on("look", (m, look2) => {
@@ -57114,7 +57281,11 @@ if (fuv.x <= 1.0) {
         tendArrival();
         tendMusic(dt);
         placeMine(dt);
-        if (d.renderer.xr.isPresenting) ownGrips.tend();
+        if (d.renderer.xr.isPresenting) {
+          ownGrips.tend();
+          const open3 = { trigger: 0, squeeze: 0 };
+          session2?.setHands({ left: ownGrips.closed("left") ?? open3, right: ownGrips.closed("right") ?? open3 });
+        } else session2?.setHands(null);
         tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
@@ -57200,6 +57371,9 @@ if (fuv.x <= 1.0) {
             // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
             size: a.member.size ?? null,
             drawnSize: isDocent(a.figure) ? a.figure.size : null,
+            // How closed they said their hands are, and what their Docent's hands are doing about it: for tests.
+            handsClosed: a.member.hands ?? null,
+            closing: isDocent(a.figure) ? a.figure.closing : null,
             wearTints: a.wornSaid?.tints ?? null,
             // The colours its tinted parts are drawn in, by slot.
             hatColours: a.worn ? hatColours(a.worn.model) : null,
