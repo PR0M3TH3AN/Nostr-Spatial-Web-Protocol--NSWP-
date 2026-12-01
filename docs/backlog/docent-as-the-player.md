@@ -30,6 +30,14 @@
   in `docs/plans/docent-figure.md` (2026-11-30): drawn to the player's
   size, read without posing, said as `size`; hands closing, said as
   `hands`; sitting.
+  **Phase 2 built, 2026-12-01**, its four slices merged: size fit and size
+  read and said (PRs 722, 725; live since kit 0.103.0); hands where the
+  visitor grips, bare hands too (PR 742); hands closing, the word `hands`
+  (PR 747); a seated visitor's Docent sits on `seatUnder` (PR 751). The
+  last three are on main, not released. None of phase 2 has been tried on
+  a real headset: the owner's Quest checks 16 to 19. Not built: sitting in
+  a world's own seat (waits for `xrInput.sit`), a flat open hand for a
+  tracked hand, a held thing in the Docent's palm.
 
 ## What is already there to build on
 
