@@ -1,0 +1,109 @@
+// What a player means, said by a world and heard from the one table (`controls.means`;
+// docs/plans/intent-in-every-mode.md, step 2). The page's key events are stand-ins.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createControls } from "../src/ui/model.js";
+
+const handlers = new Map<string, Set<(e: unknown) => void>>();
+const g = globalThis as unknown as { addEventListener?: unknown; removeEventListener?: unknown };
+beforeEach(() => {
+  handlers.clear();
+  g.addEventListener = (type: string, fn: (e: unknown) => void) => void (handlers.get(type) ?? handlers.set(type, new Set()).get(type)!).add(fn);
+  g.removeEventListener = (type: string, fn: (e: unknown) => void) => void handlers.get(type)?.delete(fn);
+});
+afterEach(() => {
+  delete g.addEventListener;
+  delete g.removeEventListener;
+});
+const key = (type: "keydown" | "keyup", code: string, o: { repeat?: boolean; target?: unknown } = {}) => {
+  for (const fn of [...(handlers.get(type) ?? [])]) fn({ code, repeat: !!o.repeat, ctrlKey: false, metaKey: false, altKey: false, target: o.target ?? null });
+};
+
+describe("a world's meanings, heard from the table", () => {
+  it("hears an intense desk's keys for what it means, and nothing for what it doesn't", () => {
+    const controls = createControls({ title: "The Range" });
+    controls.setMoving("intense");
+    const means = controls.means([{ meaning: "use", says: "Take it" }, { meaning: "crouch", says: "Crouch" }, { meaning: "reload" }]);
+    const heard: [string, unknown][] = [];
+    for (const m of ["use", "crouch", "reload", "jump"] as const) means.on(m, (v) => void heard.push([m, v]));
+    key("keydown", "KeyF");
+    key("keyup", "KeyF");
+    key("keydown", "KeyC");
+    expect(means.is("crouch")).toBe(true);
+    key("keydown", "KeyC", { repeat: true });
+    key("keyup", "KeyC");
+    expect(means.is("crouch")).toBe(false);
+    key("keydown", "KeyR");
+    // Space is jump's, which this world didn't say: nothing.
+    key("keydown", "Space");
+    // Escape is never a meaning.
+    key("keydown", "Escape");
+    expect(heard).toEqual([
+      ["use", true],
+      ["crouch", true],
+      ["crouch", false],
+      ["reload", true],
+    ]);
+  });
+
+  it("leaves keys alone while the visitor writes, while their menu is up, in a headset and on a phone", () => {
+    const controls = createControls({ title: "The Range" });
+    const means = controls.means([{ meaning: "use" }]);
+    const heard: unknown[] = [];
+    means.on("use", (v) => void heard.push(v));
+    controls.setMoving("intense");
+    key("keydown", "KeyF", { target: { tagName: "INPUT" } });
+    controls.signal("menuOpen");
+    key("keydown", "KeyF");
+    controls.signal("menuClose");
+    for (const way of ["headset", "touch"] as const) {
+      controls.setMoving(way);
+      key("keydown", "KeyF");
+    }
+    expect(heard).toEqual([]);
+    controls.setMoving("casual");
+    // A casual desk's table gives `use` no key: a click is the casual way.
+    key("keydown", "KeyF");
+    expect(heard).toEqual([]);
+  });
+
+  it("takes the number row from the bar only while `choose` is meant, and gives it back as it was", () => {
+    const controls = createControls({ title: "The Alley" });
+    controls.setMoving("intense");
+    expect(controls.view().keys.hotbar).toBe(true);
+    const means = controls.means([{ meaning: "choose", says: "Choose a ball" }]);
+    const chose: unknown[] = [];
+    means.on("choose", (v) => void chose.push(v));
+    expect(controls.view().keys.hotbar).toBe(false);
+    key("keydown", "Digit3");
+    expect(chose).toEqual([3]);
+    means.done();
+    expect(controls.view().keys.hotbar).toBe(true);
+    key("keydown", "Digit2");
+    expect(chose).toEqual([3]);
+  });
+
+  it("is meant from code the same way, an agent's or a world's; and done lets go of what is held", () => {
+    const controls = createControls({ title: "The Range" });
+    const means = controls.means([{ meaning: "fire" }, { meaning: "steer" }]);
+    const heard: [string, unknown][] = [];
+    means.on("fire", (v) => void heard.push(["fire", v]));
+    means.on("steer", (v) => void heard.push(["steer", v]));
+    means.mean("fire", true);
+    means.mean("fire", true);
+    expect(means.is("fire")).toBe(true);
+    means.mean("steer", -0.5);
+    means.mean("steer", Number.NaN);
+    means.done();
+    expect(heard).toEqual([
+      ["fire", true],
+      ["steer", -0.5],
+      ["fire", false],
+      ["steer", 0],
+    ]);
+    // Done: nothing more.
+    means.mean("fire", true);
+    expect(heard).toHaveLength(4);
+    // Nothing that isn't a meaning is said.
+    expect(controls.means([{ meaning: "fly" as never }, { meaning: "use" }]).said.map((m) => m.meaning)).toEqual(["use"]);
+  });
+});
