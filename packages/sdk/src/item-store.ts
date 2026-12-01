@@ -225,24 +225,27 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
         const [, maker, ...rest] = coordinate.split(":");
         const usual = opts.relays ?? DEFAULT_RELAYS;
         found = (async (): Promise<Item | null> => {
-          // What this device kept, checked again as it is read: the item at once, while the relays are asked again.
-          const kept = keep && showsItems() ? await keep.note(coordinate).catch(() => null) : null;
-          const fromKeep = !!kept && take(coordinate, kept, true);
+          // What this device kept and the relays are asked at once, side by side: whichever has a valid note first
+          // shows the item, and a newer note from either replaces it. Reading the device never holds up asking.
           let answered = false;
           let first: (item: Item | null) => void = () => {};
           const firstCame = new Promise<Item | null>((ok) => (first = ok));
-          /** A note came: taken if it checks out and is newer; whoever already shows the item is told. */
-          const heard = (e: NostrEvent) => {
-            if (!take(coordinate, e)) return;
-            if (answered || fromKeep) changed(coordinate);
+          /** A note came, kept or from a relay: taken if it checks out and is newer; whoever already shows the item is told. */
+          const heard = (e: NostrEvent, fromKeep = false) => {
+            if (!take(coordinate, e, fromKeep)) return;
+            if (answered) changed(coordinate);
             answered = true;
             first(settled.get(coordinate) ?? null);
           };
+          // Checked again as it is read (`noteFor`), so nothing is believed for being kept.
+          const kept: Promise<boolean> = keep && showsItems()
+            ? keep.note(coordinate).then((note) => !!note && (heard(note, true), true), () => false)
+            : Promise.resolve(false);
           const asking = Promise.all([
             // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
-            askWell({ kinds: [ITEM_KIND], authors: [maker!], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now, onEvent: heard }),
-            // A kept note its maker has since deleted (kind 5 naming it) is dropped.
-            fromKeep ? askWell({ kinds: [5], authors: [maker!], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now }).catch(() => null) : Promise.resolve(null),
+            askWell({ kinds: [ITEM_KIND], authors: [maker!], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now, onEvent: (e) => heard(e) }),
+            // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
+            kept.then((was) => (was ? askWell({ kinds: [5], authors: [maker!], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now }).catch(() => null) : null)),
           ])
             .then(([got, deletions]) => {
               // What the relays sent, heard again whole: a query that hands nothing over as it comes still counts.
@@ -258,7 +261,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
               return settled.get(coordinate) ?? null;
             })
             .catch(() => settled.get(coordinate) ?? null);
-          const item = fromKeep ? (settled.get(coordinate) ?? null) : await Promise.race([firstCame, asking]);
+          // Nothing kept and no relay with a note: the whole answer, when the asking (which waits for the read) ends.
+          const item = await Promise.race([firstCame, asking]);
           answered = true;
           return item;
         })().then((item) => {

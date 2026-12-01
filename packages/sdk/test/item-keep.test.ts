@@ -131,6 +131,16 @@ describe("an item described with nothing kept", () => {
     // And kept for next time.
     expect((await keep.note(LANTERN))?.created_at).toBe(100);
   });
+  it("asks the relays at once, never waiting for the device's read", async () => {
+    const memory = createItemKeep({ memory: true });
+    // A device whose read is slow (a busy page): the relay's note shows the item first.
+    const keep = { ...memory, note: async (c: string) => (await wait(300), memory.note(c)) };
+    const net = relays({ notes: [note("Brass lantern", 100)], ms: 20, endMs: 40 });
+    const store = createItemStore({ relays: ["wss://one.example"], query: net.query.bind(net), viewer: () => null, keep });
+    const started = Date.now();
+    expect((await store.describe(LANTERN))?.title).toBe("Brass lantern");
+    expect([net.asked, Date.now() - started < 250]).toEqual([1, true]);
+  });
   it("takes no note that doesn't check out, from a relay either, and keeps nothing with items off", async () => {
     const keep = createItemKeep({ memory: true, allowed: () => false });
     const net = relays({ notes: [note("Forged", 200, OTHER)], ms: 5, endMs: 10 });

@@ -152,8 +152,8 @@ export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
     use(async (b) => {
       const e = await b.get(store, key);
       if (!e) return null;
-      // Used just now: last to go.
-      await b.put(store, { ...e, used: now() });
+      // Used just now: last to go. Not waited for, so a read is never held up behind another's write.
+      void b.put(store, { ...e, used: now() }).catch(() => {});
       return e.value;
     }, null);
   const write = (store: Store, key: string, value: unknown, size: number) =>
