@@ -837,6 +837,15 @@ export function createPresence(d: PresenceOptions): Presence {
         onChange: () => changed(),
       })
     : null;
+  /**
+   * Close someone's Docent's hands as theirs are (`hands`). What they hold is drawn at their right side, so a thing
+   * whose first press is a trigger is taken as in their right hand: that hand's index pulls it.
+   */
+  const closeHandsOf = (a: Avatar | undefined): void => {
+    if (!a || !isDocent(a.figure)) return;
+    const held = a.heldItem ? d.items?.known(a.heldItem) : null;
+    a.figure.setHands(a.member.hands ?? null, { trigger: held?.aim ? "right" : null });
+  };
   const showHeld = async (a: Avatar | undefined, item: string) => {
     if (!a) return;
     // Their colours were for what they held before: what they hold now comes as its maker made it, until they say.
@@ -858,6 +867,7 @@ export function createPresence(d: PresenceOptions): Presence {
     model.position.set(0.3, -0.12, -0.22);
     a.torso.add(model);
     a.held = model;
+    closeHandsOf(a);
   };
 
   // ---- What people wear on their heads (protocol/17-items.md, "Worn things"): a hat, said as its coordinate and its
@@ -971,8 +981,9 @@ export function createPresence(d: PresenceOptions): Presence {
       material.transparent = true;
       return { material, opacity };
     });
-    // A Docent is their size from the first moment, where they have said one.
+    // A Docent is their size from the first moment, where they have said one; and its hands are closed as theirs.
     if (isDocent(figure) && a.member.size) figure.setSize(a.member.size);
+    closeHandsOf(a);
     // What they wear stays on their head through a change of look, where the new figure is a Docent.
     if (a.worn) putOnHat(a);
   };
@@ -1532,6 +1543,8 @@ export function createPresence(d: PresenceOptions): Presence {
     });
     // And this visitor's own, where it has been read.
     if (sizeToldRoom) s.setSize(sizeToldRoom);
+    // Others' hands: their Docents' close as theirs do.
+    s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
     s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
     s.on("look", (m, look) => {
@@ -1991,8 +2004,12 @@ export function createPresence(d: PresenceOptions): Presence {
       tendArrival();
       tendMusic(dt);
       placeMine(dt);
-      // A tracked hand's grip, read from the frame being drawn.
-      if (d.renderer.xr.isPresenting) ownGrips.tend();
+      // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
+      if (d.renderer.xr.isPresenting) {
+        ownGrips.tend();
+        const open = { trigger: 0, squeeze: 0 };
+        session?.setHands({ left: ownGrips.closed("left") ?? open, right: ownGrips.closed("right") ?? open });
+      } else session?.setHands(null);
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
@@ -2085,6 +2102,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
+          // How closed they said their hands are, and what their Docent's hands are doing about it: for tests.
+          handsClosed: a.member.hands ?? null,
+          closing: isDocent(a.figure) ? a.figure.closing : null,
           wearTints: a.wornSaid?.tints ?? null,
           // The colours its tinted parts are drawn in, by slot.
           hatColours: a.worn ? hatColours(a.worn.model) : null,
