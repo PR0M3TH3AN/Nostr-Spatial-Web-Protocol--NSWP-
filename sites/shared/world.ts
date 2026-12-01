@@ -186,6 +186,8 @@ type TestHooks = {
   lookInfo?: () => unknown;
   /** This visitor's size as their headset has read it (`Presence.sizeRead`). */
   sizeRead?: () => unknown;
+  /** Where each controller's target ray and grip are in the world, and whether each is tracked: for trials. */
+  xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
   selfKey?: () => string | null;
   /** How the visitor's own Docent shows them, for a selfie (`Presence.selfDocent`). */
@@ -436,6 +438,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   stepBack = (on) => sounds.stepBack(on);
   stepBack(musicAbove);
   hooks.sounds = sounds;
+  hooks.xrHands = () => ({
+    head: camera.getWorldPosition(new THREE.Vector3()).toArray(),
+    floor: rig.getWorldPosition(new THREE.Vector3()).toArray(),
+    hands: [0, 1].map((i) => {
+      const ray = renderer.xr.getController(i);
+      const grip = renderer.xr.getControllerGrip(i);
+      return { ray: ray.getWorldPosition(new THREE.Vector3()).toArray(), grip: grip.getWorldPosition(new THREE.Vector3()).toArray(), rayShown: ray.visible, gripShown: grip.visible };
+    }),
+  });
   if (cfg.quiet) {
     // A game has an interface of its own, and the keyboard is for playing (spec §21.3).
     controls.setPresence("quiet");

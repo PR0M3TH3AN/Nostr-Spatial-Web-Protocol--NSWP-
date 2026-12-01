@@ -129,11 +129,21 @@ which every client already answers.
 | Floats | What |
 |---|---|
 | 0 to 6 | Head: position x, y, z, then rotation as a quaternion x, y, z, w |
-| 7 to 13 | Left hand, the same |
-| 14 to 20 | Right hand, the same |
+| 7 to 13 | Left hand, where it grips, the same |
+| 14 to 20 | Right hand, where it grips, the same |
 | 21 | Which hands are being tracked: 1 left, 2 right, 3 both, 0 neither |
 
-Positions are metres in the world's own coordinates. A packet of another
+Positions are metres in the world's own coordinates.
+
+**A hand is where it grips:** WebXR's grip space for that hand (its
+`gripSpace`), whether it holds a controller or is tracked itself. That is the
+middle of the curled fingers, with +Y back along the arm, −Z toward the
+thumb, and the back of a right hand toward +X (of a left hand, toward −X). It
+is where a figure's palm goes and where a held thing is held. Where the hand
+points (its target ray) is the visitor's own, for aiming, and isn't sent.
+Older reference clients sent the target ray in these places, a few
+centimetres further on and turned: a reader that draws either as the hand is
+near enough, so nothing else changes on the wire. A packet of another
 size, or with a value that isn't finite or is beyond 10,000, is dropped. The
 reference client sends 15 a second.
 
