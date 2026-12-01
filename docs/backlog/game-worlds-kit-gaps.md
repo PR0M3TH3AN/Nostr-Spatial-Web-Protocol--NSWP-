@@ -84,3 +84,19 @@ that really closes the session, and a world must also survive the page just
 going, since the client's Home is a guarantee; mute as suggested, plus the
 visitor's travelling block list, which the world must honour for voice and
 names. The words go to COMBATRIG for comment before step 3 is built.
+
+## 2026-12-01: how much of the view the kit's bars take, asked of the kit
+
+- **Incident:** the agents playground's wave yard (D168). The owner: "Fix
+  the subtitle text stuff so it's not behind the users menu bar". The kit's
+  title, Full screen, Menu and foot bar sat over the game's own words. The
+  playground now measures `nswp-hud`'s elements by class name (`.id`,
+  `.menu`, `.full`, `.low`), which breaks when the kit renames them.
+- **What the kit has:** under a client that has the menu, `portAbove`'s
+  `menu.cover()` and `menu.bounds()` answer this from what the client says.
+  Where the world draws its own menu (no client above), nothing answers.
+- **Wanted:** one answer either way: the same `cover()` (pixels at each
+  edge) whoever draws the bars, and perhaps the same as CSS variables on
+  the page, so a game's own words, callouts and prompts can keep clear.
+  Not briefed; no names given yet.
+
