@@ -35,7 +35,19 @@
   visitor grips, bare hands too (PR 742); hands closing, the word `hands`
   (PR 747); a seated visitor's Docent sits on `seatUnder` (PR 751). The
   last three are on main, not released. None of phase 2 has been tried on
-  a real headset: the owner's Quest checks 16 to 19. Not built: sitting in
+  a real headset: the owner's Quest checks 16 to 19.
+  **A live fault found 2026-12-01 and mended in kit 0.107.0:** in Chromium
+  (Chrome, Brave, the Quest's browser) no Docent body was drawn on the live
+  sites, only what it held. three's model loader reads a model's own
+  pictures by `fetch(blob:)`, the pages' `connect-src` had no `blob:`, the
+  five pictures were refused and the paint's shader failed. Every trial
+  passed because local serving and the trials sent no content rules; the
+  live trials have one visitor. Mended by `blob:` in `connect-src` (the
+  owner's word at the release, the rule change said to him), a plain
+  picture where one is refused (`docentPlainPicture`), a trial under the
+  rules as built, and the trials of both repositories made to meet each
+  build's own rules. Most likely so since the Docent first went live
+  (0.102.0); the owner's Quest check 22 is the proof on the live sites. Not built: sitting in
   a world's own seat (waits for `xrInput.sit`), a flat open hand for a
   tracked hand, a held thing in the Docent's palm.
 
