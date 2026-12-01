@@ -271,17 +271,29 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // One is made for each thing that has a picture, from what the world's own menu would have drawn (a tile's
   // canvas) or from the address of someone's picture, fetched here: the page above is never given an address.
   // They are made only while the menu is up (nobody sees one otherwise), and afresh each time it comes up.
+  // A picture counts as said only once it has gone up. One that couldn't be made, or was ready while the menu was
+  // down, is made again the next time its row is described; and one whose row the page above stopped hearing of
+  // (it forgets a picture with its row) is said again when the row comes back (the live portal, 0.103.1: one tile
+  // of six stayed a letter for good).
   let named: Named = new Map();
   const makePicture = opts.picture ?? bitmapOf;
-  const made = new Map<string, unknown>();
+  /** What has gone up, by key: what each was made from. */
+  const said = new Map<string, unknown>();
+  /** What is being made, by key. */
+  const making = new Map<string, unknown>();
   const want = (key: string, from: CanvasImageSource | string | null | undefined) => {
-    if (!from || made.get(key) === from) return;
-    made.set(key, from);
+    if (!from || said.get(key) === from || making.get(key) === from) return;
+    making.set(key, from);
+    const done = () => void (making.get(key) === from && making.delete(key));
     void makePicture(from).then(
       (picture) => {
-        if (picture && has && open && made.get(key) === from) above.say({ picture, id: key });
+        done();
+        // A newer one for it is on its way, or the menu went down meanwhile: not said, and made again when wanted.
+        if (!picture || !has || !open || making.has(key)) return;
+        above.say({ picture, id: key });
+        said.set(key, from);
       },
-      () => {},
+      done,
     );
   };
   const picturesOf = (view: UiView) => {
@@ -308,6 +320,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       lastAt = performance.now();
       named = rowsOf(world);
       above.say({ world });
+      // A row or a card no longer described: the page above has let its picture go, so it is said again if it comes back.
+      const cards = new Set((world.sections as { id: string; card?: unknown }[]).filter((s) => s.card).map((s) => `${MENU_CARD_PICTURE}${s.id}`));
+      for (const key of [...said.keys()]) if (!named.has(key) && !cards.has(key)) said.delete(key);
     }
     // After the words, so that a picture is never for a row the page above hasn't heard of.
     picturesOf(view);
@@ -315,9 +330,11 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   };
   const changed = () => {
     if (!has || waiting) return;
-    const wait = EVERY_MS - (performance.now() - lastAt);
-    if (wait <= 0) describe();
-    else waiting = setTimeout(describe, wait);
+    // Never in the middle of a change: a tab draws its rows again by taking them all away and putting them back, and
+    // each step says it changed. Described then, the page above was told of rows half gone and let their pictures go
+    // (the live portal, 0.103.1: a Bag tile's picture lost, between a tile taken away and put back 1.4 s later while
+    // the next tile's still was drawn). So at the soonest once what is changing now has finished.
+    waiting = setTimeout(describe, Math.max(0, EVERY_MS - (performance.now() - lastAt)));
   };
   // What the visitor changes in a headset goes back up. Inside a headset only this page can draw the console, so
   // it is here that they change how they move and turn, the volumes, the size of text. While the session runs, a
@@ -454,7 +471,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "open") {
       if (word.open === open) return;
       open = word.open;
-      made.clear();
+      said.clear();
+      making.clear();
       controls.signal(open ? "menuOpen" : "menuClose");
       // With the menu up, the pictures in it are wanted: said again, with them, as each is ready.
       if (open) changed();

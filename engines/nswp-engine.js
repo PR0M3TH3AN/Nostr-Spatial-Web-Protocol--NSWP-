@@ -58603,16 +58603,20 @@ if (fuv.x <= 1.0) {
     }
     let named2 = /* @__PURE__ */ new Map();
     const makePicture = opts.picture ?? bitmapOf;
-    const made = /* @__PURE__ */ new Map();
+    const said2 = /* @__PURE__ */ new Map();
+    const making = /* @__PURE__ */ new Map();
     const want2 = (key, from) => {
-      if (!from || made.get(key) === from) return;
-      made.set(key, from);
+      if (!from || said2.get(key) === from || making.get(key) === from) return;
+      making.set(key, from);
+      const done = () => void (making.get(key) === from && making.delete(key));
       void makePicture(from).then(
         (picture2) => {
-          if (picture2 && has && open3 && made.get(key) === from) above2.say({ picture: picture2, id: key });
+          done();
+          if (!picture2 || !has || !open3 || making.has(key)) return;
+          above2.say({ picture: picture2, id: key });
+          said2.set(key, from);
         },
-        () => {
-        }
+        done
       );
     };
     const picturesOf = (view2) => {
@@ -58638,15 +58642,15 @@ if (fuv.x <= 1.0) {
         lastAt = performance.now();
         named2 = rowsOf(world2);
         above2.say({ world: world2 });
+        const cards = new Set(world2.sections.filter((s) => s.card).map((s) => `${MENU_CARD_PICTURE}${s.id}`));
+        for (const key of [...said2.keys()]) if (!named2.has(key) && !cards.has(key)) said2.delete(key);
       }
       picturesOf(view2);
       reportBack();
     };
     const changed = () => {
       if (!has || waiting3) return;
-      const wait = EVERY_MS2 - (performance.now() - lastAt);
-      if (wait <= 0) describe();
-      else waiting3 = setTimeout(describe, wait);
+      waiting3 = setTimeout(describe, Math.max(0, EVERY_MS2 - (performance.now() - lastAt)));
     };
     let presenting = false;
     let reported = "";
@@ -58754,7 +58758,8 @@ if (fuv.x <= 1.0) {
       if (word.what === "open") {
         if (word.open === open3) return;
         open3 = word.open;
-        made.clear();
+        said2.clear();
+        making.clear();
         controls2.signal(open3 ? "menuOpen" : "menuClose");
         if (open3) changed();
         return;
