@@ -139,7 +139,15 @@ describe("a world's own body holding and firing an item", () => {
       [H("2"), "guard-1", "head", "flown"],
       [H("2"), "guard-1", "body", "flown"],
     ]);
-    expect(p.play.info().things.every((t) => t.on === "guard-1")).toBe(true);
+    // Stuck on it, and staying there (until they drop off, as on anyone), not cleared as if it weren't here.
+    expect(p.play.info().things.map((t) => [t.on, t.state])).toEqual([
+      ["guard-1", "stuck"],
+      ["guard-1", "stuck"],
+    ]);
+    // Put away, its body is no longer the world's: what was stuck on it goes.
+    p.play.bodyHolds(p.body, null);
+    await p.pass(0.1);
+    expect(p.play.info().things).toEqual([]);
   });
 
   it("lets no one sender keep more than its share in flight, and the world raise the ceiling no higher than the top", async () => {
@@ -161,6 +169,23 @@ describe("a world's own body holding and firing an item", () => {
     for (const id of ["guard-1", "guard-2", "guard-1", "guard-2"]) q.play.sendFor(id, { at: far });
     await q.pass(0.1);
     expect(q.play.info().things.length).toBeLessThanOrEqual(2);
+    // Anything but a number is the default ceiling, never none.
+    const z = place({ flownMost: Number.NaN });
+    z.play.bodyHolds(z.body, z.item);
+    for (let i = 0; i < 6; i++) {
+      for (const id of ["a", "b", "c", "d", "e"]) {
+        // Each stood apart, well clear of the others' way.
+        const head = new THREE.Group();
+        head.position.set(8 + i * 3, 1.6, 20 + "abcde".indexOf(id) * 3);
+        z.scene.add(head);
+        z.play.bodyHolds({ id: `${id}${i}`, head, held: null }, z.item);
+        z.play.sendFor(`${id}${i}`, { at: far });
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      await z.pass(0.05);
+    }
+    expect(z.play.info().things.length).toBeLessThanOrEqual(PLAY_LIMITS.flown);
+    expect(z.play.info().things.length).toBeGreaterThan(20);
     expect(PLAY_LIMITS.flownTop).toBe(192);
     expect(PLAY_LIMITS.flown).toBe(48);
   });

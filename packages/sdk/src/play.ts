@@ -752,7 +752,9 @@ export function createPlay(o: PlayOptions): Play {
     // No one sender more than their share; everyone's together no more than the world's ceiling. The oldest go first.
     const own = things.filter((t) => t.by === by);
     if (own.length >= PLAY_LIMITS.flownEach) gone(own[0]!);
-    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, Math.floor(o.flownMost ?? PLAY_LIMITS.flown)));
+    // A world's own ceiling, no higher than the top; anything but a number is the default, never no ceiling at all.
+    const asked = typeof o.flownMost === "number" && Number.isFinite(o.flownMost) ? Math.floor(o.flownMost) : PLAY_LIMITS.flown;
+    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, asked));
     while (things.length >= ceiling) gone(things[0]!);
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
@@ -1539,7 +1541,8 @@ export function createPlay(o: PlayOptions): Play {
           // Stuck to someone who never said it reached them: it drops off.
           if (thing.agreeBy !== null && thing.t > thing.agreeBy) drop(thing);
           else if (thing.t > thing.until) drop(thing);
-          else if (thing.on !== "world" && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
+          // Stuck to someone, or to a world's body, no longer here: it goes with them.
+          else if (thing.on !== "world" && !bodies.has(thing.on) && !o.people().some((p) => p.pubkey === thing.on)) gone(thing);
         } else if (thing.state === "falling") {
           thing.t += dt;
           drawTrail(thing);

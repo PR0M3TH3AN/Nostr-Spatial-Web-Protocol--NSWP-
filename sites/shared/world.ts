@@ -1307,7 +1307,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   // A world's own body for a trial, run by this page as a game's code would run one: stood, holding, stepped each frame.
   const docents: DocentFigure[] = [];
-  (window as unknown as { __dbgBodies: unknown }).__dbgBodies = docents;
   hooks.body = async (id, [x, z], yaw, coordinate) => {
     const docent = createDocent(id);
     docent.head.position.set(x, rig.position.y + 1.6, z);

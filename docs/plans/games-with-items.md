@@ -136,8 +136,7 @@ fire is data: the numbers (1), the moments (5), the grip and muzzle (NSWP-17, bu
   - **`PLAY_LIMITS.flown` stays 48 for everyone by default:** that default has to be safe on a Quest in a full room.
   - **`PLAY_LIMITS.flownEach`, 12** (a little over the burst of 8), so no one sender (visitor or body) takes all 48.
   - **A world may raise the overall ceiling by its own code, up to a hard top of 192.**
-- **Cost at scale, 100 visitors and 50 bodies** (estimates; step 5 measures them on a laptop and in the made-up
-  headset):
+- **Cost at scale, 100 visitors and 50 bodies** (estimates; step 5 measured them on a laptop: "Step 5, as built"):
   - **Words:** a visitor sends at most 6 a second steadily (`PLAY_LIMITS.perSecond`), so at worst 600 `shot:` words
     a second reach each member, about 54 KB/s. The bodies say nothing, since each page runs them.
   - **Flights, each page, each frame:** one ray against the world's shapes and one test against each of the 150
@@ -212,8 +211,9 @@ inner elements by class name instead.
 - **In the kit:** `PlayOptions.onLanded` / `play.on("landed")` (and `onStruck` kept), `play.supply`, `play.refill`,
   `play.sentBy`, `play.bodyHolds`, `play.sendFor`, `ITEM_LIMITS.clips` 16, `controls.cover()`, the `cover` event, and
   the CSS variables `--nswp-cover-top`, `-bottom`, `-left`, `-right`.
-- **Proposed with this change, not yet named:** `PLAY_LIMITS.flownEach` (12), and the world's raised ceiling's hard
-  top (192).
+- **Named:** `PLAY_LIMITS.flownEach` (12), and the world's raised ceiling's hard top (192, `PLAY_LIMITS.flownTop`).
+- **Proposed in step 5, for the orchestrator to confirm:** `PlayOptions.flownMost` (a world's own ceiling), `PlayBody`
+  (`{ id, head, held, eye? }`), `play.info().bodies`, and the test hooks `body` and `sendFor`.
 
 ## Step 2, as built: the kit counts and flies by the note
 
@@ -274,6 +274,37 @@ inner elements by class name instead.
   what was sent against what it gave.
 - **The clip arrives full** when an item is taken up, here or through a door; a world that wants to count what is
   loaded as well says so with its own rule (taking up again isn't a free reload unless the world lets it be).
+
+## Step 5, as built: a world's bodies, each page running them itself
+
+- **`play.bodyHolds(body, item | null)`** (`PlayBody`: `{ id, head, held, eye? }`, the head a world's object at its
+  eyes, `held` what is drawn in its hand): the kit knows a body while it holds something, a full load in it, and plays
+  its `held` moment there. `null` puts it away, and what was stuck on it goes.
+- **`play.sendFor(id, { at, name? })`** (by the body's id, not the body): from `muzzleOn` the model in its hand (else
+  its eyes), toward `at`, by the note's numbers (`speed`, `stick`, `spread`, `lift`; 12 m/s and 3 s where the note
+  says none). It counts `rounds` and reloads by itself after the last, refuses while it reloads or closer than
+  `every`, draws on `play.supply(name, given, id)` and `play.refill(name, n, id)`, plays `use`, `empty`, `reload`,
+  `reloaded` and the `rounds` pose where it stands, and counts in `sentBy(id)`. Nothing is said to the room. True
+  where it fired.
+- **Reached:** each body is a capsule under its eyes (`eye`, 1.5 m by default, below its head), tested as people are;
+  this page decides (`flown`), the head by `HEAD_BALL` turned with its head. Told as `Landed` with `on` its id.
+  Its own things pass it by. A body's thing reaching the visitor is decided by the visitor's page, as anyone's.
+- **How many fly at once:** no one sender more than `flownEach` (12); everyone's together no more than the world's
+  `flownMost` (48 unsaid; never past `flownTop`, 192; anything but a number is 48). The oldest go first.
+- **Found and mended on the way:** a thing stuck on a body was cleared the next frame (the "are they still here"
+  rule looked only at people). And testing every person and body on every step was most of what flight cost:
+  someone beyond a step's reach is now passed by without the whole test, and bodies are placed once a frame.
+- **What it costs, `trials/flown-cost.ts`** (this machine's Node, `play.update` alone, nothing drawn; a world of 300
+  shapes, 100 people standing about, 50 bodies, the ceiling kept full; three runs at load 4 to 8):
+
+  | in flight | before the reach test | now: mean | now: 95th of 100 frames |
+  |---|---|---|---|
+  | 48 (the default) | 2.8 ms a frame | 0.9 to 1.4 ms | 1.1 to 2.2 ms |
+  | 192 (the top) | 11.3 ms a frame | 3.4 to 4.1 ms | 3.9 to 5.2 ms |
+
+  What is left is mostly one ray a step against the world's shapes, which grows with how many shapes a world has.
+  Not measured on a Quest, which is slower than this machine: 192 at once is for a world that has measured itself on
+  one, which is why it is the world's to raise and not the kit's default.
 
 ## Order, once answered (each its own PR)
 

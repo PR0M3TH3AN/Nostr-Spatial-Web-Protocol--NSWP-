@@ -365,6 +365,12 @@ the kit's, the same on every device.
   draw: how wide and how bright it is are not the item's to say.
 - **A world may be told what was struck** (`onStruck`), and decide what
   that means by its own rule: a target that counts, a bell that rings.
+- **Only so many fly at once on each device:** 48, everyone's together
+  (`PLAY_LIMITS.flown`), and no one sender (a person or a world's body)
+  more than 12 of them (`flownEach`); the oldest go first. A world's own
+  code may raise the 48 (the kit's `flownMost`), never past 192
+  (`flownTop`). The 48 is safe on a headset in a full room; the cost
+  rises with the number (`trials/flown-cost.ts`).
 
 What is said in a room, on the connection poses use, each once:
 
@@ -440,6 +446,24 @@ one. Either way its script is told `empty`, and is never run differently.
 The visitor sees it on the item's counter ("3 / 5 · 20"). A device changed
 to lie could send more, as it could say it has more health; a world that
 cares counts what each member sent (`play.sentBy`) against what it gave.
+
+**A world's own bodies hold and fire the same items, by their notes.** A
+figure the world draws (a guard, a target that fires back) is not a
+visitor, so no item's script runs for it. Everything it needs to fire is
+in the item's note: its grip, its muzzle, how what it sends flies, how
+many it holds and how long a reload takes, and its moments' sounds and
+clips. A world's code stands the body and says what it holds (the kit's
+`play.bodyHolds`), and when it fires, and at what (`play.sendFor`). The
+kit fires from the muzzle on what is drawn in its hand, counts its rounds
+and reloads it by itself, draws on what the world gave it
+(`play.supply` with its id), and plays the moments where it stands.
+**Every device runs the world's bodies itself,** the same way (one seed,
+the same choices), so nothing of them is said in a room. On each device
+a body is a standing capsule as a person is, under its eyes; that device
+decides when a thing reached it (`flown`), and its head as a person's.
+A body reached the visitor: their own device decides, as for anyone's.
+One device running the bodies for everyone is not here: the room could
+not tell its word from anyone else's.
 
 **Where a world has no rule of its own,** a person has `health`: five, of
 which a thing takes what its `effect` says.

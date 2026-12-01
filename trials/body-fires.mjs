@@ -82,8 +82,9 @@ await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
 );
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-const consoleErrors = [];
-page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") consoleErrors.push(m.text().slice(0, 300)); });
+// A shader that fails to compile is said only on the console: the body would then not be drawn at all.
+const shaderErrors = [];
+page.on("console", (m) => { if (/Shader Error|program not valid/.test(m.text())) shaderErrors.push(m.text().replace(/\s+/g, " ").slice(0, 200)); });
 const until = async (fn, ms = 60000, every = 200) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -118,17 +119,12 @@ want("the body stood, holding the blaster", stood, { ok: true, said: "" });
 const bodies = () => play().then((p) => p.bodies);
 want("its five darts, loaded", await bodies(), [{ id: "guard-1", item: COORD, left: 5, reloading: false }]);
 await page.waitForTimeout(2500);
+// Close, a metre and a half before it: the body drawn whole, the blaster in its hand.
 await ev(([x, z]) => window.__nswpTest.teleport(x, z), [BX, BZ + 1.6]);
 await page.waitForTimeout(600);
 await shot("0-close");
-r.dbg = { with: await ev(() => window.__nswpTest.drawn()) };
-await ev(() => (window.__dbgBodies[0].group.visible = false));
-await page.waitForTimeout(300);
-r.dbg.without = await ev(() => window.__nswpTest.drawn());
-await ev(() => (window.__dbgBodies[0].group.visible = true));
 await ev(([x, z]) => window.__nswpTest.teleport(x, z), [ax, az]);
 await page.waitForTimeout(300);
-r.where = { visitor: [ax, az], body: [BX, BZ], headSocket: await ev(() => window.__nswpTest.thing("head-socket")), heldSocket: await ev(() => window.__nswpTest.thing("held-socket")) };
 await shot("1-holding");
 
 // ---- It fires at the visitor's middle: from its muzzle, by the note (40 m/s), reaching them; nothing said to the room.
@@ -146,8 +142,19 @@ want("one loaded fewer", (await bodies())[0].left, 4);
 await page.waitForTimeout(300);
 await shot("3-reached");
 
-// ---- Four more, at the ground beside the visitor, then its reload, by itself; none while it reloads.
-for (let i = 0; i < 4; i++) {
+// ---- Seen from the side, three metres off: it fires across, at the ground well to the visitor's left.
+await ev(([x, z]) => (window.__nswpTest.teleport(x, z), window.__nswpTest.face(90, -8)), [BX + 3, BZ + 0.4]);
+await page.waitForTimeout(800);
+await ev(([x, z]) => window.__nswpTest.sendFor("guard-1", [x, 0, z]), [BX - 0.6, BZ + 8]);
+await page.waitForTimeout(30);
+await shot("3b-fired-seen-from-the-side");
+await page.waitForTimeout(400);
+await shot("3c-the-dart-landed");
+await ev(([x, z]) => (window.__nswpTest.teleport(x, z), window.__nswpTest.face(0, -4)), [ax, az]);
+await page.waitForTimeout(300);
+
+// ---- Three more, at the ground beside the visitor, then its reload, by itself; none while it reloads.
+for (let i = 0; i < 3; i++) {
   await ev(([x, z]) => window.__nswpTest.sendFor("guard-1", [x, 0, z]), [ax + 1.2 + i * 0.25, az - 0.5]);
   await page.waitForTimeout(120);
 }
@@ -206,7 +213,7 @@ await shot("7-its-body-reached");
 r.play = await play();
 r.refused = [...refused];
 r.errors = errors;
-r.consoleErrors = consoleErrors;
+want("every shader compiled (the body drawn, not only what it holds)", shaderErrors, []);
 if (errors.length) bad.push(`page errors: ${errors.join(" | ")}`);
 console.log(JSON.stringify(r, null, 1));
 await browser.close();
