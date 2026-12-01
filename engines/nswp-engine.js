@@ -53706,6 +53706,13 @@ if (fuv.x <= 1.0) {
       }
     }
     const hands2 = { 1: bone("leftHand"), [-1]: bone("rightHand") };
+    const palmOf = (side, name) => {
+      const node = model2.getObjectByName(name);
+      if (!node) return { along: 0.0635, out: 0.03 };
+      const off = at(name).sub(at(side === 1 ? "leftHand" : "rightHand"));
+      return { along: off.x * side, out: -off.y };
+    };
+    const palms = { 1: palmOf(1, "leftPalm"), [-1]: palmOf(-1, "rightPalm") };
     const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
     let accessory = null;
     model2.traverse((o) => {
@@ -53749,6 +53756,7 @@ if (fuv.x <= 1.0) {
       neck: bone("neck"),
       head: bone("head"),
       lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
+      palms,
       accessory,
       materials: [...own2.values()],
       // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
@@ -53944,9 +53952,16 @@ if (fuv.x <= 1.0) {
         const shoulder = jointAt(m.up);
         let elbow;
         let hand;
+        let gripped = null;
         if (tracked.visible) {
-          const to = model2.worldToLocal(group.localToWorld(tracked.position.clone()));
-          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.7, y: -1, z: -0.4 });
+          const toModel = docentTurnOf(model2, new Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
+          const fingers = new Vector3(0, -1, 0).applyQuaternion(toModel);
+          const palm = new Vector3(m.side, 0, 0).applyQuaternion(toModel);
+          gripped = { fingers, palm };
+          const reach = b.palms[m.side];
+          const to = model2.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach.along).addScaledVector(palm, -reach.out);
+          const elbowAt = to.clone().addScaledVector(fingers, -b.arms.fore).sub(shoulder);
+          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: elbowAt.y - 0.05, z: elbowAt.z - 0.02 });
           elbow = docVec(solved.mid);
           hand = docVec(solved.end);
         } else {
@@ -53959,7 +53974,8 @@ if (fuv.x <= 1.0) {
         limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
         aimBone(m.up, m.upRest, model2.localToWorld(elbow.clone()));
         aimBone(m.low, m.lowRest, model2.localToWorld(hand.clone()));
-        b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
+        if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
+        else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
       const yaw = MathUtils.clamp(wrapTurn(want2 - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
       const pitch = MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
@@ -54082,10 +54098,12 @@ if (fuv.x <= 1.0) {
       feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y - floor) * 1e3) / 1e3,
       // How high its eye is above that floor: its own height, as drawn.
       eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
-      // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+      // How far each of its palms is from the grip it reaches for, [left, right] (its wrist, where the file has no
+      // palm): null where no hand is tracked.
       handsOff: ["left", "right"].map((side, i) => {
         const h = figure2.hands[i];
-        return h.visible ? Math.round(figure2.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1e3) / 1e3 : null;
+        const palm = model2.getObjectByName(`${side}Palm`) ? `${side}Palm` : `${side}Hand`;
+        return h.visible ? Math.round(figure2.group.localToWorld(h.position.clone()).distanceTo(at(palm)) * 1e3) / 1e3 : null;
       }),
       // Each hand's angle off its forearm, [left, right], in degrees: how far its fingers run from the line of the
       // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
@@ -55402,19 +55420,33 @@ if (fuv.x <= 1.0) {
     /** A reach over this share of the eye height is someone seated. */
     seated: 0.42,
     /**
-     * Where a shoulder is, from the eye: down and to the side, as shares of the eye height. As the Docent's own sit at
-     * the eye height worlds stand people at (0.36 m down and 0.28 m out of 1.6), so that the reach read is the arm its
-     * Docent needs: measured from the shoulders of a person it would be wider, and a Docent's hand held all the way
-     * out fell short of the visitor's (the trial, 2026-11-30: 7 to 13 cm).
+     * Where a shoulder is from the eye, in metres, as the kit's Docent has it at its own size (its eye at 1.567 m): out
+     * to the side, down, and back, its eye being a screen on the front of its head. Scaled as its body is for the eye
+     * height read (`sizeBody`), so that the reach read is the arm its Docent needs to put its palm on the grip. From
+     * beside the head, as before slice 3, its palms fell 5 cm short in the headset trial.
      */
-    shoulderDown: 0.23,
-    shoulderOut: 0.17,
-    /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
-    wrist: 0,
+    shoulder: { out: 0.276, down: 0.355, back: 0.243 },
+    /**
+     * How the Docent's body is scaled for an eye height (`docentFit`): its legs alone make eye heights from `legs[0]`
+     * to `legs[1]`; past them the whole body is scaled, within `body`.
+     */
+    legs: [1.418, 1.738],
+    body: [0.92, 1.075],
+    /**
+     * From where the hand grips back to the wrist, in metres. A hand is read where it grips (WebXR's grip space, the
+     * middle of the curled fingers), and the Docent puts its palm there: its palm node is 6.35 cm on along the hand
+     * and 3 cm out of the palm, so a straight arm's grip is this much past its wrist.
+     */
+    wrist: 0.064,
     /** A change smaller than this is not said, and none oftener than this. */
     changeMetres: 0.03,
     changeSeconds: 5
   };
+  function sizeBody(eye) {
+    const R = SIZE_READING;
+    const legsEye = Math.min(R.legs[1], Math.max(R.legs[0], eye));
+    return Math.min(R.body[1], Math.max(R.body[0], eye / legsEye));
+  }
   var sizeSteps = () => {
     const bins = /* @__PURE__ */ new Map();
     let count3 = 0;
@@ -55500,10 +55532,13 @@ if (fuv.x <= 1.0) {
         while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
         const standing = eyes.at(R.eyeAt) ?? eye;
         const [lx, lz] = leftOf(turn);
+        const k = sizeBody(standing);
         hands2.forEach((hand, i) => {
           if (!hand) return;
           const side = i === 0 ? 1 : -1;
-          const shoulder = [head[0] + lx * side * R.shoulderOut * standing, head[1] - R.shoulderDown * standing, head[2] + lz * side * R.shoulderOut * standing];
+          const out = R.shoulder.out * k * side;
+          const back = R.shoulder.back * k;
+          const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
           const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
           if (d > 0.1 && d < 1.2) reaches.add(d);
         });
@@ -55808,6 +55843,25 @@ if (fuv.x <= 1.0) {
     const changed = () => d.onChange?.();
     const listener = new AudioListener();
     d.camera.add(listener);
+    const gripSides = d.controllers.map(() => null);
+    const grips = d.controllers.map((ray, i) => {
+      const grip = d.grips?.[i] ?? d.renderer.xr.getControllerGrip?.(i) ?? ray;
+      if (grip !== ray) {
+        if (!grip.parent) (ray.parent ?? d.rig).add(grip);
+        grip.addEventListener("connected", ((e) => {
+          const side = e.data?.handedness;
+          gripSides[i] = side === "left" || side === "right" ? side : null;
+        }));
+        grip.addEventListener("disconnected", (() => void (gripSides[i] = null)));
+      }
+      return grip;
+    });
+    const gripOf = (side) => {
+      const said2 = gripSides.indexOf(side);
+      const i = said2 >= 0 ? said2 : gripSides.every((s) => s === null) ? side === "left" ? 0 : 1 : -1;
+      const grip = i >= 0 ? grips[i] : void 0;
+      return grip?.visible ? grip : null;
+    };
     const avatars = /* @__PURE__ */ new Map();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
@@ -56475,8 +56529,8 @@ if (fuv.x <= 1.0) {
       d.camera.getWorldPosition(sizeHead);
       d.camera.getWorldQuaternion(sizeTurn);
       d.rig.getWorldPosition(sizeFloor);
-      const sizeHand = (c) => c?.visible ? c.getWorldPosition(v2).toArray() : null;
-      sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
+      const sizeHand = (c) => c ? c.getWorldPosition(v2).toArray() : null;
+      sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
     };
     onOwnSizeChange(() => {
       if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
@@ -56484,8 +56538,10 @@ if (fuv.x <= 1.0) {
     const ownPose = () => {
       const pose = { head: worldTransform(d.camera) };
       if (d.renderer.xr.isPresenting) {
-        if (d.controllers[0]?.visible) pose.left = worldTransform(d.controllers[0]);
-        if (d.controllers[1]?.visible) pose.right = worldTransform(d.controllers[1]);
+        const left = gripOf("left");
+        const right = gripOf("right");
+        if (left) pose.left = worldTransform(left);
+        if (right) pose.right = worldTransform(right);
       }
       return pose;
     };
