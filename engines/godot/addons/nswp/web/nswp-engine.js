@@ -5180,6 +5180,30 @@ var NSWP = (() => {
     };
   }
 
+  // packages/core/dist/size.js
+  var SIZE_LIMITS = { eye: [0.5, 2.5], reach: [0.2, 1.2] };
+  function cleanPlayerSize(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      return null;
+    const { eye, reach, sitting } = input;
+    const within2 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+    if (!within2(eye, SIZE_LIMITS.eye) || !within2(reach, SIZE_LIMITS.reach))
+      return null;
+    return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
+  }
+  function buildSize(size) {
+    const s = size ? cleanPlayerSize(size) : null;
+    return s ? `size:${s.eye.toFixed(2)},${s.reach.toFixed(2)},${s.sitting ? 1 : 0}` : "size:";
+  }
+  function parseSize(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("size:") || text2.length > 40)
+      return null;
+    if (text2 === "size:")
+      return "";
+    const m = /^size:(\d\.\d\d),(\d\.\d\d),([01])$/.exec(text2);
+    return m ? cleanPlayerSize({ eye: Number(m[1]), reach: Number(m[2]), sitting: m[3] === "1" }) : null;
+  }
+
   // packages/core/dist/settings.js
   var PINS_MOST = 4;
   var PINNED_ITEMS_MOST = 6;
@@ -5272,6 +5296,15 @@ var NSWP = (() => {
         out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held2, script } : held2;
       }
     }
+    if (s.size === "")
+      out.size = "";
+    else {
+      const size = cleanPlayerSize(s.size);
+      if (size)
+        out.size = size;
+    }
+    if (typeof s.ownSize === "boolean")
+      out.ownSize = s.ownSize;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -5290,7 +5323,8 @@ var NSWP = (() => {
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   function encodeSettings(settings) {
-    const clean3 = cleanSettings(settings);
+    const { size: _body, ...kept2 } = cleanSettings(settings);
+    const clean3 = kept2;
     if (!hasSettings(clean3))
       return "";
     const text2 = toBase64Url(JSON.stringify(clean3));
@@ -7622,13 +7656,15 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
     for (const name of MENU_REPORTED)
       if (clean3[name] !== void 0)
         out[name] = clean3[name];
+    if (clean3.ownSize === false)
+      out.ownSize = false;
     return out;
   }
   var pixels = (n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MENU_LIMITS.covers;
@@ -10449,6 +10485,7 @@ postMessage({ t: "started" });
   };
   var AVATAR_EVERY_MS = 3e3;
   var FACE_EVERY_MS = 2e3;
+  var SIZE_EVERY_MS = 1e3;
   function modelOf(note, author) {
     if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
     return readLookModel(note) ?? void 0;
@@ -10511,6 +10548,7 @@ postMessage({ t: "started" });
         recording: /* @__PURE__ */ new Set(),
         holding: /* @__PURE__ */ new Set(),
         wearing: /* @__PURE__ */ new Set(),
+        size: /* @__PURE__ */ new Set(),
         face: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
@@ -10547,6 +10585,8 @@ postMessage({ t: "started" });
       __publicField(this, "face", "");
       /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
       __publicField(this, "worn", "");
+      /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
+      __publicField(this, "sized", "");
       /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
       __publicField(this, "tints", "");
       __publicField(this, "passUntil", 0);
@@ -10912,6 +10952,17 @@ postMessage({ t: "started" });
               else delete peer.member.face;
               this.emit("face", peer.member, emoji);
             }
+          } else if (e.data.startsWith("size:")) {
+            const said2 = parseSize(e.data);
+            const now = Date.now();
+            const was = peer.member.size;
+            const same = said2 === "" ? !was : !!said2 && !!was && said2.eye === was.eye && said2.reach === was.reach && said2.sitting === was.sitting;
+            if (said2 !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
+              peer.sizeAt = now;
+              if (said2) peer.member.size = said2;
+              else delete peer.member.size;
+              this.emit("size", peer.member, said2 || null);
+            }
           } else if (e.data.startsWith("wear:")) {
             const worn = parseWear(e.data);
             const was = peer.member.wearing;
@@ -11107,7 +11158,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
+      if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -11121,6 +11172,7 @@ postMessage({ t: "started" });
           if (this.held && this.tints) ch.send(this.tints);
           if (this.face) ch.send(`face:${this.face}`);
           if (this.worn && this.worn !== "wear:") ch.send(this.worn);
+          if (this.sized && this.sized !== "size:") ch.send(this.sized);
         } catch {
         }
         if (--left > 0) setTimeout(say3, 1500);
@@ -11360,6 +11412,25 @@ postMessage({ t: "started" });
           } catch {
           }
         }
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
+     * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
+     * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
+     */
+    setSize(size) {
+      const next = buildSize(size);
+      if (next === this.sized || next === "size:" && !this.sized) return;
+      this.sized = next;
+      const said2 = parseSize(next);
+      if (said2) this.self.size = said2;
+      else delete this.self.size;
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.sized !== next) return;
+        this.tellAll(next);
         if (--left > 0) setTimeout(say3, 700);
       };
       say3();
@@ -53128,6 +53199,7 @@ if (fuv.x <= 1.0) {
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
   var DOCENT_STANDING_EYES = 1.6;
+  var DOCENT_EASE = 0.02;
   var DOCENT_NECK_SHARE = 0.3;
   var DOCENT_TURN_AT = 45 * Math.PI / 180;
   var DOCENT_JUMP = 1.5;
@@ -53432,6 +53504,12 @@ if (fuv.x <= 1.0) {
     let sized = null;
     let fitted = null;
     let scale = 1;
+    let easingTo = null;
+    const refit = () => {
+      fitted = sized && body ? docentFit(body.file, sized) : null;
+      scale = fitted?.body ?? 1;
+      body?.fit(fitted);
+    };
     const worldLegs = { thigh: 0, shin: 0, hipWidth: 0, lift: 0 };
     const worldArms = { upper: 0, fore: 0, shoulderWidth: 0, shoulderHeight: 0 };
     const toWorld = (b) => {
@@ -53486,11 +53564,7 @@ if (fuv.x <= 1.0) {
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
       showWorn(drawnAt);
-      if (sized) {
-        fitted = docentFit(file, sized);
-        scale = fitted.body;
-        body.fit(fitted);
-      }
+      if (sized) refit();
       holder.add(body.model);
       materials.push(...body.materials);
       figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
@@ -53509,6 +53583,13 @@ if (fuv.x <= 1.0) {
       drawnAt = level2;
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
+      if (easingTo && sized) {
+        const by = DOCENT_EASE * dt;
+        const toward = (from, to) => from + Math.max(-by, Math.min(by, to - from));
+        sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
+        if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
+        refit();
+      }
       b.measure();
       toWorld(b);
       headEuler.setFromQuaternion(head.quaternion, "YXZ");
@@ -53614,11 +53695,16 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
-      setSize(next) {
+      setSize(next, o = {}) {
+        if (o.ease && next) {
+          sized ?? (sized = { eye: DOCENT_STANDING_EYES, reach: body ? body.file.arms.upper + body.file.arms.fore : 0.5, sitting: false });
+          easingTo = { ...next };
+          refit();
+          return;
+        }
+        easingTo = null;
         sized = next ? { ...next } : null;
-        fitted = next && body ? docentFit(body.file, next) : null;
-        scale = fitted?.body ?? 1;
-        body?.fit(fitted);
+        refit();
       },
       get size() {
         return sized;
@@ -53704,7 +53790,20 @@ if (fuv.x <= 1.0) {
       hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
       feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y - floor) * 1e3) / 1e3,
       // How high its eye is above that floor: its own height, as drawn.
-      eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3
+      eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
+      // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+      handsOff: ["left", "right"].map((side, i) => {
+        const h = figure2.hands[i];
+        return h.visible ? Math.round(figure2.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1e3) / 1e3 : null;
+      }),
+      // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
+      reaching: ["left", "right"].flatMap((side, i) => {
+        const h = figure2.hands[i];
+        if (!h.visible) return [];
+        const shoulder = at(`${side}UpperArm`);
+        const r = (n) => Math.round(n * 1e3) / 1e3;
+        return [{ to: r(figure2.group.localToWorld(h.position.clone()).distanceTo(shoulder)), arm: r(shoulder.distanceTo(at(`${side}LowerArm`)) + at(`${side}LowerArm`).distanceTo(at(`${side}Hand`))) }];
+      })
     };
   }
   function isDocent(figure2) {
@@ -54888,6 +54987,239 @@ if (fuv.x <= 1.0) {
     };
   }
 
+  // packages/sdk/src/own-size.ts
+  var SIZE_KEY = "nswp:size";
+  var OWN_SIZE_KEY = "nswp:own-size";
+  var OWN_SIZE_TOLD = "Others are told your eye height, your reach, and whether you are seated, so that your Docent is your size.";
+  var ownSizeOn = null;
+  var ownSizeKept;
+  var ownSizeWatchers = /* @__PURE__ */ new Set();
+  var ownSizeTell = () => {
+    for (const fn of [...ownSizeWatchers]) fn();
+  };
+  var ownSizeStore = (key, value) => {
+    try {
+      if (value === null) globalThis.localStorage?.removeItem(key);
+      else globalThis.localStorage?.setItem(key, value);
+    } catch {
+    }
+  };
+  var ownSizeStored = (key) => {
+    try {
+      return globalThis.localStorage?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  function drawnAtOwnSize() {
+    if (ownSizeOn !== null) return ownSizeOn;
+    const came = arrivedSettings().ownSize;
+    ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+    if (came !== void 0) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
+    reportSettings(
+      "ownSize",
+      () => ownSizeOn === false ? { ownSize: false } : {},
+      (said2) => void (typeof said2.ownSize === "boolean" && said2.ownSize !== ownSizeOn && setDrawnAtOwnSize(said2.ownSize))
+    );
+    reportSettings(
+      "size",
+      () => ownSizeOn === false ? { size: "" } : keptSize() ? { size: keptSize() } : {},
+      // Their own client says their size: from a reading in the world before, or another of its pages.
+      (said2) => {
+        if (said2.size === "") return void keepSize(null);
+        if (said2.size && ownSizeOn !== false) keepSize(said2.size);
+      }
+    );
+    return ownSizeOn;
+  }
+  function setDrawnAtOwnSize(on3) {
+    drawnAtOwnSize();
+    ownSizeOn = on3;
+    ownSizeStore(OWN_SIZE_KEY, on3 ? null : "off");
+    if (!on3) keepSize(null);
+    ownSizeTell();
+  }
+  function keptSize() {
+    if (!drawnAtOwnSize()) return null;
+    if (ownSizeKept !== void 0) return ownSizeKept;
+    const came = arrivedSettings().size;
+    if (came && typeof came === "object") return ownSizeKept = came;
+    try {
+      const kept2 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
+      ownSizeKept = kept2 && typeof kept2.eye === "number" && typeof kept2.reach === "number" ? { eye: kept2.eye, reach: kept2.reach, sitting: kept2.sitting === true } : null;
+    } catch {
+      ownSizeKept = null;
+    }
+    return ownSizeKept;
+  }
+  function keepSize(next) {
+    ownSizeKept = next;
+    ownSizeStore(SIZE_KEY, next ? JSON.stringify(next) : null);
+    ownSizeTell();
+  }
+  function onOwnSizeChange(fn) {
+    ownSizeWatchers.add(fn);
+    return () => void ownSizeWatchers.delete(fn);
+  }
+  var sizeSwitch = (controls2) => [
+    {
+      id: "look-size",
+      section: "look",
+      icon: "you",
+      on: () => drawnAtOwnSize(),
+      label: () => drawnAtOwnSize() ? "Drawn at my own size: on" : "Drawn at my own size: off, the standard Docent",
+      short: "My size",
+      act: () => {
+        setDrawnAtOwnSize(!drawnAtOwnSize());
+        controls2.say(drawnAtOwnSize() ? `In a headset your Docent is drawn at your size. ${OWN_SIZE_TOLD}` : "Your size is not measured or told to anyone, here or in the next world: others see the standard Docent.");
+      }
+    },
+    { id: "look-size-told", section: "look", kind: "line", icon: "you", on: () => drawnAtOwnSize(), label: OWN_SIZE_TOLD, act: () => {
+    } }
+  ];
+
+  // packages/sdk/src/size-reader.ts
+  var SIZE_READING = {
+    /** Upright and steady enough to count. */
+    pitch: 25,
+    roll: 15,
+    steady: 0.1,
+    /** How long the eye's samples are kept, and how many a second are kept. */
+    windowSeconds: 60,
+    perSecond: 10,
+    /** The first reading, after so many seconds of samples. */
+    firstSeconds: 5,
+    /** The percentiles read. */
+    eyeAt: 0.9,
+    reachAt: 0.95,
+    /** A person's reach is about this share of their eye height (0.33 of their height, their eye 0.936 of it). */
+    proportion: 0.353,
+    /** A reach over this share of the eye height is someone seated. */
+    seated: 0.42,
+    /**
+     * Where a shoulder is, from the eye: down and to the side, as shares of the eye height. As the Docent's own sit at
+     * the eye height worlds stand people at (0.36 m down and 0.28 m out of 1.6), so that the reach read is the arm its
+     * Docent needs: measured from the shoulders of a person it would be wider, and a Docent's hand held all the way
+     * out fell short of the visitor's (the trial, 2026-11-30: 7 to 13 cm).
+     */
+    shoulderDown: 0.23,
+    shoulderOut: 0.17,
+    /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
+    wrist: 0,
+    /** A change smaller than this is not said, and none oftener than this. */
+    changeMetres: 0.03,
+    changeSeconds: 5
+  };
+  var sizeSteps = () => {
+    const bins = /* @__PURE__ */ new Map();
+    let count3 = 0;
+    return {
+      add(v2) {
+        const b = Math.round(v2 * 100);
+        bins.set(b, (bins.get(b) ?? 0) + 1);
+        count3++;
+      },
+      remove(v2) {
+        const b = Math.round(v2 * 100);
+        const n = (bins.get(b) ?? 0) - 1;
+        if (n > 0) bins.set(b, n);
+        else bins.delete(b);
+        count3--;
+      },
+      get count() {
+        return count3;
+      },
+      at(share) {
+        if (!count3) return null;
+        const want2 = Math.ceil(count3 * share);
+        let seen = 0;
+        for (const b of [...bins.keys()].sort((x, y) => x - y)) {
+          seen += bins.get(b);
+          if (seen >= want2) return b / 100;
+        }
+        return null;
+      }
+    };
+  };
+  function createSizeReader(from = null) {
+    const R = SIZE_READING;
+    const eyes = sizeSteps();
+    const kept2 = [];
+    const reaches = sizeSteps();
+    let clock = 0;
+    let since = 0;
+    let lastEye = null;
+    let counted = 0;
+    let said2 = from;
+    let saidAt = -Infinity;
+    const fns = /* @__PURE__ */ new Set();
+    const tilt = (q2) => {
+      const [x, y, z, w] = q2;
+      const upX = 2 * (x * y - w * z);
+      const upY = 1 - 2 * (x * x + z * z);
+      const upZ = 2 * (y * z + w * x);
+      const deg = (a) => Math.abs(a) * 180 / Math.PI;
+      return { pitch: deg(Math.atan2(upZ, upY)), roll: deg(Math.atan2(upX, upY)) };
+    };
+    const leftOf = (q2) => {
+      const [x, y, z, w] = q2;
+      const lx = -(1 - 2 * (y * y + z * z));
+      const lz = -(2 * (x * z - w * y));
+      const n = Math.hypot(lx, lz) || 1;
+      return [lx / n, lz / n];
+    };
+    const reading = () => {
+      if (counted < R.firstSeconds) return null;
+      const standing = eyes.at(R.eyeAt);
+      if (standing === null) return null;
+      const read6 = reaches.count >= R.perSecond * 3 ? reaches.at(R.reachAt) : null;
+      const reach = Math.max(R.proportion * standing, read6 ?? 0);
+      if (read6 !== null && read6 > R.seated * standing) return { eye: Math.round(read6 / R.proportion * 100) / 100, reach: Math.round(read6 * 100) / 100, sitting: true };
+      return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
+    };
+    return {
+      sample(eye, head, turn, hands2, dt) {
+        clock += dt;
+        since += dt;
+        if (since < 1 / R.perSecond - 1e-6) return;
+        const step = since;
+        since = 0;
+        const { pitch, roll } = tilt(turn);
+        const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
+        lastEye = eye;
+        if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
+          eyes.add(eye);
+          kept2.push({ at: clock, eye });
+          counted += step;
+        }
+        while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
+        const standing = eyes.at(R.eyeAt) ?? eye;
+        const [lx, lz] = leftOf(turn);
+        hands2.forEach((hand, i) => {
+          if (!hand) return;
+          const side = i === 0 ? 1 : -1;
+          const shoulder = [head[0] + lx * side * R.shoulderOut * standing, head[1] - R.shoulderDown * standing, head[2] + lz * side * R.shoulderOut * standing];
+          const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
+          if (d > 0.1 && d < 1.2) reaches.add(d);
+        });
+        const now = reading();
+        if (!now) return;
+        const differs = !said2 || Math.abs(now.eye - said2.eye) > R.changeMetres || Math.abs(now.reach - said2.reach) > R.changeMetres || now.sitting !== said2.sitting;
+        if (!differs || clock - saidAt < R.changeSeconds) return;
+        said2 = now;
+        saidAt = clock;
+        for (const fn of [...fns]) fn(now);
+      },
+      get size() {
+        return said2;
+      },
+      onChange(fn) {
+        fns.add(fn);
+        return () => void fns.delete(fn);
+      }
+    };
+  }
+
   // packages/sdk/src/models-switch.ts
   var MODELS_KEY = "nswp:models";
   var showing = null;
@@ -55478,6 +55810,7 @@ if (fuv.x <= 1.0) {
         material.transparent = true;
         return { material, opacity };
       });
+      if (isDocent(figure2) && a.member.size) figure2.setSize(a.member.size);
       if (a.worn) putOnHat(a);
     };
     const wantsDocent = () => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
@@ -55808,6 +56141,40 @@ if (fuv.x <= 1.0) {
       o.getWorldQuaternion(q2);
       return { position: [v2.x, v2.y, v2.z], quaternion: [q2.x, q2.y, q2.z, q2.w] };
     };
+    drawnAtOwnSize();
+    let sizeReader = null;
+    let sizeToldRoom = null;
+    const saySize = (size) => {
+      sizeToldRoom = size;
+      session2?.setSize(size);
+    };
+    const sizeHead = new Vector3();
+    const sizeTurn = new Quaternion();
+    const sizeFloor = new Vector3();
+    const tendSize = (dt) => {
+      if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
+        sizeReader = null;
+        if (sizeToldRoom) saySize(null);
+        return;
+      }
+      if (!sizeReader) {
+        const reader = sizeReader = createSizeReader(keptSize());
+        reader.onChange((size) => {
+          if (sizeReader !== reader) return;
+          keepSize(size);
+          saySize(size);
+        });
+        if (reader.size) saySize(reader.size);
+      }
+      d.camera.getWorldPosition(sizeHead);
+      d.camera.getWorldQuaternion(sizeTurn);
+      d.rig.getWorldPosition(sizeFloor);
+      const sizeHand = (c) => c?.visible ? c.getWorldPosition(v2).toArray() : null;
+      sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
+    };
+    onOwnSizeChange(() => {
+      if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
+    });
     const ownPose = () => {
       const pose = { head: worldTransform(d.camera) };
       if (d.renderer.xr.isPresenting) {
@@ -55905,6 +56272,12 @@ if (fuv.x <= 1.0) {
         changed();
       });
       if (myHat) s.setWearing(myHat.item, myHat.tints);
+      s.on("size", (m, size) => {
+        const a = avatars.get(m.pubkey);
+        if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: true });
+        changed();
+      });
+      if (sizeToldRoom) s.setSize(sizeToldRoom);
       s.on("play", (m, said2) => said2.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said2) : play2?.heard(m.pubkey, said2));
       sayTints();
       s.on("look", (m, look2) => {
@@ -56173,8 +56546,13 @@ if (fuv.x <= 1.0) {
           ...pictures && me?.banner ? { banner: me.banner } : {},
           ...me?.face ? { face: me.face } : {},
           // Their hat, as the others see it: a copy for the picture, its own clip at rest.
-          ...hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}
+          ...hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {},
+          // Their size, as the others see it.
+          ...sizeToldRoom ? { size: sizeToldRoom } : {}
         };
+      },
+      get sizeRead() {
+        return sizeReader?.size ?? null;
       },
       selfLook() {
         if (session2) return session2.self.look;
@@ -56336,6 +56714,7 @@ if (fuv.x <= 1.0) {
         tendArrival();
         tendMusic(dt);
         placeMine(dt);
+        tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
         const docents = [];
@@ -56417,6 +56796,9 @@ if (fuv.x <= 1.0) {
             // What they say they wear, and whether a hat is drawn on their head: for tests.
             wearing: a.wornSaid?.item || null,
             hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+            // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
+            size: a.member.size ?? null,
+            drawnSize: isDocent(a.figure) ? a.figure.size : null,
             wearTints: a.wornSaid?.tints ?? null,
             // The colours its tinted parts are drawn in, by slot.
             hatColours: a.worn ? hatColours(a.worn.model) : null,
@@ -63419,6 +63801,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       controls2.signal("show:people");
     });
     controls2.add(picturesSwitch(controls2));
+    controls2.add(...sizeSwitch(controls2));
     if (presence3.drawsModels())
       controls2.add(modelsSwitch(controls2));
     controls2.add({

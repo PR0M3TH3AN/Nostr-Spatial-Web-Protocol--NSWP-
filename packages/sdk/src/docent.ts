@@ -885,7 +885,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
  * metres. Right then left. Null before its body is drawn.
  */
-export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number } | null {
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[] } | null {
   const model = figure.model.getObjectByName("docent");
   if (!model) return null;
   model.updateWorldMatrix(true, true);
@@ -911,6 +911,19 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
     feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1000) / 1000,
     // How high its eye is above that floor: its own height, as drawn.
     eye: Math.round((docentPlaceOf(eye).y - floor) * 1000) / 1000,
+    // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+    handsOff: (["left", "right"] as const).map((side, i) => {
+      const h = figure.hands[i]!;
+      return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1000) / 1000 : null;
+    }) as [number | null, number | null],
+    // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
+    reaching: (["left", "right"] as const).flatMap((side, i) => {
+      const h = figure.hands[i]!;
+      if (!h.visible) return [];
+      const shoulder = at(`${side}UpperArm`);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      return [{ to: r(figure.group.localToWorld(h.position.clone()).distanceTo(shoulder)), arm: r(shoulder.distanceTo(at(`${side}LowerArm`)) + at(`${side}LowerArm`).distanceTo(at(`${side}Hand`))) }];
+    }),
   };
 }
 

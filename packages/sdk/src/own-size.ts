@@ -23,13 +23,13 @@ const OWN_SIZE_KEY = "nswp:own-size";
 /** What is told to others, in one line beside the switch. */
 export const OWN_SIZE_TOLD = "Others are told your eye height, your reach, and whether you are seated, so that your Docent is your size.";
 
-let own: boolean | null = null;
-let size: PlayerSize | null | undefined;
-const watchers = new Set<() => void>();
-const tell = () => {
-  for (const fn of [...watchers]) fn();
+let ownSizeOn: boolean | null = null;
+let ownSizeKept: PlayerSize | null | undefined;
+const ownSizeWatchers = new Set<() => void>();
+const ownSizeTell = () => {
+  for (const fn of [...ownSizeWatchers]) fn();
 };
-const store = (key: string, value: string | null) => {
+const ownSizeStore = (key: string, value: string | null) => {
   try {
     if (value === null) globalThis.localStorage?.removeItem(key);
     else globalThis.localStorage?.setItem(key, value);
@@ -37,7 +37,7 @@ const store = (key: string, value: string | null) => {
     /* a private window: for this visit only */
   }
 };
-const stored = (key: string): string | null => {
+const ownSizeStored = (key: string): string | null => {
   try {
     return globalThis.localStorage?.getItem(key) ?? null;
   } catch {
@@ -47,68 +47,68 @@ const stored = (key: string): string | null => {
 
 /** Whether this visitor is drawn at their own size in a headset. On, unless they turned it off here or where they came from. */
 export function drawnAtOwnSize(): boolean {
-  if (own !== null) return own;
+  if (ownSizeOn !== null) return ownSizeOn;
   const came = arrivedSettings().ownSize;
-  own = came ?? stored(OWN_SIZE_KEY) !== "off";
-  if (came !== undefined) store(OWN_SIZE_KEY, came ? null : "off");
+  ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+  if (came !== undefined) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
   reportSettings(
     "ownSize",
-    () => (own === false ? { ownSize: false } : {}),
-    (said) => void (typeof said.ownSize === "boolean" && said.ownSize !== own && setDrawnAtOwnSize(said.ownSize)),
+    () => (ownSizeOn === false ? { ownSize: false } : {}),
+    (said) => void (typeof said.ownSize === "boolean" && said.ownSize !== ownSizeOn && setDrawnAtOwnSize(said.ownSize)),
   );
   reportSettings(
     "size",
-    () => (own === false ? { size: "" } : keptSize() ? { size: keptSize()! } : {}),
+    () => (ownSizeOn === false ? { size: "" } : keptSize() ? { size: keptSize()! } : {}),
     // Their own client says their size: from a reading in the world before, or another of its pages.
     (said) => {
       if (said.size === "") return void keepSize(null);
-      if (said.size && own !== false) keepSize(said.size);
+      if (said.size && ownSizeOn !== false) keepSize(said.size);
     },
   );
-  return own;
+  return ownSizeOn;
 }
 
 /** Turn it on or off. Off, the size kept here is forgotten, and nothing is read or said from now on. */
 export function setDrawnAtOwnSize(on: boolean): void {
   drawnAtOwnSize();
-  own = on;
-  store(OWN_SIZE_KEY, on ? null : "off");
+  ownSizeOn = on;
+  ownSizeStore(OWN_SIZE_KEY, on ? null : "off");
   if (!on) keepSize(null);
-  tell();
+  ownSizeTell();
 }
 
 /** The visitor's size as last read: what their client said, else what this site kept, else null. Null while it is off. */
 export function keptSize(): PlayerSize | null {
   if (!drawnAtOwnSize()) return null;
-  if (size !== undefined) return size;
+  if (ownSizeKept !== undefined) return ownSizeKept;
   const came = arrivedSettings().size;
-  if (came && typeof came === "object") return (size = came);
+  if (came && typeof came === "object") return (ownSizeKept = came);
   try {
-    const kept = JSON.parse(stored(SIZE_KEY) ?? "null") as PlayerSize | null;
-    size = kept && typeof kept.eye === "number" && typeof kept.reach === "number" ? { eye: kept.eye, reach: kept.reach, sitting: kept.sitting === true } : null;
+    const kept = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null") as PlayerSize | null;
+    ownSizeKept = kept && typeof kept.eye === "number" && typeof kept.reach === "number" ? { eye: kept.eye, reach: kept.reach, sitting: kept.sitting === true } : null;
   } catch {
-    size = null;
+    ownSizeKept = null;
   }
-  return size;
+  return ownSizeKept;
 }
 
 /** Keep a reading (or forget it with null): on this device, and for the next world through the client. */
 export function keepSize(next: PlayerSize | null): void {
-  size = next;
-  store(SIZE_KEY, next ? JSON.stringify(next) : null);
-  tell();
+  ownSizeKept = next;
+  ownSizeStore(SIZE_KEY, next ? JSON.stringify(next) : null);
+  ownSizeTell();
 }
 
 /** Called when the switch or the kept size changes. Returns how to stop. */
 export function onOwnSizeChange(fn: () => void): () => void {
-  watchers.add(fn);
-  return () => void watchers.delete(fn);
+  ownSizeWatchers.add(fn);
+  return () => void ownSizeWatchers.delete(fn);
 }
 
 /** For tests: forget the switch and the size, so they are read afresh. */
 export function forgetOwnSize(): void {
-  own = null;
-  size = undefined;
+  ownSizeOn = null;
+  ownSizeKept = undefined;
 }
 
 /**

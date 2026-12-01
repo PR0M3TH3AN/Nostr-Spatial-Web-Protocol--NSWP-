@@ -1348,9 +1348,9 @@ export function createPresence(d: PresenceOptions): Presence {
   // said, and the room is told there is none.
   drawnAtOwnSize();
   let sizeReader: SizeReader | null = null;
-  let sizeSaid: PlayerSize | null = null;
+  let sizeToldRoom: PlayerSize | null = null;
   const saySize = (size: PlayerSize | null) => {
-    sizeSaid = size;
+    sizeToldRoom = size;
     session?.setSize(size);
   };
   const sizeHead = new THREE.Vector3();
@@ -1359,7 +1359,7 @@ export function createPresence(d: PresenceOptions): Presence {
   const tendSize = (dt: number) => {
     if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
       sizeReader = null;
-      if (sizeSaid) saySize(null);
+      if (sizeToldRoom) saySize(null);
       return;
     }
     if (!sizeReader) {
@@ -1375,11 +1375,11 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.getWorldPosition(sizeHead);
     d.camera.getWorldQuaternion(sizeTurn);
     d.rig.getWorldPosition(sizeFloor);
-    const hand = (c: THREE.Object3D | undefined) => (c?.visible ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
-    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [hand(d.controllers[0]), hand(d.controllers[1])], dt);
+    const sizeHand = (c: THREE.Object3D | undefined) => (c?.visible ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
+    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
   };
   onOwnSizeChange(() => {
-    if (!drawnAtOwnSize() && sizeSaid) saySize(null);
+    if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
   });
 
   const ownPose = (): Pose => {
@@ -1510,7 +1510,7 @@ export function createPresence(d: PresenceOptions): Presence {
       changed();
     });
     // And this visitor's own, where it has been read.
-    if (sizeSaid) s.setSize(sizeSaid);
+    if (sizeToldRoom) s.setSize(sizeToldRoom);
     s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
     s.on("look", (m, look) => {
@@ -1799,7 +1799,7 @@ export function createPresence(d: PresenceOptions): Presence {
         // Their hat, as the others see it: a copy for the picture, its own clip at rest.
         ...(hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}),
         // Their size, as the others see it.
-        ...(sizeSaid ? { size: sizeSaid } : {}),
+        ...(sizeToldRoom ? { size: sizeToldRoom } : {}),
       };
     },
     get sizeRead() {

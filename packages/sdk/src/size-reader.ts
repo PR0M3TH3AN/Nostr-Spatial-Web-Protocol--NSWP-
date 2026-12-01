@@ -8,8 +8,8 @@
  *   rolled within 15°) and steady (rising or falling under 0.1 m a second), as people stand at ease. The 90th
  *   percentile of the last minute of those, in 1 cm steps: a crouch or a look at the floor doesn't shrink anyone, and
  *   a moment on tiptoe doesn't grow them.
- * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to the
- *   wrist, a little behind the hand. The 95th percentile over the visit: it never shrinks, as people reach out often
+ * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to where
+ *   the hand is held, which is where the Docent's wrist goes. The 95th percentile over the visit: it never shrinks, as people reach out often
  *   and rarely all the way. Until a longer one is seen, a person's proportion of their eye height.
  * - **Seated:** a reach long for how low the head is (over 0.42 of the eye height; a standing person's is about
  *   0.35) is someone seated. Their standing eye is then taken from their reach.
@@ -37,11 +37,16 @@ export const SIZE_READING = {
   proportion: 0.353,
   /** A reach over this share of the eye height is someone seated. */
   seated: 0.42,
-  /** Where a shoulder is, from the eye: down and to the side, as shares of the eye height (the Docent's 0.36 and 0.28 of 1.566). */
+  /**
+   * Where a shoulder is, from the eye: down and to the side, as shares of the eye height. As the Docent's own sit at
+   * the eye height worlds stand people at (0.36 m down and 0.28 m out of 1.6), so that the reach read is the arm its
+   * Docent needs: measured from the shoulders of a person it would be wider, and a Docent's hand held all the way
+   * out fell short of the visitor's (the trial, 2026-11-30: 7 to 13 cm).
+   */
   shoulderDown: 0.23,
-  shoulderOut: 0.18,
-  /** From the hand's grip back to the wrist, in metres. */
-  wrist: 0.05,
+  shoulderOut: 0.17,
+  /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
+  wrist: 0,
   /** A change smaller than this is not said, and none oftener than this. */
   changeMetres: 0.03,
   changeSeconds: 5,
@@ -61,7 +66,7 @@ export interface SizeReader {
 }
 
 /** A count of samples in 1 cm steps, and a percentile of it. */
-const steps = () => {
+const sizeSteps = () => {
   const bins = new Map<number, number>();
   let count = 0;
   return {
@@ -96,9 +101,9 @@ const steps = () => {
 /** Start reading. `from`: a size kept or carried, said from the first moment and replaced once a reading differs. */
 export function createSizeReader(from: PlayerSize | null = null): SizeReader {
   const R = SIZE_READING;
-  const eyes = steps();
+  const eyes = sizeSteps();
   const kept: { at: number; eye: number }[] = [];
-  const reaches = steps();
+  const reaches = sizeSteps();
   let clock = 0;
   let since = 0;
   let lastEye: number | null = null;

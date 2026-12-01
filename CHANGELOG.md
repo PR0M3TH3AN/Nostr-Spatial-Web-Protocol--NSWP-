@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A visitor's size, read in a headset and said to the room** (phase 2, slice 2; core `buildSize`, `parseSize`, `cleanPlayerSize`, `SIZE_LIMITS`, settings `size` and `ownSize`, `MENU_REPORTED`'s `size`; SDK `size-reader.ts` (`createSizeReader`, `SizeReader`, `SIZE_READING`), `own-size.ts` (`drawnAtOwnSize`, `sizeSwitch`, `keptSize`, `nswp:size`), `room.ts` (the word `size`, `setSize`, `Member.size`, the event `size`), `presence.ts` (`sizeRead`), `docent.ts` (`setSize`'s `ease`), `camera.ts`; protocol/02, 06 and 11; vectors `sizes`; `trials/docent-headset.mjs`).
+  - **Read without posing:** the eye height, the 90th percentile of a minute of upright, steady head heights; the reach, the 95th percentile of shoulder to wrist; seated, where the reach is long for how low the head is. The first reading after 5 seconds; a change said only past 3 cm and no oftener than every 5 seconds.
+  - **Said** as `size:<eye>,<reach>,<0|1>`; others' Docents grow or shrink to it at 2 cm a second, never at a jump. A receiver ignores a size no body has, and takes a change at most once a second.
+  - **"Drawn at my own size"** in the visitor's look tab, on to start with, with one line on what is told; off, nothing is measured, said or kept.
+  - **Kept** on the device under `nswp:size` for a world with no client; **carried** by the visitor's own client in its first word to the next world, and never on a link, nor taken from one.
+
 - **The Docent drawn to a player's size: the fit** (phase 2, slice 1; core `PlayerSize`; SDK `docent.ts` (`docentFit`, `DocentFigure.setSize`, `size`, `fit`, `DOCENT_BODY_SCALE`), `docentStance`'s `eye`; `trials/docent-headset.mjs`). By the artist's rule: the legs from the eye height, each segment set by its slide joints within the file's own ranges (`extras.bitportal.limbs`), the hips raised with them, the remainder as the whole body up to eight percent either way, then the arms from the reach. Set by hand in this slice; read from a headset in the next. Mended on the way: measuring the Docent's file twice lowered its hips twice (only tests measure it twice).
 
 ## 0.102.0

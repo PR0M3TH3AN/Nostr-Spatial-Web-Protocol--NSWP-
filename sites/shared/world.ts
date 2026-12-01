@@ -184,6 +184,10 @@ type TestHooks = {
   roomInfo?: () => unknown;
   /** How each person in the room is drawn: their own model or their simple look, and why (presence.lookInfo). */
   lookInfo?: () => unknown;
+  /** This visitor's size as their headset has read it (`Presence.sizeRead`). */
+  sizeRead?: () => unknown;
+  /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
+  selfKey?: () => string | null;
   /** How the visitor's own Docent shows them, for a selfie (`Presence.selfDocent`). */
   selfDocent?: () => unknown;
   /**
@@ -1212,6 +1216,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.roomInfo = () => presence.info();
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();
+  hooks.sizeRead = () => presence.sizeRead;
+  hooks.selfKey = () => presence.session?.self.pubkey ?? null;
   // How loud other people are is the visitor's to set, with the rest of their volumes.
   sounds.onChange((levels) => presence.setVolume(levels.off ? 0 : levels.voices));
   // A camera of the visitor's own: pictures, selfies and clips, saved to their device.
