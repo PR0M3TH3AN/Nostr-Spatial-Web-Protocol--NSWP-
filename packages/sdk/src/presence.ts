@@ -415,6 +415,8 @@ export interface PersonDrawn {
   held: THREE.Object3D | null;
 }
 
+/** A size said this long after someone appears is grown or shrunk to slowly; sooner, it is theirs at once. */
+const SIZE_EASE_AFTER_MS = 2000;
 /** Where a person's eyes are above the floor they stand on, as worlds set it: their model's feet go this far below their eyes. */
 const STANDING_EYES = 1.6;
 
@@ -482,6 +484,8 @@ interface Avatar {
   held?: THREE.Object3D;
   /** The colours they say they chose for it. */
   tints?: Record<string, string>;
+  /** When they first appeared here, in milliseconds (`performance.now()`): a size said soon after is theirs at once. */
+  madeAt?: number;
   /** The hat they say they wear and its colours, and what is drawn for it: its model, its clips, its idle clip's name. */
   wornSaid?: { item: string; tints: Record<string, string> };
   worn?: { model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string };
@@ -1191,7 +1195,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const label = textSprite(member.name, labelColor, 0.5);
     label.position.set(0, 0.42, 0); // clear of the tallest head with a hat on it
     d.scene.add(root);
-    const a = { member, root, label, target: null, placed: false } as unknown as Avatar;
+    const a = { member, root, label, target: null, placed: false, madeAt: performance.now() } as unknown as Avatar;
     dress(a, member.look);
     showPicture(a);
     if (member.wearing) void showWorn(a, member.wearing);
@@ -1506,7 +1510,9 @@ export function createPresence(d: PresenceOptions): Presence {
     // Others' sizes: their Docents grow or shrink to them, eased.
     s.on("size", (m, size) => {
       const a = avatars.get(m.pubkey);
-      if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: true });
+      // Someone who has only just appeared is their size from the first moment; a change seen after that grows or
+      // shrinks their Docent slowly, never at a jump.
+      if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
       changed();
     });
     // And this visitor's own, where it has been read.

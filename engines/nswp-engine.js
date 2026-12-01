@@ -55413,6 +55413,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
+  var SIZE_EASE_AFTER_MS = 2e3;
   var STANDING_EYES = 1.6;
   function markSprite(mark) {
     const canvas = document.createElement("canvas");
@@ -56004,7 +56005,7 @@ if (fuv.x <= 1.0) {
       const label = textSprite(member.name, labelColor, 0.5);
       label.position.set(0, 0.42, 0);
       d.scene.add(root);
-      const a = { member, root, label, target: null, placed: false };
+      const a = { member, root, label, target: null, placed: false, madeAt: performance.now() };
       dress(a, member.look);
       showPicture(a);
       if (member.wearing) void showWorn(a, member.wearing);
@@ -56274,7 +56275,7 @@ if (fuv.x <= 1.0) {
       if (myHat) s.setWearing(myHat.item, myHat.tints);
       s.on("size", (m, size) => {
         const a = avatars.get(m.pubkey);
-        if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: true });
+        if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
         changed();
       });
       if (sizeToldRoom) s.setSize(sizeToldRoom);
