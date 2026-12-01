@@ -1,6 +1,6 @@
 // Where the time goes before a thing in the Bag shows its picture (docs/backlog/item-pictures-fast.md, step 1: measure
 // first). For a fresh guest opening the Bag with the six starter items in it, in a world alone (this checkout's Grove)
-// and under a stand-in client whose Bag draws pictures (trials/stand-in-client, `?pictures=1`), on a first visit and
+// and under a stand-in client whose Bag draws pictures (trials/stand-in-client, built from `with-pictures.ts`), on a first visit and
 // a second (the page loaded again, the browser's own cache kept).
 //
 // For each tile: when its item's note came from the relays, when its model's file was asked for and came, and when
@@ -50,7 +50,7 @@ const shaOf = (e) => e.tags.find((t) => t[0] === "model").find((x) => /^[0-9a-f]
 const coords = events.map(coordOf);
 
 // The stand-in client, with pictures.
-const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
+const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "with-pictures.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
 const clientJs = bundle.outputFiles[0].text;
 const clientPage = `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
@@ -147,7 +147,7 @@ try {
     const errors = [];
     p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     if (page) await p.reload({ timeout: 60000 });
-    else await p.goto(asClient ? `https://${CLIENT}/?bag=${coords.join(",")}&pictures=1&relays=${Object.keys(RELAY_MS).map((r) => `wss://${r}`).join(",")}` : `https://${WORLD}/`, { timeout: 60000 });
+    else await p.goto(asClient ? `https://${CLIENT}/?bag=${coords.join(",")}&relays=${Object.keys(RELAY_MS).map((r) => `wss://${r}`).join(",")}` : `https://${WORLD}/`, { timeout: 60000 });
     const ready = Date.now();
     // The Bag's tiles: the world's own, or the client's.
     const tiles = asClient ? () => window.__client.controls.view().sections.find((s) => s.id === "bag")?.items ?? [] : () => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items ?? [];
