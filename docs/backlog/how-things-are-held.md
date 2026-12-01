@@ -230,4 +230,8 @@ in palm". Briefed to the NSWP builder the same day, in two pieces:
   it; aim stays on the ray.
 - **Merged, not released** (2026-12-01): what a thing sends leaves from its
   muzzle, toward where the holder aims (PR 768).
+- **Live in kit 0.106.0** (2026-12-01): held by a said grip, the muzzle,
+  and a visitor's own held thing in their hand in a headset with the
+  artist's newer hands (PRs 765, 768, 770). What is left is the owner's:
+  signing the six starter items again so they say their grips.
 

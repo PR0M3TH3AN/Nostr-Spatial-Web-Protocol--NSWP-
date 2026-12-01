@@ -1952,6 +1952,52 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Bodies with room, steadier hostiles, darts that point where they fly (D174 and D175, 2026-12-01; free)
+
+- **The owner, playing the yard:** "i should not be able to walk through a
+  docent body. And they seem to jitter still between actions and movement
+  decisions." Then: "Im still not hearing the voice barks though. Could
+  Chimera be broken? Also, i think the darts are not aligned to their
+  trajectory correctly. And the docents legs should not be able to clip
+  through themselves." Then: "we need better health and ammo counting. I
+  cant seem to collect more ammo."
+- **Twitching, measured first** (D174, 4afcbcd): a choice dropped and
+  retaken within half a second, 0.60 a hostile-second; a walk or stand under
+  0.3 s, 15.9 a hostile-minute. Causes by count: a friend in the line of
+  fire (no offer at all: now it steps aside), Evade strafing out of sight at
+  a wall's edge, Fire Discipline at its own line. One switch, `steady`, on
+  in the yard only. And `Arena.poise`, 0.2 s: a body takes a moment to set
+  off, stop, go down or get up. After both: flips 0.15, twitches 4.3 (5.4
+  with D175's numbers).
+- **Bodies have room,** 0.7 m, both ways; a hostile goes round the visitor.
+- **Darts** (D175, cc439cc) flew tail first and leaned toward a far point:
+  a thing the kit sends has its front toward +z (a held item -z), and
+  `lookAt` had been given a place in the yard's own space.
+- **Legs:** a knee or foot stays on its own side of the body's middle, for
+  every body the walker moves.
+- **Counters:** HEALTH and DARTS each in a corner, large. **Packs:**
+  hostiles had taken 42 in five minutes to the player's none; hostiles now
+  carry 30, packs come back in 12 s, the visitor takes one from 1.4 m.
+- **Voices:** the engine makes and plays its lines in three browsers there
+  (Chrome and Brave by script, the app's own). One real fault: sound was
+  asked for once and waited on, and a browser not ready never answers, so
+  the voices could stay "getting ready" for good; the scripts start
+  browsers with that rule off and could not see it. Now asked at every
+  press; the yard shows how the voices stand and has a "Say a line" button.
+  Still not heard in the owner's own browser when reported.
+- **Checked:** both gates clean (1,156 tests). Not checked: by eye (darts,
+  legs, what twitching is left); the owner's browser for the voices; a
+  headset and a phone. On `agents/playground` (cc439cc), not merged.
+- *For agents:* count a fault before mending it (flips and twitches per
+  second), and by cause. A body needs a moment to set off and to stop.
+- *For worlds:* a world's `canStand` has to know bodies as well as walls.
+  Sound must be asked for at every press until it is out, and the page must
+  say it is waiting: a script's browser lets sound play unasked, a
+  visitor's doesn't.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): say where `sends`
+  is described that a sent thing's front is +z; a figure's legs keeping
+  apart and a body's moment to set off and stop belong in the kit's figure.
+
 ## Headshots; the made voices kept between visits; the gate's slow worker found (D173, 2026-12-01; free)
 
 - **The owner,** playing the real darts: "can we add headshot increased

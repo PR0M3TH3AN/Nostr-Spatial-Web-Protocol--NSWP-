@@ -135,3 +135,14 @@ names. The words go to COMBATRIG for comment before step 3 is built.
   the kit's half of game 1 and game 10 in `docs/plans/twelve-games.md`, and
   want one plan together rather than four patches.
 
+## 2026-12-01: small things the wave yard found in the kit's words and figure (D174, D175)
+
+- **A sent thing's front is +z, a held item's is -z,** and protocol/17
+  doesn't say so where `sends` is described: the playground's darts flew
+  tail first. Wanted: one sentence there.
+- **A figure's legs can pass through each other,** and a body sets off and
+  stops in no time. The playground now keeps a knee or foot on its own side
+  of the body's middle, and gives a body 0.2 s to set off, stop, go down or
+  get up. Both belong in the kit's Docent (`docent-walk.ts`).
+- Not briefed.
+
