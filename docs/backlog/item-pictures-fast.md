@@ -9,7 +9,7 @@
 - **Who:** the kit (the Bag's tiles, the items' fetching); BitPortal's
   shell by vendoring. Briefed the same day, ahead of the Docent's next
   slice.
-- **State:** a live fault; not built.
+- **State:** measured, and the build agreed (below); not built.
 
 ## How it is today (read from the kit)
 
@@ -42,3 +42,44 @@ Where the time goes today for a fresh guest opening the Bag in
 BitPortal's shell and in a world alone: the note from relays, the model's
 fetch, reading it, drawing the still. And whether some tiles never get a
 picture at all, and why.
+
+## Measured (the builder, 2026-11-30; `trials/bag-timing.mjs`, stand-in relays and host, the six starter items as signed)
+
+All six pictures took 4.2 to 5.7 s on a first visit and 3.4 to 5.0 s on a
+second, on a machine that draws in software. Where it goes:
+
+- **A tile waits for the slowest relay.** The note is asked of every
+  relay and all are waited for, each up to 4 s, though the fastest had
+  it in 0.2 s. With one relay that never answers it is the full 4 s, on
+  every visit. The largest part.
+- **Setting up to draw, and the first still:** 0.8 to 1.7 s on every
+  page load; nothing drawn is kept.
+- **The model files are not the problem on a second visit:** the host
+  already has the browser keep them, for each site by itself.
+- **BitPortal's shell** (read, not run) makes a hidden frame to draw in
+  at each opening of the Bag and asks the relays again each time, so it
+  likely pays both of those at every opening.
+- **No tile went without a picture** in the trial; by the code one does
+  where items are off, a model is over budget or kept off the visitor's
+  file hosts, or a fetch failed five times.
+- **No starter item and none of the twelve hats has a `thumb`,** so a
+  first visit waits for a whole model. Adding one is the publisher's
+  step.
+
+## Agreed (the orchestrator, the same day)
+
+Kept on the device only, in the site's own IndexedDB (`nswp-items`:
+`notes`, `stills`, `files`), least recently used first (32 MB of files,
+400 stills, 600 notes), nothing kept or read while items are off:
+
+- **A, the kept note:** shown at once and asked for again in the
+  background; with none kept, the first valid note is taken as it comes
+  and the rest heard out for a newer one. A note is checked each time it
+  is read.
+- **B, the kept still:** by the model's hash and the tints, shown before
+  anything is fetched or drawn, and only for the hash the current note
+  names. A `thumb` first where there is one and no kept still.
+- **C, the kept files:** by hash, after they matched it, so a held, worn
+  or pinned thing is there at once on a second visit.
+
+BitPortal's shell takes the same store after the kit's B.
