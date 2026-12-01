@@ -262,6 +262,10 @@ try {
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 4.5), window.__nswpTest.face(180)), [cx, cz]);
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "7-cal-seated-on-his-seat.png") });
+  // And from his side, looking a little down: the seat under him, his legs folded to the floor.
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 2.6, z), window.__nswpTest.face(90, -14)), [cx, cz]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "7-cal-seated-from-his-side.png") });
   await ben.page.waitForTimeout(3000);
   const sawD = await until(ben.page, () => seen(keys.dee), 30000);
   check("Dee, with it off: her headset reads nothing, and Ben is told nothing and sees the standard Docent", (await dee.ev(() => window.__nswpTest.sizeRead())) === null && sawD?.size === null && sawD?.drawnSize === null, { read: await dee.ev(() => window.__nswpTest.sizeRead()), seen: sawD && { size: sawD.size, drawnSize: sawD.drawnSize } });
