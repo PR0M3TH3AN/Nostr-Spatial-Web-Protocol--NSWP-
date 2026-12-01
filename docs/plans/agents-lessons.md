@@ -1952,6 +1952,85 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Bodies that don't fold into themselves; health on the face's ring; HUD panes like the kit's (D184, 2026-12-01; free)
+
+- **The owner,** after playing D183: "the agent body should be ridged so it
+  can collapse in on itself and clip through itself. Also lets add a red
+  ring of health around the face emoji. The glow ring could be a health
+  bar. Id like to see that. And the users health and lives should be more
+  like the other HUD elements".
+- **Ragdoll:** read as "rigid, so it cannot collapse in on itself". No
+  joint or limb's middle now comes nearer another than they are thick, and
+  knees, elbows, hips and neck bend less far. **If the owner meant the
+  opposite, this is to be undone:** his words say "can", and the session
+  took it for "can't".
+- **Health ring:** the glow ring round a Docent's face can be a bar
+  (`screens.health`): lit red from the top round, one part per point of
+  health, dark when spent or down. On in the wave yard only.
+- **HUD:** the yard's health, lives and darts are panes made as the kit
+  makes its own (fill, accent edge and type read from the kit's HUD at run
+  time). Health is a ring round the number; lives are three hearts in the
+  same pane.
+- **Checked:** type check clean; 113 related tests; in the page, headless,
+  walking in on the keys: three falls each ended with nothing inside
+  anything; the ring pictured at 5, 3 and 1 of 5; the panes measured the
+  same as the kit's own in fill, edge, accent bar and type. Pictures looked
+  at. The full gate was not run for D184. **D183's gate, now in:** 1,196 of
+  1,197; the one failure is the arena's speed test (5.5 ms against a 5 ms
+  bound), which measures the same on the commit before D183 under the same
+  load. Not checked: the owner's meaning of "ridged"; a real phone. The
+  line of key hints crosses the health pane for the first seconds. On
+  `agents/playground`, not merged.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): the kit's look
+  (fill, edge, accent, ink, warn, type) or a pane element given out, so a
+  world's panes needn't read inside the HUD; a health and lives pane is
+  common enough to be the kit's.
+- *For the artist, not asked:* a second set of picture coordinates running
+  round the Docent's ring would let any bar be drawn on it without knowing
+  the eye's middle.
+
+## Voices that differ, dart streaks, recoil, ragdolls (D183, 2026-12-01; free)
+
+(D181 and D182 were not reported to the orchestrator; nothing is recorded
+here for them.)
+
+- **Asked by the owner in two messages,** in the agents session: voices;
+  then ragdolls, the dart's force, recoil, and broken tracer lines.
+- **Voices:** CHIMERA's voices are now five different bodies (low, mid,
+  high, woman, small), not one recording played faster or slower. Any
+  agent's line is made in the tab a sentence at a time just before it is
+  said, and kept in the browser. The café's bartender and the vault's
+  keeper speak; bubbles stay; beeps only when a line cannot be spoken. The
+  free voice is the default; the paid voice only with `?voice=api`.
+- **Dart streaks** were a 1-pixel line with a black far end, drawn along
+  where the dart points and moved only 30 times a second. Now a lit ribbon
+  along the real arc, drawn at every picture, as the kit's own draws it.
+- **Recoil:** each dart kicks the visitor's view 1.7 degrees and it
+  returns; a hostile's aim is kicked by its own darts.
+- **Ragdolls,** written in the repository (points and rods, no library
+  fetched): a Docent put down falls from how it stood and how it was going,
+  trips over its feet, and is pushed by the dart by what it took (the head
+  twice the body). A lying body is nudged by later darts; bodies lie 14 s,
+  then sink. A dart also nudges a hostile still up 10 cm (20 for the head).
+- **Checked:** type check clean; 266 related tests; in the page, headless,
+  walking in on the keys: café and vault lines spoken, none beeped; the
+  view's tilt rose to 1.68 degrees and returned; a hostile put down running
+  at 3.0 m/s lay 1.0 m along its way, head first; a head shot threw the
+  hips 0.37 m against 0.13 for a body shot. Pictures looked at. Not
+  checked: the full gate (queued behind another session's heavy run at the
+  commit); how the voices sound (pitch measured 71 to 188 Hz); a mind's
+  lines through the free voice (needs paid requests; none made); a real
+  phone and headset. Hostiles' own recoil does not measurably change how
+  often they hit. On `agents/playground` (c52232b), not merged.
+- *For agents:* the fall is drawing, not rules; `Arena.push` and
+  `Arena.recoil` are the only changes to a fight, both off unless a game
+  says. An agent can be given a voice by name and its scripted lines made
+  ahead: free, nothing leaves the tab.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): an item that
+  sends things could say how hard they push and its own recoil, beside
+  `stick=` and `trail=`; a world wants a way to add to the visitor's view
+  (recoil) without watching the kit's own writes to the camera.
+
 ## Hostiles with a person's aim, that come up and can be put down (D180, 2026-12-01; free)
 
 - **The owner:** "ok i think its really good. I do think the AI are still a

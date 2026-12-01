@@ -182,6 +182,20 @@ the same way. The orchestrator says what is live.
       commits it checks narrowly, as everyone does.
     - After a release, the live trials run once against the live sites.
 
+17. **A trial meets what the live site sends** (the orchestrator,
+    2026-12-01, after a fault that was live for days). A browser trial
+    serves each build with the headers that build's own host sends, its
+    content rules above all, read from what the build wrote so they can't
+    drift. In Chromium no Docent body was drawn on the live sites, only
+    what it held: the pages' content rules refused the model's own
+    pictures, and every trial in two repositories passed because none sent
+    a rule. A fix for a fault of this kind comes with the trial that fails
+    without it, and a rule is never loosened to make a trial pass: a trial
+    failing under the live rules is a finding to bring to the
+    orchestrator. And what only shows with two visitors in a room is said
+    plainly as not seen live, with the owner's own check for it, since no
+    session puts two visitors in a live room.
+
 ## What a bigger fleet taught us
 
 The owner runs a fleet of about fifty sessions on another project, and sent

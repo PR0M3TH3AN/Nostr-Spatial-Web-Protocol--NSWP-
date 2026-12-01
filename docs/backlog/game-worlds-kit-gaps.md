@@ -196,3 +196,33 @@ cover.
   supply is the same kind of thing (the world's, in the visitor's page, not
   travelling); a loaned thing in the hand would sit beside it.
 
+## 2026-12-01: push, recoil, and a hook on the visitor's view (D183)
+
+- **Incident:** the wave yard's recoil and ragdolls. How hard a dart pushes
+  what it reaches, and how far firing kicks the view, are the game's own
+  numbers today; and to tilt the view the playground watches for the kit's
+  own writes to the camera.
+- **For the kit, not briefed, no names given:** an item's `sends` could say
+  how hard the thing pushes and the item its recoil, as it now says
+  `speed=` and `stick=`; and a world could be given a proper way to add a
+  small turn to the visitor's view for a moment, which the kit applies
+  after its own (and never in a headset, where the view is the visitor's
+  head).
+
+## 2026-12-01: a world's own panes drawn like the kit's (D184)
+
+- **Incident:** the wave yard's health, lives and darts. The owner: "the
+  users health and lives should be more like the other HUD elements". The
+  playground reads the kit's fill, edge, accent and type out of the HUD's
+  own insides at run time to match them.
+- **For the kit, not briefed, no names given:** give out its look (fill,
+  edge, accent, ink, warn, type), as CSS variables or a value, or a pane
+  element a world can fill; and perhaps a health and lives pane of the
+  kit's own, since most games want one. With the bars' cover
+  (`controls.cover()`, in the games plan) a game's own panes could then sit
+  beside the kit's and look like them.
+- **For the 3D artist, not asked:** a second set of picture coordinates
+  round the Docent's face ring, so a bar (health, a timer) can be drawn on
+  it. The playground's "red ring of health around the face emoji" (the
+  owner's words) works it out from the eye's middle instead.
+
