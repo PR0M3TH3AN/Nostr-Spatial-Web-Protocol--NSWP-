@@ -184,6 +184,15 @@ try {
   const inD = await intoHeadset(dee, { eye: 1.7, reach: 0.6, x: -2.2 });
   check("Ada, Cal and Dee are in their made-up headsets", !!(inA && inC && inD), { inA, inC, inD });
   const seen = (key) => ben.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k) ?? null, key);
+  // Ada's Docent's drawn eye height, as Ben's page draws it, every tenth of a second: kept in his page, so that a slow
+  // round trip from this script on a loaded machine can't miss it growing.
+  await ben.ev((k) => {
+    window.__grew = [];
+    setInterval(() => {
+      const eye = window.__nswpTest.roomInfo().find((p) => p.pubkey === k)?.drawnSize?.eye;
+      if (typeof eye === "number" && window.__grew.at(-1) !== eye) window.__grew.push(eye);
+    }, 100);
+  }, keys.ada);
   // Read after five seconds of samples; said; and Ben's Docents grow to them at 2 cm a second.
   // Four pages drawing in software share this machine: a page's frames come slowly, so its five seconds of samples
   // take longer than five seconds here. The reach is read from the kit's own controller objects, which sit a few
@@ -207,12 +216,12 @@ try {
   for (const v of [cal, dee]) await v.ctx.close();
   const sawA = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.size?.eye === 1.8 ? p : null; }, 30000);
   check("Ben is told Ada's size, exactly as her headset read it", !!sawA && JSON.stringify(sawA.size) === JSON.stringify(readA), { told: sawA?.size, read: readA });
-  // Eased, never at a jump: part of the way after two seconds.
-  await ben.page.waitForTimeout(2000);
-  const partWay = (await seen(keys.ada))?.drawnSize?.eye ?? null;
+  // Eased, never at a jump: the heights Ben's page drew her at on the way.
   const grown = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.drawnSize?.eye === 1.8 ? p : null; }, 180000);
-  results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, partWayAfterTwoSeconds: partWay, eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, knees: grown.stance?.knees };
-  check("her Docent grows to her eased, not at a jump: part of the way after two seconds", partWay !== null && partWay > 1.6 && partWay < 1.8, partWay);
+  const grew = await ben.ev(() => window.__grew);
+  const partWay = grew.filter((e) => e > 1.61 && e < 1.79);
+  results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, heightsOnTheWay: grew.length, someOnTheWay: grew.filter((_, i) => i % Math.max(1, Math.floor(grew.length / 6)) === 0), eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, handAngle: grown.stance?.handAngle, bodyOffHead: grown.stance?.bodyOffHead, knees: grown.stance?.knees };
+  check("her Docent grows to her eased, not at a jump: drawn at many heights on the way from 1.60 to 1.80", partWay.length >= 10, { onTheWay: partWay.length, first: grew[0], last: grew.at(-1) });
   check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
   // Its arms as long as the reach her headset read, on both sides; and a hand held all the way out within 3 cm of
   // its wrist. The body faces the way the head did until the head turns past 45° (phase 1's neck), so with her arms
@@ -220,6 +229,7 @@ try {
   // Which way a headset's body faces, between the head and the hands, is the hands' slice (slice 3).
   check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);
   check("and a wrist where her hand is, within 3 cm", !!grown && Math.min(...grown.stance.handsOff.filter((d) => d !== null)) < 0.03, grown?.stance?.handsOff);
+  check("her Docent's hands lie along its forearms, reaching (within 5 degrees)", !!grown && Math.max(...grown.stance.handAngle) < 5, grown?.stance?.handAngle);
   // Someone who comes in now meets Ada at her size from the first moment: no slow growing for a size already said.
   const eve = await visitor("Eve");
   const metA = await until(eve.page, () => eve.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k && p.size) ?? null, keys.ada), 90000);

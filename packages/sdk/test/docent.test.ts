@@ -17,6 +17,20 @@ afterEach(() => resetDocentFiles());
 
 const ready = () => setDocentFile(file.scene, file.animations, undefined, file.extras)!;
 const look = generatedLook("docent-test-seed");
+/**
+ * Where the rig's checks stand and which way they face (the agents session's rule, D158: a rig test stands at the
+ * origin facing -Z only once): there, and twice away from the origin, facing elsewhere. A hand turned by the body's
+ * own turn twice over, or a point left in the wrong space, shows only away from there.
+ */
+const PLACES = [
+  { name: "at the origin, facing -Z", x: 0, z: 0, yaw: 0 },
+  { name: "at (4, -3), turned 1.1", x: 4, z: -3, yaw: 1.1 },
+  { name: "at (-6, 5), turned -2.4", x: -6, z: 5, yaw: -2.4 },
+] as const;
+/** The way a head at `yaw` faces, flat. */
+const ahead = (yaw: number) => new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
+/** Each hand's angle off its forearm, as a test expects it: the fingers along the forearm, within a few degrees. */
+const HAND_ANGLE_MOST = 5;
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 /** Moves a Docent's head as a room would, frame by frame: `at(t)` its eyes, `yaw(t)` which way it faces. */
 const walk = (d: ReturnType<typeof createDocent>, seconds: number, at: (t: number) => THREE.Vector3, yaw: (t: number) => number = () => 0) => {
@@ -85,20 +99,25 @@ describe("a Docent", () => {
       expect(["LOD0", "LOD1", "LOD2"].map((n) => d.model.getObjectByName(n)!.visible)).toEqual([0, 1, 2].map((i) => i === level));
     }
   });
-  it("walks under its head, its feet on the floor and its planted feet still", () => {
-    ready();
-    const d = createDocent(look);
-    // Walking toward -z (where a head faces at yaw 0) at 1.2 m/s, eyes 1.6 m above the floor at y = 0.
-    walk(d, 3, (t) => new THREE.Vector3(0, 1.6, -1.2 * t));
-    expect(d.steps).toBeGreaterThan(4);
-    const feet = ["leftFoot", "rightFoot"].map((n) => world(d.model.getObjectByName(n)!));
-    // The ankles near the floor (the Docent's own 0.105 m), and the body where the head is, facing the way it walks.
-    for (const f of feet) expect(f.y).toBeGreaterThan(-0.02);
-    for (const f of feet) expect(f.y).toBeLessThan(0.3);
-    const body = d.model.children[0]!;
-    expect(body.position.z).toBeLessThan(-3);
-    expect(Math.abs(Math.cos(body.rotation.y) + 1)).toBeLessThan(0.05);
-  });
+  for (const place of PLACES)
+    it(`walks under its head, its feet on the floor, facing the way it goes: ${place.name}`, () => {
+      ready();
+      const d = createDocent(look);
+      // Walking the way the head faces at 1.2 m/s, eyes 1.6 m above the floor at y = 0.
+      const from = new THREE.Vector3(place.x, 1.6, place.z);
+      const way = ahead(place.yaw);
+      walk(d, 3, (t) => from.clone().addScaledVector(way, 1.2 * t), () => place.yaw);
+      expect(d.steps).toBeGreaterThan(4);
+      const feet = ["leftFoot", "rightFoot"].map((n) => world(d.model.getObjectByName(n)!));
+      // The ankles near the floor (the Docent's own 0.105 m), and the body where the head is, facing the way it walks.
+      for (const f of feet) expect(f.y).toBeGreaterThan(-0.02);
+      for (const f of feet) expect(f.y).toBeLessThan(0.3);
+      const body = d.model.children[0]!;
+      expect(new THREE.Vector3(body.position.x - place.x, 0, body.position.z - place.z).dot(way)).toBeGreaterThan(3);
+      const s = docentStance(d)!;
+      expect(s.bodyOffHead).toBeLessThan(5);
+      expect(Math.max(...s.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
+    });
   it("stands upright when still, whatever its head's pitch: hips over feet, knees near straight, feet on the floor, arms down", async () => {
     ready();
     for (const pitch of [-0.5, 0, 0.5]) {
@@ -115,6 +134,7 @@ describe("a Docent", () => {
       expect(s.hipsOff).toBeLessThan(0.03);
       expect(Math.abs(s.feetUp)).toBeLessThan(0.02);
       expect(Math.max(...s.arms)).toBeLessThan(-60);
+      expect(Math.max(...s.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
       // The pitch is the neck's and the head's, never the body's.
       expect(d.model.getObjectByName("docent")!.rotation.x).toBe(0);
       expect(Math.abs(d.model.getObjectByName("spine")!.rotation.x)).toBeLessThan(0.01);
@@ -122,13 +142,17 @@ describe("a Docent", () => {
   });
   it("is never left in the bind pose, arms out, however far off or capped it is first seen", async () => {
     ready();
-    for (const moves of ["glide", "far"] as const) {
-      const d = createDocent(look);
-      await d.ready;
-      d.head.position.set(0, 1.6, -40);
-      d.step(1 / 60, 2, moves);
-      expect(Math.max(...docentStance(d)!.arms)).toBeLessThan(-60);
-    }
+    for (const place of PLACES)
+      for (const moves of ["glide", "far"] as const) {
+        const d = createDocent(look);
+        await d.ready;
+        d.head.position.set(place.x, 1.6, place.z - 40);
+        d.head.quaternion.setFromEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
+        d.step(1 / 60, 2, moves);
+        const s = docentStance(d)!;
+        expect(Math.max(...s.arms), place.name).toBeLessThan(-60);
+        expect(Math.max(...s.handAngle), place.name).toBeLessThan(HAND_ANGLE_MOST);
+      }
   });
   it("turns its body to follow its head once the head is turned well round, and not before", () => {
     ready();
@@ -143,25 +167,34 @@ describe("a Docent", () => {
     walk(d, 3, () => new THREE.Vector3(0, 1.6, 0), () => Math.PI / 2);
     expect(Math.abs(Math.atan2(Math.sin(body.rotation.y - (Math.PI / 2 + Math.PI)), Math.cos(body.rotation.y - (Math.PI / 2 + Math.PI))))).toBeLessThan(0.1);
   });
-  it("reaches a tracked hand within its own reach, and stops at full reach past it", () => {
-    ready();
-    const d = createDocent(look);
-    walk(d, 0.3, () => new THREE.Vector3(0, 1.6, 0));
-    const right = d.hands[1];
-    right.visible = true;
-    const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
-    // In front of the right shoulder, a little low: within reach.
-    right.position.copy(shoulder).add(new THREE.Vector3(0.05, -0.2, -0.3));
-    walk(d, 0.2, () => new THREE.Vector3(0, 1.6, 0));
-    expect(world(d.model.getObjectByName("rightHand")!).distanceTo(right.position)).toBeLessThan(0.05);
-    // Two metres ahead: the arm straight toward it, never stretched.
-    right.position.copy(shoulder).add(new THREE.Vector3(0, 0, -2));
-    walk(d, 0.2, () => new THREE.Vector3(0, 1.6, 0));
-    const f = ready();
-    const reach = world(d.model.getObjectByName("rightHand")!).distanceTo(world(d.model.getObjectByName("rightUpperArm")!));
-    expect(reach).toBeLessThan(f.arms.upper + f.arms.fore + 0.005);
-    expect(reach).toBeGreaterThan(f.arms.upper + f.arms.fore - 0.05);
-  });
+  for (const place of PLACES)
+    it(`reaches a tracked hand within its own reach, its fingers along its forearm, and stops at full reach past it: ${place.name}`, () => {
+      ready();
+      const d = createDocent(look);
+      const at = () => new THREE.Vector3(place.x, 1.6, place.z);
+      const yaw = () => place.yaw;
+      walk(d, 0.3, at, yaw);
+      const right = d.hands[1];
+      right.visible = true;
+      const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
+      // In front of the right shoulder, a little low and a little out, turned with the head: within reach.
+      const way = ahead(place.yaw);
+      const out = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
+      right.position.copy(shoulder).addScaledVector(way, 0.3).addScaledVector(out, 0.05).add(new THREE.Vector3(0, -0.2, 0));
+      walk(d, 0.2, at, yaw);
+      expect(world(d.model.getObjectByName("rightHand")!).distanceTo(right.position)).toBeLessThan(0.05);
+      const s = docentStance(d)!;
+      expect(s.handsOff[1]).toBeLessThan(0.05);
+      expect(Math.max(...s.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
+      // Two metres ahead: the arm straight toward it, never stretched.
+      right.position.copy(shoulder).addScaledVector(way, 2);
+      walk(d, 0.2, at, yaw);
+      const f = ready();
+      const reach = world(d.model.getObjectByName("rightHand")!).distanceTo(world(d.model.getObjectByName("rightUpperArm")!));
+      expect(reach).toBeLessThan(f.arms.upper + f.arms.fore + 0.005);
+      expect(reach).toBeGreaterThan(f.arms.upper + f.arms.fore - 0.05);
+      expect(Math.max(...docentStance(d)!.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
+    });
   it("never turns a limb's slide, and reads its limbs' lengths from its own bones on every step", async () => {
     ready();
     const d = createDocent(look);
@@ -418,10 +451,17 @@ describe("drawn to a player's size (phase 2, slice 1)", () => {
     expect(Math.abs(s.feetUp)).toBeLessThan(0.03);
     expect(Math.abs(s.eye - 1.872)).toBeLessThan(0.04);
     expect(slide.quaternion.equals(slideTurn)).toBe(true);
-    // And walking at that size, a step at a time, its feet stay on the floor.
+    // And walking at that size, a step at a time, its feet stay on the floor: here, and away from the origin, turned.
     walk(d, 2, (t) => new THREE.Vector3(t * 1.2, 1.872, 0), () => -Math.PI / 2);
     expect(d.steps).toBeGreaterThan(2);
     expect(Math.abs(docentStance(d)!.feetUp)).toBeLessThan(0.08);
+    for (const place of PLACES.slice(1)) {
+      const way = ahead(place.yaw);
+      walk(d, 2, (t) => new THREE.Vector3(place.x, 1.872, place.z).addScaledVector(way, 1.2 * t), () => place.yaw);
+      const s = docentStance(d)!;
+      expect(Math.abs(s.feetUp), place.name).toBeLessThan(0.08);
+      expect(Math.max(...s.handAngle), place.name).toBeLessThan(HAND_ANGLE_MOST);
+    }
     // Back to its own size: as built.
     d.setSize(null);
     expect([knee.position.distanceTo(kneeRest) < 1e-9, model.scale.x, d.size]).toEqual([true, 1, null]);

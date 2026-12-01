@@ -53796,6 +53796,20 @@ if (fuv.x <= 1.0) {
         const h = figure2.hands[i];
         return h.visible ? Math.round(figure2.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1e3) / 1e3 : null;
       }),
+      // Each hand's angle off its forearm, [left, right], in degrees: how far its fingers run from the line of the
+      // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
+      handAngle: ["left", "right"].map((side, i) => {
+        const hand = model2.getObjectByName(`${side}Hand`);
+        const fingers = new Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new Quaternion()));
+        return deg(fingers.angleTo(at(`${side}Hand`).sub(at(`${side}LowerArm`))));
+      }),
+      // How far its body is turned from where its head faces, in degrees: the neck takes a turn up to 45° before the
+      // body follows.
+      bodyOffHead: (() => {
+        const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
+        const look = new Vector3(0, 0, -1).applyQuaternion(figure2.head.getWorldQuaternion(new Quaternion())).setY(0);
+        return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
+      })(),
       // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
       reaching: ["left", "right"].flatMap((side, i) => {
         const h = figure2.hands[i];

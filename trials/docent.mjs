@@ -159,6 +159,10 @@ try {
   results.standing = standing;
   const upright = (s) => s && Math.max(...s.knees) < 15 && s.hipsOff < 0.06 && Math.abs(s.feetUp) < 0.03 && Math.max(...s.arms) < -60;
   check("Ada standing still is drawn upright: hips over feet, knees near straight, feet on the floor, arms down", standing.every((x) => upright(x.stance)), standing);
+  // Each hand's angle off its forearm (the agents session's D158: a hand turned by the body's turn twice over sat
+  // 20 to 150 degrees off it). Ada walked across and turned: her hands as Ben sees them, standing and walking.
+  results["Ada's hands off her forearms, as Ben sees her"] = { standing: standing.map((x) => x.stance.handAngle), afterWalking: after.stance?.handAngle ?? null };
+  check("her hands lie along her forearms, walking and standing, turned (within 5 degrees)", [...standing.map((x) => x.stance.handAngle), after.stance?.handAngle].every((a) => a && Math.max(...a) < 5), results["Ada's hands off her forearms, as Ben sees her"]);
   await ben.page.screenshot({ path: join(shots, "room-ben-sees-ada-standing.png") });
   // Face to face: Ada turned to Ben, a step in front of him, for a picture of her screens.
   await ada.ev(() => window.__nswpTest.face(180));
@@ -241,6 +245,10 @@ try {
   const fifty = await page.evaluate(() => window.docentTrial.stances());
   const armsOut = fifty.filter((s) => Math.max(...s.arms) > -20);
   check("of fifty walking, none has its arms out in the bind pose", armsOut.length === 0, armsOut);
+  // Each spread out and turned its own way as it walks round its circle: every hand along its forearm.
+  const handsOff = fifty.filter((s) => Math.max(...s.handAngle) >= 5).map((s) => s.handAngle);
+  results["fifty walking: the largest hand angle off a forearm, in degrees"] = Math.max(...fifty.flatMap((s) => s.handAngle));
+  check("of fifty walking, every hand lies along its forearm (within 5 degrees)", handsOff.length === 0, handsOff);
   check("of fifty from 2 m to 40 m, those within 12 m move fully, the rest more simply", cost[50].full <= 16 && cost[50].full + cost[50].far + cost[50].glide === 50 && cost[50].glide > 0, cost[50]);
   // Three draw calls each (body, eye, chest), and one or two for an accessory, worn only nearer than LOD2.
   const nearer = cost[50].levels[0] + cost[50].levels[1];
@@ -254,6 +262,13 @@ try {
   await page.evaluate(() => window.docentTrial.setup(4, "facing"));
   const still = await page.evaluate(() => window.docentTrial.stances());
   check("four standing still stand upright: knees near straight, hips over feet, arms hanging", still.every((s) => Math.max(...s.knees) < 15 && s.hipsOff < 0.06 && Math.max(...s.arms) < -60), still);
+  check("and each turned its own way, its hands along its forearms (within 5 degrees)", still.every((s) => Math.max(...s.handAngle) < 5), still.map((s) => s.handAngle));
+  // Reaching: each one's hands held out to its sides, as tracked hands are, its arms reaching for them.
+  await page.evaluate(() => window.docentTrial.armsOut(true));
+  const reaching = await page.evaluate(() => window.docentTrial.stances());
+  results["four reaching: hands off forearms, and wrists off the hands they reach for"] = reaching.map((s) => ({ handAngle: s.handAngle, handsOff: s.handsOff }));
+  check("four reaching, each turned its own way: hands along forearms (within 5 degrees)", reaching.every((s) => Math.max(...s.handAngle) < 5), results["four reaching: hands off forearms, and wrists off the hands they reach for"]);
+  await page.evaluate(() => window.docentTrial.armsOut(false));
   await page.evaluate(() => window.docentTrial.look([0, 1.5, 6], [0, 1.0, 2]));
   await page.screenshot({ path: join(shots, "close-four-looks.png"), timeout: 120000 });
   // Thirty, all within 12 m: the cap, not the distance, decides.
