@@ -610,3 +610,19 @@ Pictures go to the orchestrator with each; none is committed.
   - **The selfie** shows them at their size.
 - **What a world may report to its client** gained `size`, and `ownSize` only as off (`MENU_REPORTED`). A link never carries `size` and is never read for it (`encodeSettings`, `decodeSettings`).
 - **Seated:** a seated visitor is read and said as seated. Their Docent is drawn at their standing size until slice 4 sits it.
+
+## Phase 2, slice 3, part one, as built (2026-12-01): hands from grips
+
+- **The room's pose carries where each hand grips** (WebXR's grip space), not its target ray. That is the same 88 bytes with a new meaning, which protocol/06 now gives.
+  - Older readers draw a hand a few centimetres nearer where it really is.
+  - Nothing reads the pose's hands as a ray: aiming and the visitor's own held thing use the ray on their own page.
+  - So no new word was needed, nor a grip offset said once, which tracked hands would break, as their grip moves against their ray.
+- **A tracked hand's grip too** (`own-grips.ts`). three.js reads an input's grip space only where no hand is drawn for it, and the kit draws tracked hands' joints (`getHand`), so for a tracked hand its grip stays hidden. Its grip space is read here instead, each frame, from the frame being drawn. Without that, a visitor with bare hands sent no hands at all (the orchestrator's reading of the first version).
+- **Which hand is which** comes from each input's own `handedness` (its `connected` event). Before, the first slot was taken as the left.
+- **The Docent's palm goes on the grip.**
+  - The hand is turned as the grip is: the fingers along its −Y, the palm toward +X on a left hand and −X on a right.
+  - The wrist is the file's palm node back from there.
+  - The elbow is bent toward where the grip says the forearm runs.
+  - In the trial, both palms land on Ada's grips (0 cm), her hands 4.4° off her forearms: the palm sits 3 cm out of the hand. By the agents session's knuckle measure that is near their 6 to 10°, the same posture.
+- **The reach is read from the grips, from where the Docent's own shoulder is:** 0.276 m out, 0.355 m down and 0.243 m back of its eye, scaled as its body is for the eye height (`sizeBody`, held to `docentFit` and the file by a test), less 6.4 cm from the grip back to the wrist. Measured from beside the head, as in slice 2, its palms fell 5 cm short.
+- **Not this part:** the `hands:` word and the hand clips sampled at an amount (part two); a held thing in the palm.

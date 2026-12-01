@@ -6,6 +6,7 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
+import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
@@ -61,9 +62,14 @@ export interface PresenceOptions {
    * What says whether the visitor is in a headset: a Three.js renderer, or for a world drawn by something else,
    * anything that answers the same two questions.
    */
-  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null } };
-  /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`. */
+  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null; getControllerGrip?(i: number): THREE.Object3D; getFrame?(): XRFrame | null; getReferenceSpace?(): XRReferenceSpace | null } };
+  /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`: where each hand points, for aiming. */
   controllers: THREE.Object3D[];
+  /**
+   * Where each hand grips, as from `renderer.xr.getControllerGrip(i)` (WebXR's grip space): what the room is told of
+   * a hand, and what a visitor's reach is read from. Left out, the renderer's own, put beside the controllers.
+   */
+  grips?: THREE.Object3D[];
   /** CSS colour for name labels. */
   labelColor?: string;
   /**
@@ -589,6 +595,12 @@ export function createPresence(d: PresenceOptions): Presence {
   const changed = () => d.onChange?.();
   const listener = new THREE.AudioListener();
   d.camera.add(listener);
+
+  // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
+  // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
+  // (`d.controllers`) are where a hand points: aiming, and the visitor's own held thing, which they aim.
+  const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
+  const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
   const avatars = new Map<string, Avatar>();
   const pendingStreams = new Map<string, MediaStream>();
@@ -1379,8 +1391,8 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.getWorldPosition(sizeHead);
     d.camera.getWorldQuaternion(sizeTurn);
     d.rig.getWorldPosition(sizeFloor);
-    const sizeHand = (c: THREE.Object3D | undefined) => (c?.visible ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
-    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
+    const sizeHand = (c: THREE.Object3D | null) => (c ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
+    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
   };
   onOwnSizeChange(() => {
     if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
@@ -1389,8 +1401,11 @@ export function createPresence(d: PresenceOptions): Presence {
   const ownPose = (): Pose => {
     const pose: Pose = { head: worldTransform(d.camera) };
     if (d.renderer.xr.isPresenting) {
-      if (d.controllers[0]?.visible) pose.left = worldTransform(d.controllers[0]);
-      if (d.controllers[1]?.visible) pose.right = worldTransform(d.controllers[1]);
+      // Where each hand grips: where a Docent's palm goes, and a held thing (docs/plans/docent-figure.md, slice 3).
+      const left = gripOf("left");
+      const right = gripOf("right");
+      if (left) pose.left = worldTransform(left);
+      if (right) pose.right = worldTransform(right);
     }
     return pose;
   };
@@ -1976,6 +1991,8 @@ export function createPresence(d: PresenceOptions): Presence {
       tendArrival();
       tendMusic(dt);
       placeMine(dt);
+      // A tracked hand's grip, read from the frame being drawn.
+      if (d.renderer.xr.isPresenting) ownGrips.tend();
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);

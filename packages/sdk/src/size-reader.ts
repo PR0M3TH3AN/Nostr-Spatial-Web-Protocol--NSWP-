@@ -8,8 +8,8 @@
  *   rolled within 15°) and steady (rising or falling under 0.1 m a second), as people stand at ease. The 90th
  *   percentile of the last minute of those, in 1 cm steps: a crouch or a look at the floor doesn't shrink anyone, and
  *   a moment on tiptoe doesn't grow them.
- * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to where
- *   the hand is held, which is where the Docent's wrist goes. The 95th percentile over the visit: it never shrinks, as people reach out often
+ * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to the
+ *   wrist: where the hand grips, less the hand's own length to its grip (the Docent puts its palm on the grip). The 95th percentile over the visit: it never shrinks, as people reach out often
  *   and rarely all the way. Until a longer one is seen, a person's proportion of their eye height.
  * - **Seated:** a reach long for how low the head is (over 0.42 of the eye height; a standing person's is about
  *   0.35) is someone seated. Their standing eye is then taken from their reach.
@@ -38,15 +38,24 @@ export const SIZE_READING = {
   /** A reach over this share of the eye height is someone seated. */
   seated: 0.42,
   /**
-   * Where a shoulder is, from the eye: down and to the side, as shares of the eye height. As the Docent's own sit at
-   * the eye height worlds stand people at (0.36 m down and 0.28 m out of 1.6), so that the reach read is the arm its
-   * Docent needs: measured from the shoulders of a person it would be wider, and a Docent's hand held all the way
-   * out fell short of the visitor's (the trial, 2026-11-30: 7 to 13 cm).
+   * Where a shoulder is from the eye, in metres, as the kit's Docent has it at its own size (its eye at 1.567 m): out
+   * to the side, down, and back, its eye being a screen on the front of its head. Scaled as its body is for the eye
+   * height read (`sizeBody`), so that the reach read is the arm its Docent needs to put its palm on the grip. From
+   * beside the head, as before slice 3, its palms fell 5 cm short in the headset trial.
    */
-  shoulderDown: 0.23,
-  shoulderOut: 0.17,
-  /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
-  wrist: 0,
+  shoulder: { out: 0.276, down: 0.355, back: 0.243 },
+  /**
+   * How the Docent's body is scaled for an eye height (`docentFit`): its legs alone make eye heights from `legs[0]`
+   * to `legs[1]`; past them the whole body is scaled, within `body`.
+   */
+  legs: [1.418, 1.738],
+  body: [0.92, 1.075],
+  /**
+   * From where the hand grips back to the wrist, in metres. A hand is read where it grips (WebXR's grip space, the
+   * middle of the curled fingers), and the Docent puts its palm there: its palm node is 6.35 cm on along the hand
+   * and 3 cm out of the palm, so a straight arm's grip is this much past its wrist.
+   */
+  wrist: 0.064,
   /** A change smaller than this is not said, and none oftener than this. */
   changeMetres: 0.03,
   changeSeconds: 5,
@@ -56,13 +65,20 @@ export interface SizeReader {
   /**
    * One frame in a headset, `dt` seconds after the last. `eye` is the head's height above the floor its visitor stands
    * on; `head` where it is and `turn` which way it faces, as a quaternion [x, y, z, w]; `hands` where each hand's grip
-   * is ([left, right], null where it isn't tracked), all in the same space as `head`.
+   * is ([left, right], WebXR's grip space; null where it isn't tracked), all in the same space as `head`.
    */
   sample(eye: number, head: readonly [number, number, number], turn: readonly [number, number, number, number], hands: readonly ([number, number, number] | null)[], dt: number): void;
   /** The size read so far, or what it began from; null until there is either. */
   readonly size: PlayerSize | null;
   /** Called with each change worth saying. Returns how to stop. */
   onChange(fn: (size: PlayerSize) => void): () => void;
+}
+
+/** The Docent's body scale for an eye height, as its fit has it (`SIZE_READING.legs`, `.body`). */
+export function sizeBody(eye: number): number {
+  const R = SIZE_READING;
+  const legsEye = Math.min(R.legs[1], Math.max(R.legs[0], eye));
+  return Math.min(R.body[1], Math.max(R.body[0], eye / legsEye));
 }
 
 /** A count of samples in 1 cm steps, and a percentile of it. */
@@ -164,10 +180,14 @@ export function createSizeReader(from: PlayerSize | null = null): SizeReader {
       // The reach: each hand from its own shoulder, placed from the head.
       const standing = eyes.at(R.eyeAt) ?? eye;
       const [lx, lz] = leftOf(turn);
+      const k = sizeBody(standing);
       hands.forEach((hand, i) => {
         if (!hand) return;
         const side = i === 0 ? 1 : -1;
-        const shoulder = [head[0] + lx * side * R.shoulderOut * standing, head[1] - R.shoulderDown * standing, head[2] + lz * side * R.shoulderOut * standing];
+        // Out to its side, down, and back. Back is the left turned a quarter: (lz, -lx), so +Z for a head facing -Z.
+        const out = R.shoulder.out * k * side;
+        const back = R.shoulder.back * k;
+        const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
         const d = Math.hypot(hand[0] - shoulder[0]!, hand[1] - shoulder[1]!, hand[2] - shoulder[2]!) - R.wrist;
         if (d > 0.1 && d < 1.2) reaches.add(d);
       });

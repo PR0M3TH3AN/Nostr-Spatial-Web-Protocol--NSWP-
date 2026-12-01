@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent's hands from where the visitor grips** (phase 2, slice 3, part one; SDK `presence.ts` (`PresenceOptions.grips`), `own-grips.ts` (`createOwnGrips`, `OwnGrips`), `docent.ts` (the palm on the grip, `Body.palms`), `size-reader.ts` (`SIZE_READING.shoulder`, `.legs`, `.body`, `.wrist`, `sizeBody`); protocol/06; `trials/docent-headset.mjs`, the test hook `xrHands`).
+  - **The room is told where each hand grips** (WebXR's grip space), not where it points: the same 88 bytes, each hand now the middle of the curled fingers, turned as the hand is. Held or tracked: three.js leaves its own grip hidden for a tracked hand, so its grip space is read from the frame (`own-grips.ts`, `createOwnGrips`). Which hand is which comes from the input itself, not its slot. Aiming, and the visitor's own held thing, stay on the target ray.
+  - **Others see the Docent's palm on that grip,** its hand turned as the visitor's is, its elbow bent toward the forearm the grip implies.
+  - **A reach is read from the grips, from where the Docent's own shoulder is:** out, down and back of its eye (its eye is a screen on the front of its head), scaled as its body is, back to the wrist. Read from beside the head as before, a Docent's palms fell 5 cm short of the grips.
+  - **Found on the way:** the made-up headset draws one eye's view, its camera 3.15 cm to the left of the head's middle, and the headset trial's Ada had a reach under the 0.635 m a reader takes until it sees a longer one. Those, not the controllers, were slice 2's long reaches and its 6.9 cm short wrist.
+
 ## 0.103.1
 
 - **A Bag tile no longer stays unnamed when its only relay with the note opens late** (core `queryRelays`, `RELAY_ANSWER_MS`; SDK `item-store.ts`, `ITEM_ASK_AGAIN`). On the live portal (0.103.0), one tile in two first visits stayed its raw name for 45 s.

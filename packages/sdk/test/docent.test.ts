@@ -8,6 +8,7 @@ import { createDocent, docentFile, docentFit, docentPlan, docentStance, DOCENT_B
 import { twoBone, Walker } from "../src/docent-walk.js";
 import { inPalette } from "../src/docent-paint.js";
 import { docentForTests } from "./docent-file.js";
+import { SIZE_READING, sizeBody } from "../src/size-reader.js";
 
 let file: Awaited<ReturnType<typeof docentForTests>>;
 beforeAll(async () => {
@@ -177,17 +178,29 @@ describe("a Docent", () => {
       const right = d.hands[1];
       right.visible = true;
       const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
-      // In front of the right shoulder, a little low and a little out, turned with the head: within reach.
+      // Held as a person holds a controller (WebXR's grip space): +Y back along the forearm, the back of the right
+      // hand out, the grip a hand's length past the wrist (the file's palm: 6.35 cm on, 3 cm out of the palm).
       const way = ahead(place.yaw);
       const out = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
-      right.position.copy(shoulder).addScaledVector(way, 0.3).addScaledVector(out, 0.05).add(new THREE.Vector3(0, -0.2, 0));
+      const grip = (wrist: THREE.Vector3, along: THREE.Vector3) => {
+        const y = along.clone().normalize().negate();
+        const x = out.clone().addScaledVector(y, -out.dot(y)).normalize();
+        right.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+        // The palm faces -X: in, toward the body.
+        right.position.copy(wrist).addScaledVector(y, -0.0635).addScaledVector(x, -0.03);
+      };
+      // Within reach: the upper arm down, the forearm ahead, the elbow bent square.
+      const f0 = ready();
+      const elbowAt = shoulder.clone().add(new THREE.Vector3(0, -f0.arms.upper, 0)).addScaledVector(out, 0.03);
+      grip(elbowAt.clone().addScaledVector(way, f0.arms.fore), way);
       walk(d, 0.2, at, yaw);
-      expect(world(d.model.getObjectByName("rightHand")!).distanceTo(right.position)).toBeLessThan(0.05);
+      // Its palm on the grip, and its hand along its forearm.
+      expect(world(d.model.getObjectByName("rightPalm")!).distanceTo(right.position)).toBeLessThan(0.02);
       const s = docentStance(d)!;
-      expect(s.handsOff[1]).toBeLessThan(0.05);
+      expect(s.handsOff[1]).toBeLessThan(0.02);
       expect(Math.max(...s.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
       // Two metres ahead: the arm straight toward it, never stretched.
-      right.position.copy(shoulder).addScaledVector(way, 2);
+      grip(shoulder.clone().addScaledVector(way, 2), way);
       walk(d, 0.2, at, yaw);
       const f = ready();
       const reach = world(d.model.getObjectByName("rightHand")!).distanceTo(world(d.model.getObjectByName("rightUpperArm")!));
@@ -403,6 +416,20 @@ describe("the tell between an agent and a person", () => {
 
 describe("drawn to a player's size (phase 2, slice 1)", () => {
   const near = (a: number, b: number, d = 0.005) => Math.abs(a - b) <= d;
+  it("has its shoulders and its body's scale where the size reader measures a reach from", () => {
+    // The reader (size-reader.ts) has no file: its numbers must be this file's, or a Docent's palm misses the grip.
+    const f = ready();
+    const d = createDocent(look);
+    walk(d, 0.1, () => new THREE.Vector3(0, f.eyes, 0));
+    const model = d.model.getObjectByName("docent")!;
+    model.rotation.set(0, 0, 0);
+    model.updateMatrixWorld(true);
+    const local = (n: string) => model.worldToLocal(world(model.getObjectByName(n)!));
+    const from = local("leftUpperArm").sub(local("eye"));
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    expect([r(from.x), r(-from.y), r(-from.z)]).toEqual([SIZE_READING.shoulder.out, SIZE_READING.shoulder.down, SIZE_READING.shoulder.back]);
+    for (const eye of [1.31, 1.42, 1.6, 1.73, 1.8, 1.872, 2.1]) expect(Math.abs(sizeBody(eye) - docentFit(f, { eye, reach: 0.6 }).body)).toBeLessThan(0.005);
+  });
   it("reads the limbs' ranges from the file, as the artist wrote them", () => {
     const f = ready();
     expect([f.ranges.thigh.kmax, f.ranges.shin.kmax, f.ranges.upper_arm.kmin, f.ranges.forearm.kmax]).toEqual([1.294, 1.22, 0.8, 1.341]);
