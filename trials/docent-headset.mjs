@@ -2,7 +2,7 @@
 //
 // Slice 2, the size read and said: in this checkout's build of the Grove, three visitors in made-up Quest 3s (iwer)
 // and one at a desk, all in its room, with this script as the stand-in relay. Ada stands with her eyes at 1.80 m and
-// her arms held out, 0.62 m from shoulder to wrist; Cal sits, his eyes at 1.15 m and his reach 0.60 m; Dee stands at
+// her arms held out, 0.66 m from shoulder to wrist (longer than the 0.635 a reader takes until it sees one); Cal sits, his eyes at 1.15 m and his reach 0.60 m; Dee stands at
 // 1.70 m with "Drawn at my own size" off. What should happen: Ada's and Cal's headsets read their sizes and the room
 // is told (Cal as seated, standing as tall as his reach says); Ben, at the desk, sees their Docents grow to them,
 // eased, never at a jump, Ada's eye at hers and its wrists where her hands are; Dee's size is never read or said,
@@ -212,14 +212,14 @@ try {
   const dee = await visitor("Dee", { headset: true, off: true });
   const keys = { ada: await until(ada.page, () => ada.ev(() => window.__nswpTest.selfKey())), cal: await until(cal.page, () => cal.ev(() => window.__nswpTest.selfKey())), dee: await until(dee.page, () => dee.ev(() => window.__nswpTest.selfKey())) };
   check("all four in the room", !!(await until(ben.page, async () => (await ben.ev(() => window.__nswpTest.roomInfo())).length === 3)), await ben.ev(() => window.__nswpTest.roomInfo().length));
-  const inA = await intoHeadset(ada, { eye: 1.8, reach: 0.62 });
+  const inA = await intoHeadset(ada, { eye: 1.8, reach: 0.66 });
   // Where her page has her rays and grips, against where this script means her grips to be.
   await ada.page.waitForTimeout(2000);
   const handsA = await ada.ev(() => window.__nswpTest.xrHands());
   results["Ada's head, rays and grips, in her page"] = handsA;
   const kA = 1.8 / 1.738;
   const gripOut = handsA.hands.map((h) => Math.abs(h.grip[0] - handsA.head[0]));
-  check("her grips are a hand's length past her wrists, from her head (6.35 cm on)", gripOut.every((d) => Math.abs(d - (0.276 * kA + 0.62 + 0.0635)) < 0.002), gripOut);
+  check("her grips are a hand's length past her wrists, from her head (6.35 cm on)", gripOut.every((d) => Math.abs(d - (0.276 * kA + 0.66 + 0.0635)) < 0.002), gripOut);
   // Side by side in their own rooms' space, a little apart: Dee to Ada's left, Cal to her right.
   const inC = await intoHeadset(cal, { eye: 1.15, reach: 0.6, x: 2.2 });
   const inD = await intoHeadset(dee, { eye: 1.7, reach: 0.6, x: -2.2 });
@@ -240,7 +240,7 @@ try {
   const started = Date.now();
   const readA = await until(ada.page, () => ada.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Ada's headset read, and after how long here"] = { read: readA, seconds: Math.round((Date.now() - started) / 1000) };
-  check("Ada's headset reads her: eye 1.80 m, reach 0.62 m within 1 cm, standing, from her grips", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.62) <= 0.01 && readA?.sitting === false, readA);
+  check("Ada's headset reads her: eye 1.80 m, reach 0.66 m within 1 cm, standing, from her grips", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.66) <= 0.01 && readA?.sitting === false, readA);
   const readC = await until(cal.page, () => cal.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Cal's headset read"] = readC;
   check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.01 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
