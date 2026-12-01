@@ -571,3 +571,22 @@ with this plan's PR.
      colour, which goes when you stand. In a world with a seat, it sits in it.
 
 Pictures go to the orchestrator with each; none is committed.
+
+## Phase 2, slice 1, as built (2026-11-30): the fit
+
+- `docentFit(file, size)` and `DocentFigure.setSize(size | null)`, with `size` and `fit` to read. The ranges are
+  read from the file's `extras.bitportal.limbs`, the artist's numbers where a file doesn't say them.
+- **Two segments share a factor until one reaches the end of its range, and the other carries on alone.** So
+  the thigh goes on to 1.294 after the shin stops at 1.22, and the forearm to 1.341 after the upper arm stops at
+  1.25.
+- **The hips are raised with the legs**, by what the legs gain times the walker's standing share (0.995). So the
+  knees stay near straight at every size, about 9° as built.
+- **The model is scaled at its root.** The walker steps in the world's metres (the legs and arms times the scale),
+  and its points are divided by the scale into the model's own space.
+- **As this file stands,** the legs alone reach an eye height of 1.418 to 1.738 m, a little under the artist's
+  1.42 to 1.74, which were measured with the legs straight. With the body's 8 percent, that becomes 1.30 to
+  1.87 m. A 2.00 m player's eye (1.872) is drawn 3 mm short.
+- **Where a sized Docent's feet go:** its visitor's own eye height below their head. Bending its knees for a
+  head held lower than its smallest stance comes with the size read in a headset (slice 2), where the floor
+  is known.
+- **Mended:** measuring the same file twice lowered its hips twice. Only tests measure it twice.

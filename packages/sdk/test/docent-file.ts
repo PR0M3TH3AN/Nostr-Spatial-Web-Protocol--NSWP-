@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-export async function docentForTests(): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+export async function docentForTests(): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[]; extras: unknown }> {
   const glb = readFileSync(new URL("../assets/docent/docent.glb", import.meta.url));
   const jsonLength = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString("utf8"));
@@ -26,5 +26,5 @@ export async function docentForTests(): Promise<{ scene: THREE.Group; animations
   head.writeUInt32LE(0x4e4f534a, 16);
   const out = Buffer.concat([head, text, bin]);
   const gltf = await new GLTFLoader().parseAsync(out.buffer.slice(out.byteOffset, out.byteOffset + out.length) as ArrayBuffer, "");
-  return { scene: gltf.scene, animations: gltf.animations };
+  return { scene: gltf.scene, animations: gltf.animations, extras: gltf.userData };
 }

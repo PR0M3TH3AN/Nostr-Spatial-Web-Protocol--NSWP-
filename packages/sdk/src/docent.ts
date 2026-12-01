@@ -21,7 +21,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { emojiOnly, generatedLook, type Look } from "@nswp/core";
+import { emojiOnly, generatedLook, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
@@ -92,6 +92,16 @@ export interface DocentFigure extends Figure {
    * mark, large.
    */
   setChest(banner: HTMLCanvasElement | null): void;
+  /**
+   * Draw it to a visitor's size (docs/plans/docent-figure.md, phase 2), or at its own with null: its legs from the
+   * eye height, the rest as the whole body, its arms from the reach, each within the file's ranges (`docentFit`).
+   * Its feet go `eye` below its head, on the floor its visitor stands on.
+   */
+  setSize(size: PlayerSize | null): void;
+  /** The size it is drawn to, or null for its own. */
+  readonly size: PlayerSize | null;
+  /** How that size is drawn (`docentFit`), or null: for tests. */
+  readonly fit: DocentFit | null;
   /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
   readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation"; head: "hat" | "accessory" | "none" };
   /** Steps taken: for tests. */
@@ -129,6 +139,82 @@ interface DocentFile {
   ankleY: number;
   eyes: number;
   eyeZ: number;
+  /** How far each limb segment may be lengthened or shortened, as a factor of what it is (`extras.bitportal.limbs`). */
+  ranges: DocentRanges;
+}
+
+/** Each segment's range, and the two bones a change to it moves (`<side>` for "left" or "right"). */
+export interface DocentRange {
+  kmin: number;
+  kmax: number;
+  moves: readonly string[];
+}
+export interface DocentRanges {
+  upper_arm: DocentRange;
+  forearm: DocentRange;
+  thigh: DocentRange;
+  shin: DocentRange;
+}
+/** The artist's ranges (bitportal-art PLAYER.md), for a file that doesn't say its own. */
+const DOCENT_RANGES: DocentRanges = {
+  upper_arm: { kmin: 0.8, kmax: 1.25, moves: ["<side>LowerArm", "<side>UpperArmSlide"] },
+  forearm: { kmin: 0.8, kmax: 1.341, moves: ["<side>Hand", "<side>LowerArmSlide"] },
+  thigh: { kmin: 0.78, kmax: 1.294, moves: ["<side>LowerLeg", "<side>UpperLegSlide"] },
+  shin: { kmin: 0.78, kmax: 1.22, moves: ["<side>Foot", "<side>LowerLegSlide"] },
+};
+/** How far past its limbs' ranges the whole body is scaled, either way (the orchestrator, on the artist's advice). */
+export const DOCENT_BODY_SCALE = [0.92, 1.075] as const;
+
+/** The file's own ranges where it says them whole, else the artist's. */
+function docentRanges(extras: unknown): DocentRanges {
+  const limbs = (extras as { bitportal?: { limbs?: Record<string, unknown> } } | null | undefined)?.bitportal?.limbs;
+  const one = (name: keyof DocentRanges): DocentRange => {
+    const r = limbs?.[name] as { kmin?: unknown; kmax?: unknown; moves?: unknown } | undefined;
+    const ok = r && typeof r.kmin === "number" && typeof r.kmax === "number" && r.kmin > 0 && r.kmin <= 1 && r.kmax >= 1 && r.kmax < 3 && Array.isArray(r.moves) && r.moves.length === 2 && r.moves.every((m) => typeof m === "string" && /^<side>[A-Za-z]+$/.test(m));
+    return ok ? { kmin: r.kmin as number, kmax: r.kmax as number, moves: r.moves as string[] } : DOCENT_RANGES[name];
+  };
+  return { upper_arm: one("upper_arm"), forearm: one("forearm"), thigh: one("thigh"), shin: one("shin") };
+}
+
+/** How a Docent is drawn to a size: each segment's factor, and the whole body's. */
+export interface DocentFit {
+  legs: { thigh: number; shin: number };
+  upperArm: number;
+  forearm: number;
+  body: number;
+  /** The eye height and the reach it comes to, drawn: short of what was asked only past every range. */
+  eye: number;
+  reach: number;
+}
+
+/**
+ * Fit the Docent to a size, by the artist's rule (docs/plans/docent-figure.md, phase 2): the legs from the eye, the
+ * remainder as the whole body, then the arms from the reach. Two segments share a factor until one reaches the end
+ * of its range, and the other carries on alone. Worked out from the file's own lengths and ranges, never constants.
+ */
+export function docentFit(file: Pick<DocentFile, "eyes" | "legs" | "arms" | "ranges">, size: Pick<PlayerSize, "eye" | "reach">): DocentFit {
+  const fitWithin = (k: number, r: DocentRange) => Math.min(r.kmax, Math.max(r.kmin, k));
+  /** Lengthen two segments by `want` metres between them: alike, then the one with range left alone. */
+  const share = (want: number, a: number, ra: DocentRange, b: number, rb: DocentRange): [number, number] => {
+    const k = 1 + want / (a + b);
+    let ka = fitWithin(k, ra);
+    let kb = fitWithin(k, rb);
+    const left = want - (ka - 1) * a - (kb - 1) * b;
+    if (Math.abs(left) > 1e-9) {
+      if (ka === fitWithin(ka + left / a, ra)) kb = fitWithin(kb + left / b, rb);
+      else ka = fitWithin(ka + left / a, ra);
+    }
+    return [ka, kb];
+  };
+  const eye = Number.isFinite(size.eye) && size.eye > 0 ? size.eye : file.eyes;
+  // The hips stand at `WALK_STANDING` of the legs' reach, so the eye rises by that share of what the legs gain.
+  const [thigh, shin] = share((eye - file.eyes) / WALK_STANDING, file.legs.thigh, file.ranges.thigh, file.legs.shin, file.ranges.shin);
+  const legsEye = file.eyes + ((thigh - 1) * file.legs.thigh + (shin - 1) * file.legs.shin) * WALK_STANDING;
+  const body = Math.min(DOCENT_BODY_SCALE[1], Math.max(DOCENT_BODY_SCALE[0], eye / legsEye));
+  const built = file.arms.upper + file.arms.fore;
+  const reach = Number.isFinite(size.reach) && size.reach > 0 ? size.reach : built * body;
+  const [upperArm, forearm] = share(reach / body - built, file.arms.upper, file.ranges.upper_arm, file.arms.fore, file.ranges.forearm);
+  return { legs: { thigh, shin }, upperArm, forearm, body, eye: legsEye * body, reach: (upperArm * file.arms.upper + forearm * file.arms.fore) * body };
 }
 
 let docentLoader: GLTFLoader | null = null;
@@ -150,7 +236,7 @@ export function docentFile(at?: string): Promise<DocentFile | null> {
   if (!got) {
     got = (docentLoader ??= new GLTFLoader())
       .loadAsync(`${base}docent.glb`)
-      .then((gltf) => measureDocent(gltf.scene, gltf.animations))
+      .then((gltf) => measureDocent(gltf.scene, gltf.animations, gltf.userData))
       .catch(() => null)
       .then((file) => {
         docentLoaded.set(base, file);
@@ -167,9 +253,9 @@ export function docentFileNow(at?: string): DocentFile | null | undefined {
 }
 
 /** For tests: hand in a file as if it had been fetched from `at`. */
-export function setDocentFile(scene: THREE.Object3D, clips: THREE.AnimationClip[], at?: string): DocentFile | null {
+export function setDocentFile(scene: THREE.Object3D, clips: THREE.AnimationClip[], at?: string, extras?: unknown): DocentFile | null {
   const base = docentFolder(at);
-  const file = measureDocent(scene, clips);
+  const file = measureDocent(scene, clips, extras);
   docentLoaded.set(base, file);
   docentFiles.set(base, Promise.resolve(file));
   return file;
@@ -229,10 +315,15 @@ function docentTorso(model: THREE.Object3D): Torso | null {
 }
 
 /** The Docent's measurements, from its own bones. Null for a file without the bones a Docent has. */
-function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[]): DocentFile | null {
+function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[], extras?: unknown): DocentFile | null {
   const names: string[] = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
   names.push("hips", "spine", "neck", "head");
   if (names.some((n) => !scene.getObjectByName(n))) return null;
+  // Measured from the file as it came, every time: the hips are lowered below (the walker's stance), and the ankles
+  // come down with them, so measuring the same file twice would lower them twice.
+  const hipsBone = scene.getObjectByName("hips")!;
+  if (typeof hipsBone.userData.nswpRestY === "number") hipsBone.position.y = hipsBone.userData.nswpRestY;
+  else hipsBone.userData.nswpRestY = hipsBone.position.y;
   scene.updateMatrixWorld(true);
   const at = (name: string) => scene.worldToLocal(scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()));
   const hipY = at("leftUpperLeg").y;
@@ -261,7 +352,7 @@ function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[]): Doc
     halfZ: Math.max(0.12, Math.abs(shoulder.x) * 0.62),
   };
   const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
-  return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z) };
+  return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
 }
 
 /**
@@ -338,6 +429,8 @@ interface Body {
   legs: LegShape;
   arms: ArmShape;
   measure(): void;
+  /** Draw it to a fit (`docentFit`), or as built with null: the slides and next joints set, the hips raised, the body scaled. */
+  fit(fit: DocentFit | null): void;
   /** Turns a hand so its fingers run and its palm faces as asked, in the model's space. */
   turnHand(side: number, fingers: THREE.Vector3, palm: THREE.Vector3): void;
 }
@@ -403,12 +496,32 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   });
   const legs: LegShape = { ...file.legs };
   const arms: ArmShape = { ...file.arms };
+  // Where each joint a fit moves rests, as built: a segment is lengthened by moving its next joint and its slide
+  // along it, both to their rest translation times its factor, and a slide is never turned (PLAYER.md).
+  const hipsBone = bone("hips");
+  const hipsRest = hipsBone.position.y;
+  const rests = new Map<THREE.Object3D, THREE.Vector3>();
+  const moved = (r: DocentRange) => ["left", "right"].flatMap((side) => r.moves.map((m) => model.getObjectByName(m.replace("<side>", side))).filter((o): o is THREE.Object3D => !!o));
+  for (const r of Object.values(file.ranges)) for (const o of moved(r)) rests.set(o, o.position.clone());
   return {
     model,
     file,
     limbs,
     legs,
     arms,
+    fit(f) {
+      const set = (r: DocentRange, k: number) => {
+        for (const o of moved(r)) o.position.copy(rests.get(o)!).multiplyScalar(k);
+      };
+      set(file.ranges.thigh, f?.legs.thigh ?? 1);
+      set(file.ranges.shin, f?.legs.shin ?? 1);
+      set(file.ranges.upper_arm, f?.upperArm ?? 1);
+      set(file.ranges.forearm, f?.forearm ?? 1);
+      // The hips stand as high over the longer legs as they did over the built ones.
+      hipsBone.position.y = hipsRest + (f ? ((f.legs.thigh - 1) * file.legs.thigh + (f.legs.shin - 1) * file.legs.shin) * WALK_STANDING : 0);
+      model.scale.setScalar(f?.body ?? 1);
+      model.updateMatrixWorld(true);
+    },
     // A segment's length is how far its next joint sits along it: the translation phase 2 sets.
     measure() {
       legs.thigh = limbs.legs[0]!.low.position.length();
@@ -470,6 +583,22 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const walkedAt = new THREE.Vector3();
   let disposed = false;
   const materials: THREE.Material[] = [];
+  /** The size it is drawn to and how; and its legs and arms in the world's metres, which its walker steps with. */
+  let sized: PlayerSize | null = null;
+  let fitted: DocentFit | null = null;
+  let scale = 1;
+  const worldLegs: LegShape = { thigh: 0, shin: 0, hipWidth: 0, lift: 0 };
+  const worldArms: ArmShape = { upper: 0, fore: 0, shoulderWidth: 0, shoulderHeight: 0 };
+  const toWorld = (b: Body) => {
+    worldLegs.thigh = b.legs.thigh * scale;
+    worldLegs.shin = b.legs.shin * scale;
+    worldLegs.hipWidth = b.legs.hipWidth * scale;
+    worldLegs.lift = b.legs.lift * scale;
+    worldArms.upper = b.arms.upper * scale;
+    worldArms.fore = b.arms.fore * scale;
+    worldArms.shoulderWidth = b.arms.shoulderWidth * scale;
+    worldArms.shoulderHeight = b.arms.shoulderHeight * scale;
+  };
   /** The hat it wears, what moves it, and the level it was last drawn at. */
   let hat: THREE.Object3D | null = null;
   let hatMoves: THREE.AnimationMixer | null = null;
@@ -518,6 +647,11 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     body = makeDocentBody(file, wearing);
     (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
     showWorn(drawnAt);
+    if (sized) {
+      fitted = docentFit(file, sized);
+      scale = fitted.body;
+      body.fit(fitted);
+    }
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
@@ -528,7 +662,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const now = docentFileNow(options.at);
   const ready = now !== undefined ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
 
-  const local = (v: Vec, at: THREE.Vector3, rise: number) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);
+  // A point the walker gives, in the world's metres, in the model's own space: turned to its heading, and divided by
+  // the body's scale, since the model's joints are in its own units.
+  const local = (v: Vec, at: THREE.Vector3, rise: number) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
 
   const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full") => {
     const b = body;
@@ -539,6 +675,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
     b.measure();
+    toWorld(b);
     // Which way the head faces, and so which way the body does: a person turns their body to follow their head
     // once it is turned well round, and walks the way they look.
     headEuler.setFromQuaternion(head.quaternion, "YXZ");
@@ -554,9 +691,11 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     }
     heading = wrapTurn(heading);
     // Where it stands: under its eyes, its feet on the floor they stand on.
-    const at = new THREE.Vector3(head.position.x - Math.sin(heading) * file.eyeZ, head.position.y - DOCENT_STANDING_EYES, head.position.z - Math.cos(heading) * file.eyeZ);
+    // A visitor drawn to their size stands their own eye height below their head: the floor they stand on.
+    const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
+    const at = new THREE.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
     if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
-      walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
+      walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
     }
     // Never left in the bind pose: a Docent first seen far off, or past the cap, is posed fully once, then rests.
@@ -600,7 +739,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       // The foot stays level with the body.
       m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
     });
-    const swung = walker.arms(b.arms);
+    const swung = walker.arms(worldArms);
     swung.forEach((a, i) => {
       const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1))!;
       // A tracked hand, the figure's own [left, right]: the arm reaches for it.
@@ -654,6 +793,18 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    setSize(next) {
+      sized = next ? { ...next } : null;
+      fitted = next && body ? docentFit(body.file, next) : null;
+      scale = fitted?.body ?? 1;
+      body?.fit(fitted);
+    },
+    get size() {
+      return sized;
+    },
+    get fit() {
+      return fitted;
+    },
     wear(next, o = {}) {
       if (hat === next) return;
       hatMoves?.stopAllAction();
@@ -714,7 +865,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
  * metres. Right then left. Null before its body is drawn.
  */
-export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number } | null {
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number } | null {
   const model = figure.model.getObjectByName("docent");
   if (!model) return null;
   model.updateWorldMatrix(true, true);
@@ -730,12 +881,16 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
   };
   const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
   const hips = at("hips");
-  const floor = figure.group.localToWorld(figure.head.position.clone()).y - DOCENT_STANDING_EYES;
+  // The floor its visitor stands on: their own eye height below their head, where it is drawn to their size.
+  const floor = figure.group.localToWorld(figure.head.position.clone()).y - (figure.size?.eye ?? DOCENT_STANDING_EYES);
+  const eye = model.getObjectByName("eye") ?? model.getObjectByName("head")!;
   return {
     knees: [knee("right"), knee("left")],
     arms: [arm("right"), arm("left")],
     hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1000) / 1000,
-    feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) - floor) * 1000) / 1000,
+    feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1000) / 1000,
+    // How high its eye is above that floor: its own height, as drawn.
+    eye: Math.round((docentPlaceOf(eye).y - floor) * 1000) / 1000,
   };
 }
 

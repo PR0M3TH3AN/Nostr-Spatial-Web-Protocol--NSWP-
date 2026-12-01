@@ -53141,6 +53141,44 @@ if (fuv.x <= 1.0) {
       { side: -1, up: "rightUpperArm", low: "rightLowerArm", end: "rightHand" }
     ]
   };
+  var DOCENT_RANGES = {
+    upper_arm: { kmin: 0.8, kmax: 1.25, moves: ["<side>LowerArm", "<side>UpperArmSlide"] },
+    forearm: { kmin: 0.8, kmax: 1.341, moves: ["<side>Hand", "<side>LowerArmSlide"] },
+    thigh: { kmin: 0.78, kmax: 1.294, moves: ["<side>LowerLeg", "<side>UpperLegSlide"] },
+    shin: { kmin: 0.78, kmax: 1.22, moves: ["<side>Foot", "<side>LowerLegSlide"] }
+  };
+  var DOCENT_BODY_SCALE = [0.92, 1.075];
+  function docentRanges(extras) {
+    const limbs = extras?.bitportal?.limbs;
+    const one = (name) => {
+      const r = limbs?.[name];
+      const ok = r && typeof r.kmin === "number" && typeof r.kmax === "number" && r.kmin > 0 && r.kmin <= 1 && r.kmax >= 1 && r.kmax < 3 && Array.isArray(r.moves) && r.moves.length === 2 && r.moves.every((m) => typeof m === "string" && /^<side>[A-Za-z]+$/.test(m));
+      return ok ? { kmin: r.kmin, kmax: r.kmax, moves: r.moves } : DOCENT_RANGES[name];
+    };
+    return { upper_arm: one("upper_arm"), forearm: one("forearm"), thigh: one("thigh"), shin: one("shin") };
+  }
+  function docentFit(file, size) {
+    const fitWithin = (k, r) => Math.min(r.kmax, Math.max(r.kmin, k));
+    const share = (want2, a, ra, b, rb) => {
+      const k = 1 + want2 / (a + b);
+      let ka = fitWithin(k, ra);
+      let kb = fitWithin(k, rb);
+      const left = want2 - (ka - 1) * a - (kb - 1) * b;
+      if (Math.abs(left) > 1e-9) {
+        if (ka === fitWithin(ka + left / a, ra)) kb = fitWithin(kb + left / b, rb);
+        else ka = fitWithin(ka + left / a, ra);
+      }
+      return [ka, kb];
+    };
+    const eye = Number.isFinite(size.eye) && size.eye > 0 ? size.eye : file.eyes;
+    const [thigh, shin] = share((eye - file.eyes) / WALK_STANDING, file.legs.thigh, file.ranges.thigh, file.legs.shin, file.ranges.shin);
+    const legsEye = file.eyes + ((thigh - 1) * file.legs.thigh + (shin - 1) * file.legs.shin) * WALK_STANDING;
+    const body = Math.min(DOCENT_BODY_SCALE[1], Math.max(DOCENT_BODY_SCALE[0], eye / legsEye));
+    const built = file.arms.upper + file.arms.fore;
+    const reach = Number.isFinite(size.reach) && size.reach > 0 ? size.reach : built * body;
+    const [upperArm, forearm] = share(reach / body - built, file.arms.upper, file.ranges.upper_arm, file.arms.fore, file.ranges.forearm);
+    return { legs: { thigh, shin }, upperArm, forearm, body, eye: legsEye * body, reach: (upperArm * file.arms.upper + forearm * file.arms.fore) * body };
+  }
   var docentLoader = null;
   var docentFiles = /* @__PURE__ */ new Map();
   var docentLoaded = /* @__PURE__ */ new Map();
@@ -53152,7 +53190,7 @@ if (fuv.x <= 1.0) {
     const base = docentFolder(at);
     let got = docentFiles.get(base);
     if (!got) {
-      got = (docentLoader ?? (docentLoader = new GLTFLoader())).loadAsync(`${base}docent.glb`).then((gltf) => measureDocent(gltf.scene, gltf.animations)).catch(() => null).then((file) => {
+      got = (docentLoader ?? (docentLoader = new GLTFLoader())).loadAsync(`${base}docent.glb`).then((gltf) => measureDocent(gltf.scene, gltf.animations, gltf.userData)).catch(() => null).then((file) => {
         docentLoaded.set(base, file);
         return file;
       });
@@ -53200,10 +53238,13 @@ if (fuv.x <= 1.0) {
     const fronts = pts.filter((p) => p.y >= lo && p.y <= hi).map((p) => p.z).sort((a, b) => b - a);
     return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))] };
   }
-  function measureDocent(scene, clips) {
+  function measureDocent(scene, clips, extras) {
     const names = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
     names.push("hips", "spine", "neck", "head");
     if (names.some((n) => !scene.getObjectByName(n))) return null;
+    const hipsBone = scene.getObjectByName("hips");
+    if (typeof hipsBone.userData.nswpRestY === "number") hipsBone.position.y = hipsBone.userData.nswpRestY;
+    else hipsBone.userData.nswpRestY = hipsBone.position.y;
     scene.updateMatrixWorld(true);
     const at = (name) => scene.worldToLocal(scene.getObjectByName(name).getWorldPosition(new Vector3()));
     const hipY = at("leftUpperLeg").y;
@@ -53229,7 +53270,7 @@ if (fuv.x <= 1.0) {
       halfZ: Math.max(0.12, Math.abs(shoulder.x) * 0.62)
     };
     const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
-    return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z) };
+    return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
   }
   function docentPlan(distances, limits = DOCENT_LIMITS) {
     const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
@@ -53311,12 +53352,29 @@ if (fuv.x <= 1.0) {
     });
     const legs = { ...file.legs };
     const arms = { ...file.arms };
+    const hipsBone = bone("hips");
+    const hipsRest = hipsBone.position.y;
+    const rests = /* @__PURE__ */ new Map();
+    const moved2 = (r) => ["left", "right"].flatMap((side) => r.moves.map((m) => model2.getObjectByName(m.replace("<side>", side))).filter((o) => !!o));
+    for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
     return {
       model: model2,
       file,
       limbs,
       legs,
       arms,
+      fit(f) {
+        const set = (r, k) => {
+          for (const o of moved2(r)) o.position.copy(rests.get(o)).multiplyScalar(k);
+        };
+        set(file.ranges.thigh, f?.legs.thigh ?? 1);
+        set(file.ranges.shin, f?.legs.shin ?? 1);
+        set(file.ranges.upper_arm, f?.upperArm ?? 1);
+        set(file.ranges.forearm, f?.forearm ?? 1);
+        hipsBone.position.y = hipsRest + (f ? ((f.legs.thigh - 1) * file.legs.thigh + (f.legs.shin - 1) * file.legs.shin) * WALK_STANDING : 0);
+        model2.scale.setScalar(f?.body ?? 1);
+        model2.updateMatrixWorld(true);
+      },
       // A segment's length is how far its next joint sits along it: the translation phase 2 sets.
       measure() {
         legs.thigh = limbs.legs[0].low.position.length();
@@ -53371,6 +53429,21 @@ if (fuv.x <= 1.0) {
     const walkedAt = new Vector3();
     let disposed = false;
     const materials = [];
+    let sized = null;
+    let fitted = null;
+    let scale = 1;
+    const worldLegs = { thigh: 0, shin: 0, hipWidth: 0, lift: 0 };
+    const worldArms = { upper: 0, fore: 0, shoulderWidth: 0, shoulderHeight: 0 };
+    const toWorld = (b) => {
+      worldLegs.thigh = b.legs.thigh * scale;
+      worldLegs.shin = b.legs.shin * scale;
+      worldLegs.hipWidth = b.legs.hipWidth * scale;
+      worldLegs.lift = b.legs.lift * scale;
+      worldArms.upper = b.arms.upper * scale;
+      worldArms.fore = b.arms.fore * scale;
+      worldArms.shoulderWidth = b.arms.shoulderWidth * scale;
+      worldArms.shoulderHeight = b.arms.shoulderHeight * scale;
+    };
     let hat = null;
     let hatMoves = null;
     let hatStill = () => false;
@@ -53413,6 +53486,11 @@ if (fuv.x <= 1.0) {
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
       showWorn(drawnAt);
+      if (sized) {
+        fitted = docentFit(file, sized);
+        scale = fitted.body;
+        body.fit(fitted);
+      }
       holder.add(body.model);
       materials.push(...body.materials);
       figure2.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0];
@@ -53422,7 +53500,7 @@ if (fuv.x <= 1.0) {
     };
     const now = docentFileNow(options.at);
     const ready2 = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
-    const local2 = (v2, at, rise) => docVec(v2).sub(at).setY(v2.y - rise).applyAxisAngle(Object3D.DEFAULT_UP, -heading);
+    const local2 = (v2, at, rise) => docVec(v2).sub(at).setY(v2.y - rise).applyAxisAngle(Object3D.DEFAULT_UP, -heading).divideScalar(scale);
     const step = (dt, level2 = 0, moves = "full") => {
       const b = body;
       if (!b) return;
@@ -53432,6 +53510,7 @@ if (fuv.x <= 1.0) {
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
       b.measure();
+      toWorld(b);
       headEuler.setFromQuaternion(head.quaternion, "YXZ");
       const want2 = headEuler.y + Math.PI;
       const turned = wrapTurn(want2 - heading);
@@ -53444,9 +53523,10 @@ if (fuv.x <= 1.0) {
         if (Math.abs(turned) < 0.08) turning = false;
       }
       heading = wrapTurn(heading);
-      const at = new Vector3(head.position.x - Math.sin(heading) * file.eyeZ, head.position.y - DOCENT_STANDING_EYES, head.position.z - Math.cos(heading) * file.eyeZ);
+      const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
+      const at = new Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
       if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
-        walker = new Walker({ x: at.x, z: at.z }, heading, b.legs);
+        walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
         walkedAt.copy(at);
       }
       if (!posed) moves = "full";
@@ -53485,7 +53565,7 @@ if (fuv.x <= 1.0) {
         aimBone(m.low, m.lowRest, model2.localToWorld(foot.clone()));
         m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
       });
-      const swung = walker.arms(b.arms);
+      const swung = walker.arms(worldArms);
       swung.forEach((a, i) => {
         const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
         const tracked = hands2[m.side === 1 ? 0 : 1];
@@ -53534,6 +53614,18 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
+      setSize(next) {
+        sized = next ? { ...next } : null;
+        fitted = next && body ? docentFit(body.file, next) : null;
+        scale = fitted?.body ?? 1;
+        body?.fit(fitted);
+      },
+      get size() {
+        return sized;
+      },
+      get fit() {
+        return fitted;
+      },
       wear(next, o = {}) {
         if (hat === next) return;
         hatMoves?.stopAllAction();
@@ -53604,12 +53696,15 @@ if (fuv.x <= 1.0) {
     };
     const feet = at("rightFoot").add(at("leftFoot")).multiplyScalar(0.5);
     const hips = at("hips");
-    const floor = figure2.group.localToWorld(figure2.head.position.clone()).y - DOCENT_STANDING_EYES;
+    const floor = figure2.group.localToWorld(figure2.head.position.clone()).y - (figure2.size?.eye ?? DOCENT_STANDING_EYES);
+    const eye = model2.getObjectByName("eye") ?? model2.getObjectByName("head");
     return {
       knees: [knee("right"), knee("left")],
       arms: [arm("right"), arm("left")],
       hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
-      feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) - floor) * 1e3) / 1e3
+      feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y - floor) * 1e3) / 1e3,
+      // How high its eye is above that floor: its own height, as drawn.
+      eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3
     };
   }
   function isDocent(figure2) {
