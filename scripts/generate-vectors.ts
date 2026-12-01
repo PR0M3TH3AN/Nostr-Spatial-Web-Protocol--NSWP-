@@ -1550,6 +1550,40 @@ const files: Record<string, unknown> = {
   expectEqual("items/holding/a_blaster_that_says", [holdingOf("a_blaster_that_says").guessed, holdingOf("a_blaster_that_says").grips[0]!.closed, holdingOf("a_blaster_that_says").grips[1]!.closed], [false, 0.48, 0.5]);
   expectEqual("items/holding/a_grip_and_no_carry", [holdingOf("a_grip_and_no_carry").carry, holdingOf("a_grip_and_no_carry").guessed], ["side", true]);
   expectEqual("items/holding/a_carry_and_no_grip", [holdingOf("a_carry_and_no_grip").carry, holdingOf("a_carry_and_no_grip").guessed], ["level", true]);
+  // An item's numbers, rounds and moments as data (docs/plans/games-with-items.md, 1 and 5): how what it sends
+  // flies, how many it holds and how it is loaded, a count's clip, and which sound goes with which moment.
+  const ogg = (c: string) => ({ url: `https://items.example/${H(c)}.ogg`, sha256: H(c) });
+  const loaded = {
+    ...blaster,
+    sounds: { fire: ogg("1"), reload: ogg("2"), equip: ogg("3"), unequip: ogg("4") },
+    sends: [{ ...blaster.sends[0]!, speed: 40, stick: 3, spread: 0.015 }],
+    rounds: [{ of: "dart", count: 5, reload: 1.4, every: 0.3 }],
+    clips: { use: "fire", reload: "reload", rounds: "pose#" },
+    plays: { use: "fire", reload: "reload", held: "equip", away: "unequip" },
+  };
+  const loadedEvent = sign(buildItem({ ...loaded, now: T0 })!);
+  const sendTag = loadedEvent.tags.find((t) => t[0] === "sends")!;
+  const swap = (more: string[][], drop: string[]) => sign({ kind: loadedEvent.kind, created_at: loadedEvent.created_at, content: "", tags: [...loadedEvent.tags.filter((t) => !drop.includes(t[0]!)), ...more] });
+  const numbers = [
+    { name: "a_blaster_says_it_all", description: "How its dart flies (speed, stick, spread), five to a load with a 1.4 s reload and 0.3 s between, a count's clip, and its sounds by moment.", event: loadedEvent },
+    { name: "says_none_of_it", description: "No numbers, no rounds, no moments of these: what it sends flies as its script asks, and its script counts.", event: plainBlaster },
+    { name: "a_number_out_of_limits", description: "A flight number past what anything may (speed 900) or not a number is left out, that word alone; the rest are read.", event: swap([[...sendTag.slice(0, 6), "speed=900", "stick=3", "spread=x", "lift=0.2"]], ["sends"]) },
+    { name: "rounds_out_of_limits", description: "A `rounds` of 500, or for a thing it doesn't send, is left out, that tag alone.", event: swap([["rounds", "dart", "500"], ["rounds", "ball", "5"]], ["rounds"]) },
+    { name: "two_rounds_for_one_thing", description: "Only the first `rounds` for a thing is read.", event: swap([["rounds", "dart", "6"]], []) },
+    { name: "plays_a_sound_it_lacks", description: "A `plays` naming a sound it doesn't have, at a count's moment, or at a moment not on the list, is left out.", event: swap([["plays", "use", "bang"], ["plays", "rounds", "fire"], ["plays", "juggle", "fire"]], ["plays"]) },
+    { name: "a_count_clip_with_no_hash", description: "A count's clip must have one `#` for how many are left; without it, it is left out.", event: swap([["clip", "rounds", "pose"]], ["clip"]) },
+  ].map((v) => {
+    const read = parseItem(v.event as NostrEvent);
+    return { ...v, expect: read && { sends: read.sends.map((x) => ({ name: x.name, speed: x.speed ?? null, stick: x.stick ?? null, spread: x.spread ?? null, lift: x.lift ?? null })), rounds: read.rounds, clips: read.clips, plays: read.plays } };
+  });
+  const numbersOf = (name: string) => numbers.find((v) => v.name === name)!.expect!;
+  expectEqual("items/numbers/a_blaster_says_it_all", [numbersOf("a_blaster_says_it_all").rounds, numbersOf("a_blaster_says_it_all").sends[0]!.speed, numbersOf("a_blaster_says_it_all").clips.rounds], [[{ of: "dart", count: 5, reload: 1.4, every: 0.3 }], 40, "pose#"]);
+  expectEqual("items/numbers/says_none_of_it", [numbersOf("says_none_of_it").rounds, numbersOf("says_none_of_it").plays, numbersOf("says_none_of_it").sends[0]!.speed], [[], {}, null]);
+  expectEqual("items/numbers/a_number_out_of_limits", numbersOf("a_number_out_of_limits").sends[0], { name: "dart", speed: null, stick: 3, spread: null, lift: 0.2 });
+  expectEqual("items/numbers/rounds_out_of_limits", numbersOf("rounds_out_of_limits").rounds, []);
+  expectEqual("items/numbers/two_rounds_for_one_thing", numbersOf("two_rounds_for_one_thing").rounds.map((r) => r.count), [5]);
+  expectEqual("items/numbers/plays_a_sound_it_lacks", numbersOf("plays_a_sound_it_lacks").plays, {});
+  expectEqual("items/numbers/a_count_clip_with_no_hash", numbersOf("a_count_clip_with_no_hash").clips, {});
   // A bag (kind 37308): what is read from one, and what a change to one gives its owner to sign.
   const LANTERN = `37303:${PK1}:brass-lantern`;
   const BOOK = `37303:${PK1}:old-book`;
@@ -1607,11 +1641,12 @@ const files: Record<string, unknown> = {
   expectEqual("play/asks", play.asks.map((a) => a.expect?.ask ?? null), ["play", "send", "send", "show", null, null]);
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
     testKeys,
     reading,
     held,
     holding,
+    numbers,
     bag: { reading: bagReading, changing },
     play,
   };
