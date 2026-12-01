@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.105.0
+
 - **Items may say where they are held from** (NSWP-17, piece B step 1; core `item.ts` (`ItemGrip`, `ItemClose`, `ItemCarry`, `ITEM_CLOSES`, `ITEM_CARRIES`, `Item.grips`, `.carry`, `.muzzle`, `itemBox`, `ITEM_LIMITS.grips`, `.gripReach`, `.gripApart`); protocol/17-items.md, "Where it is held from"; vectors `items.json` `held`).
   - **`grip`:** where a hand takes it (the palm's point, the way it faces, the way the fingers run), how it closes (`wrap`, `pinch`, `flat`), and as words after those, how far (`closed=`) and where a trigger finger lies (`trigger=`). One grip, or two; the one further toward -x is the left hand's. **`carry`:** `side`, `level`, `front`, `aimed` or `shoulder` (drawn as `side` where a body can't draw it yet). **`muzzle`:** where what it sends leaves it.
   - **Written only within the limits** (two grips, points within 0.1 m of its box, palm and fingers 30° apart); **read without refusing the note:** a tag out of them is dropped alone, an unknown close is `wrap`, an unknown carry is worked out.
