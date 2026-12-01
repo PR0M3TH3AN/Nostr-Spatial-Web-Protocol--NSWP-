@@ -100,7 +100,10 @@ the same way. The orchestrator says what is live.
     the core's built files, and a merge can keep an older built script with
     no conflict to notice. PR 708 put main's engine script back to 0.100.0
     after 0.101.0 that way (2026-11-30); `engine:check` passed, built from
-    the same stale core.
+    the same stale core. **A pull request that touches `vectors/` or
+    `scripts/generate-vectors.ts`** runs `npm run vectors:check` and says its
+    exit code: a vector written into the JSON by hand passes the tests and
+    stops the release's gate (PRs 716 and 718, found at 0.102.0's gate).
 12. **A branch handed over to be merged is left alone** until it is merged
     or answered. The orchestrator gates the exact commit it was told of and
     merges only if the head is still that commit; a push meanwhile means the

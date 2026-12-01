@@ -1673,6 +1673,8 @@ const files: Record<string, unknown> = {
   const bare = (over: Record<string, unknown> = {}) => ({ title: "", level: "full", keys: true, state: STATE, target: [], loading: null, sections: [], ...over });
   const row = (id: string, more: Record<string, unknown> = {}) => ({ id, label: `Row ${id}`, ...more });
   const kept = (id: string, more: Record<string, unknown> = {}) => ({ id, label: `Row ${id}`, kind: "button", ...more });
+  /** Something in the visitor's hand, as a world says it (`state.holding`). */
+  const HELD = "37303:" + "ab".repeat(32) + ":dart-blaster";
 
   const describing: { name: string; why: string; opts?: MenuReadOptions; world: unknown; expect: unknown }[] = [
     {
@@ -1850,6 +1852,37 @@ const files: Record<string, unknown> = {
       world: { sections: [{ id: "camera", rows: [row("shot", { kind: "tile", picture: "https://tracker.example/pixel.png" })] }] },
       expect: bare({ sections: [{ id: "camera", rows: [kept("shot", { kind: "tile" })] }] }),
     },
+    // What is in the visitor's hand (`hand`, PRs 716 and 718): the rows that lead the client's bar, and the guard on them.
+    {
+      name: "what_is_in_the_hand",
+      why: "What the thing in the visitor's hand does, its first and second press, goes up as `hand`: buttons, two at most, never marked for the bar, since they lead it. A third is not read.",
+      world: { state: { holding: HELD }, sections: [{ id: "room", rows: [{ id: "room-join", label: "Join the room", bar: true }] }], hand: [{ id: "item-use", label: "Fire", kind: "button", tone: "primary", bar: true }, { id: "item-second", label: "Reload", icon: "turn" }, { id: "item-third", label: "Third" }] },
+      expect: bare({ state: { ...STATE, holding: HELD }, sections: [{ id: "room", rows: [{ id: "room-join", label: "Join the room", kind: "button", bar: true }] }], hand: [{ id: "item-use", label: "Fire", kind: "button", tone: "primary" }, { id: "item-second", label: "Reload", kind: "button", icon: "turn" }] }),
+    },
+    {
+      name: "what_is_in_the_hand_is_buttons_no_tab_has",
+      why: "A row in `hand` with an id a tab already has, or of any kind but a button, is left out.",
+      world: { state: { holding: HELD }, sections: [{ id: "room", rows: [{ id: "room-join", label: "Join the room" }] }], hand: [{ id: "room-join", label: "Join again" }, { id: "item-aim", label: "Aim", kind: "field" }] },
+      expect: bare({ state: { ...STATE, holding: HELD }, sections: [{ id: "room", rows: [{ id: "room-join", label: "Join the room", kind: "button" }] }] }),
+    },
+    {
+      name: "what_is_in_the_hand_only_while_something_is",
+      why: "`hand` is taken only while the world says something is in the hand (`state.holding`): a world holding nothing never leads the client's bar.",
+      world: { sections: [], hand: [{ id: "item-use", label: "Fire" }] },
+      expect: bare(),
+    },
+    {
+      name: "what_is_in_the_hand_never_passes_for_the_clients_home",
+      why: "A row of `hand` stands ahead of the client's own Home on its bar, and a world writes its words: one with the icon of the client's Home or its menu's mark, or the word home in its label or its short label, is left out (`MENU_HAND_REFUSED`). A word that only begins as home is not the word.",
+      world: { state: { holding: HELD }, sections: [], hand: [{ id: "item-use", label: "Fire", icon: "home" }, { id: "item-second", label: "Go home" }] },
+      expect: bare({ state: { ...STATE, holding: HELD } }),
+    },
+    {
+      name: "what_is_in_the_hand_never_has_the_menus_mark",
+      why: "The icon of the menu's own mark is refused like Home's; a row whose words only begin as home is kept.",
+      world: { state: { holding: HELD }, sections: [], hand: [{ id: "item-use", label: "Fire", icon: "menu" }, { id: "item-second", label: "Homing dart", short: "Homing" }] },
+      expect: bare({ state: { ...STATE, holding: HELD }, hand: [{ id: "item-second", label: "Homing dart", kind: "button", short: "Homing" }] }),
+    },
   ];
   for (const c of describing) expectEqual(`menu-words/describing ${c.name}`, cleanMenuWorld(c.world, c.opts), c.expect);
 
@@ -1973,7 +2006,7 @@ const files: Record<string, unknown> = {
 
   files["menu-words.json"] = {
     description:
-      "The client has the menu (protocol/02-doors.md, \"The client has the menu\"): the words between a world in a frame and the page above it that draws the visitor's console. `describing`: what a client keeps of each `world` a framed page sends as `{ nswp: \"menu\", world }` (`opts.own`: the page is of the client's own origin; `opts.also`: visitor's tabs this client still takes from a world), or null. `counting`: the limits on how much, with what was sent said in words and what was kept as counts. `down`: what a world makes of each word from the page above. `up`: what a client makes of each word from the page in its frame. `here`: the version spoken with a world, from its `here`: the lower of the two, or 0. The rules: a client's settings are cleaned as a link's are, so `filesAnywhere: true` is dropped from them (that switch is turned on only by the visitor's own press on the world's own row) and `false` is taken; one word says one thing, and a word with anything in it that only the other side says is not read; a client may tell a world to sign the visitor out (`sign: \"out\"`), which carries nothing and can only take away, and there is no word for signing in; `state.signIn` is one of `signIn`, a fact the client words its own row from; nothing is run and every word is text; what is unknown, over a limit or not the world's to say is left out, never cut to fit or mended; in a tab both fill (`tabs.world` has them all; Sound, Help and Moving among them) a client draws its own rows first and the world's below, under the world's name; a line has anything unseen made a space and its ends trimmed; text to copy and text typed are carried whole or not at all; characters are counted as code points, and bytes as the UTF-8 of the JSON without pictures. `cardPicture` is what comes before a tab's id where a picture is for the card at that tab's head, and no row's id may begin with it. No picture is in these examples: JSON has none, and a reader with no check for them keeps none. A press may carry a file the visitor chose (`file`), and a world may hand a picture or a clip up to be saved (`save`); a file is not something this page can hold, so only what is refused for not being one is here, and the rest is in the core's tests.",
+      "The client has the menu (protocol/02-doors.md, \"The client has the menu\"): the words between a world in a frame and the page above it that draws the visitor's console. `describing`: what a client keeps of each `world` a framed page sends as `{ nswp: \"menu\", world }` (`opts.own`: the page is of the client's own origin; `opts.also`: visitor's tabs this client still takes from a world), or null. `counting`: the limits on how much, with what was sent said in words and what was kept as counts. `down`: what a world makes of each word from the page above. `up`: what a client makes of each word from the page in its frame. `here`: the version spoken with a world, from its `here`: the lower of the two, or 0. The rules: a client's settings are cleaned as a link's are, so `filesAnywhere: true` is dropped from them (that switch is turned on only by the visitor's own press on the world's own row) and `false` is taken; one word says one thing, and a word with anything in it that only the other side says is not read; a client may tell a world to sign the visitor out (`sign: \"out\"`), which carries nothing and can only take away, and there is no word for signing in; `state.signIn` is one of `signIn`, a fact the client words its own row from; nothing is run and every word is text; what is unknown, over a limit or not the world's to say is left out, never cut to fit or mended; in a tab both fill (`tabs.world` has them all; Sound, Help and Moving among them) a client draws its own rows first and the world's below, under the world's name; a line has anything unseen made a space and its ends trimmed; text to copy and text typed are carried whole or not at all; characters are counted as code points, and bytes as the UTF-8 of the JSON without pictures. `hand` is what the thing in the visitor's hand does (its first and second press), as buttons that are rows of no tab, two at most: taken only while `state.holding` is set, and never with an icon or a word of the client's own keys (`MENU_HAND_REFUSED`). `cardPicture` is what comes before a tab's id where a picture is for the card at that tab's head, and no row's id may begin with it. No picture is in these examples: JSON has none, and a reader with no check for them keeps none. A press may carry a file the visitor chose (`file`), and a world may hand a picture or a clip up to be saved (`save`); a file is not something this page can hold, so only what is refused for not being one is here, and the rest is in the core's tests.",
     version: MENU_VERSION,
     limits: MENU_LIMITS,
     waits: { MENU_WAIT_MS, LEAVE_MS, MENU_SAVE_MS, MENU_MAKING_MS, MENU_SHOW_KEEP_MS },
