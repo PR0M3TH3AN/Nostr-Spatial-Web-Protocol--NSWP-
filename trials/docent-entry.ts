@@ -50,6 +50,16 @@ const hatFile = (url: string) => {
   return got;
 };
 
+/**
+ * A tracked hand's turn, as WebXR's grip space has it: its fingers run along -Y (+Y back along the arm), and its palm
+ * faces +X for the left hand (`side` 1) and -X for the right; palm down here.
+ */
+const heldTurn = (fingers: THREE.Vector3, side: number): THREE.Quaternion => {
+  const y = fingers.clone().normalize().negate();
+  const palm = new THREE.Vector3(0, -1, 0);
+  const x = palm.sub(y.clone().multiplyScalar(palm.dot(y))).normalize().multiplyScalar(side);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+};
 /** Where each one's head is at a moment: going round its circle, facing the way it goes (a head faces -Z). */
 const place = (p: Walking, t: number) => {
   // Standing (no circle): where it is, its head turned `a` from facing -Z.
@@ -173,9 +183,24 @@ window.docentTrial = {
         h.visible = on;
         // Facing the camera, a Docent's left is +x.
         h.position.set(p.x + (i === 0 ? 1 : -1) * (0.28 * s + reach * 0.97), p.eye - 0.36 * s, p.z);
+        // Held out to that side, a little down, the palm down: turned as a controller held that way is (a tracked
+        // hand's palm follows its turn, since 3724ed3, so an unturned stand-in would turn the palm away).
+        h.quaternion.copy(on ? heldTurn(new THREE.Vector3(i === 0 ? 1 : -1, -0.3, 0), i === 0 ? 1 : -1) : new THREE.Quaternion());
       });
     }
     for (let k = 0; k < 20; k++) frame(1 / 60);
+    if (!on) return;
+    // And a straight wrist: each controller turned along its forearm as drawn, a few times over, as a person holding
+    // their arms out does without thinking. The arm then reaches its hand, and the hand lies along the arm.
+    for (let round = 0; round < 4; round++) {
+      for (const p of crowd)
+        p.d.hands.forEach((h, i) => {
+          const at = (n: string) => p.d.model.getObjectByName(n)!.getWorldPosition(new THREE.Vector3());
+          const side = i === 0 ? "left" : "right";
+          h.quaternion.copy(heldTurn(at(`${side}Hand`).sub(at(`${side}LowerArm`)), i === 0 ? 1 : -1));
+        });
+      for (let k = 0; k < 10; k++) frame(1 / 60);
+    }
   },
   /** Point the camera: from where, at what. */
   look(from: number[], at: number[]) {
