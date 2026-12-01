@@ -295,6 +295,10 @@ export interface UiView {
   letters: LettersView;
 }
 
+/** How the visitor is playing (`Controls.moving`): the four ways of playing, a headset's first. */
+export type ControlsMoving = "headset" | "intense" | "casual" | "touch";
+export const CONTROLS_MOVING: readonly ControlsMoving[] = ["headset", "intense", "casual", "touch"];
+
 /** How much of the view the visitor's menu covers at each edge, in the page's pixels (`Controls.cover`). */
 export interface ControlsCover {
   top: number;
@@ -378,6 +382,16 @@ export interface Controls {
   onCover(fn: (cover: ControlsCover) => void): () => void;
   /** Say what the menu covers now: for whoever keeps the menu (`keepMenu`), not a world. */
   setCover(cover: ControlsCover): void;
+  /**
+   * How the visitor is playing now (docs/plans/intent-in-every-mode.md, section 6): in a headset, at a desk the
+   * intense way (the mouse is the view) or the casual way, or by touch. For a world to lay out for how they play.
+   * Theirs, and read on their own page only: nothing of it is said to a room.
+   */
+  moving(): ControlsMoving;
+  /** Be told when how the visitor plays changes. */
+  onMoving(fn: (moving: ControlsMoving) => void): () => void;
+  /** Say how the visitor plays now: for whoever reads their input (the world's page), not a world's own code. */
+  setMoving(moving: ControlsMoving): void;
   /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
   readonly chat: UiChat;
   /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */
@@ -523,6 +537,8 @@ export function createControls(opts: ControlsOptions): Controls {
   const sayers = new Set<(text: string) => void>();
   const signals = new Set<(name: string) => void>();
   let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
+  let movingAs: ControlsMoving = "casual";
+  const movingFns = new Set<(moving: ControlsMoving) => void>();
   const coverFns = new Set<(cover: ControlsCover) => void>();
   let visitor = loadVisitorTheme();
   // What they arrived with, if they came through a door, in place of what this site remembered: the size of their
@@ -762,6 +778,18 @@ export function createControls(opts: ControlsOptions): Controls {
     onCover(fn) {
       coverFns.add(fn);
       return () => coverFns.delete(fn);
+    },
+    moving() {
+      return movingAs;
+    },
+    onMoving(fn) {
+      movingFns.add(fn);
+      return () => movingFns.delete(fn);
+    },
+    setMoving(next) {
+      if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+      movingAs = next;
+      for (const fn of movingFns) fn(movingAs);
     },
     setCover(next) {
       const was = covered;
