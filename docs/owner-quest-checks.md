@@ -397,6 +397,28 @@ You need the Quest and a laptop or phone in the same Grove room. On the laptop, 
   those items are signed again to say where they are gripped (your step with the publisher key, once the kit
   reads it). Others always see the thing in the right hand. With bare hands the thing may point a little off.
 
+## 21. What you hold is in your own hand, in VR (five minutes; once the kit with it is live)
+
+**Why:** your own held thing used to float on the controller's ray. Now it sits in your see-through hand's palm
+by its grip, your hand closes round it with the artist's newer hands (your "Yes, ship them"), and a dart leaves
+from the barrel (kit PRs 768 and 770, merged 2026-12-01, not released). Tried only in a made-up headset.
+
+In the Grove, in VR with your controllers:
+
+1. Take the dart blaster from the Bag. It is in your right hand's palm, by its grip. Your see-through hand
+   closes round it, with the index along the side, and the see-through controller is gone. The blaster points
+   where your controller points: fire at something, and the dart comes out of the barrel and goes where you aim.
+2. Put it away: the controller comes back, and your hand holds it as before.
+3. Take the brass lantern. It hangs upright from your fist, whichever way you turn your hand.
+4. Put the controllers down and use bare hands: the blaster is held where your hand grips.
+
+- Say: whether the blaster felt like it was in your hand, and whether aiming felt the same as before.
+- Say: whether the dart left the barrel, and landed where you aimed.
+- Say: whether your fingers closed round the thing or through it.
+- Known: until the six starter items are signed again, the lantern hangs by a guess (close to right) and the mug,
+  the book, the pinwheel and the seedling are held by their tops; the dart starts about 2 cm above the barrel's
+  mouth. With bare hands, others may see the thing point a little off where you point.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
