@@ -397,11 +397,11 @@ You need the Quest and a laptop or phone in the same Grove room. On the laptop, 
   those items are signed again to say where they are gripped (your step with the publisher key, once the kit
   reads it). Others always see the thing in the right hand. With bare hands the thing may point a little off.
 
-## 21. What you hold is in your own hand, in VR (five minutes; once the kit with it is live)
+## 21. What you hold is in your own hand, in VR (five minutes; live since kit 0.106.0)
 
 **Why:** your own held thing used to float on the controller's ray. Now it sits in your see-through hand's palm
 by its grip, your hand closes round it with the artist's newer hands (your "Yes, ship them"), and a dart leaves
-from the barrel (kit PRs 768 and 770, merged 2026-12-01, not released). Tried only in a made-up headset.
+from the barrel (kit PRs 768 and 770, live since kit 0.106.0). Tried only in a made-up headset.
 
 In the Grove, in VR with your controllers:
 
