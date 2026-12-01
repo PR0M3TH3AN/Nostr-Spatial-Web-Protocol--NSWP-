@@ -1952,6 +1952,34 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The blaster held as its holder sees it; the player at twice the health (D178, 2026-12-01; free)
+
+- **The owner:** "can you align the gun better? Its tilted in and the grip
+  looks like a flat image rather than a 3D mesh. Also lets give the player
+  2x health"
+- **The hold:** D176 turned the blaster in to show its clip, and that
+  showed its thin grip flat on, like a card. Five holds were tried in
+  pictures and one chosen: seen from behind, low to the right and near, the
+  barrel going into the view, turned in 0.07 of a radian (it had been 0.3),
+  the grip running off the foot of the view. A small light over the
+  visitor's left shoulder gives it shape; the world's own light is even.
+  The line of keys now goes after twelve seconds; it lay across the
+  blaster.
+- **Health:** the player has ten, twice a fighter's five (a fighter's own
+  `full` in the arena: it mends to it and comes back at it). A hostile
+  presses to finish them when its hits have nearly taken ten.
+- **Checked:** pictures looked at in every mode
+  (`docs/measurements/hold-D178/` in nswp-agents); the full gate clean,
+  1,165 tests. Not checked: the owner's eye, which is the judge of
+  "aligned"; a real phone and headset. On `agents/playground` (072abba),
+  not merged.
+- *For the kit* (`docs/plans/games-with-items.md`, step 6): a held item
+  shown to its holder needs a light of its own; turning it far enough to
+  show its clip showed a thin part flat on, so the turn is small and the
+  place is what shows it; how it is held in view could be the item's own to
+  say, as its `aim` is. A body's health when whole is a world's to set per
+  body.
+
 ## The yard in every way of playing, with pictures (D177, 2026-12-01; free)
 
 - **The owner:** "looks like the gun model is in the wrong place in desktop
