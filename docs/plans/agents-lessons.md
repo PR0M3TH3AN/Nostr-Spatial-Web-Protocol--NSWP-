@@ -1952,6 +1952,43 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Bodies that don't fold into themselves; health on the face's ring; HUD panes like the kit's (D184, 2026-12-01; free)
+
+- **The owner,** after playing D183: "the agent body should be ridged so it
+  can collapse in on itself and clip through itself. Also lets add a red
+  ring of health around the face emoji. The glow ring could be a health
+  bar. Id like to see that. And the users health and lives should be more
+  like the other HUD elements".
+- **Ragdoll:** read as "rigid, so it cannot collapse in on itself". No
+  joint or limb's middle now comes nearer another than they are thick, and
+  knees, elbows, hips and neck bend less far. **If the owner meant the
+  opposite, this is to be undone:** his words say "can", and the session
+  took it for "can't".
+- **Health ring:** the glow ring round a Docent's face can be a bar
+  (`screens.health`): lit red from the top round, one part per point of
+  health, dark when spent or down. On in the wave yard only.
+- **HUD:** the yard's health, lives and darts are panes made as the kit
+  makes its own (fill, accent edge and type read from the kit's HUD at run
+  time). Health is a ring round the number; lives are three hearts in the
+  same pane.
+- **Checked:** type check clean; 113 related tests; in the page, headless,
+  walking in on the keys: three falls each ended with nothing inside
+  anything; the ring pictured at 5, 3 and 1 of 5; the panes measured the
+  same as the kit's own in fill, edge, accent bar and type. Pictures looked
+  at. The full gate was not run for D184. **D183's gate, now in:** 1,196 of
+  1,197; the one failure is the arena's speed test (5.5 ms against a 5 ms
+  bound), which measures the same on the commit before D183 under the same
+  load. Not checked: the owner's meaning of "ridged"; a real phone. The
+  line of key hints crosses the health pane for the first seconds. On
+  `agents/playground`, not merged.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): the kit's look
+  (fill, edge, accent, ink, warn, type) or a pane element given out, so a
+  world's panes needn't read inside the HUD; a health and lives pane is
+  common enough to be the kit's.
+- *For the artist, not asked:* a second set of picture coordinates running
+  round the Docent's ring would let any bar be drawn on it without knowing
+  the eye's middle.
+
 ## Voices that differ, dart streaks, recoil, ragdolls (D183, 2026-12-01; free)
 
 (D181 and D182 were not reported to the orchestrator; nothing is recorded
