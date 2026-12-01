@@ -317,44 +317,12 @@ const tip = (degrees) => [Math.sin((degrees * Math.PI) / 360), 0, 0, Math.cos((d
 // then it is a draft, written to drafts.json and signed by nobody.
 // The blaster has materials of its own (blaster-model.mjs): the ones above belong to the items already published,
 // whose files are named by their bytes, and are never touched.
-const BLASTER_SCRIPT = `// Dart blaster: five darts, then a reload. There is no end of darts.
-var FULL = 5;
-var darts = FULL;
-var busy = false;
-function show() {
-  item.show(busy ? "Reloading" : darts + " / " + FULL);
-}
-function reload() {
-  if (busy || darts === FULL) return;
-  busy = true;
-  show();
-  item.play("reload");
-  item.clip("reload");
-  item.clip("pose" + FULL);
-  item.after(1400, function () {
-    darts = FULL;
-    busy = false;
-    show();
-  });
-}
-item.on("held", function () {
-  item.play("equip");
-  show();
-});
-item.on("away", function () {
-  item.play("unequip");
-});
+const BLASTER_SCRIPT = `// Dart blaster: five darts, then a reload, and no end of darts. Its note says how far a dart flies, how many it holds,
+// how long a reload takes, and which sound and pose go with each moment, and the kit keeps the count
+// (docs/plans/games-with-items.md). This says only that a press fires.
 item.on("use", function () {
-  if (busy) return;
-  if (darts === 0) return reload();
-  darts -= 1;
-  item.send("dart", { speed: 40, stick: 3, spread: 0.015 });
-  item.play("fire");
-  item.clip("pose" + darts);
-  show();
-  if (darts === 0) reload();
+  item.send("dart");
 });
-item.on("second", reload);
 `;
 
 // ---------------------------------------------------------------- written out
@@ -444,7 +412,12 @@ const drafts = [
     fits: ["hand-left", "hand-right"],
     script: keep(new TextEncoder().encode(BLASTER_SCRIPT), "js"),
     ...(Object.keys(picked).length ? { sounds: picked } : {}),
-    sends: [{ name: "dart", model: keep(glbMoving(DART_PARTS, [], BLASTER_MATERIALS), "glb"), size: boxOf(DART_PARTS[0].shape), ...has("impact"), ...has("fall"), ...has("hit"), ...has("tick"), trail: 0.22 }],
+    sends: [{ name: "dart", model: keep(glbMoving(DART_PARTS, [], BLASTER_MATERIALS), "glb"), size: boxOf(DART_PARTS[0].shape), ...has("impact"), ...has("fall"), ...has("hit"), ...has("tick"), trail: 0.22, speed: 40, stick: 3, spread: 0.015 }],
+    // Five to a load, a 1.4 s reload; and which of its poses and sounds go with each moment: pose<n> as it is fired
+    // with n left, reload with pose5 as a reload begins (the darts back in), fire, reload, equip and unequip.
+    rounds: [{ of: "dart", count: 5, reload: 1.4 }],
+    clips: { reload: "reload", rounds: "pose#" },
+    plays: { use: "fire", reload: "reload", held: "equip", away: "unequip" },
     effects: [{ of: "dart", state: "health", take: 1 }],
     does: { use: "Fire", second: "Reload" },
     // Aimed by its sight: an eye brought to that point sees a little narrower, as through a toy scope.

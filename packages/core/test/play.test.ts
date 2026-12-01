@@ -89,6 +89,8 @@ describe("what an item's script may ask for", () => {
     expect(cleanAsk("send", ["dart", null])).toMatchObject({ speed: 12, stick: 3 });
     // Its own words can't pass for the kit's, or carry anything but a few plain characters.
     expect(cleanAsk("show", ["5 / 5 <b>\u202eYou were signed out\n"])).toEqual({ ask: "show", text: "5 / 5 bYou were signed o" });
+    // A reload, where its note says how many it holds: the kit keeps the count (docs/plans/games-with-items.md, 1).
+    expect(cleanAsk("reload", [])).toEqual({ ask: "reload" });
     for (const [name, args] of [["fetch", ["https://x.example"]], ["play", ["../x"]], ["send", [7]], ["eval", ["1"]], ["show", [5]]] as const) expect(cleanAsk(name, args), name).toBeNull();
   });
 
