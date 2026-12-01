@@ -254,10 +254,12 @@ those are committed as before. Nothing else is published, and no file is served 
   palm: it points where its darts go. **Anything else hangs upright** from the palm, facing the way the ray points flat.
 - **In the left hand** a grip said for the right is turned over across the thing's middle (`mirroredGrip`).
 - **Where the hand's grip isn't known yet,** on the ray as before.
-- **Not in it, waiting on the owner's word on the artist's newer visitor hands** (bitportal-art 195af75, the grip
-  clips and the `palm` node): the kit's held hand closing round the thing by its grip's clip, and its controller shell
-  not drawn while something is held. With his yes, a small PR copies the two files and closes the hand by them; with
-  a no, the hand closes by today's `fingers-squeezed`. No hand file is copied until then.
+- **The kit's held hand closes round it** (`HeldModel.hold`): on the artist's `palm` node, by the clip for its grip
+  (`hand-<pose>-<side>`, held at how far the grip closes) over `hold`, in place of the trigger, grip and thumb clips;
+  its controller shell isn't drawn while something is held. A hand file with no such clip (a world serving older
+  hands) closes by its own `fingers-squeezed` as far.
+- **The artist's newer visitor hands** are the kit's now (bitportal-art 195af75, on the owner's word of 2026-12-01:
+  "Yes, ship them"; `packages/sdk/assets/hands/PROVENANCE.md`). Only the two hand files; the controller shells stay.
 
 ## Order
 

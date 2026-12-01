@@ -30,7 +30,7 @@ export function heldTurn(grip: HeldGrip): THREE.Quaternion {
  * over across the thing's middle, its points' and ways' x the other way.
  */
 export function mirroredGrip(grip: HeldGrip): HeldGrip {
-  const flip = (v: readonly number[]) => [-v[0]!, v[1]!, v[2]!] as [number, number, number];
+  const flip = (way: readonly number[]) => [-way[0]!, way[1]!, way[2]!] as [number, number, number];
   return { ...grip, at: flip(grip.at), palm: flip(grip.palm), fingers: flip(grip.fingers), ...(grip.trigger ? { trigger: flip(grip.trigger) } : {}) };
 }
 
