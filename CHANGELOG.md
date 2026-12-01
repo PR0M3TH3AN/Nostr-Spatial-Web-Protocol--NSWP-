@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.104.0
+
 - **A seated visitor's Docent sits, never on nothing** (phase 2, slice 4; SDK `docent.ts` (`DocentFigure.setFloor`, `.seatUnder`, `docentStance().seat`), `presence.ts`, `room.ts` (`hands:0000` said twice); protocol/06; `trials/docent-headset.mjs`).
   - **Taken as seated** (their size says `sitting`), others see their Docent sitting at their height: its eye at their head, its legs folded down onto the floor they last stood on (or the viewer's own), on `seatUnder`, a plain low pedestal in their look's glow colour from the floor to just under its hips. It goes when they stand.
   - **An opening is said twice:** `hands:0000` once more 2 seconds on, so that one lost word can't leave a fist drawn until the next change.
