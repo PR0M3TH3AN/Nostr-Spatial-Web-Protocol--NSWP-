@@ -434,6 +434,16 @@ function readState(raw: unknown): MenuState {
   };
 }
 
+/**
+ * What a row of `hand` may never carry: the icons of a client's own keys (its Home, and its menu's mark) and the
+ * word "home". A world's two rows lead the client's bar, ahead of the client's own keys, so none of them may look
+ * like one. A client also refuses one that carries its own name or the icon or words of any key of its own.
+ */
+export const MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] } as const;
+const handPassesFor = (row: MenuRow): boolean =>
+  (!!row.icon && (MENU_HAND_REFUSED.icons as readonly string[]).includes(row.icon)) ||
+  [row.label, row.short ?? ""].some((text) => MENU_HAND_REFUSED.words.some((word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word}($|[^\\p{L}\\p{N}])`, "iu").test(text)));
+
 /** Whether a world may fill this tab, and so whether its rows are taken: "world", "own" for one of its own, or null. */
 function tabOf(name: string, o: MenuReadOptions): "world" | "own" | "visitor" | null {
   if ((MENU_WORLD_TABS as readonly string[]).includes(name)) return "world";
@@ -517,10 +527,12 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     }
     world.sections.push(section);
   }
-  // What is in the hand: buttons only, two at most, each a row no tab has.
-  const hand = (Array.isArray(input.hand) ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
+  // What is in the hand: buttons only, two at most, each a row no tab has. Taken only while the world also says
+  // something is in the hand, and never one that could pass for the client's own key (`MENU_HAND_REFUSED`): they
+  // stand ahead of the client's Home on its bar, and a world writes their words.
+  const hand = (Array.isArray(input.hand) && world.state.holding ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
     const row = readRow(r, false, false, opts);
-    if (!row || row.kind !== "button" || rows.has(row.id)) return [];
+    if (!row || row.kind !== "button" || rows.has(row.id) || handPassesFor(row)) return [];
     rows.add(row.id);
     delete row.bar;
     return [row];

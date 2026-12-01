@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A guard on what leads a client's bar** (core `MENU_HAND_REFUSED`, `cleanMenuWorld`; SDK `ui/port-below.ts`; protocol/02; vectors `menu-words`). A world's `hand` rows stand ahead of the client's own Home, and a world writes their words. So a client takes them only while the world says something is in the hand (`state.holding`), and never one with the icon of its Home or its menu's mark, the word "home", the client's own name, or the icon or words of a key of the client's own. Taken, they stand under the world's name in the client's Bag tab. On the bar itself nothing tells a world's key from the client's: that is the owner's question for the same HUD.
+
 - **A round being played, in a world made with another engine** (engine script `playing()`, engine VERSION 21; Godot addon `set_playing()`; `docs/other-engines.md`, the addon's README; `trials/engine-playing.mjs`). As the Arcade's `controls.setPlaying`: while a round is played the bar and the world's name step aside, one mark in the corner opens everything else, and they are back the moment it ends; under a client the world says `playing: true`. The words for `presence("quiet")` say what it is since quiet became the same HUD: the keyboard the world's.
 
 - **Fire and Reload on a client's bar** (core `MenuWorld.hand`, `MENU_LIMITS.hand`; SDK `menu-above.ts`, `ui/port-below.ts` (`mergeView`), `ui/model.ts` (`UiItemView.lead`); protocol/02 and 17; vectors `menu-words`)

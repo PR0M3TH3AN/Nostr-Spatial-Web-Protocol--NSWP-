@@ -103,7 +103,8 @@ try {
   {
     const v = await visit("desk", { viewport: { width: 1280, height: 800 } });
     const bar = () => v.page.evaluate(() => window.__client.below.port.view().hotbar.map((i) => `${i.id}:${i.label}`));
-    const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("world:item-use:")) ? bar() : null), 10000);
+    // Both, once the blaster's logic has said what each press does (Reload can come a moment after Fire).
+    const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("world:item-use:")) && (await bar()).some((x) => x.startsWith("world:item-second:")) ? bar() : null), 10000);
     results["desk: the client's bar, with one key of its own"] = one ?? (await bar());
     check("desk: Fire and Reload lead the client's bar, ahead of its Home", JSON.stringify(one?.slice(0, 3)) === JSON.stringify(["world:item-use:Fire", "world:item-second:Reload", "home:Home"]), one ?? (await bar()));
     await v.page.screenshot({ path: join(shots, "desk-client-bar.png") });
