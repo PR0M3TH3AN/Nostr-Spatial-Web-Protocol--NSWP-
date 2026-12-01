@@ -17,6 +17,8 @@
  * (`showsItems`).
  */
 import { DEFAULT_RELAYS, ITEM_KIND, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, verifyEvent, type GlbCount, type Item, type NostrEvent } from "@nswp/core";
+import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
 import { createItemKeep, noteFor, type ItemKeep } from "./item-keep.js";
 import { arrival } from "./index.js";
@@ -155,6 +157,19 @@ export interface ItemStore {
 
 /** How long after a file failed to come it may be asked for again: a bad moment on the network isn't for the rest of the visit. */
 const AGAIN_MS = 4000;
+/** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
+export const KEPT_FILE_GRACE_MS = 1500;
+
+/** A kept file's hash, worked out off the page's thread where the browser can: it is checked again each time it is read. */
+async function keptFileHash(bytes: Uint8Array): Promise<string> {
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) return bytesToHex(new Uint8Array(await subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)));
+  } catch {
+    /* worked out here instead */
+  }
+  return bytesToHex(sha256Of(bytes));
+}
 
 /** Count what a loaded model holds, and say whether it is within what may be drawn. */
 export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
@@ -198,6 +213,17 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     setTimeout(() => {
       if (kept.get(key) === asked) kept.delete(key);
     }, AGAIN_MS);
+  };
+  /**
+   * A model's file as the device kept it, where any file is kept here: checked against its hash again, and within the
+   * budget. Null where none is kept, it doesn't check out, or the keep is slow past all reason: then it is fetched.
+   */
+  const keptFile = async (sha: string, most: number): Promise<Uint8Array | null> => {
+    if (!keep || !showsItems() || !keep.mayHaveFiles()) return null;
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const bytes = await Promise.race([keep.file(sha).catch(() => null), new Promise<null>((ok) => (late = setTimeout(() => ok(null), KEPT_FILE_GRACE_MS)))]);
+    clearTimeout(late);
+    return bytes && bytes.length <= most && (await keptFileHash(bytes)) === sha ? bytes : null;
   };
   /** A file of an item's, once: fetched, and taken only if it is what its description promised. */
   const file = (named: { url: string; sha256: string }, most: number): Promise<Uint8Array | null> => {
@@ -295,12 +321,17 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       if (!showsItems()) return Promise.resolve(null);
       let got = models.get(named.model.sha256);
       if (!got) {
-        const asking: Promise<{ bytes: Uint8Array; count: GlbCount } | null> = file(named.model, ITEM_BUDGET.bytes).then((bytes) => {
+        const sha = named.model.sha256;
+        const asking: Promise<{ bytes: Uint8Array; count: GlbCount } | null> = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept) => {
+          const bytes = kept ?? (await file(named.model, ITEM_BUDGET.bytes));
           // Counted before anything that draws sees it, and refused if it names anything outside itself.
           const read = bytes ? readGlb(bytes) : null;
           // No file at all is forgotten with the file, so both are asked for again together.
-          if (!bytes && !refused.has(named.model.sha256)) forgetSoon(models, named.model.sha256, asking);
-          return bytes && read?.ok ? { bytes, count: read.count } : null;
+          if (!bytes && !refused.has(sha)) forgetSoon(models, sha, asking);
+          if (!bytes || !read?.ok) return null;
+          // Kept for next time: only what came with its hash (`file` checked it) and the kit's reader took.
+          if (!kept) void keep?.keepFile(sha, bytes).catch(() => {});
+          return { bytes, count: read.count };
         });
         got = asking;
         models.set(named.model.sha256, got);

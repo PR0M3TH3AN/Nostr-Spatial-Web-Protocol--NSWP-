@@ -176,7 +176,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   let taking = "";
   const say = (text: string) => controls.say(text);
   // What draws the pictures, with what the device kept of them shown first (kept-stills.ts).
-  const previews = opts.previews ? keptStills(opts.previews, { ...(opts.keep !== undefined ? { keep: opts.keep } : {}), ...(items.thumb ? { thumb: (item) => items.thumb!(item) } : {}) }) : null;
+  const previews = opts.previews ? keptStills(opts.previews, { ...(opts.keep !== undefined ? { keep: opts.keep } : {}), ...(items.thumb ? { thumb: (item) => items.thumb!(item) } : {}), ...(items.elsewhere ? { refused: (item) => items.elsewhere!({ model: item.model, script: null }) } : {}) }) : null;
   const still = (item: string) => (): CanvasImageSource | null => {
     const described = items.known(item);
     return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;

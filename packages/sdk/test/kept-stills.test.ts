@@ -142,6 +142,31 @@ describe("the Bag's pictures, kept on the device", () => {
     expect(stills.still(lantern(TWO))).toBeNull();
   });
 
+  it("shows a thumb only while the model may yet be drawn: given up on, refused, or past its time, the letters", async () => {
+    const thumb = async () => new TextEncoder().encode("thumb");
+    const never: ItemPreviews = { still: () => null, turning: () => null, onChange: () => {} };
+    const withThumb = lantern(TWO, "t".repeat(64));
+    // Past its time.
+    let told = 0;
+    const timed = keptStills(never, { keep: null, decode, encode, idle, thumb, thumbMs: 40 });
+    timed.onChange(() => told++);
+    timed.still(withThumb);
+    await settle();
+    expect((timed.still(withThumb) as Picture).says).toBe("thumb");
+    await new Promise((ok) => setTimeout(ok, 60));
+    expect([timed.still(withThumb), told >= 2]).toEqual([null, true]);
+    // Drawing it given up on.
+    const gaveUp = keptStills({ ...never, gaveUp: () => true }, { keep: null, decode, encode, idle, thumb });
+    gaveUp.still(withThumb);
+    await settle();
+    expect(gaveUp.still(withThumb)).toBeNull();
+    // Its model refused for where it is kept.
+    const refused = keptStills(never, { keep: null, decode, encode, idle, thumb, refused: () => true });
+    refused.still(withThumb);
+    await settle();
+    expect(refused.still(withThumb)).toBeNull();
+  });
+
   it("reads and keeps nothing, and shows nothing, while items are off", async () => {
     const keep = createItemKeep({ memory: true });
     await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
