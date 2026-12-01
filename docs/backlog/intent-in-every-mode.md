@@ -7,7 +7,14 @@
 - **Who:** the plan (`docs/plans/twelve-games.md`, its ninth layer); the
   agents session first, in bowling; then the kit (`actions.ts`, the
   controls) by names given. Not briefed to build in the kit.
-- **State:** asked; the shape below is the orchestrator's. Nothing built.
+- **State:** a plan is next for the kit (the owner, 2026-12-01). Asked
+  "After the current kit work, should the builder plan game controls for
+  every way of playing?" (the touch stick and buttons, a game's table of
+  inputs, a world knowing how the visitor moves; VR first as he said on
+  2026-11-30), he said: "Yes, plan it next". Briefed to the NSWP builder the
+  same day, to follow `docs/plans/games-with-items.md`: a plan first, no
+  code until the orchestrator answers it. The shape below is the
+  orchestrator's; nothing is built in the kit.
 
 ## What is already there
 
