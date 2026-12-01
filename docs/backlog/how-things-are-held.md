@@ -180,3 +180,26 @@ are where the guess goes wrong. A gun that doesn't say is guessed from two
 more optional words, `length` and `height`. So the words an item may say,
 none required: `grip`, `carry`, `muzzle`, `trigger`, `closed`, `length`,
 `height`.
+
+## The kit's turn: a held thing in the Docent's palm (the owner, 2026-12-01)
+
+With the Docent's headset work live in kit 0.104.0, the orchestrator asked
+"What should the builder do next?", suggesting this; the owner: "Held item
+in palm". Briefed to the NSWP builder the same day, in two pieces:
+
+- **A, no change to what is said or signed:** on others' Docents the thing
+  a visitor holds is drawn in the Docent's palm, taken by a grip worked out
+  from what the item already says (its size, its `aim`), the hand closed
+  round it; at a desk, where no hand is tracked, the arm carries it (`side`,
+  or `aimed` for a thing with an `aim`); in a headset it is where the
+  visitor's grip is. The visitor's own held thing, and the simple figure,
+  stay as they are.
+- **B, NSWP-17, plan first:** the tags `grip`, `carry` and `muzzle` as this
+  entry names them, read by the kit where a thing gives them and worked out
+  where it doesn't, the checker saying which things are guessing. How each
+  is written in a tag is put to the orchestrator in the plan before any of
+  it is built (rule 11).
+- **The owner's step, not a session's:** the six starter items and the
+  twelve hats say nothing of grips until they are signed again with the
+  publisher key.
+
