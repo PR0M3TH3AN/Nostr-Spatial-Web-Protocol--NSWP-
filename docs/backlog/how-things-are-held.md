@@ -218,4 +218,16 @@ in palm". Briefed to the NSWP builder the same day, in two pieces:
   six on the relays say no grip until the owner signs them again
   (`nswp sign-item sites/items/items.json --key-file <publisher key>
   --out-dir sites/items`, then `publish` each), on his word.
+- **The artist's newer visitor hands, into the kit** (the owner,
+  2026-12-01). The kit's visitor hands were the first set (bitportal-art
+  c30f660): a hand holding its controller, with no grip clips and no `palm`
+  node. Asked "May the kit take the artist's newer visitor hands into its
+  public repository?", he said: "Yes, ship them". The two files are
+  `hand-left.glb` and `hand-right.glb` as at bitportal-art 195af75 (the same
+  as on its main; 143 KB to 212 KB each), copied byte for byte by the
+  builder with the kit's provenance note updated. With them a visitor's own
+  held thing sits in their palm in a headset and their fingers close round
+  it; aim stays on the ray.
+- **Merged, not released** (2026-12-01): what a thing sends leaves from its
+  muzzle, toward where the holder aims (PR 768).
 
