@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## What a visitor carries out of a place goes back to it (D179, 2026-12-01; free)
+
+- **The owner:** "the items in hand from the coffee shop or vault should
+  get reset when i leave the area."
+- **`src/declared-world.ts`, `playerLeaves`:** whatever the visitor has of
+  a place goes back where the place's declaration puts it, as it was at the
+  start (its place and its own state), out of their hand and bag; nothing
+  else in the place changes.
+- **When:** both rooms call it a step and a half past their own walls, not
+  the six metres out at which a room stops running; the room's console says
+  what went back.
+- **Checked:** one new test; the full gate clean (1,166 tests); in the page
+  a script walked into each room on the keys, asked for a thing, was handed
+  it, and walked out on the keys: in hand before, hand and bag empty after,
+  the thing drawn at its starting place in the room. Not checked: the
+  owner's own try; leaving by a door to another world; a headset. On
+  `agents/playground`, not merged.
+- *For worlds:* "left" is the place's own to say (its walls, its door), not
+  the distance at which it stops being drawn.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): a world's things
+  given to a visitor are on loan while they are in it. The kit's bag is the
+  visitor's own and goes through doors with them; a world's loans need
+  telling apart from that, and to come back at the door.
+
 ## The blaster held as its holder sees it; the player at twice the health (D178, 2026-12-01; free)
 
 - **The owner:** "can you align the gun better? Its tilted in and the grip
