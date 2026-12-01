@@ -456,6 +456,9 @@ for in its description, for a renderer to grant within a ceiling.
   eye, in a headset, or where they asked for no motion.
 - R is the second press at a desk; both are on the bar everywhere but a
   touch screen, where they are under the thumb (and in the menu's Bag tab).
+  Where a client draws the menu above the world, the world says them up as
+  `hand` ([NSWP-02](02-doors.md), "A world's description"), and they lead
+  the client's bar as they lead the world's own.
 - In a headset, the trigger of the hand that holds it.
 
 ## A holder's own colours

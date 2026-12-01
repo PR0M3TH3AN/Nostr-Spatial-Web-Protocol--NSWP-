@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Fire and Reload on a client's bar** (core `MenuWorld.hand`, `MENU_LIMITS.hand`; SDK `menu-above.ts`, `ui/port-below.ts` (`mergeView`), `ui/model.ts` (`UiItemView.lead`); protocol/02 and 17; vectors `menu-words`)
+  - **A fault, found by BitPortal's trials:** above a client, a held thing's Fire and Reload were on no bar at a desk. They stand in the visitor's Bag, which a world never describes, so they never went up. A click on the view still fired, and R still reloaded.
+  - **Now the world says them up as `hand`,** at most two buttons that are rows of no tab, and they lead the client's bar as they lead the world's own. They also head the client's Bag tab.
+  - **The merged bar's order:** what is in the hand; the client's own keys (Home); the world's keys while the place has fewer than six; then what the visitor keeps there. When full, the world's keys are left off, last first; nothing in the hand, of the client's or kept is left off, and the bar scrolls instead.
+  - **On a phone,** nothing changes: the world draws them under the thumb, and a client covers none of it.
+
 - **Hats: worn on the Docent's head** (core `canBeWorn`, `HAT_BUDGET`, `buildWear`, `parseWear`, settings `wearing`; SDK `items.ts` (`worn`, `overHatLimits`), `docent.ts` (`wear`, `worn`), `presence.ts` (`setWearing`, `wearing`), `room.ts` (the word `wear`, `setWearing`, `Member.wearing`), `bagging.ts`, `hold.ts` (`mayWear`), `camera.ts`; protocol/02, 06, 11 and 17; tests and the `hats` trial)
   - **A hat is an item that is `wearable` and fits the `head`,** worn one at a time. In the Bag one press puts it on and a press on the one worn takes it off; its card says "Wear" and "Take off". It can be kept on the bar and worn, and worn with something in hand.
   - **Drawn on the Docent's head** at `headTop`, as its file has it, in place of the look's accessory, in the colours its wearer chose (a glowing part glows in them), its `idle` clip looping but for a visitor who wants no motion. A far Docent draws none; the simple figure and a person's own model, none. Their selfie wears it.

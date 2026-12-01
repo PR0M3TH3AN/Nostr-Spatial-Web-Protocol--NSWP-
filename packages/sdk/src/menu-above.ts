@@ -213,6 +213,14 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
         rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id))),
       }))
       .filter((s) => s.rows.length > 0 || s.card || (s.id === "help" && about)),
+    // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
+    // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
+    // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
+    // draws them under the thumb.
+    ...(() => {
+      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+      return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
+    })(),
   };
 }
 
@@ -222,7 +230,9 @@ const nameless = (file: Blob): Blob => (typeof (file as { name?: unknown }).name
 /** The rows a description names, by id: the only ones a press from above may be for, and what kind each is. */
 type Named = Map<string, { kind: string; accept: readonly string[] }>;
 const rowsOf = (world: Record<string, unknown>): Named =>
-  new Map((world.sections as { rows: { id: string; kind: string; accept?: string[] }[] }[]).flatMap((s) => s.rows.map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }] as const)));
+  new Map(
+    [...(world.sections as { rows: { id: string; kind: string; accept?: string[] }[] }[]).flatMap((s) => s.rows), ...((world.hand as { id: string; kind: string }[] | undefined) ?? [])].map((r) => [r.id, { kind: r.kind, accept: (r as { accept?: string[] }).accept ?? [] }] as const),
+  );
 
 /**
  * Meet the client above, for a world's controls. Call it once, as the world starts and before any menu is mounted;
