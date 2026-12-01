@@ -428,6 +428,19 @@ how it is known: `flown`, worked out by that device from the flight (on
 the world); `said`, a person saying so. A world that keeps score counts
 only `said` for people, and what a head is worth is its own rule.
 
+**"No end of darts" is the item's; counting them is the world's.** A
+world's own code may say how many of a thing a visitor carries beyond
+what is loaded, and the most (the kit's `play.supply`), and refill it when
+they pick something up (`play.refill`). It is kept on the visitor's own
+device, as their health is: nothing goes in the item, their bag or the
+room, and nothing of it goes through a door. Where the item's note says
+how many it holds (`rounds`), a reload draws on what is carried, and a dry
+one with none carried can't reload; where it doesn't, each thing sent takes
+one. Either way its script is told `empty`, and is never run differently.
+The visitor sees it on the item's counter ("3 / 5 · 20"). A device changed
+to lie could send more, as it could say it has more health; a world that
+cares counts what each member sent (`play.sentBy`) against what it gave.
+
 **Where a world has no rule of its own,** a person has `health`: five, of
 which a thing takes what its `effect` says.
 

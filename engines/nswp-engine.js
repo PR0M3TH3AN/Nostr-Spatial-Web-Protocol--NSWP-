@@ -55667,13 +55667,18 @@ if (fuv.x <= 1.0) {
     let wordsSprite = null;
     let holdingNo = 0;
     const loads = /* @__PURE__ */ new Map();
+    const supplies = /* @__PURE__ */ new Map();
+    const sentCount = /* @__PURE__ */ new Map();
+    const countSent = (who2) => void sentCount.set(who2, (sentCount.get(who2) ?? 0) + 1);
     let scriptWords = "";
     const countWords = () => {
       if (!item) return "";
       const r = item.rounds[0];
       const heldLoad = r ? loads.get(r.of) : void 0;
-      if (!r || !heldLoad) return "";
-      return heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`;
+      const stock = supplies.get(r?.of ?? item.sends[0]?.name ?? "");
+      const more = stock ? ` \xB7 ${stock.carried}` : "";
+      if (!r || !heldLoad) return stock ? `${stock.carried}` : "";
+      return (heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`) + more;
     };
     const paintWords = () => showWords(scriptWords, true);
     const showWords = (text2, fromKit = false) => {
@@ -55772,6 +55777,12 @@ if (fuv.x <= 1.0) {
         }
         if (r.every !== void 0 && clock - heldLoad.lastAt < r.every) return;
       }
+      const stock = !r ? supplies.get(ask.name) : void 0;
+      if (stock && stock.carried <= 0) {
+        box?.tell("empty");
+        moment("empty");
+        return;
+      }
       const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
       const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
       const said2 = buildShot(shot);
@@ -55781,6 +55792,11 @@ if (fuv.x <= 1.0) {
       void launch(o.me() ?? "", item, read6);
       if (o.me()) o.tell(said2);
       moment("use");
+      countSent(o.me() ?? "");
+      if (stock) {
+        stock.carried -= 1;
+        paintWords();
+      }
       if (r && heldLoad) {
         heldLoad.left -= 1;
         heldLoad.lastAt = clock;
@@ -55818,6 +55834,10 @@ if (fuv.x <= 1.0) {
       for (const r of item.rounds) {
         const heldLoad = loads.get(r.of);
         if (!heldLoad || heldLoad.until || heldLoad.left >= r.count) continue;
+        const stock = supplies.get(r.of);
+        if (stock && stock.carried <= 0) continue;
+        heldLoad.taking = stock ? Math.min(r.count - heldLoad.left, stock.carried) : r.count - heldLoad.left;
+        if (stock) stock.carried -= heldLoad.taking;
         heldLoad.until = clock + (r.reload ?? 1);
         box?.tell("reloading");
         moment("reload");
@@ -55832,7 +55852,8 @@ if (fuv.x <= 1.0) {
         const heldLoad = loads.get(r.of);
         if (!heldLoad?.until || clock < heldLoad.until) continue;
         heldLoad.until = 0;
-        heldLoad.left = r.count;
+        heldLoad.left = Math.min(r.count, heldLoad.left + heldLoad.taking);
+        heldLoad.taking = 0;
         box?.tell("reloaded");
         moment("reloaded");
         paintWords();
@@ -55862,7 +55883,7 @@ if (fuv.x <= 1.0) {
         words2 = "";
         scriptWords = "";
         loads.clear();
-        for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9 });
+        for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9, taking: 0 });
         refreshOwn();
         o.onChange?.();
         if (!next || !drawnFor || !active()) return;
@@ -55987,6 +56008,7 @@ if (fuv.x <= 1.0) {
         }
         if (shot) {
           heardShots.set(`${from}:${shot.id}`, clock);
+          countSent(from);
           if (heardShots.size > 256) {
             for (const [key, at] of heardShots) if (clock - at > 10) heardShots.delete(key);
           }
@@ -56201,12 +56223,30 @@ if (fuv.x <= 1.0) {
           marked: mark.visible,
           bars: Object.fromEntries([...bars].map(([who2, b]) => [who2, { value: b.value, full: b.full }])),
           landings: landings.map((l) => ({ ...l })),
+          supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
           hits: { ...hitsSeen }
         };
       },
       on(_event, fn) {
         landedFns.add(fn);
         return () => void landedFns.delete(fn);
+      },
+      supply(name, given) {
+        if (!given) supplies.delete(name);
+        else {
+          const most = Math.max(0, Math.floor(given.most));
+          supplies.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+        }
+        paintWords();
+      },
+      refill(name, n) {
+        const stock = supplies.get(name);
+        if (!stock || !(n > 0)) return;
+        stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
+        paintWords();
+      },
+      sentBy(pubkey) {
+        return sentCount.get(pubkey) ?? 0;
       },
       dispose() {
         box?.stop();

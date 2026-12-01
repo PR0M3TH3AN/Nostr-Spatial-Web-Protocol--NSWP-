@@ -174,6 +174,18 @@ export interface Play {
   update(dt: number): void;
   /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
   on(event: "landed", fn: (landed: Landed) => void): () => void;
+  /**
+   * A world's say over how many of a thing this visitor carries beyond what is loaded (docs/plans/games-with-items.md,
+   * 3): `carried`, and the most they may carry; null for no end of them, as an item has unless a world says. Kept in
+   * this page only: nothing in the item, the bag or the room. Where its note says how many it holds (`rounds`), a
+   * reload draws on what is carried, and with none carried a dry one can't reload; where it doesn't, each one sent
+   * takes one, and with none it isn't sent. Either way its script is told `empty`.
+   */
+  supply(name: string, o: { carried: number; most: number } | null): void;
+  /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. */
+  refill(name: string, n: number): void;
+  /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
+  sentBy(pubkey: string): number;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
   info(): PlayInfo;
   /** Everything there is to draw this frame, as plain numbers: for a world drawn by another engine (`deferred`). */
@@ -206,6 +218,8 @@ export interface PlayInfo {
   bars: Record<string, { value: number; full: number }>;
   /** The last things to come to rest, as a world was told (`Landed`, without the object), newest last. */
   landings: (Omit<Landed, "object"> & { object: string | null })[];
+  /** What a world gives this visitor of each thing (`supply`): carried, and the most. */
+  supply: Record<string, { carried: number; most: number }>;
   /**
    * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
    * because their word came after the thing was gone and forgotten (10 s on).
@@ -879,7 +893,12 @@ export function createPlay(o: PlayOptions): Play {
    * 1): the kit keeps the count, whatever its script counts. Left, whether it is reloading and until when, and when the
    * last was sent.
    */
-  const loads = new Map<string, { left: number; until: number; lastAt: number }>();
+  const loads = new Map<string, { left: number; until: number; lastAt: number; taking: number }>();
+  /** What a world gives this visitor of each thing they send, beyond what is loaded (`supply`); unset, no end. */
+  const supplies = new Map<string, { carried: number; most: number }>();
+  /** How many each member of the room has sent out, by their key, since this page began (`sentBy`). */
+  const sentCount = new Map<string, number>();
+  const countSent = (who: string): void => void sentCount.set(who, (sentCount.get(who) ?? 0) + 1);
   /** The script's own words, beside the kit's count where it keeps one. */
   let scriptWords = "";
   /** What the kit says of the count: "3 / 5", or "Reloading". */
@@ -887,8 +906,10 @@ export function createPlay(o: PlayOptions): Play {
     if (!item) return "";
     const r = item.rounds[0];
     const heldLoad = r ? loads.get(r.of) : undefined;
-    if (!r || !heldLoad) return "";
-    return heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`;
+    const stock = supplies.get(r?.of ?? item.sends[0]?.name ?? "");
+    const more = stock ? ` · ${stock.carried}` : "";
+    if (!r || !heldLoad) return stock ? `${stock.carried}` : "";
+    return (heldLoad.until ? "Reloading" : `${heldLoad.left} / ${r.count}`) + more;
   };
   const paintWords = (): void => showWords(scriptWords, true);
   const showWords = (text: string, fromKit = false): void => {
@@ -1006,6 +1027,13 @@ export function createPlay(o: PlayOptions): Play {
       }
       if (r.every !== undefined && clock - heldLoad.lastAt < r.every) return;
     }
+    // Where it holds no count of its own, what a world gives is taken one a send.
+    const stock = !r ? supplies.get(ask.name) : undefined;
+    if (stock && stock.carried <= 0) {
+      box?.tell("empty");
+      moment("empty");
+      return;
+    }
     // How it flies: as its note says, where it says; what the script asked fills in the rest.
     const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
     const shot: Shot = { id: nextId++, name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray() as Shot["velocity"], stick: sends.stick ?? ask.stick };
@@ -1017,6 +1045,11 @@ export function createPlay(o: PlayOptions): Play {
     void launch(o.me() ?? "", item, read);
     if (o.me()) o.tell(said);
     moment("use");
+    countSent(o.me() ?? "");
+    if (stock) {
+      stock.carried -= 1;
+      paintWords();
+    }
     if (r && heldLoad) {
       heldLoad.left -= 1;
       heldLoad.lastAt = clock;
@@ -1061,6 +1094,11 @@ export function createPlay(o: PlayOptions): Play {
     for (const r of item.rounds) {
       const heldLoad = loads.get(r.of);
       if (!heldLoad || heldLoad.until || heldLoad.left >= r.count) continue;
+      // From what a world gives, where it gives any: what goes in is no longer carried from the moment it begins.
+      const stock = supplies.get(r.of);
+      if (stock && stock.carried <= 0) continue;
+      heldLoad.taking = stock ? Math.min(r.count - heldLoad.left, stock.carried) : r.count - heldLoad.left;
+      if (stock) stock.carried -= heldLoad.taking;
       heldLoad.until = clock + (r.reload ?? 1);
       box?.tell("reloading");
       moment("reload");
@@ -1076,7 +1114,8 @@ export function createPlay(o: PlayOptions): Play {
       const heldLoad = loads.get(r.of);
       if (!heldLoad?.until || clock < heldLoad.until) continue;
       heldLoad.until = 0;
-      heldLoad.left = r.count;
+      heldLoad.left = Math.min(r.count, heldLoad.left + heldLoad.taking);
+      heldLoad.taking = 0;
       box?.tell("reloaded");
       moment("reloaded");
       paintWords();
@@ -1111,7 +1150,7 @@ export function createPlay(o: PlayOptions): Play {
       scriptWords = "";
       // Taken in hand full: what it holds is counted from here, by the kit, where its note says how many.
       loads.clear();
-      for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9 });
+      for (const r of next?.rounds ?? []) loads.set(r.of, { left: r.count, until: 0, lastAt: -1e9, taking: 0 });
       refreshOwn();
       o.onChange?.();
       if (!next || !drawnFor || !active()) return;
@@ -1250,6 +1289,7 @@ export function createPlay(o: PlayOptions): Play {
       if (shot) {
         // Remembered for as long as a second saying could still come, and no longer.
         heardShots.set(`${from}:${shot.id}`, clock);
+        countSent(from);
         if (heardShots.size > 256) for (const [key, at] of heardShots) if (clock - at > 10) heardShots.delete(key);
       }
       const does = (holding: Item | null): void => {
@@ -1481,12 +1521,30 @@ export function createPlay(o: PlayOptions): Play {
         marked: mark.visible,
         bars: Object.fromEntries([...bars].map(([who, b]) => [who, { value: b.value, full: b.full }])),
         landings: landings.map((l) => ({ ...l })),
+        supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
         hits: { ...hitsSeen },
       };
     },
     on(_event, fn) {
       landedFns.add(fn);
       return () => void landedFns.delete(fn);
+    },
+    supply(name, given) {
+      if (!given) supplies.delete(name);
+      else {
+        const most = Math.max(0, Math.floor(given.most));
+        supplies.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+      }
+      paintWords();
+    },
+    refill(name, n) {
+      const stock = supplies.get(name);
+      if (!stock || !(n > 0)) return;
+      stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
+      paintWords();
+    },
+    sentBy(pubkey) {
+      return sentCount.get(pubkey) ?? 0;
     },
     dispose() {
       box?.stop();

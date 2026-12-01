@@ -138,6 +138,35 @@ await page.waitForTimeout(400);
 await bar("Reload").click();
 await page.waitForTimeout(300);
 want("the second press reloads one not full", await words(), "Reloading");
+// ---- A world's say over what is carried (step 4): seven darts carried, ten at most. A reload draws on them; a dry
+// clip with none carried can't reload; a pack picked up refills it.
+await until(async () => ((await words()) === "5 / 5" ? true : null), 6000);
+await page.evaluate(() => window.__nswpTest.supply("dart", { carried: 7, most: 10 }));
+want("the count with what is carried", await words(), "5 / 5 · 7");
+await shoot("supply-5-and-7");
+const fireAll = async (n) => {
+  for (let i = 0; i < n; i++) {
+    await bar("Fire").click();
+    await page.waitForTimeout(250);
+  }
+};
+await fireAll(5);
+want("a reload drew five of the seven carried", await until(async () => { const w = await words(); return w === "5 / 5 · 2" ? w : null; }, 8000), "5 / 5 · 2");
+await fireAll(5);
+want("the next drew the two left", await until(async () => { const w = await words(); return w === "2 / 5 · 0" ? w : null; }, 8000), "2 / 5 · 0");
+await fireAll(2);
+await page.waitForTimeout(2000);
+want("dry, with none carried: no reload", await words(), "0 / 5 · 0");
+const dry = (await page.evaluate(() => window.__nswpTest.play()))?.sent ?? 0;
+await bar("Fire").click();
+await page.waitForTimeout(400);
+want("dry, a press sends nothing", (await page.evaluate(() => window.__nswpTest.play()))?.sent ?? 0, dry);
+await shoot("supply-dry");
+await page.evaluate(() => window.__nswpTest.refill("dart", 10));
+want("a pack picked up: ten carried", await words(), "0 / 5 · 10");
+await bar("Reload").click();
+want("reloaded from the pack", await until(async () => { const w = await words(); return w === "5 / 5 · 5" ? w : null; }, 8000), "5 / 5 · 5");
+await shoot("supply-refilled");
 r.play = await page.evaluate(() => window.__nswpTest.play());
 r.relayAsks = asked;
 r.refused = [...refused];
@@ -149,4 +178,4 @@ if (bad.length) {
   console.error(`\nFAILED:\n- ${bad.join("\n- ")}`);
   process.exit(1);
 }
-console.log("\nPASSED: the kit counts the blaster's darts by its note, reloads by itself and on the second press, and sends none while it reloads.");
+console.log("\nPASSED: the kit counts the blaster's darts by its note, reloads by itself and on the second press, sends none while it reloads, and draws reloads from what a world gives.");

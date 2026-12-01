@@ -211,6 +211,9 @@ type TestHooks = {
   /** How far the view is tilted by dragging, in degrees: up is positive. */
   tilt?: () => number;
   itemUse?: () => void;
+  /** What this visitor carries of a thing, as a world's own code says it (`Play.supply`), and a refill: for trials. */
+  supply?: (name: string, given: { carried: number; most: number } | null) => void;
+  refill?: (name: string, n: number) => void;
   itemSecond?: () => void;
   /** Take an item in hand by its coordinate, as Hold in the bag does (`presence.setHolding`); "" puts it away. */
   hold?: (item: string) => Promise<{ ok: boolean; said: string }>;
@@ -1226,6 +1229,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.view = () => ({ fov: Math.round(camera.fov * 10) / 10, sighting: presence.sighting });
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
+  // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
+  hooks.supply = (name, given) => presence.play?.supply(name, given);
+  hooks.refill = (name, n) => presence.play?.refill(name, n);
   hooks.itemSecond = () => presence.play?.second();
   hooks.hold = (item) => presence.setHolding(item);
   hooks.wear = (item, tints) => presence.setWearing(item, tints);
