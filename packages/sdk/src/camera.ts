@@ -11,7 +11,7 @@
  * everyone in the room sees a light on the recorder's figure (spec §9).
  */
 import * as THREE from "three";
-import type { Look } from "@nswp/core";
+import type { Look, PlayerSize } from "@nswp/core";
 import { createFigure } from "./figure.js";
 import { createDocent, docentFile } from "./docent.js";
 import { emojiDots } from "./docent-screens.js";
@@ -101,6 +101,8 @@ export interface SelfDocent {
   /** The hat they wear, by its coordinate, and a copy of it to put on for the picture. */
   wearing?: string;
   hat?: () => THREE.Object3D | null;
+  /** Their size, where their headset read it: their Docent is drawn at it, as others see it. */
+  size?: PlayerSize;
 }
 
 export interface SelfieOptions extends PictureOptions {
@@ -137,6 +139,7 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     // Their hat on their head, as the others see it, standing as its file has it.
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
+    if (me.size) docent.setSize(me.size);
     for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
     const [face, banner] = await Promise.all([me.picture ? loadPictureDots(me.picture, 24, 24) : null, me.banner ? loadPictureDots(me.banner, 36, 24) : null]);
     docent.setFace((me.face ? emojiDots(me.face) : null) ?? face);

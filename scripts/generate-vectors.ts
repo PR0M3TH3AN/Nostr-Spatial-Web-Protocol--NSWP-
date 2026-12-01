@@ -17,6 +17,8 @@ import { readShares, splitPrice, type Share } from "../packages/core/src/shares.
 import { LEAST_PRICE_SATS, readListing, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
+import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
+import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
@@ -2022,6 +2024,51 @@ const files: Record<string, unknown> = {
     down,
     up,
     here,
+  };
+}
+
+// ---- A visitor's size (docs/plans/docent-figure.md, phase 2): the room word `size`, and the setting that is never on a link.
+{
+  const said = [
+    { name: "standing", size: { eye: 1.6234, reach: 0.5871, sitting: false }, word: "size:1.62,0.59,0" },
+    { name: "seated", size: { eye: 1.7, reach: 0.6, sitting: true }, word: "size:1.70,0.60,1" },
+    { name: "none", size: null, word: "size:" },
+    { name: "outside_what_any_body_is", size: { eye: 3.1, reach: 0.6, sitting: false }, word: "size:" },
+  ];
+  for (const c of said) expectEqual(`sizes/build ${c.name}`, buildSize(c.size), c.word);
+  const read = [
+    { name: "standing", word: "size:1.62,0.59,0", expect: { eye: 1.62, reach: 0.59, sitting: false } },
+    { name: "none", word: "size:", expect: "" },
+    { name: "not_to_the_centimetre", word: "size:1.6,0.59,0", expect: null },
+    { name: "seated_is_0_or_1", word: "size:1.62,0.59,2", expect: null },
+    { name: "an_eye_no_body_has", word: "size:9.99,0.59,0", expect: null },
+    { name: "a_reach_no_body_has", word: "size:1.62,0.05,0", expect: null },
+    { name: "a_fourth_number", word: "size:1.62,0.59,0,4", expect: null },
+  ];
+  for (const c of read) expectEqual(`sizes/read ${c.name}`, parseSize(c.word), c.expect);
+  // Never on a link, and never taken from one.
+  const body = { eye: 1.72, reach: 0.61, sitting: false };
+  const link = encodeTravel({ text: 1.2, size: body, ownSize: false });
+  const forged = Buffer.from(JSON.stringify({ size: body })).toString("base64url");
+  const links = [
+    { name: "a_link_leaves_it_off", settings: { text: 1.2, size: body, ownSize: false }, link, expect: { text: 1.2, ownSize: false } },
+    { name: "a_link_that_says_one_is_not_taken", link: forged, expect: {} },
+  ];
+  for (const c of links) expectEqual(`sizes/link ${c.name}`, decodeTravel(c.link), c.expect);
+  const reported = [
+    { name: "a_world_reports_a_size_read_in_a_headset", settings: { size: body, text: 1.1 }, expect: { text: 1.1, size: body } },
+    { name: "and_drawn_at_my_own_size_only_as_off", settings: { ownSize: true }, expect: {} },
+    { name: "off", settings: { ownSize: false }, expect: { ownSize: false } },
+  ];
+  for (const c of reported) expectEqual(`sizes/reported ${c.name}`, reportedSettings(c.settings), c.expect);
+  files["sizes.json"] = {
+    description:
+      "A visitor's size (docs/plans/docent-figure.md, phase 2): their standing eye height and reach in metres, and whether they are seated, read by their headset and said to a room as `size:<eye>,<reach>,<0|1>` to the centimetre; `size:` alone is none. `limits`: what any body may be, whatever draws it: a size outside them is not read; each figure fits itself within what it can draw. `said`: a size as it is said. `read`: a word as a receiver reads it: the size, \"\" for none, or null for anything else. As a setting (`size`) it is never on a link and never taken from one: only the visitor's own client says it to the next world, in its first word (`links`). A world may report it to its client, and \"Drawn at my own size\" (`ownSize`) only as off (`reported`).",
+    limits: SIZE_LIMITS,
+    said,
+    read,
+    links,
+    reported,
   };
 }
 

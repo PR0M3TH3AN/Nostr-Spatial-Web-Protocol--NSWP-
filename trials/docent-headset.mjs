@@ -1,7 +1,14 @@
-// The Docent driven by a headset (docs/plans/docent-figure.md, phase 2), slice by slice. This is slice 1, the fit:
-// a Docent drawn to a player's size by the artist's rule, set by hand here (the size is read from a headset in
-// slice 2).
+// The Docent driven by a headset (docs/plans/docent-figure.md, phase 2), slice by slice.
 //
+// Slice 2, the size read and said: in this checkout's build of the Grove, three visitors in made-up Quest 3s (iwer)
+// and one at a desk, all in its room, with this script as the stand-in relay. Ada stands with her eyes at 1.80 m and
+// her arms held out, 0.62 m from shoulder to wrist; Cal sits, his eyes at 1.15 m and his reach 0.60 m; Dee stands at
+// 1.70 m with "Drawn at my own size" off. What should happen: Ada's and Cal's headsets read their sizes and the room
+// is told (Cal as seated, standing as tall as his reach says); Ben, at the desk, sees their Docents grow to them,
+// eased, never at a jump, Ada's eye at hers and its wrists where her hands are; Dee's size is never read or said,
+// and Ben sees the standard Docent; and each keeps what was read under `nswp:size`, Dee nothing.
+//
+// Slice 1, the fit:
 // trials/docent-entry.ts's page: five Docents side by side, facing the camera, each drawn to a size, with a red line
 // at the eye height each is drawn to. A 1.40 m player (eye 1.31 m), the shortest legs alone can make (1.42), as
 // built (no size), the tallest legs alone can make (1.73) and a 2.00 m player (eye 1.87 m). Each eye height is
@@ -16,9 +23,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const GROVE = "https://grove.localhost";
+const DIST = join(NSWP, "sites", "grove", "dist");
+if (!existsSync(join(DIST, "docent", "kit", "docent.glb"))) throw new Error("Build the sites first: npm run build");
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 
 const SITE = "https://docent-sizes.localhost";
 const KIT = join(NSWP, "packages", "sdk", "assets", "docent");
@@ -81,6 +92,151 @@ try {
   await page.evaluate(() => window.docentTrial.look([0, 1.15, 8.4], [0, 1.0, 1.4]));
   await page.screenshot({ path: join(shots, "2-five-sizes-arms-out.png"), timeout: 120000 });
   check("no page errors", errors.length === 0, errors);
+  await ctx.close();
+
+  // ------------------------------------------------------------------ slice 2: the size read and said, in a room
+  const relay = [];
+  const subs = new Set();
+  const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+  const GTYPES = { ...TYPES, ".css": "text/css", ".svg": "image/svg+xml", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
+  const visitor = async (name, o = {}) => {
+    const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
+    if (o.headset) await c.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+    if (o.off) await c.addInitScript(() => {
+      try {
+        if (location.origin === "https://grove.localhost") localStorage.setItem("nswp:own-size", "off");
+      } catch {
+        /* a page that may not keep anything */
+      }
+    });
+    await c.routeWebSocket(/^wss?:\/\//, (ws) =>
+      ws.onMessage((raw) => {
+        let m;
+        try { m = JSON.parse(String(raw)); } catch { return; }
+        if (m[0] === "EVENT") {
+          const e = m[1];
+          if (!(e.kind >= 20000 && e.kind < 30000)) relay.push(e);
+          ws.send(JSON.stringify(["OK", e.id, true, ""]));
+          for (const s of subs) if (s.filters.some((f) => matches(f, e))) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch {}
+        } else if (m[0] === "REQ") {
+          const filters = m.slice(2);
+          for (const e of relay) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+          ws.send(JSON.stringify(["EOSE", m[1]]));
+          subs.add({ ws, id: m[1], filters });
+        } else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
+      }),
+    );
+    await c.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin !== GROVE) return route.abort();
+      const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+      return route.fulfill({ status: 200, contentType: GTYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+    });
+    const p = await c.newPage();
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(`${name}: ${String(e).slice(0, 200)}`));
+    await p.goto(`${GROVE}/`, { timeout: 60000 });
+    for (let i = 0; i < 200; i++) {
+      if (await p.evaluate(() => window.__nswpTest?.crossing?.() === "none" && window.__nswpTest?.state?.ready === true).catch(() => false)) break;
+      await p.waitForTimeout(300);
+    }
+    await p.evaluate(() => window.__nswpTest.controls.run("room-join"));
+    return { name, page: p, errs, ctx: c, ev: (fn, arg) => p.evaluate(fn, arg) };
+  };
+  const until = async (page, ask, ms = 30000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page.waitForTimeout(300);
+    }
+  };
+  /** Into the made-up headset with a real press of Enter VR, the head and hands where `pose` says, in the floor's space. */
+  const intoHeadset = async (v, pose) => {
+    await v.ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+    const enter = v.page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
+    await until(v.page, () => enter.isVisible(), 15000);
+    const box = await enter.boundingBox();
+    if (box) await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const inside = await until(v.page, () => v.ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
+    await v.ev((o) => {
+      const d = window.__xr;
+      d.position.set(o.x ?? 0, o.eye, 0);
+      // Arms held out to each side at shoulder height, `reach` from shoulder to wrist (the head faces -Z, its left is -X).
+      const out = 0.17 * o.eye + o.reach;
+      const y = o.eye - 0.23 * o.eye;
+      d.controllers.left.position.set((o.x ?? 0) - out, y, 0);
+      d.controllers.right.position.set((o.x ?? 0) + out, y, 0);
+    }, pose);
+    return inside;
+  };
+  const ben = await visitor("Ben");
+  const ada = await visitor("Ada", { headset: true });
+  const cal = await visitor("Cal", { headset: true });
+  const dee = await visitor("Dee", { headset: true, off: true });
+  const keys = { ada: await until(ada.page, () => ada.ev(() => window.__nswpTest.selfKey())), cal: await until(cal.page, () => cal.ev(() => window.__nswpTest.selfKey())), dee: await until(dee.page, () => dee.ev(() => window.__nswpTest.selfKey())) };
+  check("all four in the room", !!(await until(ben.page, async () => (await ben.ev(() => window.__nswpTest.roomInfo())).length === 3)), await ben.ev(() => window.__nswpTest.roomInfo().length));
+  const inA = await intoHeadset(ada, { eye: 1.8, reach: 0.62 });
+  // Side by side in their own rooms' space, a little apart: Dee to Ada's left, Cal to her right.
+  const inC = await intoHeadset(cal, { eye: 1.15, reach: 0.6, x: 2.2 });
+  const inD = await intoHeadset(dee, { eye: 1.7, reach: 0.6, x: -2.2 });
+  check("Ada, Cal and Dee are in their made-up headsets", !!(inA && inC && inD), { inA, inC, inD });
+  const seen = (key) => ben.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k) ?? null, key);
+  // Read after five seconds of samples; said; and Ben's Docents grow to them at 2 cm a second.
+  // Four pages drawing in software share this machine: a page's frames come slowly, so its five seconds of samples
+  // take longer than five seconds here. The reach is read from the kit's own controller objects, which sit a few
+  // centimetres from the grip this script places: within 4 cm.
+  const started = Date.now();
+  const readA = await until(ada.page, () => ada.ev(() => window.__nswpTest.sizeRead()), 180000);
+  results["what Ada's headset read, and after how long here"] = { read: readA, seconds: Math.round((Date.now() - started) / 1000) };
+  check("Ada's headset reads her: eye 1.80 m, reach 0.62 m within 4 cm, standing", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.62) <= 0.04 && readA?.sitting === false, readA);
+  const readC = await until(cal.page, () => cal.ev(() => window.__nswpTest.sizeRead()), 180000);
+  results["what Cal's headset read"] = readC;
+  check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.04 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
+  const sawC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.size?.sitting === true ? p : null; }, 20000);
+  check("Ben is told Cal is seated", !!sawC, (await seen(keys.cal))?.size);
+  await ben.page.waitForTimeout(3000);
+  const sawD = await until(ben.page, () => seen(keys.dee), 30000);
+  check("Dee, with it off: her headset reads nothing, and Ben is told nothing and sees the standard Docent", (await dee.ev(() => window.__nswpTest.sizeRead())) === null && sawD?.size === null && sawD?.drawnSize === null, { read: await dee.ev(() => window.__nswpTest.sizeRead()), seen: sawD && { size: sawD.size, drawnSize: sawD.drawnSize } });
+  // Cal and Dee are done with: their pages close, so the machine draws fewer pages for the rest.
+  const keptD = await dee.ev(() => localStorage.getItem("nswp:size"));
+  results["Dee's device keeps"] = keptD;
+  check("Dee's device keeps no size", keptD === null, keptD);
+  for (const v of [cal, dee]) await v.ctx.close();
+  const sawA = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.size?.eye === 1.8 ? p : null; }, 30000);
+  check("Ben is told Ada's size, exactly as her headset read it", !!sawA && JSON.stringify(sawA.size) === JSON.stringify(readA), { told: sawA?.size, read: readA });
+  // Eased, never at a jump: part of the way after two seconds.
+  await ben.page.waitForTimeout(2000);
+  const partWay = (await seen(keys.ada))?.drawnSize?.eye ?? null;
+  const grown = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.drawnSize?.eye === 1.8 ? p : null; }, 180000);
+  results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, partWayAfterTwoSeconds: partWay, eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, knees: grown.stance?.knees };
+  check("her Docent grows to her eased, not at a jump: part of the way after two seconds", partWay !== null && partWay > 1.6 && partWay < 1.8, partWay);
+  check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
+  // Its arms as long as the reach her headset read, on both sides; and a hand held all the way out within 3 cm of
+  // its wrist. The body faces the way the head did until the head turns past 45° (phase 1's neck), so with her arms
+  // straight out one shoulder is a few centimetres further from its hand: the other hand is recorded, not judged.
+  // Which way a headset's body faces, between the head and the hands, is the hands' slice (slice 3).
+  check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);
+  check("and a wrist where her hand is, within 3 cm", !!grown && Math.min(...grown.stance.handsOff.filter((d) => d !== null)) < 0.03, grown?.stance?.handsOff);
+  // Someone who comes in now meets Ada at her size from the first moment: no slow growing for a size already said.
+  const eve = await visitor("Eve");
+  const metA = await until(eve.page, () => eve.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k && p.size) ?? null, keys.ada), 90000);
+  results["Ada as Eve first sees her"] = metA && { size: metA.size, drawnSize: metA.drawnSize };
+  if (!metA) results["what Eve sees instead"] = await eve.ev((k) => ({ people: window.__nswpTest.roomInfo().map((p) => ({ ada: p.pubkey === k, size: p.size, drawnSize: p.drawnSize, figure: p.figure })), self: window.__nswpTest.selfKey() }), keys.ada);
+  check("Eve, coming in later, sees Ada at her size from the first moment, not grown to it", !!metA && metA.drawnSize?.eye === metA.size.eye, results["Ada as Eve first sees her"]);
+  await eve.ctx.close();
+  const keptA = await ada.ev(() => localStorage.getItem("nswp:size"));
+  check("Ada's reading is kept on her device under nswp:size", JSON.parse(keptA ?? "null")?.eye === 1.8, keptA);
+  // Ben stands in front of the three for a picture, facing them: Dee (the standard Docent), Ada, and Cal.
+  const [ax, az] = await ada.ev(() => window.__nswpTest.where());
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 4.2), window.__nswpTest.face(180)), [ax, az]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "3-ben-sees-ada-at-her-size.png") });
+  const all = [ben, ada, cal, dee].flatMap((v) => v.errs);
+  check("no page errors in the room", all.length === 0, all);
+  for (const v of [ben, ada]) await v.ctx.close();
 } finally {
   await browser.close();
 }

@@ -50,6 +50,9 @@ import {
   buildTints,
   buildWear,
   parseWear,
+  buildSize,
+  parseSize,
+  type PlayerSize,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
   readLookModel,
@@ -105,6 +108,12 @@ export interface Member {
    * `wear`, protocol/17-items.md, "Worn things"). Left out when they wear none.
    */
   wearing?: { item: string; tints: Record<string, string> };
+  /**
+   * Their size as their headset read it (the room word `size`, docs/plans/docent-figure.md, phase 2): their standing
+   * eye height and reach in metres, and whether they are seated. Left out for none: a flat screen, or "Drawn at my own
+   * size" off. Each viewer fits its figure to it within what that figure can draw.
+   */
+  size?: PlayerSize;
   /**
    * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
    * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -203,6 +212,8 @@ interface Events {
   holding: (member: Member, item: string) => void;
   /** A member put a hat on, changed its colours, or took it off: its coordinate ("" for none) and its colours. */
   wearing: (member: Member, worn: { item: string; tints: Record<string, string> }) => void;
+  /** A member said their size, or that they have none now: the size, or null. */
+  size: (member: Member, size: PlayerSize | null) => void;
   /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
   face: (member: Member, emoji: string) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
@@ -265,6 +276,8 @@ interface Peer {
   avatarAt?: number;
   /** When their face's emoji last changed here: a new one is taken no oftener than every two seconds. */
   faceAt?: number;
+  /** When their size was last taken. */
+  sizeAt?: number;
   /** What that note came to, checked once for the key their pass names: its signature isn't checked again at every redraw. */
   avatarRead?: { text: string; author: string; model: LookModel | undefined };
   /** The last pass they showed, word for word, so the same one isn't checked twice. */
@@ -370,6 +383,8 @@ const hexToBytes = (hex: string): Uint8Array => {
 export const AVATAR_EVERY_MS = 3000;
 /** The least time between two changes of one member's face (`face`) that are taken: the rest are dropped. */
 const FACE_EVERY_MS = 2000;
+/** A change of a member's size is taken no oftener than this. */
+const SIZE_EVERY_MS = 1000;
 
 /** The model a look note names, if it is really a look note signed by `author`. */
 function modelOf(note: unknown, author: string): LookModel | undefined {
@@ -438,6 +453,7 @@ export class RoomSession {
     recording: new Set(),
     holding: new Set(),
     wearing: new Set(),
+    size: new Set(),
     face: new Set(),
     play: new Set(),
     screen: new Set(),
@@ -474,6 +490,8 @@ export class RoomSession {
   private face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
   private worn = "";
+  /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
+  private sized = "";
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   private tints = "";
   private passUntil = 0;
@@ -889,6 +907,18 @@ export class RoomSession {
             else delete peer.member.face;
             this.emit("face", peer.member, emoji);
           }
+        } else if (e.data.startsWith("size:")) {
+          // Their size: anything unreadable is ignored, "size:" alone is none. A change at most once a second.
+          const said = parseSize(e.data);
+          const now = Date.now();
+          const was = peer.member.size;
+          const same = said === "" ? !was : !!said && !!was && said.eye === was.eye && said.reach === was.reach && said.sitting === was.sitting;
+          if (said !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
+            peer.sizeAt = now;
+            if (said) peer.member.size = said;
+            else delete peer.member.size;
+            this.emit("size", peer.member, said || null);
+          }
         } else if (e.data.startsWith("wear:")) {
           // The hat on their head and its colours: anything unreadable is ignored, "wear:" alone is none.
           const worn = parseWear(e.data);
@@ -1112,7 +1142,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1130,6 +1160,8 @@ export class RoomSession {
         if (this.face) ch.send(`face:${this.face}`);
         // The hat on their head, with its colours.
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
+        // Their size, so their figure is their size from the first moment.
+        if (this.sized && this.sized !== "size:") ch.send(this.sized);
       } catch {
         /* the channel closed under us */
       }
@@ -1400,6 +1432,26 @@ export class RoomSession {
           /* that connection is closing */
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
+   * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
+   */
+  setSize(size: PlayerSize | null): void {
+    const next = buildSize(size);
+    if (next === this.sized || (next === "size:" && !this.sized)) return;
+    this.sized = next;
+    const said = parseSize(next);
+    if (said) this.self.size = said;
+    else delete this.self.size;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.sized !== next) return;
+      this.tellAll(next);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

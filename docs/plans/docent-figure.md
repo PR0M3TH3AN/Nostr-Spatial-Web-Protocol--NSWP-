@@ -590,3 +590,23 @@ Pictures go to the orchestrator with each; none is committed.
   head held lower than its smallest stance comes with the size read in a headset (slice 2), where the floor
   is known.
 - **Mended:** measuring the same file twice lowered its hips twice. Only tests measure it twice.
+
+## Phase 2, slice 2, as built (2026-11-30): the size read and said
+
+- **`createSizeReader(from?)`** (`size-reader.ts`):
+  - It reads as the plan has it. The numbers are in one place (`SIZE_READING`).
+  - The shoulder is placed from the head at 0.23 of the eye height down and 0.18 out, the Docent's own proportions.
+  - The wrist sits 5 cm behind the grip.
+  - It begins from a size kept or carried, and replaces it only once a reading differs by more than 3 cm.
+- **`own-size.ts`:**
+  - **The switch:** `drawnAtOwnSize` and the rows `look-size` and `look-size-told` (`sizeSwitch`), in a world's own menu and for a client's.
+  - **The reading kept:** `keptSize` and `keepSize`, under `nswp:size`.
+  - **Through the client:** both are reported as settings and taken from it.
+  - **Turned off,** the reading is forgotten, and the room and the client are told.
+- **Presence:**
+  - **Reading and saying:** in a headset, with the switch on, it reads each frame and says each change.
+  - **On leaving the headset,** or with the switch off, it says `size:`.
+  - **Others' Docents** take a size eased (`setSize(size, { ease: true })`), from the standard Docent where they had none.
+  - **The selfie** shows them at their size.
+- **What a world may report to its client** gained `size`, and `ownSize` only as off (`MENU_REPORTED`). A link never carries `size` and is never read for it (`encodeSettings`, `decodeSettings`).
+- **Seated:** a seated visitor is read and said as seated. Their Docent is drawn at their standing size until slice 4 sits it.

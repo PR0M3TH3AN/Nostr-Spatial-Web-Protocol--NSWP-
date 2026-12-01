@@ -95,9 +95,10 @@ export interface DocentFigure extends Figure {
   /**
    * Draw it to a visitor's size (docs/plans/docent-figure.md, phase 2), or at its own with null: its legs from the
    * eye height, the rest as the whole body, its arms from the reach, each within the file's ranges (`docentFit`).
-   * Its feet go `eye` below its head, on the floor its visitor stands on.
+   * Its feet go `eye` below its head, on the floor its visitor stands on. With `ease`, it grows or shrinks to the
+   * size at 2 cm a second at most (from the standard Docent, where it had none), never at a jump: a room's word.
    */
-  setSize(size: PlayerSize | null): void;
+  setSize(size: PlayerSize | null, o?: { ease?: boolean }): void;
   /** The size it is drawn to, or null for its own. */
   readonly size: PlayerSize | null;
   /** How that size is drawn (`docentFit`), or null: for tests. */
@@ -110,6 +111,8 @@ export interface DocentFigure extends Figure {
 
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
 const DOCENT_STANDING_EYES = 1.6;
+/** How fast a Docent grows or shrinks to a size its visitor said, in metres a second: never at a jump. */
+const DOCENT_EASE = 0.02;
 /** The neck takes this share of a turn; the head the rest. */
 const DOCENT_NECK_SHARE = 0.3;
 /** Standing still, the body turns to follow the head once it is turned this far from the front. */
@@ -587,6 +590,13 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let sized: PlayerSize | null = null;
   let fitted: DocentFit | null = null;
   let scale = 1;
+  /** The size it is growing or shrinking to, eased, or null. */
+  let easingTo: PlayerSize | null = null;
+  const refit = () => {
+    fitted = sized && body ? docentFit(body.file, sized) : null;
+    scale = fitted?.body ?? 1;
+    body?.fit(fitted);
+  };
   const worldLegs: LegShape = { thigh: 0, shin: 0, hipWidth: 0, lift: 0 };
   const worldArms: ArmShape = { upper: 0, fore: 0, shoulderWidth: 0, shoulderHeight: 0 };
   const toWorld = (b: Body) => {
@@ -647,11 +657,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     body = makeDocentBody(file, wearing);
     (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
     showWorn(drawnAt);
-    if (sized) {
-      fitted = docentFit(file, sized);
-      scale = fitted.body;
-      body.fit(fitted);
-    }
+    if (sized) refit();
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
@@ -674,6 +680,14 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     drawnAt = level;
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
+    // Toward the size its visitor said, a little each frame.
+    if (easingTo && sized) {
+      const by = DOCENT_EASE * dt;
+      const toward = (from: number, to: number) => from + Math.max(-by, Math.min(by, to - from));
+      sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
+      if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
+      refit();
+    }
     b.measure();
     toWorld(b);
     // Which way the head faces, and so which way the body does: a person turns their body to follow their head
@@ -793,11 +807,17 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
-    setSize(next) {
+    setSize(next, o = {}) {
+      if (o.ease && next) {
+        // From the standard Docent where it had no size: its own reach, at the eye height worlds stand it at.
+        sized ??= { eye: DOCENT_STANDING_EYES, reach: body ? body.file.arms.upper + body.file.arms.fore : 0.5, sitting: false };
+        easingTo = { ...next };
+        refit();
+        return;
+      }
+      easingTo = null;
       sized = next ? { ...next } : null;
-      fitted = next && body ? docentFit(body.file, next) : null;
-      scale = fitted?.body ?? 1;
-      body?.fit(fitted);
+      refit();
     },
     get size() {
       return sized;
@@ -865,7 +885,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
  * metres. Right then left. Null before its body is drawn.
  */
-export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number } | null {
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[] } | null {
   const model = figure.model.getObjectByName("docent");
   if (!model) return null;
   model.updateWorldMatrix(true, true);
@@ -891,6 +911,19 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
     feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1000) / 1000,
     // How high its eye is above that floor: its own height, as drawn.
     eye: Math.round((docentPlaceOf(eye).y - floor) * 1000) / 1000,
+    // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+    handsOff: (["left", "right"] as const).map((side, i) => {
+      const h = figure.hands[i]!;
+      return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1000) / 1000 : null;
+    }) as [number | null, number | null],
+    // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
+    reaching: (["left", "right"] as const).flatMap((side, i) => {
+      const h = figure.hands[i]!;
+      if (!h.visible) return [];
+      const shoulder = at(`${side}UpperArm`);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      return [{ to: r(figure.group.localToWorld(h.position.clone()).distanceTo(shoulder)), arm: r(shoulder.distanceTo(at(`${side}LowerArm`)) + at(`${side}LowerArm`).distanceTo(at(`${side}Hand`))) }];
+    }),
   };
 }
 

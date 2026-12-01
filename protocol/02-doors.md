@@ -863,10 +863,13 @@ session is running (`state.headset.presenting`). A client takes from it only
 comfort and layout, by name: how they move and turn (`headset`, `intense`,
 `turn`, `hand`, `narrow`, `fade`, `look`, `fov`, `wrist`), the volumes
 (`sound`), whether things move (`motion`), the size of text (`text`), and
-the order of their tabs and their pins (`tabs`, `pins`). Everything else
-in it is dropped: a world's report can never turn a privacy switch on, or
-change who the visitor is, what they hold or what they see of other
-people.
+the order of their tabs and their pins (`tabs`, `pins`). And their size
+(`size`), which only a headset reads, and so only the world they wear it
+in: the client keeps it, and says it to the next world in its first word,
+since a link never carries it. "Drawn at my own size" (`ownSize`) is taken
+from a report only as off. Everything else in it is dropped: a world's
+report can never turn a privacy switch on, or change who the visitor is,
+what they hold or what they see of other people.
 
 **What a world still can do,** said plainly: draw, inside its own frame,
 something that looks like the menu. Nothing but a browser of the
