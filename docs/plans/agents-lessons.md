@@ -1952,6 +1952,49 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Back Up a Friend is off by default (D163, 2026-11-30; free)
+
+- **This corrects D162 below.** The skill was measured again against
+  attackers who turn on whoever hits them (`friendTurningRound`), before
+  calling for help was built.
+- **Measured over 60 seeds, on against off:** the friend downed 142
+  against 129, the helper 120 against 105, hostiles 208 against 226.
+  Every number goes the wrong way.
+- **Why D162 read as a gain:** its stand-ins never answered the helper,
+  so the helper's shots cost it nothing.
+- **Now:** off by default, as Suppress is; still switchable in its three
+  rounds. Calling for help is shelved, since it would only feed this
+  skill. On `agents/playground` (44d58cc), not merged.
+- *For agents:* a skill measured against stand-ins must also be measured
+  against opponents that react to what it does.
+
+## Back Up a Friend (D162, 2026-11-30; free)
+
+- **The teammate half** of the owner's "Suppress and teammates" ("yeah
+  lets do it"). On by default; off in D124's set, so earlier numbers hold.
+- **A friend is in need** with two or more enemies within 10 m, or one
+  and badly hurt or down.
+- **Hurt itself** (health 2 to 3): it shoots one busy with the friend,
+  standing, from where it is; otherwise it holds its place instead of
+  falling back; it steps aside when anyone in sight aims at it. **Whole,
+  with no one in its own sight:** it moves to where it can see the
+  friend's attackers.
+- **Four versions, measured:** standing to shoot cost it more than it
+  saved the friend; its own attacker never gave it a moment, so the round
+  didn't show the need; with the round mended it fell back at the first
+  tick and never returned; now it holds its place, standing to see over
+  its wall.
+- **Measured over 40 seeds, on against off:** A Friend in Need: the
+  friend downed 72 against 78, the agent 47 against 45, hostiles 117
+  against 120. A Friend Out of Sight: the friend 64 against 71, the agent
+  30 against 35, hostiles 154 against 160. Over 150 seeds of the first:
+  0.17 downs of the friend saved a round, give or take 0.13. A modest
+  gain the same way in both, at no cost to the team, so it stays on. All
+  51 arena tests hold. On `agents/playground`, not merged.
+- *For agents:* a skill about someone else needs a round that shows the
+  need first; two of the four versions failed on the round, not the
+  skill. Calling for help is the half still missing.
+
 ## Putting down and giving back, and the talk panel in a headset (D161, 2026-11-30; free)
 
 - **The owner:** "Lets finish these first before moving on to the next
