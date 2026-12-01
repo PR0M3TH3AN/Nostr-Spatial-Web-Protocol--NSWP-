@@ -300,6 +300,26 @@ seen moving on a real graphics card.
 - Say: whether you saw your own ripple before you left (the room holds you for under half a second), and theirs.
 - Say: whether the room felt slower in the headset than before.
 
+## 16. Your Docent at your own size (five minutes; once the kit with it is live; Quest and a laptop in the same Grove room)
+
+**Why:** you chose "Scale to the player", with "legs and arms should adjust to the players body shape without
+distorting the docent too much". In a headset your height and reach are read without a pose and said to the room
+(three numbers), and others draw your Docent to them. Tried only in a made-up headset.
+
+1. In VR, stand at ease about ten seconds. On the laptop, your Docent's eye is level with yours, and with arms out
+   its hands reach about as far as yours (maybe a few centimetres short on one side). It grew there slowly, not in
+   a jump.
+2. Crouch for a moment, or go on tiptoe: it doesn't shrink or grow.
+3. Look tab, "Drawn at my own size" off: within a few seconds the laptop shows the standard Docent. Turn it on
+   again.
+4. Leave the Grove and come back in VR: the laptop shows you at your size as soon as you appear.
+
+- Say: whether the height looked right, and how long it took to settle.
+- Say: whether the arms reached where your hands were.
+- Say: whether anything about its legs or arms looked stretched or wrong at your size.
+- Known: sitting on a sofa, your Docent still stands (sitting comes in a later slice); with arms straight out one
+  wrist can be a few centimetres short.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
