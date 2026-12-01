@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { generatedLook } from "@nswp/core";
-import { createDocent, docentFile, docentPlan, docentStance, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
+import { createDocent, docentFile, docentFit, docentPlan, docentStance, DOCENT_BODY_SCALE, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { twoBone, Walker } from "../src/docent-walk.js";
 import { inPalette } from "../src/docent-paint.js";
 import { docentForTests } from "./docent-file.js";
@@ -15,7 +15,7 @@ beforeAll(async () => {
 });
 afterEach(() => resetDocentFiles());
 
-const ready = () => setDocentFile(file.scene, file.animations)!;
+const ready = () => setDocentFile(file.scene, file.animations, undefined, file.extras)!;
 const look = generatedLook("docent-test-seed");
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 /** Moves a Docent's head as a room would, frame by frame: `at(t)` its eyes, `yaw(t)` which way it faces. */
@@ -365,5 +365,75 @@ describe("the tell between an agent and a person", () => {
     const odd = createDocent(look, { designation: { emoji: "bartender" } });
     await odd.ready;
     expect(odd.showing.chest).toBe("mark");
+  });
+});
+
+describe("drawn to a player's size (phase 2, slice 1)", () => {
+  const near = (a: number, b: number, d = 0.005) => Math.abs(a - b) <= d;
+  it("reads the limbs' ranges from the file, as the artist wrote them", () => {
+    const f = ready();
+    expect([f.ranges.thigh.kmax, f.ranges.shin.kmax, f.ranges.upper_arm.kmin, f.ranges.forearm.kmax]).toEqual([1.294, 1.22, 0.8, 1.341]);
+    expect(f.ranges.thigh.moves).toEqual(["<side>LowerLeg", "<side>UpperLegSlide"]);
+  });
+  it("is as built at its own size, and fits the legs to the eye, then the body, then the arms to the reach", () => {
+    const f = ready();
+    const own = docentFit(f, { eye: f.eyes, reach: f.arms.upper + f.arms.fore });
+    expect([own.legs.thigh, own.legs.shin, own.upperArm, own.forearm, own.body].every((k) => near(k, 1, 1e-9))).toBe(true);
+    // A little taller: the legs alone, alike.
+    const taller = docentFit(f, { eye: f.eyes + 0.08, reach: 0.5 });
+    expect(near(taller.legs.thigh, taller.legs.shin, 1e-9) && taller.legs.thigh > 1 && taller.body === 1 && near(taller.eye, f.eyes + 0.08)).toBe(true);
+    // Past the shin's range the thigh carries on alone, nearly to its own end: legs alone reach an eye of 1.738 m
+    // here (the artist measured 1.74 with the legs straight; the walker stands with them a touch bent).
+    const tallest = docentFit(f, { eye: 1.735, reach: 0.5 });
+    expect([tallest.legs.shin, tallest.legs.thigh > 1.22 && tallest.legs.thigh < 1.294, tallest.body, near(tallest.eye, 1.735)]).toEqual([1.22, true, 1, true]);
+    // A 2.0 m player (eye 0.936 of their height): the body by the remainder, its eye at theirs.
+    const two = docentFit(f, { eye: 1.872, reach: 0.66 });
+    expect([two.legs.thigh, two.legs.shin, near(two.eye, 1.872), two.body > 1 && two.body <= DOCENT_BODY_SCALE[1]]).toEqual([1.294, 1.22, true, true]);
+    // A 1.4 m player: the shortest legs and the body at 0.92 or a little more.
+    const small = docentFit(f, { eye: 1.31, reach: 0.44 });
+    expect([small.legs.thigh, small.legs.shin, near(small.eye, 1.31), small.body >= DOCENT_BODY_SCALE[0] && small.body < 1]).toEqual([0.78, 0.78, true, true]);
+    // Past every range: the body stops at 8 percent, and the eye it comes to is short of what was asked.
+    const giant = docentFit(f, { eye: 2.1, reach: 0.9 });
+    expect([giant.body, giant.eye < 2.0, giant.upperArm, near(giant.forearm, f.ranges.forearm.kmax, 1e-9)]).toEqual([DOCENT_BODY_SCALE[1], true, 1.25, true]);
+    // The arms from the reach, at the body's scale: within range, the reach is the one asked for.
+    expect(near(two.reach, 0.66) && near(small.reach, 0.44)).toBe(true);
+  });
+  it("moves the next joint and its slide by the same factor, never turns a slide, raises the hips and scales the body", async () => {
+    ready();
+    const d = createDocent(look);
+    await d.ready;
+    const model = d.model.getObjectByName("docent")!;
+    const knee = model.getObjectByName("leftLowerLeg")!;
+    const slide = model.getObjectByName("leftUpperLegSlide")!;
+    const [kneeRest, slideRest, slideTurn] = [knee.position.clone(), slide.position.clone(), slide.quaternion.clone()];
+    d.setSize({ eye: 1.872, reach: 0.66, sitting: false });
+    const fit = d.fit!;
+    expect(knee.position.distanceTo(kneeRest.clone().multiplyScalar(fit.legs.thigh))).toBeLessThan(1e-9);
+    expect(slide.position.distanceTo(slideRest.clone().multiplyScalar(fit.legs.thigh))).toBeLessThan(1e-9);
+    expect(model.scale.x).toBe(fit.body);
+    // Standing under a 2.0 m player's head: knees near straight, feet on the floor, its eye at theirs.
+    walk(d, 1.5, () => new THREE.Vector3(0, 1.872, 0));
+    const s = docentStance(d)!;
+    expect(Math.max(...s.knees)).toBeLessThan(15);
+    expect(Math.abs(s.feetUp)).toBeLessThan(0.03);
+    expect(Math.abs(s.eye - 1.872)).toBeLessThan(0.04);
+    expect(slide.quaternion.equals(slideTurn)).toBe(true);
+    // And walking at that size, a step at a time, its feet stay on the floor.
+    walk(d, 2, (t) => new THREE.Vector3(t * 1.2, 1.872, 0), () => -Math.PI / 2);
+    expect(d.steps).toBeGreaterThan(2);
+    expect(Math.abs(docentStance(d)!.feetUp)).toBeLessThan(0.08);
+    // Back to its own size: as built.
+    d.setSize(null);
+    expect([knee.position.distanceTo(kneeRest) < 1e-9, model.scale.x, d.size]).toEqual([true, 1, null]);
+  });
+  it("is drawn to its size the moment its file arrives, if the size came first", () => {
+    resetDocentFiles();
+    const d = createDocent(look);
+    d.setSize({ eye: 1.31, reach: 0.44, sitting: false });
+    expect(d.fit).toBeNull();
+    ready();
+    const late = createDocent(look);
+    late.setSize({ eye: 1.31, reach: 0.44, sitting: false });
+    expect(late.fit?.legs.thigh).toBe(0.78);
   });
 });

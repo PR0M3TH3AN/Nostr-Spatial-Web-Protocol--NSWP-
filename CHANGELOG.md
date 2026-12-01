@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent drawn to a player's size: the fit** (phase 2, slice 1; core `PlayerSize`; SDK `docent.ts` (`docentFit`, `DocentFigure.setSize`, `size`, `fit`, `DOCENT_BODY_SCALE`), `docentStance`'s `eye`; `trials/docent-headset.mjs`). By the artist's rule: the legs from the eye height, each segment set by its slide joints within the file's own ranges (`extras.bitportal.limbs`), the hips raised with them, the remainder as the whole body up to eight percent either way, then the arms from the reach. Set by hand in this slice; read from a headset in the next. Mended on the way: measuring the Docent's file twice lowered its hips twice (only tests measure it twice).
+
 ## 0.102.0
 
 - **A guard on what leads a client's bar** (core `MENU_HAND_REFUSED`, `cleanMenuWorld`; SDK `ui/port-below.ts`; protocol/02; vectors `menu-words`). A world's `hand` rows stand ahead of the client's own Home, and a world writes their words. So a client takes them only while the world says something is in the hand (`state.holding`), and never one with the icon of its Home or its menu's mark, the word "home", the client's own name, or the icon or words of a key of the client's own. Taken, they stand under the world's name in the client's Bag tab. On the bar itself nothing tells a world's key from the client's: that is the owner's question for the same HUD.

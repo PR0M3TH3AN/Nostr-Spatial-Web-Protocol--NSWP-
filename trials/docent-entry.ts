@@ -29,7 +29,8 @@ camera.lookAt(0, 1.2, 0);
 
 interface Walking {
   d: DocentFigure;
-  /** The middle of its circle, its radius, how fast it goes round and where it starts. */
+  /** The middle of its circle, its radius, how fast it goes round and where it starts; and its eyes' height. */
+  eye: number;
   x: number;
   z: number;
   r: number;
@@ -53,12 +54,12 @@ const hatFile = (url: string) => {
 const place = (p: Walking, t: number) => {
   // Standing (no circle): where it is, its head turned `a` from facing -Z.
   if (p.r === 0) {
-    p.d.head.position.set(p.x, 1.6, p.z);
+    p.d.head.position.set(p.x, p.eye, p.z);
     p.d.head.rotation.set(0, p.a, 0, "YXZ");
     return;
   }
   const a = p.a + p.w * t;
-  p.d.head.position.set(p.x + Math.cos(a) * p.r, 1.6, p.z + Math.sin(a) * p.r);
+  p.d.head.position.set(p.x + Math.cos(a) * p.r, p.eye, p.z + Math.sin(a) * p.r);
   // Going round anticlockwise seen from above, its way is (-sin a, cos a): a head facing -Z turned to it.
   const way = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(Math.sign(p.w));
   p.d.head.rotation.set(0, Math.atan2(-way.x, -way.z), 0, "YXZ");
@@ -85,7 +86,7 @@ declare global {
 }
 window.docentTrial = {
   /** Put `n` Docents in the scene: the first few near and in front, the rest further and further off. */
-  async setup(n: number, layout: "crowd" | "close" | "near" | "facing", hats: string[] = []) {
+  async setup(n: number, layout: "crowd" | "close" | "near" | "facing" | "sizes", hats: string[] = [], sizes: { eye: number; reach: number }[] = []) {
     for (const p of crowd) {
       scene.remove(p.d.group);
       p.d.dispose();
@@ -101,13 +102,25 @@ window.docentTrial = {
       // A hat each, the artist's in turn, worn as the kit wears one (`DocentFigure.wear`).
       const hat = hats.length ? await hatFile(hats[i % hats.length]!) : null;
       if (hat) d.wear(hat.scene.clone(true), { clips: hat.clips });
+      // Drawn to a player's size (phase 2, slice 1): its head at their eyes.
+      const size = sizes[i];
+      if (size) d.setSize({ ...size, sitting: false });
+      const eye = size?.eye ?? 1.6;
       // Close: four abreast, 3 m off, walking small circles. Crowd: spread from 2 m to 40 m away.
       const near = layout === "close" || layout === "facing";
       const far = near ? 3 : 2 + ((layout === "near" ? 9 : 38) * i) / Math.max(1, n - 1);
       const across = near ? (i - 1.5) * 1.6 : Math.sin(i * 2.4) * Math.min(12, far * 0.45);
       // Facing: standing, each turned toward the camera and a little to one side.
-      if (layout === "facing") crowd.push({ d, x: across, z: 6 - far - 0.8, r: 0, w: 0, a: Math.PI + (1.5 - i) * 0.3 });
-      else crowd.push({ d, x: across, z: 6 - far - 0.8, r: layout === "close" ? 0.6 : 0.8 + (i % 3) * 0.5, w: (i % 2 ? 1 : -1) * (layout === "close" ? 1.4 : 0.9), a: i });
+      if (layout === "sizes") {
+        // Side by side, facing the camera, a metre and a half apart; a line at each one's own eye height beside it.
+        const x = (i - (n - 1) / 2) * 1.5;
+        crowd.push({ d, eye, x, z: 1.4, r: 0, w: 0, a: Math.PI });
+        const mark = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.008, 0.008), new THREE.MeshBasicMaterial({ color: 0xff3355 }));
+        mark.position.set(x + 0.3, eye, 1.4);
+        mark.name = "eye-mark";
+        d.group.add(mark);
+      } else if (layout === "facing") crowd.push({ d, eye, x: across, z: 6 - far - 0.8, r: 0, w: 0, a: Math.PI + (1.5 - i) * 0.3 });
+      else crowd.push({ d, eye, x: across, z: 6 - far - 0.8, r: layout === "close" ? 0.6 : 0.8 + (i % 3) * 0.5, w: (i % 2 ? 1 : -1) * (layout === "close" ? 1.4 : 0.9), a: i });
     }
     for (let k = 0; k < 30; k++) frame(1 / 60);
     return true;
@@ -146,7 +159,23 @@ window.docentTrial = {
   /** How each one stands now (`docentStance`), with the level and moves the room chose for it. */
   stances() {
     const plan = docentPlan(crowd.map((p) => p.d.head.position.distanceTo(camera.position)));
-    return crowd.map((p, i) => ({ ...docentStance(p.d), ...plan[i] }));
+    return crowd.map((p, i) => ({ ...docentStance(p.d), ...plan[i], fit: p.d.fit }));
+  },
+  /**
+   * Their arms held out to the sides, as a headset's hands would hold them, each at its own fitted reach (a hand
+   * the arm reaches for, phase 1's way): what their arms' lengths look like. Off, the arms hang again.
+   */
+  armsOut(on: boolean) {
+    for (const p of crowd) {
+      const s = p.d.fit?.body ?? 1;
+      const reach = p.d.fit?.reach ?? 0.5;
+      p.d.hands.forEach((h, i) => {
+        h.visible = on;
+        // Facing the camera, a Docent's left is +x.
+        h.position.set(p.x + (i === 0 ? 1 : -1) * (0.28 * s + reach * 0.97), p.eye - 0.36 * s, p.z);
+      });
+    }
+    for (let k = 0; k < 20; k++) frame(1 / 60);
   },
   /** Point the camera: from where, at what. */
   look(from: number[], at: number[]) {
