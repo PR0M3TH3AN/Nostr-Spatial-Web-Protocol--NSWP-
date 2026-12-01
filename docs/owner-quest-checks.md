@@ -320,11 +320,10 @@ distorting the docent too much". In a headset your height and reach are read wit
 - Known: sitting on a sofa, your Docent still stands (sitting comes in a later slice); with arms straight out one
   wrist can be a few centimetres short.
 
-## 17. Your Docent's hands where yours are (five minutes; once the kit with it is live; Quest and a laptop in the same Grove room)
+## 17. Your Docent's hands where yours are (five minutes; live since kit 0.104.0; Quest and a laptop in the same Grove room)
 
 **Why:** the room is now told where each hand grips, not where it points, so others see your Docent's palm on
-your hand, turned as yours is; and with the controllers put down, your bare hands the same (kit PR 742, merged
-2026-12-01, not released). Tried only in a made-up headset.
+your hand, turned as yours is; and with the controllers put down, your bare hands the same (kit PR 742, live since kit 0.104.0). Tried only in a made-up headset.
 
 1. On the Quest, open the Grove, join the room, go into VR, and stand at ease about ten seconds.
 2. Hold both arms straight out to your sides, controllers in your hands. On the laptop, your Docent's hands are
@@ -343,10 +342,10 @@ your hand, turned as yours is; and with the controllers put down, your bare hand
 - Known: its fingers don't move yet (pointing, a pinch and a fist are the next piece, built and waiting); a thing
   it holds stays at its side, not in its palm.
 
-## 18. Your Docent's hands close as yours do (three minutes; once the kit with it is live; with check 17)
+## 18. Your Docent's hands close as yours do (three minutes; live since kit 0.104.0; with check 17)
 
 **Why:** how closed each hand is now goes to the room (four digits, the word `hands`), and others' Docents
-point, pinch and make a fist to it (kit PR 747, merged 2026-12-01, not released). Tried only in a made-up
+point, pinch and make a fist to it (kit PR 747, live since kit 0.104.0). Tried only in a made-up
 headset.
 
 1. In the Grove room with a laptop, in VR, holding the controllers: press the grip button alone. On the laptop,
@@ -360,10 +359,10 @@ headset.
 - Say: whether a hand ever stayed closed after you had opened yours.
 - Known: an open bare hand is drawn relaxed, not flat; a thing it holds stays at its side, not in its palm.
 
-## 19. Your Docent sits when you do (three minutes; once the kit with it is live; with checks 17 and 18)
+## 19. Your Docent sits when you do (three minutes; live since kit 0.104.0; with checks 17 and 18)
 
 **Why:** taken as seated, your Docent now sits at your height on a small seat of its own, in your look's glow,
-with its feet on the floor, and never on nothing (kit PR 751, merged 2026-12-01, not released). Tried only in a
+with its feet on the floor, and never on nothing (kit PR 751, live since kit 0.104.0). Tried only in a
 made-up headset.
 
 1. In VR, sit on a sofa and use the controllers a few seconds. On the laptop, your Docent sits at your height on
