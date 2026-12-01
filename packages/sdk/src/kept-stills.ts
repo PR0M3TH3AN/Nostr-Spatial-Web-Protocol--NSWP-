@@ -37,13 +37,20 @@ export interface KeptStillsOptions {
   idle?: (fn: () => void) => void;
 }
 
-/** How long a first picture waits for the keep before it is drawn anyway (bag-timing: a first visit's keep is still being made). */
-export const KEPT_STILL_GRACE_MS = 120;
+/**
+ * At most how long a picture waits for the keep's answer, where stills are kept here, before it is drawn anyway. On a
+ * world's busy page a read can take over a second (bag-timing), and a kept still is still far sooner than drawing.
+ */
+export const KEPT_STILL_GRACE_MS = 1500;
+
+/** At most how long a drawn still waits for an idle moment before it is kept, in ms. */
+const KEPT_STILL_WRITE_MS = 300;
 
 const keptStillIdle = (fn: () => void): void => {
   const g = globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number };
-  if (g.requestIdleCallback) g.requestIdleCallback(fn, { timeout: 4000 });
-  else setTimeout(fn, 1000);
+  // Soon, even on a page that is never idle (a world draws every frame), as a visitor may leave a moment later.
+  if (g.requestIdleCallback) g.requestIdleCallback(fn, { timeout: KEPT_STILL_WRITE_MS });
+  else setTimeout(fn, KEPT_STILL_WRITE_MS);
 };
 
 /** A picture drawn onto a canvas of its own, whole and centred. Null where this page can't. */
@@ -134,9 +141,9 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
     const key = keyOf(item, tints);
     const had = kept.get(key);
     if (had) return had;
-    // Not yet looked for: looked for first. Nothing is asked to draw until the keep has answered, or has taken longer
-    // than a moment (a first visit, where the keep is still being made): the device never holds up a first picture.
-    if (keep && had === undefined && !(looking.has(key) && now() - looking.get(key)! > grace)) {
+    // Not yet looked for: looked for first, where any still may be kept here. Nothing is asked to draw until the keep
+    // has answered, or has been slow past all reason: on a device that has kept none, nothing waits at all.
+    if (keep && had === undefined && keep.mayHaveStills() && !(looking.has(key) && now() - looking.get(key)! > grace)) {
       if (!looking.has(key)) {
         looking.set(key, now());
         if (grace > 0) setTimeout(() => looking.has(key) && tell(), grace + 1);

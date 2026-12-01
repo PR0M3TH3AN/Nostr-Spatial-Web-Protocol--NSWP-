@@ -58,17 +58,17 @@ describe("the Bag's pictures, kept on the device", () => {
     expect([(stills.still(lantern(ONE)) as Picture)?.says, told, asked]).toEqual(["kept 1", 1, []]);
   });
 
-  it("with none kept, asks for it to be drawn once the keep has answered, and keeps what is drawn for next time", async () => {
+  it("on a device that has kept no still, draws at once, and keeps what is drawn for next time", async () => {
     const keep = createItemKeep({ memory: true });
     const { inner, asked } = drawer();
     const stills = keptStills(inner, { keep, decode, encode, idle });
+    expect(keep.mayHaveStills()).toBe(false);
+    // Nothing waits for the keep: it has nothing.
     expect(stills.still(lantern(ONE), { body: "#ff0000" })).toBeNull();
-    // Nothing is asked to draw before the keep has said it has none.
-    expect(asked).toEqual([]);
-    await settle();
-    expect(stills.still(lantern(ONE), { body: "#ff0000" })).toBeNull();
+    expect(asked.length).toBe(1);
     expect((stills.still(lantern(ONE), { body: "#ff0000" }) as Picture).says).toBe('drawn 1 {"body":"#ff0000"}');
     await settle();
+    expect(keep.mayHaveStills()).toBe(true);
     // The next visit: another page, the same device. Shown from the keep, by the model's hash and the tints.
     const next = drawer();
     const again = keptStills(next.inner, { keep, decode, encode, idle });
@@ -77,6 +77,21 @@ describe("the Bag's pictures, kept on the device", () => {
     expect([(again.still(lantern(ONE), { body: "#ff0000" }) as Picture).says, next.asked]).toEqual(['drawn 1 {"body":"#ff0000"}', []]);
     // In other tints it is another still.
     expect(await keep.still(ONE, {})).toBeNull();
+  });
+
+  it("where stills are kept, asks for one not kept to be drawn only once the keep has answered", async () => {
+    const keep = createItemKeep({ memory: true });
+    await keep.keepStill(ONE, {}, new Blob(["kept 1"]));
+    const { inner, asked } = drawer();
+    const stills = keptStills(inner, { keep, decode, encode, idle });
+    expect(stills.still(lantern(TWO))).toBeNull();
+    expect(asked).toEqual([]);
+    await settle();
+    stills.still(lantern(TWO));
+    expect((stills.still(lantern(TWO)) as Picture).says).toBe("drawn 2 {}");
+    // Cleared (items turned off): the keep says at once that it has none.
+    await keep.clear();
+    expect(keep.mayHaveStills()).toBe(false);
   });
 
   it("shows a kept still only for the hash the current note names: a newer model shows its thumb, then its own still", async () => {
@@ -101,6 +116,7 @@ describe("the Bag's pictures, kept on the device", () => {
 
   it("never holds up a first picture for a slow keep: drawn anyway after a moment, and kept once the page is idle", async () => {
     const memory = createItemKeep({ memory: true });
+    await memory.keepStill(TWO, {}, new Blob(["kept 2"]));
     const keep = { ...memory, still: async (m: string, t: Record<string, string>) => (await new Promise((ok) => setTimeout(ok, 300)), memory.still(m, t)) };
     const { inner, asked } = drawer();
     const later: (() => void)[] = [];
@@ -123,8 +139,6 @@ describe("the Bag's pictures, kept on the device", () => {
   it("with no thumb, shows nothing until it is drawn: the tile shows the item's letters", async () => {
     const { inner } = drawer();
     const stills = keptStills(inner, { keep: createItemKeep({ memory: true }), decode, encode, idle });
-    stills.still(lantern(TWO));
-    await settle();
     expect(stills.still(lantern(TWO))).toBeNull();
   });
 
