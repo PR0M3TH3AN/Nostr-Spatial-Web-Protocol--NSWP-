@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A round being played, in a world made with another engine** (engine script `playing()`, engine VERSION 21; Godot addon `set_playing()`; `docs/other-engines.md`, the addon's README; `trials/engine-playing.mjs`). As the Arcade's `controls.setPlaying`: while a round is played the bar and the world's name step aside, one mark in the corner opens everything else, and they are back the moment it ends; under a client the world says `playing: true`. The words for `presence("quiet")` say what it is since quiet became the same HUD: the keyboard the world's.
+
 - **Fire and Reload on a client's bar** (core `MenuWorld.hand`, `MENU_LIMITS.hand`; SDK `menu-above.ts`, `ui/port-below.ts` (`mergeView`), `ui/model.ts` (`UiItemView.lead`); protocol/02 and 17; vectors `menu-words`)
   - **A fault, found by BitPortal's trials:** above a client, a held thing's Fire and Reload were on no bar at a desk. They stand in the visitor's Bag, which a world never describes, so they never went up. A click on the view still fired, and R still reloaded.
   - **Now the world says them up as `hand`,** at most two buttons that are rows of no tab, and they lead the client's bar as they lead the world's own. They also head the client's Bag tab.

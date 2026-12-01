@@ -67,6 +67,7 @@ var NSWP = (() => {
     people: () => people,
     peopleInfo: () => peopleInfo,
     play: () => play,
+    playing: () => roundPlaying,
     presence: () => presence2,
     previewFaces: () => previewFaces,
     previewViews: () => previewViews,
@@ -60120,6 +60121,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function presence2(level2) {
     if (level2 === "full" || level2 === "quiet" || level2 === "hidden") controls?.setPresence(level2);
   }
+  function roundPlaying(on3) {
+    controls?.setPlaying(on3 === true || on3 === "true" || on3 === "1" || on3 === 1);
+  }
   function claim(on3) {
     controls?.claimInput(on3 === true || on3 === "true" || on3 === "1" || on3 === 1);
   }
@@ -64203,7 +64207,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 20;
+  var VERSION = 21;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

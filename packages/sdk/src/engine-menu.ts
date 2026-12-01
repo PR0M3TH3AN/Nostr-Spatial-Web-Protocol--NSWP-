@@ -745,17 +745,33 @@ export function open(on: unknown): void {
 }
 
 /**
- * How much of the screen the controls take: "full", "quiet" (one small mark
- * in a corner) or "hidden" (nothing at all). For a world with an interface
- * of its own, which leads. Whatever is chosen, the visitor can still bring
- * the controls up with the summons, which is theirs in every world: the key
- * left of 1, or two fingers held still (protocol/11-the-visitors-console.md).
- * The engine hears `menu` events as they come and go, and should stop
- * taking the visitor's input while they are up.
+ * How the controls are drawn: "full"; "quiet", the same HUD with the keyboard
+ * the world's (the bar's number keys and the menu's own keys off); or "hidden"
+ * (nothing at all), for a world with an interface of its own, which leads.
+ * Every world has the same HUD (spec §21.3): for the length of a round, say
+ * so with `playing`. Whatever is chosen, the visitor can still bring the
+ * controls up with the summons, which is theirs in every world: the key left
+ * of 1, or two fingers held still (protocol/11-the-visitors-console.md). The
+ * engine hears `menu` events as they come and go, and should stop taking the
+ * visitor's input while they are up.
  */
 export function presence(level: string): void {
   if (level === "full" || level === "quiet" || level === "hidden") controls?.setPresence(level);
 }
+
+/**
+ * A round is being played ("1" or "true"), or is over: while it is, the bar
+ * and the world's name step aside, and one small mark in the corner opens
+ * everything else; they are back the moment it ends (spec §21.3, the SDK's
+ * `setPlaying`). On a phone the bar stays, and in a headset the wrist. For
+ * the length of a round only, never a whole visit.
+ */
+function roundPlaying(on: unknown): void {
+  controls?.setPlaying(on === true || on === "true" || on === "1" || on === 1);
+}
+// Named apart inside the script: `playing` is already a name inside the menu's own code, and a second would have the
+// bundler rename that one throughout the engine script.
+export { roundPlaying as playing };
 
 /**
  * Take every key for the world ("1" or "true"), or give them back. While
