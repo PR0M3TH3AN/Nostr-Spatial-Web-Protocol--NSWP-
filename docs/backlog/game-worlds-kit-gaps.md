@@ -196,3 +196,16 @@ cover.
   supply is the same kind of thing (the world's, in the visitor's page, not
   travelling); a loaned thing in the hand would sit beside it.
 
+## 2026-12-01: push, recoil, and a hook on the visitor's view (D183)
+
+- **Incident:** the wave yard's recoil and ragdolls. How hard a dart pushes
+  what it reaches, and how far firing kicks the view, are the game's own
+  numbers today; and to tilt the view the playground watches for the kit's
+  own writes to the camera.
+- **For the kit, not briefed, no names given:** an item's `sends` could say
+  how hard the thing pushes and the item its recoil, as it now says
+  `speed=` and `stick=`; and a world could be given a proper way to add a
+  small turn to the visitor's view for a moment, which the kit applies
+  after its own (and never in a headset, where the view is the visitor's
+  head).
+
