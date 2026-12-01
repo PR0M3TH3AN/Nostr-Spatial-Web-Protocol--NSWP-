@@ -88,6 +88,20 @@ export interface Landed {
 }
 
 /**
+ * A world's own body (an NPC, an agent's figure) holding an item (`play.bodyHolds`; docs/plans/games-with-items.md, 4),
+ * run by each page itself: its id (what `Landed.by` and `Landed.on` name it by), its head (where its eyes are and which
+ * way it looks: for where it stands, and where on it a thing struck), and what is drawn of the item in its hand, which
+ * the world draws (`DocentFigure.hold`): for its muzzle and its clips. `eye` is how high its eyes stand above its feet
+ * (1.5 m left out), so things reach it as they would a person of that height.
+ */
+export interface PlayBody {
+  id: string;
+  head: THREE.Object3D;
+  held: THREE.Object3D | null;
+  eye?: number;
+}
+
+/**
  * Where a person's head is, for `Landed.part`: a ball this big about it, its middle so far behind and above their eyes,
  * turned with their head (docs/plans/games-with-items.md, 2: "a head is where the head is").
  */
@@ -130,6 +144,12 @@ export interface PlayOptions {
   onStruck?: (what: { object: THREE.Object3D; point: THREE.Vector3; by: string; name: string }) => void;
   /** Be told of every thing sent that comes to rest, by anyone, on anything (`Landed`). `onStruck` is kept beside it. */
   onLanded?: (landed: Landed) => void;
+  /**
+   * How many things are flown or left lying at once, everyone's together, where a world wants more than the default
+   * (`PLAY_LIMITS.flown`, 48: safe on a headset in a full room), up to `PLAY_LIMITS.flownTop` (192). No one sender has
+   * more than `PLAY_LIMITS.flownEach` (12) either way.
+   */
+  flownMost?: number;
   /** Be told when this visitor's state changes, or what their item shows. */
   onChange?: () => void;
   /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -175,15 +195,28 @@ export interface Play {
   /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
   on(event: "landed", fn: (landed: Landed) => void): () => void;
   /**
+   * A world's own body takes an item in hand, or puts it away with null (`PlayBody`): no script is run for it, ever (an
+   * item's script runs only for the visitor carrying it); it fires by the item's note (`sendFor`). Each page runs the
+   * world's bodies itself, so nothing of them is said to the room.
+   */
+  bodyHolds(body: PlayBody, item: Item | null): void;
+  /**
+   * A world's body sends one of what its item sends (the first, or `name`) toward `at`: from the muzzle on what is drawn
+   * in its hand, flying by the item's note, counting its rounds and any supply the world gave it (`supply` with its id),
+   * and playing the moments its note ties to sounds and clips. False where it isn't sent: none loaded, reloading, too
+   * soon, or none carried.
+   */
+  sendFor(id: string, o: { at: THREE.Vector3; name?: string }): boolean;
+  /**
    * A world's say over how many of a thing this visitor carries beyond what is loaded (docs/plans/games-with-items.md,
    * 3): `carried`, and the most they may carry; null for no end of them, as an item has unless a world says. Kept in
    * this page only: nothing in the item, the bag or the room. Where its note says how many it holds (`rounds`), a
    * reload draws on what is carried, and with none carried a dry one can't reload; where it doesn't, each one sent
    * takes one, and with none it isn't sent. Either way its script is told `empty`.
    */
-  supply(name: string, o: { carried: number; most: number } | null): void;
-  /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. */
-  refill(name: string, n: number): void;
+  supply(name: string, o: { carried: number; most: number } | null, body?: string): void;
+  /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
+  refill(name: string, n: number, body?: string): void;
   /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
   sentBy(pubkey: string): number;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
@@ -220,6 +253,8 @@ export interface PlayInfo {
   landings: (Omit<Landed, "object"> & { object: string | null })[];
   /** What a world gives this visitor of each thing (`supply`): carried, and the most. */
   supply: Record<string, { carried: number; most: number }>;
+  /** A world's own bodies and what each holds: its item, how many are loaded, and whether it is reloading. */
+  bodies: { id: string; item: string; left: number | null; reloading: boolean }[];
   /**
    * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
    * because their word came after the thing was gone and forgotten (10 s on).
@@ -714,7 +749,11 @@ export function createPlay(o: PlayOptions): Play {
     object.add(inner);
     object.position.fromArray(shot.from);
     o.scene.add(object);
-    while (things.length >= PLAY_LIMITS.flown) gone(things[0]!);
+    // No one sender more than their share; everyone's together no more than the world's ceiling. The oldest go first.
+    const own = things.filter((t) => t.by === by);
+    if (own.length >= PLAY_LIMITS.flownEach) gone(own[0]!);
+    const ceiling = Math.max(1, Math.min(PLAY_LIMITS.flownTop, Math.floor(o.flownMost ?? PLAY_LIMITS.flown)));
+    while (things.length >= ceiling) gone(things[0]!);
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
     const trailColor = tints[send.name] ?? item.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
@@ -866,6 +905,28 @@ export function createPlay(o: PlayOptions): Play {
         };
       }
     }
+    // A world's own bodies: this page runs them, so it decides here, as it does for the world's shapes.
+    for (const shape of bodies.size ? bodyShapes() : []) {
+      if (shape.id === thing.by) continue;
+      const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
+      if (t !== null && t < first) {
+        first = t;
+        done = () => {
+          const at = a.clone().addScaledVector(step, t);
+          stick(thing, at, shape.body.head, shape.id);
+          thing.agreed = true;
+          hear(thing.item, thing.send.strikes, at);
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray() as [number, number, number], on: shape.id, object: shape.body.head, part: partOf(thing, headMiddle(bodyAt(shape.body), shape.body.head.getWorldQuaternion(new THREE.Quaternion()))), how: "flown" });
+          if (thing.by === o.me()) {
+            hear(thing.item, thing.send.tells, null);
+            landed++;
+            mark.visible = true;
+            markUntil = clock + 0.22;
+            o.onChange?.();
+          }
+        };
+      }
+    }
     const before = thing.t;
     thing.t += dt;
     if (done) {
@@ -969,6 +1030,10 @@ export function createPlay(o: PlayOptions): Play {
     // the ring, a tap, or where the hand's ray points. So a thing comes out of the barrel and lands where it was aimed.
     const muzzle = muzzleNow();
     if (muzzle) from = muzzle;
+    return { from, dir: wayTo(from, to, lift, spread) };
+  };
+  /** The way from `from` to `to`, sent `lift` above it and thrown off a little at random by up to `spread`. */
+  const wayTo = (from: THREE.Vector3, to: THREE.Vector3, lift: number, spread: number): THREE.Vector3 => {
     const dir = to.clone().sub(from).normalize();
     if (lift) dir.applyAxisAngle(new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(), lift);
     if (spread > 0) {
@@ -982,18 +1047,20 @@ export function createPlay(o: PlayOptions): Play {
       const round = Math.random() * Math.PI * 2;
       dir.applyAxisAngle(over, off * Math.cos(round)).applyAxisAngle(across, off * Math.sin(round)).normalize();
     }
-    return { from, dir };
+    return dir;
   };
   /** Where what they hold sends things from now, in the world: its muzzle on its model as drawn, or null where none is drawn. */
-  const muzzleNow = (): THREE.Vector3 | null => {
-    if (!item || !model) return null;
-    let top: THREE.Object3D = model;
+  const muzzleNow = (): THREE.Vector3 | null => muzzleOn(item, model);
+  /** Where an item sends things from, on what is drawn of it, in the world: null where nothing of it is in the scene. */
+  const muzzleOn = (thing: Item | null, drawn: THREE.Object3D | null): THREE.Vector3 | null => {
+    if (!thing || !drawn) return null;
+    let top: THREE.Object3D = drawn;
     while (top.parent) top = top.parent;
     if (top !== o.scene) return null;
-    const at = howHeld(item).muzzle;
+    const at = howHeld(thing).muzzle;
     if (!at) return null;
-    model.updateWorldMatrix(true, false);
-    return model.localToWorld(new THREE.Vector3(...at));
+    drawn.updateWorldMatrix(true, false);
+    return drawn.localToWorld(new THREE.Vector3(...at));
   };
   const asked = (ask: BoxAsk): void => {
     if (!item || !active()) return;
@@ -1121,6 +1188,54 @@ export function createPlay(o: PlayOptions): Play {
       paintWords();
     }
   };
+
+  // ---------------------------------------------------------------- a world's own bodies (each page runs its own)
+  type BodyLoad = { left: number; until: number; lastAt: number; taking: number };
+  const bodies = new Map<string, { body: PlayBody; item: Item; load: BodyLoad | null }>();
+  /** What a world gives each of its bodies of each thing, by the body's id and the thing's name (`supply`). */
+  const bodySupplies = new Map<string, Map<string, { carried: number; most: number }>>();
+  const bodyAt = (b: PlayBody): THREE.Vector3 => b.head.getWorldPosition(new THREE.Vector3());
+  /** What a body's item's note ties to a moment: heard from where the body is, played on what it holds. */
+  const bodyMoment = (e: { body: PlayBody; item: Item }, name: ItemSoundMoment): void => {
+    const sound = e.item.plays[name];
+    if (sound && e.item.sounds[sound]) hear(e.item, sound, bodyAt(e.body));
+    const clip = e.item.clips[name];
+    if (clip) animate(e.item, e.body.held, clip, e.body.id);
+  };
+  const bodyCountClip = (e: { body: PlayBody; item: Item }, left: number): void => {
+    const named = e.item.clips.rounds;
+    if (named) animate(e.item, e.body.held, named.replace("#", String(left)), e.body.id);
+  };
+  /** A body's reload, where its item says how many it holds, drawing on what the world gives it, where it gives any. */
+  const bodyReload = (e: { body: PlayBody; item: Item; load: BodyLoad | null }): void => {
+    const r = e.item.rounds[0];
+    const load = e.load;
+    if (!r || !load || load.until || load.left >= r.count) return;
+    const stock = bodySupplies.get(e.body.id)?.get(r.of);
+    if (stock && stock.carried <= 0) return;
+    load.taking = stock ? Math.min(r.count - load.left, stock.carried) : r.count - load.left;
+    if (stock) stock.carried -= load.taking;
+    load.until = clock + (r.reload ?? 1);
+    bodyMoment(e, "reload");
+    bodyCountClip(e, r.count);
+  };
+  const tendBodies = (): void => {
+    for (const e of bodies.values()) {
+      const load = e.load;
+      if (!load?.until || clock < load.until) continue;
+      load.left = Math.min(e.item.rounds[0]!.count, load.left + load.taking);
+      load.taking = 0;
+      load.until = 0;
+      bodyMoment(e, "reloaded");
+    }
+  };
+  /** The world's bodies, as shapes for things to reach: feet at their eye height below their eyes. */
+  const bodyShapes = (): { id: string; body: PlayBody; feet: THREE.Vector3; height: number }[] =>
+    [...bodies.values()].map(({ body }) => {
+      const eyes = bodyAt(body);
+      const eye = body.eye ?? 1.5;
+      return { id: body.id, body, feet: new THREE.Vector3(eyes.x, eyes.y - eye, eyes.z), height: eye + 0.12 };
+    });
 
   const refreshOwn = (): void => {
     // The ring that says where a thing will go: only while something that sends things out is in hand.
@@ -1328,6 +1443,7 @@ export function createPlay(o: PlayOptions): Play {
       clock += dt;
       for (const mixer of mixers.values()) mixer.update(dt);
       tendLoads();
+      tendBodies();
       if (mark.visible && clock > markUntil) mark.visible = false;
       refreshOwn();
       // Health comes back by itself: one at a time after a rest, and all at once a little while after there was
@@ -1522,6 +1638,7 @@ export function createPlay(o: PlayOptions): Play {
         bars: Object.fromEntries([...bars].map(([who, b]) => [who, { value: b.value, full: b.full }])),
         landings: landings.map((l) => ({ ...l })),
         supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
+        bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
         hits: { ...hitsSeen },
       };
     },
@@ -1529,22 +1646,71 @@ export function createPlay(o: PlayOptions): Play {
       landedFns.add(fn);
       return () => void landedFns.delete(fn);
     },
-    supply(name, given) {
-      if (!given) supplies.delete(name);
+    supply(name, given, body) {
+      const kept = body === undefined ? supplies : (bodySupplies.get(body) ?? bodySupplies.set(body, new Map()).get(body)!);
+      if (!given) kept.delete(name);
       else {
         const most = Math.max(0, Math.floor(given.most));
-        supplies.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+        kept.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
       }
       paintWords();
     },
-    refill(name, n) {
-      const stock = supplies.get(name);
+    refill(name, n, body) {
+      const stock = (body === undefined ? supplies : bodySupplies.get(body))?.get(name);
       if (!stock || !(n > 0)) return;
       stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
       paintWords();
     },
     sentBy(pubkey) {
       return sentCount.get(pubkey) ?? 0;
+    },
+    bodyHolds(body, holding) {
+      if (!holding) return void bodies.delete(body.id);
+      const r = holding.rounds[0];
+      const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
+      bodies.set(body.id, e);
+      for (const s of holding.sends) void o.items.sent(holding, s.name);
+      bodyMoment(e, "held");
+    },
+    sendFor(id, { at, name }) {
+      const e = bodies.get(id);
+      if (!e || !active()) return false;
+      const send = name ? e.item.sends.find((x) => x.name === name) : e.item.sends[0];
+      if (!send) return false;
+      const r = e.item.rounds.find((x) => x.of === send.name);
+      const load = r ? e.load : null;
+      if (r && load) {
+        if (load.until) return false;
+        if (load.left <= 0) {
+          bodyMoment(e, "empty");
+          bodyReload(e);
+          return false;
+        }
+        if (r.every !== undefined && clock - load.lastAt < r.every) return false;
+      }
+      const stock = !r ? bodySupplies.get(id)?.get(send.name) : undefined;
+      if (stock && stock.carried <= 0) {
+        bodyMoment(e, "empty");
+        return false;
+      }
+      // From the muzzle on what it holds, by the item's note: through the same words as any thing sent, so it flies as
+      // every other does. Said to nobody: each page runs the world's bodies itself.
+      const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
+      const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
+      const said = buildShot({ id: nextId++, name: send.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(send.speed ?? 12).toArray() as Shot["velocity"], stick: send.stick ?? 3 });
+      const read = said ? parseShot(said) : null;
+      if (!read) return false;
+      void launch(id, e.item, read);
+      countSent(id);
+      bodyMoment(e, "use");
+      if (stock) stock.carried -= 1;
+      if (r && load) {
+        load.left -= 1;
+        load.lastAt = clock;
+        bodyCountClip(e, load.left);
+        if (load.left <= 0) bodyReload(e);
+      }
+      return true;
     },
     dispose() {
       box?.stop();

@@ -31,8 +31,14 @@ export const PLAY_LIMITS = {
   /** How many things one person may send out: a burst, and then so many a second. */
   burst: 8,
   perSecond: 6,
-  /** How many of anyone's things are flown or left lying at once. The oldest go first. */
+  /**
+   * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
+   * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
+   * world's own body, has more than `flownEach` of them at once.
+   */
   flown: 48,
+  flownEach: 12,
+  flownTop: 192,
   /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
   agree: 0.6,
   /** The most an item's own words may be: its counter. */
