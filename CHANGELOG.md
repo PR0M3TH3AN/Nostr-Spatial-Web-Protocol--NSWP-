@@ -9,6 +9,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - **At a desk the Docent's arm carries it,** bent to the grip by the two-bone solve; **in a headset it is where the visitor's right hand grips:** a thing with an `aim` pointing along their ray, where their own copy points, anything else hanging upright from the palm. The hand closes round it by the artist's clip (`wrap`, the trigger hold, `flat` for the cupping hand), unless the visitor presses something else. It stays its own size whatever size the Docent is drawn to.
   - **By level of detail:** near, in the palm with the fingers closed and the second hand on it; far (level 2), in the palm with no finger pose and no second hand; gliding, where the hand was last posed.
   - **Unchanged:** the visitor's own held thing (on the target ray), the simple figure and a model of their own (at the right side, as before), hats.
+  - **Fixed on the way:** a controller held level before the body put the Docent's palm 0.4 m off its grip (since slice 3): its elbow was bent up above its shoulder, toward where WebXR's grip says the forearm runs, and the arm's limits put it back by moving the hand. The elbow no longer bends above the shoulder.
   - **Not yet:** items saying where they are held (`grip`, `carry`, `muzzle`: docs/plans/held-things.md, for the orchestrator's answer). Four of the six starter items look wrong by the guess alone until then.
 
 ## 0.104.0

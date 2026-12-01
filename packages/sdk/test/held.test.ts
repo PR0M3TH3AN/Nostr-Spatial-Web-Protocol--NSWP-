@@ -168,11 +168,31 @@ describe("a Docent holding a thing", () => {
     expect(thing.getWorldQuaternion(new THREE.Quaternion()).angleTo(before)).toBeGreaterThan(0.3);
     // The left hand isn't put on it while the right is where its visitor's hand is.
     expect(d.closing.left.pose).toBe("relaxed");
-    // Aimed where the visitor's own copy points: along a held controller's ray, 45° from the grip's -Y toward its -Z.
+    // Aimed where the visitor's own copy points: along a held controller's ray (a Quest's, in its grip's space).
     const turn = right.getWorldQuaternion(new THREE.Quaternion());
-    const ray = new THREE.Vector3(0, -Math.SQRT1_2, -Math.SQRT1_2).applyQuaternion(turn);
+    const ray = new THREE.Vector3(-0.1219, -0.7018, -0.7018).normalize().applyQuaternion(turn);
     const front = new THREE.Vector3(...docentStance(d)!.held!.front).normalize();
     expect((front.angleTo(ray) * 180) / Math.PI).toBeLessThan(2);
+  });
+
+  it("in a headset, a controller held level before the body: the palm on its grip, the elbow under the shoulder", () => {
+    for (const place of PLACES) {
+      const { d, at, yaw } = docentAt(place);
+      d.setSize({ eye: 1.8, reach: 0.66, sitting: false });
+      walk(d, 0.3, at, yaw);
+      // A Quest controller's grip (iwer's numbers) from a ray level and ahead, before the right shoulder.
+      const turnAt = new THREE.Matrix4().makeRotationY(place.yaw);
+      const ray = new THREE.Matrix4().makeTranslation(place.x, 1.4, place.z).multiply(turnAt).multiply(new THREE.Matrix4().makeTranslation(0.22, 0, -0.35));
+      const grip = ray.multiply(new THREE.Matrix4().fromArray([0.9925461411476135, 3.688163374704345e-8, 0.12186937034130096, 0, -0.08617469668388367, 0.7071066498756409, 0.7018361687660217, 0, -0.0861746147274971, -0.7071068286895752, 0.7018359899520874, 0, 0.003979853354394436, -0.01585787907242775, 0.04964182525873184, 1]));
+      const right = d.hands[1];
+      right.visible = true;
+      grip.decompose(right.position, right.quaternion, new THREE.Vector3());
+      walk(d, 0.3, at, yaw);
+      const s = docentStance(d)!;
+      expect(s.reaching[0]!.to).toBeLessThan(s.reaching[0]!.arm);
+      expect(s.handsOff[1]).toBeLessThan(0.01);
+      expect(world(d.model.getObjectByName("rightLowerArm")!).y).toBeLessThan(world(d.model.getObjectByName("rightUpperArm")!).y);
+    }
   });
 
   it("in a headset hangs anything else upright from the palm where the hand grips, facing the way the body does", () => {

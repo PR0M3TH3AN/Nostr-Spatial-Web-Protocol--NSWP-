@@ -137,7 +137,7 @@ export interface DocentFigure extends Figure {
    * it, the way the palm faces and the way the fingers run; a second grip is the left hand's. The hand closes round
    * it by the artist's clip for the grip (`trigger` for a grip with one), unless its visitor's said `hands` press
    * something else. At a desk the arm carries it as `carry` says, bent by the two-bone solve; with that hand
-   * tracked it is where the hand grips: a thing `aimed` pointing along the visitor's ray (`DOCENT_RAY_FROM_GRIP`),
+   * tracked it is where the hand grips: a thing `aimed` pointing along the visitor's ray (`DOCENT_RAY_IN_GRIP`),
    * anything else hanging upright from the palm. It stays its own size whatever size the Docent is drawn to.
    *
    * By level of detail: the nearest two hold it in the palm, the fingers closed round it and a second hand on its
@@ -197,11 +197,13 @@ const DOCENT_DOWN = new THREE.Vector3(0, -1, 0);
 /** A half turn about the up: a held thing's front (-Z) the way the model faces (+Z). */
 const DOCENT_TURNED_ROUND = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 /**
- * How far a held controller's target ray runs from its grip's -Y (the way the fingers run) toward its -Z, about the
- * palm's normal, in degrees: a Quest's Touch controllers (iwer's own numbers for them, 45°). A thing aimed from a
- * tracked hand is turned so its front runs along that ray, where the visitor's own copy of it points.
+ * The way a held controller's target ray points in its right grip's space (WebXR's): a Quest's Touch controllers, by
+ * iwer's own numbers for them, 45° from the grip's -Y (the way the fingers run) toward its -Z, and 7° toward its -X.
+ * A thing aimed from a tracked right hand is turned so its front runs along it, where the visitor's own copy points.
+ * In the right palm node's space (its -Z the grip's -Y, its -Y the grip's -X, its X the grip's Z).
  */
-const DOCENT_RAY_FROM_GRIP = 45;
+const DOCENT_RAY_IN_GRIP: [number, number, number] = [-0.1219, -0.7018, -0.7018];
+const DOCENT_RAY_IN_PALM = new THREE.Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
 /** A move this far in one step is a jump, not a walk: the legs start again where they land. */
 const DOCENT_JUMP = 1.5;
 
@@ -1032,7 +1034,10 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
         // fingers, so the hand lies along its forearm as a person's does. (A little of the usual bend breaks a tie
         // where the arm is straight.)
         const elbowAt = to.clone().addScaledVector(fingers, -b.arms.fore).sub(shoulder);
-        const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: elbowAt.y - 0.05, z: elbowAt.z - 0.02 });
+        // Never above the shoulder: a controller held level before the body says its forearm runs up and back (WebXR's
+        // grip +Y), and an elbow bent up there was put back by the arm's limits, moving the hand 0.3 to 0.4 m off its
+        // grip.
+        const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: Math.min(elbowAt.y, 0) - 0.05, z: elbowAt.z - 0.02 });
         elbow = docVec(solved.mid);
         hand = docVec(solved.end);
       } else {
@@ -1141,10 +1146,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       thing.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(thing);
       const turn = heldTurn(how.grips[0]!);
-      // Its front turned on about the palm's normal to where a held controller's ray points from its grip.
+      // Its front turned, the least way, to where a held controller's ray points from its grip.
       const front = new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
-      const ray = (DOCENT_RAY_FROM_GRIP * Math.PI) / 180;
-      const aimTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-Math.sin(ray), -Math.cos(ray)) - Math.atan2(front.x, front.z)).multiply(turn);
+      const aimTurn = new THREE.Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
       heldSocket.add(thing);
       inPalm = { thing, how, box, at: new THREE.Vector3(...how.grips[0]!.at), turn, aimTurn };
       socketBy(turn);
