@@ -30,6 +30,27 @@ const GROVE = "https://grove.localhost";
 const DIST = join(NSWP, "sites", "grove", "dist");
 if (!existsSync(join(DIST, "docent", "kit", "docent.glb"))) throw new Error("Build the sites first: npm run build");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
+// The made-up Quest 3's controllers: where each grip is from its target ray (iwer's own numbers, column-major).
+const { metaQuestTouchPlus } = await import(`${NSWP}/node_modules/iwer/lib/device/configs/controller/meta.js`);
+/**
+ * Where a made-up controller's target ray goes so that its grip (WebXR's grip space) is where a person's is, arms
+ * held out to each side at shoulder height, palms down, thumbs forward: a hand's length past the wrist (the Docent's
+ * palm node: 6.35 cm on along the hand, 3 cm out of the palm). The grip's -Y runs out along the arm, its -Z is the
+ * thumb's way, and the back of a left hand faces its -X (of a right hand, its +X).
+ */
+const rayFor = (side, wrist) => {
+  const s = side === "left" ? -1 : 1;
+  const x = new THREE.Vector3(0, s, 0);
+  const y = new THREE.Vector3(-s, 0, 0);
+  const grip = new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y));
+  grip.setPosition(wrist[0] + s * 0.0635, wrist[1] - 0.03, wrist[2]);
+  const ray = grip.multiply(new THREE.Matrix4().fromArray(metaQuestTouchPlus.layout[side].gripOffsetMatrix).invert());
+  const at = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  ray.decompose(at, turn, new THREE.Vector3());
+  return { at: at.toArray(), turn: turn.toArray() };
+};
 
 const SITE = "https://docent-sizes.localhost";
 const KIT = join(NSWP, "packages", "sdk", "assets", "docent");
@@ -161,15 +182,18 @@ try {
     const box = await enter.boundingBox();
     if (box) await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const inside = await until(v.page, () => v.ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
-    await v.ev((o) => {
+    // Arms held out to each side at shoulder height, `reach` from shoulder to wrist (the head faces -Z, its left is -X).
+    const out = 0.17 * pose.eye + pose.reach;
+    const y = pose.eye - 0.23 * pose.eye;
+    const rays = { left: rayFor("left", [(pose.x ?? 0) - out, y, 0]), right: rayFor("right", [(pose.x ?? 0) + out, y, 0]) };
+    await v.ev(([o, r]) => {
       const d = window.__xr;
       d.position.set(o.x ?? 0, o.eye, 0);
-      // Arms held out to each side at shoulder height, `reach` from shoulder to wrist (the head faces -Z, its left is -X).
-      const out = 0.17 * o.eye + o.reach;
-      const y = o.eye - 0.23 * o.eye;
-      d.controllers.left.position.set((o.x ?? 0) - out, y, 0);
-      d.controllers.right.position.set((o.x ?? 0) + out, y, 0);
-    }, pose);
+      for (const side of ["left", "right"]) {
+        d.controllers[side].position.set(...r[side].at);
+        d.controllers[side].quaternion.set(...r[side].turn);
+      }
+    }, [pose, rays]);
     return inside;
   };
   const ben = await visitor("Ben");
@@ -195,15 +219,14 @@ try {
   }, keys.ada);
   // Read after five seconds of samples; said; and Ben's Docents grow to them at 2 cm a second.
   // Four pages drawing in software share this machine: a page's frames come slowly, so its five seconds of samples
-  // take longer than five seconds here. The reach is read from the kit's own controller objects, which sit a few
-  // centimetres from the grip this script places: within 4 cm.
+  // take longer than five seconds here. The reach is read from each hand's grip, back to its wrist.
   const started = Date.now();
   const readA = await until(ada.page, () => ada.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Ada's headset read, and after how long here"] = { read: readA, seconds: Math.round((Date.now() - started) / 1000) };
-  check("Ada's headset reads her: eye 1.80 m, reach 0.62 m within 4 cm, standing", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.62) <= 0.04 && readA?.sitting === false, readA);
+  check("Ada's headset reads her: eye 1.80 m, reach 0.62 m within 1 cm, standing, from her grips", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.62) <= 0.01 && readA?.sitting === false, readA);
   const readC = await until(cal.page, () => cal.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Cal's headset read"] = readC;
-  check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.04 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
+  check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.01 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
   const sawC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.size?.sitting === true ? p : null; }, 20000);
   check("Ben is told Cal is seated", !!sawC, (await seen(keys.cal))?.size);
   await ben.page.waitForTimeout(3000);
@@ -223,12 +246,10 @@ try {
   results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, heightsOnTheWay: grew.length, someOnTheWay: grew.filter((_, i) => i % Math.max(1, Math.floor(grew.length / 6)) === 0), eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, handAngle: grown.stance?.handAngle, bodyOffHead: grown.stance?.bodyOffHead, knees: grown.stance?.knees };
   check("her Docent grows to her eased, not at a jump: drawn at many heights on the way from 1.60 to 1.80", partWay.length >= 10, { onTheWay: partWay.length, first: grew[0], last: grew.at(-1) });
   check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
-  // Its arms as long as the reach her headset read, on both sides; and a hand held all the way out within 3 cm of
-  // its wrist. The body faces the way the head did until the head turns past 45° (phase 1's neck), so with her arms
-  // straight out one shoulder is a few centimetres further from its hand: the other hand is recorded, not judged.
-  // Which way a headset's body faces, between the head and the hands, is the hands' slice (slice 3).
+  // Its arms as long as the reach her headset read, on both sides; and its palms on her grips (slice 3: the room is
+  // told where each hand grips, and a Docent's palm goes there, its hand turned as the grip is). Both are judged.
   check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);
-  check("and a wrist where her hand is, within 3 cm", !!grown && Math.min(...grown.stance.handsOff.filter((d) => d !== null)) < 0.03, grown?.stance?.handsOff);
+  check("and each palm on her grip, within 3 cm", !!grown && grown.stance.handsOff.every((d) => d !== null && d < 0.03), grown?.stance?.handsOff);
   check("her Docent's hands lie along its forearms, reaching (within 5 degrees)", !!grown && Math.max(...grown.stance.handAngle) < 5, grown?.stance?.handAngle);
   // Someone who comes in now meets Ada at her size from the first moment: no slow growing for a size already said.
   const eve = await visitor("Eve");
@@ -244,6 +265,11 @@ try {
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 4.2), window.__nswpTest.face(180)), [ax, az]);
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "3-ben-sees-ada-at-her-size.png") });
+  // Close, in front of Ada alone: her arms out, each palm on its grip, her hands as her grips turn them.
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 1.6), window.__nswpTest.face(180)), [ax, az]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "4-ada-hands-on-her-grips.png") });
+  results["Ada's hands, close"] = (await seen(keys.ada))?.stance && { handsOff: (await seen(keys.ada)).stance.handsOff, handAngle: (await seen(keys.ada)).stance.handAngle };
   const all = [ben, ada, cal, dee].flatMap((v) => v.errs);
   check("no page errors in the room", all.length === 0, all);
   for (const v of [ben, ada]) await v.ctx.close();

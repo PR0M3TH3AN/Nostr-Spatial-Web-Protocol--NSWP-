@@ -61,9 +61,14 @@ export interface PresenceOptions {
    * What says whether the visitor is in a headset: a Three.js renderer, or for a world drawn by something else,
    * anything that answers the same two questions.
    */
-  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null } };
-  /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`. */
+  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null; getControllerGrip?(i: number): THREE.Object3D } };
+  /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`: where each hand points, for aiming. */
   controllers: THREE.Object3D[];
+  /**
+   * Where each hand grips, as from `renderer.xr.getControllerGrip(i)` (WebXR's grip space): what the room is told of
+   * a hand, and what a visitor's reach is read from. Left out, the renderer's own, put beside the controllers.
+   */
+  grips?: THREE.Object3D[];
   /** CSS colour for name labels. */
   labelColor?: string;
   /**
@@ -589,6 +594,32 @@ export function createPresence(d: PresenceOptions): Presence {
   const changed = () => d.onChange?.();
   const listener = new THREE.AudioListener();
   d.camera.add(listener);
+
+  // ---- Where each hand grips (WebXR's grip space): the middle of the curled fingers, the hand's back one way and the
+  // thumb along the held thing. What the room is told of a hand and what a reach is read from: a Docent's palm goes
+  // there (docs/plans/docent-figure.md, slice 3). The target rays (`d.controllers`) are where a hand points: aiming,
+  // and the visitor's own held thing, which they aim.
+  const gripSides: ("left" | "right" | null)[] = d.controllers.map(() => null);
+  const grips: THREE.Object3D[] = d.controllers.map((ray, i) => {
+    const grip = d.grips?.[i] ?? d.renderer.xr.getControllerGrip?.(i) ?? ray;
+    if (grip !== ray) {
+      if (!grip.parent) (ray.parent ?? d.rig).add(grip);
+      // Which hand it is comes with it; a slot can change hands as controllers are put down and hands taken up.
+      grip.addEventListener("connected" as never, ((e: { data?: { handedness?: string } }) => {
+        const side = e.data?.handedness;
+        gripSides[i] = side === "left" || side === "right" ? side : null;
+      }) as never);
+      grip.addEventListener("disconnected" as never, (() => void (gripSides[i] = null)) as never);
+    }
+    return grip;
+  });
+  /** A hand's grip, where it is tracked: by the side it says it is, else by its slot (the first, left). */
+  const gripOf = (side: "left" | "right"): THREE.Object3D | null => {
+    const said = gripSides.indexOf(side);
+    const i = said >= 0 ? said : gripSides.every((s) => s === null) ? (side === "left" ? 0 : 1) : -1;
+    const grip = i >= 0 ? grips[i] : undefined;
+    return grip?.visible ? grip : null;
+  };
 
   const avatars = new Map<string, Avatar>();
   const pendingStreams = new Map<string, MediaStream>();
@@ -1379,8 +1410,8 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.getWorldPosition(sizeHead);
     d.camera.getWorldQuaternion(sizeTurn);
     d.rig.getWorldPosition(sizeFloor);
-    const sizeHand = (c: THREE.Object3D | undefined) => (c?.visible ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
-    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(d.controllers[0]), sizeHand(d.controllers[1])], dt);
+    const sizeHand = (c: THREE.Object3D | null) => (c ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
+    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
   };
   onOwnSizeChange(() => {
     if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
@@ -1389,8 +1420,11 @@ export function createPresence(d: PresenceOptions): Presence {
   const ownPose = (): Pose => {
     const pose: Pose = { head: worldTransform(d.camera) };
     if (d.renderer.xr.isPresenting) {
-      if (d.controllers[0]?.visible) pose.left = worldTransform(d.controllers[0]);
-      if (d.controllers[1]?.visible) pose.right = worldTransform(d.controllers[1]);
+      // Where each hand grips: where a Docent's palm goes, and a held thing (docs/plans/docent-figure.md, slice 3).
+      const left = gripOf("left");
+      const right = gripOf("right");
+      if (left) pose.left = worldTransform(left);
+      if (right) pose.right = worldTransform(right);
     }
     return pose;
   };

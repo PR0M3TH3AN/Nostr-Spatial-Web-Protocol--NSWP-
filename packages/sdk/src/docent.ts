@@ -436,6 +436,11 @@ interface Body {
   fit(fit: DocentFit | null): void;
   /** Turns a hand so its fingers run and its palm faces as asked, in the model's space. */
   turnHand(side: number, fingers: THREE.Vector3, palm: THREE.Vector3): void;
+  /**
+   * Where each hand's palm is from its wrist, by side, in the model's space as the hand rests: how far on along the
+   * hand and how far out of the palm (the file's `leftPalm` and `rightPalm`). A tracked hand's grip goes there.
+   */
+  palms: Record<number, { along: number; out: number }>;
 }
 interface Limb {
   side: number;
@@ -488,6 +493,14 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     }
   }
   const hands: Record<number, THREE.Object3D> = { 1: bone("leftHand"), [-1]: bone("rightHand") };
+  // The palm from the wrist, as built (the playground's palm node: 6.35 cm on along the hand, 3 cm out of the palm).
+  const palmOf = (side: number, name: string) => {
+    const node = model.getObjectByName(name);
+    if (!node) return { along: 0.0635, out: 0.03 };
+    const off = at(name).sub(at(side === 1 ? "leftHand" : "rightHand"));
+    return { along: off.x * side, out: -off.y };
+  };
+  const palms = { 1: palmOf(1, "leftPalm"), [-1]: palmOf(-1, "rightPalm") };
   const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
   // The look's accessory: the file has each under `headTop`, painted from the body; one shows, the rest are hidden.
   let accessory: THREE.Object3D | null = null;
@@ -536,6 +549,7 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     neck: bone("neck"),
     head: bone("head"),
     lods: ["LOD0", "LOD1", "LOD2"].map((n) => model.getObjectByName(n)),
+    palms,
     accessory,
     materials: [...own.values()],
     // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
@@ -761,9 +775,25 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       const shoulder = jointAt(m.up);
       let elbow: THREE.Vector3;
       let hand: THREE.Vector3;
+      /** Where a tracked hand grips, turned as it is: its fingers and its palm, in the model's space. */
+      let gripped: { fingers: THREE.Vector3; palm: THREE.Vector3 } | null = null;
       if (tracked.visible) {
-        const to = model.worldToLocal(group.localToWorld(tracked.position.clone()));
-        const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.7, y: -1, z: -0.4 });
+        // The palm on the grip (WebXR's grip space: the middle of the curled fingers, +Y back along the arm, the
+        // back of a right hand toward +X and of a left toward -X), so the wrist is the hand's own length back.
+        const toModel = docentTurnOf(model, new THREE.Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
+        const fingers = new THREE.Vector3(0, -1, 0).applyQuaternion(toModel);
+        const palm = new THREE.Vector3(m.side, 0, 0).applyQuaternion(toModel);
+        gripped = { fingers, palm };
+        const reach = b.palms[m.side]!;
+        const to = model
+          .worldToLocal(group.localToWorld(tracked.position.clone()))
+          .addScaledVector(fingers, -reach.along)
+          .addScaledVector(palm, -reach.out);
+        // The elbow bent toward where the grip says the forearm runs: one forearm back from the wrist along the
+        // fingers, so the hand lies along its forearm as a person's does. (A little of the usual bend breaks a tie
+        // where the arm is straight.)
+        const elbowAt = to.clone().addScaledVector(fingers, -b.arms.fore).sub(shoulder);
+        const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: elbowAt.y - 0.05, z: elbowAt.z - 0.02 });
         elbow = docVec(solved.mid);
         hand = docVec(solved.end);
       } else {
@@ -777,8 +807,10 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
       aimBone(m.up, m.upRest, model.localToWorld(elbow.clone()));
       aimBone(m.low, m.lowRest, model.localToWorld(hand.clone()));
-      // The fingers on down the forearm, the palm toward the body and a little back.
-      b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
+      // A tracked hand turned as it grips; one at rest, the fingers on down the forearm, the palm toward the body and
+      // a little back.
+      if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
+      else b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
     });
     // Where it looks: the rest of the head's turn, and its tilt, within what a neck does.
     const yaw = THREE.MathUtils.clamp(wrapTurn(want - heading), (-NECK.turn * Math.PI) / 180, (NECK.turn * Math.PI) / 180);
@@ -911,10 +943,12 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
     feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1000) / 1000,
     // How high its eye is above that floor: its own height, as drawn.
     eye: Math.round((docentPlaceOf(eye).y - floor) * 1000) / 1000,
-    // How far each of its wrists is from the tracked hand it reaches for, [left, right]: null where none is tracked.
+    // How far each of its palms is from the grip it reaches for, [left, right] (its wrist, where the file has no
+    // palm): null where no hand is tracked.
     handsOff: (["left", "right"] as const).map((side, i) => {
       const h = figure.hands[i]!;
-      return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1000) / 1000 : null;
+      const palm = model.getObjectByName(`${side}Palm`) ? `${side}Palm` : `${side}Hand`;
+      return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(palm)) * 1000) / 1000 : null;
     }) as [number | null, number | null],
     // Each hand's angle off its forearm, [left, right], in degrees: how far its fingers run from the line of the
     // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.

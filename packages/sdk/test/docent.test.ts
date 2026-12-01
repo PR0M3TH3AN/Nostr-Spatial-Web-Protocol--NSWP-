@@ -177,17 +177,29 @@ describe("a Docent", () => {
       const right = d.hands[1];
       right.visible = true;
       const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
-      // In front of the right shoulder, a little low and a little out, turned with the head: within reach.
+      // Held as a person holds a controller (WebXR's grip space): +Y back along the forearm, the back of the right
+      // hand out, the grip a hand's length past the wrist (the file's palm: 6.35 cm on, 3 cm out of the palm).
       const way = ahead(place.yaw);
       const out = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
-      right.position.copy(shoulder).addScaledVector(way, 0.3).addScaledVector(out, 0.05).add(new THREE.Vector3(0, -0.2, 0));
+      const grip = (wrist: THREE.Vector3, along: THREE.Vector3) => {
+        const y = along.clone().normalize().negate();
+        const x = out.clone().addScaledVector(y, -out.dot(y)).normalize();
+        right.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+        // The palm faces -X: in, toward the body.
+        right.position.copy(wrist).addScaledVector(y, -0.0635).addScaledVector(x, -0.03);
+      };
+      // Within reach: the upper arm down, the forearm ahead, the elbow bent square.
+      const f0 = ready();
+      const elbowAt = shoulder.clone().add(new THREE.Vector3(0, -f0.arms.upper, 0)).addScaledVector(out, 0.03);
+      grip(elbowAt.clone().addScaledVector(way, f0.arms.fore), way);
       walk(d, 0.2, at, yaw);
-      expect(world(d.model.getObjectByName("rightHand")!).distanceTo(right.position)).toBeLessThan(0.05);
+      // Its palm on the grip, and its hand along its forearm.
+      expect(world(d.model.getObjectByName("rightPalm")!).distanceTo(right.position)).toBeLessThan(0.02);
       const s = docentStance(d)!;
-      expect(s.handsOff[1]).toBeLessThan(0.05);
+      expect(s.handsOff[1]).toBeLessThan(0.02);
       expect(Math.max(...s.handAngle)).toBeLessThan(HAND_ANGLE_MOST);
       // Two metres ahead: the arm straight toward it, never stretched.
-      right.position.copy(shoulder).addScaledVector(way, 2);
+      grip(shoulder.clone().addScaledVector(way, 2), way);
       walk(d, 0.2, at, yaw);
       const f = ready();
       const reach = world(d.model.getObjectByName("rightHand")!).distanceTo(world(d.model.getObjectByName("rightUpperArm")!));

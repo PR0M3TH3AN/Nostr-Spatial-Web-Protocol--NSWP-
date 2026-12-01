@@ -8,8 +8,8 @@
  *   rolled within 15°) and steady (rising or falling under 0.1 m a second), as people stand at ease. The 90th
  *   percentile of the last minute of those, in 1 cm steps: a crouch or a look at the floor doesn't shrink anyone, and
  *   a moment on tiptoe doesn't grow them.
- * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to where
- *   the hand is held, which is where the Docent's wrist goes. The 95th percentile over the visit: it never shrinks, as people reach out often
+ * - **The reach:** from where a shoulder would be (placed from the head as the Docent's are from its eye) to the
+ *   wrist: where the hand grips, less the hand's own length to its grip (the Docent puts its palm on the grip). The 95th percentile over the visit: it never shrinks, as people reach out often
  *   and rarely all the way. Until a longer one is seen, a person's proportion of their eye height.
  * - **Seated:** a reach long for how low the head is (over 0.42 of the eye height; a standing person's is about
  *   0.35) is someone seated. Their standing eye is then taken from their reach.
@@ -45,8 +45,12 @@ export const SIZE_READING = {
    */
   shoulderDown: 0.23,
   shoulderOut: 0.17,
-  /** From where the hand is held back to the wrist, in metres: none, as the Docent puts its wrist where the hand is held. */
-  wrist: 0,
+  /**
+   * From where the hand grips back to the wrist, in metres. A hand is read where it grips (WebXR's grip space, the
+   * middle of the curled fingers), and the Docent puts its palm there: its palm node is 6.35 cm on along the hand
+   * and 3 cm out of the palm, so a straight arm's grip is this much past its wrist.
+   */
+  wrist: 0.064,
   /** A change smaller than this is not said, and none oftener than this. */
   changeMetres: 0.03,
   changeSeconds: 5,
@@ -56,7 +60,7 @@ export interface SizeReader {
   /**
    * One frame in a headset, `dt` seconds after the last. `eye` is the head's height above the floor its visitor stands
    * on; `head` where it is and `turn` which way it faces, as a quaternion [x, y, z, w]; `hands` where each hand's grip
-   * is ([left, right], null where it isn't tracked), all in the same space as `head`.
+   * is ([left, right], WebXR's grip space; null where it isn't tracked), all in the same space as `head`.
    */
   sample(eye: number, head: readonly [number, number, number], turn: readonly [number, number, number, number], hands: readonly ([number, number, number] | null)[], dt: number): void;
   /** The size read so far, or what it began from; null until there is either. */
