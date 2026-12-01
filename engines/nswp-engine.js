@@ -53807,6 +53807,45 @@ else diffuseColor.rgb = pGlow * 0.3;`
     limbAtLength(knee, foot, shin);
   }
 
+  // packages/sdk/src/held.ts
+  function heldTurn(grip) {
+    const p = new Vector3(...grip.palm).normalize();
+    const f = new Vector3(...grip.fingers).projectOnPlane(p);
+    if (f.lengthSq() < 1e-9) f.set(0, 0, -1).projectOnPlane(p);
+    f.normalize();
+    const nodeInThing = new Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
+    return new Quaternion().setFromRotationMatrix(nodeInThing).invert();
+  }
+  function mirroredGrip(grip) {
+    const flip = (way) => [-way[0], way[1], way[2]];
+    return { ...grip, at: flip(grip.at), palm: flip(grip.palm), fingers: flip(grip.fingers), ...grip.trigger ? { trigger: flip(grip.trigger) } : {} };
+  }
+  var inPalmQ = new Quaternion();
+  var inPalmP = new Vector3();
+  var inPalmS = new Vector3();
+  function heldInPalm(thing, palm, grip, o = {}) {
+    palm.updateWorldMatrix(true, false);
+    palm.matrixWorld.decompose(inPalmP, inPalmQ, inPalmS);
+    let turn = inPalmQ.clone().multiply(heldTurn(grip));
+    if (o.along && o.along.lengthSq() > 1e-9) {
+      const front = new Vector3(0, 0, -1).applyQuaternion(turn);
+      turn = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
+    } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
+      turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
+    }
+    const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn));
+    thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn));
+    thing.position.copy(palm.worldToLocal(at));
+    thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
+  }
+  function palmOnGrip(side) {
+    const palm = new Group();
+    palm.name = "nswp-palm-on-grip";
+    const s = side === "right" ? 1 : -1;
+    palm.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(0, 0, s), new Vector3(s, 0, 0), new Vector3(0, 1, 0)));
+    return palm;
+  }
+
   // packages/sdk/src/docent-screens.ts
   var PERSON_FACES = ["idle", "smile", "happy", "curious", "thoughtful", "wink", "ok", "star"];
   var EYE_DOTS = [24, 24];
@@ -54131,14 +54170,6 @@ if (fuv.x <= 1.0) {
   }
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
   var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
-  function heldTurn(grip) {
-    const p = new Vector3(...grip.palm).normalize();
-    const f = new Vector3(...grip.fingers).projectOnPlane(p);
-    if (f.lengthSq() < 1e-9) f.set(0, 0, -1).projectOnPlane(p);
-    f.normalize();
-    const nodeInThing = new Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
-    return new Quaternion().setFromRotationMatrix(nodeInThing).invert();
-  }
   function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
     if (side === 1) {
       socket.updateWorldMatrix(false, true);
@@ -54799,6 +54830,12 @@ if (fuv.x <= 1.0) {
   }
   function isDocent(figure2) {
     return typeof figure2.step === "function";
+  }
+
+  // packages/sdk/src/held-hands.ts
+  function heldModelOn(grip) {
+    const group = grip?.children.find((c) => c.name === "nswp-held-hand");
+    return group?.userData.nswpHeldModel ?? null;
   }
 
   // packages/sdk/src/gone.ts
@@ -56646,6 +56683,37 @@ if (fuv.x <= 1.0) {
       bob.x = Math.sin(step) * 0.012 * swing;
       bob.y = -Math.abs(Math.sin(step)) * 0.016 * swing;
     };
+    let ownHeld = null;
+    const palmsOnGrips = /* @__PURE__ */ new Map();
+    const letGoOwn = () => {
+      ownHeld?.model?.hold(null);
+      ownHeld = null;
+    };
+    const holdInOwnHand = (i, thing, described) => {
+      const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
+      const side = handed === "left" || handed === "right" ? handed : null;
+      const grip = side ? gripOf(side) : null;
+      const ray = d.controllers[i];
+      if (!side || !grip || !ray) return false;
+      const model2 = heldModelOn(grip);
+      let palm = model2?.palm ?? null;
+      if (!palm) {
+        palm = palmsOnGrips.get(side) ?? palmOnGrip(side);
+        palmsOnGrips.set(side, palm);
+        if (palm.parent !== grip) grip.add(palm);
+      }
+      const how = howHeld(described);
+      const handGrip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
+      if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== model2)) letGoOwn();
+      if (thing.parent !== palm) palm.add(thing);
+      if (!ownHeld) {
+        model2?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
+        ownHeld = { palm, model: model2 };
+      }
+      const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
+      heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
+      return true;
+    };
     const placeMine = (dt = 0) => {
       const now = hand();
       sway(dt, now >= 0);
@@ -56678,14 +56746,24 @@ if (fuv.x <= 1.0) {
         mineModel.position.y += bob.y * far;
         mineModel.rotation.set(0, acts ? 0.1 * (1 - sightK) : 0, 0);
       }
+      if (now >= 0) {
+        if (now !== inHand) endSight();
+        inHand = now;
+        if (described && holdInOwnHand(now, mineModel, described)) return;
+        letGoOwn();
+        if (mineModel.parent !== d.controllers[now]) {
+          mineModel.rotation.set(0, 0, 0);
+          mineModel.scale.setScalar(1);
+          mineModel.position.set(0, -0.06, 0.02);
+          d.controllers[now].add(mineModel);
+        }
+        return;
+      }
       if (now === inHand) return;
       inHand = now;
-      if (now >= 0) {
-        endSight();
-        mineModel.rotation.set(0, 0, 0);
-        mineModel.position.set(0, -0.06, 0.02);
-        d.controllers[now].add(mineModel);
-      } else d.camera.add(mineModel);
+      letGoOwn();
+      mineModel.scale.setScalar(1);
+      d.camera.add(mineModel);
     };
     const play2 = d.items ? createPlay({
       scene: d.scene,
@@ -57493,6 +57571,7 @@ if (fuv.x <= 1.0) {
           const item = itemCoordinate(itemIn2);
           const put = () => {
             mine = "";
+            letGoOwn();
             mineModel?.removeFromParent();
             mineModel = null;
             inHand = -2;
@@ -57567,6 +57646,23 @@ if (fuv.x <= 1.0) {
       },
       get holdingHand() {
         return mine ? hand() : -1;
+      },
+      get ownHeld() {
+        const described = mine ? d.items?.known(mine) : null;
+        const i = hand();
+        if (!ownHeld || !mineModel || !described || i < 0) return null;
+        const r = (n) => Math.round(n * 1e3) / 1e3;
+        const how = howHeld(described);
+        const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
+        const handGrip = handed === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
+        mineModel.updateWorldMatrix(true, false);
+        const controller = ownHeld.model?.group.children[0] ?? null;
+        const gripOff = mineModel.localToWorld(new Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new Vector3()));
+        const turn = mineModel.getWorldQuaternion(new Quaternion());
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
+        const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn);
+        const ray = new Vector3(0, 0, -1).applyQuaternion(d.controllers[i].getWorldQuaternion(new Quaternion()));
+        return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
       },
       setSighting(on3) {
         sightWant = on3 && !!mine && !d.renderer.xr.isPresenting;
