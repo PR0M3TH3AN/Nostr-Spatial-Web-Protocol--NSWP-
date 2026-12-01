@@ -617,7 +617,8 @@ Pictures go to the orchestrator with each; none is committed.
   - Older readers draw a hand a few centimetres nearer where it really is.
   - Nothing reads the pose's hands as a ray: aiming and the visitor's own held thing use the ray on their own page.
   - So no new word was needed, nor a grip offset said once, which tracked hands would break, as their grip moves against their ray.
-- **Which hand is which** comes from each grip's own `handedness` (its `connected` event). Before, the first slot was taken as the left.
+- **A tracked hand's grip too** (`own-grips.ts`). three.js reads an input's grip space only where no hand is drawn for it, and the kit draws tracked hands' joints (`getHand`), so for a tracked hand its grip stays hidden. Its grip space is read here instead, each frame, from the frame being drawn. Without that, a visitor with bare hands sent no hands at all (the orchestrator's reading of the first version).
+- **Which hand is which** comes from each input's own `handedness` (its `connected` event). Before, the first slot was taken as the left.
 - **The Docent's palm goes on the grip.**
   - The hand is turned as the grip is: the fingers along its −Y, the palm toward +X on a left hand and −X on a right.
   - The wrist is the file's palm node back from there.
