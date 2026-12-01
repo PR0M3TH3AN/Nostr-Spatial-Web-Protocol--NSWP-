@@ -30,6 +30,7 @@ import { heldHand, wantsHeldHands, type HeldModel } from "./held-hands.js";
 import { MeshBuilder } from "./mesh.js";
 import { turnVisitor } from "./turn.js";
 import { keepComfort, MOVE_QUESTION } from "./comfort-controls.js";
+import { HAND_SAMPLES_KEPT, handThrow, THROW_WINDOW, type HandSample, type HandThrow } from "./throw.js";
 
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
@@ -41,10 +42,15 @@ export interface GrabOptions {
   far?: boolean;
   /** Taken from a distance, does it come to the hand? False keeps it at arm's length and moves it from there: right for something large. Default true. */
   pull?: boolean;
-  /** When let go: stay where it is put, or go back to where it was. Default "stay". */
-  release?: "stay" | "return";
+  /**
+   * When let go: stay where it is put, go back to where it was, or fly as thrown: with the hand's own speed and way
+   * over its last tenth of a second, turning as the wrist turned, and falling, until it comes to rest on the floor
+   * (throw.ts; no help at all). Default "stay".
+   */
+  release?: "stay" | "return" | "throw";
   onGrab?: (slot: number) => void;
-  onRelease?: (slot: number) => void;
+  /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
+  onRelease?: (slot: number, thrown: HandThrow) => void;
 }
 
 export interface XrInputOptions {
@@ -138,6 +144,8 @@ export interface XrInput {
   claimed(slot: number): boolean;
   /** A short buzz in the hand, where the controller can. Strength 0 to 1, length in milliseconds. */
   pulse(slot: number, strength?: number, ms?: number): void;
+  /** The last thing let go, and how it was thrown: for a trial, and a world that wants to know. Null before any. */
+  readonly lastThrow: { slot: number; thrown: HandThrow } | null;
   info(): XrInputInfo;
   dispose(): void;
 }
@@ -395,7 +403,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   interface Grabbable extends Required<Pick<GrabOptions, "reach" | "far" | "pull" | "release">> {
     object: THREE.Object3D;
     onGrab?: (slot: number) => void;
-    onRelease?: (slot: number) => void;
+    onRelease?: (slot: number, thrown: HandThrow) => void;
   }
   interface Held {
     thing: Grabbable;
@@ -407,6 +415,14 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const things = new Map<THREE.Object3D, Grabbable>();
   const held = new Map<number, Held>();
   const returning: { object: THREE.Object3D; from: THREE.Vector3; fromQ: THREE.Quaternion; to: THREE.Vector3; toQ: THREE.Quaternion; t: number }[] = [];
+  // A throw is the hand's own: where each holding hand was, and how it was turned, over its last moments.
+  let handClock = 0;
+  const handSamples = new Map<number, HandSample[]>();
+  let lastThrow: { slot: number; thrown: HandThrow } | null = null;
+  /** Things thrown, in the air: their way and speed, their spin, and the floor they come to rest on. */
+  const flying: { object: THREE.Object3D; velocity: THREE.Vector3; spin: THREE.Vector3; floor: number; t: number }[] = [];
+  const spun = new THREE.Quaternion();
+  const spinAxis = new THREE.Vector3();
   const box = new THREE.Box3();
   const ball = new THREE.Sphere();
   const handAt = new THREE.Vector3();
@@ -455,6 +471,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     const object = best.object;
     const coming = returning.findIndex((r) => r.object === object);
     if (coming >= 0) returning.splice(coming, 1);
+    // Caught in the air: it is in the hand now.
+    const inAir = flying.findIndex((f) => f.object === object);
+    if (inAir >= 0) flying.splice(inAir, 1);
+    handSamples.set(slot, []);
     const home = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
     const hand = s.grip.visible ? s.grip : s.ray;
     hand.attach(object); // keeps it where it is in the world, and from now on it moves with the hand
@@ -468,12 +488,17 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     const h = held.get(slot);
     if (!h) return;
     held.delete(slot);
+    const thrown = handThrow(handSamples.get(slot) ?? []);
+    handSamples.delete(slot);
+    lastThrow = { slot, thrown };
     const object = h.thing.object;
-    const parent = h.home.parent ?? opts.scene;
+    // Thrown, it flies in the world's own space; otherwise it goes back to what it was in.
+    const parent = h.thing.release === "throw" ? opts.scene : (h.home.parent ?? opts.scene);
     parent.attach(object);
     if (h.thing.release === "return") returning.push({ object, from: object.position.clone(), fromQ: object.quaternion.clone(), to: h.home.position, toQ: h.home.quaternion, t: 0 });
+    else if (h.thing.release === "throw") flying.push({ object, velocity: new THREE.Vector3(...thrown.velocity), spin: new THREE.Vector3(...thrown.spin), floor: opts.rig.getWorldPosition(new THREE.Vector3()).y, t: 0 });
     pulse(slot, 0.25, 20);
-    h.thing.onRelease?.(slot);
+    h.thing.onRelease?.(slot, thrown);
   }
 
   slots.forEach((s, i) => {
@@ -557,6 +582,40 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       });
     }
 
+    // Where each holding hand is now, for a throw: kept for its last moments only.
+    handClock += dt;
+    for (const [slot] of held) {
+      const s = slots[slot];
+      if (!s) continue;
+      const hand = s.grip.visible ? s.grip : s.ray;
+      const at = hand.getWorldPosition(new THREE.Vector3());
+      const turn = hand.getWorldQuaternion(new THREE.Quaternion());
+      const kept = handSamples.get(slot) ?? [];
+      kept.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn.x, turn.y, turn.z, turn.w] });
+      while (kept.length > HAND_SAMPLES_KEPT || (kept.length > 2 && handClock - kept[0]!.t > THROW_WINDOW * 2)) kept.shift();
+      handSamples.set(slot, kept);
+    }
+    // Things thrown fall as they fly, and turn as they were spun, until they rest on the floor (or 10 s pass).
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const f = flying[i]!;
+      f.t += dt;
+      f.velocity.y -= 9.8 * dt;
+      const at = f.object.position;
+      const nextX = at.x + f.velocity.x * dt;
+      const nextZ = at.z + f.velocity.z * dt;
+      // Where a visitor couldn't stand is a wall, near enough: it stops going that way, and falls.
+      if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+      at.x += f.velocity.x * dt;
+      at.y += f.velocity.y * dt;
+      at.z += f.velocity.z * dt;
+      const rate = f.spin.length();
+      if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
+      box.setFromObject(f.object);
+      if (box.min.y <= f.floor) {
+        at.y += f.floor - box.min.y;
+        flying.splice(i, 1);
+      } else if (f.t > 10) flying.splice(i, 1);
+    }
     // Something taken from afar comes to the hand; something let go finds its way home.
     for (const h of held.values()) {
       if (!h.pull) continue;
@@ -575,6 +634,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   };
 
   return {
+    get lastThrow() {
+      return lastThrow;
+    },
     get comfort() {
       return keeper.comfort;
     },

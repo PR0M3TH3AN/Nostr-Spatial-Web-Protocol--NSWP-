@@ -104,7 +104,7 @@ where the body has nothing to say.
 | `second`, `reload` | **undecided: B or Y, or A or X, on that hand (below)** | **missing** |
 | `take` | close the hand (grip) at a thing's grip; from afar, point and grip and it comes | built (`grabbable`) |
 | `let-go` | open the hand | built |
-| `throw` | open the hand while moving it: the thing leaves with the hand's own speed and way, its turn from the wrist | **missing**: let go drops it |
+| `throw` | open the hand while moving it: the thing leaves with the hand's own speed and way, its turn from the wrist | built (step 3: `release: "throw"`, `onRelease`'s `thrown`) |
 | `strike` | a swing of what is held: its speed where it meets | **missing** |
 | `block` | holding what is held across the body's front | missing |
 | `sight` | bringing what is held to the eye: nothing to press | the hand is already the aim |
