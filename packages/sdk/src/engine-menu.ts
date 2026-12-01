@@ -766,9 +766,12 @@ export function presence(level: string): void {
  * `setPlaying`). On a phone the bar stays, and in a headset the wrist. For
  * the length of a round only, never a whole visit.
  */
-export function playing(on: unknown): void {
+function roundPlaying(on: unknown): void {
   controls?.setPlaying(on === true || on === "true" || on === "1" || on === 1);
 }
+// Named apart inside the script: `playing` is already a name inside the menu's own code, and a second would have the
+// bundler rename that one throughout the engine script.
+export { roundPlaying as playing };
 
 /**
  * Take every key for the world ("1" or "true"), or give them back. While

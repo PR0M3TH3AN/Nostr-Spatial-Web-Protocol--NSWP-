@@ -67,7 +67,7 @@ var NSWP = (() => {
     people: () => people,
     peopleInfo: () => peopleInfo,
     play: () => play,
-    playing: () => playing,
+    playing: () => roundPlaying,
     presence: () => presence2,
     previewFaces: () => previewFaces,
     previewViews: () => previewViews,
@@ -7313,6 +7313,8 @@ ${roomName}`)));
     bytes: 65536,
     /** Tabs of its own a world may add. */
     ownTabs: 2,
+    /** Rows in `hand`: what is in the visitor's hand does on its first and second press. */
+    hand: 2,
     /** Characters in words shown for a moment. */
     say: 200,
     /** Characters of text a `copy` row carries. */
@@ -7594,6 +7596,16 @@ ${roomName}`)));
       }
       world2.sections.push(section);
     }
+    const hand = (Array.isArray(input.hand) ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
+      const row = readRow(r, false, false, opts);
+      if (!row || row.kind !== "button" || rows.has(row.id))
+        return [];
+      rows.add(row.id);
+      delete row.bar;
+      return [row];
+    });
+    if (hand.length)
+      world2.hand = hand;
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -57040,8 +57052,8 @@ if (fuv.x <= 1.0) {
     let detail = [];
     let loading4 = null;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
-    let playing2 = false;
-    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing2 ? "quiet" : "full";
+    let playing = false;
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
     let claimed = false;
@@ -57090,8 +57102,8 @@ if (fuv.x <= 1.0) {
         return drawnAs();
       },
       setPlaying(on3) {
-        if (on3 === playing2) return;
-        playing2 = on3;
+        if (on3 === playing) return;
+        playing = on3;
         if (on3 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
         changed();
       },
@@ -57165,7 +57177,7 @@ if (fuv.x <= 1.0) {
         const bar = [...[...own2.filter((a) => a.hotbar && a.lead), ...own2.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read3(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read3(a.short) || read3(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read3(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read3(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {} };
+          return { id: a.id, label: read3(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read3(a.short) || read3(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read3(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read3(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -57188,7 +57200,7 @@ if (fuv.x <= 1.0) {
           theme,
           presence: drawnAs(),
           level: presence3,
-          playing: playing2,
+          playing,
           corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -57496,11 +57508,21 @@ if (fuv.x <= 1.0) {
         // client's own rows, which it draws itself inside this tab.
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id)))
-      })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about)
+      })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+      // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
+      // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
+      // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
+      // draws them under the thumb.
+      ...(() => {
+        const hand = view2.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+        return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
+      })()
     };
   }
   var nameless = (file) => typeof file.name === "string" ? file.slice(0, file.size, file.type) : file;
-  var rowsOf = (world2) => new Map(world2.sections.flatMap((s) => s.rows.map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])));
+  var rowsOf = (world2) => new Map(
+    [...world2.sections.flatMap((s) => s.rows), ...world2.hand ?? []].map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])
+  );
   function portAbove(controls2, opts = {}) {
     const above2 = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
     const keys = opts.keys ?? (typeof window === "undefined" ? null : window);
@@ -57622,10 +57644,10 @@ if (fuv.x <= 1.0) {
     };
     let saving = null;
     const awaited = () => !!saving && saving.left > 0 && performance.now() < saving.until;
-    let playing2 = false;
+    let playing = false;
     const hearPlaying = (on3) => {
-      if (on3 === playing2) return;
-      playing2 = on3;
+      if (on3 === playing) return;
+      playing = on3;
       opts.playing?.(on3);
     };
     setSaver({
@@ -60099,7 +60121,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function presence2(level2) {
     if (level2 === "full" || level2 === "quiet" || level2 === "hidden") controls?.setPresence(level2);
   }
-  function playing(on3) {
+  function roundPlaying(on3) {
     controls?.setPlaying(on3 === true || on3 === "true" || on3 === "1" || on3 === 1);
   }
   function claim(on3) {

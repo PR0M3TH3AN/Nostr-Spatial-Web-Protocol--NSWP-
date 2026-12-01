@@ -603,6 +603,23 @@ Plain data. Nothing in it is run, and every word is shown as text.
   `label`, and optionally `short`, `icon` (a name from the console's own
   set), `kind`, `on`, `tone`, `color` (as `#rrggbb`), `mark`, `faint`,
   `bar` and a small `picture`.
+- `hand`: what the thing in the visitor's hand does now, its first and
+  second press ("Fire", "Reload"; [NSWP-17](17-items.md), "Pressing it"),
+  as at most two buttons that are rows of no tab. They stand in the
+  visitor's Bag, which no world fills, so they go up on their own. Pressed
+  by `id`, as any row is. Left out while nothing in hand does anything, and
+  on a touch screen, where the world draws them under the thumb.
+
+**The bar.** A client lays its bar out as a world's own bar is laid out.
+What is in the hand comes first, since it is what the visitor is doing.
+Then come the client's own keys (Home), then the world's rows marked `bar`
+while the place has fewer than six keys in all, then the things the
+visitor keeps there themselves. When it is full, the world's `bar` rows
+are left off, the last first. Nothing in the hand, nothing of the client's
+own and nothing the visitor keeps is left off: the bar scrolls past the
+edge of the screen instead. The tabs the visitor pinned follow. A client
+also puts `hand` at the head of its Bag tab, where the world's own menu
+has it.
 
 A client keeps a description only as long as the page that sent it. At
 every load of the frame it is dropped, with its title, its tabs and its
