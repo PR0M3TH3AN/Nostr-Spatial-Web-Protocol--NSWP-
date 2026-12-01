@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kept menu never throws on its cover timer** (SDK `menu-keeper.ts`): what the menu covers is told 60 ms after a change (step 6's `controls.cover()`); a menu that can't say (made without `cover`) now covers nothing as far as anyone can tell, instead of throwing on the timer, and a keeper put away has its timer cleared. Found by the release's full gate: the menu-keeper tests' stand-in menus had no `cover`, and the throws landed after the tests ended. Nothing a visitor sees was wrong: every menu the kit mounts has `cover`.
+
 - **A throw in a headset, the hand's own** (intent in every mode, step 3; SDK `throw.ts` (`handThrow`, `THROW_WINDOW`, `THROW_MOST`), `input.ts` (`release: "throw"`, `onRelease`'s `thrown`, `lastThrow`); `trials/headset-throw.mjs`). A thing let go leaves with the speed and way the hand had over its last tenth of a second, spinning as the wrist turned, no faster than anything sent out (40 m/s), and with no help at all. With `release: "throw"` the kit flies it, falling, until it rests on the floor; every release tells `onRelease` how it was thrown, so a game can fly it itself. A still hand's let go is nought, and the thing drops.
 
 - **An item's desk presses read from the one table** (intent in every mode, step 2b; SDK `item-controls.ts`): which mouse button fires, which raises the sight and which key is the second press come from core `MEANING_TABLE`, as every world's meanings do. The same presses as before: the left mouse fires, the right raises the sight, R reloads. The thumb buttons keep the item's own words (NSWP-17's `does`).

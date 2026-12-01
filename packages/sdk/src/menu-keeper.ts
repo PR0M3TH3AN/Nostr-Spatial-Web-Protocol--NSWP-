@@ -109,8 +109,16 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
   // after, once, however many changes came together: never each frame.
   let coverSoon: ReturnType<typeof setTimeout> | null = null;
   const coverNow = (): { top: number; bottom: number; left: number; right: number } => {
-    if (hidden) return { top: 0, bottom: 0, left: 0, right: 0 };
-    return own ? own.cover() : above.menu.cover();
+    const none = { top: 0, bottom: 0, left: 0, right: 0 };
+    if (hidden) return none;
+    // Whoever draws the menu says what it covers; a menu that can't say (another engine's, a world's own made
+    // without it) covers nothing as far as anyone can tell, and is never a reason to throw: this runs on a timer.
+    const by = own ?? above.menu;
+    try {
+      return typeof by?.cover === "function" ? by.cover() : none;
+    } catch {
+      return none;
+    }
   };
   const tellCover = () => {
     if (gone || coverSoon) return;

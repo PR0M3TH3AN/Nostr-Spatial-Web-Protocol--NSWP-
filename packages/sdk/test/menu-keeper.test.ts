@@ -37,7 +37,7 @@ const make = (o: { has?: boolean; known?: boolean } = {}) => {
       return has;
     },
     onChange: (fn) => (watchers.add(fn), () => void watchers.delete(fn)),
-    menu: { get open() { return menuOpen; }, setOpen: (open) => void asked.push(open) },
+    menu: { get open() { return menuOpen; }, setOpen: (open) => void asked.push(open), cover: () => ({ top: 48, bottom: 64, left: 0, right: 0 }), bounds: () => [] },
     dispose: () => {},
   };
   /** Every menu mounted, by kind, and whether it is still on the page. */
@@ -47,7 +47,8 @@ const make = (o: { has?: boolean; known?: boolean } = {}) => {
   const menu = (only: string): Hud => {
     const m = { only, on: true, hidden: false };
     mounted.push(m);
-    return { open: false, setOpen: () => {}, setHidden: (h: boolean) => void (m.hidden = h), remove: () => void (m.on = false) } as unknown as Hud;
+    // As every menu the kit mounts has (`Hud.cover`, `bounds`): what it covers, said a moment after a change.
+    return { open: false, setOpen: () => {}, setHidden: (h: boolean) => void (m.hidden = h), remove: () => void (m.on = false), cover: () => ({ top: 40, bottom: 56, left: 0, right: 0 }), bounds: () => [] } as unknown as Hud;
   };
   const mount = (only?: "chat") => (slow ? new Promise<Hud>((ok) => waiting.push(() => ok(menu(only ?? "whole")))) : menu(only ?? "whole"));
   const keeper = keepMenu(controls, above, mount);
@@ -181,5 +182,42 @@ describe("what this page draws", () => {
     w.say(false);
     await tick();
     expect(w.on()).toEqual([]);
+  });
+});
+
+describe("what the kept menu covers, told on a timer (games-with-items step 6)", () => {
+  it("never throws for a menu that can't say what it covers, and tells nothing once put away", async () => {
+    const controls = createControls({ title: "The Gallery" });
+    const above: MenuAbove = { ready: Promise.resolve(false), has: false, onChange: () => () => {}, menu: { open: false, setOpen: () => {} } as never, dispose: () => {} };
+    // A menu of a world's own, or another engine's, made without `cover`.
+    const keeper = keepMenu(controls, above, () => ({ open: false, setOpen: () => {}, setHidden: () => {}, remove: () => {} }) as unknown as Hud);
+    await keeper.ready;
+    const told: unknown[] = [];
+    controls.onCover((c) => void told.push(c));
+    controls.add({ id: "a-thing", section: "play", label: "A thing", act: () => {} });
+    await new Promise((ok) => setTimeout(ok, 120));
+    // Nothing covered as far as anyone can tell, and no throw on the timer.
+    expect(keeper.cover()).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    expect(controls.cover()).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
+    expect(told).toEqual([]);
+    keeper.remove();
+  });
+
+  it("clears its timer when put away: a change just before is never told after", async () => {
+    const controls = createControls({ title: "The Gallery" });
+    const above: MenuAbove = { ready: Promise.resolve(false), has: false, onChange: () => () => {}, menu: { open: false, setOpen: () => {} } as never, dispose: () => {} };
+    const keeper = keepMenu(controls, above, () => ({ open: false, setOpen: () => {}, setHidden: () => {}, remove: () => {}, cover: () => ({ top: 40, bottom: 56, left: 0, right: 0 }), bounds: () => [] }) as unknown as Hud);
+    await keeper.ready;
+    // Let the first telling (as the menu came up) pass.
+    await new Promise((ok) => setTimeout(ok, 120));
+    const told: unknown[] = [];
+    controls.setCover({ top: 0, bottom: 0, left: 0, right: 0 });
+    controls.onCover((c) => void told.push(c));
+    // A change, and at once put away: the telling it set going is cleared.
+    controls.add({ id: "a-thing", section: "play", label: "A thing", act: () => {} });
+    keeper.remove();
+    await new Promise((ok) => setTimeout(ok, 120));
+    expect(told).toEqual([]);
+    expect(controls.cover()).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
   });
 });
