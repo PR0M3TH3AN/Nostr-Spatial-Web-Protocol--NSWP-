@@ -168,6 +168,9 @@ try {
       adaKept: after.ada.kept - before.ada.kept,
       adaDropped: after.ada.dropped - before.ada.dropped,
       adaLate: after.ada.late - before.ada.late,
+      // Every other way Ada's page let one of Ben's hit words go: said again, not in play, muted, or Ben not among
+      // the people it knew just then.
+      adaLetGo: Object.fromEntries(["again", "away", "muted", "unknown"].map((k) => [k, (after.ada[k] ?? 0) - (before.ada[k] ?? 0)])),
       lastLandingsOnBen: landings.filter((l) => l.on === keyB).map((l) => l.part),
       lastLandingsOnTheWorld: landings.filter((l) => l.on === "world").length,
       // Since the start of the trial: distinct hit words Ben's page sent, how many of them reached Ada's page.
@@ -180,6 +183,7 @@ try {
   const run = await round("Ben strafing at a run", 4, 40);
   check("Ben was reached, in both rounds (the trial has hits to count)", walk.benSaidReached > 0 && run.benSaidReached > 0, { walk, run });
   check("not one honest hit dropped by the check, in either round", walk.adaDropped === 0 && run.adaDropped === 0, { walk, run });
+  check("none of Ben's words let go for his being unknown to Ada's page (a figure blinking while its person is out once did that)", walk.adaLetGo.unknown === 0 && run.adaLetGo.unknown === 0, { walk: walk.adaLetGo, run: run.adaLetGo });
   check("every hit Ben said, Ada heard and kept", walk.adaKept + walk.adaDropped === walk.benSaidReached && run.adaKept + run.adaDropped === run.benSaidReached, { walk, run });
   check("Ada's page was told of landings on Ben, each a head or a body", [...walk.lastLandingsOnBen, ...run.lastLandingsOnBen].length > 0 && [...walk.lastLandingsOnBen, ...run.lastLandingsOnBen].every((p) => p === "head" || p === "body"), { walk: walk.lastLandingsOnBen, run: run.lastLandingsOnBen });
   const errs = [...ada.errs, ...ben.errs];

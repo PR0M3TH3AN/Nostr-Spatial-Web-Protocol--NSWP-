@@ -55567,7 +55567,7 @@ if (fuv.x <= 1.0) {
     const shapeOf2 = (p) => ({ feet: new Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
     const landedFns = /* @__PURE__ */ new Set();
     const landings = [];
-    const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+    const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
     const toldLanded = (came) => {
       landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
       if (landings.length > 16) landings.shift();
@@ -56030,9 +56030,16 @@ if (fuv.x <= 1.0) {
         return { value: own2.value, full: own2.full };
       },
       heard(from, said2) {
-        if (!active() || muted(from)) return;
+        const hitWord = said2.startsWith("hit:");
+        if (!active() || muted(from)) {
+          if (hitWord) hitsSeen[active() ? "muted" : "away"]++;
+          return;
+        }
         const person = o.people().find((p) => p.pubkey === from);
-        if (!person) return;
+        if (!person) {
+          if (hitWord) hitsSeen.unknown++;
+          return;
+        }
         const state = parseState(said2);
         if (state) {
           let shown4 = bars.get(from);
@@ -56055,7 +56062,10 @@ if (fuv.x <= 1.0) {
         if (hit) {
           const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
           const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
-          if (thing?.agreed) return;
+          if (thing?.agreed) {
+            hitsSeen.again++;
+            return;
+          }
           if (!thing) {
             hitsSeen.late++;
             return;
@@ -57144,7 +57154,10 @@ if (fuv.x <= 1.0) {
       },
       ...d.deferredPlay ? { deferred: true } : {},
       me: () => session2?.self.pubkey ?? null,
-      people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new Vector3()), turn: a.head.getWorldQuaternion(new Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+      // Everyone in the room this page has placed, unless the crossing hides them all: by what is so of them, never
+      // by whether their figure is drawn this frame. A figure blinks while its person is out (play.ts), and a
+      // person left out of this list at that moment had every hit they said in it dropped unheard.
+      people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new Vector3()), turn: a.head.getWorldQuaternion(new Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
       itemsMuted: (pubkey) => itemMutes.has(pubkey),
       tell: (said2) => session2?.tellPlay(said2),
       tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
