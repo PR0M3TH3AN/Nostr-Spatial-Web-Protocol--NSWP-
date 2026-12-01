@@ -300,7 +300,7 @@ seen moving on a real graphics card.
 - Say: whether you saw your own ripple before you left (the room holds you for under half a second), and theirs.
 - Say: whether the room felt slower in the headset than before.
 
-## 16. Your Docent at your own size (five minutes; once the kit with it is live; Quest and a laptop in the same Grove room)
+## 16. Your Docent at your own size (five minutes; live since kit 0.103.0; Quest and a laptop in the same Grove room)
 
 **Why:** you chose "Scale to the player", with "legs and arms should adjust to the players body shape without
 distorting the docent too much". In a headset your height and reach are read without a pose and said to the room
@@ -319,6 +319,29 @@ distorting the docent too much". In a headset your height and reach are read wit
 - Say: whether anything about its legs or arms looked stretched or wrong at your size.
 - Known: sitting on a sofa, your Docent still stands (sitting comes in a later slice); with arms straight out one
   wrist can be a few centimetres short.
+
+## 17. Your Docent's hands where yours are (five minutes; once the kit with it is live; Quest and a laptop in the same Grove room)
+
+**Why:** the room is now told where each hand grips, not where it points, so others see your Docent's palm on
+your hand, turned as yours is; and with the controllers put down, your bare hands the same (kit PR 742, merged
+2026-12-01, not released). Tried only in a made-up headset.
+
+1. On the Quest, open the Grove, join the room, go into VR, and stand at ease about ten seconds.
+2. Hold both arms straight out to your sides, controllers in your hands. On the laptop, your Docent's hands are
+   where yours are (not a few centimetres beyond), they lie along its forearms, palms down as yours are, and its
+   arms are straight, not bent at the elbow.
+3. Hold one controller in front of your chest, then up by your shoulder, then turn your wrist over. Its hand
+   follows yours, turned as yours is, and its elbow bends a natural way.
+4. Put the left controller down on a table, away from you. Its left hand goes back to its side, and its right
+   hand still follows yours.
+5. Put both controllers down and hold up your bare hands, so the Quest tracks them. Its hands follow yours: held
+   out, raised, turned over. Arms out again: its hands are where yours are, as with the controllers.
+
+- Say: whether its hands were where yours were, with controllers and with bare hands.
+- Say: whether an elbow ever bent a wrong way, or a hand flipped.
+- Say: whether anyone else's hands (not a Docent's) looked wrong in a room.
+- Known: its fingers don't move yet (pointing, a pinch and a fist are the next piece, built and waiting); a thing
+  it holds stays at its side, not in its palm.
 
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
