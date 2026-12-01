@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **protocol/17 says which way a sent thing faces** (`sends`): drawn turned along its flight, its model's +z the way it goes, the other way round from a held item (-z). The agents playground's darts flew tail first for want of it (D175).
+
 ## 0.106.0
 
 - **In a headset, what you hold is in your own hand by its grip** (piece B, step 3a; SDK `presence.ts` (`Presence.ownHeld`), `held.ts` (`heldTurn`, `heldInPalm`, `mirroredGrip`, `palmOnGrip`), `held-hands.ts` (`HeldModel.hold`, `.palm`, `.holding`, `heldModelOn`); `packages/sdk/assets/hands/hand-left.glb`, `hand-right.glb`; the test hook `ownHeld`; `trials/docent-headset.mjs`).
