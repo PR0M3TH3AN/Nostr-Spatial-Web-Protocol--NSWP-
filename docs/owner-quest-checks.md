@@ -375,6 +375,29 @@ made-up headset.
 - Known: on a world's own bench it uses its own small seat, not the bench (a later piece); sitting down before
   the headset has read your reach is not handled.
 
+## 20. What you hold is in your Docent's hand (five minutes; once the kit with it is live; with checks 17 to 19)
+
+**Why:** you asked for the held item in the Docent's palm. Others now see what you hold in your Docent's hand,
+closed round it, by a grip worked out from the item's size and aim (kit PR 761, merged 2026-12-01, not
+released). Tried only in a made-up headset.
+
+You need the Quest and a laptop or phone in the same Grove room. On the laptop, watch your Docent.
+
+1. In VR, take the dart blaster in hand from the Bag. Hold your right controller out ahead as if aiming. Your
+   Docent's right hand holds the blaster in its palm, closed round its grip, pointing where you point, and its
+   palm is on your hand (not a forearm's length off).
+2. Hold the controller close to your chest, then out to the side: the blaster stays in its hand, pointing as
+   your controller does.
+3. Take the brass lantern instead: it hangs upright from its fist, wherever your hand is.
+4. On the laptop, take the tin mug in hand at the desk, and look from the Quest: the laptop's Docent carries it
+   hanging at its right side.
+
+- Say: whether the blaster pointed where you pointed, and sat in the hand or beside it.
+- Say: whether the arm ever bent a wrong way with a thing in the hand.
+- Known: the mug hangs under the fist, and the book, the pinwheel and the seedling are held by their tops, until
+  those items are signed again to say where they are gripped (your step with the publisher key, once the kit
+  reads it). Others always see the thing in the right hand. With bare hands the thing may point a little off.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room

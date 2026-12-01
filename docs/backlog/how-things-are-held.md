@@ -202,4 +202,13 @@ in palm". Briefed to the NSWP builder the same day, in two pieces:
 - **The owner's step, not a session's:** the six starter items and the
   twelve hats say nothing of grips until they are signed again with the
   publisher key.
+- **Piece A built and merged** (PR 761, 2026-12-01; not released): the
+  blaster in two hands and aimed, the lantern hanging from the fist, by the
+  guess; the mug, the book, the pinwheel and the seedling look wrong by the
+  guess alone. It also mended a live fault since 0.104.0: a controller held
+  level before the body put the Docent's palm 0.3 to 0.4 m off the grip.
+- **Piece B's plan approved** the same day (`docs/plans/held-things.md`),
+  with three notes: `shoulder` drawn as `side` until a body can; which hand
+  holds stays an open question, no room word given; a bare hand's ray is a
+  known limit. Being built in the plan's order.
 
