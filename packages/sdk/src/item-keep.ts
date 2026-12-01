@@ -61,7 +61,7 @@ interface Backend {
   clear(): Promise<void>;
 }
 
-const memoryBackend = (): Backend => {
+const keepInMemory = (): Backend => {
   const stores: Record<Store, Map<string, Entry>> = { notes: new Map(), stills: new Map(), files: new Map() };
   return {
     get: async (store, key) => stores[store].get(key) ?? null,
@@ -72,19 +72,19 @@ const memoryBackend = (): Backend => {
   };
 };
 
-const DB = "nswp-items";
-const STORES: Store[] = ["notes", "stills", "files"];
-const asked = <T>(req: IDBRequest<T>): Promise<T> => new Promise((ok, no) => ((req.onsuccess = () => ok(req.result)), (req.onerror = () => no(req.error))));
+const ITEM_KEEP_DB = "nswp-items";
+const ITEM_KEEP_STORES: Store[] = ["notes", "stills", "files"];
+const keepAsked = <T>(req: IDBRequest<T>): Promise<T> => new Promise((ok, no) => ((req.onsuccess = () => ok(req.result)), (req.onerror = () => no(req.error))));
 
 /** The browser's IndexedDB, or null where it is refused or missing. */
-async function idbBackend(factory: IDBFactory | undefined): Promise<Backend | null> {
+async function keepInIndexedDb(factory: IDBFactory | undefined): Promise<Backend | null> {
   if (!factory) return null;
   let db: IDBDatabase;
   try {
     db = await new Promise<IDBDatabase>((ok, no) => {
-      const req = factory.open(DB, 1);
+      const req = factory.open(ITEM_KEEP_DB, 1);
       req.onupgradeneeded = () => {
-        for (const name of STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
+        for (const name of ITEM_KEEP_STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
       };
       req.onsuccess = () => ok(req.result);
       req.onerror = () => no(req.error);
@@ -95,16 +95,16 @@ async function idbBackend(factory: IDBFactory | undefined): Promise<Backend | nu
   }
   const tx = (store: Store | Store[], mode: IDBTransactionMode) => db.transaction(store, mode);
   return {
-    get: async (store, key) => ((await asked(tx(store, "readonly").objectStore(store).get(key))) as Entry | undefined) ?? null,
-    put: async (store, entry) => void (await asked(tx(store, "readwrite").objectStore(store).put(entry))),
+    get: async (store, key) => ((await keepAsked(tx(store, "readonly").objectStore(store).get(key))) as Entry | undefined) ?? null,
+    put: async (store, entry) => void (await keepAsked(tx(store, "readwrite").objectStore(store).put(entry))),
     remove: async (store, keys) => {
       const t = tx(store, "readwrite");
-      await Promise.all(keys.map((k) => asked(t.objectStore(store).delete(k))));
+      await Promise.all(keys.map((k) => keepAsked(t.objectStore(store).delete(k))));
     },
-    list: async (store) => ((await asked(tx(store, "readonly").objectStore(store).getAll())) as Entry[]).map(({ key, used, size }) => ({ key, used, size })),
+    list: async (store) => ((await keepAsked(tx(store, "readonly").objectStore(store).getAll())) as Entry[]).map(({ key, used, size }) => ({ key, used, size })),
     clear: async () => {
-      const t = tx(STORES, "readwrite");
-      await Promise.all(STORES.map((s) => asked(t.objectStore(s).clear())));
+      const t = tx(ITEM_KEEP_STORES, "readwrite");
+      await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
     },
   };
 }
@@ -122,7 +122,7 @@ export interface ItemKeepOptions {
 export function createItemKeep(o: ItemKeepOptions = {}): ItemKeep {
   const allowed = o.allowed ?? (() => true);
   const now = o.now ?? (() => Date.now());
-  const ready: Promise<Backend | null> = o.memory ? Promise.resolve(memoryBackend()) : idbBackend(globalThis.indexedDB).catch(() => null);
+  const ready: Promise<Backend | null> = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
   const use = async <T>(fn: (b: Backend) => Promise<T>, otherwise: T): Promise<T> => {
     if (!allowed()) return otherwise;
     const b = await ready;
