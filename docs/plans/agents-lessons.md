@@ -1952,6 +1952,22 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Back Up a Friend is off by default (D163, 2026-11-30; free)
+
+- **This corrects D162 below.** The skill was measured again against
+  attackers who turn on whoever hits them (`friendTurningRound`), before
+  calling for help was built.
+- **Measured over 60 seeds, on against off:** the friend downed 142
+  against 129, the helper 120 against 105, hostiles 208 against 226.
+  Every number goes the wrong way.
+- **Why D162 read as a gain:** its stand-ins never answered the helper,
+  so the helper's shots cost it nothing.
+- **Now:** off by default, as Suppress is; still switchable in its three
+  rounds. Calling for help is shelved, since it would only feed this
+  skill. On `agents/playground` (44d58cc), not merged.
+- *For agents:* a skill measured against stand-ins must also be measured
+  against opponents that react to what it does.
+
 ## Back Up a Friend (D162, 2026-11-30; free)
 
 - **The teammate half** of the owner's "Suppress and teammates" ("yeah
