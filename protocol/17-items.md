@@ -133,6 +133,9 @@ What a thing is, is said once by its maker, in an addressable note
   material in the item's models named `tint:<name>` (or `tint_<name>`,
   for a tool that won't write a colon) takes that colour, and
   a part that glows, glows in it. See "A holder's own colours".
+- **`grip`**, **`carry`** and **`muzzle`** say where it is held from, how
+  it is carried, and where what it sends leaves it. See "Where it is held
+  from".
 
 **One site can hold any number of items.** An item is a note and some
 files, and the files can be anywhere that serves them over `https`. A
@@ -625,6 +628,76 @@ its own Airlock builds, as BitPortal's shell does (with the script's mark),
 may leave it out of that first word: the world hears it from the link, and
 either way is the same. A thing they hold that isn't in their bag isn't
 carried at all, and the door says so as they go.
+
+### Where it is held from
+
+A thing may say where a hand takes it, as a seat says where it is sat
+from. None of it is required: a thing that says nothing is held as a
+reader works out from its box and its `aim` (below). Every point and way is
+in the item's own space as it is drawn, as `aim`'s is: metres from the
+middle of its base, its front toward -z, +y up.
+
+```json
+["grip", "0.023 0.056 0.108", "-1 0 0", "0 -0.35 -1", "wrap", "trigger=0 0.092 0.053"],
+["grip", "0 -0.01 0.105", "0 1 0", "1 0.25 0", "flat", "closed=0.5"],
+["carry", "aimed"],
+["muzzle", "0 0.141 -0.153"]
+```
+
+- **`grip`** is where a hand takes it: where the middle of the palm goes;
+  the way the palm faces (out of it, toward the thing); the way the fingers
+  run; and how the hand closes, from a closed list: `wrap` (round a handle,
+  a gun's grip, a pot), `pinch` (a card, a teacup's handle), `flat` (under a
+  tray or a box, or cupped under another hand). Ways needn't be of length
+  1. After the four, as words: `closed=` how far the hand closes, 0 open to
+  1 closed, where its fingers meet the thing; `trigger=` where the index
+  lies along a frame to pull. **One grip** is held in one hand. **Two** take
+  both: the one further toward -x is the left hand's.
+- **`carry`** is how it is carried when nothing is being done with it,
+  from a closed list: `side` (hanging in one hand), `level` (upright and
+  steady before the body: a cup of tea), `front` (both hands before the
+  chest: a box), `aimed` (brought up along its `aim`), `shoulder`. **A body
+  that can't draw `shoulder` yet draws it as `side`:** the kit's Docent, so
+  far.
+- **`muzzle`** is where what it sends leaves it: a point, and only on a
+  thing that `sends` something. `aim` is a sight, not where a dart comes
+  from.
+
+**The limits.** At most two grips, one carry and one muzzle; every number
+within 4 m; every point (a grip's, its trigger, a muzzle) no more than
+0.1 m outside the thing's box (its colliders, else its size); a grip's palm
+and fingers at least 30° apart; `closed` from 0 to 1. A maker's tool
+refuses to sign anything out of them.
+
+**A reader never refuses a note for them.** A tag out of the limits is
+dropped, that tag alone, and the rest worked out. A close it doesn't know
+closes as `wrap`; a word after a grip's four that it doesn't know is
+ignored; a carry it doesn't know is worked out, as a behaviour it doesn't
+know is left out.
+
+**Worked out, where a thing doesn't say** (the kit's `howHeld`, the same
+in every reader that draws a held thing, so a thing that says nothing looks
+the same in every world):
+
+| what it says | how it is held |
+|---|---|
+| no grip, an `aim` | aimed: the main hand round a handle under its back, the index along the frame, the other hand cupped under the first |
+| no grip, wider than 0.35 m | front: two flat hands under it |
+| no grip, anything else | side: hanging from one hand as by a handle on its top |
+| grips, no `carry` | the grips as said; aimed with an `aim`, front with two grips, else side |
+| no `muzzle`, it sends | from the middle of its front, at 0.7 of its height |
+
+**As built so far:** the kit writes and reads all three (`buildItem`,
+`parseItem`) and draws others' held things in their Docent's palm by this
+table; drawing them by a grip they say comes next, and then a visitor's own
+held thing by its grip and what it sends leaving from its muzzle. Until
+then, what is sent leaves from just beside the holder's view or their
+controller's ray. The six starter items say none of it yet; until they are
+signed again, they are held by this table.
+
+**Which hand holds it is not said.** Others draw what a visitor holds in
+their right hand; a left-handed visitor's own is mirrored across its
+middle. A visitor's own thing in their headset is where their hand is.
 
 ## Worn things
 

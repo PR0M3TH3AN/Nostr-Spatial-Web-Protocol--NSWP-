@@ -31,6 +31,13 @@ export const ITEM_LIMITS = {
   tints: 4,
   /** The longest a trail behind a thing sent out may be, in seconds of its flight. */
   trail: 0.6,
+  /**
+   * How it is held (`grip`, `carry`, `muzzle`; protocol/17-items.md, "Where it is held from"): at most two grips, a
+   * point at most this far outside its box, and a grip's palm and fingers at least this many degrees apart.
+   */
+  grips: 2,
+  gripReach: 0.1,
+  gripApart: 30,
 } as const;
 
 /** A colour, as it is written: "#rrggbb". */
@@ -91,6 +98,33 @@ export interface ItemEffect {
 export interface ItemAim {
   at: [number, number, number];
   zoom: number;
+}
+
+/** How a hand closes on a grip (the artist's hands): round a handle, thumb to finger, or flat under it. A closed list. */
+export const ITEM_CLOSES = ["wrap", "pinch", "flat"] as const;
+export type ItemClose = (typeof ITEM_CLOSES)[number];
+
+/**
+ * How a thing is carried when nothing is being done with it: hanging in one hand, upright and steady before the
+ * body, in both hands before the chest, brought up along its `aim`, or at the shoulder. A closed list; a body that
+ * can't draw `shoulder` yet draws it as `side`.
+ */
+export const ITEM_CARRIES = ["side", "level", "front", "aimed", "shoulder"] as const;
+export type ItemCarry = (typeof ITEM_CARRIES)[number];
+
+/**
+ * Where a hand takes an item (`grip`), in its own space as it is drawn (metres from the middle of its base, its
+ * front toward -z): where the middle of the palm goes, the way the palm faces (out of it, toward the thing), the way
+ * the fingers run, and how the hand closes. Optional: how far it closes (0 open to 1 closed, where its fingers meet
+ * the thing), and where the index lies along a frame to pull a trigger.
+ */
+export interface ItemGrip {
+  at: [number, number, number];
+  palm: [number, number, number];
+  fingers: [number, number, number];
+  close: ItemClose;
+  closed?: number;
+  trigger?: [number, number, number];
 }
 
 /** What its two presses are called, for the buttons a visitor is shown: "Fire", "Reload". */
@@ -182,6 +216,11 @@ export interface ItemInput {
   does?: ItemDoes;
   tints?: ItemTint[];
   aim?: ItemAim;
+  /** Where a hand takes it: one grip, or two (the one further toward -x is the left hand's). */
+  grips?: ItemGrip[];
+  carry?: ItemCarry;
+  /** Where what it sends leaves it: a point, only on an item that `sends` something. */
+  muzzle?: [number, number, number];
   license?: string;
 }
 
@@ -206,6 +245,11 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
   does: ItemDoes;
   tints: ItemTint[];
   aim: ItemAim | null;
+  /** Where a hand takes it, the main hand's first: none where it doesn't say, and its holder works it out. */
+  grips: ItemGrip[];
+  /** How it is carried, or null where it doesn't say, or says a way this reader doesn't know. */
+  carry: ItemCarry | null;
+  muzzle: [number, number, number] | null;
   license: string;
   /** When its maker last described it, in seconds. */
   at: number;
@@ -260,6 +304,79 @@ function readAim(t: string[] | undefined): ItemAim | null {
   const zoom = Number(t?.[2]);
   return at && at.every((x) => Math.abs(x) <= ITEM_LIMITS.metres) && zoom > 0 && zoom <= 1 ? { at, zoom } : null;
 }
+
+/**
+ * An item's box in its own space: from its colliders, else its size about the middle of its base. What its grips
+ * and muzzle are held within.
+ */
+export function itemBox(item: Pick<Item, "size" | "colliders">): { min: [number, number, number]; max: [number, number, number] } {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const c of item.colliders) {
+    const half: [number, number, number] = c.shape === "box" ? [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2] : c.shape === "sphere" ? [c.radius, c.radius, c.radius] : [c.radius, c.height / 2, c.radius];
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i]!, c.centre[i]! - half[i]!);
+      max[i] = Math.max(max[i]!, c.centre[i]! + half[i]!);
+    }
+  }
+  if (!Number.isFinite(min[0])) {
+    const [w, h, d] = item.size;
+    return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
+  }
+  return { min, max };
+}
+
+type ItemBoxOf = ReturnType<typeof itemBox>;
+const itemPoint = (point: unknown): point is [number, number, number] => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
+/** A point no further than `gripReach` outside the box. */
+const nearItemBox = (p: [number, number, number], box: ItemBoxOf) => p.every((x, i) => x >= box.min[i]! - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i]! + ITEM_LIMITS.gripReach + 1e-9);
+const gripLength = (way: [number, number, number]) => Math.hypot(way[0], way[1], way[2]);
+/** Two ways, each not of length 0, at least `gripApart` degrees apart. */
+const gripsApart = (a: [number, number, number], b: [number, number, number]) => {
+  const la = gripLength(a);
+  const lb = gripLength(b);
+  if (la < 1e-6 || lb < 1e-6) return false;
+  const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
+  return Math.abs(cos) <= Math.cos((ITEM_LIMITS.gripApart * Math.PI) / 180) + 1e-9;
+};
+/** Whether a grip is within the limits. */
+function gripOk(g: ItemGrip, box: ItemBoxOf): boolean {
+  return itemPoint(g.at) && itemPoint(g.palm) && itemPoint(g.fingers) && nearItemBox(g.at, box) && gripsApart(g.palm, g.fingers) && (g.closed === undefined || (typeof g.closed === "number" && g.closed >= 0 && g.closed <= 1)) && (g.trigger === undefined || (itemPoint(g.trigger) && nearItemBox(g.trigger, box)));
+}
+
+function gripTag(g: ItemGrip): string[] {
+  return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...(g.closed === undefined ? [] : [`closed=${said([g.closed])}`]), ...(g.trigger === undefined ? [] : [`trigger=${said(g.trigger)}`])];
+}
+
+/**
+ * A `grip` as a reader takes it: null where it is out of the limits (that tag alone is dropped). A close it doesn't
+ * know closes as `wrap`; a word after the four it doesn't know is ignored.
+ */
+function readGrip(t: string[], box: ItemBoxOf): ItemGrip | null {
+  const at = numbers(t[1], 3) as [number, number, number] | null;
+  const palm = numbers(t[2], 3) as [number, number, number] | null;
+  const fingers = numbers(t[3], 3) as [number, number, number] | null;
+  if (!at || !palm || !fingers) return null;
+  const grip: ItemGrip = { at, palm, fingers, close: (ITEM_CLOSES as readonly string[]).includes(t[4] ?? "") ? (t[4] as ItemClose) : "wrap" };
+  for (const word of t.slice(5)) {
+    const eq = word.indexOf("=");
+    const key = eq > 0 ? word.slice(0, eq) : word;
+    const value = eq > 0 ? word.slice(eq + 1) : "";
+    if (key === "closed") {
+      const n = numbers(value, 1)?.[0];
+      if (n === undefined) return null;
+      grip.closed = n;
+    } else if (key === "trigger") {
+      const p = numbers(value, 3) as [number, number, number] | null;
+      if (!p) return null;
+      grip.trigger = p;
+    }
+  }
+  return gripOk(grip, box) ? grip : null;
+}
+
+/** The main hand's grip first: of two, the one further toward -x is the left hand's, so it goes second. */
+const mainGripFirst = (grips: ItemGrip[]): ItemGrip[] => (grips.length === 2 && grips[0]!.at[0] < grips[1]!.at[0] ? [grips[1]!, grips[0]!] : grips);
 
 const SEND_MOMENTS = ["lands", "drops", "strikes", "tells"] as const;
 
@@ -352,6 +469,16 @@ export function buildItem(o: ItemInput & { now: number }): EventTemplate | null 
     if (!t || !PLAIN.test(t.slot) || !label || !HEX.test(t.color)) return null;
     tags.push(["tint", t.slot, label, t.color]);
   }
+  // How it is held: refused out of the limits, as a bad `aim` is.
+  if (o.grips !== undefined || o.carry !== undefined || o.muzzle !== undefined) {
+    const box = itemBox({ size: o.size, colliders: o.colliders ?? [] });
+    if (o.grips !== undefined && (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips || !o.grips.every((g) => g && (ITEM_CLOSES as readonly string[]).includes(g.close) && gripOk(g, box)))) return null;
+    if (o.carry !== undefined && !(ITEM_CARRIES as readonly string[]).includes(o.carry)) return null;
+    if (o.muzzle !== undefined && !(itemPoint(o.muzzle) && nearItemBox(o.muzzle, box) && (o.sends?.length ?? 0) > 0)) return null;
+    for (const g of o.grips ?? []) tags.push(gripTag(g));
+    if (o.carry) tags.push(["carry", o.carry]);
+    if (o.muzzle) tags.push(["muzzle", said(o.muzzle)]);
+  }
   const license = cleanLine(o.license ?? "", 40);
   if (license) tags.push(["license", license]);
   tags.push(["alt", `Item: ${title}`]);
@@ -380,6 +507,21 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
   }
   const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
   const fitsTag = tag("fits")?.slice(1) ?? [];
+  const colliders = getTags(event, "collider")
+    .slice(0, ITEM_LIMITS.colliders)
+    .map(readCollider)
+    .filter((c): c is ItemCollider => c !== null);
+  const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s): s is ItemSend => s !== null);
+  // How it is held: a tag out of the limits is dropped, that tag alone, and never the note.
+  const box = itemBox({ size, colliders });
+  const grips = mainGripFirst(
+    getTags(event, "grip")
+      .slice(0, ITEM_LIMITS.grips)
+      .map((t) => readGrip(t, box))
+      .filter((g): g is ItemGrip => g !== null),
+  );
+  const carryWord = tag("carry")?.[1];
+  const muzzle = numbers(tag("muzzle")?.[1], 3) as [number, number, number] | null;
   return {
     maker: event.pubkey,
     id: `${ITEM_KIND}:${event.pubkey}:${d}`,
@@ -389,10 +531,7 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
     model,
     thumb: th ? cleanFile(th[1], th[2]) : null,
     size,
-    colliders: getTags(event, "collider")
-      .slice(0, ITEM_LIMITS.colliders)
-      .map(readCollider)
-      .filter((c): c is ItemCollider => c !== null),
+    colliders,
     clips,
     behaviors,
     fits: ITEM_FITS.filter((f) => fitsTag.includes(f)),
@@ -407,7 +546,7 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
         .map((t) => [t[1], cleanFile(t[2], t[3])] as const)
         .filter((s): s is [string, ItemFile] => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null),
     ),
-    sends: getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s): s is ItemSend => s !== null),
+    sends,
     effects: getTags(event, "effect")
       .slice(0, ITEM_LIMITS.sends)
       .map((t): ItemEffect | null => {
@@ -426,6 +565,9 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
       .slice(0, ITEM_LIMITS.tints)
       .map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" }))
       .filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
+    grips,
+    carry: (ITEM_CARRIES as readonly string[]).includes(carryWord ?? "") ? (carryWord as ItemCarry) : null,
+    muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
     license: cleanLine(tag("license")?.[1], 40),
     at: Number.isInteger(event.created_at) ? event.created_at : 0,
   };

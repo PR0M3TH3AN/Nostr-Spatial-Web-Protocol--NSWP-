@@ -1,6 +1,6 @@
 # Things say where they are held: `grip`, `carry` and `muzzle` in NSWP-17
 
-**State: a plan, for the orchestrator's answer. Nothing in it is built.** Piece B of the kit's turn at things held
+**State: approved as written (the orchestrator, 2026-12-01), with three notes folded in below; step 1 built.** Piece B of the kit's turn at things held
 (docs/backlog/how-things-are-held.md, "The kit's turn"; the names as given there: `grip`, `carry`, `muzzle`). Piece A
 (built, with this plan) draws a held thing in the Docent's palm by a grip *worked out* from what an item already
 says; this is how an item comes to *say* it.
@@ -46,6 +46,8 @@ the item's own space as it is drawn, as `aim` already is: **metres from the midd
 
 From a closed list: `side` (hanging in one hand), `level` (upright and steady, before the body: a cup of tea),
 `front` (both hands before the chest: a box, a tray), `aimed` (brought up along its `aim`), `shoulder`. One only.
+**`shoulder` stays on the list** (the orchestrator): a body that can't draw it yet draws it as `side`, and
+protocol/17 says so, so a maker isn't surprised.
 
 ### `muzzle`: where what it sends leaves it
 
@@ -133,13 +135,50 @@ from their shapes as made (`scripts/make-items.mjs`, `scripts/blaster-model.mjs`
 So four of the six look wrong by the guess alone, and they are the ones a person holds by something other than its
 top. A guess can't find a handle on a side: that is what `grip` is for.
 
-## Names proposed
+## Open: which hand holds it (the orchestrator's note; not built)
+
+The room says only what a visitor holds, not in which hand. Others always draw it in the right hand; a
+left-handed visitor's own thing is mirrored across its middle. If which hand ever needs saying to a room, it is a
+word the orchestrator gives first.
+
+## A known limit: a bare hand's ray
+
+Piece A turns a thing aimed from a tracked hand so it points along the visitor's ray, using where a Quest's Touch
+controller's ray points in its grip's space (`DOCENT_RAY_IN_GRIP`, iwer's numbers). A bare tracked hand's ray runs
+from elsewhere (the shoulder through the hand), so a thing held in a bare hand may point a little off where the
+visitor's own copy does. Not measured now (the orchestrator); said in the owner's Quest steps.
+
+## Names
+
+Given (the orchestrator, rule 11): the tags `grip`, `carry`, `muzzle`; the grip's extras `closed` and `trigger`; the
+closed lists `wrap`, `pinch`, `flat` and `side`, `level`, `front`, `aimed`, `shoulder`; core `ItemGrip`,
+`ItemCarry`, `ITEM_CLOSES`, `ITEM_CARRIES`, `Item.grips`, `Item.carry`, `Item.muzzle`; `HowHeld.guessed`.
+Proposed with step 1: `ItemClose` (the type of a close), `itemBox` (core: an item's box from its colliders or
+size), `ITEM_LIMITS.grips`, `.gripReach`, `.gripApart`, the vectors' `items.json` section `held`.
+
+### As proposed
 
 - The tags `grip`, `carry`, `muzzle` (given); the grip's extras `closed`, `trigger` (the playground's).
 - In core: `ItemGrip`, `ItemCarry`, `ITEM_CLOSES`, `ITEM_CARRIES`, `Item.grips`, `Item.carry`, `Item.muzzle`.
 - The kit's `howHeld` (piece A) reading a said grip before guessing; `HowHeld.guessed` false where all of it was said.
 
-## Order, once answered
+## Step 1, as built (core, the vectors, protocol/17)
+
+- **`buildItem`** writes `grip`, `carry` and `muzzle`, and refuses an item with any out of the limits, as it does a
+  bad `aim`.
+- **`parseItem`** reads them into `Item.grips` (the main hand's first: of two, the one further toward -x second),
+  `Item.carry` and `Item.muzzle`. A tag out of the limits is dropped alone; an unknown close is `wrap`; an unknown
+  carry is null; a word after a grip's four that it doesn't know is ignored; a muzzle on a thing that sends nothing
+  is null.
+- **`itemBox`** is in core, as the reader needs it for the limits. It works the box out as the kit's `heldBox`
+  does; step 2 makes it the only one.
+- **Vectors:** `vectors/items.json`'s `held`, from the generator: eleven notes and what is read from each.
+- **protocol/17-items.md**, "Where it is held from": the tags, the lists, the limits, the reader's rules, the worked
+  out table, `shoulder` drawn as `side`, which hand is not said, and what is built so far.
+- **The guess's vectors** (the plan's "piece A's guess for each of the six starter items") come with step 2, when
+  `howHeld` moves into core to read a said grip: the generator reads only core.
+
+## Order
 
 1. Core: the tags written by `buildItem` and read by `parseItem`, with the limits; the vectors from the generator;
    protocol/17-items.md's "Holding one" says them.
