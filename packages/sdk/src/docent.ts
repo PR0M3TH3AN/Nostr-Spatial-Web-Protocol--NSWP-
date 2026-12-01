@@ -1088,8 +1088,8 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
     seat: (() => {
       const box = new THREE.Box3().setFromObject(figure.seatUnder);
       const r = (n: number) => Math.round(n * 1000) / 1000;
-      const hips = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
-      return { shown: figure.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hips.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y) };
+      const hipJoints = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
+      return { shown: figure.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hipJoints.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y) };
     })(),
     // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
     reaching: (["left", "right"] as const).flatMap((side, i) => {
