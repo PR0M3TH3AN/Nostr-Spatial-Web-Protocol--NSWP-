@@ -1775,7 +1775,10 @@
             "id": "item-third",
             "label": "Third"
           }
-        ]
+        ],
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster"
+        }
       },
       "expect": {
         "title": "",
@@ -1795,7 +1798,7 @@
           "named": false,
           "guest": false,
           "signIn": "none",
-          "holding": "",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
           "items": "allowed",
           "hum": false
         },
@@ -1855,6 +1858,59 @@
             "label": "Aim",
             "kind": "field"
           }
+        ],
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster"
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "items": "allowed",
+          "hum": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [
+          {
+            "id": "room",
+            "rows": [
+              {
+                "id": "room-join",
+                "label": "Join the room",
+                "kind": "button"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "what_is_in_the_hand_only_while_something_is",
+      "why": "`hand` is taken only while the world says something is in the hand (`state.holding`): a world holding nothing never leads the client's bar.",
+      "world": {
+        "sections": [],
+        "hand": [
+          {
+            "id": "item-use",
+            "label": "Fire"
+          }
         ]
       },
       "expect": {
@@ -1881,16 +1937,108 @@
         },
         "target": [],
         "loading": null,
-        "sections": [
+        "sections": []
+      }
+    },
+    {
+      "name": "what_is_in_the_hand_never_passes_for_the_clients_home",
+      "why": "A row of `hand` stands ahead of the client's own Home on its bar, and a world writes its words: one with the icon of the client's Home or its menu's mark, or the word home in its label or its short label, is left out (`MENU_HAND_REFUSED`). A word that only begins as home is not the word.",
+      "world": {
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster"
+        },
+        "sections": [],
+        "hand": [
           {
-            "id": "room",
-            "rows": [
-              {
-                "id": "room-join",
-                "label": "Join the room",
-                "kind": "button"
-              }
-            ]
+            "id": "item-use",
+            "label": "Fire",
+            "icon": "home"
+          },
+          {
+            "id": "item-second",
+            "label": "Go home"
+          }
+        ]
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "items": "allowed",
+          "hum": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
+      "name": "what_is_in_the_hand_never_has_the_menus_mark",
+      "why": "The icon of the menu's own mark is refused like Home's; a row whose words only begin as home is kept.",
+      "world": {
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster"
+        },
+        "sections": [],
+        "hand": [
+          {
+            "id": "item-use",
+            "label": "Fire",
+            "icon": "menu"
+          },
+          {
+            "id": "item-second",
+            "label": "Homing dart",
+            "short": "Homing"
+          }
+        ]
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "items": "allowed",
+          "hum": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [],
+        "hand": [
+          {
+            "id": "item-second",
+            "label": "Homing dart",
+            "kind": "button",
+            "short": "Homing"
           }
         ]
       }

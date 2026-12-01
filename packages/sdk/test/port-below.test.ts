@@ -269,25 +269,31 @@ describe("a tab both fill", () => {
 });
 
 describe("what is in the visitor's hand, above a world", () => {
-  /** The Gallery, with the dart blaster in hand at a desk: Fire and Reload lead its own bar, in the visitor's Bag. */
-  const holding = (more = 0) => {
+  const BLASTER = `37303:${"ab".repeat(32)}:dart-blaster`;
+  /**
+   * The Gallery, with the dart blaster in hand at a desk: Fire and Reload lead its own bar, in the visitor's Bag. `as`
+   * changes what the two say of themselves; `held` is what the world says is in the hand.
+   */
+  const holding = (more = 0, as: { use?: Record<string, unknown>; second?: Record<string, unknown>; held?: string } = {}) => {
     const w = createControls({ title: "The Gallery" });
     w.add({ id: "room-join", section: "room", label: "Join the room", short: "Join", hotbar: true, act: () => {} });
     w.add({ id: "jump", section: "moving", label: "Jump", hotbar: true, act: () => {} });
     for (let i = 0; i < more; i++) w.add({ id: `world-${i}`, section: "room", label: `World ${i}`, hotbar: true, act: () => {} });
-    w.add({ id: "item-use", section: "bag", label: "Fire", hotbar: true, lead: true, act: () => {} });
-    w.add({ id: "item-second", section: "bag", label: "Reload", hotbar: true, lead: true, act: () => {} });
-    return describeWorld(w.view());
+    w.add({ id: "item-use", section: "bag", label: "Fire", hotbar: true, lead: true, act: () => {}, ...as.use });
+    w.add({ id: "item-second", section: "bag", label: "Reload", hotbar: true, lead: true, act: () => {}, ...as.second });
+    return describeWorld(w.view(), { holding: as.held ?? BLASTER });
   };
-  const drawn = (o: { more?: number; own?: number; kept?: number } = {}) => {
+  const drawn = (o: { more?: number; own?: number; kept?: number; as?: Parameters<typeof holding>[1]; ownKey?: Record<string, unknown> } = {}) => {
     const c = make();
+    if (o.ownKey) c.controls.add({ id: "own-key", section: "travel", label: "A key", hotbar: true, act: () => {}, ...o.ownKey });
     for (let i = 0; i < (o.own ?? 0); i++) c.controls.add({ id: `own-${i}`, section: "travel", label: `Own ${i}`, hotbar: true, act: () => {} });
     for (let i = 0; i < (o.kept ?? 0); i++) c.controls.add({ id: `kept-${i}`, section: "bag", label: `Kept ${i}`, kept: true, act: () => {} });
     c.here();
-    c.from({ nswp: "menu", world: holding(o.more ?? 0) });
+    c.from({ nswp: "menu", world: holding(o.more ?? 0, o.as) });
     c.sent.length = 0;
     return { c, view: c.below.port.view() };
   };
+  const barIds = (o: Parameters<typeof drawn>[0]) => drawn(o).view.hotbar.map((i) => i.id);
 
   it("is said upward as the world's hand: Fire and Reload, and nothing else of the visitor's Bag", () => {
     const said = holding();
@@ -299,6 +305,29 @@ describe("what is in the visitor's hand, above a world", () => {
     const { view } = drawn();
     expect(view.hotbar.map((i) => [i.id, i.key])).toEqual([[`${WORLDS}item-use`, "1"], [`${WORLDS}item-second`, "2"], ["home", "3"], [`${WORLDS}room-join`, "4"], [`${WORLDS}jump`, "5"]]);
     expect(view.sections.find((s) => s.id === "bag")!.items.map((i) => i.id)).toEqual([`${WORLDS}item-use`, `${WORLDS}item-second`, "bag-item"]);
+    // In the Bag they stand under the world's name, as a world's rows do in any tab both fill.
+    expect(view.sections.find((s) => s.id === "bag")!.items[0]!.from).toBe("The Gallery");
+  });
+
+  it("is taken only while the world says something is in the hand", () => {
+    // Whatever the world says of `hand`, the client's reading of it (the core's) takes none while nothing is held.
+    expect(barIds({ as: { held: "" } })[0]).toBe("home");
+  });
+
+  it("never carries the icon of the client's Home or its menu's mark, nor the word Home", () => {
+    for (const use of [{ icon: "home" }, { icon: "menu" }, { label: "Home" }, { label: "Fire" , short: "Go home" }, { label: "HOME, sweet home" }]) {
+      const ids = barIds({ as: { use } });
+      expect(ids.slice(0, 2), JSON.stringify(use)).toEqual([`${WORLDS}item-second`, "home"]);
+    }
+    // A word that only begins as "home" does: it is not the word.
+    expect(barIds({ as: { use: { label: "Homing dart" } } })[0]).toBe(`${WORLDS}item-use`);
+  });
+
+  it("never carries the client's own name, or the icon or the words of one of the client's own keys", () => {
+    // The client is called "The client" (its controls' title), and here keeps a key of its own with the Bag's icon.
+    expect(barIds({ as: { use: { label: "Fire for the client" } } })[0]).toBe(`${WORLDS}item-second`);
+    expect(barIds({ ownKey: { icon: "bag" }, as: { use: { icon: "bag" } } })[0]).toBe(`${WORLDS}item-second`);
+    expect(barIds({ ownKey: { label: "Wallet", short: "Wallet" }, as: { second: { label: "Wallet" } } }).slice(0, 2)).toEqual([`${WORLDS}item-use`, "home"]);
   });
 
   it("is pressed from the client's bar as any row of the world's is", () => {

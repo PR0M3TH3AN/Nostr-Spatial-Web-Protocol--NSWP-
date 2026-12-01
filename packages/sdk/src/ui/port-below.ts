@@ -124,8 +124,15 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     if (standard) sections.push(section);
     else own.push(section);
   };
-  // What is in the hand does: at the head of the visitor's Bag where this client has one, as in the world's own menu.
-  const hand = (world.hand ?? []).map((row) => itemOf(row, from.pictures?.get(row.id)));
+  // What is in the hand does: at the head of the visitor's Bag where this client has one, as in the world's own menu,
+  // under the world's name. They lead this client's bar, ahead of its own Home, and a world writes their words: so
+  // one that could pass for a key of this client's own (its icon, its words, or this client's name) is not taken.
+  const ownKeys = base.hotbar.filter((i) => !i.kept);
+  const ownIcons = new Set(ownKeys.flatMap((i) => (i.icon ? [i.icon] : [])));
+  const ownWords = [base.title, ...ownKeys.flatMap((i) => [i.label, i.short])].map((w) => w.trim()).filter((w) => w.length >= 2);
+  const says = (text: string, word: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text);
+  const passesForOwn = (row: MenuRow) => (!!row.icon && ownIcons.has(row.icon as IconName)) || [row.label, row.short ?? ""].some((text) => ownWords.some((word) => says(text, word)));
+  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address));
   sections.find((s) => s.id === "bag")?.items.unshift(...hand);
   // In the menu's own order, the client's own extra tabs after, and the world's own last of all.
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];

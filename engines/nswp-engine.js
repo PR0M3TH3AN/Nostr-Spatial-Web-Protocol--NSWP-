@@ -7511,6 +7511,8 @@ ${roomName}`)));
       hum: s.hum === true
     };
   }
+  var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
+  var handPassesFor = (row) => !!row.icon && MENU_HAND_REFUSED.icons.includes(row.icon) || [row.label, row.short ?? ""].some((text2) => MENU_HAND_REFUSED.words.some((word) => new RegExp(`(^|[^\\p{L}\\p{N}])${word}($|[^\\p{L}\\p{N}])`, "iu").test(text2)));
   function tabOf(name, o) {
     if (MENU_WORLD_TABS.includes(name))
       return "world";
@@ -7596,9 +7598,9 @@ ${roomName}`)));
       }
       world2.sections.push(section);
     }
-    const hand = (Array.isArray(input.hand) ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
+    const hand = (Array.isArray(input.hand) && world2.state.holding ? input.hand.slice(0, MENU_LIMITS.hand) : []).flatMap((r) => {
       const row = readRow(r, false, false, opts);
-      if (!row || row.kind !== "button" || rows.has(row.id))
+      if (!row || row.kind !== "button" || rows.has(row.id) || handPassesFor(row))
         return [];
       rows.add(row.id);
       delete row.bar;

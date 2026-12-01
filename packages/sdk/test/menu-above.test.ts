@@ -298,7 +298,7 @@ describe("what a world takes from above", () => {
   });
 
   it("is a press on what is in the visitor's hand, said upward as `hand`, though the Bag it stands in is never said", async () => {
-    const w = make();
+    const w = make({ state: () => ({ holding: `37303:${"ab".repeat(32)}:dart-blaster` }) });
     w.controls.add({ id: "item-use", section: "bag", label: "Fire", hotbar: true, lead: true, act: (t?: string) => void w.pressed.push(["item-use", t]) });
     w.say(HAS);
     await vi.advanceTimersByTimeAsync(200);

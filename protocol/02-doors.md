@@ -608,7 +608,11 @@ Plain data. Nothing in it is run, and every word is shown as text.
   as at most two buttons that are rows of no tab. They stand in the
   visitor's Bag, which no world fills, so they go up on their own. Pressed
   by `id`, as any row is. Left out while nothing in hand does anything, and
-  on a touch screen, where the world draws them under the thumb.
+  on a touch screen, where the world draws them under the thumb. Since they
+  stand ahead of the client's own Home, a client takes them only while
+  `state.holding` is set, and never one with the icon of its Home or its
+  menu's mark (`home`, `menu`), the word "home", its own name, or the icon or
+  words of a key of its own.
 
 **The bar.** A client lays its bar out as a world's own bar is laid out.
 What is in the hand comes first, since it is what the visitor is doing.
