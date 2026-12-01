@@ -7971,6 +7971,54 @@ ${roomName}`)));
     };
   }
 
+  // packages/core/dist/held.js
+  var HELD_ONE_HAND = 0.35;
+  var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, pinch: 1, flat: 1 };
+  var HANG_ABOVE = 0.05;
+  var heldMm = (n) => Math.round(n * 1e3) / 1e3;
+  var closedOf = (g) => g.closed ?? (g.trigger ? HELD_CLOSED.trigger : HELD_CLOSED[g.close]);
+  function howHeld(item) {
+    const { min, max } = itemBox(item);
+    const cx = (min[0] + max[0]) / 2;
+    const cz = (min[2] + max[2]) / 2;
+    const width = max[0] - min[0];
+    const height = max[1] - min[1];
+    const length = max[2] - min[2];
+    const sends = (item.sends?.length ?? 0) > 0;
+    const saidMuzzle = sends ? item.muzzle ?? null : null;
+    const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
+    const saidGrips = (item.grips ?? []).slice(0, 2);
+    if (saidGrips.length) {
+      const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
+      const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
+      return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
+    }
+    if (item.aim) {
+      const long = length > 0.45;
+      const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
+      const main = {
+        at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
+        palm: [-1, 0, 0],
+        fingers: [0, -0.35, -1],
+        close: "wrap",
+        closed: HELD_CLOSED.trigger,
+        trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
+      };
+      const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
+      return { grips: [main, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
+    }
+    if (Math.max(width, length) > HELD_ONE_HAND) {
+      const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
+      return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: item.carry ?? "front", muzzle, guessed: true };
+    }
+    return {
+      grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
+      carry: item.carry ?? "side",
+      muzzle,
+      guessed: true
+    };
+  }
+
   // packages/core/dist/file-hosts.js
   var FILE_HOST_LIST_KIND = 10063;
   var FILE_HOSTS = ["https://grove.bitblocks.network/items/"];
@@ -53907,6 +53955,7 @@ if (fuv.x <= 1.0) {
   var DOCENT_HANG_FORWARD = 0.05;
   var DOCENT_HANG_PLUMB = 0.7;
   var DOCENT_DOWN = new Vector3(0, -1, 0);
+  var DOCENT_HANG_DOWN = Math.cos(Math.PI / 6);
   var DOCENT_TURNED_ROUND = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
   var DOCENT_RAY_IN_GRIP = [-0.1219, -0.7018, -0.7018];
   var DOCENT_RAY_IN_PALM = new Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
@@ -54081,6 +54130,7 @@ if (fuv.x <= 1.0) {
     bone.updateMatrixWorld(true);
   }
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
+  var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
   function heldTurn(grip) {
     const p = new Vector3(...grip.palm).normalize();
     const f = new Vector3(...grip.fingers).projectOnPlane(p);
@@ -54104,7 +54154,6 @@ if (fuv.x <= 1.0) {
       const place = new Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
       return { at: place.add(new Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
     }
-    if (inPalm.how.carry === "shoulder") return { at: new Vector3(shoulder.x, shoulder.y + 0.06, shoulder.z + 0.02), fingers, palm };
     return { at: new Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
   }
   var DOCENT_UNSEEN = new MeshBasicMaterial({ visible: false });
@@ -54466,9 +54515,10 @@ if (fuv.x <= 1.0) {
         let hand;
         let gripped = null;
         let hangsPalm = null;
+        let hangsFingers = null;
         const grip = inPalm ? inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null : null;
         const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || !hands2[1].visible && level2 < 2) ? { grip, inPalm } : null;
-        if (carrying && !(m.side === -1 && carrying.inPalm.how.carry === "side")) {
+        if (carrying && !(m.side === -1 && hangsAtSide(carrying.inPalm.how))) {
           const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model2, scale, heldSocket);
           const reach = b.palms[m.side];
           const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
@@ -54498,14 +54548,17 @@ if (fuv.x <= 1.0) {
             hand.x += m.side * out;
             elbow.x += m.side * out * 0.5;
             hangsPalm = heldWay(carrying.grip.palm);
+            hangsFingers = heldWay(carrying.grip.fingers);
           }
         }
         limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
         aimBone(m.up, m.upRest, model2.localToWorld(elbow.clone()));
         aimBone(m.low, m.lowRest, model2.localToWorld(hand.clone()));
         if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
-        else if (hangsPalm) b.turnHand(m.side, hand.clone().sub(elbow).normalize().lerp(DOCENT_DOWN, DOCENT_HANG_PLUMB), hangsPalm);
-        else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
+        else if (hangsPalm && hangsFingers) {
+          const fingers = hangsFingers.dot(DOCENT_DOWN) > DOCENT_HANG_DOWN ? hand.clone().sub(elbow).normalize().lerp(hangsFingers, DOCENT_HANG_PLUMB) : hangsFingers;
+          b.turnHand(m.side, fingers, hangsPalm);
+        } else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
       if (inPalm && hands2[1].visible && inPalm.how.carry !== "aimed") {
         const palm = b.palmNodes[-1];
@@ -54746,63 +54799,6 @@ if (fuv.x <= 1.0) {
   }
   function isDocent(figure2) {
     return typeof figure2.step === "function";
-  }
-
-  // packages/sdk/src/held.ts
-  var HELD_ONE_HAND = 0.35;
-  var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, flat: 1 };
-  var HANG_ABOVE = 0.05;
-  var heldMm = (n) => Math.round(n * 1e3) / 1e3;
-  function heldBox(item) {
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    const grow = (c, half) => {
-      for (let i = 0; i < 3; i++) {
-        min[i] = Math.min(min[i], c[i] - half[i]);
-        max[i] = Math.max(max[i], c[i] + half[i]);
-      }
-    };
-    for (const c of item.colliders) {
-      if (c.shape === "box") grow(c.centre, [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2]);
-      else if (c.shape === "sphere") grow(c.centre, [c.radius, c.radius, c.radius]);
-      else grow(c.centre, [c.radius, c.height / 2, c.radius]);
-    }
-    if (!Number.isFinite(min[0])) {
-      const [w, h, d] = item.size;
-      return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
-    }
-    return { min, max };
-  }
-  function howHeld(item) {
-    const { min, max } = heldBox(item);
-    const cx = (min[0] + max[0]) / 2;
-    const cz = (min[2] + max[2]) / 2;
-    const width = max[0] - min[0];
-    const height = max[1] - min[1];
-    const length = max[2] - min[2];
-    if (item.aim) {
-      const long = length > 0.45;
-      const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
-      const main = {
-        at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
-        palm: [-1, 0, 0],
-        fingers: [0, -0.35, -1],
-        close: "wrap",
-        closed: HELD_CLOSED.trigger,
-        trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
-      };
-      const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
-      return { grips: [main, support], carry: "aimed", guessed: true };
-    }
-    if (Math.max(width, length) > HELD_ONE_HAND) {
-      const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
-      return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: "front", guessed: true };
-    }
-    return {
-      grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
-      carry: "side",
-      guessed: true
-    };
   }
 
   // packages/sdk/src/gone.ts

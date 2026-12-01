@@ -77,6 +77,7 @@ import {
   changeBag,
   buildItem,
   parseItem,
+  howHeld,
   achievementForWorld,
   achievementsIn,
   parseAchievement,
@@ -1524,6 +1525,31 @@ const files: Record<string, unknown> = {
   for (const n of ["palm_along_the_fingers", "a_bad_extra"]) expectEqual(`items/held/${n}`, heldBy(n).grips, []);
   expectEqual("items/held/three_grips", heldBy("three_grips").grips.length, 2);
   expectEqual("items/held/a_muzzle_on_a_lantern", heldBy("a_muzzle_on_a_lantern").muzzle, null);
+  // How a thing is held, as a reader takes it to draw (`howHeld`): as it says, and worked out where it doesn't. The
+  // six starter items as they are signed now (none says how it is held), and things that say all or some of it.
+  const box = (centre: [number, number, number], size: [number, number, number]) => [{ shape: "box" as const, centre, size }];
+  const dart = blaster.sends;
+  const holding = [
+    { name: "brass_lantern_as_signed", description: "Says nothing: hanging from one hand as by a handle on its top.", item: { size: [0.16, 0.4, 0.16], colliders: box([0, 0.2, 0], [0.16, 0.4, 0.16]), aim: null } },
+    { name: "tin_mug_as_signed", description: "Says nothing, its hit box off its middle: hung over the middle of its box.", item: { size: [0.118, 0.097, 0.086], colliders: box([0.016, 0.049, 0], [0.118, 0.097, 0.086]), aim: null } },
+    { name: "old_book_as_signed", description: "Says nothing.", item: { size: [0.17, 0.24, 0.046], colliders: box([0, 0.12, 0], [0.17, 0.24, 0.046]), aim: null } },
+    { name: "lantern_seedling_as_signed", description: "Says nothing.", item: { size: [0.22, 0.42, 0.191], colliders: box([0, 0.21, 0], [0.22, 0.42, 0.191]), aim: null } },
+    { name: "paper_pinwheel_as_signed", description: "Says nothing.", item: { size: [0.223, 0.452, 0.028], colliders: box([0, 0.226, 0.008], [0.223, 0.452, 0.028]), aim: null } },
+    { name: "dart_blaster_as_signed", description: "Says nothing, with an aim and things it sends, and no hit box: aimed, the main hand round a handle under its back, the other cupped under it; its darts from the middle of its front at 0.7 of its height.", item: { size: [0.075, 0.24, 0.306], colliders: [], aim: blaster.aim, sends: dart } },
+    { name: "a_long_gun", description: "Says nothing, with an aim, over 0.45 m long: the handle a third of the way from its back, the other hand flat under its front.", item: { size: [0.06, 0.2, 0.9], colliders: [], aim: { at: [0, 0.18, 0] as [number, number, number], zoom: 0.5 } } },
+    { name: "a_crate", description: "Says nothing, wider than one hand takes: two flat hands under it, before the chest.", item: { size: [0.5, 0.3, 0.4], colliders: [], aim: null } },
+    { name: "a_blaster_that_says", description: "Says its grips, its carry and its muzzle: as it says, a trigger grip closed as the trigger hold and the other as it says.", item: { ...blaster, colliders: [], grips: [gunGrip, cupped], carry: "aimed" as const, muzzle: [0, 0.141, -0.153] as [number, number, number] } },
+    { name: "a_grip_and_no_carry", description: "Says a grip and no carry: carried hanging at the side, and guessed.", item: { size: [0.16, 0.4, 0.16], colliders: [], aim: null, grips: [bail] } },
+    { name: "a_carry_and_no_grip", description: "Says it is carried level and no grip: its grip worked out, its carry as said.", item: { size: [0.118, 0.097, 0.086], colliders: [], aim: null, carry: "level" as const } },
+    { name: "at_the_shoulder", description: "Carried at the shoulder: read as said; a body that can't draw it yet draws it as side.", item: { size: [0.16, 0.4, 0.16], colliders: [], aim: null, grips: [bail], carry: "shoulder" as const } },
+  ].map((v) => ({ ...v, expect: howHeld(v.item as Parameters<typeof howHeld>[0]) }));
+  const holdingOf = (name: string) => holding.find((v) => v.name === name)!.expect;
+  expectEqual("items/holding/brass_lantern_as_signed", [holdingOf("brass_lantern_as_signed").carry, holdingOf("brass_lantern_as_signed").grips[0]!.at, holdingOf("brass_lantern_as_signed").guessed], ["side", [0, 0.45, 0], true]);
+  expectEqual("items/holding/dart_blaster_as_signed", [holdingOf("dart_blaster_as_signed").carry, holdingOf("dart_blaster_as_signed").grips.length, holdingOf("dart_blaster_as_signed").muzzle], ["aimed", 2, [0, 0.168, -0.153]]);
+  expectEqual("items/holding/a_crate", holdingOf("a_crate").carry, "front");
+  expectEqual("items/holding/a_blaster_that_says", [holdingOf("a_blaster_that_says").guessed, holdingOf("a_blaster_that_says").grips[0]!.closed, holdingOf("a_blaster_that_says").grips[1]!.closed], [false, 0.48, 0.5]);
+  expectEqual("items/holding/a_grip_and_no_carry", [holdingOf("a_grip_and_no_carry").carry, holdingOf("a_grip_and_no_carry").guessed], ["side", true]);
+  expectEqual("items/holding/a_carry_and_no_grip", [holdingOf("a_carry_and_no_grip").carry, holdingOf("a_carry_and_no_grip").guessed], ["level", true]);
   // A bag (kind 37308): what is read from one, and what a change to one gives its owner to sign.
   const LANTERN = `37303:${PK1}:brass-lantern`;
   const BOOK = `37303:${PK1}:old-book`;
@@ -1581,10 +1607,11 @@ const files: Record<string, unknown> = {
   expectEqual("play/asks", play.asks.map((a) => a.expect?.ask ?? null), ["play", "send", "send", "show", null, null]);
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
     testKeys,
     reading,
     held,
+    holding,
     bag: { reading: bagReading, changing },
     play,
   };

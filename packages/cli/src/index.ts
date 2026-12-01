@@ -20,6 +20,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   buildItem,
+  howHeld,
   decodeNpub,
   isListSubject,
   ownerListTemplate,
@@ -53,6 +54,7 @@ import {
   verifyOrigin,
   WORLD_KIND,
   type Issue,
+  type Item,
   type ItemInput,
   type ListInput,
   type WorldInput,
@@ -318,7 +320,28 @@ function makeItem(path: string): number {
   say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
   say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: * so that any world can fetch it.`);
   say(`  Then: nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
+  // Read as a reader would, unsigned: a reader doesn't look at the signature to see how a thing is held.
+  const guessed = heldGuessed(parseItem({ ...buildItem({ ...input, now: 0 })!, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);
+  if (guessed) say(`${WARN} ${guessed}`);
   return 0;
+}
+
+/** How a carry worked out is said, for a maker. */
+const CARRIED_AS = { side: "hanging from one hand as by a handle on its top", aimed: "round a handle under its back, the other hand cupped under it, aimed", front: "in two flat hands under it, before the chest", level: "upright before the body", shoulder: "at the shoulder" } as const;
+
+/**
+ * What of how a thing that can be held is held is a guess (protocol/17-items.md, "Where it is held from"), for its
+ * maker, or null where it says all of it. A warning, never a refusal: most things are held well enough by the guess.
+ */
+function heldGuessed(item: Item): string | null {
+  if (!(item.behaviors.includes("holdable") || item.fits.includes("hand-left") || item.fits.includes("hand-right"))) return null;
+  const how = howHeld(item);
+  if (!how.guessed) return null;
+  const parts: string[] = [];
+  if (!item.grips.length) parts.push(`says no grip: held by a guess, ${CARRIED_AS[how.carry]}`);
+  else if (!item.carry) parts.push(`says no carry: carried by a guess, ${CARRIED_AS[how.carry]}`);
+  if (item.sends.length && !item.muzzle) parts.push("says no muzzle: what it sends leaves from the middle of its front");
+  return `${item.title} ${parts.join("; ")}. Add \`grip\` and \`carry\` (protocol/17-items.md, "Where it is held from") where it is held otherwise.`;
 }
 
 /**
@@ -352,6 +375,8 @@ function signItem(inputPath: string): number {
     }
     const text = `${JSON.stringify(event, null, 2)}\n`;
     const to = outDir ? `${outDir.replace(/\/$/, "")}/${item.d}.event.json` : outPath;
+    const guessed = heldGuessed(item);
+    if (guessed) (to ? console.log : console.error)(`${WARN} ${guessed}`);
     if (to) {
       writeFileSync(to, text);
       console.log(`${OK} Signed ${item.id.slice(0, 14)}…:${item.d} → ${to}`);

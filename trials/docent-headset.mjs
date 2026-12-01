@@ -1,5 +1,8 @@
 // The Docent driven by a headset (docs/plans/docent-figure.md, phase 2), slice by slice.
 //
+// Piece B, step 2: Fay then holds the six as they would be signed again, saying where each is held from, signed here by
+// a stand-in maker's key made for the run; Ben sees each held by the grip it says.
+//
 // The kit's turn at things held (docs/backlog/how-things-are-held.md, piece A): Fay, at a desk, holds the brass
 // lantern, the tin mug and the dart blaster in turn, and Ada, in her made-up headset, the dart blaster. What should
 // happen: Ben sees each in their Docent's right palm by the grip worked out from what the item says, upright and
@@ -28,6 +31,7 @@
 //
 //   npm run trial -- trials/docent-headset.mjs
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -127,7 +131,14 @@ try {
   const ITEMS_DIR = join(NSWP, "sites", "items");
   const itemEvents = readdirSync(ITEMS_DIR).filter((f) => f.endsWith(".event.json")).map((f) => JSON.parse(readFileSync(join(ITEMS_DIR, f), "utf8")));
   const itemCoord = (name) => { const e = itemEvents.find((x) => x.tags.some((t) => t[0] === "d" && t[1] === name)); return `${e.kind}:${e.pubkey}:${name}`; };
-  const relay = [...itemEvents];
+  // And the six as they would be signed again, saying where each is held from (sites/items/items.json, as
+  // make-items.mjs writes it for the owner), signed here by a stand-in maker's key made for this run: never the
+  // publisher's. The same models, by the same hashes.
+  const core = await import(`${NSWP}/packages/core/dist/index.js`);
+  const standIn = new Uint8Array(createHash("sha256").update("docent-headset stand-in maker").digest());
+  const againEvents = JSON.parse(readFileSync(join(ITEMS_DIR, "items.json"), "utf8")).map((i) => core.finalizeEvent(core.buildItem({ ...i, now: Math.floor(Date.now() / 1000) }), standIn));
+  const coordOf = (e) => `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === "d")[1]}`;
+  const relay = [...itemEvents, ...againEvents];
   const subs = new Set();
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
   const GTYPES = { ...TYPES, ".css": "text/css", ".svg": "image/svg+xml", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
@@ -135,7 +146,7 @@ try {
     const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
     if (o.headset) await c.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
     // A made-up bag of the six, for a trial on this machine (`__nswpTrial.has`).
-    if (o.has) await c.addInitScript(`if (location.origin === ${JSON.stringify(GROVE)}) window.__nswpTrial = { has: ${JSON.stringify(itemEvents.map((e) => `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === "d")[1]}`))} };`);
+    if (o.has) await c.addInitScript(`if (location.origin === ${JSON.stringify(GROVE)}) window.__nswpTrial = { has: ${JSON.stringify([...itemEvents, ...againEvents].map(coordOf))} };`);
     if (o.off) await c.addInitScript(() => {
       try {
         if (location.origin === "https://grove.localhost") localStorage.setItem("nswp:own-size", "off");
@@ -376,14 +387,15 @@ try {
   await ben.page.screenshot({ path: join(shots, "5-ada-bare-hands.png") });
   // ---------------------------------------------------------------- things held, in the Docent's palm (piece A)
   /** Hold an item, by its name among the starter items; a thing that runs logic of its own is asked about first. */
-  const holdIt = async (v, name) => {
-    let said = await v.ev((item) => window.__nswpTest.hold(item), itemCoord(name));
-    if (!said.ok) said = await v.ev((item) => window.__nswpTest.hold(item), itemCoord(name));
+  const holdIt = async (v, name, coord = itemCoord(name)) => {
+    let said = await v.ev((item) => window.__nswpTest.hold(item), coord);
+    if (!said.ok) said = await v.ev((item) => window.__nswpTest.hold(item), coord);
     return said;
   };
-  // Read once its hand has closed round it, and a moment more for the arm to settle.
-  const heldAs = async (key, name) => {
-    const got = await until(ben.page, async () => { const p = await seen(key); return p?.holding?.endsWith(`:${name}`) && p?.stance?.held && p?.closing?.right?.pose !== "relaxed" ? p : null; }, 30000);
+  // Read once its hand has closed round it as its grip says (`pose`), and a moment more for the arm to settle: on a
+  // loaded machine a page's frames come slowly, and the hand may still be closed round what was held before.
+  const heldAs = async (key, name, coord = itemCoord(name), pose = null) => {
+    const got = await until(ben.page, async () => { const p = await seen(key); const c = p?.closing?.right?.pose; return p?.holding === coord && p?.stance?.held && c !== "relaxed" && (!pose || c === pose) ? p : null; }, 60000);
     if (!got) return null;
     await ben.page.waitForTimeout(800);
     return seen(key);
@@ -397,7 +409,7 @@ try {
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.7, z - 1.35), window.__nswpTest.face(152, -27)), [fx, fz]);
   for (const [name, aimed] of [["brass-lantern", false], ["tin-mug", false], ["dart-blaster", true]]) {
     const said = await holdIt(fay, name);
-    const p = await heldAs(keyF, name);
+    const p = await heldAs(keyF, name, itemCoord(name), aimed ? "trigger" : "wrap");
     const h = p?.stance?.held;
     results[`Fay at her desk holding the ${name}, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
     check(`Fay, at a desk, holds the ${name}: Ben sees it on her Docent's right palm (within 1 cm), upright and facing her way (within 12°), off the floor`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05, h ?? said);
@@ -406,6 +418,21 @@ try {
     } else check(`her right hand closed round the ${name}`, p?.closing?.right?.pose === "wrap", p?.closing ?? null);
     await ben.page.waitForTimeout(1200);
     await ben.page.screenshot({ path: join(shots, `8-desk-holds-${name}.png`) });
+  }
+  // Piece B: the six as they would be signed again, each held by the grip it says. Ben sees each on her right palm,
+  // upright and facing her way, her hand closed as its grip says (the mug pinched by its handle), the blaster's
+  // second grip under her left palm.
+  const closes = { "tin-mug": "pinch", "dart-blaster": "trigger" };
+  for (const e of againEvents) {
+    const name = e.tags.find((t) => t[0] === "d")[1];
+    const pose = closes[name] ?? "wrap";
+    const said = await holdIt(fay, name, coordOf(e));
+    const p = await heldAs(keyF, name, coordOf(e), pose);
+    const h = p?.stance?.held;
+    results[`Fay at her desk holding the ${name} as it would be signed again, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
+    check(`signed again, the ${name} is held by its grip: on her right palm (within 1 cm), upright and facing her way (within 12°), off the floor, her hand in ${pose}${name === "dart-blaster" ? ", her left palm on its second grip (within 3 cm)" : ""}`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05 && p.closing?.right?.pose === pose && (name !== "dart-blaster" || (h.support !== null && h.support < 0.03)), { held: h ?? said, closing: p?.closing });
+    await ben.page.waitForTimeout(1200);
+    await ben.page.screenshot({ path: join(shots, `10-held-by-its-grip-${name}.png`) });
   }
   // Ada, in her headset with her controllers again, her right hand before her aiming ahead, holds the blaster: Ben
   // sees it in her Docent's palm where her right hand grips, aimed along her ray as her own copy is.
@@ -418,7 +445,7 @@ try {
   }, { x: hA0.head[0] - hA0.floor[0], y: hA0.head[1] - hA0.floor[1], z: hA0.head[2] - hA0.floor[2] });
   await ada.page.waitForTimeout(1500);
   const saidA = await holdIt(ada, "dart-blaster");
-  const pA = await heldAs(keys.ada, "dart-blaster");
+  const pA = await heldAs(keys.ada, "dart-blaster", itemCoord("dart-blaster"), "trigger");
   const hA = pA?.stance?.held;
   const aim = (await ada.ev(() => window.__nswpTest.xrHands())).hands[1]?.aim ?? null;
   const angle = hA && aim ? Math.round((Math.acos(Math.max(-1, Math.min(1, hA.front[0] * aim[0] + hA.front[1] * aim[1] + hA.front[2] * aim[2]))) * 1800) / Math.PI) / 10 : null;

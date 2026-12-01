@@ -1,7 +1,7 @@
 // The starter items in sites/items (protocol/17-items.md): what is signed there must be what is served.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseItem, parseWorldEvent, verifyEvent, type NostrEvent } from "@nswp/core";
+import { buildItem, howHeld, parseItem, parseWorldEvent, verifyEvent, type ItemInput, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import * as THREE from "three";
@@ -27,6 +27,20 @@ describe("the starter items", () => {
       expect(item.use).toBe("anyone");
       // Only the blaster does anything of its own. The rest are shapes, and nothing of theirs runs.
       expect(item.script === null).toBe(item.d !== "dart-blaster");
+    }
+  });
+
+  it("are described ready to sign again with where each is held from: every one builds, and says all of it", () => {
+    // What make-items.mjs writes for the owner to sign (protocol/17-items.md, "Where it is held from"). The notes
+    // signed beside them may say it or not, until he signs these: each names the same model either way.
+    for (const input of inputs as unknown as ItemInput[]) {
+      const made = buildItem({ ...input, now: 1 });
+      expect(made, input.d).not.toBeNull();
+      const read = parseItem({ ...made!, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!;
+      expect(read.grips.length, input.d).toBeGreaterThan(0);
+      expect(howHeld(read).guessed, input.d).toBe(false);
+      // Its hit box as the kit draws it: stood on the middle of its base.
+      for (const c of read.colliders) expect([c.centre[0], c.centre[2]], input.d).toEqual([0, 0]);
     }
   });
 

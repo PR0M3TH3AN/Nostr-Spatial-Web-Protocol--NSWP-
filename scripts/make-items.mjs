@@ -95,6 +95,8 @@ const M = {
 const ITEMS = [
   {
     d: "brass-lantern",
+    // By its iron handle, the bar at its top running across it: the fist round the bar, the palm toward its back.
+    held: { grips: [{ at: [0, 0.417, -0.025], palm: [0, 0, 1], fingers: [0, -1, 0], close: "wrap", closed: 0.8 }], carry: "side" },
     title: "Brass lantern",
     summary: "A small lantern with a warm light, like the ones in the Grove's trees.",
     shape: [
@@ -111,6 +113,8 @@ const ITEMS = [
   },
   {
     d: "old-book",
+    // By its fore-edge, hanging at the side, the hand round its pages.
+    held: { grips: [{ at: [0.085, 0.17, 0], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: 0.4 }], carry: "side" },
     title: "Old book",
     summary: "A worn book with a leather cover. Nobody has said what is in it.",
     shape: [
@@ -124,6 +128,9 @@ const ITEMS = [
   },
   {
     d: "tin-mug",
+    // Pinched by its handle as a teacup (the 3D artist: the Docent's hand is wider than the mug is tall), carried
+    // level: the pinch 5 cm along the fingers and 4 cm out of the palm, on the handle's bar.
+    held: { grips: [{ at: [0.111, 0.0525, 0.05], palm: [-1, 0, 0], fingers: [0, 0, -1], close: "pinch" }], carry: "level" },
     title: "Tin mug",
     summary: "An enamel mug of tea that never goes cold.",
     shape: [
@@ -136,6 +143,8 @@ const ITEMS = [
   },
   {
     d: "lantern-seedling",
+    // Round its pot, carried upright.
+    held: { grips: [{ at: [0.062, 0.04, 0], palm: [-1, 0, 0], fingers: [0, 0, -1], close: "wrap", closed: 0.35 }], carry: "level" },
     title: "Lantern-tree seedling",
     summary: "A seedling of the Grove's lantern trees, in a clay pot. Its tip already glows.",
     shape: [
@@ -150,6 +159,8 @@ const ITEMS = [
   },
   {
     d: "paper-pinwheel",
+    // By its stick, low, upright before the body: the stick in the fist, 2.5 cm out of the palm, 3 cm along it.
+    held: { grips: [{ at: [0.025, 0.08, 0.03], palm: [-1, 0, 0], fingers: [0, 0, -1], close: "wrap", closed: 0.85 }], carry: "level" },
     title: "Paper pinwheel",
     summary: "A pinwheel of folded paper on a stick.",
     shape: [
@@ -347,6 +358,18 @@ item.on("second", reload);
 `;
 
 // ---------------------------------------------------------------- written out
+/**
+ * Where it is held from (protocol/17-items.md, "Where it is held from"), its points said from where the kit stands
+ * it (`drawn`); its ways are the same in either space.
+ */
+const heldAs = (held, drawn) =>
+  held
+    ? {
+        grips: held.grips.map((g) => ({ ...g, at: drawn(g.at), ...(g.trigger ? { trigger: drawn(g.trigger) } : {}) })),
+        carry: held.carry,
+        ...(held.muzzle ? { muzzle: drawn(held.muzzle) } : {}),
+      }
+    : {};
 mkdirSync(join(out, "models"), { recursive: true });
 const described = [];
 const made = new Set();
@@ -355,7 +378,9 @@ for (const item of ITEMS) {
   const span = [0, 1, 2].map((i) => [Math.min(...points.map((p) => p[i])), Math.max(...points.map((p) => p[i]))]);
   const mm = (x) => Math.round(x * 1000) / 1000;
   const size = span.map(([a, b]) => mm(b - a));
-  const centre = span.map(([a, b]) => mm((a + b) / 2));
+  // As the kit draws it: stood on the middle of its base. Its hit box and where it is held are said from there.
+  const base = [(span[0][0] + span[0][1]) / 2, span[1][0], (span[2][0] + span[2][1]) / 2];
+  const drawn = (p) => p.map((x, i) => mm(x - base[i]));
   const bytes = glb(item.shape);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   writeFileSync(join(out, "models", `${sha256}.glb`), bytes);
@@ -366,9 +391,10 @@ for (const item of ITEMS) {
     summary: item.summary,
     model: { url: `${HOST}${sha256}.glb`, sha256 },
     size,
-    colliders: [{ shape: "box", centre, size }],
+    colliders: [{ shape: "box", centre: [0, mm(size[1] / 2), 0], size }],
     behaviors: ["holdable"],
     fits: ["place", "hand-left", "hand-right"],
+    ...heldAs(item.held, drawn),
   });
   console.log(`${item.d}: ${item.shape.length} triangles, ${bytes.length} bytes, ${size.join(" × ")} m, ${sha256.slice(0, 12)}…`);
 }
@@ -386,6 +412,13 @@ const boxOf = (shape) => {
   return [0, 1, 2].map((i) => Math.round((Math.max(...points.map((p) => p[i])) - Math.min(...points.map((p) => p[i]))) * 1000) / 1000);
 };
 const blasterShape = BLASTER_PARTS.flatMap((p) => p.shape);
+// Where a point of the side view is, as the kit draws it: a model is stood on the middle of its base.
+const blasterDrawn = (() => {
+  const points = blasterShape.flatMap((t) => t.points);
+  const lo = [0, 1, 2].map((i) => Math.min(...points.map((p) => p[i])));
+  const hi = [0, 1, 2].map((i) => Math.max(...points.map((p) => p[i])));
+  return ([x, v, z]) => [x - (lo[0] + hi[0]) / 2, v - lo[1], z - (lo[2] + hi[2]) / 2].map((n) => Math.round(n * 1000) / 1000);
+})();
 // Where its sight is, as the kit draws it: a model is stood on the middle of its base, so the point is said from there.
 const sightAt = (() => {
   const points = blasterShape.flatMap((t) => t.points);
@@ -416,6 +449,15 @@ const drafts = [
     does: { use: "Fire", second: "Reload" },
     // Aimed by its sight: an eye brought to that point sees a little narrower, as through a toy scope.
     aim: { at: sightAt, zoom: 0.6 },
+    // Held by its grip, raked back: the palm on its right side, the fingers forward round it, the index along the
+    // frame to the trigger in its guard; the other hand cupped under the fist. Its darts leave the barrel's mouth.
+    // Each point from the side view (u along the barrel, v up, x across), as the shape is drawn.
+    grips: [
+      { at: blasterDrawn([0.0225, 0.05, -0.0367]), palm: [-1, 0, 0], fingers: [0, -0.25, -1], close: "wrap", trigger: blasterDrawn([0, 0.086, -0.093]) },
+      { at: blasterDrawn([0, -0.03, -0.03]), palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: 0.5 },
+    ],
+    carry: "aimed",
+    muzzle: blasterDrawn([0, 0.135, -0.299]),
     // Two colours are the holder's to choose: the rear, muzzle and magazine; and the darts, with everything that glows.
     tints: [
       { slot: "accent", label: "Accent", color: BLASTER_TINTS.accent },
