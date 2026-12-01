@@ -137,7 +137,8 @@ export interface DocentFigure extends Figure {
    * it, the way the palm faces and the way the fingers run; a second grip is the left hand's. The hand closes round
    * it by the artist's clip for the grip (`trigger` for a grip with one), unless its visitor's said `hands` press
    * something else. At a desk the arm carries it as `carry` says, bent by the two-bone solve; with that hand
-   * tracked it is where the hand grips. It stays its own size whatever size the Docent is drawn to.
+   * tracked it is where the hand grips: a thing `aimed` pointing along the visitor's ray (`DOCENT_RAY_FROM_GRIP`),
+   * anything else hanging upright from the palm. It stays its own size whatever size the Docent is drawn to.
    *
    * By level of detail: the nearest two hold it in the palm, the fingers closed round it and a second hand on its
    * grip; the far one (level 2) holds it in the palm, its limbs set a few times a second, with no finger pose and
@@ -193,6 +194,14 @@ const DOCENT_HANG_FORWARD = 0.05;
  */
 const DOCENT_HANG_PLUMB = 0.7;
 const DOCENT_DOWN = new THREE.Vector3(0, -1, 0);
+/** A half turn about the up: a held thing's front (-Z) the way the model faces (+Z). */
+const DOCENT_TURNED_ROUND = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+/**
+ * How far a held controller's target ray runs from its grip's -Y (the way the fingers run) toward its -Z, about the
+ * palm's normal, in degrees: a Quest's Touch controllers (iwer's own numbers for them, 45°). A thing aimed from a
+ * tracked hand is turned so its front runs along that ray, where the visitor's own copy of it points.
+ */
+const DOCENT_RAY_FROM_GRIP = 45;
 /** A move this far in one step is a jump, not a walk: the legs start again where they land. */
 const DOCENT_JUMP = 1.5;
 
@@ -479,7 +488,7 @@ function aimBone(bone: THREE.Object3D, rest: THREE.Vector3, target: THREE.Vector
 }
 
 /** A way in a held thing's own space (its front toward -z) in a Docent's (its front toward +z), as a unit. */
-const heldWay = (v: readonly number[]) => new THREE.Vector3(-v[0]!, v[1]!, -v[2]!).normalize();
+const heldWay = (way: readonly number[]) => new THREE.Vector3(-way[0]!, way[1]!, -way[2]!).normalize();
 
 /**
  * How a held thing is turned in the palm node's space: its grip's palm (out of the palm, toward the thing) along the
@@ -501,22 +510,22 @@ function heldTurn(grip: HeldGrip): THREE.Quaternion {
  * does: `aimed` and `level` with the forearm level before the body, `front` before the chest, `shoulder` at the
  * shoulder. The left by the second grip, on the thing where the right hand has put it.
  */
-function carriedGrip(side: number, grip: HeldGrip, held: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3 }, shoulder: THREE.Vector3, b: Body, model: THREE.Object3D, scale: number, socket: THREE.Object3D): { at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 } {
+function carriedGrip(side: number, grip: HeldGrip, inPalm: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3 }, shoulder: THREE.Vector3, b: Body, model: THREE.Object3D, scale: number, socket: THREE.Object3D): { at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 } {
   if (side === 1) {
     socket.updateWorldMatrix(false, true);
     const toModel = docentTurnOf(model, new THREE.Quaternion()).invert();
-    const way = (v: readonly number[]) => new THREE.Vector3(...(v as [number, number, number])).transformDirection(held.thing.matrixWorld).applyQuaternion(toModel);
-    return { at: model.worldToLocal(held.thing.localToWorld(new THREE.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
+    const way = (wayIn: readonly number[]) => new THREE.Vector3(...(wayIn as [number, number, number])).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
+    return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
   }
   const fingers = heldWay(grip.fingers);
   const palm = heldWay(grip.palm);
   const { upper } = b.arms;
-  if (held.how.carry === "front") {
-    const depth = (held.box.max.z - held.box.min.z) / scale;
+  if (inPalm.how.carry === "front") {
+    const depth = (inPalm.box.max.z - inPalm.box.min.z) / scale;
     const place = new THREE.Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
     return { at: place.add(new THREE.Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
   }
-  if (held.how.carry === "shoulder") return { at: new THREE.Vector3(shoulder.x, shoulder.y + 0.06, shoulder.z + 0.02), fingers, palm };
+  if (inPalm.how.carry === "shoulder") return { at: new THREE.Vector3(shoulder.x, shoulder.y + 0.06, shoulder.z + 0.02), fingers, palm };
   // Aimed or level: before the chest, a little right of its middle and a little under the shoulders, clear of the
   // round belly, where the other arm still reaches to cup the hand (the Docent's arms reach 0.5 m).
   return { at: new THREE.Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
@@ -771,10 +780,18 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const closing: Record<"left" | "right", { pose: DocentHandPose; amount: number }> = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
   /**
    * What it holds (`hold`): the thing in a socket on its right palm, turned so its main grip's palm and fingers are
-   * the palm node's, and moved so the grip's point is on it (`at`, in metres, divided by its scale each step). Its box
-   * in its own space, for keeping it clear of the leg.
+   * the palm node's (`turn`), or for a thing aimed from a tracked hand turned on along the palm to where the visitor's
+   * ray points (`aimTurn`), and moved so the grip's point (`at`, in metres) is on the palm. Its box in its own space,
+   * for keeping it clear of the leg.
    */
-  let held: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3; at: THREE.Vector3 } | null = null;
+  let inPalm: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3; at: THREE.Vector3; turn: THREE.Quaternion; aimTurn: THREE.Quaternion } | null = null;
+  /** The socket turned by `q` in the palm node's space, the grip's point on the palm, the thing its own size. */
+  const socketBy = (turnedBy: THREE.Quaternion) => {
+    if (!inPalm) return;
+    heldSocket.quaternion.copy(turnedBy);
+    heldSocket.position.copy(inPalm.at).applyQuaternion(turnedBy).negate().divideScalar(scale);
+    heldSocket.scale.setScalar(1 / scale);
+  };
   const heldSocket = new THREE.Group();
   heldSocket.name = "held-socket";
   heldSocket.userData.nswpNoHit = true;
@@ -970,11 +987,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
     });
     const swung = walker.arms(worldArms);
-    // What it holds stays its own size, its grip on the right palm.
-    if (held) {
-      heldSocket.position.copy(held.at).divideScalar(scale);
-      heldSocket.scale.setScalar(1 / scale);
-    }
+    // What it holds stays its own size, its grip on the right palm: aimed along the visitor's ray where their hand
+    // is tracked.
+    if (inPalm) socketBy(hands[1].visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
     // The right arm first (the walker gives it first): what it holds is then where the left hand's grip is.
     swung.forEach((a, i) => {
       const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1))!;
@@ -989,18 +1004,18 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       let hangsPalm: THREE.Vector3 | null = null;
       // A held thing carried at a desk: the right hand by its main grip; the left by the second, only while the right
       // isn't tracked either, and not on a far Docent.
-      const grip = held ? (held.how.grips[m.side === -1 ? 0 : 1] ?? null) : null;
-      const carried = grip && held && !tracked.visible && (m.side === -1 || (!hands[1].visible && level < 2)) ? { grip, held } : null;
-      if (carried && !(m.side === -1 && carried.held.how.carry === "side")) {
+      const grip = inPalm ? (inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null) : null;
+      const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || (!hands[1].visible && level < 2)) ? { grip, inPalm } : null;
+      if (carrying && !(m.side === -1 && carrying.inPalm.how.carry === "side")) {
         // Where the palm goes, and which way it faces and the fingers run, in the model's space (its own units).
-        const want = carriedGrip(m.side, carried.grip, carried.held, shoulder, b, model, scale, heldSocket);
+        const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model, scale, heldSocket);
         const reach = b.palms[m.side]!;
-        const to = want.at.clone().addScaledVector(want.fingers, -reach.along).addScaledVector(want.palm, -reach.out);
+        const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
         // The elbow down and a little out and back, as an arm holding something before it bends.
         const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.3, y: -1, z: -0.3 });
         elbow = docVec(solved.mid);
         hand = docVec(solved.end);
-        gripped = { fingers: want.fingers, palm: want.palm };
+        gripped = { fingers: palmTo.fingers, palm: palmTo.palm };
       } else if (tracked.visible) {
         // The palm on the grip (WebXR's grip space: the middle of the curled fingers, +Y back along the arm, the
         // back of a right hand toward +X and of a left toward -X), so the wrist is the hand's own length back.
@@ -1027,14 +1042,14 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
         elbow.x += m.side * 0.03;
         hand.x += m.side * 0.05;
         // A hand with a thing hanging from it hangs straighter, so the thing does.
-        hand.z += b.arms.fore * (carried ? DOCENT_HANG_FORWARD : 0.3);
-        if (carried) {
+        hand.z += b.arms.fore * (carrying ? DOCENT_HANG_FORWARD : 0.3);
+        if (carrying) {
           // Hanging at the side as it swings: the hand on down the forearm, the palm as the grip says, and out from
           // the leg by as much as the thing is wider than the hand.
-          const out = Math.max(0, (carried.held.box.max.x - carried.held.box.min.x) / 2 - 0.03) / scale;
+          const out = Math.max(0, (carrying.inPalm.box.max.x - carrying.inPalm.box.min.x) / 2 - 0.03) / scale;
           hand.x += m.side * out;
           elbow.x += m.side * out * 0.5;
-          hangsPalm = heldWay(carried.grip.palm);
+          hangsPalm = heldWay(carrying.grip.palm);
         }
       }
       limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
@@ -1046,19 +1061,31 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       else if (hangsPalm) b.turnHand(m.side, hand.clone().sub(elbow).normalize().lerp(DOCENT_DOWN, DOCENT_HANG_PLUMB), hangsPalm);
       else b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
     });
+    // Anything else held in a tracked hand hangs upright from the palm, facing the way the body does, its grip's point
+    // on the palm: a hand round a controller is turned as a pistol is held, and a mug or a lantern would otherwise
+    // stand out along the forearm.
+    if (inPalm && hands[1].visible && inPalm.how.carry !== "aimed") {
+      const palm = b.palmNodes[-1]!;
+      palm.updateWorldMatrix(true, false);
+      const upright = docentTurnOf(model, new THREE.Quaternion()).multiply(DOCENT_TURNED_ROUND);
+      const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
+      heldSocket.quaternion.copy(docentTurnOf(palm, new THREE.Quaternion()).invert().multiply(upright));
+      heldSocket.position.copy(palm.worldToLocal(place));
+      heldSocket.updateMatrixWorld(true);
+    }
     // Its hands close as its visitor's do, toward the artist's clip for it over a few frames.
     const closeBy = 1 - Math.exp(-dt * 14);
     // A hand on what it holds closes round it as its grip says, unless its visitor presses something else: the
     // same clip pressed further closes further, never less far than the grip. A far Docent's fingers aren't posed.
-    const leftOn = !!held?.how.grips[1] && !hands[0].visible && !hands[1].visible && level < 2;
+    const leftOn = !!inPalm?.how.grips[1] && !hands[0].visible && !hands[1].visible && level < 2;
     for (const [side, name] of [[1, "left"], [-1, "right"]] as const) {
-      const grip = held ? (name === "right" ? held.how.grips[0] : leftOn ? held.how.grips[1] : undefined) : undefined;
-      const said = handsSaid?.[name];
-      let handPose = said ? docentHandPose(said, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
+      const grip = inPalm ? (name === "right" ? inPalm.how.grips[0] : leftOn ? inPalm.how.grips[1] : undefined) : undefined;
+      const saidHand = handsSaid?.[name];
+      let handPose = saidHand ? docentHandPose(saidHand, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
       if (grip) {
-        const own = { pose: (grip.trigger ? "trigger" : grip.close) as DocentHandPose, amount: grip.closed };
-        const pressing = !!said && (said.trigger > 0 || said.squeeze > 0);
-        handPose = !pressing ? own : handPose.pose === own.pose ? { pose: own.pose, amount: Math.max(own.amount, handPose.amount) } : handPose;
+        const gripPose = { pose: (grip.trigger ? "trigger" : grip.close) as DocentHandPose, amount: grip.closed };
+        const pressing = !!saidHand && (saidHand.trigger > 0 || saidHand.squeeze > 0);
+        handPose = !pressing ? gripPose : handPose.pose === gripPose.pose ? { pose: gripPose.pose, amount: Math.max(gripPose.amount, handPose.amount) } : handPose;
       }
       closing[name] = handPose;
       if (level < 2) b.closeHand(side, handPose.pose, handPose.amount, closeBy);
@@ -1104,8 +1131,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return { left: { ...closing.left }, right: { ...closing.right } };
     },
     hold(thing, how) {
-      if (held && held.thing !== thing && held.thing.parent === heldSocket) heldSocket.remove(held.thing);
-      held = null;
+      if (inPalm && inPalm.thing !== thing && inPalm.thing.parent === heldSocket) heldSocket.remove(inPalm.thing);
+      inPalm = null;
       if (!thing || !how?.grips.length) return;
       thing.removeFromParent();
       thing.position.set(0, 0, 0);
@@ -1114,14 +1141,16 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       thing.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(thing);
       const turn = heldTurn(how.grips[0]!);
-      heldSocket.quaternion.copy(turn);
+      // Its front turned on about the palm's normal to where a held controller's ray points from its grip.
+      const front = new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
+      const ray = (DOCENT_RAY_FROM_GRIP * Math.PI) / 180;
+      const aimTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-Math.sin(ray), -Math.cos(ray)) - Math.atan2(front.x, front.z)).multiply(turn);
       heldSocket.add(thing);
-      held = { thing, how, box, at: new THREE.Vector3(...how.grips[0]!.at).applyQuaternion(turn).negate() };
-      heldSocket.position.copy(held.at).divideScalar(scale);
-      heldSocket.scale.setScalar(1 / scale);
+      inPalm = { thing, how, box, at: new THREE.Vector3(...how.grips[0]!.at), turn, aimTurn };
+      socketBy(turn);
     },
     get held() {
-      return held ? { thing: held.thing, how: held.how } : null;
+      return inPalm ? { thing: inPalm.thing, how: inPalm.how } : null;
     },
     setSize(next, o = {}) {
       if (o.ease && next) {

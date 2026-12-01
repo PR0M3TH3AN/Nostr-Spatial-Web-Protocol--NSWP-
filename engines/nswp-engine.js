@@ -53829,6 +53829,12 @@ if (fuv.x <= 1.0) {
   var DOCENT_NECK_SHARE = 0.3;
   var DOCENT_TURN_AT = 45 * Math.PI / 180;
   var DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
+  var DOCENT_AIMED_AT = { out: 0.1, down: 0.4, before: 0.08 };
+  var DOCENT_HANG_FORWARD = 0.05;
+  var DOCENT_HANG_PLUMB = 0.7;
+  var DOCENT_DOWN = new Vector3(0, -1, 0);
+  var DOCENT_TURNED_ROUND = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
+  var DOCENT_RAY_FROM_GRIP = 45;
   var DOCENT_JUMP = 1.5;
   var DOCENT_LIMBS = {
     legs: [
@@ -53999,6 +54005,33 @@ if (fuv.x <= 1.0) {
     bone.quaternion.setFromUnitVectors(rest, docD);
     bone.updateMatrixWorld(true);
   }
+  var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
+  function heldTurn(grip) {
+    const p = new Vector3(...grip.palm).normalize();
+    const f = new Vector3(...grip.fingers).projectOnPlane(p);
+    if (f.lengthSq() < 1e-9) f.set(0, 0, -1).projectOnPlane(p);
+    f.normalize();
+    const nodeInThing = new Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
+    return new Quaternion().setFromRotationMatrix(nodeInThing).invert();
+  }
+  function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
+    if (side === 1) {
+      socket.updateWorldMatrix(false, true);
+      const toModel = docentTurnOf(model2, new Quaternion()).invert();
+      const way = (wayIn) => new Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
+      return { at: model2.worldToLocal(inPalm.thing.localToWorld(new Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
+    }
+    const fingers = heldWay(grip.fingers);
+    const palm = heldWay(grip.palm);
+    const { upper } = b.arms;
+    if (inPalm.how.carry === "front") {
+      const depth = (inPalm.box.max.z - inPalm.box.min.z) / scale;
+      const place = new Vector3(0, shoulder.y - upper - 0.06, b.file.torso.halfZ + 0.04 + depth * 0.25);
+      return { at: place.add(new Vector3(-grip.at[0], grip.at[1], -grip.at[2]).divideScalar(scale)), fingers, palm };
+    }
+    if (inPalm.how.carry === "shoulder") return { at: new Vector3(shoulder.x, shoulder.y + 0.06, shoulder.z + 0.02), fingers, palm };
+    return { at: new Vector3(shoulder.x * DOCENT_AIMED_AT.out, shoulder.y - upper * DOCENT_AIMED_AT.down, b.file.torso.halfZ + DOCENT_AIMED_AT.before), fingers, palm };
+  }
   var DOCENT_UNSEEN = new MeshBasicMaterial({ visible: false });
   var docentPlace = () => {
     const m = new Mesh(new BufferGeometry(), DOCENT_UNSEEN);
@@ -54062,6 +54095,18 @@ if (fuv.x <= 1.0) {
       return { along: off.x * side, out: -off.y };
     };
     const palms = { 1: palmOf(1, "leftPalm"), [-1]: palmOf(-1, "rightPalm") };
+    const palmNodes = {};
+    for (const [side, name] of [[1, "leftPalm"], [-1, "rightPalm"]]) {
+      let node = model2.getObjectByName(name);
+      if (!node) {
+        node = new Group();
+        node.name = name;
+        node.position.set(side * palms[side].along, -palms[side].out, 0);
+        node.rotation.y = -side * Math.PI / 2;
+        hands2[side].add(node);
+      }
+      palmNodes[side] = node;
+    }
     const limbs = { legs: DOCENT_LIMBS.legs.map(limb), arms: DOCENT_LIMBS.arms.map(limb) };
     let accessory = null;
     model2.traverse((o) => {
@@ -54106,6 +54151,7 @@ if (fuv.x <= 1.0) {
       head: bone("head"),
       lods: ["LOD0", "LOD1", "LOD2"].map((n) => model2.getObjectByName(n)),
       palms,
+      palmNodes,
       closeHand,
       accessory,
       materials: [...own2.values()],
@@ -54160,6 +54206,16 @@ if (fuv.x <= 1.0) {
     let handsSaid = null;
     let triggerIn = null;
     const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
+    let inPalm = null;
+    const socketBy = (turnedBy) => {
+      if (!inPalm) return;
+      heldSocket.quaternion.copy(turnedBy);
+      heldSocket.position.copy(inPalm.at).applyQuaternion(turnedBy).negate().divideScalar(scale);
+      heldSocket.scale.setScalar(1 / scale);
+    };
+    const heldSocket = new Group();
+    heldSocket.name = "held-socket";
+    heldSocket.userData.nswpNoHit = true;
     let fitted = null;
     let scale = 1;
     let easingTo = null;
@@ -54221,6 +54277,7 @@ if (fuv.x <= 1.0) {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
+      body.palmNodes[-1].add(heldSocket);
       showWorn(drawnAt);
       if (sized) refit();
       holder.add(body.model);
@@ -54325,6 +54382,7 @@ if (fuv.x <= 1.0) {
         m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
       });
       const swung = walker.arms(worldArms);
+      if (inPalm) socketBy(hands2[1].visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
       swung.forEach((a, i) => {
         const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
         const tracked = hands2[m.side === 1 ? 0 : 1];
@@ -54332,7 +54390,18 @@ if (fuv.x <= 1.0) {
         let elbow;
         let hand;
         let gripped = null;
-        if (tracked.visible) {
+        let hangsPalm = null;
+        const grip = inPalm ? inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null : null;
+        const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || !hands2[1].visible && level2 < 2) ? { grip, inPalm } : null;
+        if (carrying && !(m.side === -1 && carrying.inPalm.how.carry === "side")) {
+          const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model2, scale, heldSocket);
+          const reach = b.palms[m.side];
+          const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
+          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.3, y: -1, z: -0.3 });
+          elbow = docVec(solved.mid);
+          hand = docVec(solved.end);
+          gripped = { fingers: palmTo.fingers, palm: palmTo.palm };
+        } else if (tracked.visible) {
           const toModel = docentTurnOf(model2, new Quaternion()).invert().multiply(docentTurnOf(group)).multiply(tracked.quaternion);
           const fingers = new Vector3(0, -1, 0).applyQuaternion(toModel);
           const palm = new Vector3(m.side, 0, 0).applyQuaternion(toModel);
@@ -54348,19 +54417,43 @@ if (fuv.x <= 1.0) {
           hand = local2(a.hand, ground, rise).add(lift);
           elbow.x += m.side * 0.03;
           hand.x += m.side * 0.05;
-          hand.z += b.arms.fore * 0.3;
+          hand.z += b.arms.fore * (carrying ? DOCENT_HANG_FORWARD : 0.3);
+          if (carrying) {
+            const out = Math.max(0, (carrying.inPalm.box.max.x - carrying.inPalm.box.min.x) / 2 - 0.03) / scale;
+            hand.x += m.side * out;
+            elbow.x += m.side * out * 0.5;
+            hangsPalm = heldWay(carrying.grip.palm);
+          }
         }
         limitArm(m.side, shoulder, elbow, hand, b.arms.upper, b.arms.fore, file.torso);
         aimBone(m.up, m.upRest, model2.localToWorld(elbow.clone()));
         aimBone(m.low, m.lowRest, model2.localToWorld(hand.clone()));
         if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
+        else if (hangsPalm) b.turnHand(m.side, hand.clone().sub(elbow).normalize().lerp(DOCENT_DOWN, DOCENT_HANG_PLUMB), hangsPalm);
         else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
+      if (inPalm && hands2[1].visible && inPalm.how.carry !== "aimed") {
+        const palm = b.palmNodes[-1];
+        palm.updateWorldMatrix(true, false);
+        const upright = docentTurnOf(model2, new Quaternion()).multiply(DOCENT_TURNED_ROUND);
+        const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
+        heldSocket.quaternion.copy(docentTurnOf(palm, new Quaternion()).invert().multiply(upright));
+        heldSocket.position.copy(palm.worldToLocal(place));
+        heldSocket.updateMatrixWorld(true);
+      }
       const closeBy = 1 - Math.exp(-dt * 14);
+      const leftOn = !!inPalm?.how.grips[1] && !hands2[0].visible && !hands2[1].visible && level2 < 2;
       for (const [side, name] of [[1, "left"], [-1, "right"]]) {
-        const handPose = handsSaid ? docentHandPose(handsSaid[name], triggerIn === name) : { ...DOCENT_HAND_REST };
+        const grip = inPalm ? name === "right" ? inPalm.how.grips[0] : leftOn ? inPalm.how.grips[1] : void 0 : void 0;
+        const saidHand = handsSaid?.[name];
+        let handPose = saidHand ? docentHandPose(saidHand, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
+        if (grip) {
+          const gripPose = { pose: grip.trigger ? "trigger" : grip.close, amount: grip.closed };
+          const pressing = !!saidHand && (saidHand.trigger > 0 || saidHand.squeeze > 0);
+          handPose = !pressing ? gripPose : handPose.pose === gripPose.pose ? { pose: gripPose.pose, amount: Math.max(gripPose.amount, handPose.amount) } : handPose;
+        }
         closing[name] = handPose;
-        b.closeHand(side, handPose.pose, handPose.amount, closeBy);
+        if (level2 < 2) b.closeHand(side, handPose.pose, handPose.amount, closeBy);
       }
       const yaw = MathUtils.clamp(wrapTurn(want2 - heading), -NECK.turn * Math.PI / 180, NECK.turn * Math.PI / 180);
       const pitch = MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
@@ -54399,6 +54492,27 @@ if (fuv.x <= 1.0) {
       },
       get closing() {
         return { left: { ...closing.left }, right: { ...closing.right } };
+      },
+      hold(thing, how) {
+        if (inPalm && inPalm.thing !== thing && inPalm.thing.parent === heldSocket) heldSocket.remove(inPalm.thing);
+        inPalm = null;
+        if (!thing || !how?.grips.length) return;
+        thing.removeFromParent();
+        thing.position.set(0, 0, 0);
+        thing.quaternion.identity();
+        thing.scale.setScalar(1);
+        thing.updateMatrixWorld(true);
+        const box = new Box3().setFromObject(thing);
+        const turn = heldTurn(how.grips[0]);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
+        const ray = DOCENT_RAY_FROM_GRIP * Math.PI / 180;
+        const aimTurn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-Math.sin(ray), -Math.cos(ray)) - Math.atan2(front.x, front.z)).multiply(turn);
+        heldSocket.add(thing);
+        inPalm = { thing, how, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
+        socketBy(turn);
+      },
+      get held() {
+        return inPalm ? { thing: inPalm.thing, how: inPalm.how } : null;
       },
       setSize(next, o = {}) {
         if (o.ease && next) {
@@ -54525,6 +54639,27 @@ if (fuv.x <= 1.0) {
         const hipJoints = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
         return { shown: figure2.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hipJoints.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y) };
       })(),
+      held: (() => {
+        const h = figure2.held;
+        if (!h) return null;
+        const r = (n) => Math.round(n * 1e3) / 1e3;
+        h.thing.updateWorldMatrix(true, true);
+        const turn = h.thing.getWorldQuaternion(new Quaternion());
+        const up = new Vector3(0, 1, 0).applyQuaternion(turn);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
+        const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
+        const gripAt = (i) => h.thing.localToWorld(new Vector3(...h.how.grips[i].at));
+        const second = h.how.grips[1] ? gripAt(1).distanceTo(at("leftPalm")) : null;
+        const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
+        return {
+          front: [r(ahead.x), r(ahead.y), r(ahead.z)],
+          tilt: deg(up.angleTo(new Vector3(0, 1, 0))),
+          facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
+          lowest: r(new Box3().setFromObject(h.thing).min.y - floor),
+          palmOff: r(gripAt(0).distanceTo(at("rightPalm"))),
+          support: second === null ? null : r(second)
+        };
+      })(),
       // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
       reaching: ["left", "right"].flatMap((side, i) => {
         const h = figure2.hands[i];
@@ -54537,6 +54672,63 @@ if (fuv.x <= 1.0) {
   }
   function isDocent(figure2) {
     return typeof figure2.step === "function";
+  }
+
+  // packages/sdk/src/held.ts
+  var HELD_ONE_HAND = 0.35;
+  var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, flat: 1 };
+  var HANG_ABOVE = 0.05;
+  var heldMm = (n) => Math.round(n * 1e3) / 1e3;
+  function heldBox(item) {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    const grow = (c, half) => {
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], c[i] - half[i]);
+        max[i] = Math.max(max[i], c[i] + half[i]);
+      }
+    };
+    for (const c of item.colliders) {
+      if (c.shape === "box") grow(c.centre, [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2]);
+      else if (c.shape === "sphere") grow(c.centre, [c.radius, c.radius, c.radius]);
+      else grow(c.centre, [c.radius, c.height / 2, c.radius]);
+    }
+    if (!Number.isFinite(min[0])) {
+      const [w, h, d] = item.size;
+      return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
+    }
+    return { min, max };
+  }
+  function howHeld(item) {
+    const { min, max } = heldBox(item);
+    const cx = (min[0] + max[0]) / 2;
+    const cz = (min[2] + max[2]) / 2;
+    const width = max[0] - min[0];
+    const height = max[1] - min[1];
+    const length = max[2] - min[2];
+    if (item.aim) {
+      const long = length > 0.45;
+      const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
+      const main = {
+        at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
+        palm: [-1, 0, 0],
+        fingers: [0, -0.35, -1],
+        close: "wrap",
+        closed: HELD_CLOSED.trigger,
+        trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
+      };
+      const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
+      return { grips: [main, support], carry: "aimed", guessed: true };
+    }
+    if (Math.max(width, length) > HELD_ONE_HAND) {
+      const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
+      return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: "front", guessed: true };
+    }
+    return {
+      grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
+      carry: "side",
+      guessed: true
+    };
   }
 
   // packages/sdk/src/gone.ts
@@ -56448,12 +56640,25 @@ if (fuv.x <= 1.0) {
       const held2 = a.heldItem ? d.items?.known(a.heldItem) : null;
       a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? "right" : null });
     };
+    const placeHeld = (a) => {
+      const docent = isDocent(a.figure) ? a.figure : null;
+      const thing = a.held;
+      const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
+      if (docent && thing && described && !a.model) return docent.hold(thing, howHeld(described));
+      docent?.hold(null);
+      if (!thing) return;
+      thing.position.set(0.3, -0.12, -0.22);
+      thing.quaternion.identity();
+      thing.scale.setScalar(1);
+      a.torso.add(thing);
+    };
     const showHeld = async (a, item) => {
       if (!a) return;
       if (a.heldItem !== item) delete a.tints;
       a.heldItem = item;
       a.held?.removeFromParent();
       delete a.held;
+      if (isDocent(a.figure)) a.figure.hold(null);
       if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
       const described = await d.items.describe(item);
       if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
@@ -56461,9 +56666,8 @@ if (fuv.x <= 1.0) {
       const model2 = await d.items.model(described, a.tints);
       if (a.heldItem !== item) return;
       if (a.tints) applyTints(model2, described, a.tints);
-      model2.position.set(0.3, -0.12, -0.22);
-      a.torso.add(model2);
       a.held = model2;
+      placeHeld(a);
       closeHandsOf(a);
     };
     const stillHats = () => d.theme?.().motion === false;
@@ -56540,7 +56744,6 @@ if (fuv.x <= 1.0) {
         was.dispose();
       }
       if (a.light) figure2.head.add(a.light);
-      if (a.held) figure2.torso.add(a.held);
       if (a.beam) figure2.head.add(a.beam);
       if (a.bubble) figure2.head.add(a.bubble);
       a.root.add(figure2.group);
@@ -56559,6 +56762,7 @@ if (fuv.x <= 1.0) {
       a.head = figure2.head;
       a.torso = figure2.torso;
       a.hands = figure2.hands;
+      placeHeld(a);
       placeOverHead(a);
       a.materials = [...isDocent(figure2) ? figure2.materials : [figure2.metal], a.label.material, ...a.picture ? [a.picture.material] : []].map((material) => {
         const opacity = material === a.label.material || material === a.picture?.material ? 1 : material.opacity;
@@ -56700,6 +56904,7 @@ if (fuv.x <= 1.0) {
       delete a.mark;
       a.lift = 0;
       showFigure(a.figure, true);
+      placeHeld(a);
       if (a.docentMark) a.docentMark.visible = true;
       placeOverHead(a);
     };
@@ -56716,6 +56921,7 @@ if (fuv.x <= 1.0) {
       a.modelFor = key;
       a.root.add(model2);
       showFigure(a.figure, false);
+      placeHeld(a);
       if (a.docentMark) a.docentMark.visible = false;
       a.mark = markSprite(mark);
       a.figure.head.add(a.mark);

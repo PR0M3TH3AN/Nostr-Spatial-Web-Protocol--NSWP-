@@ -677,8 +677,13 @@ new is said to a room or signed: what a visitor holds is still its coordinate al
     shoulders (`DOCENT_AIMED_AT`): the Docent's arms reach 0.5 m and its belly is 0.27 m deep, so this is where the
     left hand still reaches to cup the right (2 cm off its grip, as the artist measured 2.6 cm);
   - `front`: before the chest; `shoulder`: at the shoulder.
-- **In a headset** the right hand is where the visitor's right hand grips (slice 3), so the thing is too, turned with
-  it; the left hand is the visitor's own.
+- **In a headset** the right hand is where the visitor's right hand grips (slice 3), so the thing is too; the left
+  hand is the visitor's own. A hand round a controller is turned as a pistol is held, so:
+  - **a thing aimed** is turned on about the palm's normal so its front runs along the visitor's ray, 45° from the
+    grip's -Y toward its -Z on a Quest's controllers (`DOCENT_RAY_FROM_GRIP`, iwer's numbers): where the visitor's
+    own copy, drawn on that ray, points. Held by the grip alone, it pointed 27° below it in the trial;
+  - **anything else** hangs upright from the palm, facing the way the body does, its grip's point on the palm: by
+    the grip alone, the trial's mug and lantern stood out along the forearm.
 - **The hand closes round it** by the grip's clip, unless the visitor presses something else (a squeeze alone still
   points); the same clip pressed further closes further, never less far than the grip.
 - **By level of detail:** levels 0 and 1, in the palm with the fingers closed round it and the left hand on a

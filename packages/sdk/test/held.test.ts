@@ -168,6 +168,28 @@ describe("a Docent holding a thing", () => {
     expect(thing.getWorldQuaternion(new THREE.Quaternion()).angleTo(before)).toBeGreaterThan(0.3);
     // The left hand isn't put on it while the right is where its visitor's hand is.
     expect(d.closing.left.pose).toBe("relaxed");
+    // Aimed where the visitor's own copy points: along a held controller's ray, 45° from the grip's -Y toward its -Z.
+    const turn = right.getWorldQuaternion(new THREE.Quaternion());
+    const ray = new THREE.Vector3(0, -Math.SQRT1_2, -Math.SQRT1_2).applyQuaternion(turn);
+    const front = new THREE.Vector3(...docentStance(d)!.held!.front).normalize();
+    expect((front.angleTo(ray) * 180) / Math.PI).toBeLessThan(2);
+  });
+
+  it("in a headset hangs anything else upright from the palm where the hand grips, facing the way the body does", () => {
+    const { d, at, yaw } = docentAt(PLACES[2]);
+    const said = STARTERS["tin mug"]!;
+    d.hold(thingFor(said), howHeld(said));
+    walk(d, 0.3, at, yaw);
+    const right = d.hands[1];
+    right.visible = true;
+    const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
+    right.position.copy(shoulder).add(new THREE.Vector3(0.1, -0.2, -0.25).applyEuler(new THREE.Euler(0, PLACES[2].yaw, 0)));
+    right.quaternion.setFromEuler(new THREE.Euler(0.9, PLACES[2].yaw, -0.4));
+    walk(d, 0.2, at, yaw);
+    const s = docentStance(d)!.held!;
+    expect(s.palmOff).toBeLessThan(0.001);
+    expect(s.tilt).toBeLessThan(1);
+    expect(s.facing).toBeLessThan(1);
   });
 
   it("closes round it as its grip says, unless its visitor presses something else; the same clip pressed further closes further", () => {

@@ -381,14 +381,20 @@ try {
     if (!said.ok) said = await v.ev((item) => window.__nswpTest.hold(item), itemCoord(name));
     return said;
   };
-  const heldAs = (key, name) => until(ben.page, async () => { const p = await seen(key); return p?.holding?.endsWith(`:${name}`) && p?.stance?.held ? p : null; }, 30000);
+  // Read once its hand has closed round it, and a moment more for the arm to settle.
+  const heldAs = async (key, name) => {
+    const got = await until(ben.page, async () => { const p = await seen(key); return p?.holding?.endsWith(`:${name}`) && p?.stance?.held && p?.closing?.right?.pose !== "relaxed" ? p : null; }, 30000);
+    if (!got) return null;
+    await ben.page.waitForTimeout(800);
+    return seen(key);
+  };
   const fay = await visitor("Fay", { has: true });
   const keyF = await until(fay.page, () => fay.ev(() => window.__nswpTest.selfKey()));
   await until(ben.page, () => seen(keyF), 30000);
   // Fay faces -Z; Ben stands before her and to her right, looking a little down at her right hand.
   await fay.ev(() => window.__nswpTest.face(0));
   const [fx, fz] = await fay.ev(() => window.__nswpTest.where());
-  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.75, z - 1.25), window.__nswpTest.face(149, -16)), [fx, fz]);
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.7, z - 1.35), window.__nswpTest.face(152, -27)), [fx, fz]);
   for (const [name, aimed] of [["brass-lantern", false], ["tin-mug", false], ["dart-blaster", true]]) {
     const said = await holdIt(fay, name);
     const p = await heldAs(keyF, name);
@@ -401,9 +407,15 @@ try {
     await ben.page.waitForTimeout(1200);
     await ben.page.screenshot({ path: join(shots, `8-desk-holds-${name}.png`) });
   }
-  // Ada, in her headset with her controllers again, holds the blaster: Ben sees it in her Docent's palm where her
-  // right hand grips, turned with her hand.
-  await ada.ev(() => { window.__xr.primaryInputMode = "controller"; });
+  // Ada, in her headset with her controllers again, her right hand before her aiming ahead, holds the blaster: Ben
+  // sees it in her Docent's palm where her right hand grips, aimed along her ray as her own copy is.
+  const hA0 = await ada.ev(() => window.__nswpTest.xrHands());
+  await ada.ev((o) => {
+    const d = window.__xr;
+    d.primaryInputMode = "controller";
+    d.controllers.right.position.set(o.x + 0.22, o.y - 0.4, o.z - 0.35);
+    d.controllers.right.quaternion.set(0, 0, 0, 1);
+  }, { x: hA0.head[0] - hA0.floor[0], y: hA0.head[1] - hA0.floor[1], z: hA0.head[2] - hA0.floor[2] });
   await ada.page.waitForTimeout(1500);
   const saidA = await holdIt(ada, "dart-blaster");
   const pA = await heldAs(keys.ada, "dart-blaster");
@@ -412,8 +424,9 @@ try {
   const angle = hA && aim ? Math.round((Math.acos(Math.max(-1, Math.min(1, hA.front[0] * aim[0] + hA.front[1] * aim[1] + hA.front[2] * aim[2]))) * 1800) / Math.PI) / 10 : null;
   results["Ada in her headset holding the blaster, as Ben sees her"] = { said: saidA.said, held: hA ?? null, handsOff: pA?.stance?.handsOff ?? null, closing: pA?.closing ?? null, herRightRayPoints: aim, blasterFrontOffHerRay: angle };
   check("Ada, in her headset, holds the blaster: Ben sees it on her Docent's right palm (within 1 cm), that palm on her right grip (within 3 cm), the left hand her own", !!hA && hA.palmOff < 0.01 && (pA.stance.handsOff[1] ?? 1) < 0.03 && pA.closing?.left?.pose !== "flat", results["Ada in her headset holding the blaster, as Ben sees her"]);
+  check("and aimed where her ray points (within 5°), upright (within 10°)", angle !== null && angle < 5 && hA.tilt < 10, { blasterFrontOffHerRay: angle, tilt: hA?.tilt });
   const [ax2, az2] = await ada.ev(() => window.__nswpTest.where());
-  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.9, z - 1.5), window.__nswpTest.face(149, -8)), [ax2, az2]);
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 1.0, z - 1.6), window.__nswpTest.face(148, -14)), [ax2, az2]);
   await ben.page.waitForTimeout(2000);
   await ben.page.screenshot({ path: join(shots, "9-headset-holds-dart-blaster.png") });
   const all = [ben, ada, cal, dee, fay].flatMap((v) => v.errs);

@@ -57,7 +57,7 @@ export const HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, flat: 1 } as
 /** How far above a thing's top the middle of the palm goes, hanging it as by a handle: clear of the curled fingers. */
 const HANG_ABOVE = 0.05;
 
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
+const heldMm = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The thing's box in its own space: from its colliders, else its size about the middle of its base. */
 export function heldBox(item: Pick<Item, "size" | "colliders">): { min: V3; max: V3 } {
@@ -94,28 +94,28 @@ export function howHeld(item: Pick<Item, "size" | "colliders" | "aim">): HowHeld
     const long = length > 0.45;
     const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
     const main: HeldGrip = {
-      at: [r3(cx), r3(min[1] + height * 0.25), r3(gz)],
+      at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
       palm: [-1, 0, 0],
       fingers: [0, -0.35, -1],
       close: "wrap",
       closed: HELD_CLOSED.trigger,
-      trigger: [r3(cx), r3(min[1] + height * 0.45), r3(gz - Math.min(0.07, length * 0.2))],
+      trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))],
     };
     // The other hand cupped under the first; on a long thing flat under its front, as far forward as arms reach.
     const support: HeldGrip = long
-      ? { at: [r3(cx), r3(min[1] + height * 0.3), r3(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped }
-      : { at: [r3(cx), r3(min[1] - 0.01), r3(gz - 0.005)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
+      ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped }
+      : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 0.005)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
     return { grips: [main, support], carry: "aimed", guessed: true };
   }
   if (Math.max(width, length) > HELD_ONE_HAND) {
     // Both hands flat under it, toward its back, where short arms reach. The right hand's first.
-    const under = (x: number): HeldGrip => ({ at: [r3(x), r3(min[1]), r3(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
+    const under = (x: number): HeldGrip => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
     return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: "front", guessed: true };
   }
   // Hanging from the right hand, as by a handle on its top: the hand on down the arm, the palm toward the body, the
   // fist just above the thing's top, over its middle.
   return {
-    grips: [{ at: [r3(cx), r3(max[1] + HANG_ABOVE), r3(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
+    grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
     carry: "side",
     guessed: true,
   };
