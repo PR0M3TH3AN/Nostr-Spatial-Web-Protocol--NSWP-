@@ -151,8 +151,15 @@ try {
       const tiles = ${tiles.toString()};
       if (${asClient}) window.__client.menu.setOpen(true, "bag"); else window.__nswpTest.hud.setOpen(true, "bag");
       window.__seen = {};
+      window.__named = {};
       window.__watch = setInterval(() => {
-        for (const t of tiles()) if (t.kind === "tile" && !window.__seen[t.id] && t.picture?.()) window.__seen[t.id] = Date.now();
+        for (const t of tiles()) {
+          if (t.kind !== "tile") continue;
+          // Named: its label is its note's title, not the name in its address: the note is known.
+          const label = typeof t.label === "function" ? t.label() : t.label;
+          if (!window.__named[t.id] && /^[A-Z]/.test(label)) window.__named[t.id] = Date.now();
+          if (!window.__seen[t.id] && t.picture?.()) window.__seen[t.id] = Date.now();
+        }
       }, 30);
     })()`);
     // As long as a minute for the slowest, then whatever there is.
@@ -162,6 +169,7 @@ try {
       await p.waitForTimeout(500);
     }
     const seen = await p.evaluate(() => ({ ...window.__seen }));
+    const named = await p.evaluate(() => ({ ...window.__named }));
     const tileIds = await p.evaluate(`(${tiles.toString()})().filter((t) => t.kind === "tile").map((t) => t.id)`);
     const per = Object.fromEntries(events.map((e) => {
       const name = nameOf(e);
@@ -173,6 +181,7 @@ try {
       return [name, {
         noteAsked: ms(first("note asked")),
         noteCame: ms(first("note sent")),
+        named: ms(id ? (named[id] ?? null) : null),
         fileAsked: ms(first("file asked")),
         fileCame: ms(fileSent),
         bytes: log.find((l) => l.item === name && l.what === "file sent")?.bytes ?? null,
@@ -184,11 +193,28 @@ try {
     const marks = await p.evaluate(() => performance.getEntriesByType("mark").filter((m) => m.name.startsWith("TIMING")).map((m) => [Math.round(performance.timeOrigin + m.startTime), m.name.slice(7)]));
     return { marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
   };
-  for (const asClient of [false, true]) {
+  // Each case `RUNS` times (a fresh guest each time), as this machine's load swings: the median, and the range.
+  const RUNS = Number(process.env.RUNS ?? 3);
+  const summary = {};
+  const median = (xs) => {
+    const v = xs.filter((x) => typeof x === "number").sort((a, b) => a - b);
+    return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
+  };
+  for (let run = 0; run < RUNS; run++) for (const asClient of [false, true]) {
     const where = asClient ? "under a stand-in client" : "a world alone";
     const ctx = await guest(asClient);
     const first = await visit(ctx, asClient);
     const second = await visit(ctx, asClient, first.page);
+    for (const [visitName, v] of [["first", first], ["second", second]]) {
+      const tiles = Object.values(v.per);
+      const most = (k) => (tiles.every((t) => typeof t[k] === "number") ? Math.max(...tiles.map((t) => t[k])) : null);
+      const key = `${where}, ${visitName} visit`;
+      (summary[key] ??= []).push({ named: most("named"), filesAsked: most("fileAsked"), allPictures: most("picture"), never: tiles.filter((t) => t.picture === null).length });
+    }
+    if (run < RUNS - 1) {
+      await ctx.close();
+      continue;
+    }
     results[where] = { marksFirst: first.marks, marksSecond: second.marks, first: { loadedMs: first.loadedMs, openedMs: first.openedMs, tiles: first.per, errors: first.errors, glbs: first.glbs }, second: { loadedMs: second.loadedMs, openedMs: second.openedMs, tiles: second.per, errors: second.errors, glbs: second.glbs } };
     await ctx.close();
   }
@@ -197,4 +223,13 @@ try {
   server.close();
 }
 results.stand_ins = { RELAY_MS, FILE_MS, FILE_BPS };
+// The medians over every run: the last of each tile known, asked for and drawn, in ms after the Bag opened.
+results.medians = Object.fromEntries(Object.entries(summary).map(([key, runs]) => [key, {
+  runs: runs.length,
+  allNamed: median(runs.map((r) => r.named)),
+  allFilesAsked: median(runs.map((r) => r.filesAsked)),
+  allPictures: median(runs.map((r) => r.allPictures)),
+  allPicturesRange: [Math.min(...runs.map((r) => r.allPictures ?? Infinity)), Math.max(...runs.map((r) => r.allPictures ?? -Infinity))],
+  tilesNeverPictured: Math.max(...runs.map((r) => r.never)),
+}]));
 console.log(JSON.stringify(results, null, 1));
