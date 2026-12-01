@@ -360,6 +360,22 @@ headset.
 - Say: whether a hand ever stayed closed after you had opened yours.
 - Known: an open bare hand is drawn relaxed, not flat; a thing it holds stays at its side, not in its palm.
 
+## 19. Your Docent sits when you do (three minutes; once the kit with it is live; with checks 17 and 18)
+
+**Why:** taken as seated, your Docent now sits at your height on a small seat of its own, in your look's glow,
+with its feet on the floor, and never on nothing (kit PR 751, merged 2026-12-01, not released). Tried only in a
+made-up headset.
+
+1. In VR, sit on a sofa and use the controllers a few seconds. On the laptop, your Docent sits at your height on
+   a small seat in your look's glow, feet on the floor.
+2. Stand up and take a step: the seat goes and it stands.
+3. Make a fist and let go, a few times: its hand always opens again.
+
+- Say: how long it took to sit after you did, and to stand.
+- Say: whether its knees, feet or the seat looked wrong at your height.
+- Known: on a world's own bench it uses its own small seat, not the bench (a later piece); sitting down before
+  the headset has read your reach is not handled.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
