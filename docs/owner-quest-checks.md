@@ -375,11 +375,10 @@ made-up headset.
 - Known: on a world's own bench it uses its own small seat, not the bench (a later piece); sitting down before
   the headset has read your reach is not handled.
 
-## 20. What you hold is in your Docent's hand (five minutes; once the kit with it is live; with checks 17 to 19)
+## 20. What you hold is in your Docent's hand (five minutes; live since kit 0.105.0; with checks 17 to 19)
 
 **Why:** you asked for the held item in the Docent's palm. Others now see what you hold in your Docent's hand,
-closed round it, by a grip worked out from the item's size and aim (kit PR 761, merged 2026-12-01, not
-released). Tried only in a made-up headset.
+closed round it, by a grip worked out from the item's size and aim (kit PR 761, live since kit 0.105.0). Tried only in a made-up headset.
 
 You need the Quest and a laptop or phone in the same Grove room. On the laptop, watch your Docent.
 

@@ -113,3 +113,25 @@ names. The words go to COMBATRIG for comment before step 3 is built.
   world with a real need for WebAssembly (a physics engine, say) is the
   case to decide it on, by the owner's word.
 
+## 2026-12-01: a game played with a kit item (the wave yard and the dart blaster)
+
+- **Incident:** the playground's wave yard (D172). The owner: "can we
+  upgrade our FPS game to use the real darts and ammo for the darts laying
+  around? Like floating in the level like Unreal Tournament. Use the actual
+  dart gun with its darts sounds and effects." The yard could only copy the
+  item's numbers, models and sounds and play them by its own rules; the
+  visitor does not hold the kit's real item from their bag there.
+- **What a game could not get from the kit:**
+  - **An item's numbers as data.** How many it holds, how fast it reloads,
+    how fast a dart flies and how long it sticks are in the item's script;
+    a game cannot read them without running it.
+  - **Where a sent thing landed, and on whom.** The kit tells a person
+    reached; the world is not told of a landing.
+  - **A say over an item's supply.** "No end of darts" is the item's;
+    counting them, and things on the floor that refill them, are the
+    world's rule.
+  - **A world's own bodies (NPCs) holding and firing the same item.**
+- **Not briefed; no names given.** The orchestrator's view: these four are
+  the kit's half of game 1 and game 10 in `docs/plans/twelve-games.md`, and
+  want one plan together rather than four patches.
+
