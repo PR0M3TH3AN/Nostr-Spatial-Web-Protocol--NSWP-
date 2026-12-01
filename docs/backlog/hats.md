@@ -129,5 +129,14 @@ after the first sheet and are on the sheet of finished ones.
   named `tint:<part>` (the party hat's cone, stripes and pom), and the
   parts that glow are listed in the file. The propeller and the bubbles
   move by a clip named `idle`; the bubbles fade by shrinking.
-- **Not yet:** the kit drawing a worn hat; publishing them as items (the
-  owner's step with the project's publisher key); the Bag's "Wear".
+- **Not yet:** publishing them as items (the owner's step with the
+  project's publisher key).
+
+## Built in the kit (2026-11-30)
+
+A worn hat drawn on the Docent's `headTop` in place of the look's
+accessory, its tints and its `idle` clip; none on a far Docent; the Bag's
+"Wear" and "Take off" in one press; the room word `wear:` and the setting
+`wearing` through a door; a hat's limits (`HAT_BUDGET`: 100 KB, 800
+triangles, 8 parts, 4 materials, no picture, skeleton, morphs or script).
+NSWP-17, "Worn things".

@@ -642,7 +642,9 @@ client's Bag, the client says so with `settings` (`holding`), and the
 world acts on it as it acts on a link's word and no further: only for a
 thing in their own bag as they signed it, and its own logic runs unasked
 only for the very script named. A thing that does things of its own is
-asked about by whoever draws the Bag, before it is first held.
+asked about by whoever draws the Bag, before it is first held. A hat put
+on or taken off there is said the same way (`wearing`), under the same
+rule.
 
 **A world's part of a tab is always visibly the world's.** Several of
 those tabs are filled by both: the client has rows of its own in them (the

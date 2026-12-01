@@ -36,6 +36,17 @@ export interface HeldThrough {
   script?: string;
 }
 
+/**
+ * What a visitor wore on their head as they left a world (protocol/17-items.md, "Worn things"): which hat, and in
+ * which colours. A hat runs no logic of its own, so there is nothing more to say of it.
+ */
+export interface WornThrough {
+  /** The hat's address: `37303:<its maker>:<its name>`. */
+  item: string;
+  /** The colours they chose for it, by slot. */
+  tints?: Record<string, string>;
+}
+
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
   /** Their volumes, each from 0 to 1, and whether everything is off. */
@@ -116,6 +127,12 @@ export interface TravelSettings {
    * runs unasked only if it is the very script the link names. Anything else is as if nothing had been said.
    */
   holding?: HeldThrough | "";
+  /**
+   * What they wore on their head, so that they wear it in the next world too; or `""`, when they took it off
+   * themselves. Taken up as `holding` is, and only as far: worn only if it is in their own bag, as they signed it,
+   * where the next world draws items and lets them wear it.
+   */
+  wearing?: WornThrough | "";
 }
 
 /** The most tabs of the menu a visitor may keep on their bar. */
@@ -136,6 +153,25 @@ const TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
 const TINT_COLOR = /^#[0-9a-f]{6}$/;
 
 const level = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : undefined);
+
+/** A thing carried through a door, as a link says it: its coordinate and its colours. Null for anything else. */
+function thingThrough(said: unknown): WornThrough | null {
+  if (!said || typeof said !== "object" || Array.isArray(said)) return null;
+  const from = said as Record<string, unknown>;
+  const item = itemCoordinate(from.item);
+  if (!item || item.length > 160) return null;
+  const out: WornThrough = { item };
+  if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
+    const tints = Object.fromEntries(
+      Object.entries(from.tints as Record<string, unknown>)
+        .filter((pair): pair is [string, string] => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase()))
+        .slice(0, 6)
+        .map(([slot, color]) => [slot, color.toLowerCase()]),
+    );
+    if (Object.keys(tints).length) out.tints = tints;
+  }
+  return out;
+}
 
 /** Settings as they were said, with everything unknown or out of range left out. Never throws. */
 export function cleanSettings(input: unknown): TravelSettings {
@@ -174,23 +210,17 @@ export function cleanSettings(input: unknown): TravelSettings {
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name): name is string => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
-  else if (s.holding && typeof s.holding === "object" && !Array.isArray(s.holding)) {
-    const from = s.holding as Record<string, unknown>;
-    const item = itemCoordinate(from.item);
-    if (item && item.length <= 160) {
-      const held: HeldThrough = { item };
-      if (from.tints && typeof from.tints === "object" && !Array.isArray(from.tints)) {
-        const tints = Object.fromEntries(
-          Object.entries(from.tints as Record<string, unknown>)
-            .filter((pair): pair is [string, string] => TINT_SLOT.test(pair[0]) && typeof pair[1] === "string" && TINT_COLOR.test(pair[1].toLowerCase()))
-            .slice(0, 6)
-            .map(([slot, color]) => [slot, color.toLowerCase()]),
-        );
-        if (Object.keys(tints).length) held.tints = tints;
-      }
-      if (typeof from.script === "string" && /^[0-9a-f]{64}$/.test(from.script)) held.script = from.script;
-      out.holding = held;
+  else {
+    const held = thingThrough(s.holding);
+    if (held) {
+      const script = (s.holding as Record<string, unknown>).script;
+      out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held, script } : held;
     }
+  }
+  if (s.wearing === "") out.wearing = "";
+  else {
+    const worn = thingThrough(s.wearing);
+    if (worn) out.wearing = worn;
   }
   return out;
 }
@@ -225,9 +255,13 @@ export function encodeSettings(settings: TravelSettings | undefined): string {
     const { pins: _left, ...rest } = clean;
     return encodeSettings(rest);
   }
-  // Then what was in their hand: the rest are how they like things, and matter more.
+  // Then what was in their hand, then what was on their head: the rest are how they like things, and matter more.
   if (clean.holding !== undefined) {
     const { holding: _put, ...rest } = clean;
+    return encodeSettings(rest);
+  }
+  if (clean.wearing !== undefined) {
+    const { wearing: _off, ...rest } = clean;
     return encodeSettings(rest);
   }
   return "";

@@ -65,9 +65,17 @@ export interface DocentFigure extends Figure {
   /**
    * Where something worn on the head hangs, as a held thing hangs at a hand (docs/backlog/hats.md): on the file's
    * `headTop`, -Z forward and +Y up, so a hat's file sits on it as it is, the middle of its base at the origin.
-   * Empty for now: the look's accessory is the file's own, beside it.
+   * What `wear` puts on goes here; the look's accessory is the file's own, beside it.
    */
   readonly headSocket: THREE.Object3D;
+  /**
+   * Put a hat on (protocol/17-items.md, "Worn things"), in place of the look's own accessory, or take it off with
+   * null and the accessory is back. Its `idle` clip loops, unless `still` says they want no motion: then it stands
+   * as its file has it. A far Docent (level 2) draws no hat, as it draws no accessory.
+   */
+  wear(hat: THREE.Object3D | null, o?: { clips?: readonly THREE.AnimationClip[]; idle?: string; still?: () => boolean }): void;
+  /** The hat it wears, or null. */
+  readonly worn: THREE.Object3D | null;
   readonly options: DocentOptions;
   /**
    * Stand, walk and look from where the head is now, `dt` seconds on. `level` is the level of detail to draw, 0 the
@@ -84,8 +92,8 @@ export interface DocentFigure extends Figure {
    * mark, large.
    */
   setChest(banner: HTMLCanvasElement | null): void;
-  /** What its screens show now, for tests: a picture or the face its mark chooses; a banner or its mark. */
-  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation" };
+  /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
+  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation"; head: "hat" | "accessory" | "none" };
   /** Steps taken: for tests. */
   readonly steps: number;
 }
@@ -462,6 +470,16 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const walkedAt = new THREE.Vector3();
   let disposed = false;
   const materials: THREE.Material[] = [];
+  /** The hat it wears, what moves it, and the level it was last drawn at. */
+  let hat: THREE.Object3D | null = null;
+  let hatMoves: THREE.AnimationMixer | null = null;
+  let hatStill: () => boolean = () => false;
+  let drawnAt: 0 | 1 | 2 = 0;
+  /** A hat in place of the accessory; neither on a far Docent. */
+  const showWorn = (level: 0 | 1 | 2) => {
+    if (body?.accessory) body.accessory.visible = level < 2 && !hat;
+    if (hat) hat.visible = level < 2;
+  };
   // What its screens show: pictures in dots, or null for its own (the face its mark chooses; its mark).
   let faceWanted: HTMLCanvasElement | null = null;
   let bannerWanted: HTMLCanvasElement | null = null;
@@ -499,6 +517,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     if (!file || disposed) return false;
     body = makeDocentBody(file, wearing);
     (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
+    showWorn(drawnAt);
     holder.add(body.model);
     materials.push(...body.materials);
     figure.metal = body.materials.find((m) => m.name === "body") ?? body.materials[0]!;
@@ -516,7 +535,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     if (!b) return;
     const { file, model } = b;
     b.lods.forEach((l, i) => l && (l.visible = i === level));
-    if (b.accessory) b.accessory.visible = level < 2;
+    drawnAt = level;
+    showWorn(level);
+    if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
     b.measure();
     // Which way the head faces, and so which way the body does: a person turns their body to follow their head
     // once it is turned well round, and walks the way they look.
@@ -633,8 +654,32 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    wear(next, o = {}) {
+      if (hat === next) return;
+      hatMoves?.stopAllAction();
+      hatMoves = null;
+      hat?.removeFromParent();
+      hat = next;
+      if (next) {
+        headSocket.add(next);
+        hatStill = o.still ?? (() => false);
+        const idle = o.clips?.find((c) => c.name === (o.idle ?? "idle"));
+        if (idle) {
+          hatMoves = new THREE.AnimationMixer(next);
+          hatMoves.clipAction(idle).play();
+        }
+      }
+      showWorn(drawnAt);
+    },
+    get worn() {
+      return hat;
+    },
     get showing() {
-      return { face: faceWanted ? ("picture" as const) : ("set" as const), chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const) };
+      return {
+        face: faceWanted ? ("picture" as const) : ("set" as const),
+        chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const),
+        head: hat?.visible ? ("hat" as const) : body?.accessory?.visible ? ("accessory" as const) : ("none" as const),
+      };
     },
     setFace(picture) {
       faceWanted = picture;
@@ -647,6 +692,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     tick() {},
     dispose() {
       disposed = true;
+      hatMoves?.stopAllAction();
+      hat?.removeFromParent();
       swap("face", null);
       swap("chest", null);
       for (const m of materials) m.dispose();

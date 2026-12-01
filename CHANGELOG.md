@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Hats: worn on the Docent's head** (core `canBeWorn`, `HAT_BUDGET`, `buildWear`, `parseWear`, settings `wearing`; SDK `items.ts` (`worn`, `overHatLimits`), `docent.ts` (`wear`, `worn`), `presence.ts` (`setWearing`, `wearing`), `room.ts` (the word `wear`, `setWearing`, `Member.wearing`), `bagging.ts`, `hold.ts` (`mayWear`), `camera.ts`; protocol/02, 06, 11 and 17; tests and the `hats` trial)
+  - **A hat is an item that is `wearable` and fits the `head`,** worn one at a time. In the Bag one press puts it on and a press on the one worn takes it off; its card says "Wear" and "Take off". It can be kept on the bar and worn, and worn with something in hand.
+  - **Drawn on the Docent's head** at `headTop`, as its file has it, in place of the look's accessory, in the colours its wearer chose (a glowing part glows in them), its `idle` clip looping but for a visitor who wants no motion. A far Docent draws none; the simple figure and a person's own model, none. Their selfie wears it.
+  - **A hat's limits:** 100 KB, 800 triangles, 8 parts, a material to each colour (4), no picture, skeleton, morphs or script. Over them it isn't worn, and a plain line says why.
+  - **Said in a room** as `wear:<coordinate> tint:…`, and **carried through a door** as `wearing`, put on in the next world only where it is in their own bag.
+
 - **The visitor's own Docent in a selfie, and the tell between an agent and a person** (SDK `camera.ts` (`SelfieOptions.docent`, `CameraOptions.docent`), `presence.ts` (`selfDocent`), `docent.ts`, `docent-screens.ts`; tests `docent`; `trials/docent.mjs`). The fourth slice of `docs/plans/docent-figure.md`.
   - **A selfie shows them as the others see them:** their own Docent, standing, its eye their picture (or the emoji they set with `/face`), its chest their banner with their mark in its corner, where the world draws people as the Docent. Elsewhere, the simple figure as before. Nobody sees their own body otherwise.
   - **The tell:** a Docent a world draws for one of its agents, made with a `designation`, shows the designation's emoji on its chest and never a banner or a mark. A person's chest always carries their mark, and never a designation; a member of a room is always drawn as a person.

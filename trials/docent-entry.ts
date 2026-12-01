@@ -4,6 +4,7 @@
 // calls, triangles), for 0, 1, 10 and 50, and for 30 all near.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { generatedLook } from "@nswp/core";
 import { createDocent, docentFile, docentPlan, docentStance, type DocentFigure } from "../packages/sdk/src/docent.js";
 
@@ -37,6 +38,16 @@ interface Walking {
 }
 let crowd: Walking[] = [];
 let time = 0;
+/** The artist's hats, read once each (trials/hats.mjs serves them): the scene and its clips. */
+const hatFiles = new Map<string, Promise<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] } | null>>();
+const hatFile = (url: string) => {
+  let got = hatFiles.get(url);
+  if (!got) {
+    got = new GLTFLoader().loadAsync(url).then((g) => ({ scene: g.scene, clips: g.animations }), () => null);
+    hatFiles.set(url, got);
+  }
+  return got;
+};
 
 /** Where each one's head is at a moment: going round its circle, facing the way it goes (a head faces -Z). */
 const place = (p: Walking, t: number) => {
@@ -74,7 +85,7 @@ declare global {
 }
 window.docentTrial = {
   /** Put `n` Docents in the scene: the first few near and in front, the rest further and further off. */
-  async setup(n: number, layout: "crowd" | "close" | "near" | "facing") {
+  async setup(n: number, layout: "crowd" | "close" | "near" | "facing", hats: string[] = []) {
     for (const p of crowd) {
       scene.remove(p.d.group);
       p.d.dispose();
@@ -87,6 +98,9 @@ window.docentTrial = {
       // Standing four abreast, the first is an agent a world draws, with its designation on its chest (the tell).
       const d = createDocent(generatedLook(`docent trial ${i}`), layout === "facing" && i === 0 ? { designation: { emoji: "🍸", title: "Bartender" } } : {});
       scene.add(d.group);
+      // A hat each, the artist's in turn, worn as the kit wears one (`DocentFigure.wear`).
+      const hat = hats.length ? await hatFile(hats[i % hats.length]!) : null;
+      if (hat) d.wear(hat.scene.clone(true), { clips: hat.clips });
       // Close: four abreast, 3 m off, walking small circles. Crowd: spread from 2 m to 40 m away.
       const near = layout === "close" || layout === "facing";
       const far = near ? 3 : 2 + ((layout === "near" ? 9 : 38) * i) / Math.max(1, n - 1);
@@ -124,6 +138,9 @@ window.docentTrial = {
       glide: plan.filter((p) => p.moves === "glide").length,
       levels: [0, 1, 2].map((l) => plan.filter((p) => p.level === l).length),
       steps: crowd.reduce((s, p) => s + p.d.steps, 0),
+      // How many hats are drawn, and how many look's accessories.
+      hats: crowd.filter((p) => p.d.showing.head === "hat").length,
+      accessories: crowd.filter((p) => p.d.showing.head === "accessory").length,
     };
   },
   /** How each one stands now (`docentStance`), with the level and moves the room chose for it. */

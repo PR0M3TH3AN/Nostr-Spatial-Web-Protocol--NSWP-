@@ -216,6 +216,43 @@ describe("a Docent", () => {
     hat.traverse((o) => (o as THREE.Mesh).isMesh && mats.add((o as THREE.Mesh).material as THREE.Material));
     expect([...mats]).toEqual([d.metal]);
   });
+  it("wears a hat at its head in place of the accessory, none far off, and its idle clip turns but under reduced motion", async () => {
+    ready();
+    // A hat as the artist makes one: its origin the middle of its base, a part of its own that turns.
+    const hat = new THREE.Group();
+    const blades = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.01, 0.02), new THREE.MeshStandardMaterial());
+    blades.name = "blades";
+    hat.add(blades);
+    const idle = new THREE.AnimationClip("idle", 1, [new THREE.QuaternionKeyframeTrack("blades.quaternion", [0, 0.5, 1], [0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1])]);
+    const d = createDocent({ ...look, accessory: "antenna" });
+    await d.ready;
+    d.head.position.set(0, 1.6, 0);
+    let still = false;
+    d.wear(hat, { clips: [idle], still: () => still });
+    expect(d.worn).toBe(hat);
+    // On the file's headTop, as it is: no offset and no turn.
+    expect(hat.parent).toBe(d.headSocket);
+    expect(hat.position.toArray()).toEqual([0, 0, 0]);
+    const antenna = d.model.getObjectByName("accessory-antenna")!;
+    d.step(1 / 60, 0);
+    expect([hat.visible, antenna.visible]).toEqual([true, false]);
+    expect(d.showing.head).toBe("hat");
+    d.step(0.25, 0);
+    expect(Math.abs(blades.quaternion.y)).toBeGreaterThan(0.1);
+    // They want no motion: it stands as it is.
+    still = true;
+    const at = blades.quaternion.clone();
+    d.step(0.2, 1);
+    expect(blades.quaternion.equals(at)).toBe(true);
+    // Far off, neither the hat nor the accessory.
+    d.step(1 / 60, 2);
+    expect([hat.visible, antenna.visible]).toEqual([false, false]);
+    // Taken off: the look's own accessory is back.
+    d.wear(null);
+    d.step(1 / 60, 0);
+    expect([d.worn, hat.parent, antenna.visible]).toEqual([null, null, true]);
+    expect(d.showing.head).toBe("accessory");
+  });
   it("takes a world's palette as the nearest of its colours", () => {
     const p = inPalette(look, ["#000000", "#ffffff"]);
     expect([p.color, p.accent, p.light].every((c) => c === "#000000" || c === "#ffffff")).toBe(true);
@@ -297,7 +334,7 @@ describe("the Docent's screens", () => {
     ready();
     const d = createDocent(look);
     await d.ready;
-    expect(d.showing).toEqual({ face: "set", chest: "mark" });
+    expect(d.showing).toMatchObject({ face: "set", chest: "mark" });
     expect(d.model.getObjectByName("docent")).toBeTruthy();
     // Its own eye and chest are the panels.
     const mats: THREE.Material[] = [];
@@ -308,7 +345,7 @@ describe("the Docent's screens", () => {
     expect(chest.userData.led).toBeDefined();
     d.setFace(null);
     d.setChest(null);
-    expect(d.showing).toEqual({ face: "set", chest: "mark" });
+    expect(d.showing).toMatchObject({ face: "set", chest: "mark" });
   });
 });
 

@@ -118,6 +118,15 @@ describe("the tabs a visitor keeps on their bar", () => {
     expect(sent.length).toBeLessThanOrEqual(SETTINGS_LINK_LIMIT);
     expect(decodeSettings(sent)).toEqual(cleanSettings(all));
   });
+  it("carry what was on their head: a hat's address and its colours, and nothing else", () => {
+    const item = `37303:${"a".repeat(64)}:party`;
+    expect(cleanSettings({ wearing: { item, tints: { cone: "#FF5FA2", pom: "#ffe14d", "bad slot": "#000000" }, script: "b".repeat(64) } })).toEqual({ wearing: { item, tints: { cone: "#ff5fa2", pom: "#ffe14d" } } });
+    // They took it off themselves: said, so it isn't put on for them in the next world.
+    expect(cleanSettings({ wearing: "" })).toEqual({ wearing: "" });
+    for (const bad of [{ item: "https://evil.example/x" }, "party", 5, [], { tints: {} }]) expect(cleanSettings({ wearing: bad })).toEqual({});
+    const all: TravelSettings = { ...mine, holding: { item: `37303:${"a".repeat(64)}:dart-blaster` }, wearing: { item, tints: { cone: "#8b5cf6" } } };
+    expect(decodeSettings(encodeSettings(all))).toEqual(cleanSettings(all));
+  });
   it("are the first thing left behind if a link would be too long, so the rest still travels", () => {
     // The longest names there can be, with every other setting said: more than a link holds.
     const most: TravelSettings = { ...mine, sound: { off: false, effects: 0.77, music: 0.33, voices: 0.99, hum: false }, look: 1.25, text: 1.15, pictures: false, chat: false, items: false, pins: ["abcdefghijkl", "bcdefghijklm", "cdefghijklmn", "defghijklmno"] };

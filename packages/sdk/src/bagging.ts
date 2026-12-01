@@ -13,7 +13,7 @@
  * the third row of a list, under two rows of housekeeping, and on a phone it was out of sight. Where a thing
  * can't be held, the tab says so in that button's place and says why. Housekeeping is last.
  */
-import { cleanSettings, decodeNaddr, ITEM_KIND, itemCoordinate, PINNED_ITEMS_MOST, TINT_PALETTE, type HeldThrough } from "@nswp/core";
+import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, itemCoordinate, PINNED_ITEMS_MOST, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import { copiedRefused } from "./client-frame.js";
 import type { ItemPreviews } from "./item-preview.js";
@@ -50,7 +50,14 @@ export interface BaggingOptions {
   holding(): string;
   /** Take one in hand, in the colours they chose for it, or put it away with "". */
   hold(item: string, tints?: Record<string, string>): Promise<{ ok: boolean; said: string }>;
-  /** They chose a colour for one of their things: where it is the one in their hand, it is recoloured now. */
+  /** What they wear on their head now, by its coordinate, or "". Left out with `wear`, where hats aren't worn. */
+  wearing?(): string;
+  /**
+   * Put a hat on, in the colours they chose for it, or take it off with "" (protocol/17-items.md, "Worn things").
+   * Where it is given, a thing that is wearable and fits the head is worn by its one press, not held.
+   */
+  wear?(item: string, tints?: Record<string, string>): Promise<{ ok: boolean; said: string }>;
+  /** They chose a colour for one of their things: where it is the one in their hand or on their head, it is recoloured now. */
   tinted?: (item: string, tints: Record<string, string>) => void;
   /** Where this place hasn't yet been let change the bag: have the visitor asked, from a press. */
   ask?: (then: () => void) => string;
@@ -76,6 +83,23 @@ function keptHolding(): HeldThrough | "" | undefined {
     return kept ? cleanSettings({ holding: JSON.parse(kept) as unknown }).holding : undefined;
   } catch {
     return undefined;
+  }
+}
+/** Where a site keeps what its visitor last wore there. */
+export const WORN_KEY = "nswp:wearing";
+function keptWearing(): WornThrough | "" | undefined {
+  try {
+    const kept = globalThis.localStorage?.getItem(WORN_KEY);
+    return kept ? cleanSettings({ wearing: JSON.parse(kept) as unknown }).wearing : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function keepWearing(worn: WornThrough | ""): void {
+  try {
+    globalThis.localStorage?.setItem(WORN_KEY, JSON.stringify(worn));
+  } catch {
+    /* a private window: for this visit only */
   }
 }
 /** Where a site keeps the things its visitor keeps on their bar (`pinnedItems`). */
@@ -150,6 +174,14 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
   };
   const titleOf = (item: string) => items.known(item)?.title ?? item.split(":")[2] ?? "an item";
+  /** What is on their head, and whether a thing is a hat this place can put on them. */
+  const wearing = () => opts.wearing?.() ?? "";
+  const isHat = (item: string): boolean => {
+    const described = items.known(item);
+    return !!opts.wear && !!described && canBeWorn(described);
+  };
+  /** In their hand or on their head. */
+  const inUse = (item: string) => opts.holding() === item || (!!item && wearing() === item);
 
   const change = (item: string, adding: boolean) => {
     const now = async () => {
@@ -185,6 +217,30 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
   };
   /**
+   * Put a hat on (protocol/17-items.md, "Worn things"): one at a time, in the colours they chose for it. As with
+   * holding, the press is their word that they want items. Returns what to say.
+   */
+  const wearIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
+    const wasOff = !showsItems();
+    if (wasOff) setShowsItems(true);
+    puttingOn = item;
+    tookOff = false;
+    refresh();
+    let done: { ok: boolean; said: string };
+    try {
+      done = await opts.wear!(item, bag.tints(item));
+    } catch {
+      done = { ok: false, said: "That couldn't be put on just now." };
+    }
+    puttingOn = "";
+    return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
+  };
+  const takeOffNow = async (): Promise<void> => {
+    tookOff = true;
+    say((await opts.wear!("")).said);
+    refresh();
+  };
+  /**
    * Put a thing offered here in their bag, where this page can write it (a client, which holds the key that signs
    * the bag); what to say of it, or null where it was asked first and is said by the asking. Where no page here
    * can (a world with no client), the bag is unchanged, said in one plain line. The place for a world's narrower
@@ -206,7 +262,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    */
   const pressThing = (item: string) => async (): Promise<void> => {
     chosen = item;
-    if (taking === item) return say("It is on its way: its files are being fetched and checked.");
+    if (taking === item || puttingOn === item) return say("It is on its way: its files are being fetched and checked.");
+    // A hat: one press puts it on, a press on the one worn takes it off (the owner's hats, docs/backlog/hats.md).
+    if (opts.wear && wearing() === item) return takeOffNow();
     if (opts.holding() === item) {
       putAway = true;
       say((await opts.hold("")).said);
@@ -218,8 +276,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     }
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
-    const [held, bagged] = await Promise.all([holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
-    say(bagged ? `${held.said} ${bagged}` : held.said);
+    if (opts.wear && !items.known(item)) await items.describe(item);
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+    say(bagged ? `${done.said} ${bagged}` : done.said);
     refresh();
   };
 
@@ -270,6 +329,32 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   );
   /** They put what they held away with their own hand, here. */
   let putAway = false;
+  /** They took their hat off themselves, here; and the hat being put on just now. */
+  let tookOff = false;
+  let puttingOn = "";
+  /** What they arrived wearing, until it has been put on here or found that it can't be: taken up as a held thing is. */
+  let cameWearing = ((): WornThrough | null => {
+    const came = arrivedSettings().wearing ?? keptWearing();
+    return came && typeof came === "object" ? came : null;
+  })();
+  const wearOn = async (has: string[]): Promise<void> => {
+    const came = cameWearing;
+    cameWearing = null;
+    if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
+    const described = await items.describe(came.item);
+    if (!described || !canBeWorn(described) || wearing()) return;
+    puttingOn = came.item;
+    refresh();
+    let done: { ok: boolean; said: string } = { ok: false, said: "" };
+    try {
+      done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+    } catch {
+      /* it stays in their bag */
+    }
+    puttingOn = "";
+    if (done.ok) say(`${described.title} is still on your head.`);
+    refresh();
+  };
   /**
    * What they arrived holding, until it has been taken in hand here or found that it can't be. A link says this,
    * and a link can be written by anyone: so it is acted on only for a thing in the visitor's own bag, as they
@@ -301,13 +386,17 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (done.ok) say(`${items.known(came.item)?.title ?? "What you were holding"} is still in your hand.`);
     refresh();
   };
-  /** What was in their hand when the tab was last drawn. */
+  /** What was in their hand, and on their head, when the tab was last drawn. */
   let drawnHolding = "";
+  let drawnWearing = "";
   const refresh = () => {
     drawnHolding = opts.holding();
+    drawnWearing = wearing();
     // Kept by this site too, so it is in their hand when they come back to it or load it again.
     const held = heldNow();
     if (held !== undefined) keepHolding(held);
+    const wornThrough = wornNow();
+    if (wornThrough !== undefined && opts.wear) keepWearing(wornThrough);
     for (const id of shown) controls.remove(id);
     shown = [];
     const me = opts.me();
@@ -321,6 +410,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const rule = opts.rule();
     // Their bag is known: what they arrived holding is taken in hand again, once.
     if (has && cameHolding) void carryOn(has);
+    if (has && cameWearing) void wearOn(has);
     /** What is offered here that they don't have, where they could take it. */
     // Shown wherever there are some, a bag that can be written or not: one press holds one anywhere (pressThing).
     const offers = (): string[] => [...new Set((opts.offered?.() ?? []).map((i) => itemCoordinate(i)).filter((i) => i && !(has ?? []).includes(i)))].slice(0, 12);
@@ -337,9 +427,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         kept: true,
         icon: "save",
         picture: still(item),
-        on: () => opts.holding() === item,
+        on: () => inUse(item),
         faint: () => opts.rule() === "none",
-        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : ""}, kept on your bar`,
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
         short: () => titleOf(item),
         act: pressThing(item),
       });
@@ -370,7 +460,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : has?.includes(item.id) ? "In your bag" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
           proven: false,
           sub: `Made by ${item.maker.slice(0, 8)}…`,
           copy: item.id,
@@ -399,8 +489,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
             picture: still(item),
             on: () => chosen === item,
             // Not theirs yet: greyed, and still theirs to take with a press.
-            faint: () => opts.holding() !== item,
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            faint: () => !inUse(item),
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}, offered here, not in your bag${showsItems() ? "" : ": shown by its letter while items are off"}`,
             short: () => titleOf(item),
             act: pressThing(item),
           }),
@@ -437,6 +527,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         act: () => {
           setShowsItems(!showsItems());
           if (!showsItems() && opts.holding()) void opts.hold("");
+          if (!showsItems() && wearing()) void opts.wear?.("");
           say(showsItems() ? "Items are drawn, here and in the next world that allows them." : "No item is fetched, drawn or run for you, here or in the next world.");
           refresh();
         },
@@ -481,6 +572,15 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         refresh();
       },
     });
+    const worn = wearing();
+    const takeOff = (): UiAction => ({
+      id: "bag-off",
+      icon: "close",
+      tone: chosen === worn ? "primary" : "normal",
+      label: `Take ${titleOf(worn)} off`,
+      short: "Off",
+      act: () => takeOffNow(),
+    });
     // Items switched off: the first thing in the tab, plain, so it can't be missed (the owner's own switch had been
     // pressed off once and kept, and every tile was a bare letter with nothing to say why). Their choice stays theirs.
     if (!showsItems()) itemsOn();
@@ -488,7 +588,21 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const firstOfTheirs = shown.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
-      if (taking === item)
+      if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on…`, act: () => say("It is on its way: its files are being fetched and checked.") });
+      else if (worn === item) add(takeOff());
+      else if (isHat(item) && rule !== "none")
+        add({
+          id: "bag-wear",
+          icon: "check",
+          tone: "primary",
+          label: `Wear ${titleOf(item)}`,
+          short: "Wear",
+          act: async () => {
+            say((await wearIt(item)).said);
+            refresh();
+          },
+        });
+      else if (taking === item)
         // Taking a thing in hand fetches it and checks it, which can take a moment. Said, so that a second press
         // isn't made on a button that seems to have done nothing.
         add({ id: "bag-taking", icon: "check", label: `Taking ${titleOf(item)} in hand…`, act: () => say("It is on its way: its files are being fetched and checked.") });
@@ -556,11 +670,13 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
       if (holding === item) add(away());
+      else if (worn === item) add(takeOff());
       else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown.slice(firstOfTheirs);
     // Something else is in their hand than the thing they are looking at: the way to put it away is still here.
     if (holding && holding !== chosen) add(away());
+    if (worn && worn !== chosen) add(takeOff());
     // ---- Everything they have, as the things themselves, side by side.
     const listed = has.slice(0, pages * PAGE);
     // What each is called is asked for a page at a time, for the things on show.
@@ -575,7 +691,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           on: () => chosen === item,
           // In the bag (and in hand, which is in the bag): the bag in its corner.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
           short: () => titleOf(item),
           act: pressThing(item),
         }),
@@ -630,6 +746,39 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const tints = bag.tints(item);
     return { item, ...(Object.keys(tints).length ? { tints } : {}), ...(script && scriptAllowed(script) ? { script } : {}) };
   };
+  /** What is on their head, as it goes through a door: as what is in their hand does, without a script. */
+  const wornNow = (): WornThrough | "" | undefined => {
+    const item = wearing();
+    if (!item) return tookOff ? "" : undefined;
+    if (notInBag(item)) return undefined;
+    const tints = bag.tints(item);
+    return { item, ...(Object.keys(tints).length ? { tints } : {}) };
+  };
+  if (opts.wear)
+    reportSettings(
+      "wearing",
+      () => {
+        const worn = wornNow();
+        return worn === undefined ? {} : { wearing: worn };
+      },
+      // Their own client says what is on their head now: acted on exactly as a link's word is, and no further.
+      (said) => {
+        const next = said.wearing;
+        if (next === undefined) return;
+        void (async () => {
+          if (next === "") {
+            if (!wearing()) return;
+            tookOff = true;
+            await opts.wear!("").catch(() => {});
+            return refresh();
+          }
+          if (wearing() === next.item) return;
+          tookOff = false;
+          cameWearing = next;
+          refresh();
+        })();
+      },
+    );
   reportSettings(
     "holding",
     () => {
@@ -664,14 +813,16 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   // What is in their hand can change from elsewhere: the bar, a key, a rule of the place, another press still on
   // its way. The tab follows it, so it never offers to put away what isn't held, or to hold what is.
   const watch = setInterval(() => {
-    if (!taking && opts.holding() !== drawnHolding) refresh();
+    if ((!taking && opts.holding() !== drawnHolding) || (!puttingOn && wearing() !== drawnWearing)) refresh();
   }, 400);
   (watch as { unref?: () => void }).unref?.();
   return {
     refresh,
     leftBehind() {
-      const item = opts.holding();
-      return item && notInBag(item) ? `${titleOf(item)} stays here: it isn't in your bag, so it isn't carried through a door.` : null;
+      const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
+      if (!left.length) return null;
+      const names = left.map(titleOf).join(" and ");
+      return `${names} ${left.length > 1 ? "stay" : "stays"} here: ${left.length > 1 ? "they aren't" : "it isn't"} in your bag, so ${left.length > 1 ? "they aren't" : "it isn't"} carried through a door.`;
     },
   };
 }

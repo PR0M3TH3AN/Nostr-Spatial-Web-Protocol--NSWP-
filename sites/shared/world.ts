@@ -206,6 +206,8 @@ type TestHooks = {
   itemSecond?: () => void;
   /** Take an item in hand by its coordinate, as Hold in the bag does (`presence.setHolding`); "" puts it away. */
   hold?: (item: string) => Promise<{ ok: boolean; said: string }>;
+  /** Put a hat on by its coordinate, in colours of their own, as Wear in the bag does (`presence.setWearing`); "" takes it off. */
+  wear?: (item: string, tints?: Record<string, string>) => Promise<{ ok: boolean; said: string }>;
   sight?: (on: boolean) => void;
   /** How what they hold is swaying just now, across and up (presence.heldBob). */
   heldBob?: () => [number, number];
@@ -1163,8 +1165,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const trialHas = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.has) ? window.__nswpTrial.has.filter((i): i is string => typeof i === "string") : null;
   const visitor = () => (trialHas ? "e".repeat(64) : signedInHere() ? worldSigner().pubkey : null);
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
+  // The stand-in keeps the colours chosen for this visit, so a trial can choose them in the Bag.
+  const trialTints = new Map<string, Record<string, string>>();
   const bag: ReturnType<typeof createBag> = trialHas
-    ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, add: refuse, remove: refuse, start: refuse, tints: () => ({}), setTints: () => {}, onChange: () => () => {} }
+    ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
     : createBag({ me: visitor });
   const bagging = addBagControls(controls, {
     bag,
@@ -1178,7 +1182,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       state.holding = presence.holding || null;
       return done;
     },
-    tinted: (item, tints) => void (presence.holding === item && presence.setTints(tints)),
+    // A hat is worn by its one press, in place of holding it (protocol/17-items.md, "Worn things").
+    wearing: () => presence.wearing,
+    wear: (item, tints) => presence.setWearing(item, tints),
+    tinted: (item, tints) => {
+      if (presence.holding === item) presence.setTints(tints);
+      if (presence.wearing === item) void presence.setWearing(item, tints);
+    },
     keyboard: () => panels?.keyboard ?? null,
     presenting: () => renderer.xr.isPresenting,
   });
@@ -1194,6 +1204,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.itemUse = () => presence.play?.use();
   hooks.itemSecond = () => presence.play?.second();
   hooks.hold = (item) => presence.setHolding(item);
+  hooks.wear = (item, tints) => presence.setWearing(item, tints);
   if (achievements) {
     const achieving = addAchievementControls(controls, { achievements, signedIn: signedInHere });
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
