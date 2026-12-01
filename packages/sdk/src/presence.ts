@@ -492,6 +492,8 @@ interface Avatar {
   tints?: Record<string, string>;
   /** When they first appeared here, in milliseconds (`performance.now()`): a size said soon after is theirs at once. */
   madeAt?: number;
+  /** The floor they stood on when last seen standing at their size (their head less their eye height): what they sit over. */
+  stoodOn?: number;
   /** The hat they say they wear and its colours, and what is drawn for it: its model, its clips, its idle clip's name. */
   wornSaid?: { item: string; tints: Record<string, string> };
   worn?: { model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string };
@@ -2053,7 +2055,13 @@ export function createPresence(d: PresenceOptions): Presence {
             mesh.visible = true;
           } else mesh.visible = false;
         });
-        if (isDocent(a.figure) && !a.model && a.root.visible) docents.push({ a, far: a.head.position.distanceTo(v) });
+        if (isDocent(a.figure) && !a.model && a.root.visible) {
+          // Seated, their Docent sits over the floor they last stood on, or this visitor's own where never seen standing.
+          const size = a.member.size;
+          if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
+          a.figure.setFloor(size?.sitting ? (a.stoodOn ?? d.rig.getWorldPosition(new THREE.Vector3()).y) : null);
+          docents.push({ a, far: a.head.position.distanceTo(v) });
+        }
       }
       // The Docents stand, walk and look from where their heads are: the nearest fully, the rest more simply.
       const plan = docentPlan(docents.map((x) => x.far));

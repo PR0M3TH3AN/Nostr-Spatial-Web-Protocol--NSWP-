@@ -246,6 +246,15 @@ try {
   check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.01 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
   const sawC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.size?.sitting === true ? p : null; }, 20000);
   check("Ben is told Cal is seated", !!sawC, (await seen(keys.cal))?.size);
+  // Slice 4: Ben sees Cal's Docent sitting, at his height, on the small seat in his look's glow, never on nothing:
+  // its feet on the floor, the seat from the floor to just under its hips.
+  const satC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.stance?.seat?.shown ? p : null; }, 20000);
+  results["Cal as Ben sees him, seated"] = satC?.stance && { seat: satC.stance.seat, knees: satC.stance.knees };
+  check("Ben sees Cal's Docent sitting on its small seat: its feet and the seat's foot on the floor, the seat just under its hips", !!satC && Math.abs(satC.stance.seat.feet) < 0.03 && Math.abs(satC.stance.seat.bottom) < 0.03 && satC.stance.seat.top < satC.stance.seat.hips && satC.stance.seat.hips - satC.stance.seat.top < 0.1, results["Cal as Ben sees him, seated"]);
+  const [cx, cz] = await cal.ev(() => window.__nswpTest.where());
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 1.8), window.__nswpTest.face(180)), [cx, cz]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "7-cal-seated-on-his-seat.png") });
   await ben.page.waitForTimeout(3000);
   const sawD = await until(ben.page, () => seen(keys.dee), 30000);
   check("Dee, with it off: her headset reads nothing, and Ben is told nothing and sees the standard Docent", (await dee.ev(() => window.__nswpTest.sizeRead())) === null && sawD?.size === null && sawD?.drawnSize === null, { read: await dee.ev(() => window.__nswpTest.sizeRead()), seen: sawD && { size: sawD.size, drawnSize: sawD.drawnSize } });
@@ -263,6 +272,7 @@ try {
   results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, heightsOnTheWay: grew.length, someOnTheWay: grew.filter((_, i) => i % Math.max(1, Math.floor(grew.length / 6)) === 0), eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, handAngle: grown.stance?.handAngle, bodyOffHead: grown.stance?.bodyOffHead, knees: grown.stance?.knees };
   check("her Docent grows to her eased, not at a jump: drawn at many heights on the way from 1.60 to 1.80", partWay.length >= 10, { onTheWay: partWay.length, first: grew[0], last: grew.at(-1) });
   check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
+  check("and Ada, standing, has no seat under her", !!grown && grown.stance.seat?.shown === false, grown?.stance?.seat);
   // Its arms as long as the reach her headset read, on both sides; and its palms on her grips (slice 3: the room is
   // told where each hand grips, and a Docent's palm goes there, its hand turned as the grip is). Both are judged.
   check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);

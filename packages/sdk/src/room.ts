@@ -400,7 +400,8 @@ const FACE_EVERY_MS = 2000;
 const SIZE_EVERY_MS = 1000;
 /**
  * How closed a visitor's hands are is said on a change, no oftener than this (ten times a second), and again this
- * often while either is closed at all, as a channel doesn't retry. A receiver takes a change twice as often at most.
+ * often while either is closed at all, as a channel doesn't retry; both open is said once more, this long after. A
+ * receiver takes a change twice as often at most.
  */
 export const HANDS_SAID = { everyMs: 100, againMs: 2000 } as const;
 
@@ -1523,7 +1524,13 @@ export class RoomSession {
     this.handsSaidAt = Date.now();
     this.tellAll(this.handsSaid);
     clearInterval(this.handsAgain);
-    this.handsAgain = this.handsSaid === "hands:0000" ? undefined : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
+    clearTimeout(this.handsAgain);
+    // Closed: said again every 2 s while it is. Opened: said once more, 2 s on, as a channel doesn't retry and a lost
+    // opening would leave a fist drawn until the next change (slice 4).
+    this.handsAgain =
+      this.handsSaid === "hands:0000"
+        ? setTimeout(() => this.handsSaid === "hands:0000" && this.tellAll(this.handsSaid), HANDS_SAID.againMs)
+        : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
   }
 
   /**

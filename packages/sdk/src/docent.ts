@@ -130,6 +130,17 @@ export interface DocentFigure extends Figure {
   setHands(hands: HandsClosed | null, o?: { trigger?: "left" | "right" | null }): void;
   /** What each hand is doing and how far, as it closes toward it: for tests. */
   readonly closing: Record<"left" | "right", { pose: DocentHandPose; amount: number }>;
+  /**
+   * The floor its visitor sits over, in the world, while their size says they are seated (docs/plans/docent-figure.md,
+   * phase 2, slice 4): where its feet go and where the small seat under it stands. Null for its own: as low as its
+   * shins put its feet.
+   */
+  setFloor(y: number | null): void;
+  /**
+   * The small seat it sits on while seated with no seat of the world's under it (`seatUnder`): a plain low pedestal in
+   * its look's glow colour, from the floor to its hips, gone when it stands. Shown or not, for tests and engines.
+   */
+  readonly seatUnder: THREE.Object3D;
   /** How that size is drawn (`docentFit`), or null: for tests. */
   readonly fit: DocentFit | null;
   /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
@@ -146,6 +157,11 @@ const DOCENT_EASE = 0.02;
 const DOCENT_NECK_SHARE = 0.3;
 /** Standing still, the body turns to follow the head once it is turned this far from the front. */
 const DOCENT_TURN_AT = (45 * Math.PI) / 180;
+/**
+ * The small seat a seated Docent sits on (`seatUnder`): its radius, and how far its top is below the hips, in metres
+ * at the Docent's own size. Where its feet go from the hips: forward by this share of the thigh.
+ */
+const DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
 /** A move this far in one step is a jump, not a walk: the legs start again where they land. */
 const DOCENT_JUMP = 1.5;
 
@@ -648,6 +664,14 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const materials: THREE.Material[] = [];
   /** The size it is drawn to and how; and its legs and arms in the world's metres, which its walker steps with. */
   let sized: PlayerSize | null = null;
+  /** The floor its visitor sits over, where known (`setFloor`). */
+  let floorSaid: number | null = null;
+  // The small seat it sits on while seated (`seatUnder`): a plain pedestal in its look's glow, a unit tall, scaled to fit.
+  const seatUnder = new THREE.Mesh(new THREE.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE.MeshStandardMaterial({ color: new THREE.Color(wearing.light), emissive: new THREE.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
+  seatUnder.name = "seat-under";
+  seatUnder.userData.nswpNoHit = true;
+  seatUnder.visible = false;
+  group.add(seatUnder);
   /** How closed its visitor's hands are, as said, and which hand holds a thing with a trigger. */
   let handsSaid: HandsClosed | null = null;
   let triggerIn: "left" | "right" | null = null;
@@ -796,17 +820,42 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     posed = true;
     const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
     walkedAt.copy(at);
+    // Seated (their size says so): the body as it stands, its eye at their head, and its legs folded down onto the
+    // floor they sit over, on the small seat under it. Never bobbing, never leaning, never on nothing.
+    const seated = sized?.sitting === true;
     // The body bobs with its hips; the joints are given from its own floor.
-    const rise = pose.pelvis.y - walker.standing;
+    const rise = seated ? 0 : pose.pelvis.y - walker.standing;
     model.position.set(at.x, at.y + rise, at.z);
     model.rotation.set(0, heading, 0);
-    b.spine.rotation.x = pose.lean;
+    b.spine.rotation.x = seated ? 0 : pose.lean;
     model.updateWorldMatrix(true, true);
     const ground = new THREE.Vector3(at.x, 0, at.z);
     const lift = new THREE.Vector3(0, file.ankleY, 0);
     const jointAt = (o: THREE.Object3D) => model.worldToLocal(docentPlaceOf(o));
 
-    pose.legs.forEach((l, i) => {
+    seatUnder.visible = seated;
+    if (seated) {
+      const hipsWorld = docentPlaceOf(b.limbs.legs[0]!.up).add(docentPlaceOf(b.limbs.legs[1]!.up)).multiplyScalar(0.5);
+      // The floor: as said, else as low as its shins put its feet; never above its own seat.
+      const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
+      const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
+      const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
+      const floorLocal = (floor - at.y) / scale;
+      b.limbs.legs.forEach((m) => {
+        const hip = jointAt(m.up);
+        // The foot on the floor ahead of its hip, the knee bent up and forward.
+        const foot = new THREE.Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
+        const solved = twoBone(hip, foot, b.legs.thigh, b.legs.shin, { x: 0, y: 1, z: 1 });
+        aimBone(m.up, m.upRest, model.localToWorld(docVec(solved.mid)));
+        aimBone(m.low, m.lowRest, model.localToWorld(docVec(solved.end)));
+        m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model));
+      });
+      // The seat under it, from the floor to just below its hips.
+      const tall = Math.max(0.05, seatTop - floor);
+      seatUnder.scale.set(scale, tall, scale);
+      seatUnder.position.copy(group.worldToLocal(new THREE.Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
+      seatUnder.rotation.set(0, heading, 0);
+    } else pose.legs.forEach((l, i) => {
       // The walker's legs are its right then its left.
       const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1))!;
       const knee = local(l.knee, ground, rise).add(lift);
@@ -896,6 +945,12 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    setFloor(y) {
+      floorSaid = y;
+    },
+    get seatUnder() {
+      return seatUnder;
+    },
     setHands(next, o = {}) {
       handsSaid = next;
       triggerIn = o.trigger ?? null;
@@ -981,7 +1036,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
  * metres. Right then left. Null before its body is drawn.
  */
-export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[]; handAngle: [number, number]; bodyOffHead: number } | null {
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[]; handAngle: [number, number]; bodyOffHead: number; seat: { shown: boolean; top: number; bottom: number; hips: number; feet: number } } | null {
   const model = figure.model.getObjectByName("docent");
   if (!model) return null;
   model.updateWorldMatrix(true, true);
@@ -1027,6 +1082,14 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
       const body = new THREE.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE.Quaternion())).setY(0);
       const look = new THREE.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE.Quaternion())).setY(0);
       return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
+    })(),
+    // The seat under it, while seated: whether it shows, and the world heights of its top and its foot, of its hips
+    // (between the two hip joints) and of its lower sole.
+    seat: (() => {
+      const box = new THREE.Box3().setFromObject(figure.seatUnder);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      const hips = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
+      return { shown: figure.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hips.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y) };
     })(),
     // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
     reaching: (["left", "right"] as const).flatMap((side, i) => {
