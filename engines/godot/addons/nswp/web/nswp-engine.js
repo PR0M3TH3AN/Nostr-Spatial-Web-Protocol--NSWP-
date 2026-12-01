@@ -53506,10 +53506,18 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     };
     return { ...look, color: near(look.color), accent: near(look.accent), light: near(look.light) };
   }
+  var plainPicture = null;
+  function docentPlainPicture() {
+    if (!plainPicture) {
+      plainPicture = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      plainPicture.needsUpdate = true;
+    }
+    return plainPicture;
+  }
   function paintedBody(body, paint2) {
     const f = DOCENT_FINISHES[paint2.finish];
     const m = new MeshPhysicalMaterial({
-      map: body.map,
+      map: body.map ?? docentPlainPicture(),
       metalnessMap: body.metalnessMap,
       roughnessMap: body.roughnessMap,
       aoMap: body.aoMap,
@@ -53897,6 +53905,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
       ledRimOn: { value: rim ? 1 : 0 }
     };
     material.userData.led = u;
+    material.map ?? (material.map = docentPlainPicture());
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.fragmentShader = s.fragmentShader.replace(

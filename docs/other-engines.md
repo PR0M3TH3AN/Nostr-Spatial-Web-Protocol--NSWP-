@@ -323,7 +323,8 @@ A world that draws items serves the locked box as `item-box.html` beside
 its page: write out `ITEM_BOX_HTML` from `@nswp/core`, serve it with exactly
 `ITEM_BOX_CSP`, and leave your site's other content rules off that page.
 Its page may reach any https address (`connect-src`), since a model is
-wherever its maker keeps it.
+wherever its maker keeps it, and `blob:` (in `connect-src` too), where the
+kit's loader takes a model's own pictures out of its file.
 
 **Making an item from an engine's own scene.** Write the scene out as a
 binary glTF and describe it:

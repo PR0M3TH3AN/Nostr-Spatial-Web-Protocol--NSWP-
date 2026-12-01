@@ -790,6 +790,10 @@ addBagControls(controls, {
   its size is drawn.
 - **Your page has to be let fetch models from wherever makers keep them:**
   `connect-src` with `https:`. A world with no items shouldn't have that.
+- **Every page that draws a model needs `blob:` in `connect-src`,** items or
+  none: three's loader takes a model's own pictures out of its file through
+  `blob:` addresses, and in Chromium it fetches them. Without it, no model's
+  pictures load, and the Docent (people's figure) draws plain.
 - The visitor's own switch, "Items: off", holds in every world
   (`showsItems`).
 - A visitor's own client, which can change the bag, may pass `offered`: a

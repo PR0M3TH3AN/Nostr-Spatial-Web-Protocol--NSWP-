@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A live fault mended: a Docent's body wasn't drawn in Chromium browsers** (Chrome, Brave, the Quest's browser), in every world built by the kit; only what it held showed (`scripts/build-sites.mjs`, `scripts/build-godot-example.mjs`, SDK `docent-paint.ts` and `docent-screens.ts`; `trials/docent-under-rules.mjs`).
+  - **Why:** three's loader takes a model's own pictures out of its file through `blob:` addresses, and in Chromium it fetches them. A world's `connect-src` didn't let `blob:`, so the Docent's five pictures were refused. Its paint and its eye read where on their picture each point is, and with no picture those shaders failed to compile.
+  - **Now:** every page built here lets `blob:` in `connect-src`, so every model's pictures load. And a Docent material whose picture wasn't had is given one plain dot in its place (`docentPlainPicture`), so under any page's stricter rules the Docent is still drawn, in its paint.
+  - The docs that tell a world's maker which content rules to set say so too (docs/controls-kit.md, docs/other-engines.md, the Godot add-on's README).
+
 - **A world's say over what a visitor carries** (games-with-items, step 4; SDK `play.ts` (`play.supply`, `play.refill`, `play.sentBy`); the test hooks `supply` and `refill`; protocol/17-items.md; `trials/blaster-rounds.mjs`).
   - **`play.supply(name, { carried, most })`:** how many of a thing a visitor carries beyond what is loaded, kept on their device only; **`play.refill(name, n)`** when they pick some up. Left unsaid, no end of them.
   - **A reload draws on what is carried;** a dry one with none can't reload; an item that holds no count takes one a send. Its script is told `empty`, never run differently. The counter shows it: "3 / 5 · 20".
