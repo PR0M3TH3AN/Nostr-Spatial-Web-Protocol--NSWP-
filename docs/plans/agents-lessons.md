@@ -1952,6 +1952,43 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Using things in every way of playing, and talking face to face (D157, 2026-11-30; free)
+
+- **From the owner's play-test of the alley and the café.** He said of
+  bowling at a casual desk that it "dont work well", and asked for the
+  bartender to talk "like a character off Elder Scrolls".
+- **Using things** (`src/interact.ts`, the layer after D156's
+  `intent.ts`): a thing says what using it means and how near one must
+  be. Which thing is meant, in each way of playing: a headset's ray (3
+  degrees of help); the middle of an intense desk's view (4 degrees,
+  within reach); what a casual desk's pointer is over (walked to first if
+  far); a phone's tap. A prompt says what a press does ("F  Take the
+  middle ball"). One table of inputs: on an intense desk, use, take, talk
+  and swing are all F; a player's own choices go over the table, and a
+  game never names a key.
+- **Casual bowling in three clicks:** where to stand, the aim, a power
+  meter, with a button for the hook; the alley holds the pointer while
+  bowling, so the desk neither looks round nor walks. Intense: A and D
+  stand, the mouse aims, Q and E turn, F held and let go. A phone: a
+  swipe up from where they stand. A headset: the console's Throw; the
+  hand's own swing still waits for the owner's Quest. Checked in the
+  page: three casual clicks threw, 9 down; intense, with the pointer lock
+  faked, F took a ball and F held and let go threw.
+- **Talking face to face:** using a character turns the view to them, and
+  D147's conversation shows as their line over numbered lines; number
+  keys, a click or a tap say one; walking away ends it. In a headset it
+  is still the console.
+- **A carrying wrist:** the bartender's wrist bent 25 degrees holding a
+  cup and 62 taking it up; carried hands now run on along the forearm
+  within 12 degrees, and the hand lies flat on the cup.
+- **Also:** far areas keep their routines (no T-pose); consoles have a
+  back. On `agents/playground` (0607ef6, 9351a02), not merged. **Not
+  done:** tried on a real phone or headset.
+- *For the kit:* take the one table of inputs, and say the way of playing
+  to a world (its `movingNow`); Escape is the kit's menu on an intense
+  desk, so a world's conversation can't use it there; a phone needs a use
+  button for the nearest thing.
+
 ## Bowling: the first of the twelve games, and three of the layers under them (D156, 2026-11-30; free)
 
 - **Asked by the owner** ("Start with bowling", then "Start bowling now";
