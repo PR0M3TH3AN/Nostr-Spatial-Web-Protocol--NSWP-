@@ -51893,10 +51893,12 @@ void main() {
       put: async (store2, entry) => void stores[store2].set(entry.key, entry),
       remove: async (store2, keys) => keys.forEach((k) => stores[store2].delete(k)),
       list: async (store2) => [...stores[store2].values()].map(({ key, used: used2, size }) => ({ key, used: used2, size })),
+      count: async (store2) => stores[store2].size,
       clear: async () => Object.values(stores).forEach((m) => m.clear())
     };
   };
   var ITEM_KEEP_DB = "nswp-items";
+  var ITEM_KEEP_STILLS_FLAG = "nswp-items:stills";
   var ITEM_KEEP_STORES = ["notes", "stills", "files"];
   var keepAsked = (req) => new Promise((ok, no4) => (req.onsuccess = () => ok(req.result), req.onerror = () => no4(req.error)));
   async function keepInIndexedDb(factory) {
@@ -51924,6 +51926,7 @@ void main() {
         await Promise.all(keys.map((k) => keepAsked(t.objectStore(store2).delete(k))));
       },
       list: async (store2) => (await keepAsked(tx(store2, "readonly").objectStore(store2).getAll())).map(({ key, used: used2, size }) => ({ key, used: used2, size })),
+      count: async (store2) => await keepAsked(tx(store2, "readonly").objectStore(store2).count()),
       clear: async () => {
         const t = tx(ITEM_KEEP_STORES, "readwrite");
         await Promise.all(ITEM_KEEP_STORES.map((s) => keepAsked(t.objectStore(s).clear())));
@@ -51945,6 +51948,7 @@ void main() {
       }
     };
     const trim = async (b, store2) => {
+      if (store2 !== "files" && await b.count(store2) <= ITEM_KEEP_LIMITS[store2]) return;
       const all = (await b.list(store2)).sort((x, y) => x.used - y.used);
       const most = ITEM_KEEP_LIMITS[store2];
       const gone = [];
@@ -51968,7 +51972,21 @@ void main() {
     const write = (store2, key, value, size) => use(async (b) => {
       await b.put(store2, { key, value, used: now(), size });
       await trim(b, store2);
-    }, void 0);
+      return true;
+    }, false);
+    let stillsKept = o.memory ? false : null;
+    const stillsFlag = (to) => {
+      if (to !== void 0) stillsKept = to;
+      if (o.memory) return stillsKept === true;
+      try {
+        if (to === true) globalThis.localStorage?.setItem(ITEM_KEEP_STILLS_FLAG, "1");
+        else if (to === false) globalThis.localStorage?.removeItem(ITEM_KEEP_STILLS_FLAG);
+        else stillsKept ?? (stillsKept = globalThis.localStorage ? globalThis.localStorage.getItem(ITEM_KEEP_STILLS_FLAG) === "1" : true);
+      } catch {
+        stillsKept ?? (stillsKept = true);
+      }
+      return stillsKept !== false;
+    };
     const stillKey = (model2, tints) => `${model2}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
     return {
       async note(coordinate2) {
@@ -51985,8 +52003,9 @@ void main() {
         return typeof Blob !== "undefined" && kept2 instanceof Blob ? kept2 : null;
       },
       async keepStill(model2, tints, picture2) {
-        await write("stills", stillKey(model2, tints), picture2, 1);
+        if (await write("stills", stillKey(model2, tints), picture2, 1)) stillsFlag(true);
       },
+      mayHaveStills: () => allowed() && stillsFlag(),
       async file(sha2562) {
         const kept2 = await read6("files", sha2562);
         return kept2 instanceof Uint8Array ? kept2 : kept2 instanceof ArrayBuffer ? new Uint8Array(kept2) : null;
@@ -51996,6 +52015,7 @@ void main() {
         await write("files", sha2562, bytes, bytes.length);
       },
       async clear() {
+        stillsFlag(false);
         const b = await ready2;
         await b?.clear().catch(() => {
         });
@@ -52007,7 +52027,9 @@ void main() {
   var ITEM_BUDGET = {
     ...MODEL_BUDGET,
     /** The most one of an item's sounds may weigh, in bytes. */
-    sound: 15e4
+    sound: 15e4,
+    /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
+    thumb: 2e5
   };
   var ITEMS_KEY = "nswp:items";
   var watchers5 = /* @__PURE__ */ new Set();
@@ -52043,7 +52065,7 @@ void main() {
     return () => void watchers5.delete(fn);
   }
   var pageKeep = null;
-  function keepHere() {
+  function pageItemKeep() {
     if (!pageKeep) {
       pageKeep = createItemKeep({ allowed: () => showsItems() });
       onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
@@ -52060,7 +52082,7 @@ void main() {
     const refused = /* @__PURE__ */ new Set();
     const described = /* @__PURE__ */ new Map();
     const settled = /* @__PURE__ */ new Map();
-    const keep6 = opts.keep === void 0 ? keepHere() : opts.keep;
+    const keep6 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
     const newest2 = /* @__PURE__ */ new Map();
     const changes = /* @__PURE__ */ new Set();
     const changed = (coordinate2) => {
@@ -52181,6 +52203,9 @@ void main() {
       async sound(item, name) {
         const named2 = item.sounds[name];
         return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound) : null;
+      },
+      async thumb(item) {
+        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
       },
       elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
       async script(item) {
@@ -62229,6 +62254,111 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
   }
 
+  // packages/sdk/src/kept-stills.ts
+  var KEPT_STILL_GRACE_MS = 1500;
+  var KEPT_STILL_WRITE_MS = 300;
+  var keptStillIdle = (fn) => {
+    const g = globalThis;
+    if (g.requestIdleCallback) g.requestIdleCallback(fn, { timeout: KEPT_STILL_WRITE_MS });
+    else setTimeout(fn, KEPT_STILL_WRITE_MS);
+  };
+  var keptStillDecode = (size) => async (picture2) => {
+    if (typeof document === "undefined" || typeof createImageBitmap === "undefined") return null;
+    try {
+      const bitmap = await createImageBitmap(picture2);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const scale = Math.min(size / bitmap.width, size / bitmap.height);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      canvas.getContext("2d")?.drawImage(bitmap, (size - w) / 2, (size - h) / 2, w, h);
+      bitmap.close();
+      return canvas;
+    } catch {
+      return null;
+    }
+  };
+  var keptStillEncode = (still) => new Promise((done) => {
+    try {
+      still.toBlob((blob) => done(blob), "image/webp", 0.9);
+    } catch {
+      done(null);
+    }
+  });
+  function keptStills(inner, o = {}) {
+    const keep6 = o.keep === void 0 ? pageItemKeep() : o.keep;
+    const grace = o.graceMs ?? KEPT_STILL_GRACE_MS;
+    const now = () => typeof performance === "undefined" ? Date.now() : performance.now();
+    const idle = o.idle ?? keptStillIdle;
+    const decode = o.decode ?? keptStillDecode(o.size ?? 256);
+    const encode = o.encode ?? keptStillEncode;
+    const watchers8 = /* @__PURE__ */ new Set();
+    const tell2 = () => {
+      for (const fn of [...watchers8]) fn();
+    };
+    const kept2 = /* @__PURE__ */ new Map();
+    const looking = /* @__PURE__ */ new Map();
+    const keeping = /* @__PURE__ */ new Set();
+    const thumbs = /* @__PURE__ */ new Map();
+    const keyOf = (item, tints) => `${item.model.sha256}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
+    const thumbOf = (item) => {
+      const named2 = item.thumb;
+      if (!named2 || !o.thumb) return null;
+      if (thumbs.has(named2.sha256)) return thumbs.get(named2.sha256) ?? null;
+      thumbs.set(named2.sha256, null);
+      void o.thumb(item).then((bytes) => bytes ? decode(new Blob([bytes])) : null).then((canvas) => {
+        if (!canvas) return;
+        thumbs.set(named2.sha256, canvas);
+        tell2();
+      }).catch(() => {
+      });
+      return null;
+    };
+    const keepDrawn = (key, item, tints, picture2) => {
+      if (!keep6 || keeping.has(key)) return;
+      keeping.add(key);
+      kept2.set(key, picture2);
+      idle(
+        () => void encode(picture2).then((blob) => blob ? keep6.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
+        })
+      );
+    };
+    const still = (item, tints) => {
+      if (!showsItems()) return null;
+      const key = keyOf(item, tints);
+      const had = kept2.get(key);
+      if (had) return had;
+      if (keep6 && had === void 0 && keep6.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
+        if (!looking.has(key)) {
+          looking.set(key, now());
+          if (grace > 0) setTimeout(() => looking.has(key) && tell2(), grace + 1);
+          void keep6.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
+            looking.delete(key);
+            if (kept2.get(key)) return;
+            kept2.set(key, canvas);
+            if (canvas || !keeping.has(key)) tell2();
+          });
+        }
+        return thumbOf(item);
+      }
+      const drawn2 = inner.still(item, tints);
+      if (drawn2) {
+        keepDrawn(key, item, tints, drawn2);
+        return drawn2;
+      }
+      return thumbOf(item);
+    };
+    return {
+      still,
+      // The chosen thing turns, drawn from its model; until it can be, it is shown still, as kept.
+      turning: (item, tints, moving2) => showsItems() ? inner.turning(item, tints, moving2) ?? still(item, tints) : null,
+      onChange(fn) {
+        watchers8.add(fn);
+        inner.onChange(fn);
+      }
+    };
+  }
+
   // packages/sdk/src/bagging.ts
   var HELD_KEY = "nswp:holding";
   function keptHolding() {
@@ -62300,7 +62430,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let asking = "";
     let taking = "";
     const say3 = (text2) => controls2.say(text2);
-    const previews = opts.previews ?? null;
+    const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {} }) : null;
     const still = (item) => () => {
       const described = items2.known(item);
       return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;

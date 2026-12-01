@@ -8,8 +8,10 @@
  * - **Kept by the model's hash and the tints** (item-keep.ts, `stills`). The hash is the one the item's current note
  *   names, so a kept still is shown only for that model: when a newer note names another, the old still is not
  *   shown again, and the tile shows the item's `thumb` or its first letters until the new one is drawn.
- * - **Read before anything is asked to draw.** Where a still is kept, whatever draws is never asked for it: in a
- *   world no model is fetched and nothing is set up to draw; in a client that draws in a frame, no frame is made.
+ * - **Read before anything is asked to draw,** where any still is kept on this device (`ItemKeep.mayHaveStills`, said
+ *   at once): a kept one is shown, and whatever draws is never asked for it. In a world no model is fetched and
+ *   nothing is set up to draw; in a client that draws in a frame, no frame is made. On a device that has kept none
+ *   (a first visit), nothing waits for the keep.
  * - **Where none is kept,** whatever draws is asked, and what it draws is kept for next time. Meanwhile the item's
  *   own small picture (`thumb`, NSWP-17) is shown where its maker gave one: fetched and checked by its hash, never
  *   kept, and replaced by the drawn still as soon as there is one.
@@ -124,13 +126,13 @@ export function keptStills(inner: ItemPreviews, o: KeptStillsOptions = {}): Item
     return null;
   };
   /** A still drawn here, kept for next time: once. */
-  const keepDrawn = (key: string, item: Item, tints: Record<string, string> | undefined, still: HTMLCanvasElement) => {
+  const keepDrawn = (key: string, item: Item, tints: Record<string, string> | undefined, picture: HTMLCanvasElement) => {
     if (!keep || keeping.has(key)) return;
     keeping.add(key);
-    kept.set(key, still);
-    // Kept once the page is idle: never while the Bag is still drawing.
+    kept.set(key, picture);
+    // Kept at the page's first idle moment, or within `KEPT_STILL_WRITE_MS`: not while the Bag is still drawing.
     idle(() =>
-      void encode(still)
+      void encode(picture)
         .then((blob) => (blob ? keep.keepStill(item.model.sha256, tints ?? {}, blob) : undefined))
         .catch(() => {}),
     );
