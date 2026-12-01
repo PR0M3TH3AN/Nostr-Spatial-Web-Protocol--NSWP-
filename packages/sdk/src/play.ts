@@ -63,7 +63,42 @@ export interface PlayPerson {
   /** The item they say they hold, by its coordinate, and what is drawn for it. */
   holding: string;
   held: THREE.Object3D | null;
+  /** Which way their head is turned, where known: for where on them a thing struck (`Landed.part`). */
+  turn?: THREE.Quaternion;
 }
+
+/**
+ * A thing sent come to rest, as a world's page is told (`PlayOptions.onLanded`, `play.on("landed")`;
+ * docs/plans/games-with-items.md, 2): whose and what (`by`, the item's coordinate, the thing's name and id), where,
+ * and on what: `"world"`, a person's key, or a world's own body. `part`: `head` where it passed within a ball the
+ * size of that person's head (`HEAD_BALL`), else `body`; null on the world. `how`: `flown`, worked out by this page
+ * from its flight; `said`, a person saying it reached them (or this visitor, on their own page). A person's say-so is
+ * final for whether they were reached; a world that keeps score counts only `said` for people.
+ */
+export interface Landed {
+  by: string;
+  item: string;
+  name: string;
+  id: number;
+  at: [number, number, number];
+  on: string;
+  object: THREE.Object3D | null;
+  part: "head" | "body" | null;
+  how: "flown" | "said";
+}
+
+/**
+ * Where a person's head is, for `Landed.part`: a ball this big about it, its middle so far behind and above their eyes,
+ * turned with their head (docs/plans/games-with-items.md, 2: "a head is where the head is").
+ */
+export const HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 } as const;
+
+/**
+ * How near a thing's flight must have passed a person for their saying it reached them to be taken: within this many
+ * metres of their shape, at any moment of its flight up to this many seconds on from now. Poses come about fifteen
+ * times a second and pages disagree by a frame or two, so it is wide.
+ */
+export const HIT_MARGIN = { metres: 1, seconds: 0.5 } as const;
 
 export interface PlayOptions {
   scene: THREE.Scene;
@@ -93,6 +128,8 @@ export interface PlayOptions {
   solid?: (mesh: THREE.Mesh) => boolean;
   /** Be told when a thing sticks to a shape of the world: the world's own rule decides what that means. */
   onStruck?: (what: { object: THREE.Object3D; point: THREE.Vector3; by: string; name: string }) => void;
+  /** Be told of every thing sent that comes to rest, by anyone, on anything (`Landed`). `onStruck` is kept beside it. */
+  onLanded?: (landed: Landed) => void;
   /** Be told when this visitor's state changes, or what their item shows. */
   onChange?: () => void;
   /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -135,6 +172,8 @@ export interface Play {
   /** A member left: what was theirs goes with them. */
   left(pubkey: string): void;
   update(dt: number): void;
+  /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
+  on(event: "landed", fn: (landed: Landed) => void): () => void;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
   info(): PlayInfo;
   /** Everything there is to draw this frame, as plain numbers: for a world drawn by another engine (`deferred`). */
@@ -165,6 +204,13 @@ export interface PlayInfo {
   /** Whether the mark that says "you hit someone" is showing. */
   marked: boolean;
   bars: Record<string, { value: number; full: number }>;
+  /** The last things to come to rest, as a world was told (`Landed`, without the object), newest last. */
+  landings: (Omit<Landed, "object"> & { object: string | null })[];
+  /**
+   * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
+   * because their word came after the thing was gone and forgotten (10 s on).
+   */
+  hits: { kept: number; dropped: number; late: number };
 }
 
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
@@ -623,11 +669,20 @@ export function createPlay(o: PlayOptions): Play {
     position.needsUpdate = true;
     color.needsUpdate = true;
   };
+  /**
+   * Things gone from here, kept a little while by who sent them and their number: so a person's word that comes late
+   * (a slow page, a slow network) can still be checked against the flight and taken. 64 at most, 10 s each.
+   */
+  const goneThings = new Map<string, { thing: Thing; at: number }>();
   const gone = (thing: Thing): void => {
     dropTrail(thing);
     thing.object.removeFromParent();
     const at = things.indexOf(thing);
     if (at >= 0) things.splice(at, 1);
+    if (!thing.agreed) {
+      goneThings.set(`${thing.by}:${thing.shot.id}`, { thing, at: clock });
+      for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
+    }
   };
   const launch = async (by: string, item: Item, shot: Shot): Promise<void> => {
     const send = item.sends.find((s) => s.name === shot.name);
@@ -676,6 +731,49 @@ export function createPlay(o: PlayOptions): Play {
   /** Someone else, as far as can be told from where their head is. They are the one who really decides. */
   const shapeOf = (p: PlayPerson): { feet: THREE.Vector3; height: number } => ({ feet: new THREE.Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
 
+  // ---------------------------------------------------------------- told where things land
+  const landedFns = new Set<(landed: Landed) => void>();
+  const landings: PlayInfo["landings"] = [];
+  const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+  /** Tell the world's page a thing came to rest (`Landed`), and keep it for a test to read. */
+  const toldLanded = (came: Landed): void => {
+    landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+    if (landings.length > 16) landings.shift();
+    o.onLanded?.(came);
+    for (const fn of landedFns) fn(came);
+  };
+  /** The middle of a person's head (`HEAD_BALL`), from their eyes and which way their head is turned. */
+  const headMiddle = (eyes: THREE.Vector3, turn: THREE.Quaternion | undefined): THREE.Vector3 => eyes.clone().add(new THREE.Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn ?? new THREE.Quaternion()));
+  /**
+   * Where on a person a thing struck: `head` where its flight, about the moment it struck, passed within the ball of
+   * their head, as it would have gone on; else `body`. A person's shape is wider than their head, so the flight is
+   * followed a little past where it met the shape.
+   */
+  const partOf = (thing: Thing, middle: THREE.Vector3): "head" | "body" => {
+    const at = thing.landedAt ?? thing.t;
+    for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
+      if (v.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
+    }
+    return "body";
+  };
+  /**
+   * Whether a thing's flight passed near a person who says it reached them: within `HIT_MARGIN` of their shape (a
+   * capsule from their feet), at any moment of its flight up to a little after now.
+   */
+  const passedNear = (thing: Thing, person: PlayPerson): boolean => {
+    const shape = shapeOf(person);
+    const lo = shape.feet.y + PERSON_SHAPE.radius;
+    const hi = Math.max(lo, shape.feet.y + shape.height - PERSON_SHAPE.radius);
+    const most = PERSON_SHAPE.radius + HIT_MARGIN.metres;
+    const end = Math.min(PLAY_LIMITS.life, thing.t + HIT_MARGIN.seconds);
+    for (let t = 0; t <= end; t += 1 / 60) {
+      const [x, y, z] = shotAt(thing.shot, t);
+      const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
+      if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+    }
+    return false;
+  };
+
   /** A thing reached this visitor: by the rules of this place, it takes from their health, and they say so. */
   const reached = (thing: Thing, at: THREE.Vector3): void => {
     const me = self();
@@ -683,6 +781,8 @@ export function createPlay(o: PlayOptions): Play {
     const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
     const said = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
     if (said) o.tell(said);
+    thing.landedAt ??= thing.t;
+    toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray() as [number, number, number], on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new THREE.Vector3()), o.camera.getWorldQuaternion(new THREE.Quaternion()))), how: "said" });
     hear(thing.item, thing.send.strikes, null);
     if (effect && clock >= own.downUntil) {
       own.value = struck(own.value, effect.take);
@@ -711,6 +811,7 @@ export function createPlay(o: PlayOptions): Play {
       thing.ref = late.ref;
       stick(thing, late.point, null, "world");
       hear(thing.item, thing.send.lands, late.point);
+      toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: late.point.toArray() as [number, number, number], on: "world", object: null, part: null, how: "flown" });
       return;
     }
     // The shapes of the world.
@@ -724,6 +825,7 @@ export function createPlay(o: PlayOptions): Play {
           stick(thing, hit.point, hit.object, "world");
           hear(thing.item, thing.send.lands, hit.point);
           o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray() as [number, number, number], on: "world", object: hit.object, part: null, how: "flown" });
         };
       }
     }
@@ -1098,14 +1200,30 @@ export function createPlay(o: PlayOptions): Play {
         // They say one of somebody's things reached them. It stays on them; whoever sent it is told it landed.
         // Only of a thing that really was sent out and is still about, and only once: nobody can say they were
         // reached by something that never flew.
-        const thing = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
-        if (!thing || thing.agreed || thing.state === "falling" || thing.state === "lying") return;
+        const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
+        const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
+        if (thing?.agreed) return;
+        if (!thing) {
+          // Their word came after the thing was gone, and long enough ago to be forgotten.
+          hitsSeen.late++;
+          return;
+        }
+        // Their word came after it had dropped off them here, or was gone (a slow page, a slow network: 0.6 s is
+        // short): taken all the same, since its flight is checked below, and left where it is.
+        const fell = !here || thing.state === "falling" || thing.state === "lying";
+        // Only of a thing whose flight passed near them, by what this page worked out of it.
+        if (!passedNear(thing, person)) {
+          hitsSeen.dropped++;
+          return;
+        }
+        hitsSeen.kept++;
         thing.agreed = true;
         const feet = shapeOf(person).feet;
         const at = new THREE.Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
-        if (thing.on !== from) stick(thing, at, person.body, from);
+        if (!fell && thing.on !== from) stick(thing, at, person.body, from);
         thing.agreeBy = null;
         hear(thing.item, thing.send.strikes, at);
+        toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray() as [number, number, number], on: from, object: person.body, part: partOf(thing, headMiddle(person.head, person.turn)), how: "said" });
         if (hit.by === o.me()) {
           hear(thing.item, thing.send.tells, null);
           landed++;
@@ -1362,7 +1480,13 @@ export function createPlay(o: PlayOptions): Play {
         stoppedBecause,
         marked: mark.visible,
         bars: Object.fromEntries([...bars].map(([who, b]) => [who, { value: b.value, full: b.full }])),
+        landings: landings.map((l) => ({ ...l })),
+        hits: { ...hitsSeen },
       };
+    },
+    on(_event, fn) {
+      landedFns.add(fn);
+      return () => void landedFns.delete(fn);
     },
     dispose() {
       box?.stop();

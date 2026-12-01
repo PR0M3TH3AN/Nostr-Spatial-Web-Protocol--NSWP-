@@ -55171,6 +55171,8 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/play.ts
+  var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
+  var HIT_MARGIN = { metres: 1, seconds: 0.5 };
   function drawn(width, height, paint2) {
     if (typeof document === "undefined") {
       const blank = new Sprite(new SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
@@ -55495,11 +55497,16 @@ if (fuv.x <= 1.0) {
       position.needsUpdate = true;
       color.needsUpdate = true;
     };
+    const goneThings = /* @__PURE__ */ new Map();
     const gone = (thing) => {
       dropTrail(thing);
       thing.object.removeFromParent();
       const at = things.indexOf(thing);
       if (at >= 0) things.splice(at, 1);
+      if (!thing.agreed) {
+        goneThings.set(`${thing.by}:${thing.shot.id}`, { thing, at: clock });
+        for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
+      }
     };
     const launch = async (by, item2, shot) => {
       const send = item2.sends.find((s) => s.name === shot.name);
@@ -55539,12 +55546,44 @@ if (fuv.x <= 1.0) {
       return { feet: new Vector3(head.x, floor, head.z), height: MathUtils.clamp(head.y - floor + 0.12, 0.6, 2.4) };
     };
     const shapeOf2 = (p) => ({ feet: new Vector3(p.head.x, p.head.y - 1.5, p.head.z), height: 1.62 });
+    const landedFns = /* @__PURE__ */ new Set();
+    const landings = [];
+    const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+    const toldLanded = (came) => {
+      landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+      if (landings.length > 16) landings.shift();
+      o.onLanded?.(came);
+      for (const fn of landedFns) fn(came);
+    };
+    const headMiddle = (eyes, turn) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn ?? new Quaternion()));
+    const partOf = (thing, middle) => {
+      const at = thing.landedAt ?? thing.t;
+      for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
+        if (v2.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
+      }
+      return "body";
+    };
+    const passedNear = (thing, person) => {
+      const shape = shapeOf2(person);
+      const lo = shape.feet.y + PERSON_SHAPE.radius;
+      const hi = Math.max(lo, shape.feet.y + shape.height - PERSON_SHAPE.radius);
+      const most = PERSON_SHAPE.radius + HIT_MARGIN.metres;
+      const end = Math.min(PLAY_LIMITS.life, thing.t + HIT_MARGIN.seconds);
+      for (let t = 0; t <= end; t += 1 / 60) {
+        const [x, y, z] = shotAt(thing.shot, t);
+        const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
+        if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+      }
+      return false;
+    };
     const reached = (thing, at) => {
       const me = self2();
       taken++;
       const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
       const said2 = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
       if (said2) o.tell(said2);
+      thing.landedAt ?? (thing.landedAt = thing.t);
+      toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new Vector3()), o.camera.getWorldQuaternion(new Quaternion()))), how: "said" });
       hear(thing.item, thing.send.strikes, null);
       if (effect && clock >= own2.downUntil) {
         own2.value = struck(own2.value, effect.take);
@@ -55570,6 +55609,7 @@ if (fuv.x <= 1.0) {
         thing.ref = late.ref;
         stick(thing, late.point, null, "world");
         hear(thing.item, thing.send.lands, late.point);
+        toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: late.point.toArray(), on: "world", object: null, part: null, how: "flown" });
         return;
       }
       if (!o.deferred && length > 1e-6) {
@@ -55582,6 +55622,7 @@ if (fuv.x <= 1.0) {
             stick(thing, hit.point, hit.object, "world");
             hear(thing.item, thing.send.lands, hit.point);
             o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
+            toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray(), on: "world", object: hit.object, part: null, how: "flown" });
           };
         }
       }
@@ -55904,14 +55945,26 @@ if (fuv.x <= 1.0) {
         }
         const hit = parseHit(said2);
         if (hit) {
-          const thing = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
-          if (!thing || thing.agreed || thing.state === "falling" || thing.state === "lying") return;
+          const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
+          const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
+          if (thing?.agreed) return;
+          if (!thing) {
+            hitsSeen.late++;
+            return;
+          }
+          const fell = !here || thing.state === "falling" || thing.state === "lying";
+          if (!passedNear(thing, person)) {
+            hitsSeen.dropped++;
+            return;
+          }
+          hitsSeen.kept++;
           thing.agreed = true;
           const feet = shapeOf2(person).feet;
           const at = new Vector3(feet.x + hit.at[0], feet.y + hit.at[1], feet.z + hit.at[2]);
-          if (thing.on !== from) stick(thing, at, person.body, from);
+          if (!fell && thing.on !== from) stick(thing, at, person.body, from);
           thing.agreeBy = null;
           hear(thing.item, thing.send.strikes, at);
+          toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: from, object: person.body, part: partOf(thing, headMiddle(person.head, person.turn)), how: "said" });
           if (hit.by === o.me()) {
             hear(thing.item, thing.send.tells, null);
             landed++;
@@ -56146,8 +56199,14 @@ if (fuv.x <= 1.0) {
           script: scriptState,
           stoppedBecause,
           marked: mark.visible,
-          bars: Object.fromEntries([...bars].map(([who2, b]) => [who2, { value: b.value, full: b.full }]))
+          bars: Object.fromEntries([...bars].map(([who2, b]) => [who2, { value: b.value, full: b.full }])),
+          landings: landings.map((l) => ({ ...l })),
+          hits: { ...hitsSeen }
         };
+      },
+      on(_event, fn) {
+        landedFns.add(fn);
+        return () => void landedFns.delete(fn);
       },
       dispose() {
         box?.stop();
@@ -56907,7 +56966,7 @@ if (fuv.x <= 1.0) {
       },
       ...d.deferredPlay ? { deferred: true } : {},
       me: () => session2?.self.pubkey ?? null,
-      people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new Vector3()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+      people: () => [...avatars.values()].filter((a) => a.target && a.root.visible).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new Vector3()), turn: a.head.getWorldQuaternion(new Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
       itemsMuted: (pubkey) => itemMutes.has(pubkey),
       tell: (said2) => session2?.tellPlay(said2),
       tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
@@ -56924,6 +56983,7 @@ if (fuv.x <= 1.0) {
       },
       ...d.solid ? { solid: d.solid } : {},
       ...d.onStruck ? { onStruck: d.onStruck } : {},
+      ...d.onLanded ? { onLanded: d.onLanded } : {},
       onChange: () => changed()
     }) : null;
     const closeHandsOf = (a) => {
