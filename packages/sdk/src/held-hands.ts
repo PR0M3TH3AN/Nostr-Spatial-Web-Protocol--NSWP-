@@ -30,6 +30,20 @@ export interface HeldModel {
   readonly group: THREE.Group;
   /** Move them as the controller is held now. */
   pose(pad: PadLike | null | undefined): void;
+  /**
+   * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
+   * goes by its grip; null where the hand's file has none.
+   */
+  readonly palm: THREE.Object3D | null;
+  /**
+   * Hold a thing (protocol/17-items.md, "Where it is held from"), or put it down with null. While one is held the
+   * controller isn't drawn, and the hand closes round the thing by the artist's clip for its grip (`hand-<pose>-<side>`,
+   * at how far the grip closes), over `hold`, in place of the trigger, grip and thumb clips. A hand whose file has no
+   * such clip closes by `fingers-squeezed` as far.
+   */
+  hold(grip: { pose: "wrap" | "pinch" | "flat" | "trigger"; amount: number } | null): void;
+  /** What it holds by, for tests: the clip and how far, or null. */
+  readonly holding: { pose: string; amount: number; clip: boolean } | null;
 }
 
 /** Which control the thumb is on, from the xr-standard buttons: A/X lower, B/Y upper, the stick, the thumb rest, or none. */
@@ -89,14 +103,15 @@ export function heldHand(at: string, side: HeldSide, finish: (root: THREE.Object
   let got = made.get(key);
   if (!got) {
     got = Promise.all([loadGlb(`${base}controller-${side}.glb`), loadGlb(`${base}hand-${side}.glb`)])
-      .then(([ctl, hand]) => build(ctl, hand, finish))
+      .then(([ctl, hand]) => buildHeldHand(ctl, hand, side, finish))
       .catch(() => null);
     made.set(key, got);
   }
   return got;
 }
 
-function build(ctl: Loaded, hand: Loaded, finish: (root: THREE.Object3D) => void): HeldModel {
+/** The held hand and controller from their files: exported for tests. */
+export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish: (root: THREE.Object3D) => void): HeldModel {
   const group = new THREE.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
@@ -139,8 +154,19 @@ function build(ctl: Loaded, hand: Loaded, finish: (root: THREE.Object3D) => void
     if (value && min && max) parts[v] = { value, min, max };
   }
   const w = (n: string, v: number) => actions[n]?.setEffectiveWeight(v);
-  return {
+  // The artist's grip clips, held at how far the grip closes rather than played.
+  for (const [n, a] of Object.entries(actions)) if (n.startsWith("hand-")) a.paused = true;
+  let holding: { pose: string; amount: number; clip: boolean } | null = null;
+  const model: HeldModel = {
     group,
+    palm: hand.scene.getObjectByName("palm") ?? null,
+    get holding() {
+      return holding ? { ...holding } : null;
+    },
+    hold(grip) {
+      ctl.scene.visible = !grip;
+      holding = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
+    },
     pose(pad) {
       const b = pad?.buttons ?? [];
       const a = pad?.axes ?? [];
@@ -148,6 +174,23 @@ function build(ctl: Loaded, hand: Loaded, finish: (root: THREE.Object3D) => void
       const grip = b[1]?.value ?? 0;
       const thumb = thumbOn(b);
       w("hold", 1);
+      for (const n of Object.keys(actions)) if (n.startsWith("hand-")) w(n, 0);
+      if (holding) {
+        // Closed round what it holds, by its grip: the trigger, grip and thumb clips stand aside.
+        for (const n of Object.keys(actions)) if (n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-")) w(n, 0);
+        const clip = actions[`hand-${holding.pose}-${side}`];
+        if (clip) {
+          clip.time = holding.amount * clip.getClip().duration;
+          w(`hand-${holding.pose}-${side}`, 1);
+        } else {
+          w("fingers-squeezed", holding.amount);
+          w("fingers-open", 1 - holding.amount);
+          w("index-rest", 1);
+          w("thumb-rest", 1);
+        }
+        mixer.update(0);
+        return;
+      }
       w("index-rest", 1 - trigger);
       w("index-pulled", trigger);
       w("fingers-open", 1 - grip);
@@ -165,4 +208,13 @@ function build(ctl: Loaded, hand: Loaded, finish: (root: THREE.Object3D) => void
       mixer.update(0);
     },
   };
+  // Found from its group by what holds a thing in it (presence.ts), which sees the grip and not the input.
+  group.userData.nswpHeldModel = model;
+  return model;
+}
+
+/** The held hand on a grip, where one is drawn there. */
+export function heldModelOn(grip: THREE.Object3D | null): HeldModel | null {
+  const group = grip?.children.find((c) => c.name === "nswp-held-hand");
+  return (group?.userData.nswpHeldModel as HeldModel | undefined) ?? null;
 }
