@@ -212,7 +212,40 @@ try {
     return { marks: marks.map(([at, n]) => `${at - opened} ${n}`), page: p, loadedMs: ready - start, openedMs: opened - start, per, errors, glbs: log.filter((l) => l.what === "glb asked").map((l) => `${l.at - opened} ${l.item}`) };
   };
   const KINDS = (process.env.KINDS ?? "world,client,own").split(",");
-  for (let run = 0; run < RUNS; run++) for (const kind of KINDS) {
+  // "held": a thing taken in hand in a world alone, on a first visit and on one after the browser's HTTP cache was
+  // cleared (as browsers do under pressure, and as a site in another's frame has its own): how long until it is in
+  // hand, its model fetched or read from the device (item pictures C), and whether its file was asked for again.
+  if (KINDS.includes("held")) {
+    const blaster = coords.find((c) => c.endsWith(":dart-blaster"));
+    const holdOnce = async (p) => {
+      await p.waitForFunction(() => !!window.__nswpTest?.hold, null, { timeout: 60000 });
+      log = [];
+      const at = Date.now();
+      const said = await p.evaluate((item) => window.__nswpTest.hold(item), blaster);
+      return { ms: Date.now() - at, ok: said.ok, glbAsked: log.filter((l) => l.what === "glb asked").length };
+    };
+    const held = [];
+    for (let run = 0; run < RUNS; run++) {
+      const ctx = await guest("world");
+      const p = await ctx.newPage();
+      await p.goto(`https://${WORLD}/`, { timeout: 60000 });
+      const first = await holdOnce(p);
+      await p.waitForTimeout(1500);
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send("Network.clearBrowserCache");
+      await p.reload({ timeout: 60000 });
+      const second = await holdOnce(p);
+      held.push({ first, second });
+      await ctx.close();
+    }
+    results["a thing held, a second visit with the HTTP cache cleared"] = {
+      runs: held,
+      medianFirstMs: median(held.map((h) => h.first.ms)),
+      medianSecondMs: median(held.map((h) => h.second.ms)),
+      secondVisitsThatAskedForTheFile: held.filter((h) => h.second.glbAsked > 0).length,
+    };
+  }
+  for (let run = 0; run < RUNS; run++) for (const kind of KINDS.filter((k) => k !== "held")) {
     const where = { world: "a world alone", client: "under a stand-in client", own: "an own page under its client" }[kind];
     const ctx = await guest(kind);
     const first = await visit(ctx, kind);
