@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's numbers, rounds and moments as data** (games-with-items, step 1; core `item.ts` (`ItemSend.speed`, `.stick`, `.spread`, `.lift`, `ItemRounds`, `Item.rounds`, `Item.plays`, `ItemSoundMoment`, `ROUNDS_LIMITS`, `ITEM_MOMENTS` with `reload`, `reloaded`, `empty`, `away`, `rounds`, `ITEM_LIMITS.clips` 16); protocol/17-items.md; vectors `items.json` `numbers`).
+  - **On `sends`:** `speed=`, `stick=`, `spread=`, `lift=`, each within what anything may.
+  - **`rounds`:** how many of a thing it holds, its reload and the least time between sends (`["rounds", "dart", "5", "reload=1.4", "every=0.3"]`).
+  - **`plays`** ties a moment to one of its own sounds; **`clip`** gains the moments `reload`, `reloaded`, `empty`, `away`, and `rounds` for a count's own clip (`pose#`).
+  - **Written only within their limits;** read without the one word or tag out of them, never refusing the note. **Not acted on yet:** the kit counts and flies by them in the next step.
+
 - **A plan: games played with the items visitors hold** (`docs/plans/games-with-items.md`, approved with five changes and named; nothing built yet). On the owner's pick ("Game needs from kit"): an item's numbers as data in its note, a world told where a sent thing landed, a world's say over an item's supply, a world's own bodies holding and firing the same item with no script run, and which moving part goes with which moment; with a look at whether the blaster shows its clip to its holder (at a desk yes, on a phone no) and one way for a world to ask what the kit's bars cover.
 
 - **protocol/17 says which way a sent thing faces** (`sends`): drawn turned along its flight, its model's +z the way it goes, the other way round from a held item (-z). The agents playground's darts flew tail first for want of it (D175).

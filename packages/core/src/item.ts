@@ -19,7 +19,7 @@ export const ITEM_LIMITS = {
   metres: 4,
   /** How many shapes its hit box may be made of, and how many moments may have an animation. */
   colliders: 8,
-  clips: 8,
+  clips: 16,
   /** The longest an address may be. */
   url: 300,
   /** How many sounds of its own it may name, and how many things it may send out. */
@@ -76,6 +76,28 @@ export interface ItemSend {
    * flew, in the colour of the tint that has the thing's own name, where there is one.
    */
   trail?: number;
+  /**
+   * How it flies, where the item says (docs/plans/games-with-items.md, 1): metres a second, up to
+   * `PLAY_LIMITS.speed`; seconds it stays stuck, up to `PLAY_LIMITS.stick`; how far its aim may be thrown off at
+   * random, in radians either way, up to `PLAY_LIMITS.spread`; and how far it is sent above the aim, in radians,
+   * -0.5 to 0.5. Where said, these are what it flies by, whatever the item's script asks.
+   */
+  speed?: number;
+  stick?: number;
+  spread?: number;
+  lift?: number;
+}
+
+/**
+ * How many of a thing it sends an item holds, and how it is loaded (`rounds`): 1 to 99 of it; a reload of so many
+ * seconds (0.1 to 10), and at least so many seconds between one sent and the next (0.05 to 5). Where an item says
+ * it, the kit keeps the count, whatever its script counts.
+ */
+export interface ItemRounds {
+  of: string;
+  count: number;
+  reload?: number;
+  every?: number;
 }
 
 /**
@@ -167,9 +189,29 @@ export const HAT_BUDGET = {
 export const ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"] as const;
 export type ItemFit = (typeof ITEM_FITS)[number];
 
-/** The moments an item may have an animation for. */
-export const ITEM_MOMENTS = ["idle", "touch", "held", "move", "use"] as const;
+/**
+ * The moments an item may have an animation for (`clip`) and a sound for (`plays`). `reload`: a reload begins;
+ * `reloaded`: it ends; `empty`: one is asked for with none left; `away`: it is put away. `rounds` is the clip for a
+ * count, `#` in its name standing for how many are left (`pose#`): for a clip only.
+ */
+export const ITEM_MOMENTS = ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"] as const;
 export type ItemMoment = (typeof ITEM_MOMENTS)[number];
+/** The moments a sound may go with: every one but a count's. */
+export type ItemSoundMoment = Exclude<ItemMoment, "rounds">;
+
+/** What `rounds` may say. */
+export const ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] } as const;
+/**
+ * How a thing sent may fly, where its item says: each within what anything may, `PLAY_LIMITS`' speed, stick and
+ * spread (said again here, so that this file reads nothing of play's; a test holds them the same), and a lift of
+ * -0.5 to 0.5 radians.
+ */
+export const SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 } as const;
+const flightOk = (key: "speed" | "stick" | "spread" | "lift", n: unknown): n is number =>
+  typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
+const FLIGHT_KEYS = ["speed", "stick", "spread", "lift"] as const;
+const roundsInRange = (n: unknown, [lo, hi]: readonly [number, number]): n is number => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+const roundsOk = (r: ItemRounds) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === undefined || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === undefined || roundsInRange(r.every, ROUNDS_LIMITS.every));
 
 export type ItemCollider =
   | { shape: "box"; centre: [number, number, number]; size: [number, number, number] }
@@ -212,6 +254,10 @@ export interface ItemInput {
   /** Its own sounds, by name. Each is a small file, fetched and checked like its model. */
   sounds?: Record<string, ItemFile>;
   sends?: ItemSend[];
+  /** How many of a thing it sends it holds, and how it is loaded: at most one for each. */
+  rounds?: ItemRounds[];
+  /** Which of its own sounds goes with which moment, for whoever draws it without its script. */
+  plays?: Partial<Record<ItemSoundMoment, string>>;
   effects?: ItemEffect[];
   does?: ItemDoes;
   tints?: ItemTint[];
@@ -241,6 +287,8 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
   script: ItemFile | null;
   sounds: Record<string, ItemFile>;
   sends: ItemSend[];
+  rounds: ItemRounds[];
+  plays: Partial<Record<ItemSoundMoment, string>>;
   effects: ItemEffect[];
   does: ItemDoes;
   tints: ItemTint[];
@@ -257,6 +305,9 @@ export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" |
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const CLIP = /^[\w .-]{1,64}$/;
+/** A count's clip: one `#` for how many are left, in a name that is otherwise a clip's. */
+const ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
+const clipOk = (moment: string, name: string) => (moment === "rounds" ? ROUNDS_CLIP.test(name) && name.length <= 64 : CLIP.test(name));
 
 /** A file's address as it may be used: `https`, of no great length, with a real hash. Null for anything else. */
 function cleanFile(url: unknown, sha256: unknown): ItemFile | null {
@@ -392,6 +443,9 @@ function readSend(t: string[]): ItemSend | null {
       const seconds = Number(sound);
       if (seconds > 0 && seconds <= ITEM_LIMITS.trail) send.trail = seconds;
     }
+    // How it flies: a number out of what anything may is left out, that word alone.
+    const key = FLIGHT_KEYS.find((k) => k === moment);
+    if (key && sound !== undefined && sound !== "" && flightOk(key, Number(sound))) send[key] = Number(sound);
   }
   return send;
 }
@@ -425,7 +479,7 @@ export function buildItem(o: ItemInput & { now: number }): EventTemplate | null 
   for (const moment of ITEM_MOMENTS) {
     const clip = o.clips?.[moment];
     if (clip === undefined) continue;
-    if (!CLIP.test(clip)) return null;
+    if (!clipOk(moment, clip)) return null;
     tags.push(["clip", moment, clip]);
   }
   for (const b of ITEM_BEHAVIORS) if (o.behaviors?.includes(b)) tags.push(["behavior", b]);
@@ -449,7 +503,24 @@ export function buildItem(o: ItemInput & { now: number }): EventTemplate | null 
     const when = SEND_MOMENTS.filter((m) => s[m] !== undefined);
     if (when.some((m) => !PLAIN.test(s[m]!))) return null;
     if (s.trail !== undefined && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail)) return null;
-    tags.push(["sends", s.name, model.url, "glb", model.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...(s.trail === undefined ? [] : [`trail=${said([s.trail])}`])]);
+    if (FLIGHT_KEYS.some((k) => s[k] !== undefined && !flightOk(k, s[k]))) return null;
+    tags.push(["sends", s.name, model.url, "glb", model.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...(s.trail === undefined ? [] : [`trail=${said([s.trail])}`]), ...FLIGHT_KEYS.filter((k) => s[k] !== undefined).map((k) => `${k}=${said([s[k]!])}`)]);
+  }
+  // How many of a thing it holds: one `rounds` for each thing it sends, at most.
+  const sentNames = new Set((o.sends ?? []).map((x) => x.name));
+  const roundsOf = new Set<string>();
+  for (const r of o.rounds ?? []) {
+    if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r)) return null;
+    roundsOf.add(r.of);
+    tags.push(["rounds", r.of, String(r.count), ...(r.reload === undefined ? [] : [`reload=${said([r.reload])}`]), ...(r.every === undefined ? [] : [`every=${said([r.every])}`])]);
+  }
+  // Which of its own sounds goes with which moment.
+  for (const moment of ITEM_MOMENTS) {
+    if (moment === "rounds") continue;
+    const sound = o.plays?.[moment];
+    if (sound === undefined) continue;
+    if (!PLAIN.test(sound) || !o.sounds?.[sound]) return null;
+    tags.push(["plays", moment, sound]);
   }
   for (const e of (o.effects ?? []).slice(0, ITEM_LIMITS.sends)) {
     if (!e || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5) return null;
@@ -503,7 +574,7 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
   const sc = tag("script");
   const clips: Partial<Record<ItemMoment, string>> = {};
   for (const t of getTags(event, "clip").slice(0, ITEM_LIMITS.clips)) {
-    if ((ITEM_MOMENTS as readonly string[]).includes(t[1] ?? "") && CLIP.test(t[2] ?? "")) clips[t[1] as ItemMoment] = t[2]!;
+    if ((ITEM_MOMENTS as readonly string[]).includes(t[1] ?? "") && clipOk(t[1]!, t[2] ?? "")) clips[t[1] as ItemMoment] = t[2]!;
   }
   const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
   const fitsTag = tag("fits")?.slice(1) ?? [];
@@ -512,6 +583,29 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
     .map(readCollider)
     .filter((c): c is ItemCollider => c !== null);
   const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s): s is ItemSend => s !== null);
+  const itemSounds: Record<string, ItemFile> = Object.fromEntries(
+    getTags(event, "sound")
+      .slice(0, ITEM_LIMITS.sounds)
+      .map((t) => [t[1], cleanFile(t[2], t[3])] as const)
+      .filter((s): s is [string, ItemFile] => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null),
+  );
+  // How many of a thing it holds: a `rounds` that names nothing it sends, says a second for one, or is out of the
+  // limits is left out, that tag alone.
+  const rounds: ItemRounds[] = [];
+  for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
+    const r: ItemRounds = { of: t[1] ?? "", count: Number(t[2]) };
+    for (const word of t.slice(3)) {
+      const [key, value] = word.split("=");
+      if (key === "reload" || key === "every") r[key] = Number(value);
+    }
+    if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r)) rounds.push(r);
+  }
+  // Which of its own sounds goes with which moment: one it has, at a moment on the list.
+  const plays: Partial<Record<ItemSoundMoment, string>> = {};
+  for (const t of getTags(event, "plays").slice(0, ITEM_MOMENTS.length)) {
+    const moment = t[1] as ItemSoundMoment;
+    if ((ITEM_MOMENTS as readonly string[]).includes(moment) && moment !== ("rounds" as string) && typeof t[2] === "string" && itemSounds[t[2]] && !plays[moment]) plays[moment] = t[2];
+  }
   // How it is held: a tag out of the limits is dropped, that tag alone, and never the note.
   const box = itemBox({ size, colliders });
   const grips = mainGripFirst(
@@ -540,13 +634,10 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
     guests: tag("guests")?.[1] !== "no",
     // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
     script: sc ? cleanFile(sc[1], sc[2]) : null,
-    sounds: Object.fromEntries(
-      getTags(event, "sound")
-        .slice(0, ITEM_LIMITS.sounds)
-        .map((t) => [t[1], cleanFile(t[2], t[3])] as const)
-        .filter((s): s is [string, ItemFile] => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null),
-    ),
+    sounds: itemSounds,
     sends,
+    rounds,
+    plays,
     effects: getTags(event, "effect")
       .slice(0, ITEM_LIMITS.sends)
       .map((t): ItemEffect | null => {

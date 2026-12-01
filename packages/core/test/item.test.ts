@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_CARRIES, ITEM_KIND, ITEM_LIMITS, itemBox, itemsWords, parseItem, parseWorldEvent, signClass, type ItemGrip, type ItemInput } from "../src/index.js";
+import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_CARRIES, ITEM_KIND, ITEM_LIMITS, ITEM_MOMENTS, itemBox, itemsWords, parseItem, parseWorldEvent, PLAY_LIMITS, SEND_FLIGHT_LIMITS, signClass, type ItemGrip, type ItemInput } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp item test key"));
 const maker = getPublicKey(KEY);
@@ -45,6 +45,8 @@ describe("an item's description", () => {
       script: lantern.script,
       sounds: {},
       sends: [],
+      rounds: [],
+      plays: {},
       effects: [],
       does: {},
       tints: [],
@@ -179,6 +181,97 @@ describe("where an item is held from (grip, carry, muzzle)", () => {
   it("is held within its box: from its colliders, else its size about the middle of its base", () => {
     expect(itemBox({ size: [0.075, 0.24, 0.306], colliders: [] })).toEqual({ min: [-0.0375, 0, -0.153], max: [0.0375, 0.24, 0.153] });
     expect(itemBox({ size: [1, 1, 1], colliders: [{ shape: "sphere", centre: [0, 0.1, 0], radius: 0.1 }, { shape: "box", centre: [0.2, 0.1, 0], size: [0.1, 0.2, 0.1] }] })).toEqual({ min: [-0.1, 0, -0.1], max: [0.25, 0.2, 0.1] });
+  });
+});
+
+describe("an item's numbers, rounds and moments, as data (docs/plans/games-with-items.md, 1 and 5)", () => {
+  const file = (c: string) => ({ url: `https://items.example/${c.repeat(64)}.ogg`, sha256: c.repeat(64) });
+  const blaster: ItemInput = {
+    d: "dart-blaster",
+    title: "Dart blaster",
+    model: lantern.model,
+    size: [0.075, 0.24, 0.306],
+    behaviors: ["holdable"],
+    sounds: { fire: file("1"), reload: file("2"), equip: file("3"), unequip: file("4") },
+    sends: [{ name: "dart", model: lantern.model, size: [0.02, 0.02, 0.09], lands: "fire", trail: 0.22, speed: 40, stick: 3, spread: 0.015 }],
+    rounds: [{ of: "dart", count: 5, reload: 1.4, every: 0.3 }],
+    clips: { use: "fire", reload: "reload", rounds: "pose#" },
+    plays: { use: "fire", reload: "reload", held: "equip", away: "unequip" },
+  };
+  const withTags = (o: ItemInput, more: string[][], drop: string[] = []) => {
+    const e = signed(o);
+    return finalizeEvent({ kind: e.kind, created_at: e.created_at, content: "", tags: [...e.tags.filter((t) => !drop.includes(t[0]!)), ...more] }, KEY);
+  };
+
+  it("are written as words after a send's sounds, a `rounds` and `plays` of their own, and read back the same", () => {
+    const e = signed(blaster);
+    expect(e.tags.find((t) => t[0] === "sends")!.slice(6)).toEqual(["lands=fire", "trail=0.22", "speed=40", "stick=3", "spread=0.015"]);
+    expect(e.tags.filter((t) => ["rounds", "plays"].includes(t[0]!) || (t[0] === "clip" && ["reload", "rounds"].includes(t[1]!)))).toEqual([
+      ["clip", "reload", "reload"],
+      ["clip", "rounds", "pose#"],
+      ["rounds", "dart", "5", "reload=1.4", "every=0.3"],
+      ["plays", "held", "equip"],
+      ["plays", "use", "fire"],
+      ["plays", "reload", "reload"],
+      ["plays", "away", "unequip"],
+    ]);
+    const read = parseItem(e)!;
+    expect(read.sends[0]).toMatchObject({ speed: 40, stick: 3, spread: 0.015 });
+    expect(read.rounds).toEqual([{ of: "dart", count: 5, reload: 1.4, every: 0.3 }]);
+    expect(read.clips).toEqual({ use: "fire", reload: "reload", rounds: "pose#" });
+    expect(read.plays).toEqual({ use: "fire", reload: "reload", held: "equip", away: "unequip" });
+    expect(ITEM_LIMITS.clips).toBe(16);
+    // What a send may say is what anything may fly by.
+    expect([SEND_FLIGHT_LIMITS.speed, SEND_FLIGHT_LIMITS.stick, SEND_FLIGHT_LIMITS.spread]).toEqual([PLAY_LIMITS.speed, PLAY_LIMITS.stick, PLAY_LIMITS.spread]);
+    expect(ITEM_MOMENTS).toEqual(["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"]);
+  });
+
+  it("are never written out of their limits", () => {
+    const send = blaster.sends![0]!;
+    const sending = (o: Partial<typeof send>) => buildItem({ ...blaster, sends: [{ ...send, ...o }], now: T });
+    expect(sending({})).not.toBeNull();
+    expect(sending({ speed: PLAY_LIMITS.speed + 1 })).toBeNull();
+    expect(sending({ speed: 0 })).toBeNull();
+    expect(sending({ stick: PLAY_LIMITS.stick + 1 })).toBeNull();
+    expect(sending({ spread: PLAY_LIMITS.spread + 0.01 })).toBeNull();
+    expect(sending({ lift: 0.6 })).toBeNull();
+    const rounding = (r: Partial<NonNullable<ItemInput["rounds"]>[number]>) => buildItem({ ...blaster, rounds: [{ of: "dart", count: 5, ...r }], now: T });
+    expect(rounding({ count: 0 })).toBeNull();
+    expect(rounding({ count: 100 })).toBeNull();
+    expect(rounding({ count: 2.5 })).toBeNull();
+    expect(rounding({ reload: 0.05 })).toBeNull();
+    expect(rounding({ every: 6 })).toBeNull();
+    expect(rounding({ of: "ball" })).toBeNull();
+    expect(buildItem({ ...blaster, rounds: [{ of: "dart", count: 5 }, { of: "dart", count: 6 }], now: T })).toBeNull();
+    // A sound it doesn't have; a count's clip with no `#`, or one in another moment's.
+    expect(buildItem({ ...blaster, plays: { use: "bang" }, now: T })).toBeNull();
+    expect(buildItem({ ...blaster, clips: { rounds: "pose" }, now: T })).toBeNull();
+    expect(buildItem({ ...blaster, clips: { use: "pose#" }, now: T })).toBeNull();
+  });
+
+  it("are read without the one word or tag out of their limits, never without the note", () => {
+    const sendTag = signed(blaster).tags.find((t) => t[0] === "sends")!;
+    const e = withTags(
+      blaster,
+      [
+        [...sendTag.slice(0, 6), "lands=fire", "speed=900", "stick=3", "spread=x", "lift=0.2", "grip-strength=9"],
+        ["rounds", "dart", "500"],
+        ["rounds", "ball", "5"],
+        ["plays", "use", "bang"],
+        ["plays", "rounds", "fire"],
+        ["plays", "juggle", "fire"],
+        ["clip", "rounds", "pose"],
+      ],
+      ["sends", "rounds", "plays", "clip"],
+    );
+    const read = parseItem(e)!;
+    expect(read.title).toBe("Dart blaster");
+    expect(read.sends[0]).toMatchObject({ lands: "fire", stick: 3, lift: 0.2 });
+    expect(read.sends[0]!.speed).toBeUndefined();
+    expect(read.sends[0]!.spread).toBeUndefined();
+    expect([read.rounds, read.plays, read.clips]).toEqual([[], {}, {}]);
+    // The first `rounds` for a thing is the one read.
+    expect(parseItem(withTags(blaster, [["rounds", "dart", "6"]]))!.rounds).toEqual([{ of: "dart", count: 5, reload: 1.4, every: 0.3 }]);
   });
 });
 

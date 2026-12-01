@@ -93,8 +93,16 @@ What a thing is, is said once by its maker, in an addressable note
 - **`collider`** is its hit box, as simple shapes: a `box` (centre, size), a
   `sphere` (centre, radius) or a `capsule` (centre, radius, height). What
   touches what is worked out from these, never from the drawn shape.
-- **`clip`** ties a moment (`idle`, `touch`, `held`, `move`, `use`) to an
-  animation in the file.
+- **`clip`** ties a moment (`idle`, `touch`, `held`, `move`, `use`;
+  `reload` as a reload begins, `reloaded` as it ends, `empty` when one is
+  asked for with none left, `away` as it is put away) to an animation in
+  the file. And `rounds`, a count's own clip: a name with one `#`, which
+  stands for how many are left (`["clip", "rounds", "pose#"]`: `pose5` full,
+  `pose0` empty). Sixteen at most.
+- **`plays`** ties a moment to one of its own sounds
+  (`["plays", "use", "fire"]`), for whoever draws it without running its
+  script: a world's own body holding it, or someone watching. Any moment but
+  `rounds`.
 - **`behavior`** is what it can be, from a closed list: `holdable`,
   `sittable`, `touchable`, `readable`, `wearable`. A reader ignores one it
   doesn't know.
@@ -116,9 +124,23 @@ What a thing is, is said once by its maker, in an addressable note
   `drops` (it let go and fell), `strikes` (it reached a person), and `tells`
   (heard only by whoever sent it, when it reached a person). And `trail`:
   a streak of light behind it as it flies, so many seconds of its flight
-  long (0.6 at most). Four things at most. **A thing sent is drawn turned
+  long (0.6 at most). And how it flies: `speed=` (metres a second, up to
+  40), `stick=` (seconds it stays stuck, up to 10), `spread=` (how far its
+  aim may be thrown off at random, radians either way, up to 0.1) and
+  `lift=` (radians above the aim, -0.5 to 0.5). Where said, these are what
+  it flies by, whatever its script asks. Four things at most. **A thing sent is drawn turned
   along its flight, its model's +z the way it goes:** the other way round
   from a held item, whose front is its -z.
+- **`rounds`** is how many of a thing it sends it holds, and how it is
+  loaded: `["rounds", "dart", "5", "reload=1.4", "every=0.3"]` is five darts,
+  a 1.4 s reload (0.1 to 10), and at least 0.3 s between one sent and the
+  next (0.05 to 5). 1 to 99, at most one for each thing it sends. Where an
+  item says it, the reader keeps the count, whatever the script counts (as
+  built: the kit keeps it from the next step; see
+  `docs/plans/games-with-items.md`).
+- **Out of their limits,** a maker's tool refuses to sign any of these; a
+  reader leaves out the word or tag out of them, that one alone, and never
+  the note.
 - **`effect`** is what one of those things asks of a person it reaches. It
   is words, never code: take 1 to 5 from their `health`. A reader ignores
   an effect on anything else.

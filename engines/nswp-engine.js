@@ -7756,7 +7756,7 @@ ${roomName}`)));
     metres: 4,
     /** How many shapes its hit box may be made of, and how many moments may have an animation. */
     colliders: 8,
-    clips: 8,
+    clips: 16,
     /** The longest an address may be. */
     url: 300,
     /** How many sounds of its own it may name, and how many things it may send out. */
@@ -7792,9 +7792,17 @@ ${roomName}`)));
     morphs: 0
   };
   var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
-  var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use"];
+  var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"];
+  var ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] };
+  var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
+  var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
+  var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
+  var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+  var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
   var NAME3 = /^[a-z0-9][a-z0-9-]{0,63}$/;
   var CLIP = /^[\w .-]{1,64}$/;
+  var ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
+  var clipOk = (moment, name) => moment === "rounds" ? ROUNDS_CLIP.test(name) && name.length <= 64 : CLIP.test(name);
   function cleanFile(url, sha2562) {
     if (typeof url !== "string" || url.length > ITEM_LIMITS.url || !isHex64(sha2562))
       return null;
@@ -7907,6 +7915,9 @@ ${roomName}`)));
         if (seconds > 0 && seconds <= ITEM_LIMITS.trail)
           send.trail = seconds;
       }
+      const key = FLIGHT_KEYS.find((k) => k === moment);
+      if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound)))
+        send[key] = Number(sound);
     }
     return send;
   }
@@ -7925,13 +7936,31 @@ ${roomName}`)));
     const sc = tag2("script");
     const clips = {};
     for (const t of getTags(event, "clip").slice(0, ITEM_LIMITS.clips)) {
-      if (ITEM_MOMENTS.includes(t[1] ?? "") && CLIP.test(t[2] ?? ""))
+      if (ITEM_MOMENTS.includes(t[1] ?? "") && clipOk(t[1], t[2] ?? ""))
         clips[t[1]] = t[2];
     }
     const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
     const fitsTag = tag2("fits")?.slice(1) ?? [];
     const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
     const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+    const itemSounds = Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null));
+    const rounds = [];
+    for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
+      const r = { of: t[1] ?? "", count: Number(t[2]) };
+      for (const word of t.slice(3)) {
+        const [key, value] = word.split("=");
+        if (key === "reload" || key === "every")
+          r[key] = Number(value);
+      }
+      if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
+        rounds.push(r);
+    }
+    const plays = {};
+    for (const t of getTags(event, "plays").slice(0, ITEM_MOMENTS.length)) {
+      const moment = t[1];
+      if (ITEM_MOMENTS.includes(moment) && moment !== "rounds" && typeof t[2] === "string" && itemSounds[t[2]] && !plays[moment])
+        plays[moment] = t[2];
+    }
     const box = itemBox({ size, colliders });
     const grips = mainGripFirst(getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null));
     const carryWord = tag2("carry")?.[1];
@@ -7954,8 +7983,10 @@ ${roomName}`)));
       guests: tag2("guests")?.[1] !== "no",
       // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
       script: sc ? cleanFile(sc[1], sc[2]) : null,
-      sounds: Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null)),
+      sounds: itemSounds,
       sends,
+      rounds,
+      plays,
       effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
         const take = -Number(t[3]);
         return typeof t[1] === "string" && PLAIN.test(t[1]) && t[2] === "health" && Number.isInteger(take) && take >= 1 && take <= 5 ? { of: t[1], state: "health", take } : null;
