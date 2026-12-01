@@ -12,6 +12,7 @@
  * - **Which hand is which** comes from each input's own handedness, not its slot; until one says, the first slot is
  *   taken as the left.
  */
+import type { HandClosed } from "@nswp/core";
 import * as THREE from "three";
 
 /** What the grips are read from: a Three.js renderer, or anything that answers the same questions. */
@@ -30,6 +31,52 @@ export interface OwnGrips {
   of(side: "left" | "right"): THREE.Object3D | null;
   /** Each frame in a headset, from inside the frame's own drawing: a tracked hand's grip read afresh. */
   tend(): void;
+  /**
+   * How closed a hand is (docs/plans/docent-figure.md, phase 2, slice 3), as of the last `tend`: from a controller,
+   * its trigger and squeeze; from a tracked hand, its pinch and the curl of its other three fingers. Null where it
+   * isn't tracked.
+   */
+  closed(side: "left" | "right"): HandClosed | null;
+}
+
+/**
+ * How a tracked hand's closing is read from its joints, in metres and shares. The pinch: the thumb's and the index's
+ * tips this far apart is fully closed, and `pinchOpen` open. A finger's curl: its tip's distance from its knuckle at
+ * the palm (the metacarpal) against the finger's own length, `curlOpen` straight and `curlClosed` in a fist.
+ */
+export const HAND_READING = { pinchClosed: 0.015, pinchOpen: 0.06, curlOpen: 0.95, curlClosed: 0.5 } as const;
+
+const fingerJoints = (finger: string) => [`${finger}-metacarpal`, `${finger}-phalanx-proximal`, `${finger}-phalanx-intermediate`, `${finger}-phalanx-distal`, `${finger}-tip`];
+
+/** A tracked hand's closing, from its joints' places this frame: null where they can't all be read. */
+function handClosedOf(frame: XRFrame, hand: XRHand, space: XRReferenceSpace): HandClosed | null {
+  const at = (name: string): THREE.Vector3 | null => {
+    const joint = hand.get(name as XRHandJoint);
+    let pose: XRJointPose | undefined;
+    try {
+      pose = joint ? frame.getJointPose?.(joint, space) : undefined;
+    } catch {
+      pose = undefined;
+    }
+    const p = pose?.transform.position;
+    return p ? new THREE.Vector3(p.x, p.y, p.z) : null;
+  };
+  const R = HAND_READING;
+  const share = (v: number, open: number, closed: number) => Math.min(1, Math.max(0, (open - v) / (open - closed)));
+  const thumb = at("thumb-tip");
+  const index = at("index-finger-tip");
+  if (!thumb || !index) return null;
+  const curls: number[] = [];
+  for (const finger of ["middle-finger", "ring-finger", "pinky-finger"]) {
+    const points = fingerJoints(finger).map(at);
+    if (points.some((p) => !p)) return null;
+    const ps = points as THREE.Vector3[];
+    let length = 0;
+    for (let i = 1; i < ps.length; i++) length += ps[i]!.distanceTo(ps[i - 1]!);
+    if (length < 1e-4) return null;
+    curls.push(share(ps[ps.length - 1]!.distanceTo(ps[0]!) / length, R.curlOpen, R.curlClosed));
+  }
+  return { trigger: share(thumb.distanceTo(index), R.pinchOpen, R.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
 }
 
 export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
@@ -42,32 +89,49 @@ export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
     held.matrixAutoUpdate = false;
     held.visible = false;
     (grip.parent ?? o.rig).add(held);
-    const slot = { grip, held, source: null as XRInputSource | null };
+    const slot = { grip, held, source: null as XRInputSource | null, closed: null as HandClosed | null };
     if (grip !== ray) {
       // What it is comes with it; a slot changes hands as controllers are put down and hands taken up.
       grip.addEventListener("connected" as never, ((e: { data?: XRInputSource }) => void (slot.source = e.data ?? null)) as never);
       grip.addEventListener("disconnected" as never, (() => {
         slot.source = null;
+        slot.closed = null;
         held.visible = false;
       }) as never);
     }
     return slot;
   });
   const sideOf = (s: (typeof slots)[number]) => (s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : null);
+  const slotOf = (side: "left" | "right") => {
+    const said = slots.findIndex((s) => sideOf(s) === side);
+    const i = said >= 0 ? said : slots.every((s) => sideOf(s) === null) ? (side === "left" ? 0 : 1) : -1;
+    return i >= 0 ? slots[i] : undefined;
+  };
   return {
     of(side) {
-      const said = slots.findIndex((s) => sideOf(s) === side);
-      const i = said >= 0 ? said : slots.every((s) => sideOf(s) === null) ? (side === "left" ? 0 : 1) : -1;
-      const s = i >= 0 ? slots[i] : undefined;
+      const s = slotOf(side);
       if (!s) return null;
       if (s.grip.visible) return s.grip;
       return s.held.visible ? s.held : null;
+    },
+    closed(side) {
+      const s = slotOf(side);
+      return s && (s.grip.visible || s.held.visible) ? s.closed : null;
     },
     tend() {
       const frame = o.renderer.xr.getFrame?.() ?? null;
       const space = o.renderer.xr.getReferenceSpace?.() ?? null;
       for (const s of slots) {
         const source = s.source;
+        // How closed it is: a controller's trigger and squeeze (xr-standard: buttons 0 and 1), or a tracked hand's.
+        const buttons = source?.gamepad?.buttons;
+        s.closed = source?.hand
+          ? frame && space
+            ? handClosedOf(frame, source.hand, space)
+            : null
+          : buttons
+            ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 }
+            : null;
         if (!frame || !space || !source?.hand || !source.gripSpace) {
           s.held.visible = false;
           continue;
