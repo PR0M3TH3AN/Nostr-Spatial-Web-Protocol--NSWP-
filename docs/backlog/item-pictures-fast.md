@@ -9,13 +9,29 @@
 - **Who:** the kit (the Bag's tiles, the items' fetching); BitPortal's
   shell by vendoring. Briefed the same day, ahead of the Docent's next
   slice.
-- **State:** built and merged on main, not released (2026-11-30): A
-  (PR 733, kept notes), B (PR 736, kept stills) and C (PR 737, kept model
-  files); BitPortal's one line (bitportal PR 283). The owner, asked whether
-  to release after B or wait: "Wait for step three". Measured under a
-  client, until all six tiles are pictured: first visit about 2.3 s, second
-  about 0.3 s (4 to 5 s on both before). C's gain where the browser's own
-  cache misses is not measured. No starter item or hat has a `thumb`.
+- **State:** live (2026-12-01): A, B and C in kit 0.103.0 (PRs 733, 736,
+  737; BitPortal PR 283), and two faults found on the live sites mended in
+  0.103.1.
+  - The owner, on 0.103.0, with a picture of his own room's Bag, every tile
+    a letter: "the items are still not loading", "This is what it looks
+    like after a hard refresh and waiting for 30 sec." Cause: a page of its
+    client's own origin said its Bag's rows up to the client's menu and
+    never its pictures (`picturesOf` skipped the visitor's tabs;
+    `describeWorld` didn't), so no model was ever fetched. Older than A, B
+    and C. PR 740 (`leftOutAbove`).
+  - One tile in two first visits stayed unnamed: a relay's time to answer
+    was counted from its connection, not from its being asked. PR 741
+    (`RELAY_ANSWER_MS`, `ITEM_ASK_AGAIN`).
+  - Measured by the builder. Under a client, until all six tiles are
+    pictured: first visit about 2.3 s, second about 0.3 s (4 to 5 s on both
+    before). An own page under its client: none in a minute before; 3.4 s
+    first, 1.4 s second after. C, a held thing with the browser's cache
+    cleared: 902 ms before, 137 ms after, no model fetched again.
+  - Seen on the live room after 0.103.1 (three read-only looks as a fresh
+    guest): all six pictured on both visits in two; in one, a single tile
+    stayed a letter for 45 s though its model had been fetched. With the
+    builder; cause not known.
+  - No starter item or hat has a `thumb`.
 
 ## How it is today (read from the kit)
 
