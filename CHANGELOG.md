@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent trial's stand-in hands are turned as held** (`trials/docent-entry.ts`): held out to each side, palm down, then a straight wrist, each turned along its forearm as drawn. Since a tracked hand's palm follows the hand's own turn, unturned stand-ins had turned the palms off the forearms (98° to 137°); now 0° to 2.5°, and `trials/docent.mjs` passes all 39 of its checks.
+- **A maker's item with a picture in its model, checked under the rules** (`trials/blob-under-rules.mjs`): a model made in the trial (one triangle, a 2 by 2 picture in its file), taken in hand as any item is. As built, its picture is had; under the rules before 0.107.0 it was refused, as every maker's model's pictures were.
+
 - **A live fault mended: one or two honest hits a round went untaken** on the page of whoever sent the thing (SDK `presence.ts`; the play test view's `hits`; `trials/hits-landed.mjs`). While someone is out (no health left), their figure blinks, and the blink was taken for their leaving: the list of people play reads left out anyone whose figure wasn't drawn that frame. Every hit they said at such a moment came to nobody, and was let go without a count. The list is now everyone in the room this page has placed (unless the crossing hides them all), whatever their figure is doing.
   - **Every way a hit word goes untaken is now counted** (`info().hits`): `again` (each is said twice), `away` (this page not in play), `muted`, `unknown` (not among the people this page knows), with `kept`, `dropped` and `late` as before.
 
