@@ -995,8 +995,24 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   your view (`covers`, NSWP-02), so a world's code is one code. `cover()`
   leaves the sheet out, since it comes and goes and a view moved clear of the
   menu shouldn't move each time; the sheet is in `bounds()` while it is up.
-  Neither tells you when it changes: read them as you lay out. In a headset
-  session nothing is covered.
+  In a headset session nothing is covered.
+- **The same, from your controls, with no menu in hand:** `controls.cover()`
+  answers what the kept menu's `cover()` does, whoever draws it, and zeros
+  where no menu is drawn. `controls.onCover(fn)` (the `cover` event) is told
+  when it changes, measured a moment after the bars change, never each frame.
+  And the same four are on the page's root as CSS variables, kept current:
+  `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`,
+  `--nswp-cover-right`, so your own words keep clear with no script:
+
+  ```css
+  .score { position: fixed; top: calc(var(--nswp-cover-top, 0px) + 8px); right: 12px; }
+  ```
+- **What a visitor holds keeps clear of it too.** On a flat screen it is
+  placed by shares of the view, the same way at a desk and on a phone either
+  way up (`held-view.ts`, `HELD_HOLD`): low to the right and near, seen from
+  behind, turned in a little, its grip off the foot of the view; and moved the
+  least it can to keep clear of the bar and, on a touch screen, the thumb
+  buttons (`heldClearOf`, which a world built here passes).
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give

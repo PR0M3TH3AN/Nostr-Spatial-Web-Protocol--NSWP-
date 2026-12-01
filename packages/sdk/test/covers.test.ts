@@ -152,6 +152,46 @@ describe("the kept menu answers the same two calls, whoever draws", () => {
   });
 });
 
+describe("any world's own code reads what the menu covers from its controls (`controls.cover()`, games-with-items step 6)", () => {
+  it("is told by the kept menu, whoever draws, a moment after a change; and hears of each change once", async () => {
+    for (const has of [false, true]) {
+      const controls = createControls({ title: "The Gallery" });
+      const above: MenuAbove = {
+        ready: Promise.resolve(has),
+        has,
+        onChange: () => () => {},
+        menu: { open: false, setOpen: () => {}, cover: () => ({ top: 48, bottom: 64, left: 0, right: 0 }), bounds: () => [] },
+        dispose: () => {},
+      };
+      const own = { open: false, setOpen: () => {}, setHidden: () => {}, remove: () => {}, cover: () => ({ top: 40, bottom: 56, left: 0, right: 0 }), bounds: () => [] } as unknown as Hud;
+      const heard: unknown[] = [];
+      controls.onCover((c) => void heard.push(c));
+      expect(controls.cover()).toEqual(NONE);
+      const menu = keepMenu(controls, above, () => own);
+      await menu.ready;
+      await vi.advanceTimersByTimeAsync(100);
+      const said = has ? { top: 48, bottom: 64, left: 0, right: 0 } : { top: 40, bottom: 56, left: 0, right: 0 };
+      expect(controls.cover()).toEqual(said);
+      // A change to the controls that leaves the bars as they were: measured again, and nothing heard.
+      controls.add({ id: "a-thing", section: "play", label: "A thing", act: () => {} });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(heard).toEqual([said]);
+      // Hidden, as in a headset: nothing covered, and that heard.
+      menu.setHidden(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(controls.cover()).toEqual(NONE);
+      expect(heard).toEqual([said, NONE]);
+      menu.remove();
+    }
+  });
+
+  it("keeps whole pixels, and nothing that isn't a number", () => {
+    const controls = createControls({ title: "The Gallery" });
+    controls.setCover({ top: 40.4, bottom: -3, left: Number.NaN, right: 12 } as never);
+    expect(controls.cover()).toEqual({ top: 40, bottom: 0, left: 0, right: 12 });
+  });
+});
+
 describe("a client says what its menu covers of the frame", () => {
   const WORLD = "https://gallery.example";
   /**

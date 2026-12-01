@@ -209,7 +209,8 @@ inner elements by class name instead.
 - **A script hears and asks:** the events `sent`, `empty`, `reloading`, `reloaded`; the ask `reload`.
 - **In a room:** nothing new.
 - **In the kit:** `PlayOptions.onLanded` / `play.on("landed")` (and `onStruck` kept), `play.supply`, `play.refill`,
-  `play.sentBy`, `play.bodyHolds`, `play.sendFor`, `ITEM_LIMITS.clips` 16, `controls.cover()`, the `cover` event, and
+  `play.sentBy`, `play.bodyHolds`, `play.sendFor`, `ITEM_LIMITS.clips` 16, `controls.cover()`, the `cover` event (as built,
+  `controls.onCover`), and
   the CSS variables `--nswp-cover-top`, `-bottom`, `-left`, `-right`.
 - **Named:** `PLAY_LIMITS.flownEach` (12), and the world's raised ceiling's hard top (192, `PLAY_LIMITS.flownTop`).
 - **Proposed in step 5, for the orchestrator to confirm:** `PlayOptions.flownMost` (a world's own ceiling), `PlayBody`
@@ -305,6 +306,30 @@ inner elements by class name instead.
   What is left is mostly one ray a step against the world's shapes, which grows with how many shapes a world has.
   Not measured on a Quest, which is slower than this machine: 192 at once is for a world that has measured itself on
   one, which is why it is the world's to raise and not the kit's default.
+
+## Step 6, as built: the held thing on every screen, and what the menu covers
+
+- **Placed by shares of the view, the same rule at a desk and on a phone** (SDK `held-view.ts`, used by `placeMine`
+  in `presence.ts`): the playground's way (`src/embed/held-view.ts`, D177) with its hold (D178), `HELD_HOLD`:
+  across 0.72, down 0.9, turned in 0.07 rad (tipped 0.05, canted 0.02), no more than 0.3 of the view's width or 0.62
+  of its height. **Yes, one rule for desk and phone:** by shares it is in the same corner and about the same size on
+  every screen, and the narrow case is gone. The plan's 0.35 rad was too much: tried in pictures, it shows the thin
+  grip flat on, as D178 found; 0.18 shows little more of the clip than placement does.
+- **Sized by its near end:** a thing held from behind runs away from the eye, and its near end is what fills the
+  view. Sized at its middle (the playground's measure), the blaster on a phone upright took half the view.
+- **Clear of what is pressed** (`clearOf`, `heldClearOf`): the bar at the foot, and on a touch screen the thumb
+  buttons. It moves the least it can: across first (at a desk, past the bar in the middle), then up (on a phone
+  upright the thumb buttons fill the corner and the bar the foot, so it rises above Reload). A grip running off the
+  foot of the view is never in the way.
+- **No light of its own:** in the Grove the world's own light shows it at every screen shape, as before. A light of
+  its own would light more than the thing and change every lit material's program in the world. Not tried in a dark
+  world; if one shows it too dark, that is a later step.
+- **`controls.cover()`, `controls.onCover(fn)` (the `cover` event) and the CSS variables `--nswp-cover-*`**: told by
+  the kept menu (`keepMenu`, `controls.setCover`) a moment after the controls, the answer from above or the window's
+  size change; never each frame. Whoever draws the menu: the world's own, or a client's above.
+- **Measured** (`trials/held-view.mjs`): wide desk 1440 × 900, desk 1100 × 700, a narrow window 500 × 800, a phone
+  upright 390 × 844 and on its side 844 × 390 (touch). The blaster is shown at each, clear of the thumb buttons,
+  and the cover read by `controls.cover()` equals its CSS variables.
 
 ## Order, once answered (each its own PR)
 

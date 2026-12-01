@@ -13,6 +13,7 @@ import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import { clearOf, HELD_HOLD, heldSize, placeInView, type HeldCover, type ViewHold } from "./held-view.js";
 import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
@@ -89,6 +90,13 @@ export interface PresenceOptions {
    * served. Left out, items are shapes here and do nothing of their own.
    */
   itemScripts?: boolean | ItemBoxOptions;
+  /**
+   * What a held thing keeps clear of on a flat screen, in the page's pixels: the bar and, on a touch screen, the thumb
+   * buttons (held-view.ts). Asked as it is placed. Left out, nothing.
+   */
+  heldClearOf?: () => HeldCover[];
+  /** For a trial trying holds: one in place of the kit's (`HELD_HOLD`), or null for the kit's. */
+  heldHold?: () => ViewHold | null;
   /** The world's sounds: an item's own sounds are played through them, at the visitor's own volume. */
   sounds?: PlayOptions["sounds"];
   /** Whether a shape of this world is solid to things items send out. Left out, every mesh that can be seen is. */
@@ -275,6 +283,11 @@ export interface Presence {
    * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
    */
   readonly heldBob: [number, number];
+  /**
+   * Where what they hold shows on a flat screen, in the page's pixels (its box's corners projected), or null with
+   * nothing in hand or in a headset: for a trial to see it is clear of what is pressed.
+   */
+  heldOnView(): { x: number; y: number; w: number; h: number } | null;
   /**
    * Aim along the sight of what is in hand, at a desk, or stop: it is brought up to the eye, and they see as much
    * narrower as the item asks (never narrower than a little under half). Nothing happens for an item with no sight.
@@ -811,18 +824,17 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!mineModel) return;
     const described = mine ? (d.items?.known(mine) ?? null) : null;
     if (now < 0) {
-      // Near enough to fill about a third of the height of the view, whatever its size: a thing in the hand, not a
-      // speck in the corner. To the right, clear of the bar in the middle; and on a screen taller than it is wide,
-      // where the bar runs the whole way across, above it.
-      const size = described?.size ?? [0.2, 0.3, 0.2];
-      const acts = !!described?.does.use;
-      const tall1 = Math.tan(THREE.MathUtils.degToRad((fovBase ?? d.camera.fov) / 2));
-      const narrow = d.camera.aspect < 1;
-      // On a screen taller than it is wide there is less room across: it is a smaller share of the height there.
-      const far = THREE.MathUtils.clamp(size[1] / (2 * tall1 * (narrow ? 0.24 : acts ? 0.4 : 0.3)), 0.4, 0.95);
-      const tall = tall1 * far;
-      const wide = tall * d.camera.aspect;
-      hip.set(narrow ? wide * 0.5 : Math.min(wide * 0.6, wide - size[0] * 0.6), narrow ? -tall * 0.56 : -tall * 0.99, -far);
+      // By shares of the view, the same at a desk and on a phone either way up (held-view.ts): low to the right and
+      // near, seen from behind, its grip off the foot of the view, turned in only a little (D178); moved the least it
+      // can to keep clear of the bar and, on a touch screen, the thumb buttons.
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      // The view fills the page: its size in the page's pixels, what covers it is said in.
+      const view = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+      const hold = clearOf(view, d.heldHold?.() ?? HELD_HOLD, size, d.heldClearOf?.() ?? []);
+      const at = placeInView(view, hold, size);
+      const far = at.depth;
+      // Its middle there: a model stands on its base.
+      hip.set(at.x, at.y - size.tall / 2, at.z);
       const aim = described?.aim ?? null;
       sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
       if (aim) {
@@ -841,8 +853,8 @@ export function createPresence(d: PresenceOptions): Presence {
       // In step with their walking, a little: scaled by how far off it is drawn, so it is the same in the picture.
       mineModel.position.x += bob.x * far;
       mineModel.position.y += bob.y * far;
-      // Something that is pointed is turned a little toward the middle, as a hand holds it.
-      mineModel.rotation.set(0, acts ? 0.1 * (1 - sightK) : 0, 0);
+      // Turned as it is held, a little toward the middle; straight while raised to the eye.
+      mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
     }
     if (now >= 0) {
       if (now !== inHand) endSight();
@@ -1887,6 +1899,30 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     get heldBob() {
       return [bob.x, bob.y] as [number, number];
+    },
+    heldOnView() {
+      if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+      d.camera.updateMatrixWorld(true);
+      mineModel.updateMatrixWorld(true);
+      // Its own points projected, as it is drawn: its silhouette's box, not its box's.
+      const xs: number[] = [];
+      const ys: number[] = [];
+      const p = new THREE.Vector3();
+      mineModel.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const at = mesh.isMesh && mesh.visible ? (mesh.geometry?.getAttribute("position") as THREE.BufferAttribute | undefined) : undefined;
+        if (!at) return;
+        const every = Math.max(1, Math.floor(at.count / 2000));
+        for (let i = 0; i < at.count; i += every) {
+          p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+          xs.push(((p.x + 1) / 2) * innerWidth);
+          ys.push(((1 - p.y) / 2) * innerHeight);
+        }
+      });
+      if (!xs.length) return null;
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
     },
     get holdingHand() {
       return mine ? hand() : -1;
