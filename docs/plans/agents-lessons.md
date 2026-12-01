@@ -1952,6 +1952,42 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Flushed from cover: the popper, Flush Out and Get Clear (D169, 2026-12-01; free)
+
+- **The owner:** "Yes please continue" (the next squad tactic: flushing a
+  player from cover with a thrown thing, with a tell).
+- **The popper** (`sim.ts`): 0.5 s winding up with "Popper out!" called;
+  about a second in the air over low walls, a red ring on the floor where
+  it will burst; 1.8 s on the floor with the ring blinking faster; then two
+  hits to everyone within 2.5 m with nothing tall between, friend or not.
+  Never through a tall wall.
+- **Flush Out** (key `flush`): an enemy dug in behind low cover for 3 s, 5
+  to 14 m off, no friend near, is thrown at. One at a time for a side, none
+  again for 8 s.
+- **Get Clear** (innate, the frozen rivals too): out of a popper's reach
+  before it bursts, so the measure is against fighters who can answer it.
+- **Fair fight,** 60 seeds, four set-ups, both scorings: no difference
+  seen; it changed 5 to 7 fights in 60, because fighters on the same rules
+  seldom stay down 3 s. Off in `ALL_ON` and `FIGHT_ON`; on in `WAVE_ON`.
+- **In the yard:** a red line tells the visitor which popper to move from,
+  how far and how long ("Popper at your feet: move! 1.9 s"), with sounds on
+  throw and burst. The visitor carries none.
+- **Checked:** the full gate (111 files, 1,118 tests); five new tests; the
+  yard by a script in a headless browser (thrown at 4.3 s at a crouched
+  visitor, the warning clear of the kit's bars, the ring seen from above,
+  hostiles getting clear of their own). Not checked: played by a person
+  (whether 1.8 s is enough at a walk, on a phone above all); a headset.
+  Not done: a visitor behind a tall block is not thrown at; the visitor has
+  no popper; a landed popper is known by distance, not through the arena's
+  hearing. On `agents/playground` (ba6ae9e), not merged.
+- *For agents:* the answer to an attack (Get Clear) is innate and the
+  attack is the skill; else the measure is against fighters who cannot
+  answer. A thrown thing is an item with a fuse, a reach and a harm:
+  declared by a world, it could be a water balloon or a snowball with no
+  change to the rules.
+- *For worlds:* a danger to move from must be said on the page however the
+  visitor is looking: a ring on the floor is not seen by one facing away.
+
 ## Hostiles that call out and take turns; the page's words clear of the kit's bars (D168, 2026-12-01; free)
 
 - **The owner:** "Yes please continue" (the squad tactics that made FEAR
