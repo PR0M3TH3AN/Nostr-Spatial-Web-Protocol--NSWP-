@@ -221,8 +221,11 @@ try {
       await p.waitForFunction(() => !!window.__nswpTest?.hold, null, { timeout: 60000 });
       log = [];
       const at = Date.now();
-      const said = await p.evaluate((item) => window.__nswpTest.hold(item), blaster);
-      return { ms: Date.now() - at, ok: said.ok, glbAsked: log.filter((l) => l.what === "glb asked").length };
+      let said = await p.evaluate((item) => window.__nswpTest.hold(item), blaster);
+      // A thing that runs logic of its own is asked about first; the second press is the visitor's yes.
+      const asked = said.ok ? null : said.said;
+      if (!said.ok) said = await p.evaluate((item) => window.__nswpTest.hold(item), blaster);
+      return { ms: Date.now() - at, ok: said.ok, asked, said: said.said, glbAsked: log.filter((l) => l.what === "glb asked").length };
     };
     const held = [];
     for (let run = 0; run < RUNS; run++) {
