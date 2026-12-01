@@ -1952,6 +1952,39 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Headshots; the made voices kept between visits; the gate's slow worker found (D173, 2026-12-01; free)
+
+- **The owner,** playing the real darts: "can we add headshot increased
+  damage? And where did the voice barks go?"
+- **Where the voices went:** they still spoke, but every page reload threw
+  the made lines away and made all 43 again, and a line not made yet is not
+  said; a reload had been asked for after every change, on a busy machine.
+  Made lines are now kept in the browser's own store (IndexedDB, nothing
+  leaves the machine) and are ready at once on a reload, with no engine
+  fetched. Checked in a headless browser across a reload.
+- **Headshots:** a named shot landing on the top 0.32 m of a body takes
+  more. In the yard a dart to the head takes two, to the body one, for
+  everyone. 0 in every arena unless a game says, so no earlier round
+  changes. The page says "Headshot!", marks the sight red and ticks twice.
+- **The gate:** since D171 it had ended with every test passing and the
+  runner reporting a worker slow to answer, put down to load in D171 and
+  D172. It was load and a test: `fair.test.ts` works for 76 s with no pause
+  against the runner's 60 s wait. Every test now pauses a moment after
+  itself (`test/setup.ts`). Full gate after: 1,146 tests, build and secrets
+  check passed, at the same load.
+- **Checked:** four new tests; the full gate clean; in the page a script
+  walked in on the keys and landed three darts on heads ("Headshot!" shown;
+  hit and tick played). Not checked: how the voices sound; whether two for
+  a head is right; a headset and a phone. On `agents/playground` (000fbfc),
+  not merged.
+- *For agents and worlds:* what is slow to make and the same for every
+  visitor should be kept, or better shipped (bake the lines at build).
+  Where on a body a sent thing landed is the world's to say and to price;
+  the kit's `effect` is one number.
+- *For every session's gate:* "Timeout calling onTaskUpdate" with all tests
+  passing is a test that works past the runner's wait without a pause, not
+  only a busy machine. A failure put down to load twice is worth a look.
+
 ## The yard plays the kit's own dart blaster: real darts, their sounds, packs afloat (D172, 2026-12-01; free)
 
 - **The owner,** having walked in and played: "Yes it works. can we
