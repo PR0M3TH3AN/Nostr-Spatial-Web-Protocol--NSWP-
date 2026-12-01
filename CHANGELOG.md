@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.103.0
+
 - **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).
   - **A model's file is kept** once its bytes matched its hash and the kit's reader took it, and checked against its hash again each time it is read: a thing held, worn or pinned, or turning in the Bag, is read from the device on the next visit. 32 MB at most, the least recently used first; a first visit never waits for the keep.
   - **A `thumb` stands in only while its model may yet be drawn:** where drawing it was given up on, the model was refused, or 20 seconds have passed, the tile shows the item's letters.
