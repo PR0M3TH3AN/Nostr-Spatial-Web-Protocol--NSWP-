@@ -21,7 +21,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { emojiOnly, generatedLook, type Look, type PlayerSize } from "@nswp/core";
+import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
@@ -50,6 +50,25 @@ export interface DocentOptions {
   designation?: DocentDesignation | null;
   /** Their pass checked out, so the mark they wear is their identity key's. Never set on anyone's say-so. */
   proven?: boolean;
+}
+
+/** The artist's hand clips (`hand-<pose>-<side>`, each from open at 0 s to closed at 1 s; the fingers only). */
+export type DocentHandPose = "relaxed" | "wrap" | "pinch" | "point" | "trigger" | "flat";
+/** A hand at rest: the relaxed clip, half way. */
+const DOCENT_HAND_REST = { pose: "relaxed" as DocentHandPose, amount: 0.5 };
+
+/**
+ * What a hand does for how closed it is said to be (`hands`, in tenths up to 0.9, so 0.9 is fully closed), and
+ * whether it holds a thing whose first press is a trigger.
+ */
+export function docentHandPose(c: { trigger: number; squeeze: number }, holdsTrigger = false): { pose: DocentHandPose; amount: number } {
+  const t = Math.min(1, Math.max(0, c.trigger / 0.9));
+  const q = Math.min(1, Math.max(0, c.squeeze / 0.9));
+  if (holdsTrigger) return { pose: "trigger", amount: t };
+  if (q > 0 && t > 0) return { pose: "wrap", amount: q };
+  if (q > 0) return { pose: "point", amount: q };
+  if (t > 0) return { pose: "pinch", amount: t };
+  return { ...DOCENT_HAND_REST };
 }
 
 /** How a Docent moves this frame: fully, its limbs set a few times a second, or gliding without a step. */
@@ -101,6 +120,16 @@ export interface DocentFigure extends Figure {
   setSize(size: PlayerSize | null, o?: { ease?: boolean }): void;
   /** The size it is drawn to, or null for its own. */
   readonly size: PlayerSize | null;
+  /**
+   * Close its hands as its visitor's are (the room word `hands`, docs/plans/docent-figure.md, phase 2, slice 3), or
+   * open them at rest with null. Each hand takes the artist's clip for what it is doing, sampled at how far: holding
+   * a thing whose first press is a trigger in that hand (`trigger`), `hand-trigger` at the trigger; the squeeze with
+   * no trigger, `hand-point` at the squeeze; both, `hand-wrap` at the squeeze; the trigger alone, `hand-pinch` at the
+   * trigger; neither, `hand-relaxed`. It closes toward that over a few frames, never at a jump.
+   */
+  setHands(hands: HandsClosed | null, o?: { trigger?: "left" | "right" | null }): void;
+  /** What each hand is doing and how far, as it closes toward it: for tests. */
+  readonly closing: Record<"left" | "right", { pose: DocentHandPose; amount: number }>;
   /** How that size is drawn (`docentFit`), or null: for tests. */
   readonly fit: DocentFit | null;
   /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
@@ -441,6 +470,8 @@ interface Body {
    * hand and how far out of the palm (the file's `leftPalm` and `rightPalm`). A tracked hand's grip goes there.
    */
   palms: Record<number, { along: number; out: number }>;
+  /** Close a hand's fingers toward the artist's clip for `pose` at `amount` (0 open to 1 closed), by `k` of the way. */
+  closeHand(side: number, pose: DocentHandPose, amount: number, k: number): void;
 }
 interface Limb {
   side: number;
@@ -480,18 +511,32 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     if (!own.has(name)) own.set(name, name === "body" ? paintedBody(mesh.material as THREE.MeshStandardMaterial, paint) : mesh.material.clone());
     mesh.material = own.get(name)!;
   });
-  // The hands at rest, a little curled: the artist's `hand-relaxed-*` clips, held half way.
-  for (const side of ["left", "right"]) {
-    const clip = file.clips.find((c) => c.name === `hand-relaxed-${side}`);
-    for (const t of clip?.tracks ?? []) {
-      const [name, path] = t.name.split(".");
-      const b = name ? model.getObjectByName(name) : undefined;
-      if (!b || path !== "quaternion") continue;
-      // Three's types leave out a track's own interpolant.
-      const at = (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
-      b.quaternion.fromArray(at.evaluate(clip!.duration * 0.5) as unknown as number[]);
+  // The artist's hand clips, by side and pose: each finger bone's track, sampled at an amount (open 0 s, closed 1 s).
+  const fingerTracks: Record<number, Partial<Record<DocentHandPose, { bone: THREE.Object3D; at: THREE.Interpolant; duration: number }[]>>> = { 1: {}, [-1]: {} };
+  for (const [sideNum, side] of [[1, "left"], [-1, "right"]] as const) {
+    for (const pose of ["relaxed", "wrap", "pinch", "point", "trigger", "flat"] as const) {
+      const clip = file.clips.find((c) => c.name === `hand-${pose}-${side}`);
+      if (!clip) continue;
+      fingerTracks[sideNum]![pose] = clip.tracks.flatMap((t) => {
+        const [name, path] = t.name.split(".");
+        const b = name ? model.getObjectByName(name) : undefined;
+        // Three's types leave out a track's own interpolant.
+        return b && path === "quaternion" ? [{ bone: b, at: (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant(), duration: clip.duration }] : [];
+      });
     }
   }
+  const fingerWant = new THREE.Quaternion();
+  const closeHand = (side: number, pose: DocentHandPose, amount: number, k: number) => {
+    const tracks = fingerTracks[side]?.[pose] ?? fingerTracks[side]?.relaxed ?? [];
+    for (const t of tracks) {
+      fingerWant.fromArray(t.at.evaluate(t.duration * Math.min(1, Math.max(0, amount))) as unknown as number[]);
+      if (k >= 1) t.bone.quaternion.copy(fingerWant);
+      else t.bone.quaternion.slerp(fingerWant, k);
+    }
+  };
+  // The hands at rest, a little curled.
+  closeHand(1, DOCENT_HAND_REST.pose, DOCENT_HAND_REST.amount, 1);
+  closeHand(-1, DOCENT_HAND_REST.pose, DOCENT_HAND_REST.amount, 1);
   const hands: Record<number, THREE.Object3D> = { 1: bone("leftHand"), [-1]: bone("rightHand") };
   // The palm from the wrist, as built (the playground's palm node: 6.35 cm on along the hand, 3 cm out of the palm).
   const palmOf = (side: number, name: string) => {
@@ -550,6 +595,7 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     head: bone("head"),
     lods: ["LOD0", "LOD1", "LOD2"].map((n) => model.getObjectByName(n)),
     palms,
+    closeHand,
     accessory,
     materials: [...own.values()],
     // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
@@ -602,6 +648,10 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const materials: THREE.Material[] = [];
   /** The size it is drawn to and how; and its legs and arms in the world's metres, which its walker steps with. */
   let sized: PlayerSize | null = null;
+  /** How closed its visitor's hands are, as said, and which hand holds a thing with a trigger. */
+  let handsSaid: HandsClosed | null = null;
+  let triggerIn: "left" | "right" | null = null;
+  const closing: Record<"left" | "right", { pose: DocentHandPose; amount: number }> = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
   let fitted: DocentFit | null = null;
   let scale = 1;
   /** The size it is growing or shrinking to, eased, or null. */
@@ -812,6 +862,13 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       if (gripped) b.turnHand(m.side, gripped.fingers, gripped.palm);
       else b.turnHand(m.side, hand.clone().sub(elbow), new THREE.Vector3(-m.side, 0, -0.35));
     });
+    // Its hands close as its visitor's do, toward the artist's clip for it over a few frames.
+    const closeBy = 1 - Math.exp(-dt * 14);
+    for (const [side, name] of [[1, "left"], [-1, "right"]] as const) {
+      const handPose = handsSaid ? docentHandPose(handsSaid[name], triggerIn === name) : { ...DOCENT_HAND_REST };
+      closing[name] = handPose;
+      b.closeHand(side, handPose.pose, handPose.amount, closeBy);
+    }
     // Where it looks: the rest of the head's turn, and its tilt, within what a neck does.
     const yaw = THREE.MathUtils.clamp(wrapTurn(want - heading), (-NECK.turn * Math.PI) / 180, (NECK.turn * Math.PI) / 180);
     const pitch = THREE.MathUtils.clamp(headEuler.x, (-NECK.down * Math.PI) / 180, (NECK.up * Math.PI) / 180);
@@ -839,6 +896,13 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    setHands(next, o = {}) {
+      handsSaid = next;
+      triggerIn = o.trigger ?? null;
+    },
+    get closing() {
+      return { left: { ...closing.left }, right: { ...closing.right } };
+    },
     setSize(next, o = {}) {
       if (o.ease && next) {
         // From the standard Docent where it had no size: its own reach, at the eye height worlds stand it at.

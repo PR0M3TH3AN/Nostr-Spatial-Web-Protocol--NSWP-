@@ -18,6 +18,7 @@ import { LEAST_PRICE_SATS, readListing, termWords } from "../packages/core/src/l
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
 import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
+import { buildHands, parseHands } from "../packages/core/src/hands.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
@@ -2069,6 +2070,33 @@ const files: Record<string, unknown> = {
     read,
     links,
     reported,
+  };
+}
+
+// ---- How closed a visitor's hands are (docs/plans/docent-figure.md, phase 2, slice 3): the room word `hands`.
+{
+  const said = [
+    { name: "the_right_grip_squeezed", hands: { left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0.9 } }, word: "hands:0009" },
+    { name: "to_the_tenth", hands: { left: { trigger: 0.34, squeeze: 0.06 }, right: { trigger: 0.55, squeeze: 0.14 } }, word: "hands:3161" },
+    { name: "fully_closed_is_said_as_9", hands: { left: { trigger: 1, squeeze: 1 }, right: { trigger: 0.96, squeeze: 0.94 } }, word: "hands:9999" },
+    { name: "none_is_open", hands: null, word: "hands:0000" },
+    { name: "nothing_below_open", hands: { left: { trigger: -1, squeeze: 0 }, right: { trigger: 0, squeeze: 0 } }, word: "hands:0000" },
+  ];
+  for (const c of said) expectEqual(`hands/build ${c.name}`, buildHands(c.hands), c.word);
+  const read = [
+    { name: "the_right_grip_squeezed", word: "hands:0009", expect: { left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0.9 } } },
+    { name: "a_pinch_and_a_point", word: "hands:3161", expect: { left: { trigger: 0.3, squeeze: 0.1 }, right: { trigger: 0.6, squeeze: 0.1 } } },
+    { name: "three_digits", word: "hands:009", expect: null },
+    { name: "a_tenth_past_nine", word: "hands:00910", expect: null },
+    { name: "not_a_digit", word: "hands:00a0", expect: null },
+    { name: "empty", word: "hands:", expect: null },
+  ];
+  for (const c of read) expectEqual(`hands/read ${c.name}`, parseHands(c.word), c.expect);
+  files["hands.json"] = {
+    description:
+      "How closed a visitor's hands are (docs/plans/docent-figure.md, phase 2, slice 3), said to a room as `hands:<lt><ls><rt><rs>`: four digits in tenths, the left trigger, the left squeeze, the right trigger and the right squeeze, 0 open to 9 fully closed (anything from 0.95 up is said as 9). From a controller, its trigger and squeeze buttons; from a tracked hand, the trigger is the pinch and the squeeze how far its other three fingers are curled. None tracked is `hands:0000`. `said`: hands as they are said. `read`: a word as a receiver reads it, or null for anything else.",
+    said,
+    read,
   };
 }
 

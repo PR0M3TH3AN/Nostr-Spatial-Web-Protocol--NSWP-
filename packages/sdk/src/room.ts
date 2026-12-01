@@ -52,6 +52,10 @@ import {
   parseWear,
   buildSize,
   parseSize,
+  buildHands,
+  handsClosedAny,
+  parseHands,
+  type HandsClosed,
   type PlayerSize,
   AVATAR_KIND,
   LOOK_NOTE_LIMIT,
@@ -114,6 +118,11 @@ export interface Member {
    * size" off. Each viewer fits its figure to it within what that figure can draw.
    */
   size?: PlayerSize;
+  /**
+   * How closed their hands are, as their headset read them (the room word `hands`, docs/plans/docent-figure.md,
+   * phase 2, slice 3): left out while both are open.
+   */
+  hands?: HandsClosed;
   /**
    * They joined after this visitor did: their joining hello was signed after this visitor joined. Such a person is
    * the one arriving, and steps aside themselves if they find themselves inside this visitor (protocol/01-worlds.md,
@@ -214,6 +223,8 @@ interface Events {
   wearing: (member: Member, worn: { item: string; tints: Record<string, string> }) => void;
   /** A member said their size, or that they have none now: the size, or null. */
   size: (member: Member, size: PlayerSize | null) => void;
+  /** A member's hands closed or opened (`hands`): how closed each is now. */
+  hands: (member: Member, hands: HandsClosed) => void;
   /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
   face: (member: Member, emoji: string) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
@@ -278,6 +289,8 @@ interface Peer {
   faceAt?: number;
   /** When their size was last taken. */
   sizeAt?: number;
+  /** When how closed their hands are was last taken. */
+  handsAt?: number;
   /** What that note came to, checked once for the key their pass names: its signature isn't checked again at every redraw. */
   avatarRead?: { text: string; author: string; model: LookModel | undefined };
   /** The last pass they showed, word for word, so the same one isn't checked twice. */
@@ -385,6 +398,11 @@ export const AVATAR_EVERY_MS = 3000;
 const FACE_EVERY_MS = 2000;
 /** A change of a member's size is taken no oftener than this. */
 const SIZE_EVERY_MS = 1000;
+/**
+ * How closed a visitor's hands are is said on a change, no oftener than this (ten times a second), and again this
+ * often while either is closed at all, as a channel doesn't retry. A receiver takes a change twice as often at most.
+ */
+export const HANDS_SAID = { everyMs: 100, againMs: 2000 } as const;
 
 /** The model a look note names, if it is really a look note signed by `author`. */
 function modelOf(note: unknown, author: string): LookModel | undefined {
@@ -454,6 +472,7 @@ export class RoomSession {
     holding: new Set(),
     wearing: new Set(),
     size: new Set(),
+    hands: new Set(),
     face: new Set(),
     play: new Set(),
     screen: new Set(),
@@ -492,6 +511,12 @@ export class RoomSession {
   private worn = "";
   /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
   private sized = "";
+  /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
+  private handsSaid = "";
+  private handsWant = "";
+  private handsSaidAt = 0;
+  private handsSoon: ReturnType<typeof setTimeout> | undefined;
+  private handsAgain: ReturnType<typeof setInterval> | undefined;
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   private tints = "";
   private passUntil = 0;
@@ -919,6 +944,17 @@ export class RoomSession {
             else delete peer.member.size;
             this.emit("size", peer.member, said || null);
           }
+        } else if (e.data.startsWith("hands:")) {
+          // How closed their hands are: anything unreadable is ignored; a change taken twice as often as one is said.
+          const said = parseHands(e.data);
+          const now = Date.now();
+          const was = buildHands(peer.member.hands ?? null);
+          if (said && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
+            peer.handsAt = now;
+            if (handsClosedAny(said)) peer.member.hands = said;
+            else delete peer.member.hands;
+            this.emit("hands", peer.member, said);
+          }
         } else if (e.data.startsWith("wear:")) {
           // The hat on their head and its colours: anything unreadable is ignored, "wear:" alone is none.
           const worn = parseWear(e.data);
@@ -1142,7 +1178,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1162,6 +1198,8 @@ export class RoomSession {
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
         // Their size, so their figure is their size from the first moment.
         if (this.sized && this.sized !== "size:") ch.send(this.sized);
+        // And their hands, where either is closed.
+        if (this.handsSaid && this.handsSaid !== "hands:0000") ch.send(this.handsSaid);
       } catch {
         /* the channel closed under us */
       }
@@ -1458,6 +1496,37 @@ export class RoomSession {
   }
 
   /**
+   * Say how closed this visitor's hands are, or null for none tracked (docs/plans/docent-figure.md, phase 2, slice
+   * 3): four numbers in tenths and nothing else. Said on a change, ten times a second at most, again every 2 seconds
+   * while either is closed, and to anyone who comes in later.
+   */
+  setHands(hands: HandsClosed | null): void {
+    const next = buildHands(hands);
+    this.handsWant = next;
+    const said = parseHands(next)!;
+    if (handsClosedAny(said)) this.self.hands = said;
+    else delete this.self.hands;
+    this.sayHands();
+  }
+
+  private sayHands(): void {
+    if (this.closed || this.handsWant === this.handsSaid || (this.handsWant === "hands:0000" && !this.handsSaid)) return;
+    const wait = HANDS_SAID.everyMs - (Date.now() - this.handsSaidAt);
+    if (wait > 0) {
+      this.handsSoon ??= setTimeout(() => {
+        this.handsSoon = undefined;
+        this.sayHands();
+      }, wait);
+      return;
+    }
+    this.handsSaid = this.handsWant;
+    this.handsSaidAt = Date.now();
+    this.tellAll(this.handsSaid);
+    clearInterval(this.handsAgain);
+    this.handsAgain = this.handsSaid === "hands:0000" ? undefined : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
+  }
+
+  /**
    * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
    * things"). The others are told its coordinate and its colours and nothing else: each fetches and checks the hat
    * for themselves, or draws none.
@@ -1734,6 +1803,8 @@ export class RoomSession {
     clearInterval(this.watchTimer);
     clearInterval(this.tuneTimer);
     clearInterval(this.hearTimer);
+    clearInterval(this.handsAgain);
+    clearTimeout(this.handsSoon);
     for (const t of this.timers) clearInterval(t);
     removeEventListener("pagehide", this.onPageHide);
     for (const pubkey of [...this.peers.keys()]) this.drop(pubkey, true);

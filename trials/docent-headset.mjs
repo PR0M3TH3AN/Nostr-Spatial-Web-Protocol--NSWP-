@@ -287,6 +287,28 @@ try {
   await ben.page.waitForTimeout(2500);
   await ben.page.screenshot({ path: join(shots, "4-ada-hands-on-her-grips.png") });
   results["Ada's hands, close"] = (await seen(keys.ada))?.stance && { handsOff: (await seen(keys.ada)).stance.handsOff, handAngle: (await seen(keys.ada)).stance.handAngle };
+  // Slice 3, part two: her hands close as she presses, and Ben sees her Docent's close the same way (the room word
+  // `hands`, the artist's clips sampled at how far). Each pose, close, in a picture of its own.
+  const press = (buttons) => ada.ev((b) => { for (const [id, v] of Object.entries(b)) window.__xr.controllers.right.updateButtonValue(id, v); }, buttons);
+  const closesTo = async (pose, amount) => {
+    const got = await until(ben.page, async () => { const p = await seen(keys.ada); const c = p?.closing?.right; return c && c.pose === pose && Math.abs(c.amount - amount) < 0.06 ? p : null; }, 15000);
+    return got ?? (await seen(keys.ada));
+  };
+  for (const [name, buttons, pose, amount] of [
+    ["a squeeze alone: her index out, pointing", { squeeze: 1, trigger: 0 }, "point", 1],
+    ["the squeeze and the trigger: a fist", { squeeze: 1, trigger: 1 }, "wrap", 1],
+    ["the trigger half way alone: a pinch, half closed", { squeeze: 0, trigger: 0.5 }, "pinch", 0.56],
+  ]) {
+    await press(buttons);
+    const p = await closesTo(pose, amount);
+    results[`Ada's right hand, ${name}`] = { said: p?.handsClosed ?? null, closing: p?.closing?.right ?? null };
+    check(`Ben sees her Docent's right hand close as hers: ${name}`, p?.closing?.right?.pose === pose && Math.abs(p.closing.right.amount - amount) < 0.06, results[`Ada's right hand, ${name}`]);
+    await ben.page.waitForTimeout(800);
+    await ben.page.screenshot({ path: join(shots, `6-ada-right-hand-${pose}.png`) });
+  }
+  await press({ squeeze: 0, trigger: 0 });
+  const opened = await closesTo("relaxed", 0.5);
+  check("and opens again at rest when she lets go", opened?.closing?.right?.pose === "relaxed", opened?.closing ?? null);
   // Controllers down, bare hands up: a tracked hand's grip is what the room is told too (three.js leaves its own
   // grip hidden for a tracked hand; own-grips.ts reads it from the frame). Raised 0.25 m and drawn 0.15 m in from
   // where the controllers were, within her reach, so that Ben's view can only follow them from the hands.
