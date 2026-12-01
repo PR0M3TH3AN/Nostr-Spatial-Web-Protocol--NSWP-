@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, what you hold is in your own hand by its grip** (piece B, step 3a; SDK `presence.ts` (`Presence.ownHeld`), `held.ts` (`heldTurn`, `heldInPalm`, `mirroredGrip`, `palmOnGrip`); the test hook `ownHeld`; `trials/docent-headset.mjs`).
+  - **By its grip** (as the item says, else worked out), on a palm on your hand's grip, as a Docent's palm goes. Before, it was drawn on the controller's ray, 6 cm under it, unturned.
+  - **A thing with an aim points along your hand's ray,** where its darts go (from its muzzle, 3b). **Anything else hangs upright** from the palm, facing the way your hand points. In your left hand, a grip said for the right is turned over.
+  - **Not yet:** the kit's held hand closing round the thing, and its controller not drawn while something is held. Both wait on the artist's newer hands (bitportal-art 195af75), on the owner's word.
+
 - **What an item sends leaves from its muzzle** (piece B, step 3b; SDK `play.ts`; `trials/item-presses.mjs`; protocol/17-items.md).
   - **From the muzzle the item says,** else the worked-out one (the middle of its front, at 0.7 of its height), on the thing as the holder sees it drawn: low and to the right of the view at a desk, or in the hand in a headset.
   - **Still toward where they aim:** the middle of the view (where the ring is), a tap, or the hand's ray. So a dart comes out of the barrel and lands where it did before.

@@ -244,8 +244,20 @@ those are committed as before. Nothing else is published, and no file is served 
 - **Where nothing held is drawn in the scene** (an engine that draws it itself), from beside the view or the ray as
   before.
 - **The room is told where it left from** (`shot:`), so everyone sees it come out of the barrel.
-- **3a** (the visitor's own held thing in a headset by its grip) is built on its own branch, `own-held-by-grip`,
-  waiting on the owner's word on the artist's newer visitor hands (bitportal-art 195af75).
+## Step 3a, as built: a visitor's own held thing in a headset, by its grip
+
+- **In the hand by its grip** (SDK `presence.ts`, `held.ts`): the thing on a palm put on the holding hand's grip
+  (WebXR's grip space), as a Docent's palm goes in slice 3 (`palmOnGrip`: at the grip's middle, the fingers along its
+  -Y, the palm facing its -X on a right hand and +X on a left). For a tracked hand, the grip the kit reads from the
+  frame (`own-grips.ts`).
+- **A thing with an aim is turned along the hand's actual ray** (`heldInPalm`, `along`), its grip's point still on the
+  palm: it points where its darts go. **Anything else hangs upright** from the palm, facing the way the ray points flat.
+- **In the left hand** a grip said for the right is turned over across the thing's middle (`mirroredGrip`).
+- **Where the hand's grip isn't known yet,** on the ray as before.
+- **Not in it, waiting on the owner's word on the artist's newer visitor hands** (bitportal-art 195af75, the grip
+  clips and the `palm` node): the kit's held hand closing round the thing by its grip's clip, and its controller shell
+  not drawn while something is held. With his yes, a small PR copies the two files and closes the hand by them; with
+  a no, the hand closes by today's `fingers-squeezed`. No hand file is copied until then.
 
 ## Order
 

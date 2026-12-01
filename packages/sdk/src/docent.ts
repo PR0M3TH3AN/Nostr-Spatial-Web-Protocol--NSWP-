@@ -25,7 +25,7 @@ import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize 
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
-import type { HowHeld, HeldGrip } from "./held.js";
+import { heldTurn, type HowHeld, type HeldGrip } from "./held.js";
 import { CHEST_DOTS, chestPicture, dotsTexture, EYE_DOTS, faceAtlas, ledPanel, personFace, type LedPanel } from "./docent-screens.js";
 
 /**
@@ -496,20 +496,6 @@ const heldWay = (way: readonly number[]) => new THREE.Vector3(-way[0]!, way[1]!,
 
 /** Whether a held thing hangs at the side: carried `side`, or `shoulder`, which the Docent can't draw yet. */
 const hangsAtSide = (how: HowHeld) => how.carry === "side" || how.carry === "shoulder";
-
-/**
- * How a held thing is turned in the palm node's space: its grip's palm (out of the palm, toward the thing) along the
- * node's -Y, and its fingers along the node's -Z.
- */
-function heldTurn(grip: HeldGrip): THREE.Quaternion {
-  const p = new THREE.Vector3(...grip.palm).normalize();
-  const f = new THREE.Vector3(...grip.fingers).projectOnPlane(p);
-  if (f.lengthSq() < 1e-9) f.set(0, 0, -1).projectOnPlane(p);
-  f.normalize();
-  // The node's own axes in the thing's space; the turn is the other way.
-  const nodeInThing = new THREE.Matrix4().makeBasis(p.clone().cross(f), p.clone().negate(), f.clone().negate());
-  return new THREE.Quaternion().setFromRotationMatrix(nodeInThing).invert();
-}
 
 /**
  * Where a hand carrying a held thing at a desk puts its palm, and which way the palm faces and the fingers run, in

@@ -452,6 +452,20 @@ try {
   results["Ada in her headset holding the blaster, as Ben sees her"] = { said: saidA.said, held: hA ?? null, handsOff: pA?.stance?.handsOff ?? null, closing: pA?.closing ?? null, herRightRayPoints: aim, blasterFrontOffHerRay: angle };
   check("Ada, in her headset, holds the blaster: Ben sees it on her Docent's right palm (within 1 cm), that palm on her right grip (within 3 cm), the left hand her own", !!hA && hA.palmOff < 0.01 && (pA.stance.handsOff[1] ?? 1) < 0.03 && pA.closing?.left?.pose !== "flat", results["Ada in her headset holding the blaster, as Ben sees her"]);
   check("and aimed where her ray points (within 5°), upright (within 10°)", angle !== null && angle < 5 && hA.tilt < 10, { blasterFrontOffHerRay: angle, tilt: hA?.tilt });
+  // Step 3a: in her own headset, the blaster is in her own hand by its grip, pointing along her ray as before. Then the
+  // lantern, as it would be signed again: hanging upright from her palm.
+  const ownOf = async (coord) => (await until(ada.page, async () => { const o = await ada.ev(() => window.__nswpTest.ownHeld?.() ?? null); return o?.item === coord ? o : null; }, 30000)) ?? (await ada.ev(() => window.__nswpTest.ownHeld?.() ?? null));
+  const ownBlaster = await ownOf(itemCoord("dart-blaster"));
+  results["Ada's own blaster, in her own headset"] = ownBlaster;
+  check("in her own headset the blaster is in her palm by its grip (within 5 mm) and points along her ray (within 1°)", !!ownBlaster && ownBlaster.gripOff < 0.005 && ownBlaster.offRay < 1, ownBlaster);
+  await ada.page.screenshot({ path: join(shots, "11-ada-own-blaster.png") });
+  const lanternAgain = againEvents.find((e) => e.tags.some((t) => t[0] === "d" && t[1] === "brass-lantern"));
+  await holdIt(ada, "brass-lantern", coordOf(lanternAgain));
+  const ownLantern = await ownOf(coordOf(lanternAgain));
+  results["Ada's own lantern, in her own headset"] = ownLantern;
+  check("and the lantern hangs upright from her palm by its grip (within 5 mm, 2°)", !!ownLantern && ownLantern.gripOff < 0.005 && ownLantern.tilt < 2, ownLantern);
+  await ada.page.screenshot({ path: join(shots, "11-ada-own-lantern.png") });
+  await holdIt(ada, "dart-blaster");
   const [ax2, az2] = await ada.ev(() => window.__nswpTest.where());
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 1.0, z - 1.6), window.__nswpTest.face(148, -14)), [ax2, az2]);
   await ben.page.waitForTimeout(2000);

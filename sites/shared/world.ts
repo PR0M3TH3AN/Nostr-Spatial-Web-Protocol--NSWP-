@@ -188,6 +188,8 @@ type TestHooks = {
   sizeRead?: () => unknown;
   /** Where each controller's target ray and grip are in the world, and whether each is tracked: for trials. */
   xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; aim: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
+  /** What this visitor holds in their own hand in a headset, for a trial (`Presence.ownHeld`). */
+  ownHeld?: () => unknown;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
   selfKey?: () => string | null;
   /** How the visitor's own Docent shows them, for a selfie (`Presence.selfDocent`). */
@@ -1232,6 +1234,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
   }
   hooks.roomInfo = () => presence.info();
+  hooks.ownHeld = () => presence.ownHeld;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();
   hooks.sizeRead = () => presence.sizeRead;
