@@ -9,7 +9,13 @@
 - **Who:** the kit (the Bag's tiles, the items' fetching); BitPortal's
   shell by vendoring. Briefed the same day, ahead of the Docent's next
   slice.
-- **State:** measured, and the build agreed (below); not built.
+- **State:** built and merged on main, not released (2026-11-30): A
+  (PR 733, kept notes), B (PR 736, kept stills) and C (PR 737, kept model
+  files); BitPortal's one line (bitportal PR 283). The owner, asked whether
+  to release after B or wait: "Wait for step three". Measured under a
+  client, until all six tiles are pictured: first visit about 2.3 s, second
+  about 0.3 s (4 to 5 s on both before). C's gain where the browser's own
+  cache misses is not measured. No starter item or hat has a `thumb`.
 
 ## How it is today (read from the kit)
 
