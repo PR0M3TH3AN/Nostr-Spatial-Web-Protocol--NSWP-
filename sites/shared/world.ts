@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -217,6 +217,8 @@ type TestHooks = {
    */
   body?: (id: string, at: [number, number], yaw: number, item: string) => Promise<{ ok: boolean; said: string }>;
   sendFor?: (id: string, at: [number, number, number]) => boolean;
+  /** How the visitor plays now, as a world's own code reads it (`controls.moving()`). */
+  moving?: () => string;
   /** Try a hold for what a visitor holds on a flat screen (held-view.ts), in place of the kit's; null for the kit's. */
   heldHold?: (hold: ViewHold | null) => void;
   /** Where what the visitor holds shows on the page, in pixels (`Presence.heldOnView`). */
@@ -1253,6 +1255,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
+  hooks.moving = () => controls.moving();
   hooks.heldHold = (hold) => void (trialHold = hold);
   hooks.heldOnView = () => presence.heldOnView();
   hooks.heldHoldKit = () => HELD_HOLD;
@@ -1418,7 +1421,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const floorY = rig.position.y;
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
   hooks.jump = jump;
+  /** How the visitor plays now, told to the controls for a world's own code (`controls.moving()`). */
+  const playingAs = (): ControlsMoving => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual");
   renderer.setAnimationLoop(() => {
+    controls.setMoving(playingAs());
     const t = (performance.now() - startedAt) / 1000;
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;

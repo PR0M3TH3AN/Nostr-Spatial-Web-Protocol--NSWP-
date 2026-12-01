@@ -1007,6 +1007,11 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   ```css
   .score { position: fixed; top: calc(var(--nswp-cover-top, 0px) + 8px); right: 12px; }
   ```
+- **How the visitor plays:** `controls.moving()` is `"headset"`, `"intense"`
+  (at a desk, the mouse is the view), `"casual"` or `"touch"`, and
+  `controls.onMoving(fn)` is told when it changes. Lay out for it: bigger
+  presses for touch, nothing on screen to press in a headset. It is the
+  visitor's own, read on their page only: nothing of it is said to a room.
 - **What a visitor holds keeps clear of it too.** On a flat screen it is
   placed by shares of the view, the same way at a desk and on a phone either
   way up (`held-view.ts`, `HELD_HOLD`): low to the right and near, seen from

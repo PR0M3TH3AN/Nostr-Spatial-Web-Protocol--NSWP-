@@ -59035,6 +59035,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/ui/model.ts
   var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
   var PRESENCES = ["full", "quiet", "hidden"];
   var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
   function cleanKeys2(now, k) {
@@ -59115,6 +59116,8 @@ if (fuv.x <= 1.0) {
     const sayers = /* @__PURE__ */ new Set();
     const signals = /* @__PURE__ */ new Set();
     let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+    let movingAs = "casual";
+    const movingFns = /* @__PURE__ */ new Set();
     const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
     const came = arrivedSettings();
@@ -59335,6 +59338,18 @@ if (fuv.x <= 1.0) {
       onCover(fn) {
         coverFns.add(fn);
         return () => coverFns.delete(fn);
+      },
+      moving() {
+        return movingAs;
+      },
+      onMoving(fn) {
+        movingFns.add(fn);
+        return () => movingFns.delete(fn);
+      },
+      setMoving(next) {
+        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+        movingAs = next;
+        for (const fn of movingFns) fn(movingAs);
       },
       setCover(next) {
         const was = covered;
