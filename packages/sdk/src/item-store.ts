@@ -86,8 +86,9 @@ let pageKeep: ItemKeep | null = null;
 function keepHere(): ItemKeep {
   if (!pageKeep) {
     pageKeep = createItemKeep({ allowed: () => showsItems() });
-    // Items off: everything kept is forgotten.
+    // Items off: everything kept is forgotten, as they are turned off and where they were off already.
     onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
+    if (!showsItems()) void pageKeep.clear();
   }
   return pageKeep;
 }

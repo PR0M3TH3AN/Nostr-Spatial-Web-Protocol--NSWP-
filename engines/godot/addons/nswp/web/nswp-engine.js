@@ -52047,6 +52047,7 @@ void main() {
     if (!pageKeep) {
       pageKeep = createItemKeep({ allowed: () => showsItems() });
       onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
+      if (!showsItems()) void pageKeep.clear();
     }
     return pageKeep;
   }
