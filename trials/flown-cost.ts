@@ -27,7 +27,7 @@ const item = parseItem(
   ),
 )! as Item;
 
-const measure = (ceiling: number) => {
+const measure = async (ceiling: number) => {
   const scene = new THREE.Scene();
   const floor = new THREE.Mesh(new THREE.BoxGeometry(200, 0.2, 200), new THREE.MeshBasicMaterial());
   floor.position.y = -0.1;
@@ -67,14 +67,20 @@ const measure = (ceiling: number) => {
   };
   const frame = 1 / 60;
   // Fill the ceiling, then time 300 frames, keeping it full.
+  // A thing is launched once its model is in hand (a promise here), so each frame lets those settle first.
+  const settle = () => new Promise((r) => setTimeout(r, 0));
   for (let i = 0; i < 120; i++) {
     keepFlying();
+    await settle();
     play.update(frame);
   }
   const flying = play.info().flying;
   const times: number[] = [];
   for (let i = 0; i < 300; i++) {
-    if (i % 10 === 0) keepFlying();
+    if (i % 10 === 0) {
+      keepFlying();
+      await settle();
+    }
     const t0 = performance.now();
     play.update(frame);
     times.push(performance.now() - t0);
@@ -84,5 +90,5 @@ const measure = (ceiling: number) => {
   return { ceiling, flyingAtStart: flying, things: play.info().things.length, msPerFrame: { mean: Math.round(mean * 100) / 100, median: Math.round(times[150]! * 100) / 100, p95: Math.round(times[285]! * 100) / 100 } };
 };
 
-const results = [measure(48), measure(192)];
+const results = [await measure(48), await measure(192)];
 console.log(JSON.stringify(results, null, 1));

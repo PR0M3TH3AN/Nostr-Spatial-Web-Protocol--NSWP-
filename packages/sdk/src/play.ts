@@ -883,6 +883,10 @@ export function createPlay(o: PlayOptions): Play {
       }
     }
     const me = o.me();
+    // Only someone standing within this step's reach of where it starts can be met on it: everyone farther off is
+    // passed by without the whole test, which is most of what flight costs with many about (trials/flown-cost.ts).
+    const reach = length + PERSON_SHAPE.radius;
+    const beyond = (x: number, z: number): boolean => (x - a.x) ** 2 + (z - a.z) ** 2 > reach * reach;
     // This visitor: they decide, here, whether somebody else's thing reached them.
     if (me && thing.by !== me && !muted(thing.by)) {
       const mine = self();
@@ -894,7 +898,7 @@ export function createPlay(o: PlayOptions): Play {
     }
     // Everyone else: it looks stuck to them at once, and stays if they say it reached them.
     for (const p of o.people()) {
-      if (p.pubkey === thing.by) continue;
+      if (p.pubkey === thing.by || beyond(p.head.x, p.head.z)) continue;
       const shape = shapeOf(p);
       const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
       if (t !== null && t < first) {
@@ -907,7 +911,7 @@ export function createPlay(o: PlayOptions): Play {
     }
     // A world's own bodies: this page runs them, so it decides here, as it does for the world's shapes.
     for (const shape of bodies.size ? bodyShapes() : []) {
-      if (shape.id === thing.by) continue;
+      if (shape.id === thing.by || beyond(shape.feet.x, shape.feet.z)) continue;
       const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
       if (t !== null && t < first) {
         first = t;
@@ -1230,12 +1234,14 @@ export function createPlay(o: PlayOptions): Play {
     }
   };
   /** The world's bodies, as shapes for things to reach: feet at their eye height below their eyes. */
+  let bodiesShaped: { id: string; body: PlayBody; feet: THREE.Vector3; height: number }[] | null = null;
+  /** Where each body stands: worked out once a frame (`update` forgets it), whatever flies past it. */
   const bodyShapes = (): { id: string; body: PlayBody; feet: THREE.Vector3; height: number }[] =>
-    [...bodies.values()].map(({ body }) => {
+    (bodiesShaped ??= [...bodies.values()].map(({ body }) => {
       const eyes = bodyAt(body);
       const eye = body.eye ?? 1.5;
       return { id: body.id, body, feet: new THREE.Vector3(eyes.x, eyes.y - eye, eyes.z), height: eye + 0.12 };
-    });
+    }));
 
   const refreshOwn = (): void => {
     // The ring that says where a thing will go: only while something that sends things out is in hand.
@@ -1441,6 +1447,7 @@ export function createPlay(o: PlayOptions): Play {
       const dt = at === null || lastAt === null ? frame : Math.min(1, Math.max(0, (at - lastAt) / 1000));
       lastAt = at;
       clock += dt;
+      bodiesShaped = null;
       for (const mixer of mixers.values()) mixer.update(dt);
       tendLoads();
       tendBodies();
@@ -1665,6 +1672,7 @@ export function createPlay(o: PlayOptions): Play {
       return sentCount.get(pubkey) ?? 0;
     },
     bodyHolds(body, holding) {
+      bodiesShaped = null;
       if (!holding) return void bodies.delete(body.id);
       const r = holding.rounds[0];
       const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
