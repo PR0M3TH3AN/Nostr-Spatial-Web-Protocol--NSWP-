@@ -56695,8 +56695,8 @@ if (fuv.x <= 1.0) {
       const grip = side ? gripOf(side) : null;
       const ray = d.controllers[i];
       if (!side || !grip || !ray) return false;
-      const model2 = heldModelOn(grip);
-      let palm = model2?.palm ?? null;
+      const heldHand = heldModelOn(grip);
+      let palm = heldHand?.palm ?? null;
       if (!palm) {
         palm = palmsOnGrips.get(side) ?? palmOnGrip(side);
         palmsOnGrips.set(side, palm);
@@ -56704,11 +56704,11 @@ if (fuv.x <= 1.0) {
       }
       const how = howHeld(described);
       const handGrip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
-      if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== model2)) letGoOwn();
+      if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
       if (thing.parent !== palm) palm.add(thing);
       if (!ownHeld) {
-        model2?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
-        ownHeld = { palm, model: model2 };
+        heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
+        ownHeld = { palm, model: heldHand };
       }
       const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
       heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });

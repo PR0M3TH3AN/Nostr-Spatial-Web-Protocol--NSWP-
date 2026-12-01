@@ -781,8 +781,8 @@ export function createPresence(d: PresenceOptions): Presence {
     const grip = side ? gripOf(side) : null;
     const ray = d.controllers[i];
     if (!side || !grip || !ray) return false;
-    const model = heldModelOn(grip);
-    let palm = model?.palm ?? null;
+    const heldHand = heldModelOn(grip);
+    let palm = heldHand?.palm ?? null;
     if (!palm) {
       palm = palmsOnGrips.get(side) ?? palmOnGrip(side);
       palmsOnGrips.set(side, palm);
@@ -792,11 +792,11 @@ export function createPresence(d: PresenceOptions): Presence {
     // A grip is said for the main hand, the right: in the left hand it is turned over.
     const handGrip = side === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
     // A held hand that arrives (its files fetched) or goes takes the thing from the palm on the grip, and back.
-    if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== model)) letGoOwn();
+    if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
     if (thing.parent !== palm) palm.add(thing);
     if (!ownHeld) {
-      model?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
-      ownHeld = { palm, model };
+      heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
+      ownHeld = { palm, model: heldHand };
     }
     const points = new THREE.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE.Quaternion()));
     heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
