@@ -1952,6 +1952,49 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The wave yard: the visitor as a fighter in the arena (D167, 2026-12-01; free)
+
+- **The owner** asked for tactics like FEAR's and Half-Life's, then: "a
+  test area where the player can use the dart gun against enemy squads in
+  increasing waves... we could keep using it to develop and add new skills
+  too. This would be the unreal tournament style game."
+- **The visitor is a fighter in the arena** (`ownHand`, `shootAs`): seen,
+  tracked and shot at like any other. Their shot goes where they point, has
+  a height, and always lands within the weapon's reach.
+- **`src/games/waves`:** a 24 m yard; wave n has n + 1 hostiles in squads
+  of up to three, each from its own gate, playing `FIGHT_ON`; three lives;
+  skills switchable between waves. The stage draws a fight as it happens
+  (`liveRecording`). In the playground the yard is behind the spawn point;
+  stepping in starts wave 1.
+- **The inputs table gains fire:** left mouse on the intense desk, a click
+  or tap on a hostile for casual and phone, the trigger in a headset.
+  Reload is R or a button. F stays use.
+- **Checked** in tests and in the page with events sent (shots fired and
+  hit, hostiles drawn and fighting). Not yet played by a person: whether it
+  is fun and how hard it is are the owner's to say. Next in the yard:
+  squads that say what they do, attack slots, flushing from cover, falling
+  back together.
+- *For agents:* a player and agents in one fight need the player to be a
+  fighter of the same arena, not a camera beside it. The kit's item press
+  and this fire should be one (`docs/backlog/intent-in-every-mode.md`).
+
+## Swap Wisely and Fire on the Way (D166, 2026-12-01; free)
+
+- **The owner,** of Disengage's default: "Leave it and move on."
+- **Two skills D164 found costly are corrected,** each behind its own
+  switch, so the frozen rivals and earlier rounds don't move.
+- **Swap Wisely:** swap only when the other weapon downs sooner than
+  reloading, and go back only to a weapon it emptied. As built, Swap
+  changed weapon about 220 times in 40 fights, undoing Equip.
+- **Fire on the Way:** low on rounds and going to cover, fire what is left.
+- **Fair fight,** 200 fights by 7 set-ups: +1.06 and +1.51 downs, together
+  +2.13 (z +4.9) where a down lasts 3 s; no difference where it is for
+  good. Both are in `FIGHT_ON`.
+- On `agents/playground` (917cb4c and the commit after it), not merged.
+- *For agents:* two skills that each choose a weapon need one rule between
+  them, or they undo each other; count how often a choice flips before
+  judging either.
+
 ## Disengage rebuilt as Rejoin (D165, 2026-12-01; free)
 
 - **The owner,** asked whether to switch Disengage off or rebuild it: "Try
