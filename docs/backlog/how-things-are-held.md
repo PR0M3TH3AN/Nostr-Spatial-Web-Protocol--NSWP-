@@ -211,4 +211,11 @@ in palm". Briefed to the NSWP builder the same day, in two pieces:
   with three notes: `shoulder` drawn as `side` until a body can; which hand
   holds stays an open question, no room word given; a bare hand's ray is a
   known limit. Being built in the plan's order.
+- **Live in kit 0.105.0** (2026-12-01): piece A, and core writing and
+  reading the three tags (PR 763). **Merged after it, not released:** held
+  by a said grip, the checker's warnings, and the six starter items' new
+  descriptions in `sites/items/items.json` (PR 765). Nothing is signed: the
+  six on the relays say no grip until the owner signs them again
+  (`nswp sign-item sites/items/items.json --key-file <publisher key>
+  --out-dir sites/items`, then `publish` each), on his word.
 

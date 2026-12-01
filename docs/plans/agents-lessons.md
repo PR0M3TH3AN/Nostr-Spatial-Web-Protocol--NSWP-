@@ -1952,6 +1952,44 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The yard plays the kit's own dart blaster: real darts, their sounds, packs afloat (D172, 2026-12-01; free)
+
+- **The owner,** having walked in and played: "Yes it works. can we
+  upgrade our FPS game to use the real darts and ammo for the darts laying
+  around? Like floating in the level like Unreal Tournament. Use the actual
+  dart gun with its darts sounds and effects."
+- **The kit item's own numbers** (item dart-blaster, kind 37303, read at
+  kit 5bd31af): five darts, a 1.4 s reload, a dart at 40 m a second
+  scattered 0.015 rad, sticking 3 s then dropping, 1 health to a person
+  reached; its nine sounds by what happens; its 0.22 s streak; its model's
+  own fire, reload and pose0 to pose5. Its model, its dart's model and its
+  sound files were copied from the kit's checkout into the trial copy only.
+- **Darts fly in the arena** and say where each landed and on whom; drawn
+  as the kit's dart; stuck 3 s, then drop. Sounds played from where they
+  happen.
+- **Darts counted:** the player 5 and 20 carried (40 at most), each hostile
+  5 and 15. Six packs of 10 float about the yard, taken by walking through,
+  back after 20 s. A hostile with none goes for one.
+- **Two older faults found by it and corrected:** Reload offered to load
+  from nothing (now behind its own switch, `reloadWisely`, on in the yard);
+  in Take Turns a turn taken away was fired on for a tenth of a second, and
+  a dry fighter held or waited for a turn.
+- **Checked:** nine new tests; the full gate run twice, all 1,142 tests
+  passing both times and the runner then reporting a worker slow to answer
+  on a loaded machine, which fails the gate's first step; not yet run
+  clean. In the page, a headless script walked in on the W key from outside
+  through a pack (20 carried became 30), fired five darts, reloaded (30
+  became 25). Not checked: how it sounds; hit and tick in the page; whether
+  hostiles are now too easy (their darts can be stepped away from); a
+  headset and a phone. Not done: the visitor does not hold the kit's real
+  item from their bag; the yard plays the item's numbers, models and sounds
+  by its own rules. On `agents/playground` (35ce906), not merged.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): an item's numbers
+  a game needs are in its script, not its description; a game is told of a
+  person reached, not where a sent thing landed; "no end of darts" is the
+  item's and counting them is the world's rule; a world's own bodies hold
+  and fire the same item.
+
 ## A squad falls back together; and the yard nobody could walk into (D171, 2026-12-01; free)
 
 - **A fault first.** The owner, with a picture from the yard's edge: "how
