@@ -30,7 +30,7 @@ export interface BaggingOptions {
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
    */
-  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<Items, "model" | "elsewhere">>;
+  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange">> & Partial<Pick<Items, "model" | "elsewhere">>;
   /**
    * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
    * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -727,6 +727,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   };
   bag.onChange(soon);
   onItemsChange(soon);
+  // A newer note for a thing in the bag, or its maker deleted it: its tile is drawn again from what is known now.
+  items.onChange?.(() => soon());
   // A thing's picture is ready: the tiles are drawn again with it.
   previews?.onChange(soon);
   // What is in their hand goes with them through the next door (settings.ts): the thing, its colours, and the mark

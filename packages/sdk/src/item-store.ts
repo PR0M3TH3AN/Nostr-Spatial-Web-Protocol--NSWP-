@@ -16,8 +16,9 @@
  * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { DEFAULT_RELAYS, ITEM_KIND, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, verifyEvent, type GlbCount, type Item } from "@nswp/core";
+import { DEFAULT_RELAYS, ITEM_KIND, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, verifyEvent, type GlbCount, type Item, type NostrEvent } from "@nswp/core";
 import { fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
+import { createItemKeep, noteFor, type ItemKeep } from "./item-keep.js";
 import { arrival } from "./index.js";
 import { askWell } from "./relay-book.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
@@ -80,6 +81,17 @@ export function onItemsChange(fn: () => void): () => void {
   return () => void watchers.delete(fn);
 }
 
+/** What this page keeps of items on the device (item-keep.ts): one for the page, made when first wanted. */
+let pageKeep: ItemKeep | null = null;
+function keepHere(): ItemKeep {
+  if (!pageKeep) {
+    pageKeep = createItemKeep({ allowed: () => showsItems() });
+    // Items off: everything kept is forgotten.
+    onItemsChange(() => void (!showsItems() && pageKeep?.clear()));
+  }
+  return pageKeep;
+}
+
 export interface ItemStoreOptions {
   relays?: string[];
   query?: typeof queryRelays;
@@ -91,6 +103,11 @@ export interface ItemStoreOptions {
    */
   viewer?: () => string | null;
   now?: () => number;
+  /**
+   * What the device keeps of items (item-keep.ts): a kept note shows an item at once, while the relays are asked
+   * again for a newer one. Left out, the page's own; null keeps nothing.
+   */
+  keep?: ItemKeep | null;
 }
 
 /** A model file and its box: an item's own, or one of the things it sends out. */
@@ -118,6 +135,11 @@ export interface ItemStore {
    * what its card says, beside its marker.
    */
   elsewhere(item: Pick<Item, "model" | "script">): boolean;
+  /**
+   * Be told when what is known of an item changes after it was described: a newer note came, or its maker deleted
+   * it. Returns how to stop.
+   */
+  onChange(fn: (coordinate: string) => void): () => void;
 }
 
 /** How long after a file failed to come it may be asked for again: a bad moment on the network isn't for the rest of the visit. */
@@ -133,6 +155,31 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   const refused = new Set<string>();
   const described = new Map<string, Promise<Item | null>>();
   const settled = new Map<string, Item | null>();
+  const keep = opts.keep === undefined ? keepHere() : opts.keep;
+  /** The newest note taken for each item: never an older one over it. */
+  const newest = new Map<string, NostrEvent>();
+  const changes = new Set<(coordinate: string) => void>();
+  const changed = (coordinate: string) => {
+    for (const fn of [...changes]) {
+      try {
+        fn(coordinate);
+      } catch {
+        /* one listener's fault stops no other */
+      }
+    }
+  };
+  /** Take a note for an item if it checks out and is newer than the one taken; keep it. True where it was taken. */
+  const take = (coordinate: string, note: NostrEvent, fromKeep = false): boolean => {
+    if (!noteFor(coordinate, note)) return false;
+    const had = newest.get(coordinate);
+    if (had && (note.created_at < had.created_at || (note.created_at === had.created_at && note.id >= had.id))) return false;
+    const item = parseItem(note);
+    if (!item || item.id !== coordinate) return false;
+    newest.set(coordinate, note);
+    settled.set(coordinate, item);
+    if (!fromKeep) void keep?.keepNote(coordinate, note);
+    return true;
+  };
   const files = new Map<string, Promise<Uint8Array | null>>();
   const models = new Map<string, Promise<{ bytes: Uint8Array; count: GlbCount } | null>>();
   /** Let something that didn't come be asked for again, a little later: unless it has been already. */
@@ -176,24 +223,59 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
-        found = askWell({ kinds: [ITEM_KIND], authors: [maker!], "#d": [rest.join(":")], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now })
-          .then((got) => {
-            const newest = got.events.filter((e) => e.kind === ITEM_KIND && e.pubkey === maker && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-            const item = newest ? parseItem(newest) : null;
-            return item && item.id === coordinate ? item : null;
-          })
-          .catch(() => null)
-          .then((item) => {
-            settled.set(coordinate, item);
-            // One that wasn't found is asked for again another time: a relay may only have been slow.
-            if (!item) described.delete(coordinate);
-            return item;
-          });
+        const usual = opts.relays ?? DEFAULT_RELAYS;
+        found = (async (): Promise<Item | null> => {
+          // What this device kept, checked again as it is read: the item at once, while the relays are asked again.
+          const kept = keep && showsItems() ? await keep.note(coordinate).catch(() => null) : null;
+          const fromKeep = !!kept && take(coordinate, kept, true);
+          let answered = false;
+          let first: (item: Item | null) => void = () => {};
+          const firstCame = new Promise<Item | null>((ok) => (first = ok));
+          /** A note came: taken if it checks out and is newer; whoever already shows the item is told. */
+          const heard = (e: NostrEvent) => {
+            if (!take(coordinate, e)) return;
+            if (answered || fromKeep) changed(coordinate);
+            answered = true;
+            first(settled.get(coordinate) ?? null);
+          };
+          const asking = Promise.all([
+            // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
+            askWell({ kinds: [ITEM_KIND], authors: [maker!], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now, onEvent: heard }),
+            // A kept note its maker has since deleted (kind 5 naming it) is dropped.
+            fromKeep ? askWell({ kinds: [5], authors: [maker!], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now }).catch(() => null) : Promise.resolve(null),
+          ])
+            .then(([got, deletions]) => {
+              // What the relays sent, heard again whole: a query that hands nothing over as it comes still counts.
+              for (const e of got.events) heard(e);
+              const note = newest.get(coordinate);
+              const gone = note && (deletions?.events ?? []).some((d) => d.kind === 5 && d.pubkey === maker && verifyEvent(d) && d.created_at >= note.created_at && d.tags.some((t) => t[0] === "a" && t[1] === coordinate));
+              if (gone) {
+                newest.delete(coordinate);
+                settled.set(coordinate, null);
+                void keep?.keepNote(coordinate, null);
+                changed(coordinate);
+              }
+              return settled.get(coordinate) ?? null;
+            })
+            .catch(() => settled.get(coordinate) ?? null);
+          const item = fromKeep ? (settled.get(coordinate) ?? null) : await Promise.race([firstCame, asking]);
+          answered = true;
+          return item;
+        })().then((item) => {
+          if (!settled.has(coordinate)) settled.set(coordinate, item);
+          // One that wasn't found is asked for again another time: a relay may only have been slow.
+          if (!item) described.delete(coordinate);
+          return item;
+        });
         described.set(coordinate, found);
       }
       return found;
     },
     known: (coordinate) => settled.get(itemCoordinate(coordinate)) ?? null,
+    onChange(fn) {
+      changes.add(fn);
+      return () => void changes.delete(fn);
+    },
     modelBytes(named) {
       if (!showsItems()) return Promise.resolve(null);
       let got = models.get(named.model.sha256);
