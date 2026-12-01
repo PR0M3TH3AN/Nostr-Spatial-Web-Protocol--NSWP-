@@ -392,9 +392,10 @@ try {
     if (!said.ok) said = await v.ev((item) => window.__nswpTest.hold(item), coord);
     return said;
   };
-  // Read once its hand has closed round it, and a moment more for the arm to settle.
-  const heldAs = async (key, name, coord = itemCoord(name)) => {
-    const got = await until(ben.page, async () => { const p = await seen(key); return p?.holding === coord && p?.stance?.held && p?.closing?.right?.pose !== "relaxed" ? p : null; }, 30000);
+  // Read once its hand has closed round it as its grip says (`pose`), and a moment more for the arm to settle: on a
+  // loaded machine a page's frames come slowly, and the hand may still be closed round what was held before.
+  const heldAs = async (key, name, coord = itemCoord(name), pose = null) => {
+    const got = await until(ben.page, async () => { const p = await seen(key); const c = p?.closing?.right?.pose; return p?.holding === coord && p?.stance?.held && c !== "relaxed" && (!pose || c === pose) ? p : null; }, 60000);
     if (!got) return null;
     await ben.page.waitForTimeout(800);
     return seen(key);
@@ -408,7 +409,7 @@ try {
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.7, z - 1.35), window.__nswpTest.face(152, -27)), [fx, fz]);
   for (const [name, aimed] of [["brass-lantern", false], ["tin-mug", false], ["dart-blaster", true]]) {
     const said = await holdIt(fay, name);
-    const p = await heldAs(keyF, name);
+    const p = await heldAs(keyF, name, itemCoord(name), aimed ? "trigger" : "wrap");
     const h = p?.stance?.held;
     results[`Fay at her desk holding the ${name}, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
     check(`Fay, at a desk, holds the ${name}: Ben sees it on her Docent's right palm (within 1 cm), upright and facing her way (within 12°), off the floor`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05, h ?? said);
@@ -424,10 +425,10 @@ try {
   const closes = { "tin-mug": "pinch", "dart-blaster": "trigger" };
   for (const e of againEvents) {
     const name = e.tags.find((t) => t[0] === "d")[1];
-    const said = await holdIt(fay, name, coordOf(e));
-    const p = await heldAs(keyF, name, coordOf(e));
-    const h = p?.stance?.held;
     const pose = closes[name] ?? "wrap";
+    const said = await holdIt(fay, name, coordOf(e));
+    const p = await heldAs(keyF, name, coordOf(e), pose);
+    const h = p?.stance?.held;
     results[`Fay at her desk holding the ${name} as it would be signed again, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
     check(`signed again, the ${name} is held by its grip: on her right palm (within 1 cm), upright and facing her way (within 12°), off the floor, her hand in ${pose}${name === "dart-blaster" ? ", her left palm on its second grip (within 3 cm)" : ""}`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05 && p.closing?.right?.pose === pose && (name !== "dart-blaster" || (h.support !== null && h.support < 0.03)), { held: h ?? said, closing: p?.closing });
     await ben.page.waitForTimeout(1200);
@@ -444,7 +445,7 @@ try {
   }, { x: hA0.head[0] - hA0.floor[0], y: hA0.head[1] - hA0.floor[1], z: hA0.head[2] - hA0.floor[2] });
   await ada.page.waitForTimeout(1500);
   const saidA = await holdIt(ada, "dart-blaster");
-  const pA = await heldAs(keys.ada, "dart-blaster");
+  const pA = await heldAs(keys.ada, "dart-blaster", itemCoord("dart-blaster"), "trigger");
   const hA = pA?.stance?.held;
   const aim = (await ada.ev(() => window.__nswpTest.xrHands())).hands[1]?.aim ?? null;
   const angle = hA && aim ? Math.round((Math.acos(Math.max(-1, Math.min(1, hA.front[0] * aim[0] + hA.front[1] * aim[1] + hA.front[2] * aim[2]))) * 1800) / Math.PI) / 10 : null;
