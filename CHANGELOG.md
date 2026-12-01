@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A client's own room shows its Bag's pictures** (SDK `menu-above.ts`, `leftOutAbove`; the world's trial hook `__nswpTrial.own`; `trials/bag-timing.mjs`, "an own page under its client"). On the live portal (0.103.0) every tile in the room's Bag was a letter, for good.
+  - **The cause:** a page of its client's own origin (`portAbove`'s `own`, as BitPortal's room is) said the visitor's own tabs upward in words, but its pictures went by the older rule that leaves those tabs out, so none of the Bag's was ever asked for: no model fetched, no still drawn or kept. The same held for every picture in the room's You and Your look.
+  - **Now** one rule says which tabs are left out, for words and pictures alike, so they can't part again.
+
 ## 0.103.0
 
 - **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).
