@@ -1952,6 +1952,42 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The yard's callouts spoken, each hostile in its own voice (D170, 2026-12-01; free)
+
+- **The owner:** "Add voices first".
+- **`src/embed/bark-voices.ts`:** barks said aloud by CHIMERA (already in
+  nswp-agents: MIT, runs in the page, costs nothing, sends nothing). No paid
+  voice, no browser speech.
+- **Made ahead, not spoken live.** Spoken live beside the 3D world the
+  engine used 0.7 to 0.95 of every second to make a second of speech and
+  ran over its time in up to half of its readings. So each of the 39 lines
+  is made once, off the clock, starting when the visitor comes near, and
+  played back when called.
+- **One recording serves every fighter,** played from 0.88 (slower, deeper)
+  to 1.14 (quicker, higher) by its name; panned left or right by where it
+  stands from the way the visitor faces; full loudness within 4 m, down to
+  0.18 at 26 m.
+- **One voice at a time;** one more may wait, the pressing first; a line
+  that waited 1.5 s is dropped; a warning (popper, man down) cuts in. If the
+  engine cannot start the console says why and nothing else speaks.
+- **Checked:** seven tests with a stand-in speaker; 26 related tests; the
+  yard by a script in a headless browser (engine started, 19 of 39 lines
+  made in 27 s while the fight ran, callouts played with the page's sound
+  running). Not checked: nobody has heard it; whether the words are
+  understood, whether the voices differ enough, and whether left and right
+  feel right are the owner's to say. Firefox, Safari and a headset untried.
+  On `agents/playground` (7377f44), not merged.
+- *For agents:* bake the lines once at build and ship them as sound files
+  (as D148 did): nothing made in the page, no missed first lines. A speaker
+  is four calls (prepare, say, stop, dispose): a paid tier's voice or a
+  world's own recordings fit the same place. Where a voice comes from
+  belongs to the kit's own sound, if it has places for sounds.
+- *For the kit:* a hosted world's page rules as the kit writes them
+  (`script-src 'self'`) would stop any WebAssembly engine loading; it would
+  need `'wasm-unsafe-eval'`. Not changed, and not to be without the owner's
+  word: baked sound files need no such loosening
+  (`docs/backlog/game-worlds-kit-gaps.md`).
+
 ## Flushed from cover: the popper, Flush Out and Get Clear (D169, 2026-12-01; free)
 
 - **The owner:** "Yes please continue" (the next squad tactic: flushing a
