@@ -181,3 +181,18 @@ thing faces, a look at whether the kit's blaster shows its clip to its
 holder at a desk, and a proposal for how a world asks what the kit's bars
 cover.
 
+## 2026-12-01: a world's things on loan to a visitor (D179)
+
+- **Incident:** the playground's café and vault room. The owner: "the
+  items in hand from the coffee shop or vault should get reset when i leave
+  the area." A mug handed over in the café stayed in the visitor's hand
+  outside it.
+- **For the kit, not briefed:** the kit knows one kind of held thing, an
+  item from the visitor's own bag, which is theirs and goes through doors
+  (NSWP-17). A world's own things given to a visitor (a cup, a key, a tool
+  for one room) are on loan while they are in the place: told apart from
+  the bag, never written to it, and back where the world keeps them when
+  the visitor leaves, by the place's own edge or its door. The games plan's
+  supply is the same kind of thing (the world's, in the visitor's page, not
+  travelling); a loaned thing in the hand would sit beside it.
+
