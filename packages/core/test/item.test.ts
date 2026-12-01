@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_KIND, ITEM_LIMITS, itemsWords, parseItem, parseWorldEvent, signClass, type ItemInput } from "../src/index.js";
+import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_CARRIES, ITEM_KIND, ITEM_LIMITS, itemBox, itemsWords, parseItem, parseWorldEvent, signClass, type ItemGrip, type ItemInput } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp item test key"));
 const maker = getPublicKey(KEY);
@@ -49,6 +49,9 @@ describe("an item's description", () => {
       does: {},
       tints: [],
       aim: null,
+      grips: [],
+      carry: null,
+      muzzle: null,
       license: "CC-BY-4.0",
       at: T,
     });
@@ -90,6 +93,92 @@ describe("an item's description", () => {
 
   it("is its maker's to sign, and never a world's", () => {
     expect(signClass(ITEM_KIND)).toBe("careful");
+  });
+});
+
+describe("where an item is held from (grip, carry, muzzle)", () => {
+  // A blaster, its grip under its back and a second hand cupped under the first, and a lantern by its handle.
+  const blaster: ItemInput = {
+    d: "dart-blaster",
+    title: "Dart blaster",
+    model: lantern.model,
+    size: [0.075, 0.24, 0.306],
+    behaviors: ["holdable"],
+    fits: ["hand-right"],
+    sends: [{ name: "dart", model: lantern.model, size: [0.02, 0.02, 0.08] }],
+    aim: { at: [0, 0.217, -0.076], zoom: 0.6 },
+  };
+  const main: ItemGrip = { at: [0.0225, 0.056, 0.108], palm: [-1, 0, 0], fingers: [0, -0.35, -1], close: "wrap", trigger: [0, 0.092, 0.053] };
+  const cupped: ItemGrip = { at: [0, -0.01, 0.105], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: 0.5 };
+  const withTags = (o: ItemInput, more: string[][]) => {
+    const e = signed(o);
+    return finalizeEvent({ kind: e.kind, created_at: e.created_at, content: "", tags: [...e.tags, ...more] }, KEY);
+  };
+
+  it("is written as its maker says, the grips' extras as words after the four, and read back the same", () => {
+    const e = signed({ ...blaster, grips: [main, cupped], carry: "aimed", muzzle: [0, 0.141, -0.153] });
+    expect(e.tags.filter((t) => ["grip", "carry", "muzzle"].includes(t[0]!))).toEqual([
+      ["grip", "0.023 0.056 0.108", "-1 0 0", "0 -0.35 -1", "wrap", "trigger=0 0.092 0.053"],
+      ["grip", "0 -0.01 0.105", "0 1 0", "1 0.25 0", "flat", "closed=0.5"],
+      ["carry", "aimed"],
+      ["muzzle", "0 0.141 -0.153"],
+    ]);
+    const read = parseItem(e)!;
+    expect(read.grips).toEqual([{ ...main, at: [0.023, 0.056, 0.108] }, cupped]);
+    expect([read.carry, read.muzzle]).toEqual(["aimed", [0, 0.141, -0.153]]);
+  });
+
+  it("puts the main hand's grip first: of two, the one further toward -x is the left hand's", () => {
+    const left: ItemGrip = { at: [-0.2, 0, 0.1], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat" };
+    const right: ItemGrip = { ...left, at: [0.2, 0, 0.1] };
+    const box = { ...lantern, size: [0.5, 0.3, 0.4] as [number, number, number], colliders: [] };
+    expect(parseItem(signed({ ...box, grips: [left, right] }))!.grips.map((g) => g.at[0])).toEqual([0.2, -0.2]);
+    expect(parseItem(signed({ ...box, grips: [right, left] }))!.grips.map((g) => g.at[0])).toEqual([0.2, -0.2]);
+  });
+
+  it("knows each carry on the closed list; says none where it doesn't say", () => {
+    for (const carry of ITEM_CARRIES) expect(parseItem(signed({ ...lantern, carry }))!.carry).toBe(carry);
+    expect(parseItem(signed(lantern))).toMatchObject({ grips: [], carry: null, muzzle: null });
+  });
+
+  it("is never written out of the limits", () => {
+    const at = (g: Partial<ItemGrip>) => buildItem({ ...blaster, grips: [{ ...main, ...g }], now: T });
+    expect(at({})).not.toBeNull();
+    expect(buildItem({ ...blaster, grips: [main, cupped, cupped], now: T })).toBeNull();
+    expect(buildItem({ ...blaster, grips: [], now: T })).toBeNull();
+    expect(at({ at: [0, 0.056, 0.4] })).toBeNull(); // more than 0.1 m outside its box
+    expect(at({ fingers: [-1, 0.2, 0] })).toBeNull(); // palm and fingers under 30 degrees apart
+    expect(at({ palm: [0, 0, 0] })).toBeNull();
+    expect(at({ closed: 1.5 })).toBeNull();
+    expect(at({ trigger: [0, 0, 0.6] })).toBeNull();
+    expect(at({ close: "grab" as ItemGrip["close"] })).toBeNull();
+    expect(buildItem({ ...blaster, carry: "juggled" as never, now: T })).toBeNull();
+    expect(buildItem({ ...blaster, muzzle: [0, 0.1, -0.6], now: T })).toBeNull();
+    // A muzzle only on a thing that sends something.
+    expect(buildItem({ ...lantern, muzzle: [0, 0.4, -0.05], now: T })).toBeNull();
+  });
+
+  it("is read without the one tag out of the limits, never without the note: an unknown close is wrap, an unknown carry is none", () => {
+    const e = withTags(blaster, [
+      ["grip", "0 0.05 0.1", "-1 0 0", "0 -0.35 -1", "squeeze", "grip-strength=9"],
+      ["grip", "0 0.05 0.9", "-1 0 0", "0 0 -1", "wrap"],
+      ["carry", "juggled"],
+      ["muzzle", "0 0.1 -0.9"],
+    ]);
+    const read = parseItem(e)!;
+    expect(read.title).toBe("Dart blaster");
+    expect(read.grips).toEqual([{ at: [0, 0.05, 0.1], palm: [-1, 0, 0], fingers: [0, -0.35, -1], close: "wrap" }]);
+    expect([read.carry, read.muzzle]).toEqual([null, null]);
+    // A bad extra drops its grip; more than two grips aren't read; a muzzle on a thing that sends nothing is none.
+    expect(parseItem(withTags(blaster, [["grip", "0 0.05 0.1", "-1 0 0", "0 0 -1", "wrap", "closed=2"]]))!.grips).toEqual([]);
+    const three = Array.from({ length: 3 }, (_, i) => ["grip", `0 0.05 ${0.1 - i * 0.01}`, "-1 0 0", "0 0 -1", "wrap"]);
+    expect(parseItem(withTags(blaster, three))!.grips).toHaveLength(ITEM_LIMITS.grips);
+    expect(parseItem(withTags(lantern, [["muzzle", "0 0.4 0"]]))!.muzzle).toBeNull();
+  });
+
+  it("is held within its box: from its colliders, else its size about the middle of its base", () => {
+    expect(itemBox({ size: [0.075, 0.24, 0.306], colliders: [] })).toEqual({ min: [-0.0375, 0, -0.153], max: [0.0375, 0.24, 0.153] });
+    expect(itemBox({ size: [1, 1, 1], colliders: [{ shape: "sphere", centre: [0, 0.1, 0], radius: 0.1 }, { shape: "box", centre: [0.2, 0.1, 0], size: [0.1, 0.2, 0.1] }] })).toEqual({ min: [-0.1, 0, -0.1], max: [0.25, 0.2, 0.1] });
   });
 });
 

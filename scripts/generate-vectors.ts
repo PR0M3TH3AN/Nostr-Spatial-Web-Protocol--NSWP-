@@ -1479,6 +1479,51 @@ const files: Record<string, unknown> = {
   expectEqual("items/things_nobody_knows", [reading[2]!.expect?.behaviors, reading[2]!.expect?.colliders.length], [["holdable"], 1]);
   expectEqual("items/not_for_guests", [reading[3]!.expect?.guests, reading[0]!.expect?.guests, reading[1]!.expect?.guests], [false, true, true]);
   for (const v of reading.slice(4)) expectEqual(`items/${v.name}`, v.expect, null);
+  // Where an item is held from (protocol/17-items.md, "Where it is held from"): `grip`, `carry` and `muzzle` as a
+  // maker writes them, and what a reader takes from each; a tag out of the limits is dropped, never the note.
+  const blaster = {
+    d: "dart-blaster",
+    title: "Dart blaster",
+    model: lantern.model,
+    size: [0.075, 0.24, 0.306] as [number, number, number],
+    behaviors: ["holdable" as const],
+    fits: ["hand-right" as const],
+    sends: [{ name: "dart", model: lantern.model, size: [0.02, 0.02, 0.08] as [number, number, number] }],
+    aim: { at: [0, 0.217, -0.076] as [number, number, number], zoom: 0.6 },
+  };
+  const gunGrip = { at: [0.0225, 0.056, 0.108] as [number, number, number], palm: [-1, 0, 0] as [number, number, number], fingers: [0, -0.35, -1] as [number, number, number], close: "wrap" as const, trigger: [0, 0.092, 0.053] as [number, number, number] };
+  const cupped = { at: [0, -0.01, 0.105] as [number, number, number], palm: [0, 1, 0] as [number, number, number], fingers: [1, 0.25, 0] as [number, number, number], close: "flat" as const, closed: 0.5 };
+  const bail = { at: [0, 0.4, 0] as [number, number, number], palm: [-1, 0, 0] as [number, number, number], fingers: [0, -1, 0] as [number, number, number], close: "wrap" as const };
+  const crate = { ...lantern, d: "crate", title: "Crate", size: [0.5, 0.3, 0.4] as [number, number, number], colliders: [], script: undefined, thumb: undefined, clips: {} };
+  const under = (x: number) => ({ at: [x, 0, 0.1] as [number, number, number], palm: [0, 1, 0] as [number, number, number], fingers: [0, 0, -1] as [number, number, number], close: "flat" as const });
+  const plainBlaster = sign(buildItem({ ...blaster, now: T0 })!);
+  const plus = (e: NostrEvent, more: string[][]) => sign({ kind: e.kind, created_at: e.created_at, content: "", tags: [...e.tags, ...more] });
+  const held = [
+    { name: "by_its_handle", description: "One grip, round the lantern's handle on its top, carried hanging at the side.", event: sign(buildItem({ ...lantern, grips: [bail], carry: "side", now: T0 })!) },
+    { name: "a_blaster", description: "Two grips (a trigger on the main hand's, the other hand cupped under it, closed half way), carried aimed, its darts leaving its muzzle.", event: sign(buildItem({ ...blaster, grips: [gunGrip, cupped], carry: "aimed", muzzle: [0, 0.141, -0.153], now: T0 })!) },
+    { name: "the_left_hand_by_x", description: "Two flat hands under a crate, written left first: read the main hand's first, the one further toward -x the left hand's.", event: sign(buildItem({ ...crate, grips: [under(-0.16), under(0.16)], carry: "front", now: T0 })!) },
+    { name: "says_nothing", description: "No grip, no carry, no muzzle: its holder works out how it is held.", event: plainBlaster },
+    { name: "an_unknown_close", description: "A close not on the list closes as wrap; a word after the four that isn't known is ignored.", event: plus(plainBlaster, [["grip", "0 0.05 0.1", "-1 0 0", "0 -0.35 -1", "squeeze", "grip-strength=9"]]) },
+    { name: "an_unknown_carry", description: "A carry not on the list is none, and is worked out.", event: plus(plainBlaster, [["carry", "juggled"]]) },
+    { name: "a_grip_across_the_room", description: "A grip more than 0.1 m outside its box is dropped, that tag alone: the other is read.", event: plus(plainBlaster, [["grip", "0 0.05 0.9", "-1 0 0", "0 0 -1", "wrap"], ["grip", "0 0.05 0.1", "-1 0 0", "0 0 -1", "wrap"]]) },
+    { name: "palm_along_the_fingers", description: "A palm and fingers under 30 degrees apart: no hand can be turned to them, and the grip is dropped.", event: plus(plainBlaster, [["grip", "0 0.05 0.1", "-1 0 0", "-1 0.2 0", "wrap"]]) },
+    { name: "a_bad_extra", description: "A known extra out of its limits (closed past 1) drops its grip.", event: plus(plainBlaster, [["grip", "0 0.05 0.1", "-1 0 0", "0 0 -1", "wrap", "closed=2"]]) },
+    { name: "three_grips", description: "Only the first two grips are read.", event: plus(plainBlaster, [0, 1, 2].map((i) => ["grip", `0 0.05 ${0.1 - i * 0.01}`, "-1 0 0", "0 0 -1", "wrap"])) },
+    { name: "a_muzzle_on_a_lantern", description: "A muzzle on a thing that sends nothing is none.", event: plus(full, [["muzzle", "0 0.4 0"]]) },
+  ].map((v) => {
+    const read = parseItem(v.event as NostrEvent);
+    return { ...v, expect: read && { grips: read.grips, carry: read.carry, muzzle: read.muzzle } };
+  });
+  const heldBy = (name: string) => held.find((v) => v.name === name)!.expect!;
+  expectEqual("items/held/a_blaster", heldBy("a_blaster"), { grips: [{ ...gunGrip, at: [0.023, 0.056, 0.108] }, cupped], carry: "aimed", muzzle: [0, 0.141, -0.153] });
+  expectEqual("items/held/the_left_hand_by_x", heldBy("the_left_hand_by_x").grips.map((g) => g.at[0]), [0.16, -0.16]);
+  expectEqual("items/held/says_nothing", heldBy("says_nothing"), { grips: [], carry: null, muzzle: null });
+  expectEqual("items/held/an_unknown_close", heldBy("an_unknown_close").grips.map((g) => g.close), ["wrap"]);
+  expectEqual("items/held/an_unknown_carry", heldBy("an_unknown_carry").carry, null);
+  expectEqual("items/held/a_grip_across_the_room", heldBy("a_grip_across_the_room").grips.map((g) => g.at[2]), [0.1]);
+  for (const n of ["palm_along_the_fingers", "a_bad_extra"]) expectEqual(`items/held/${n}`, heldBy(n).grips, []);
+  expectEqual("items/held/three_grips", heldBy("three_grips").grips.length, 2);
+  expectEqual("items/held/a_muzzle_on_a_lantern", heldBy("a_muzzle_on_a_lantern").muzzle, null);
   // A bag (kind 37308): what is read from one, and what a change to one gives its owner to sign.
   const LANTERN = `37303:${PK1}:brass-lantern`;
   const BOOK = `37303:${PK1}:old-book`;
@@ -1536,9 +1581,10 @@ const files: Record<string, unknown> = {
   expectEqual("play/asks", play.asks.map((a) => a.expect?.ask ?? null), ["play", "send", "send", "show", null, null]);
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
     testKeys,
     reading,
+    held,
     bag: { reading: bagReading, changing },
     play,
   };

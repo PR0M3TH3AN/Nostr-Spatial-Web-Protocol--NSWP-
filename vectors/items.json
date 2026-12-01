@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -156,6 +156,9 @@
         "does": {},
         "aim": null,
         "tints": [],
+        "grips": [],
+        "carry": null,
+        "muzzle": null,
         "license": "CC-BY-4.0",
         "at": 1794430800
       }
@@ -236,6 +239,9 @@
         "does": {},
         "aim": null,
         "tints": [],
+        "grips": [],
+        "carry": null,
+        "muzzle": null,
         "license": "",
         "at": 1794430800
       }
@@ -387,6 +393,9 @@
         "does": {},
         "aim": null,
         "tints": [],
+        "grips": [],
+        "carry": null,
+        "muzzle": null,
         "license": "CC-BY-4.0",
         "at": 1794430800
       }
@@ -471,6 +480,9 @@
         "does": {},
         "aim": null,
         "tints": [],
+        "grips": [],
+        "carry": null,
+        "muzzle": null,
         "license": "",
         "at": 1794430800
       }
@@ -711,6 +723,1030 @@
         "sig": "8b752bd1141fe03cb00c86ab75841f3e270fbce041db8fa1c567d68e7441338dac604ea7a59b7e96152a48a6e7f99199d0706a20b2b6786d1ffa9ea7edd35903"
       },
       "expect": null
+    }
+  ],
+  "held": [
+    {
+      "name": "by_its_handle",
+      "description": "One grip, round the lantern's handle on its top, carried hanging at the side.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "brass-lantern"
+          ],
+          [
+            "title",
+            "Brass lantern"
+          ],
+          [
+            "summary",
+            "A lantern that swings as you walk."
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "thumb",
+            "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "size",
+            "0.18 0.42 0.18"
+          ],
+          [
+            "collider",
+            "box",
+            "0 0.21 0",
+            "0.18 0.42 0.18"
+          ],
+          [
+            "clip",
+            "idle",
+            "Swing"
+          ],
+          [
+            "clip",
+            "use",
+            "Flare"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "place",
+            "hand-left",
+            "hand-right"
+          ],
+          [
+            "script",
+            "https://items.example/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.js",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          [
+            "grip",
+            "0 0.4 0",
+            "-1 0 0",
+            "0 -1 0",
+            "wrap"
+          ],
+          [
+            "carry",
+            "side"
+          ],
+          [
+            "license",
+            "CC-BY-4.0"
+          ],
+          [
+            "alt",
+            "Item: Brass lantern"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "2db876ca07c18870c3b1fe6262601f48404c14455f44434452042c4d32c4870b",
+        "sig": "ec14ad0306701a35439aabd6e3519226eba8e7ba0bd44ce227f3a10c4eec09ca3efd34d208724ce5d9f485897216af03053e1b0e3224f72cca66ac00a2c07a52"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.4,
+              0
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -1,
+              0
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": "side",
+        "muzzle": null
+      }
+    },
+    {
+      "name": "a_blaster",
+      "description": "Two grips (a trigger on the main hand's, the other hand cupped under it, closed half way), carried aimed, its darts leaving its muzzle.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "grip",
+            "0.023 0.056 0.108",
+            "-1 0 0",
+            "0 -0.35 -1",
+            "wrap",
+            "trigger=0 0.092 0.053"
+          ],
+          [
+            "grip",
+            "0 -0.01 0.105",
+            "0 1 0",
+            "1 0.25 0",
+            "flat",
+            "closed=0.5"
+          ],
+          [
+            "carry",
+            "aimed"
+          ],
+          [
+            "muzzle",
+            "0 0.141 -0.153"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "5b6f654dee9c573f3b6c169c2c455069355e8a2de3757838d4af2e2b8d50c0d4",
+        "sig": "a0736754fb874cc131a844fd8c885a2d23b9ae3d6561464f53f6a071c9d137ebabfed5ffa7bf58711742dea7859affc89424d3d18b6ace6dc8d47f29c1d74cd9"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0.023,
+              0.056,
+              0.108
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "trigger": [
+              0,
+              0.092,
+              0.053
+            ]
+          },
+          {
+            "at": [
+              0,
+              -0.01,
+              0.105
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": [
+          0,
+          0.141,
+          -0.153
+        ]
+      }
+    },
+    {
+      "name": "the_left_hand_by_x",
+      "description": "Two flat hands under a crate, written left first: read the main hand's first, the one further toward -x the left hand's.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "crate"
+          ],
+          [
+            "title",
+            "Crate"
+          ],
+          [
+            "summary",
+            "A lantern that swings as you walk."
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.5 0.3 0.4"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "place",
+            "hand-left",
+            "hand-right"
+          ],
+          [
+            "grip",
+            "-0.16 0 0.1",
+            "0 1 0",
+            "0 0 -1",
+            "flat"
+          ],
+          [
+            "grip",
+            "0.16 0 0.1",
+            "0 1 0",
+            "0 0 -1",
+            "flat"
+          ],
+          [
+            "carry",
+            "front"
+          ],
+          [
+            "license",
+            "CC-BY-4.0"
+          ],
+          [
+            "alt",
+            "Item: Crate"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "5660536c590b3bcb8cb6b1484ab436aeaf77f1db092406050759ee4a17aa866a",
+        "sig": "923ad89f7fb300282c2018ca52eb325e0c5defc84f40b443683986a4e12e51042717db840e1972a2011e1e5756e6f32c0f25b54a7a808dd246a97dbd8f38ad2a"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0.16,
+              0,
+              0.1
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "flat"
+          },
+          {
+            "at": [
+              -0.16,
+              0,
+              0.1
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "flat"
+          }
+        ],
+        "carry": "front",
+        "muzzle": null
+      }
+    },
+    {
+      "name": "says_nothing",
+      "description": "No grip, no carry, no muzzle: its holder works out how it is held.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "581877bbe60b716ff5c3ee166f8350c5a2e5ae976cdbcec40bce884a65a5653a",
+        "sig": "25e75b692b1fcce593618b452a92439d9f2151cd4deeffae3102939d51d6c839e1179a13a01aa20ffb46058e762b5e0b7f3e86de8e72a2899bae7b9c9c516eea"
+      },
+      "expect": {
+        "grips": [],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "an_unknown_close",
+      "description": "A close not on the list closes as wrap; a word after the four that isn't known is ignored.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "grip",
+            "0 0.05 0.1",
+            "-1 0 0",
+            "0 -0.35 -1",
+            "squeeze",
+            "grip-strength=9"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "65419b01708bc2c651572feb5cd31ccb58001a5697ac76c6bf4eb9de5f78b692",
+        "sig": "7e779202527ebe4e6e437b0c7c5d0af6888b26434057110986f5a5f5b7b429338187bde8aa4b1feeb1e340907f5b915cb3e21af9650ba0a3d3fbe62e1f02767e"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.05,
+              0.1
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "an_unknown_carry",
+      "description": "A carry not on the list is none, and is worked out.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "carry",
+            "juggled"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "db251a4409a464ad043ee3d5d7705645683288df0814c0657232fb91e1b393ee",
+        "sig": "374a0a35daf16e7c7e72e7aa8dfbcc5295531f597d9c0bddf68e92362580b480bd2d9090f05e0aab19329baba4fb34bece1b23e09dce06cfb5888249cd9efb54"
+      },
+      "expect": {
+        "grips": [],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "a_grip_across_the_room",
+      "description": "A grip more than 0.1 m outside its box is dropped, that tag alone: the other is read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "grip",
+            "0 0.05 0.9",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap"
+          ],
+          [
+            "grip",
+            "0 0.05 0.1",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "67d5a366ca31eaedfec7dfeac5700062d233f4484669e2d64b94aecac8047063",
+        "sig": "19d9ca07bb525a0a7bac7a07045efe4fa46d4cfbce68f786d0dc0bad513b308de7d1fed6954ce9f0f47c7e3d9dd4e4c354eeb6f44e3423817349dcf8ba5afe3d"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.05,
+              0.1
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "palm_along_the_fingers",
+      "description": "A palm and fingers under 30 degrees apart: no hand can be turned to them, and the grip is dropped.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "grip",
+            "0 0.05 0.1",
+            "-1 0 0",
+            "-1 0.2 0",
+            "wrap"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "2c95122aec641f6c1bd77f7847b9cdb453811b16df011175d9f7f69387e4e1de",
+        "sig": "fac8a0fd851e1fa354a9f81fa326c05af2c0aaa2c8a75b9b001e0ff80ffee878282d99d6f98c6d3269cc8826473f8f15135232c69cbb328b0a1cb3ace5115553"
+      },
+      "expect": {
+        "grips": [],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "a_bad_extra",
+      "description": "A known extra out of its limits (closed past 1) drops its grip.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "grip",
+            "0 0.05 0.1",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap",
+            "closed=2"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "f51e05a018f498a3fbac60053ad4c7fda0cc660d1ae554f9ab72f6432b611a31",
+        "sig": "813a7f4603bbe18fe0af3261e0039dc69923f99d089f934e02611bb484b3bbc00fefb0ff82d87063a8cff85e5a343a2f5b0bdf71b2db95b471ff793e0500b4e5"
+      },
+      "expect": {
+        "grips": [],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "three_grips",
+      "description": "Only the first two grips are read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "grip",
+            "0 0.05 0.1",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap"
+          ],
+          [
+            "grip",
+            "0 0.05 0.09000000000000001",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap"
+          ],
+          [
+            "grip",
+            "0 0.05 0.08",
+            "-1 0 0",
+            "0 0 -1",
+            "wrap"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "e6cc399977540f2f43894d0b33e9f90e14784b60841c71f9aaae439ce77e91b0",
+        "sig": "c3d8e4ae46273d730ee4f2e25acb89345960fc2e608291a8166707fd31d29bb418cb1e156e70b49d29203974faf0eff64e2349be3d57bc62f6245e1eab9c0b59"
+      },
+      "expect": {
+        "grips": [
+          {
+            "at": [
+              0,
+              0.05,
+              0.1
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "wrap"
+          },
+          {
+            "at": [
+              0,
+              0.05,
+              0.09000000000000001
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              -1
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": null,
+        "muzzle": null
+      }
+    },
+    {
+      "name": "a_muzzle_on_a_lantern",
+      "description": "A muzzle on a thing that sends nothing is none.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "brass-lantern"
+          ],
+          [
+            "title",
+            "Brass lantern"
+          ],
+          [
+            "summary",
+            "A lantern that swings as you walk."
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "thumb",
+            "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "size",
+            "0.18 0.42 0.18"
+          ],
+          [
+            "collider",
+            "box",
+            "0 0.21 0",
+            "0.18 0.42 0.18"
+          ],
+          [
+            "clip",
+            "idle",
+            "Swing"
+          ],
+          [
+            "clip",
+            "use",
+            "Flare"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "place",
+            "hand-left",
+            "hand-right"
+          ],
+          [
+            "script",
+            "https://items.example/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.js",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          [
+            "license",
+            "CC-BY-4.0"
+          ],
+          [
+            "alt",
+            "Item: Brass lantern"
+          ],
+          [
+            "muzzle",
+            "0 0.4 0"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "0221fbe11e58b4097db0f291f23516a2c924d182273fd1fd420ba2a44cae5318",
+        "sig": "de1d8dd81882b0d915eb17fe8cd73db8f6b67300c879bc45a85990d29f3a86f8a830837d4edb2c7b1a51608f42a14aae0c1e615c88429dd53414e83b8bead1a9"
+      },
+      "expect": {
+        "grips": [],
+        "carry": null,
+        "muzzle": null
+      }
     }
   ],
   "bag": {
