@@ -626,3 +626,18 @@ Pictures go to the orchestrator with each; none is committed.
   - In the trial, both palms land on Ada's grips (0 cm), her hands 4.4° off her forearms: the palm sits 3 cm out of the hand. By the agents session's knuckle measure that is near their 6 to 10°, the same posture.
 - **The reach is read from the grips, from where the Docent's own shoulder is:** 0.276 m out, 0.355 m down and 0.243 m back of its eye, scaled as its body is for the eye height (`sizeBody`, held to `docentFit` and the file by a test), less 6.4 cm from the grip back to the wrist. Measured from beside the head, as in slice 2, its palms fell 5 cm short.
 - **Not this part:** the `hands:` word and the hand clips sampled at an amount (part two); a held thing in the palm.
+
+## Phase 2, slice 3, part two, as built (2026-12-01): the hands close
+
+- **The word `hands:<lt><ls><rt><rs>`** (core `hands.ts`), four digits in tenths, 9 fully closed. The plan's example `hands:0090` was the right trigger by its own order; the right grip squeezed is `hands:0009`. `hands:0000` is both open, or none tracked.
+- **Read** each frame in a headset (`own-grips.ts`, `closed`):
+  - from a controller, its xr-standard buttons 0 (trigger) and 1 (squeeze);
+  - from a tracked hand, the trigger is the pinch (thumb and index tips 1.5 cm apart is fully closed, 6 cm open), and the squeeze is the mean curl of the middle, ring and little fingers (each tip's distance from its metacarpal against the finger's own length: 0.95 straight, 0.5 in a fist).
+- **Said** on a change, ten times a second at most, again every 2 s while either is closed, and to anyone who comes in later (`HANDS_SAID`). Taken at most twenty times a second from one member.
+- **A Docent's fingers** (`setHands`, `docentHandPose`) close toward the artist's clip for each hand, sampled at the amount (the said tenths over 0.9, so 9 is the clip's end), easing over a few frames:
+  - holding a thing that is aimed (`aim`), the right hand, where others' held things are drawn: `hand-trigger` at the trigger;
+  - squeeze and trigger: `hand-wrap` at the squeeze;
+  - squeeze alone: `hand-point`;
+  - trigger alone: `hand-pinch`;
+  - neither: `hand-relaxed` at half.
+- **Not this part:** `hand-flat` for an open tracked hand, and a held thing in the palm (it stays at the side).
