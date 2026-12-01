@@ -131,6 +131,12 @@ names. The words go to COMBATRIG for comment before step 3 is built.
     counting them, and things on the floor that refill them, are the
     world's rule.
   - **A world's own bodies (NPCs) holding and firing the same item.**
+  - **Which of an item's moving parts goes with which moment** (D176,
+    2026-12-01). The blaster's clips (`pose4` to `pose0`, `reload`, `pose5`)
+    show its darts only as its script plays them; the yard, drawing it
+    without the script, showed a full clip on an empty blaster. The owner:
+    "it seems like the clip of darts is not representing the ammo in the
+    clip correctly."
 - **Not briefed; no names given.** The orchestrator's view: these four are
   the kit's half of game 1 and game 10 in `docs/plans/twelve-games.md`, and
   want one plan together rather than four patches.

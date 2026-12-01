@@ -1952,6 +1952,36 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The blaster shows the darts really in it; the voices heard (D176, 2026-12-01; free)
+
+- **The owner:** "I hear them now. Also it seems like the clip of darts is
+  not representing the ammo in the clip correctly. And picking up darts
+  seems to not work while reloading somethinge"
+- **Voices: heard,** after D175 (sound asked for at every press; made lines
+  kept between visits). Which of the two it was in his browser is not known.
+- **The blaster's darts:** its model has a moving part for each case (pose4
+  to pose0: fired with that many left; reload; pose5: the darts back, half
+  a second into a reload), and the item's script plays pose n alone at a
+  shot, and reload with pose5 together. The yard had played fire then the
+  pose, and reload alone, stopping everything between, which shows all five
+  darts: an empty or reloading blaster showed a full clip. Now played as the
+  script has it.
+- **Packs while reloading:** taking one did work. The darts going in were
+  counted as carried until the reload ended, so ten taken mid-reload read as
+  five. They are now "loading" from the moment the reload begins.
+- **Checked:** two new tests; 49 related tests; in the page a script that
+  walked in on the keys and fired dart by dart saw the same number of darts
+  in the blaster as were in it at every step, and "0 + 25 carried" on a
+  pack mid-reload staying 25 after. The full gate was not run for this
+  commit. Not checked: by eye; a hostile's blaster still shows all five. On
+  `agents/playground` (246776a), not merged.
+- *For worlds:* count what is in transit as its own thing (darts loading),
+  or the number a player reads is wrong for the length of the move.
+- *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): an item's moving
+  parts mean something only as its script plays them. A world that draws an
+  item without running its script (an NPC's, or here the visitor's) needs
+  which part goes with which moment said as data.
+
 ## Bodies with room, steadier hostiles, darts that point where they fly (D174 and D175, 2026-12-01; free)
 
 - **The owner, playing the yard:** "i should not be able to walk through a
