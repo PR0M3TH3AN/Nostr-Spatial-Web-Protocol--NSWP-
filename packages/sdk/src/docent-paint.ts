@@ -48,6 +48,21 @@ export function inPalette(look: Look, palette: readonly THREE.ColorRepresentatio
   return { ...look, color: near(look.color), accent: near(look.accent), light: near(look.light) };
 }
 
+let plainPicture: THREE.DataTexture | null = null;
+/**
+ * One white dot, for a Docent material whose own picture wasn't had (a page's rules refused it: in Chromium, three's
+ * loader fetches a model's pictures through `blob:` addresses, which `connect-src` must let). Its paint and its
+ * panels are read from where on its picture each point is, not from the picture, so with this in its place it is
+ * drawn all the same. Without it, those shaders failed and the Docent wasn't drawn at all.
+ */
+export function docentPlainPicture(): THREE.DataTexture {
+  if (!plainPicture) {
+    plainPicture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    plainPicture.needsUpdate = true;
+  }
+  return plainPicture;
+}
+
 /**
  * A new `body` material in this paint, from the model's own. Every Docent's is the same program with its own
  * colours, so another person in the room compiles nothing.
@@ -55,7 +70,7 @@ export function inPalette(look: Look, palette: readonly THREE.ColorRepresentatio
 export function paintedBody(body: THREE.MeshStandardMaterial, paint: DocentPaint): THREE.MeshPhysicalMaterial {
   const f = DOCENT_FINISHES[paint.finish];
   const m = new THREE.MeshPhysicalMaterial({
-    map: body.map,
+    map: body.map ?? docentPlainPicture(),
     metalnessMap: body.metalnessMap,
     roughnessMap: body.roughnessMap,
     aoMap: body.aoMap,

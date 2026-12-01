@@ -215,8 +215,10 @@ Three things to do beside the code:
    the kit's repository does both for the example. Where it isn't served
    that way, items are shapes in your world and do nothing of their own;
    set `items.scripts = false` to say so.
-3. **Let your page fetch models:** `connect-src` with `https:`. An item's
-   files are wherever its maker keeps them.
+3. **Let your page fetch models:** `connect-src` with `https:` and
+   `blob:`. An item's files are wherever its maker keeps them, and the kit
+   reads each model's own pictures out of its file through `blob:`
+   addresses (in Chromium, by fetching them).
 
 **Making an item in Godot.** Build it as a scene: one unit is one metre, it
 stands on its base, and it faces -Z. Then:

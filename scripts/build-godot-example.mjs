@@ -128,7 +128,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  "connect-src 'self' https: wss:",
+  "connect-src 'self' blob: https: wss:",
   // The one thing embedded from elsewhere: the visitor's own client's signer, which the world can't read.
   "frame-src 'self' https:",
   "base-uri 'none'",
