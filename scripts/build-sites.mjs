@@ -265,7 +265,10 @@ for (const s of sites) {
     // gives before it is used. A world with no items reaches only itself and relays, as before.
     // A paid world asks the service that signed a receipt whether it was taken back since: that service by name,
     // and nothing else is added for it.
-    s.world && !carries(s) ? ["connect-src 'self' wss:", ...paidWorldReaches(accessOf(world))].join(" ") : "connect-src 'self' https: wss:",
+    // And every page reads its models' own pictures from where the browser keeps them (`blob:`): three's loader
+    // takes a model's pictures out of its file that way, and in Chromium it fetches them, so without it no picture
+    // in any model is had, and the Docent, whose paint is read from its pictures, isn't drawn at all.
+    s.world && !carries(s) ? ["connect-src 'self' blob: wss:", ...paidWorldReaches(accessOf(world))].join(" ") : "connect-src 'self' blob: https: wss:",
     // A world embeds one thing from elsewhere: its visitor's own client's signer, which it can't read
     // (protocol/10-identity.md, "Signing from a world"). Which client that is, is the visitor's choice.
     ...(s.world ? ["frame-src 'self' https:"] : []),

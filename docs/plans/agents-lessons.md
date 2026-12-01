@@ -1952,6 +1952,45 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Hostiles with a person's aim, that come up and can be put down (D180, 2026-12-01; free)
+
+- **The owner:** "ok i think its really good. I do think the AI are still a
+  bit too hard to kill and can shoot the player way to easily. Kinda aim
+  botish still."
+- **Measured first, from the player's side:** 84, 73 and 61 of 100 hostile
+  darts hit a player standing in the open, strolling and running. A player
+  firing fairly (a dart every 0.45 s at whoever was in plain sight) put no
+  one down in six minutes. Counted why: each hostile spent 38% of its time
+  in sight but over 16 m off and 56% behind something tall (hittable a
+  tenth of the time); they strafed for as long as darts kept coming; hit
+  twice they hid a quarter of a minute and came back whole; hurt, they
+  stayed down for good.
+- **Changed,** each the arena's own and off unless a game says, so no
+  earlier round moves: a shot has a person's error, more at a target moving
+  across and on one just taken up (`Arena.aimLike`); a hostile fires a dart
+  every 0.6 s at most, strafes in spells (a second moving, two and a half
+  stood), and does not mend by itself; the player's dart takes two (three
+  to the body, or a head and a body).
+- **Two skills, on in the yard only:** Advance (up to cover within 9 m of
+  an enemy seen beyond 11 m) and Peek and Fire (hurt behind cover, up to
+  fire for a moment in every few).
+- **After:** 46, 17 and 12 in 100. A hostile can be hit 89% of the time (7%
+  with Advance off). The same fair shooter put seven down in twelve
+  minutes. The twitching measure of D174 rose with it (hurt hostiles
+  shuffling along their cover) and was put back to 4.3 a hostile-minute.
+- **Checked:** five new tests holding the figures; the full gate clean
+  (1,171 tests); in the page a script walked in on the keys and strolled
+  side to side: hostiles came up to 5.3 m, one of thirteen darts hit. Not
+  checked: the owner's own hands (the figures are for a made-up player);
+  later waves, where six or seven may now come up at once; a running player
+  may now be too safe (12 in 100). On `agents/playground` (64c4da0), not
+  merged.
+- *For agents and games:* what is fair to a person is measured from the
+  person's side: how often they are hit, and how often they can hit back.
+  The skills had been judged only against other fighters. Aim, cadence,
+  mending and what a hit takes are a world's rules for its bodies, apart
+  from the skills.
+
 ## What a visitor carries out of a place goes back to it (D179, 2026-12-01; free)
 
 - **The owner:** "the items in hand from the coffee shop or vault should

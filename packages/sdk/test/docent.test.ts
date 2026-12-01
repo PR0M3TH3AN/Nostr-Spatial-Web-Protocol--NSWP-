@@ -367,6 +367,23 @@ describe("the Docent's screens", () => {
     pa.picture(new THREE.Texture());
     expect([u.ledCols.value, u.ledTile.value]).toEqual([1, 0]);
   });
+  it("are drawn, and the body in its paint, where its own pictures weren't had (a page's rules refused them)", async () => {
+    const { ledPanel, EYE_DOTS } = await import("../src/docent-screens.js");
+    const { paintedBody, docentPaint, docentPlainPicture } = await import("../src/docent-paint.js");
+    // Its paint and its dots are read from where on its picture each point is: a shader that reads that needs a
+    // picture, so one refused is a plain dot in its place, never none (which failed the shader, and the Docent with it).
+    const eye = new THREE.MeshStandardMaterial();
+    ledPanel(eye, EYE_DOTS, 0.75, null);
+    expect(eye.map).toBe(docentPlainPicture());
+    const body = paintedBody(new THREE.MeshStandardMaterial(), docentPaint(look));
+    expect(body.map).toBe(docentPlainPicture());
+    // Its own picture, where it was had, is kept.
+    const own = new THREE.Texture();
+    expect(paintedBody(new THREE.MeshStandardMaterial({ map: own }), docentPaint(look)).map).toBe(own);
+    const had = new THREE.MeshStandardMaterial({ map: own });
+    ledPanel(had, EYE_DOTS);
+    expect(had.map).toBe(own);
+  });
   it("show a face from the artist's set chosen by the mark, the same for the same mark, and every one of them in the atlas", async () => {
     const { personFace, PERSON_FACES } = await import("../src/docent-screens.js");
     const { readFileSync } = await import("node:fs");

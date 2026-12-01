@@ -15,6 +15,7 @@
  */
 import * as THREE from "three";
 import { markGrid } from "@nswp/core";
+import { docentPlainPicture } from "./docent-paint.js";
 
 /** The faces of the artist's set a person's mark chooses among, until the artist draws a set for people. */
 export const PERSON_FACES = ["idle", "smile", "happy", "curious", "thoughtful", "wink", "ok", "star"] as const;
@@ -53,6 +54,8 @@ export function ledPanel(material: THREE.MeshStandardMaterial, dots: readonly [n
     ledRimOn: { value: rim ? 1 : 0 },
   };
   material.userData.led = u;
+  // Where its dots fall is read from where on its picture each point is: a picture it must have, if only a plain one.
+  material.map ??= docentPlainPicture();
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.fragmentShader = s.fragmentShader
