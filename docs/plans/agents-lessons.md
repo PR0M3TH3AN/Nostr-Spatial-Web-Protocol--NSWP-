@@ -1952,6 +1952,37 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Putting down and giving back, and the talk panel in a headset (D161, 2026-11-30; free)
+
+- **The owner:** "Lets finish these first before moving on to the next
+  skills or games."
+- **Letting go, in the world:** `playerLetsGo(thing, { floor } | { on } |
+  "agent")` puts what the visitor has on the floor, on what holds things,
+  or into the agent's free hand within its reach and 0.8 m; it refuses
+  otherwise (an agent long gone back to its place refuses). The agent
+  carries what it is given as anything picked up, and says "Thank you."
+- **Letting go, by each way of playing** (`hands.ts`; a target that takes
+  things says `give { label, take }`): an intense desk, G gives to the one
+  looked at, else puts down where the view meets the floor within 2.5 m,
+  else in front, with F still use ("G  Give the teacup to the bartender ·
+  F  Talk to the bartender"); a casual desk and a phone, a click or tap
+  on the agent gives, and a Put down button sits beside "In your hand"; a
+  headset, the grip gives to the one pointed at, else lets go at the hand.
+  The bag's last thing comes to an empty hand.
+- **The talk panel in a headset:** a console floating beside the one
+  talked to (no post, upright), facing the visitor: their line at the top,
+  the visitor's lines as buttons pressed by pointing. The café and the
+  vault no longer use the area's console for talk in a headset.
+- **Checks:** a simulated page and real-agent tests; 471 related tests
+  pass. In the playground, tea put down landed 0.7 m in front; brought
+  again and clicked, it was given back and the bartender carries it. On
+  `agents/playground`, not merged. **Not tried: a headset** (the grip and
+  the floating panel only in the simulated page).
+- *For the kit:* its Bag's drop and these hands' letting go would meet as
+  the two Fs do (D160): one hands the press to the other. A world's own
+  thing put down stays in its world; only a signed item is a visitor's to
+  carry out.
+
 ## Kept general so it carries over: the full gate, and the visitor's hands in the library (D160, 2026-11-30; free)
 
 - **Asked by the owner:** "Are we keeping things all general so it
