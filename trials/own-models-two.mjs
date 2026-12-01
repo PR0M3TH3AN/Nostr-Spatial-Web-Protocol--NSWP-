@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as K, SHOTS } from "./lib.mjs";
+import { HOST, ROOT as K, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 const { sha256 } = await import(`${K}/node_modules/@noble/hashes/sha2.js`);
@@ -35,7 +35,7 @@ const server = await new Promise((ok) => {
     let f = join(K, "sites/grove/dist", path);
     if (existsSync(f) && statSync(f).isDirectory()) f = join(f, "index.html");
     if (!existsSync(f)) return res.writeHead(404).end();
-    res.writeHead(200, { "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
+    res.writeHead(200, { ...siteRules(join(K, "sites/grove/dist"))(path), "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
   }).listen(PORT, HOST, () => ok(s));
 });
 const vrm = Buffer.from(tinyVrm({ height: 1 }));

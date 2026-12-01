@@ -28,7 +28,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -99,7 +99,7 @@ const server = createServer({ cert: readFileSync(join(dir, "cert.pem")), key: re
   if (host === WORLD) {
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return void res.writeHead(404).end();
-    return void res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(readFileSync(on));
+    return void res.writeHead(200, { ...siteRules(DIST)(url.pathname), "content-type": TYPES[extname(on)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(readFileSync(on));
   }
   res.writeHead(404).end();
 });

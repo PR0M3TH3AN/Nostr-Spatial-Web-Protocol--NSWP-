@@ -9,12 +9,13 @@
 // (read only; the test page inside it is still the built one, and the relays are still made up).
 // What a REAL headset's browser does at a door is what the page is for, and nothing here shows that.
 import { readFileSync } from "node:fs";
-import { ROOT as W } from "./lib.mjs";
+import { ROOT as W, siteRules } from "./lib.mjs";
 const pw = await import(`${W}/node_modules/playwright-core/index.mjs`);
 const { verifyEvent } = await import(`${W}/packages/core/dist/index.js`);
 const IWER = readFileSync(`${W}/node_modules/iwer/build/iwer.min.js`, "utf8");
 const DIR = `${W}/sites/gallery/dist/xr-test`;
-const HEAD = { "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://portal.bitblocks.network", "permissions-policy": "xr-spatial-tracking=(self), microphone=(self)", "x-content-type-options": "nosniff", "cache-control": "no-cache" };
+// The gallery's own content rules for its guided test, as built (once a copy here, which drifted from the live rules).
+const HEAD = siteRules(`${W}/sites/gallery/dist`)("/xr-test/");
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const bad = []; const notes = [];
 const want = (name, got, expected) => { const ok = JSON.stringify(got) === JSON.stringify(expected); notes.push(`${ok ? "ok  " : "BAD "} ${name}`); if (!ok) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };

@@ -793,7 +793,13 @@ addBagControls(controls, {
 - **Every page that draws a model needs `blob:` in `connect-src`,** items or
   none: three's loader takes a model's own pictures out of its file through
   `blob:` addresses, and in Chromium it fetches them. Without it, no model's
-  pictures load, and the Docent (people's figure) draws plain.
+  pictures load: a model is drawn without them. The Docent (people's
+  figure) is still drawn in its paint, a plain picture in place of its own.
+- **Try a page under the rules it goes out with.** The local server
+  (`scripts/serve-local.mjs`) and the kit's own trials (`siteRules` in
+  `trials/lib.mjs`) send each build's own headers, read from what the build
+  wrote (`scripts/site-headers.mjs`), so nothing passes locally that a live
+  site refuses.
 - The visitor's own switch, "Items: off", holds in every world
   (`showsItems`).
 - A visitor's own client, which can change the bag, may pass `offered`: a

@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { mkdirSync } from "node:fs";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = "https://gallery.test";
@@ -47,7 +47,7 @@ try {
     const rest = url.pathname.slice("/trial-pages/quest-hands/".length) || "index.html";
     const file = normalize(join(PAGE, rest));
     if (!file.startsWith(PAGE) || !existsSync(file)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:" }, body: readFileSync(file) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "gallery", "dist"))(url.pathname), body: readFileSync(file) });
   });
   await ctx.routeWebSocket(/.*/, (ws) => ws.close());
   const page = await ctx.newPage();

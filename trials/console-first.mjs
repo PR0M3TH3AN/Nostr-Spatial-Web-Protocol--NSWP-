@@ -13,7 +13,7 @@
 // Nothing leaves this machine: the pages are served from the build, every other request is refused and listed, and no
 // WebSocket reaches anything. Godot's two audio worklets come from the local sites service at the Foundry's own port,
 // where the page is served (a scripted browser lets them past its interception). Nothing on disk is changed.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -43,7 +43,7 @@ async function open(name, path) {
     const p = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(DIST, p));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   const page = await ctx.newPage();

@@ -17,7 +17,7 @@
 //   npm run trial -- trials/hits-landed.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const GROVE = "https://grove.localhost";
@@ -40,7 +40,19 @@ const check = (name, ok, got) => {
 const LAG = `(() => {
   const send = RTCDataChannel.prototype.send;
   const due = new WeakMap();
+  // Every distinct hit word said and heard, by its sender and number: where a hit went, if it went missing.
+  const hitOf = (data) => (typeof data === "string" && data.startsWith("hit:") ? data.split(",").slice(0, 2).join(",") : null);
+  window.__hitWords = { said: new Set(), heard: new Set() };
+  const heard = (e) => { const h = hitOf(e.data); if (h) window.__hitWords.heard.add(h); };
+  const add = RTCDataChannel.prototype.addEventListener;
+  RTCDataChannel.prototype.addEventListener = function (type, fn, opts) {
+    if (type === "message") add.call(this, "message", heard);
+    return add.call(this, type, fn, opts);
+  };
+  const onmessage = Object.getOwnPropertyDescriptor(RTCDataChannel.prototype, "onmessage");
+  Object.defineProperty(RTCDataChannel.prototype, "onmessage", { configurable: true, get() { return onmessage.get.call(this); }, set(fn) { onmessage.set.call(this, fn ? (e) => (heard(e), fn.call(this, e)) : fn); } });
   RTCDataChannel.prototype.send = function (data) {
+    { const h = hitOf(data); if (h) window.__hitWords.said.add(h); }
     const ch = this;
     const at = Math.max(performance.now() + 80 + Math.random() * 140, due.get(ch) ?? 0);
     due.set(ch, at);
@@ -84,7 +96,7 @@ try {
       if (url.origin !== GROVE) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", body: readFileSync(on) });
+      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const p = await c.newPage();
     const errs = [];
@@ -149,6 +161,7 @@ try {
       after = now;
     }
     const landings = (await ada.ev(() => window.__nswpTest.play())).landings;
+    const words = { benSaid: await ben.ev(() => [...window.__hitWords.said]), adaHeard: await ada.ev(() => [...window.__hitWords.heard]) };
     const r = {
       presses,
       benSaidReached: after.ben - before.ben,
@@ -157,6 +170,8 @@ try {
       adaLate: after.ada.late - before.ada.late,
       lastLandingsOnBen: landings.filter((l) => l.on === keyB).map((l) => l.part),
       lastLandingsOnTheWorld: landings.filter((l) => l.on === "world").length,
+      // Since the start of the trial: distinct hit words Ben's page sent, how many of them reached Ada's page.
+      hitWordsSoFar: { benSent: words.benSaid.length, adaHeard: words.adaHeard.length, neverHeard: words.benSaid.filter((h) => !words.adaHeard.includes(h)) },
     };
     results[`${label}: what each page counted`] = r;
     return r;
