@@ -166,3 +166,18 @@ names. The words go to COMBATRIG for comment before step 3 is built.
   a desk could cant it. And which parts of a model are its rounds would
   need saying as data for a world's own bodies to show them.
 
+## 2026-12-01: briefed, plan first (the owner: "Game needs from kit")
+
+With the held-things work live in kit 0.106.0, the orchestrator asked "What
+should the builder do next?", suggesting what the wave yard could not get
+from the kit; the owner: "Game needs from kit". Briefed to the NSWP builder
+the same day: one plan (`docs/plans/games-with-items.md`) settling together
+an item's numbers as data, a world told where a sent thing landed, a
+world's say over an item's supply, a world's own bodies holding and firing
+the same item, and which moving part goes with which moment. No code for it
+until the orchestrator answers the plan; no names given yet. Three small
+things may be done at once: a sentence in protocol/17 on which way a sent
+thing faces, a look at whether the kit's blaster shows its clip to its
+holder at a desk, and a proposal for how a world asks what the kit's bars
+cover.
+
