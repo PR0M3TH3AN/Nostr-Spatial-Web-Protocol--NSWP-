@@ -1975,6 +1975,20 @@ want to do with the browser game".
   pack mid-reload staying 25 after. The full gate was not run for this
   commit. Not checked: by eye; a hostile's blaster still shows all five. On
   `agents/playground` (246776a), not merged.
+- **Addendum, the same day** (da97428). The owner, to the report that the
+  blaster's darts were fixed: "yes but im referring to the clip in the 3d
+  model". The model had been checked by which dart nodes were shrunk away,
+  and never looked at. Pictures, shot by shot
+  (`docs/measurements/blaster-D176/` in nswp-agents): the clip was right in
+  the model and completely hidden from the one holding it by the blaster's
+  own body, held straight ahead. Now held turned in and canted so its clip
+  shows from behind it; and a hostile's blaster hides the darts gone and
+  moves the rest up (`stage.ts`, `showLoaded`), so it no longer shows five
+  always. Checked by pictures from the visitor's own view at five, three,
+  one and none, looked at; not by the owner's eye, nor in a headset.
+- *The standing rule from it* (the second time, after the bartender's hand
+  at D158): a visual fix is reported only with a picture taken from where
+  the visitor sees it.
 - *For worlds:* count what is in transit as its own thing (darts loading),
   or the number a player reads is wrong for the length of the move.
 - *For the kit* (`docs/backlog/game-worlds-kit-gaps.md`): an item's moving

@@ -152,3 +152,17 @@ names. The words go to COMBATRIG for comment before step 3 is built.
   get up. Both belong in the kit's Docent (`docent-walk.ts`).
 - Not briefed.
 
+## 2026-12-01: a held thing's telling parts, seen by the one holding it (D176)
+
+- **Incident:** the wave yard. The owner: "yes but im referring to the clip
+  in the 3d model". The blaster's clip showed the right darts and was
+  hidden from its holder by the blaster's own body, held straight ahead on
+  a flat screen.
+- **For the kit to check, not briefed:** the kit holds a visitor's own
+  thing at a desk straight ahead too (beside the view's middle). Whether
+  the kit's blaster shows its clip to its holder at a desk on the live
+  sites has not been looked at. If it doesn't, an item could say how it is
+  turned toward its holder on a flat screen, or the kit's `aimed` carry at
+  a desk could cant it. And which parts of a model are its rounds would
+  need saying as data for a world's own bodies to show them.
+
