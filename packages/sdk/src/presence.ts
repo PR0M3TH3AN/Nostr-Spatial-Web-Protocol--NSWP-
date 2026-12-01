@@ -6,6 +6,7 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
+import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
@@ -61,7 +62,7 @@ export interface PresenceOptions {
    * What says whether the visitor is in a headset: a Three.js renderer, or for a world drawn by something else,
    * anything that answers the same two questions.
    */
-  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null; getControllerGrip?(i: number): THREE.Object3D } };
+  renderer: { xr: { readonly isPresenting: boolean; getSession(): XRSession | null; getControllerGrip?(i: number): THREE.Object3D; getFrame?(): XRFrame | null; getReferenceSpace?(): XRReferenceSpace | null } };
   /** XR controller target-ray spaces, as from `renderer.xr.getController(i)`: where each hand points, for aiming. */
   controllers: THREE.Object3D[];
   /**
@@ -595,31 +596,11 @@ export function createPresence(d: PresenceOptions): Presence {
   const listener = new THREE.AudioListener();
   d.camera.add(listener);
 
-  // ---- Where each hand grips (WebXR's grip space): the middle of the curled fingers, the hand's back one way and the
-  // thumb along the held thing. What the room is told of a hand and what a reach is read from: a Docent's palm goes
-  // there (docs/plans/docent-figure.md, slice 3). The target rays (`d.controllers`) are where a hand points: aiming,
-  // and the visitor's own held thing, which they aim.
-  const gripSides: ("left" | "right" | null)[] = d.controllers.map(() => null);
-  const grips: THREE.Object3D[] = d.controllers.map((ray, i) => {
-    const grip = d.grips?.[i] ?? d.renderer.xr.getControllerGrip?.(i) ?? ray;
-    if (grip !== ray) {
-      if (!grip.parent) (ray.parent ?? d.rig).add(grip);
-      // Which hand it is comes with it; a slot can change hands as controllers are put down and hands taken up.
-      grip.addEventListener("connected" as never, ((e: { data?: { handedness?: string } }) => {
-        const side = e.data?.handedness;
-        gripSides[i] = side === "left" || side === "right" ? side : null;
-      }) as never);
-      grip.addEventListener("disconnected" as never, (() => void (gripSides[i] = null)) as never);
-    }
-    return grip;
-  });
-  /** A hand's grip, where it is tracked: by the side it says it is, else by its slot (the first, left). */
-  const gripOf = (side: "left" | "right"): THREE.Object3D | null => {
-    const said = gripSides.indexOf(side);
-    const i = said >= 0 ? said : gripSides.every((s) => s === null) ? (side === "left" ? 0 : 1) : -1;
-    const grip = i >= 0 ? grips[i] : undefined;
-    return grip?.visible ? grip : null;
-  };
+  // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
+  // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
+  // (`d.controllers`) are where a hand points: aiming, and the visitor's own held thing, which they aim.
+  const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
+  const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
   const avatars = new Map<string, Avatar>();
   const pendingStreams = new Map<string, MediaStream>();
@@ -2010,6 +1991,8 @@ export function createPresence(d: PresenceOptions): Presence {
       tendArrival();
       tendMusic(dt);
       placeMine(dt);
+      // A tracked hand's grip, read from the frame being drawn.
+      if (d.renderer.xr.isPresenting) ownGrips.tend();
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
