@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A live fault mended: a Godot world's console was blank in a headset** since the add-on began drawing it (b9c261b, 2026-11-23). The add-on took its picture with `JavaScriptBridge.eval`, which runs a string as code, and a world's own rules refuse that (`script-src` with no `'unsafe-eval'`, which stays refused). It now reads the kit's interface (`consolePixels()`) and copies the bytes with `JavaScriptBridge.js_buffer_to_packed_byte_array` (Godot 4.3 or later). The Godot example does the same for its own measurement. Found by `trials/godot-menu-sheet.mjs`, once it met the Foundry's own rules (below).
+- **The kit's own trials meet each site's live content rules** (`scripts/site-headers.mjs`, `trials/lib.mjs` `siteRules`; 31 trials; `trials/blob-under-rules.mjs`; docs/controls-kit.md). The Docent fault mended in 0.107.0 passed every trial, because no trial served a page with a rule.
+  - **One reading of what a build wrote** (`headersOf`, moved out of `scripts/serve-local.mjs` into `scripts/site-headers.mjs`): the local server and every trial that serves a site itself send the same headers the live site does.
+  - **The trials that copied a rule by hand** (the guided headset test, the hands page) now read the built one: both copies had drifted from it.
+  - **`trials/docent-under-rules.mjs` now looks for the body itself:** Ada's view with Ben there and after he has left must differ where his body stood.
+  - **New, `trials/blob-under-rules.mjs`:** each way the kit reads a `blob:` address (fetched, drawn, played, a worker in the item box), under the rules as built and as they were before 0.107.0.
+
 ## 0.107.0
 
 - **A world's own bodies holding and firing the same items, each page running them itself** (games-with-items, step 5; core `PLAY_LIMITS.flownEach` and `flownTop`; SDK `play.ts` (`play.bodyHolds`, `play.sendFor`, `PlayBody`, `PlayOptions.flownMost`, `info().bodies`); the test hooks `body` and `sendFor`; protocol/17-items.md; `trials/body-fires.mjs`, `trials/flown-cost.ts`).

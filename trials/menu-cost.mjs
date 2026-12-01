@@ -107,7 +107,7 @@ async function visit(world, mode, turn) {
       if (!on.startsWith(world.dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       const body = readFileSync(on);
       fetched.set(p, body.length);
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(world.dist)(url.pathname), body });
+      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(world.dist, { "https://portal.bitblocks.network": CLIENT })(url.pathname), body });
     }
     refused.add(url.origin);
     return route.abort();

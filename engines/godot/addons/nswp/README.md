@@ -50,7 +50,14 @@ in Godot: a test can say the sounds are loaded, not how they sound.
    doors open when your world asks for its menu (`Nswp.menu`). It also runs
    nothing written into the page itself, so it can be served under a content
    policy with no inline script. (Godot's engine still needs
-   `'wasm-unsafe-eval'` there.)
+   `'wasm-unsafe-eval'` there.) Never `'unsafe-eval'`: the add-on runs no
+   string as code, so neither should your scripts. Reach the page through
+   `JavaScriptBridge.get_interface`, not `JavaScriptBridge.eval`, which such
+   a page refuses (the add-on's own console was blank in a headset until it
+   stopped using it). The console's picture is copied across with
+   `JavaScriptBridge.js_buffer_to_packed_byte_array`, which is Godot 4.3's
+   and later's: in an older Godot the add-on still runs, but the console
+   isn't shown in a headset (`console_pixels()` is empty).
 3. In Project Settings, Application, Boot Splash: turn **Show Image** off
    and set **BG Color** to something dark. Nobody sees it, since the room is
    in front of it, but it is what the canvas holds for a moment.

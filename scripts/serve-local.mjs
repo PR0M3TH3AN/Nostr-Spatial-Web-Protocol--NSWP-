@@ -31,7 +31,7 @@
 // trials/pages/ as they are asked for and never copied into a build (scripts/trial-pages.mjs).
 import { execFileSync } from "node:child_process";
 import { waitForLanAddress } from "./lan-address.mjs";
-import { headersOf } from "./site-headers.mjs";
+import { headersOf, withLocal } from "./site-headers.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
@@ -145,25 +145,6 @@ function localMap(host, secure) {
   const known = name === "localhost" || name === "127.0.0.1" || (address !== null && name === address);
   // And as it came: someone who reached this server over https is sent on over https.
   return Object.fromEntries(served.filter((s) => s.built && s.real).map((s) => [s.real, `${secure ? "https" : "http"}://${known ? name : "localhost"}:${s.port}`]));
-}
-
-/**
- * A site's policy names the real addresses it may reach: BitPortal's names the one sign-in address whose signer it
- * may embed. Here each of those has a local copy, at the address the map gives, so wherever a policy names a real
- * address the local one is named beside it. Nothing else about a policy changes, and only addresses this server
- * itself serves are ever added.
- */
-function withLocal(headers, map) {
-  const key = Object.keys(headers).find((k) => k.toLowerCase() === "content-security-policy");
-  if (!key) return headers;
-  let policy = headers[key];
-  for (const [real, local] of Object.entries(map)) policy = policy.replace(new RegExp(`(^|[\\s;])${real.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[\\s;]|$)`, "g"), `$1${real} ${local}`);
-  // And what a page may hand on to the sites it frames (a microphone, a headset) names those sites the same way,
-  // each in quotes: the local copy is named beside the real one there too.
-  const handed = Object.keys(headers).find((k) => k.toLowerCase() === "permissions-policy");
-  let passes = handed ? headers[handed] : null;
-  if (passes !== null) for (const [real, local] of Object.entries(map)) passes = passes.split(`"${real}"`).join(`"${real}" "${local}"`);
-  return { ...headers, [key]: policy, ...(handed ? { [handed]: passes } : {}) };
 }
 
 for (const { name, dist, note, headers, port: here, built } of served) {

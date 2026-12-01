@@ -653,8 +653,14 @@ func console(ask: Dictionary = {}) -> Dictionary:
 func console_pixels() -> PackedByteArray:
 	if _js == null or not OS.has_feature("web"):
 		return PackedByteArray()
-	var got: Variant = JavaScriptBridge.eval("NSWP.consolePixels()", true)
-	return got if typeof(got) == TYPE_PACKED_BYTE_ARRAY else PackedByteArray()
+	# Through the kit's own interface, never `JavaScriptBridge.eval`: a world's page lets no string be run as
+	# code (`script-src` has no 'unsafe-eval'), and an eval refused there left the console blank in a headset.
+	# `js_buffer_to_packed_byte_array` is Godot 4.3's and later's. Asked for by name, so an older Godot still loads
+	# this add-on: there the console's picture can't be had, and the console isn't shown in a headset.
+	var got: Variant = _js.consolePixels()
+	if not (got is JavaScriptObject) or not JavaScriptBridge.has_method("js_buffer_to_packed_byte_array"):
+		return PackedByteArray()
+	return JavaScriptBridge.call("js_buffer_to_packed_byte_array", got)
 
 
 ## Bring the visitor's console up, or put it away: for a button of your own that opens it.

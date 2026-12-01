@@ -162,6 +162,8 @@ try {
   // ---- A desk: a mouse. The same console as every world, the keyboard the Arcade's; the bar aside for a round.
   {
     const { ctx, page } = await open({ viewport: { width: 1100, height: 700 } });
+    // Where they arrived, clear of every lantern's path: they go back there before starting the run again.
+    const arrived = await page.evaluate(() => window.__nswpTest.where());
     const down = await read(page);
     results["at a desk, with the menu down"] = down;
     check("at a desk, the Arcade (quiet) is drawn as every world is: the bar, the card and the Menu button, no corner mark", down.presence === "full" && !!down.bar && down.card && down.menuButton && !down.mark, { presence: down.presence, bar: down.bar, card: down.card, menuButton: down.menuButton, mark: down.mark });
@@ -182,10 +184,15 @@ try {
     check("and a line says the bar comes back when the round ends", (await saying(page)).includes("Playing: the bar comes back when the round ends."), await saying(page));
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, "arcade-bar-desk-playing.png") }).catch(() => undefined);
-    // The round is over ("Start the run again"): the bar is back at once.
+    // The round is over ("Start the run again"): the bar is back at once. They step back to where they arrived first:
+    // the run again brings every lantern back, and one passing where they stand would be caught at once and begin
+    // the next round, as it should (which this trial once read as the bar not coming back).
+    await page.evaluate(([x, z]) => window.__nswpTest.teleport(x, z), arrived);
+    await page.waitForTimeout(200);
     await page.evaluate(() => window.__nswpTest.controls.run("again"));
     await page.waitForTimeout(400);
     const after = await read(page);
+    results["at a desk, caught after starting again"] = await page.evaluate(() => window.__nswpTest.state.caught);
     check("at a desk, the round over, the bar and the card are back at once", after.presence === "full" && !!after.bar && after.card === true && !after.mark, { presence: after.presence, bar: after.bar, card: after.card, mark: after.mark });
     await page.screenshot({ path: join(SHOTS, "arcade-bar-desk.png") }).catch(() => undefined);
     await ctx.close();

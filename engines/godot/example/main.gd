@@ -45,7 +45,8 @@ func _ready() -> void:
 	# Opened with `#pixels` in its address, this world measures what the console's picture costs
 	# to bring across on the device it is opened on, and says so (below, "for tests"). Nothing
 	# an ordinary visitor meets: the mark is not in any door or link.
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)).contains("pixels"):
+	# Read through the page's own objects, never `JavaScriptBridge.eval`, which its rules refuse.
+	if OS.has_feature("web") and str(JavaScriptBridge.get_interface("location").hash).contains("pixels"):
 		get_tree().create_timer(4.0).timeout.connect(_measure_console)
 		Nswp.menu_toggled.connect(func(open: bool) -> void:
 			if open and _console_cost != "":
@@ -336,13 +337,14 @@ func _measure_pixels(window: JavaScriptObject) -> void:
 		var size := 0
 		var t1 := t0
 		if how == "png":
-			var packed := Marshalls.base64_to_raw(str(JavaScriptBridge.eval("window.nswpTrialPng(%d)" % i, true)))
+			var packed := Marshalls.base64_to_raw(str(JavaScriptBridge.get_interface("window").nswpTrialPng(i)))
 			t1 = Time.get_ticks_usec()
 			size = packed.size()
 			image = Image.new()
 			image.load_png_from_buffer(packed)
 		else:
-			var got: Variant = JavaScriptBridge.eval("window.nswpTrialPixels(%d)" % i, true)
+			var given: Variant = JavaScriptBridge.get_interface("window").nswpTrialPixels(i)
+			var got: Variant = JavaScriptBridge.call("js_buffer_to_packed_byte_array", given) if given is JavaScriptObject and JavaScriptBridge.has_method("js_buffer_to_packed_byte_array") else null
 			t1 = Time.get_ticks_usec()
 			if typeof(got) != TYPE_PACKED_BYTE_ARRAY or (got as PackedByteArray).size() != w * h * 4:
 				window.nswpPixelsCost = JSON.stringify({"failed": "the page gave %s, not %d bytes" % [type_string(typeof(got)), w * h * 4]})

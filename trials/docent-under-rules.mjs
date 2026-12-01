@@ -158,4 +158,4 @@ if (bad.length) {
   console.error(`\nFAILED:\n- ${bad.join("\n- ")}`);
   process.exit(1);
 }
-console.log("\nPASSED: someone's Docent is drawn in its paint under the rules as built, and drawn plain, not lost, under the old ones.");
+console.log("\nPASSED: someone's Docent is drawn in its paint, seen from another visitor's view, under the rules as built and under the old ones.");

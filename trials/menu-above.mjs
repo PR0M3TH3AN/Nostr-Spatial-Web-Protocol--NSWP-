@@ -94,7 +94,7 @@ async function visit(mode) {
       fetched.push(url.pathname);
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      const send = () => route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      const send = () => route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(url.pathname), body: readFileSync(on) });
       // The menu's own file, held back where the trial wants the client's answer to come while it is on its way.
       if (mode === "during" && /\/chunks\/menu-.*\.js$/.test(url.pathname)) return void setTimeout(send, 2000);
       return send();

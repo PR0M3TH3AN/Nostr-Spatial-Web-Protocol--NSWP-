@@ -28,3 +28,22 @@ export function headersOf(dist, written = join(dist, "vercel.json")) {
     return () => ({});
   }
 }
+
+/**
+ * A site's policy names the real addresses it may reach (or that may frame it): BitPortal's names the one sign-in address whose signer it
+ * may embed. Here each of those has a local copy, at the address the map gives, so wherever a policy names a real
+ * address the local one is named beside it. A trial's stand-ins are named the same way (`siteRules` in trials/lib.mjs). Nothing else about a policy changes, and only addresses this server
+ * itself serves are ever added.
+ */
+export function withLocal(headers, map) {
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === "content-security-policy");
+  if (!key) return headers;
+  let policy = headers[key];
+  for (const [real, local] of Object.entries(map)) policy = policy.replace(new RegExp(`(^|[\\s;])${real.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[\\s;]|$)`, "g"), `$1${real} ${local}`);
+  // And what a page may hand on to the sites it frames (a microphone, a headset) names those sites the same way,
+  // each in quotes: the local copy is named beside the real one there too.
+  const handed = Object.keys(headers).find((k) => k.toLowerCase() === "permissions-policy");
+  let passes = handed ? headers[handed] : null;
+  if (passes !== null) for (const [real, local] of Object.entries(map)) passes = passes.split(`"${real}"`).join(`"${real}" "${local}"`);
+  return { ...headers, [key]: policy, ...(handed ? { [handed]: passes } : {}) };
+}
