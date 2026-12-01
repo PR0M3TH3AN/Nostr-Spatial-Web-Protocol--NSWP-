@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What a visitor holds, on every flat screen alike** (games-with-items, step 6; SDK `held-view.ts`, `presence.ts` `placeMine`, `heldClearOf`, `heldOnView`; `trials/held-view.mjs`). Placed by shares of the view, the same rule at a desk and on a phone either way up: low to the right and near, seen from behind, turned in 0.07 rad, its grip off the foot of the view (the playground's D178 hold, `HELD_HOLD`), sized by its near end, and moved the least it can to keep clear of the bar and the thumb buttons. On a phone it was hidden behind Reload and Fire; now it is above them, and on its side low to the right as at a desk.
+- **What the menu covers, for any world's own code** (`controls.cover()`, `controls.onCover`, `controls.setCover`; the CSS variables `--nswp-cover-top`, `-bottom`, `-left`, `-right`): told by the kept menu, whoever draws it, a moment after the bars change, never each frame. Zeros where no menu is drawn, and in a headset.
+
 - **The Docent trial's stand-in hands are turned as held** (`trials/docent-entry.ts`): held out to each side, palm down, then a straight wrist, each turned along its forearm as drawn. Since a tracked hand's palm follows the hand's own turn, unturned stand-ins had turned the palms off the forearms (98° to 137°); now 0° to 2.5°, and `trials/docent.mjs` passes all 39 of its checks.
 - **A maker's item with a picture in its model, checked under the rules** (`trials/blob-under-rules.mjs`): a model made in the trial (one triangle, a 2 by 2 picture in its file), taken in hand as any item is. As built, its picture is had; under the rules before 0.107.0 it was refused, as every maker's model's pictures were.
 

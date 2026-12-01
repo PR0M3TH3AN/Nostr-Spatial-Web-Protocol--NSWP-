@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -217,6 +217,14 @@ type TestHooks = {
    */
   body?: (id: string, at: [number, number], yaw: number, item: string) => Promise<{ ok: boolean; said: string }>;
   sendFor?: (id: string, at: [number, number, number]) => boolean;
+  /** Try a hold for what a visitor holds on a flat screen (held-view.ts), in place of the kit's; null for the kit's. */
+  heldHold?: (hold: ViewHold | null) => void;
+  /** Where what the visitor holds shows on the page, in pixels (`Presence.heldOnView`). */
+  heldOnView?: () => unknown;
+  /** The kit's own hold, for a trial to try others beside it. */
+  heldHoldKit?: () => ViewHold;
+  /** What the visitor's menu covers, as any world's code reads it (`controls.cover()`), and the CSS variables on the page's root. */
+  cover?: () => { cover: unknown; css: Record<string, string> };
   /** What this visitor carries of a thing, as a world's own code says it (`Play.supply`), and a refill: for trials. */
   supply?: (name: string, given: { carried: number; most: number } | null) => void;
   refill?: (name: string, n: number) => void;
@@ -1126,7 +1134,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     }
     return dragging || stroll.going || ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   };
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()) });
+  // What a held thing keeps clear of on a flat screen (held-view.ts): the visitor's bar at the foot of the view, and
+  // on a touch screen the thumb buttons. What comes and goes over the view (a hint, a word about what is pointed at)
+  // is let be.
+  const heldClearOf = (): { x: number; y: number; w: number; h: number }[] => [
+    ...hud.bounds().filter((b) => b.y + b.height >= innerHeight - 24).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })),
+    ...(itemControls?.thumbs().buttons ?? []).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
+  ];
+  /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
+  let trialHold: ViewHold | null = null;
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold });
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
   presence.onGone((_who, at) => {
@@ -1236,6 +1253,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
+  hooks.heldHold = (hold) => void (trialHold = hold);
+  hooks.heldOnView = () => presence.heldOnView();
+  hooks.heldHoldKit = () => HELD_HOLD;
+  hooks.cover = () => ({ cover: controls.cover(), css: Object.fromEntries(["top", "bottom", "left", "right"].map((e) => [e, getComputedStyle(document.documentElement).getPropertyValue(`--nswp-cover-${e}`).trim()])) });
   hooks.supply = (name, given) => presence.play?.supply(name, given);
   hooks.refill = (name, n) => presence.play?.refill(name, n);
   hooks.itemSecond = () => presence.play?.second();

@@ -104,14 +104,39 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
     return ownComing;
   };
 
-  const stopView = controls.subscribe(chatIfNeeded);
+  // What the menu covers, said to the controls (`Controls.cover`, the `cover` event and the CSS variables) once the
+  // bars may have changed: a change to the controls, the answer from above, the window's size. Measured a moment
+  // after, once, however many changes came together: never each frame.
+  let coverSoon: ReturnType<typeof setTimeout> | null = null;
+  const coverNow = (): { top: number; bottom: number; left: number; right: number } => {
+    if (hidden) return { top: 0, bottom: 0, left: 0, right: 0 };
+    return own ? own.cover() : above.menu.cover();
+  };
+  const tellCover = () => {
+    if (gone || coverSoon) return;
+    coverSoon = setTimeout(() => {
+      coverSoon = null;
+      if (!gone) controls.setCover(coverNow());
+    }, 60);
+  };
+  const onWindow = () => tellCover();
+  if (typeof addEventListener === "function") addEventListener("resize", onWindow);
+  const viewport = typeof visualViewport === "undefined" ? null : visualViewport;
+  viewport?.addEventListener("resize", onWindow);
+  const stopView = controls.subscribe(() => {
+    chatIfNeeded();
+    tellCover();
+  });
   // One thing at a time over the world: as the chat comes up here, the client's menu is asked to go, which also
   // gives this frame the keys to write with.
   const stopSignals = controls.onSignal((name) => {
     if ((name === "chatOpen" || name === "feedOpen") && above.has && above.menu.open) above.menu.setOpen(false);
   });
-  const stopChange = above.onChange(() => void settle());
-  const ready = above.ready.then(() => settle());
+  const stopChange = above.onChange(() => {
+    void settle().then(tellCover);
+    tellCover();
+  });
+  const ready = above.ready.then(() => settle()).then(() => tellCover());
 
   return {
     get open() {
@@ -125,11 +150,9 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
       hidden = next;
       own?.setHidden(next);
       chatPane?.setHidden(next);
+      tellCover();
     },
-    cover() {
-      if (hidden) return { top: 0, bottom: 0, left: 0, right: 0 };
-      return own ? own.cover() : above.menu.cover();
-    },
+    cover: coverNow,
     bounds() {
       if (hidden) return [];
       // The chat's pane is this page's own, over a menu the client draws: its box is with the client's.
@@ -144,6 +167,9 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
     ready,
     remove() {
       gone = true;
+      if (coverSoon) clearTimeout(coverSoon);
+      if (typeof removeEventListener === "function") removeEventListener("resize", onWindow);
+      viewport?.removeEventListener("resize", onWindow);
       stopView();
       stopSignals();
       stopChange();

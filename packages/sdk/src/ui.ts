@@ -3,7 +3,7 @@
  * a HUD on a flat screen. The headset console that draws the same list is
  * `createConsole` in `nswp-sdk/three`.
  */
-export { createControls, type Controls, type ControlsOptions, type UiAction, type UiCard, type UiSection, type UiView, type UiItemView, type UiSectionView, type Presence, type Corner, type UiKeys } from "./ui/model.js";
+export { createControls, type Controls, type ControlsCover, type ControlsOptions, type UiAction, type UiCard, type UiSection, type UiView, type UiItemView, type UiSectionView, type Presence, type Corner, type UiKeys } from "./ui/model.js";
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
 // A "Sign in" row for a tab that says to sign in, doing what You's sign-in row does (ui/sign-in-here.ts).
 export { signInHere } from "./ui/sign-in-here.js";

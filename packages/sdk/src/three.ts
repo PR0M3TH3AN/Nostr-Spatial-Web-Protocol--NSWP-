@@ -33,7 +33,7 @@ export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } fr
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
 // A world's controls, here too: a world that takes them from this entry and its menu from `nswp-sdk/menu` keeps the
 // menu's code in a file of its own (`nswp-sdk/ui` carries the menu with it, for a page that wants both at once).
-export { createControls, type Controls, type ControlsOptions } from "./ui/model.js";
+export { createControls, type Controls, type ControlsCover, type ControlsOptions } from "./ui/model.js";
 
 export interface CaptureOptions {
   /** Width of the panorama in pixels; the height is half of it. Default 2048, at most 4096. */
@@ -484,6 +484,7 @@ export { createFigure, type Figure, type FigureFacts, type FigureStyle } from ".
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
+export { HELD_HOLD, type HeldCover, type ViewHold } from "./held-view.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";

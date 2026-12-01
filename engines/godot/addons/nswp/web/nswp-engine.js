@@ -54889,6 +54889,70 @@ if (fuv.x <= 1.0) {
     return group?.userData.nswpHeldModel ?? null;
   }
 
+  // packages/sdk/src/held-view.ts
+  var HELD_HOLD = {
+    across: 0.72,
+    down: 0.9,
+    depth: 0.38,
+    widest: 0.3,
+    tallest: 0.62,
+    turn: [0.05, 0.07, 0.02]
+  };
+  var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
+  function shownSize(size, turn) {
+    const [rx, ry, rz] = turn.map(Math.abs);
+    const wide = size.wide * Math.cos(ry) + size.long * Math.sin(ry) + size.tall * Math.sin(rz);
+    const tall = size.tall * Math.cos(rz) * Math.cos(rx) + size.wide * Math.sin(rz) + size.long * Math.sin(rx);
+    return { wide, tall };
+  }
+  var nearEnd = (size, turn) => size.long / 2 * Math.cos(turn[1] ?? 0) * Math.cos(turn[0] ?? 0);
+  function placeInView(view2, hold, size) {
+    const half = Math.tan(view2.fov * Math.PI / 360);
+    const shown4 = shownSize(size, hold.turn);
+    const back = nearEnd(size, hold.turn);
+    const depth = Math.max(hold.depth, back + shown4.wide / (2 * half * view2.aspect * hold.widest), back + shown4.tall / (2 * half * hold.tallest));
+    return { x: (2 * hold.across - 1) * depth * half * view2.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
+  }
+  function heldBox(view2, hold, size) {
+    const half = Math.tan(view2.fov * Math.PI / 360);
+    const at = placeInView(view2, hold, size);
+    const shown4 = shownSize(size, hold.turn);
+    const near = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
+    const w = shown4.wide / (2 * near * half * view2.aspect);
+    const h = shown4.tall / (2 * near * half);
+    return { left: hold.across - w / 2, top: hold.down - h / 2, right: hold.across + w / 2, foot: hold.down + h / 2 };
+  }
+  var HELD_CLEAR = 8;
+  function clearOf(view2, hold, size, covers) {
+    const { width, height } = view2;
+    const near = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
+    if (!near.length || width <= 0 || height <= 0) return hold;
+    const box = (h) => {
+      const b2 = heldBox(view2, h, size);
+      return { left: b2.left * width, top: b2.top * height, right: b2.right * width, foot: Math.min(b2.foot * height, height) };
+    };
+    const meets = (h) => {
+      const b2 = box(h);
+      return near.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
+    };
+    let inTheWay = meets(hold);
+    if (!inTheWay.length) return hold;
+    const b = box(hold);
+    const past = Math.max(...inTheWay.map((c) => c.x + c.w)) + HELD_CLEAR - b.left;
+    if (b.right + past <= width) {
+      const moved2 = { ...hold, across: hold.across + past / width };
+      if (!meets(moved2).length) return moved2;
+    }
+    let up = hold;
+    for (let i = 0; i < 4 && inTheWay.length; i++) {
+      const top = Math.min(...inTheWay.map((c) => c.y));
+      const lift = box(up).foot - (top - HELD_CLEAR);
+      up = { ...up, down: up.down - lift / height };
+      inTheWay = meets(up);
+    }
+    return up;
+  }
+
   // packages/sdk/src/gone.ts
   var GONE_FRESH_MS = 3e3;
   function goneFrom(s, o) {
@@ -57096,14 +57160,12 @@ if (fuv.x <= 1.0) {
       if (!mineModel) return;
       const described = mine ? d.items?.known(mine) ?? null : null;
       if (now < 0) {
-        const size = described?.size ?? [0.2, 0.3, 0.2];
-        const acts = !!described?.does.use;
-        const tall1 = Math.tan(MathUtils.degToRad((fovBase ?? d.camera.fov) / 2));
-        const narrow = d.camera.aspect < 1;
-        const far = MathUtils.clamp(size[1] / (2 * tall1 * (narrow ? 0.24 : acts ? 0.4 : 0.3)), 0.4, 0.95);
-        const tall = tall1 * far;
-        const wide = tall * d.camera.aspect;
-        hip.set(narrow ? wide * 0.5 : Math.min(wide * 0.6, wide - size[0] * 0.6), narrow ? -tall * 0.56 : -tall * 0.99, -far);
+        const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+        const view2 = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+        const hold = clearOf(view2, d.heldHold?.() ?? HELD_HOLD, size, d.heldClearOf?.() ?? []);
+        const at = placeInView(view2, hold, size);
+        const far = at.depth;
+        hip.set(at.x, at.y - size.tall / 2, at.z);
         const aim = described?.aim ?? null;
         sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
         if (aim) {
@@ -57120,7 +57182,7 @@ if (fuv.x <= 1.0) {
         } else mineModel.position.copy(hip);
         mineModel.position.x += bob.x * far;
         mineModel.position.y += bob.y * far;
-        mineModel.rotation.set(0, acts ? 0.1 * (1 - sightK) : 0, 0);
+        mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
       }
       if (now >= 0) {
         if (now !== inHand) endSight();
@@ -58023,6 +58085,29 @@ if (fuv.x <= 1.0) {
       },
       get heldBob() {
         return [bob.x, bob.y];
+      },
+      heldOnView() {
+        if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+        d.camera.updateMatrixWorld(true);
+        mineModel.updateMatrixWorld(true);
+        const xs = [];
+        const ys = [];
+        const p = new Vector3();
+        mineModel.traverse((o) => {
+          const mesh = o;
+          const at = mesh.isMesh && mesh.visible ? mesh.geometry?.getAttribute("position") : void 0;
+          if (!at) return;
+          const every = Math.max(1, Math.floor(at.count / 2e3));
+          for (let i = 0; i < at.count; i += every) {
+            p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+            xs.push((p.x + 1) / 2 * innerWidth);
+            ys.push((1 - p.y) / 2 * innerHeight);
+          }
+        });
+        if (!xs.length) return null;
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
       },
       get holdingHand() {
         return mine ? hand() : -1;
@@ -59029,6 +59114,8 @@ if (fuv.x <= 1.0) {
     const listeners = /* @__PURE__ */ new Set();
     const sayers = /* @__PURE__ */ new Set();
     const signals = /* @__PURE__ */ new Set();
+    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+    const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
     const came = arrivedSettings();
     const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
@@ -59242,6 +59329,22 @@ if (fuv.x <= 1.0) {
         signals.add(fn);
         return () => signals.delete(fn);
       },
+      cover() {
+        return { ...covered };
+      },
+      onCover(fn) {
+        coverFns.add(fn);
+        return () => coverFns.delete(fn);
+      },
+      setCover(next) {
+        const was = covered;
+        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+        const root = typeof document === "undefined" ? null : document.documentElement;
+        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+        for (const fn of coverFns) fn({ ...covered });
+      },
       onSay(fn) {
         sayers.add(fn);
         return () => sayers.delete(fn);
@@ -59395,12 +59498,34 @@ if (fuv.x <= 1.0) {
       ));
       return ownComing;
     };
-    const stopView = controls2.subscribe(chatIfNeeded);
+    let coverSoon = null;
+    const coverNow = () => {
+      if (hidden2) return { top: 0, bottom: 0, left: 0, right: 0 };
+      return own2 ? own2.cover() : above2.menu.cover();
+    };
+    const tellCover = () => {
+      if (gone || coverSoon) return;
+      coverSoon = setTimeout(() => {
+        coverSoon = null;
+        if (!gone) controls2.setCover(coverNow());
+      }, 60);
+    };
+    const onWindow = () => tellCover();
+    if (typeof addEventListener === "function") addEventListener("resize", onWindow);
+    const viewport = typeof visualViewport === "undefined" ? null : visualViewport;
+    viewport?.addEventListener("resize", onWindow);
+    const stopView = controls2.subscribe(() => {
+      chatIfNeeded();
+      tellCover();
+    });
     const stopSignals = controls2.onSignal((name) => {
       if ((name === "chatOpen" || name === "feedOpen") && above2.has && above2.menu.open) above2.menu.setOpen(false);
     });
-    const stopChange = above2.onChange(() => void settle());
-    const ready2 = above2.ready.then(() => settle());
+    const stopChange = above2.onChange(() => {
+      void settle().then(tellCover);
+      tellCover();
+    });
+    const ready2 = above2.ready.then(() => settle()).then(() => tellCover());
     return {
       get open() {
         return own2 ? own2.open : above2.menu.open;
@@ -59413,11 +59538,9 @@ if (fuv.x <= 1.0) {
         hidden2 = next;
         own2?.setHidden(next);
         chatPane?.setHidden(next);
+        tellCover();
       },
-      cover() {
-        if (hidden2) return { top: 0, bottom: 0, left: 0, right: 0 };
-        return own2 ? own2.cover() : above2.menu.cover();
-      },
+      cover: coverNow,
       bounds() {
         if (hidden2) return [];
         return own2 ? own2.bounds() : [...above2.menu.bounds(), ...chatPane ? chatPane.bounds() : []];
@@ -59431,6 +59554,9 @@ if (fuv.x <= 1.0) {
       ready: ready2,
       remove() {
         gone = true;
+        if (coverSoon) clearTimeout(coverSoon);
+        if (typeof removeEventListener === "function") removeEventListener("resize", onWindow);
+        viewport?.removeEventListener("resize", onWindow);
         stopView();
         stopSignals();
         stopChange();

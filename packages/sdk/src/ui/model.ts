@@ -295,6 +295,14 @@ export interface UiView {
   letters: LettersView;
 }
 
+/** How much of the view the visitor's menu covers at each edge, in the page's pixels (`Controls.cover`). */
+export interface ControlsCover {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface Controls {
   readonly theme: UiTheme;
   add(...actions: UiAction[]): void;
@@ -359,6 +367,17 @@ export interface Controls {
    */
   signal(name: string): void;
   onSignal(fn: (name: string) => void): () => void;
+  /**
+   * How much of the view the visitor's menu covers at each edge, in the page's pixels, whoever draws it: the bar and
+   * the marks that are always there (`KeptMenu.cover`), never what comes and goes. Zeros where no menu is drawn, or
+   * while it is hidden (in a headset). The same four are on the page's root as CSS variables, kept current:
+   * `--nswp-cover-top`, `-bottom`, `-left`, `-right`, so a world's own words can keep clear with no script.
+   */
+  cover(): ControlsCover;
+  /** Be told when what the menu covers changes (the `cover` event): measured as the bars change, never each frame. */
+  onCover(fn: (cover: ControlsCover) => void): () => void;
+  /** Say what the menu covers now: for whoever keeps the menu (`keepMenu`), not a world. */
+  setCover(cover: ControlsCover): void;
   /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
   readonly chat: UiChat;
   /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */
@@ -503,6 +522,8 @@ export function createControls(opts: ControlsOptions): Controls {
   const listeners = new Set<() => void>();
   const sayers = new Set<(text: string) => void>();
   const signals = new Set<(name: string) => void>();
+  let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
+  const coverFns = new Set<(cover: ControlsCover) => void>();
   let visitor = loadVisitorTheme();
   // What they arrived with, if they came through a door, in place of what this site remembered: the size of their
   // text, whether things move, which wrist. The colours stay the world's (settings.ts).
@@ -734,6 +755,23 @@ export function createControls(opts: ControlsOptions): Controls {
     onSignal(fn) {
       signals.add(fn);
       return () => signals.delete(fn);
+    },
+    cover() {
+      return { ...covered };
+    },
+    onCover(fn) {
+      coverFns.add(fn);
+      return () => coverFns.delete(fn);
+    },
+    setCover(next) {
+      const was = covered;
+      const px = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
+      covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+      if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+      // On the page's root, so a world's own words keep clear with no script.
+      const root = typeof document === "undefined" ? null : document.documentElement;
+      if (root?.style) for (const edge of ["top", "bottom", "left", "right"] as const) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+      for (const fn of coverFns) fn({ ...covered });
     },
     onSay(fn) {
       sayers.add(fn);
