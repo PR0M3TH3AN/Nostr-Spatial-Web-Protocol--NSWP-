@@ -36,6 +36,13 @@
   of the twelve (look and feel, bodies, items, skills, scenes, talk and
   quests, layers, size), and an order that builds each layer once. The
   owner's to choose where to start.
+- **2026-12-01, the wave yard** (the owner, in the agents session, after
+  asking for tactics like FEAR's and Half-Life's): "a test area where the
+  player can use the dart gun against enemy squads in increasing waves...
+  we could keep using it to develop and add new skills too. This would be
+  the unreal tournament style game." Built in the playground the same day
+  (D167); not yet played by a person. `docs/plans/twelve-games.md`, "Built
+  so far".
 
 ## Where to start (the owner, 2026-11-30)
 

@@ -351,3 +351,13 @@ and to BitPortal when it has stopped changing and the kit has what it needs
   `release` and a meaning `place`, and an intense desk's keys must change
   with where the player is; the smallest game needed five of the nine
   layers, not two. `docs/plans/agents-lessons.md` has the measures.
+- **The wave yard** (the playground, D167, 2026-12-01; toward game 1, team
+  deathmatch, and game 10, waves): the owner, 2026-12-01, in the agents
+  session: "a test area where the player can use the dart gun against
+  enemy squads in increasing waves... we could keep using it to develop
+  and add new skills too. This would be the unreal tournament style game."
+  The visitor is a fighter of the same arena as the agents; wave n has
+  n + 1 hostiles in squads of up to three; three lives; skills switchable
+  between waves; fire in the four ways of playing. Not yet played by a
+  person. What it says here: the player's body and the agents' must be one
+  kind of fighter, and firing is the kit's item press, not a second thing.
