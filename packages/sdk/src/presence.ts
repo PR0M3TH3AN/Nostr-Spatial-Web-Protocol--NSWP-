@@ -878,9 +878,12 @@ export function createPresence(d: PresenceOptions): Presence {
         },
         ...(d.deferredPlay ? { deferred: true } : {}),
         me: () => session?.self.pubkey ?? null,
+        // Everyone in the room this page has placed, unless the crossing hides them all: by what is so of them, never
+        // by whether their figure is drawn this frame. A figure blinks while its person is out (play.ts), and a
+        // person left out of this list at that moment had every hit they said in it dropped unheard.
         people: () =>
           [...avatars.values()]
-            .filter((a) => a.target && a.root.visible)
+            .filter((a) => a.target && a.placed && !hiddenAll)
             .map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE.Vector3()), turn: a.head.getWorldQuaternion(new THREE.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
         itemsMuted: (pubkey) => itemMutes.has(pubkey),
         tell: (said) => session?.tellPlay(said),

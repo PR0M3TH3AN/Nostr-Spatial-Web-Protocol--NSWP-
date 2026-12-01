@@ -124,7 +124,7 @@ describe("told where a thing landed (docs/plans/games-with-items.md, 2)", () => 
       [2, BO, "body", "said"],
     ]);
     expect(heard.map((l) => l.id)).toEqual([1]);
-    expect(p.play.info().hits).toEqual({ kept: 2, dropped: 0, late: 0 });
+    expect(p.play.info().hits).toEqual({ kept: 2, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 });
   });
 
   it("is taken when their word comes after it dropped off them here (a slow page or network), and left where it fell", async () => {
@@ -136,7 +136,7 @@ describe("told where a thing landed (docs/plans/games-with-items.md, 2)", () => 
     await p.pass(0.8);
     expect(p.play.info().things[0]!.state).not.toBe("stuck");
     await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
-    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0 });
+    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 });
     expect(p.landed.map((l) => [l.on, l.part, l.how])).toEqual([[BO, "body", "said"]]);
     expect(p.play.info().things[0]!.state).not.toBe("stuck");
   });
@@ -147,11 +147,28 @@ describe("told where a thing landed (docs/plans/games-with-items.md, 2)", () => 
     await p.pass(8);
     expect(p.play.info().things).toEqual([]);
     await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
-    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0 });
+    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 });
     expect(p.landed.map((l) => [l.on, l.how])).toEqual([[BO, "said"]]);
     // Said again: once is all.
     await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
     expect(p.play.info().hits.kept).toBe(1);
+  });
+
+  it("counts every other way a word is let go: said again, and its sayer not among the people this page knows", async () => {
+    const p = place();
+    await p.hears(ADA, shotTo(1, [0.4, 1.6, 4.5], [4, 1.1, 0]));
+    await p.pass(0.3);
+    // Each word is said twice: the second is let go, and counted so.
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
+    // A word from someone this page doesn't know just then is let go, and counted: never silently. (The list comes
+    // from the room, by what is so of each person; a figure blinking while its person is out once took them out of
+    // it, and their hits with them: presence.ts.)
+    await p.hears(ADA, shotTo(2, [0.4, 1.6, 4.5], [4, 1.1, 0]));
+    await p.pass(0.3);
+    p.people.splice(1, 1);
+    await p.hears(BO, buildHit({ by: ADA, id: 2, at: [0, 1.1, 0.25] }));
+    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0, again: 1, away: 0, muted: 0, unknown: 1 });
   });
 
   it("isn't taken of someone the thing never came near: their saying so is dropped, and counted", async () => {
@@ -160,7 +177,7 @@ describe("told where a thing landed (docs/plans/games-with-items.md, 2)", () => 
     await p.hears(ADA, shot(1, [0, 1.4, 4.6], [0, 1, -14]));
     await p.pass(0.1);
     await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.2, 0.2] }));
-    expect(p.play.info().hits).toEqual({ kept: 0, dropped: 1, late: 0 });
+    expect(p.play.info().hits).toEqual({ kept: 0, dropped: 1, late: 0, again: 0, away: 0, muted: 0, unknown: 0 });
     expect(p.landed.filter((l) => l.on === BO)).toEqual([]);
   });
 });

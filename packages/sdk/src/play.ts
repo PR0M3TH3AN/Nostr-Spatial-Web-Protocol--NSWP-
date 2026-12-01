@@ -257,9 +257,11 @@ export interface PlayInfo {
   bodies: { id: string; item: string; left: number | null; reloading: boolean }[];
   /**
    * People saying a thing reached them: taken; not taken because nothing flew near them (`HIT_MARGIN`); and not taken
-   * because their word came after the thing was gone and forgotten (10 s on).
+   * because their word came after the thing was gone and forgotten (10 s on). And every other way a word that a
+   * thing reached them goes untaken: said again (each is said twice: `again`), this page not in play (`away`), the
+   * sayer muted here (`muted`), or not among the people this page knows just then (`unknown`).
    */
-  hits: { kept: number; dropped: number; late: number };
+  hits: { kept: number; dropped: number; late: number; again: number; away: number; muted: number; unknown: number };
 }
 
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
@@ -789,7 +791,7 @@ export function createPlay(o: PlayOptions): Play {
   // ---------------------------------------------------------------- told where things land
   const landedFns = new Set<(landed: Landed) => void>();
   const landings: PlayInfo["landings"] = [];
-  const hitsSeen = { kept: 0, dropped: 0, late: 0 };
+  const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
   /** Tell the world's page a thing came to rest (`Landed`), and keep it for a test to read. */
   const toldLanded = (came: Landed): void => {
     landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
@@ -1337,9 +1339,16 @@ export function createPlay(o: PlayOptions): Play {
       return { value: own.value, full: own.full };
     },
     heard(from, said) {
-      if (!active() || muted(from)) return;
+      const hitWord = said.startsWith("hit:");
+      if (!active() || muted(from)) {
+        if (hitWord) hitsSeen[active() ? "muted" : "away"]++;
+        return;
+      }
       const person = o.people().find((p) => p.pubkey === from);
-      if (!person) return;
+      if (!person) {
+        if (hitWord) hitsSeen.unknown++;
+        return;
+      }
       const state = parseState(said);
       if (state) {
         let shown = bars.get(from);
@@ -1364,7 +1373,10 @@ export function createPlay(o: PlayOptions): Play {
         // reached by something that never flew.
         const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
         const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
-        if (thing?.agreed) return;
+        if (thing?.agreed) {
+          hitsSeen.again++;
+          return;
+        }
         if (!thing) {
           // Their word came after the thing was gone, and long enough ago to be forgotten.
           hitsSeen.late++;
