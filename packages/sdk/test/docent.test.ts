@@ -416,6 +416,37 @@ describe("the tell between an agent and a person", () => {
 
 describe("drawn to a player's size (phase 2, slice 1)", () => {
   const near = (a: number, b: number, d = 0.005) => Math.abs(a - b) <= d;
+  it("sits on a small seat in its look's glow while its visitor is seated, its feet on their floor, and stands again without it", () => {
+    ready();
+    const d = createDocent(look);
+    // Cal, seated on a sofa: his eyes at 1.15 m over the floor at 0, standing as tall as his reach says.
+    d.setSize({ eye: 1.7, reach: 0.6, sitting: true });
+    d.setFloor(0);
+    walk(d, 0.5, () => new THREE.Vector3(1, 1.15, -2));
+    const s = docentStance(d)!;
+    expect(s.seat.shown).toBe(true);
+    // Its eye at his, its feet on the floor, the seat from the floor to just under its hips.
+    // (The stance measures the eye from his head less his standing eye: 1.7 is its eye at his head.)
+    expect(Math.abs(s.eye - 1.7)).toBeLessThan(0.03);
+    expect(Math.abs(s.seat.feet)).toBeLessThan(0.03);
+    expect([Math.abs(s.seat.bottom) < 0.005, s.seat.top < s.seat.hips, s.seat.hips - s.seat.top < 0.1]).toEqual([true, true, true]);
+    // Its knees bent, its thighs near level.
+    expect(Math.min(...s.knees)).toBeGreaterThan(45);
+    const seatColor = ((d.seatUnder as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString();
+    expect(seatColor).toBe(new THREE.Color(look.light).getHexString());
+    // Stood up: the seat is gone.
+    d.setSize({ eye: 1.7, reach: 0.6, sitting: false });
+    walk(d, 0.3, () => new THREE.Vector3(1, 1.7, -2));
+    expect(docentStance(d)!.seat.shown).toBe(false);
+  });
+  it("with no floor said, sits as low as its own shins put its feet: never on nothing", () => {
+    ready();
+    const d = createDocent(look);
+    d.setSize({ eye: 1.6, reach: 0.6, sitting: true });
+    walk(d, 0.5, () => new THREE.Vector3(0, 1.1, 0));
+    const s = docentStance(d)!;
+    expect([s.seat.shown, Math.abs(s.seat.bottom - s.seat.feet) < 0.03, s.seat.top > s.seat.bottom]).toEqual([true, true, true]);
+  });
   it("has its shoulders and its body's scale where the size reader measures a reach from", () => {
     // The reader (size-reader.ts) has no file: its numbers must be this file's, or a Docent's palm misses the grip.
     const f = ready();

@@ -11529,7 +11529,8 @@ postMessage({ t: "started" });
       this.handsSaidAt = Date.now();
       this.tellAll(this.handsSaid);
       clearInterval(this.handsAgain);
-      this.handsAgain = this.handsSaid === "hands:0000" ? void 0 : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
+      clearTimeout(this.handsAgain);
+      this.handsAgain = this.handsSaid === "hands:0000" ? setTimeout(() => this.handsSaid === "hands:0000" && this.tellAll(this.handsSaid), HANDS_SAID.againMs) : setInterval(() => this.tellAll(this.handsSaid), HANDS_SAID.againMs);
     }
     /**
      * Say what this visitor wears on their head, and in which colours, or "" for nothing (protocol/17-items.md, "Worn
@@ -31455,6 +31456,156 @@ postMessage({ t: "started" });
      */
     static fromJSON(data) {
       return new _BoxGeometry(data.width, data.height, data.depth, data.widthSegments, data.heightSegments, data.depthSegments);
+    }
+  };
+  var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
+    /**
+     * Constructs a new cylinder geometry.
+     *
+     * @param {number} [radiusTop=1] - Radius of the cylinder at the top.
+     * @param {number} [radiusBottom=1] - Radius of the cylinder at the bottom.
+     * @param {number} [height=1] - Height of the cylinder.
+     * @param {number} [radialSegments=32] - Number of segmented faces around the circumference of the cylinder.
+     * @param {number} [heightSegments=1] - Number of rows of faces along the height of the cylinder.
+     * @param {boolean} [openEnded=false] - Whether the base of the cylinder is open or capped.
+     * @param {number} [thetaStart=0] - Start angle for first segment, in radians.
+     * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta, of the circular sector, in radians.
+     * The default value results in a complete cylinder.
+     */
+    constructor(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super();
+      this.type = "CylinderGeometry";
+      this.parameters = {
+        radiusTop,
+        radiusBottom,
+        height,
+        radialSegments,
+        heightSegments,
+        openEnded,
+        thetaStart,
+        thetaLength
+      };
+      const scope = this;
+      radialSegments = Math.floor(radialSegments);
+      heightSegments = Math.floor(heightSegments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      let index = 0;
+      const indexArray = [];
+      const halfHeight = height / 2;
+      let groupStart = 0;
+      generateTorso();
+      if (openEnded === false) {
+        if (radiusTop > 0) generateCap(true);
+        if (radiusBottom > 0) generateCap(false);
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+      function generateTorso() {
+        const normal = new Vector3();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const slope = (radiusBottom - radiusTop) / height;
+        for (let y = 0; y <= heightSegments; y++) {
+          const indexRow = [];
+          const v2 = y / heightSegments;
+          const radius = v2 * (radiusBottom - radiusTop) + radiusTop;
+          for (let x = 0; x <= radialSegments; x++) {
+            const u = x / radialSegments;
+            const theta = u * thetaLength + thetaStart;
+            const sinTheta = Math.sin(theta);
+            const cosTheta = Math.cos(theta);
+            vertex2.x = radius * sinTheta;
+            vertex2.y = -v2 * height + halfHeight;
+            vertex2.z = radius * cosTheta;
+            vertices.push(vertex2.x, vertex2.y, vertex2.z);
+            normal.set(sinTheta, slope, cosTheta).normalize();
+            normals.push(normal.x, normal.y, normal.z);
+            uvs.push(u, 1 - v2);
+            indexRow.push(index++);
+          }
+          indexArray.push(indexRow);
+        }
+        for (let x = 0; x < radialSegments; x++) {
+          for (let y = 0; y < heightSegments; y++) {
+            const a = indexArray[y][x];
+            const b = indexArray[y + 1][x];
+            const c = indexArray[y + 1][x + 1];
+            const d = indexArray[y][x + 1];
+            if (radiusTop > 0 || y !== 0) {
+              indices.push(a, b, d);
+              groupCount += 3;
+            }
+            if (radiusBottom > 0 || y !== heightSegments - 1) {
+              indices.push(b, c, d);
+              groupCount += 3;
+            }
+          }
+        }
+        scope.addGroup(groupStart, groupCount, 0);
+        groupStart += groupCount;
+      }
+      function generateCap(top) {
+        const centerIndexStart = index;
+        const uv = new Vector2();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const radius = top === true ? radiusTop : radiusBottom;
+        const sign = top === true ? 1 : -1;
+        for (let x = 1; x <= radialSegments; x++) {
+          vertices.push(0, halfHeight * sign, 0);
+          normals.push(0, sign, 0);
+          uvs.push(0.5, 0.5);
+          index++;
+        }
+        const centerIndexEnd = index;
+        for (let x = 0; x <= radialSegments; x++) {
+          const u = x / radialSegments;
+          const theta = u * thetaLength + thetaStart;
+          const cosTheta = Math.cos(theta);
+          const sinTheta = Math.sin(theta);
+          vertex2.x = radius * sinTheta;
+          vertex2.y = halfHeight * sign;
+          vertex2.z = radius * cosTheta;
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          normals.push(0, sign, 0);
+          uv.x = cosTheta * 0.5 + 0.5;
+          uv.y = sinTheta * 0.5 * sign + 0.5;
+          uvs.push(uv.x, uv.y);
+          index++;
+        }
+        for (let x = 0; x < radialSegments; x++) {
+          const c = centerIndexStart + x;
+          const i = centerIndexEnd + x;
+          if (top === true) {
+            indices.push(i, i + 1, c);
+          } else {
+            indices.push(i + 1, i, c);
+          }
+          groupCount += 3;
+        }
+        scope.addGroup(groupStart, groupCount, top === true ? 1 : 2);
+        groupStart += groupCount;
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {CylinderGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
     }
   };
   var PlaneGeometry = class _PlaneGeometry extends BufferGeometry {
@@ -53677,6 +53828,7 @@ if (fuv.x <= 1.0) {
   var DOCENT_EASE = 0.02;
   var DOCENT_NECK_SHARE = 0.3;
   var DOCENT_TURN_AT = 45 * Math.PI / 180;
+  var DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
   var DOCENT_JUMP = 1.5;
   var DOCENT_LIMBS = {
     legs: [
@@ -53999,6 +54151,12 @@ if (fuv.x <= 1.0) {
     let disposed = false;
     const materials = [];
     let sized = null;
+    let floorSaid = null;
+    const seatUnder = new Mesh(new CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new MeshStandardMaterial({ color: new Color(wearing.light), emissive: new Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
+    seatUnder.name = "seat-under";
+    seatUnder.userData.nswpNoHit = true;
+    seatUnder.visible = false;
+    group.add(seatUnder);
     let handsSaid = null;
     let triggerIn = null;
     const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
@@ -54129,15 +54287,35 @@ if (fuv.x <= 1.0) {
       posed = true;
       const pose = walker.follow({ x: at.x, z: at.z }, heading, dt);
       walkedAt.copy(at);
-      const rise = pose.pelvis.y - walker.standing;
+      const seated = sized?.sitting === true;
+      const rise = seated ? 0 : pose.pelvis.y - walker.standing;
       model2.position.set(at.x, at.y + rise, at.z);
       model2.rotation.set(0, heading, 0);
-      b.spine.rotation.x = pose.lean;
+      b.spine.rotation.x = seated ? 0 : pose.lean;
       model2.updateWorldMatrix(true, true);
       const ground = new Vector3(at.x, 0, at.z);
       const lift = new Vector3(0, file.ankleY, 0);
       const jointAt = (o) => model2.worldToLocal(docentPlaceOf(o));
-      pose.legs.forEach((l, i) => {
+      seatUnder.visible = seated;
+      if (seated) {
+        const hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+        const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
+        const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
+        const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
+        const floorLocal = (floor - at.y) / scale;
+        b.limbs.legs.forEach((m) => {
+          const hip = jointAt(m.up);
+          const foot = new Vector3(hip.x, Math.min(hip.y - 0.05, floorLocal + file.ankleY), hip.z + b.legs.thigh * DOCENT_SEAT.feetForward);
+          const solved = twoBone(hip, foot, b.legs.thigh, b.legs.shin, { x: 0, y: 1, z: 1 });
+          aimBone(m.up, m.upRest, model2.localToWorld(docVec(solved.mid)));
+          aimBone(m.low, m.lowRest, model2.localToWorld(docVec(solved.end)));
+          m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
+        });
+        const tall = Math.max(0.05, seatTop - floor);
+        seatUnder.scale.set(scale, tall, scale);
+        seatUnder.position.copy(group.worldToLocal(new Vector3(hipsWorld.x, floor + tall / 2, hipsWorld.z)));
+        seatUnder.rotation.set(0, heading, 0);
+      } else pose.legs.forEach((l, i) => {
         const m = b.limbs.legs.find((x) => x.side === (i === 0 ? -1 : 1));
         const knee = local2(l.knee, ground, rise).add(lift);
         const foot = local2(l.foot, ground, rise).add(lift);
@@ -54209,6 +54387,12 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
+      setFloor(y) {
+        floorSaid = y;
+      },
+      get seatUnder() {
+        return seatUnder;
+      },
       setHands(next, o = {}) {
         handsSaid = next;
         triggerIn = o.trigger ?? null;
@@ -54332,6 +54516,14 @@ if (fuv.x <= 1.0) {
         const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
         const look = new Vector3(0, 0, -1).applyQuaternion(figure2.head.getWorldQuaternion(new Quaternion())).setY(0);
         return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
+      })(),
+      // The seat under it, while seated: whether it shows, and the world heights of its top and its foot, of its hips
+      // (between the two hip joints) and of its lower sole.
+      seat: (() => {
+        const box = new Box3().setFromObject(figure2.seatUnder);
+        const r = (n) => Math.round(n * 1e3) / 1e3;
+        const hipJoints = at("leftUpperLeg").add(at("rightUpperLeg")).multiplyScalar(0.5);
+        return { shown: figure2.seatUnder.visible, top: r(box.max.y), bottom: r(box.min.y), hips: r(hipJoints.y), feet: r(Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y) };
       })(),
       // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
       reaching: ["left", "right"].flatMap((side, i) => {
@@ -57325,7 +57517,12 @@ if (fuv.x <= 1.0) {
               mesh.visible = true;
             } else mesh.visible = false;
           });
-          if (isDocent(a.figure) && !a.model && a.root.visible) docents.push({ a, far: a.head.position.distanceTo(v2) });
+          if (isDocent(a.figure) && !a.model && a.root.visible) {
+            const size = a.member.size;
+            if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
+            a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new Vector3()).y : null);
+            docents.push({ a, far: a.head.position.distanceTo(v2) });
+          }
         }
         const plan = docentPlan(docents.map((x) => x.far));
         docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves));

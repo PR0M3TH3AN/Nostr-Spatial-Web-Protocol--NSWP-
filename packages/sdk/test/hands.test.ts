@@ -65,7 +65,7 @@ describe("a member's hands, in a room", () => {
     expect([ada.member.hands, r.heard.at(-1)]).toEqual([undefined, closedHands(0, 0, 0, 0)]);
   });
 
-  it("is said on a change, ten times a second at most, again every 2 s while closed, and to anyone who comes in later", () => {
+  it("is said on a change, ten times a second at most, again every 2 s while closed, once more when opened, and to anyone who comes in later", () => {
     const r = room();
     const ben = r.arrive(2);
     const said = () => ben.sent.filter((t) => t.startsWith("hands:"));
@@ -86,10 +86,12 @@ describe("a member's hands, in a room", () => {
     r.s.setHands(null);
     vi.advanceTimersByTime(100);
     expect(said().at(-1)).toBe("hands:0000");
-    // Open again: not said again every 2 s.
+    // Open again: said once more 2 s on, so that one lost word can't leave a fist drawn; then not again.
     const n = said().length;
-    vi.advanceTimersByTime(5000);
-    expect(said().length).toBe(n);
+    vi.advanceTimersByTime(2000);
+    expect(said().slice(n)).toEqual(["hands:0000"]);
+    vi.advanceTimersByTime(6000);
+    expect(said().length).toBe(n + 1);
   });
 });
 
