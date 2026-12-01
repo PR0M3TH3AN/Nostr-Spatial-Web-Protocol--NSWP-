@@ -233,10 +233,18 @@ export interface QueryResult {
 }
 
 /**
- * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`). Each
- * event is checked as it comes; `onEvent`, where given, is handed each new one at once, so a caller that can act on
- * the first answer doesn't wait for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the
- * fastest relay had sent in 0.25).
+ * How long a relay is given to answer once it has been asked, at least, where its connection opened late: a page
+ * that opens many at once (a Bag's items, each asked of several relays) can spend most of the bound connecting. On
+ * the live portal (0.103.0) one item's only relay with its note was asked 0.2 s before the bound and answered just
+ * after it, and the tile stayed unnamed.
+ */
+export const RELAY_ANSWER_MS = 1500;
+
+/**
+ * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`; a relay
+ * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least). Each event is checked as it comes;
+ * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
+ * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  */
 export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
   const byId = new Map<string, NostrEvent>();
@@ -259,14 +267,25 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
             }
             resolve();
           };
-          const timer = setTimeout(() => done("timeout"), timeoutMs);
+          let timer = setTimeout(() => done("timeout"), timeoutMs);
+          const started = Date.now();
           try {
             ws = new WebSocket(url);
           } catch (e) {
             done(`error: ${e instanceof Error ? e.message : String(e)}`);
             return;
           }
-          ws.onopen = () => ws.send(JSON.stringify(["REQ", subId, filter]));
+          ws.onopen = () => {
+            if (status[url]) return;
+            ws.send(JSON.stringify(["REQ", subId, filter]));
+            // Opened late: a fair moment to answer from now, not only what is left of the bound.
+            const left = timeoutMs - (Date.now() - started);
+            const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+            if (left < fair) {
+              clearTimeout(timer);
+              timer = setTimeout(() => done("timeout"), fair);
+            }
+          };
           ws.onerror = () => done("error: connection failed");
           ws.onclose = () => done("closed");
           ws.onmessage = (msg) => {
