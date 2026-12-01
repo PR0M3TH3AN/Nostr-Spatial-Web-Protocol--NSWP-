@@ -8,6 +8,7 @@ import { createDocent, docentFile, docentFit, docentPlan, docentStance, DOCENT_B
 import { twoBone, Walker } from "../src/docent-walk.js";
 import { inPalette } from "../src/docent-paint.js";
 import { docentForTests } from "./docent-file.js";
+import { SIZE_READING, sizeBody } from "../src/size-reader.js";
 
 let file: Awaited<ReturnType<typeof docentForTests>>;
 beforeAll(async () => {
@@ -415,6 +416,20 @@ describe("the tell between an agent and a person", () => {
 
 describe("drawn to a player's size (phase 2, slice 1)", () => {
   const near = (a: number, b: number, d = 0.005) => Math.abs(a - b) <= d;
+  it("has its shoulders and its body's scale where the size reader measures a reach from", () => {
+    // The reader (size-reader.ts) has no file: its numbers must be this file's, or a Docent's palm misses the grip.
+    const f = ready();
+    const d = createDocent(look);
+    walk(d, 0.1, () => new THREE.Vector3(0, f.eyes, 0));
+    const model = d.model.getObjectByName("docent")!;
+    model.rotation.set(0, 0, 0);
+    model.updateMatrixWorld(true);
+    const local = (n: string) => model.worldToLocal(world(model.getObjectByName(n)!));
+    const from = local("leftUpperArm").sub(local("eye"));
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    expect([r(from.x), r(-from.y), r(-from.z)]).toEqual([SIZE_READING.shoulder.out, SIZE_READING.shoulder.down, SIZE_READING.shoulder.back]);
+    for (const eye of [1.31, 1.42, 1.6, 1.73, 1.8, 1.872, 2.1]) expect(Math.abs(sizeBody(eye) - docentFit(f, { eye, reach: 0.6 }).body)).toBeLessThan(0.005);
+  });
   it("reads the limbs' ranges from the file, as the artist wrote them", () => {
     const f = ready();
     expect([f.ranges.thigh.kmax, f.ranges.shin.kmax, f.ranges.upper_arm.kmin, f.ranges.forearm.kmax]).toEqual([1.294, 1.22, 0.8, 1.341]);

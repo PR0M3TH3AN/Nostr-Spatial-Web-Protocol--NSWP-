@@ -3,7 +3,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generatedLook, getPublicKey, type PlayerSize } from "@nswp/core";
-import { createSizeReader, SIZE_READING } from "../src/size-reader.js";
+import { createSizeReader, SIZE_READING, sizeBody } from "../src/size-reader.js";
 import { drawnAtOwnSize, forgetOwnSize, keepSize, keptSize, setDrawnAtOwnSize, SIZE_KEY } from "../src/own-size.js";
 import { arriveWith, currentSettings, resetSettings } from "../src/settings.js";
 import { createDocent, resetDocentFiles, setDocentFile } from "../src/docent.js";
@@ -17,10 +17,13 @@ const stand = (reader: ReturnType<typeof createSizeReader>, seconds: number, at:
   for (let t = start; t < start + seconds; t += dt) {
     const { eye, pitch = 0, reach = 0 } = at(t);
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler((pitch * Math.PI) / 180, 0, 0, "YXZ"));
-    // The head faces -Z, its left is -X: a hand held straight out to each side at shoulder height, `reach` from it.
-    const shoulderY = eye - SIZE_READING.shoulderDown * eye;
-    const out = SIZE_READING.shoulderOut * eye;
-    const hands: [number, number, number][] | null[] = reach ? [[-out - reach - SIZE_READING.wrist, shoulderY, 0], [out + reach + SIZE_READING.wrist, shoulderY, 0]] : [null, null];
+    // The head faces -Z, its left is -X: a hand held straight out to each side from where the Docent's shoulder is
+    // (out, down and back of its eye, as its body is scaled), `reach` to the wrist and the grip a hand on.
+    const k = sizeBody(eye);
+    const shoulderY = eye - SIZE_READING.shoulder.down * k;
+    const out = SIZE_READING.shoulder.out * k;
+    const back = SIZE_READING.shoulder.back * k;
+    const hands: [number, number, number][] | null[] = reach ? [[-out - reach - SIZE_READING.wrist, shoulderY, back], [out + reach + SIZE_READING.wrist, shoulderY, back]] : [null, null];
     reader.sample(eye, [0, eye, 0], turn.toArray() as [number, number, number, number], hands, dt);
   }
   return start + seconds;

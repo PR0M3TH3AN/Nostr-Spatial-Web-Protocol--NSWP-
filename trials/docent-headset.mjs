@@ -182,24 +182,28 @@ try {
     const box = await enter.boundingBox();
     if (box) await v.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const inside = await until(v.page, () => v.ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
-    await v.ev((o) => window.__xr.position.set(o.x ?? 0, o.eye, 0), pose);
-    // The made-up headset draws one eye's view, its camera half the eyes' spacing to the left of where the head is
-    // set (3.15 cm): the kit reads the head where the camera is, as it would a real headset's middle. So the hands are
-    // placed from the camera, as a body's are from its head.
-    await v.page.waitForTimeout(500);
-    const seen = await v.ev(() => window.__nswpTest.xrHands());
-    const middle = seen.head[0] - seen.floor[0];
-    // Arms held out to each side at shoulder height, `reach` from shoulder to wrist (the head faces -Z, its left is -X).
-    const out = 0.17 * pose.eye + pose.reach;
-    const y = pose.eye - 0.23 * pose.eye;
-    const rays = { left: rayFor("left", [middle - out, y, 0]), right: rayFor("right", [middle + out, y, 0]) };
-    await v.ev((r) => {
+    // Arms held out to each side, `reach` from shoulder to wrist (the head faces -Z, its left is -X), from where the
+    // Docent's shoulders are: out, down and back of its eye, as its body is scaled (size-reader.ts, `SIZE_READING`
+    // and `sizeBody`; packages/sdk/test/docent.test.ts holds those to the file).
+    const k = Math.min(1.075, Math.max(0.92, pose.eye / Math.min(1.738, Math.max(1.418, pose.eye))));
+    const out = 0.276 * k + pose.reach;
+    const y = pose.eye - 0.355 * k;
+    const back = 0.243 * k;
+    const place = (middle) => v.ev((r) => {
       const d = window.__xr;
       for (const side of ["left", "right"]) {
         d.controllers[side].position.set(...r[side].at);
         d.controllers[side].quaternion.set(...r[side].turn);
       }
-    }, rays);
+    }, { left: rayFor("left", [middle - out, y, back]), right: rayFor("right", [middle + out, y, back]) });
+    // The made-up headset draws one eye's view, its camera half the eyes' spacing (3.15 cm) to the left of where the
+    // head is set: the kit reads the head where the camera is, as it would a real headset's middle. So the hands are
+    // placed from the camera, as a body's are from its head: at once where it will be, then as it is.
+    await v.ev((o) => window.__xr.position.set(o.x ?? 0, o.eye, 0), pose);
+    await place((pose.x ?? 0) - 0.0315);
+    await v.page.waitForTimeout(500);
+    const seen = await v.ev(() => window.__nswpTest.xrHands());
+    await place(seen.head[0] - seen.floor[0]);
     return inside;
   };
   const ben = await visitor("Ben");
@@ -213,8 +217,9 @@ try {
   await ada.page.waitForTimeout(2000);
   const handsA = await ada.ev(() => window.__nswpTest.xrHands());
   results["Ada's head, rays and grips, in her page"] = handsA;
+  const kA = 1.8 / 1.738;
   const gripOut = handsA.hands.map((h) => Math.abs(h.grip[0] - handsA.head[0]));
-  check("her grips are a hand's length past her wrists, from her head (6.35 cm on)", gripOut.every((d) => Math.abs(d - (0.17 * 1.8 + 0.62 + 0.0635)) < 0.002), gripOut);
+  check("her grips are a hand's length past her wrists, from her head (6.35 cm on)", gripOut.every((d) => Math.abs(d - (0.276 * kA + 0.62 + 0.0635)) < 0.002), gripOut);
   // Side by side in their own rooms' space, a little apart: Dee to Ada's left, Cal to her right.
   const inC = await intoHeadset(cal, { eye: 1.15, reach: 0.6, x: 2.2 });
   const inD = await intoHeadset(dee, { eye: 1.7, reach: 0.6, x: -2.2 });
