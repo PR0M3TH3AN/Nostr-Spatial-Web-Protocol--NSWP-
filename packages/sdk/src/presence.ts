@@ -95,6 +95,8 @@ export interface PresenceOptions {
   solid?: PlayOptions["solid"];
   /** Be told when something an item sent out sticks to a shape of this world: what that means is the world's rule. */
   onStruck?: PlayOptions["onStruck"];
+  /** Be told of every thing sent that comes to rest, on anything, and where on a person (`Landed`). */
+  onLanded?: PlayOptions["onLanded"];
   /** The world's own colour and whether things may move for the visitor, for what is drawn of how they are. */
   theme?: PlayOptions["theme"];
   /**
@@ -879,7 +881,7 @@ export function createPresence(d: PresenceOptions): Presence {
         people: () =>
           [...avatars.values()]
             .filter((a) => a.target && a.root.visible)
-            .map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE.Vector3()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
+            .map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new THREE.Vector3()), turn: a.head.getWorldQuaternion(new THREE.Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
         itemsMuted: (pubkey) => itemMutes.has(pubkey),
         tell: (said) => session?.tellPlay(said),
         tintsOf: (pubkey) => (pubkey === null ? mineTints : (avatars.get(pubkey)?.tints ?? {})),
@@ -896,6 +898,7 @@ export function createPresence(d: PresenceOptions): Presence {
         },
         ...(d.solid ? { solid: d.solid } : {}),
         ...(d.onStruck ? { onStruck: d.onStruck } : {}),
+        ...(d.onLanded ? { onLanded: d.onLanded } : {}),
         onChange: () => changed(),
       })
     : null;

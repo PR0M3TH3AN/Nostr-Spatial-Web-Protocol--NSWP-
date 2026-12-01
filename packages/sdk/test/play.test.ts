@@ -5,7 +5,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Items } from "../src/items.js";
-import { createPlay, type PlayPerson } from "../src/play.js";
+import { createPlay, HEAD_BALL, type Landed, type PlayPerson } from "../src/play.js";
 
 const H = (c: string) => c.repeat(64);
 const MAKER = sha256(utf8ToBytes("nswp sdk play test maker"));
@@ -54,7 +54,8 @@ const place = (o: { rule?: string; mutes?: string[]; deferred?: boolean } = {}) 
   const people = [person(ADA, 0, 5), person(BO, 4, 0)];
   const told: string[] = [];
   const items = { known: (c: string): Item | null => (c === blaster.id ? blaster : null), sent: async () => new THREE.Group(), clips: () => [], sound: async () => null, script: async () => null } as unknown as Items;
-  const play = createPlay({ scene, camera, rig, items, rule: () => o.rule ?? "allowed", me: () => H("9"), people: () => people, itemsMuted: (k) => !!o.mutes?.includes(k), tell: (said) => void told.push(said), ...(o.deferred ? { deferred: true } : {}) });
+  const landed: Landed[] = [];
+  const play = createPlay({ scene, camera, rig, items, rule: () => o.rule ?? "allowed", me: () => H("9"), people: () => people, itemsMuted: (k) => !!o.mutes?.includes(k), tell: (said) => void told.push(said), onLanded: (l) => void landed.push(l), ...(o.deferred ? { deferred: true } : {}) });
   /** Let so much time pass, a frame at a time. */
   const pass = async (seconds: number) => {
     for (let t = 0; t < seconds; t += 0.05) {
@@ -69,12 +70,100 @@ const place = (o: { rule?: string; mutes?: string[]; deferred?: boolean } = {}) 
     play.heard(from, said!);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { play, told, pass, hears, scene, wall, floor, people };
+  return { play, told, pass, hears, scene, wall, floor, people, landed };
+};
+/** A shot from `from` that comes to `to` exactly, falling as it flies, at `speed`. */
+const shotTo = (id: number, from: [number, number, number], to: [number, number, number], speed = 30) => {
+  const d = new THREE.Vector3(...to).sub(new THREE.Vector3(...from));
+  const t = d.length() / speed;
+  return shot(id, from, [d.x / t, d.y / t + 0.5 * 9.8 * t, d.z / t]);
 };
 const shot = (id: number, from: [number, number, number], velocity: [number, number, number], stick = 3) => buildShot({ id, name: "dart", from, velocity, stick });
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }));
 afterEach(() => void vi.useRealTimers());
+
+describe("told where a thing landed (docs/plans/games-with-items.md, 2)", () => {
+  it("on the world's shapes: worked out here from its flight, by whom, what, where and on what", async () => {
+    const p = place();
+    await p.hears(BO, shot(1, [4, 1.5, 0], [0, 2, -14]));
+    await p.pass(0.8);
+    expect(p.landed).toHaveLength(1);
+    expect(p.landed[0]).toMatchObject({ by: BO, item: blaster.id, name: "dart", id: 1, on: "world", object: p.wall, part: null, how: "flown" });
+    expect(p.landed[0]!.at[2]).toBeCloseTo(-5.8, 1);
+    expect(p.play.info().landings[0]).toMatchObject({ on: "world", how: "flown", object: "Mesh:" });
+  });
+
+  it("on this visitor, as they decide it: in the head where it passed within their head's ball, else the body", async () => {
+    const p = place();
+    // The visitor's eyes at (0, 1.6, 0), facing -Z: the middle of their head is a little behind and above them.
+    await p.hears(ADA, shotTo(1, [0, 1.6, 4.6], [0, 1.6 + HEAD_BALL.up, HEAD_BALL.back]));
+    await p.pass(0.4);
+    await p.hears(ADA, shotTo(2, [0, 1.6, 4.6], [0, 1.0, 0]));
+    await p.pass(0.4);
+    expect(p.landed.map((l) => [l.id, l.on, l.part, l.how])).toEqual([
+      [1, H("9"), "head", "said"],
+      [2, H("9"), "body", "said"],
+    ]);
+  });
+
+  it("on someone else when they say so, the part by where their head is; and play.on('landed') hears it too", async () => {
+    const p = place();
+    const heard: Landed[] = [];
+    const stop = p.play.on("landed", (l) => void heard.push(l));
+    // Ada, at (0, 5), sends one at Bo's head, at (4, 0), and another at his chest.
+    await p.hears(ADA, shotTo(1, [0.4, 1.6, 4.5], [4, 1.6 + HEAD_BALL.up, HEAD_BALL.back]));
+    await p.pass(0.3);
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.6, 0.25] }));
+    stop();
+    await p.hears(ADA, shotTo(2, [0.4, 1.6, 4.5], [4, 1.1, 0]));
+    await p.pass(0.3);
+    await p.hears(BO, buildHit({ by: ADA, id: 2, at: [0, 1.1, 0.25] }));
+    expect(p.landed.map((l) => [l.id, l.on, l.part, l.how])).toEqual([
+      [1, BO, "head", "said"],
+      [2, BO, "body", "said"],
+    ]);
+    expect(heard.map((l) => l.id)).toEqual([1]);
+    expect(p.play.info().hits).toEqual({ kept: 2, dropped: 0, late: 0 });
+  });
+
+  it("is taken when their word comes after it dropped off them here (a slow page or network), and left where it fell", async () => {
+    const p = place();
+    await p.hears(ADA, shotTo(1, [0.4, 1.6, 4.5], [4, 1.1, 0]));
+    await p.pass(0.4);
+    expect(p.play.info().things[0]).toMatchObject({ state: "stuck", on: BO });
+    // Longer than a thing waits on someone's word: it drops off them.
+    await p.pass(0.8);
+    expect(p.play.info().things[0]!.state).not.toBe("stuck");
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
+    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0 });
+    expect(p.landed.map((l) => [l.on, l.part, l.how])).toEqual([[BO, "body", "said"]]);
+    expect(p.play.info().things[0]!.state).not.toBe("stuck");
+  });
+
+  it("is taken when their word comes even after the thing is gone from here, for a while (10 s)", async () => {
+    const p = place();
+    await p.hears(ADA, shotTo(1, [0.4, 1.6, 4.5], [4, 1.1, 0]));
+    await p.pass(8);
+    expect(p.play.info().things).toEqual([]);
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
+    expect(p.play.info().hits).toEqual({ kept: 1, dropped: 0, late: 0 });
+    expect(p.landed.map((l) => [l.on, l.how])).toEqual([[BO, "said"]]);
+    // Said again: once is all.
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.1, 0.25] }));
+    expect(p.play.info().hits.kept).toBe(1);
+  });
+
+  it("isn't taken of someone the thing never came near: their saying so is dropped, and counted", async () => {
+    const p = place();
+    // Ada sends one at the wall, straight ahead of her, 4 m from Bo; Bo says it reached him.
+    await p.hears(ADA, shot(1, [0, 1.4, 4.6], [0, 1, -14]));
+    await p.pass(0.1);
+    await p.hears(BO, buildHit({ by: ADA, id: 1, at: [0, 1.2, 0.2] }));
+    expect(p.play.info().hits).toEqual({ kept: 0, dropped: 1, late: 0 });
+    expect(p.landed.filter((l) => l.on === BO)).toEqual([]);
+  });
+});
 
 describe("a thing sent out", () => {
   it("sticks to whatever shape of the world it meets, lets go after its time, drops and is gone", async () => {

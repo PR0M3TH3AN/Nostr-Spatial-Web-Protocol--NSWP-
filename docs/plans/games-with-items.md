@@ -241,6 +241,25 @@ inner elements by class name instead.
   for any script not yet let. Not signed or published: the owner's step.
 - **An item whose note says none of it** is as before: its script counts, and it flies as its script asks.
 
+## Step 3, as built: told where things land, and the check on `hit:`
+
+- **`onLanded` / `play.on("landed")`** (`play.ts`; `PresenceOptions.onLanded` passes it on), for every thing that
+  comes to rest: on the world's shapes (`flown`, as `onStruck` still says), on this visitor (`said`, as they decide
+  it), and on someone else when their `hit:` is taken (`said`). `Landed`: `by`, `item`, `name`, `id`, `at`, `on`,
+  `object`, `part`, `how`.
+- **A head is where the head is** (`HEAD_BALL`: radius 0.14 m, its middle 0.06 m behind and 0.04 m above the eyes,
+  turned with the head). `PlayPerson.turn` carries each person's head's turn; this visitor's is the camera's. A
+  person's shape is wider than a head, so the flight is followed a little past where it met the shape.
+- **The check on `hit:` is in** (`HIT_MARGIN`: within 1 m of the person's shape, at any moment of the flight up to
+  0.5 s on): it dropped no honest hit in any run of the trial.
+- **Found by the trial, and mended:** the kit's 0.6 s wait (`PLAY_LIMITS.agree`) lost honest hits under lag: a thing
+  that looked stuck on someone dropped off before their word came, and the word was then ignored (about 4 in 20 with
+  Ben strafing at a run). Now a word is taken when the thing has dropped off or is gone (kept 10 s, 64 at most),
+  checked against its flight, the thing left where it is.
+- **Measured** (`trials/hits-landed.mjs`): two real browsers, every word over the room's channel held back 80 to
+  220 ms in order, Ben's page slowed four times, Ben strafing 0.35 m each way at a walk and at a run while Ada fires
+  40 darts each round. In the last two runs, 37 and 36 honest hits: every one kept, none dropped, none late.
+
 ## Order, once answered (each its own PR)
 
 1. **Core:** the note's numbers, `rounds`, moments and `plays`, written and read with limits; vectors; protocol/17.

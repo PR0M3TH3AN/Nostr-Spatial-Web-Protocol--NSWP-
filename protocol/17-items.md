@@ -408,7 +408,25 @@ their head. A thing that crosses it has reached them, **if their own
 device says so**: it says `hit`, and only then is whoever sent it shown the
 mark that says so. To everyone else the thing looks stuck to them at once,
 and drops off if they never say it reached them. Nobody can say they were
-reached by a thing that never flew, or say so twice.
+reached by a thing that never flew, or say so twice. **Nor by one whose
+flight passed nowhere near them:** each device takes someone's `hit` only
+if the thing's flight, as it worked it out, passed within a metre of their
+shape at some moment up to half a second on (`HIT_MARGIN`, wide because
+poses come about fifteen times a second and devices disagree a little).
+A word that comes after the thing dropped off them, or was gone, is taken
+all the same, for ten seconds, against its flight; the thing stays where it
+is. Measured between two real browsers with their words held back and one
+slowed four times: no honest hit refused.
+
+**A world's own page is told where each thing came to rest** (the kit's
+`onLanded`, `play.on("landed")`): whose and which thing, where, and on what
+(`world`, a person, or a world's own body). On a person, whether it struck
+their **head**: where its flight passed within a ball the size of their
+head (0.14 m radius, about a middle a little behind and above their eyes,
+turned with them), so a seated or short visitor's head is where it is. And
+how it is known: `flown`, worked out by that device from the flight (on
+the world); `said`, a person saying so. A world that keeps score counts
+only `said` for people, and what a head is worth is its own rule.
 
 **Where a world has no rule of its own,** a person has `health`: five, of
 which a thing takes what its `effect` says.
