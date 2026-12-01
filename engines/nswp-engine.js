@@ -52457,6 +52457,61 @@ void main() {
     };
   }
 
+  // packages/sdk/src/own-grips.ts
+  function createOwnGrips(o) {
+    const slots = o.controllers.map((ray, i) => {
+      const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
+      if (grip !== ray && !grip.parent) (ray.parent ?? o.rig).add(grip);
+      const held2 = new Object3D();
+      held2.name = "nswp-hand-grip";
+      held2.matrixAutoUpdate = false;
+      held2.visible = false;
+      (grip.parent ?? o.rig).add(held2);
+      const slot = { grip, held: held2, source: null };
+      if (grip !== ray) {
+        grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
+        grip.addEventListener("disconnected", (() => {
+          slot.source = null;
+          held2.visible = false;
+        }));
+      }
+      return slot;
+    });
+    const sideOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : null;
+    return {
+      of(side) {
+        const said2 = slots.findIndex((s2) => sideOf(s2) === side);
+        const i = said2 >= 0 ? said2 : slots.every((s2) => sideOf(s2) === null) ? side === "left" ? 0 : 1 : -1;
+        const s = i >= 0 ? slots[i] : void 0;
+        if (!s) return null;
+        if (s.grip.visible) return s.grip;
+        return s.held.visible ? s.held : null;
+      },
+      tend() {
+        const frame2 = o.renderer.xr.getFrame?.() ?? null;
+        const space = o.renderer.xr.getReferenceSpace?.() ?? null;
+        for (const s of slots) {
+          const source = s.source;
+          if (!frame2 || !space || !source?.hand || !source.gripSpace) {
+            s.held.visible = false;
+            continue;
+          }
+          let pose;
+          try {
+            pose = frame2.getPose(source.gripSpace, space);
+          } catch {
+            pose = void 0;
+          }
+          s.held.visible = !!pose;
+          if (!pose) continue;
+          s.held.matrix.fromArray(pose.transform.matrix);
+          s.held.matrix.decompose(s.held.position, s.held.quaternion, s.held.scale);
+          s.held.matrixWorldNeedsUpdate = true;
+        }
+      }
+    };
+  }
+
   // packages/sdk/src/alloy.ts
   var SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
@@ -55843,25 +55898,8 @@ if (fuv.x <= 1.0) {
     const changed = () => d.onChange?.();
     const listener = new AudioListener();
     d.camera.add(listener);
-    const gripSides = d.controllers.map(() => null);
-    const grips = d.controllers.map((ray, i) => {
-      const grip = d.grips?.[i] ?? d.renderer.xr.getControllerGrip?.(i) ?? ray;
-      if (grip !== ray) {
-        if (!grip.parent) (ray.parent ?? d.rig).add(grip);
-        grip.addEventListener("connected", ((e) => {
-          const side = e.data?.handedness;
-          gripSides[i] = side === "left" || side === "right" ? side : null;
-        }));
-        grip.addEventListener("disconnected", (() => void (gripSides[i] = null)));
-      }
-      return grip;
-    });
-    const gripOf = (side) => {
-      const said2 = gripSides.indexOf(side);
-      const i = said2 >= 0 ? said2 : gripSides.every((s) => s === null) ? side === "left" ? 0 : 1 : -1;
-      const grip = i >= 0 ? grips[i] : void 0;
-      return grip?.visible ? grip : null;
-    };
+    const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
+    const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
@@ -57076,6 +57114,7 @@ if (fuv.x <= 1.0) {
         tendArrival();
         tendMusic(dt);
         placeMine(dt);
+        if (d.renderer.xr.isPresenting) ownGrips.tend();
         tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
