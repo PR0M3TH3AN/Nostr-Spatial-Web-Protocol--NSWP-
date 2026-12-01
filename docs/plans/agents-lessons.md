@@ -1952,6 +1952,49 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The yard in every way of playing, with pictures (D177, 2026-12-01; free)
+
+- **The owner:** "looks like the gun model is in the wrong place in desktop
+  intense mode. Can you check each game movement mode and make sure the gun
+  model looks right in each one and we have a good user experience for
+  running, aiming, reloading, crouching and shooting in each movement mode?
+  We might need to show extra buttons on mobile or enable some more intense
+  features while in certain areas. This could also probably get folded back
+  into the kit."
+- **What the pictures showed before:** on a wide intense desk the blaster
+  sat beside the sight in the middle; on a phone upright it ran off the
+  side with the panels over one another; in a headset it was fixed to the
+  head.
+- **`src/embed/held-view.ts`:** a held thing is placed by shares of the
+  view (so far across, so far down, no nearer than keeps it within a share
+  of the view), so it is in the same corner on every shape of screen; a
+  second hold raised to aim. In a headset it is in the hand.
+- **`src/embed/touch-pad.ts`:** a stick (walk; pushed right out, run) and
+  buttons (FIRE held, Reload, Crouch) under the thumbs, shown while the
+  visitor is in the yard on a touch screen.
+- **Intense desk:** right mouse raises it to its sight and narrows the
+  view. **Casual desk:** an "Aim with the mouse" button that switches to
+  the kit's intense way at the visitor's own press. **Headset:** trigger
+  held fires, A reloads, a small card over the blaster carries health and
+  darts. `BINDINGS` now says how each way of playing aims, raises to the
+  sight and runs, beside fire, reload and crouch.
+- **Checked, by pictures looked at**
+  (`docs/measurements/yard-modes-D177/` in nswp-agents): the kit's real
+  intense way at two window shapes; casual; a phone upright and on its side
+  with touch; the kit's pretend Quest 3. In each: where the blaster is, and
+  run, aim, fire, reload, crouch done and read back; nothing of the page's
+  over anything else, under a bar, or off the side. 22 tests. Not checked:
+  any real phone or headset; the phone's presses were a script's, not a
+  finger's. Full gate not run for this commit. On `agents/playground`
+  (682ed8c), not merged.
+- *For the kit, as the owner asked* (`docs/backlog/intent-in-every-mode.md`,
+  2026-12-01): a place may ask for more than walking about while a visitor
+  is in it; a held thing on a flat screen placed by shares of the view; one
+  table of inputs per way of playing; what room the kit's bars leave on
+  each shape of screen (124 px of a phone's 390 on its side); and a scene
+  cannot see how the visitor moves (the trial copy alone was given
+  `ctx.moving`).
+
 ## The blaster shows the darts really in it; the voices heard (D176, 2026-12-01; free)
 
 - **The owner:** "I hear them now. Also it seems like the clip of darts is
