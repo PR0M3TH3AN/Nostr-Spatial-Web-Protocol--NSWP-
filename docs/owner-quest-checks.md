@@ -343,6 +343,23 @@ your hand, turned as yours is; and with the controllers put down, your bare hand
 - Known: its fingers don't move yet (pointing, a pinch and a fist are the next piece, built and waiting); a thing
   it holds stays at its side, not in its palm.
 
+## 18. Your Docent's hands close as yours do (three minutes; once the kit with it is live; with check 17)
+
+**Why:** how closed each hand is now goes to the room (four digits, the word `hands`), and others' Docents
+point, pinch and make a fist to it (kit PR 747, merged 2026-12-01, not released). Tried only in a made-up
+headset.
+
+1. In the Grove room with a laptop, in VR, holding the controllers: press the grip button alone. On the laptop,
+   your Docent's hand points.
+2. Grip and trigger together: a fist.
+3. The trigger alone, slowly: a pinch that closes as far as you press.
+4. Let go: the hand relaxes.
+5. Controllers down, bare hands: a pinch, then a fist.
+
+- Say: whether each was the hand you made, and on the right side.
+- Say: whether a hand ever stayed closed after you had opened yours.
+- Known: an open bare hand is drawn relaxed, not flat; a thing it holds stays at its side, not in its palm.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
