@@ -53834,7 +53834,8 @@ if (fuv.x <= 1.0) {
   var DOCENT_HANG_PLUMB = 0.7;
   var DOCENT_DOWN = new Vector3(0, -1, 0);
   var DOCENT_TURNED_ROUND = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
-  var DOCENT_RAY_FROM_GRIP = 45;
+  var DOCENT_RAY_IN_GRIP = [-0.1219, -0.7018, -0.7018];
+  var DOCENT_RAY_IN_PALM = new Vector3(DOCENT_RAY_IN_GRIP[2], DOCENT_RAY_IN_GRIP[0], DOCENT_RAY_IN_GRIP[1]).normalize();
   var DOCENT_JUMP = 1.5;
   var DOCENT_LIMBS = {
     legs: [
@@ -54409,7 +54410,7 @@ if (fuv.x <= 1.0) {
           const reach = b.palms[m.side];
           const to = model2.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach.along).addScaledVector(palm, -reach.out);
           const elbowAt = to.clone().addScaledVector(fingers, -b.arms.fore).sub(shoulder);
-          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: elbowAt.y - 0.05, z: elbowAt.z - 0.02 });
+          const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: Math.min(elbowAt.y, 0) - 0.05, z: elbowAt.z - 0.02 });
           elbow = docVec(solved.mid);
           hand = docVec(solved.end);
         } else {
@@ -54505,8 +54506,7 @@ if (fuv.x <= 1.0) {
         const box = new Box3().setFromObject(thing);
         const turn = heldTurn(how.grips[0]);
         const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-        const ray = DOCENT_RAY_FROM_GRIP * Math.PI / 180;
-        const aimTurn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-Math.sin(ray), -Math.cos(ray)) - Math.atan2(front.x, front.z)).multiply(turn);
+        const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
         heldSocket.add(thing);
         inPalm = { thing, how, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
         socketBy(turn);
