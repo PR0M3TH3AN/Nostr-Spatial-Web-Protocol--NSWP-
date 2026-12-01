@@ -419,6 +419,25 @@ In the Grove, in VR with your controllers:
   the book, the pinwheel and the seedling are held by their tops; the dart starts about 2 cm above the barrel's
   mouth. With bare hands, others may see the thing point a little off where you point.
 
+## 22. Someone else's Docent has a body (two minutes; live since kit 0.107.0; any two devices, the Quest as one if you can)
+
+**Why:** until kit 0.107.0, in Chrome, Brave and the Quest's browser, nobody could see anyone else's Docent body
+on the live sites: only what they held. The pages' content rules refused the Docent's own pictures, and every
+trial had passed because none met a rule (found 2026-12-01; kit PR 788, bitportal PR 289). The rule is changed
+on the live sites and a page can now read those pictures; no session can put two visitors in a live room, so
+this one is yours.
+
+1. Open the Grove on two devices (or two browsers), join the room on both.
+2. On each, look at the other: a whole Docent, in its colours, with its face and chest screens; not a thing
+   floating where a hand would be.
+3. If one device is the Quest: the same from inside VR, looking at the other device's Docent.
+4. The same in your own room in the portal, with a second device joined.
+
+- Say: whether you saw a body on each device, and in which browsers.
+- Say: whether you ever saw other people's Docents before today on the live sites, in any browser. That tells
+  us how long this was so.
+- Do this one before checks 16 to 21: they all look at a Docent on another device.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
