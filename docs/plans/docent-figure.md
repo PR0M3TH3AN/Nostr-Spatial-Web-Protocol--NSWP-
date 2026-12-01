@@ -653,3 +653,38 @@ Pictures go to the orchestrator with each; none is committed.
 - **In a world's own seat: not built.** The kit has no seat yet: `xrInput.sit` is step 2 of docs/plans/seated-mode.md. When it is, a world's seat should say the visitor seated (the size's `sitting`) and draw no `seatUnder` where the world has a seat.
 - **Seated before any reach is read** (a Docent at its own size under a low head): not changed. A receiver doesn't know the floor of a visitor whose size it hasn't been told.
 - **The lost opening** (the orchestrator, on part two): `hands:0000` is said once more 2 seconds on. Of the two ways offered, this one needs no timer in every receiver and costs one word.
+
+## The kit's turn at things held, piece A, as built (2026-12-01): a held thing in the palm
+
+The owner's pick after phase 2 ("Held item in palm"; docs/backlog/how-things-are-held.md, "The kit's turn"). Nothing
+new is said to a room or signed: what a visitor holds is still its coordinate alone.
+
+- **The grip, worked out** (`howHeld`, `held.ts`), from the item's box (its colliders, else its size about the middle
+  of its base) and its `aim`:
+  - **with an `aim`:** the right hand round a handle under its back, the index along the frame (the artist's
+    `hand-trigger` at 0.48), the left cupped flat under it (`hand-flat` at 0.5); carried `aimed`;
+  - **wider than 0.35 m:** two flat hands under it; carried `front`;
+  - **anything else:** hanging from the right hand as by a handle on its top, the fist 5 cm above it (`hand-wrap` at
+    0.6); carried `side`.
+- **In the palm:** the thing hangs from the file's `rightPalm` (-Y out of the palm, -Z along the fingers), turned
+  so the grip's palm and fingers are the node's, and moved so the grip's point is on it. It keeps its own size
+  whatever the Docent is drawn to.
+- **At a desk the arm carries it,** bent by the two-bone solve:
+  - `side`: the arm hangs and swings as at rest, a little straighter, out from the leg by as much as the thing is
+    wider than the hand; the hand turned 0.7 of the way from down the forearm to straight down, so the thing hangs
+    nearly plumb and still swings a little with the walk;
+  - `aimed` and `level`: the right palm before the belly, a little right of its middle and a little under the
+    shoulders (`DOCENT_AIMED_AT`): the Docent's arms reach 0.5 m and its belly is 0.27 m deep, so this is where the
+    left hand still reaches to cup the right (2 cm off its grip, as the artist measured 2.6 cm);
+  - `front`: before the chest; `shoulder`: at the shoulder.
+- **In a headset** the right hand is where the visitor's right hand grips (slice 3), so the thing is too, turned with
+  it; the left hand is the visitor's own.
+- **The hand closes round it** by the grip's clip, unless the visitor presses something else (a squeeze alone still
+  points); the same clip pressed further closes further, never less far than the grip.
+- **By level of detail:** levels 0 and 1, in the palm with the fingers closed round it and the left hand on a
+  second grip; level 2, in the palm, the limbs set a few times a second, no finger pose and no second hand;
+  gliding, where the hand was last posed. The thing itself is drawn at every level.
+- **Unchanged:** the visitor's own held thing, on the target ray; the simple figure and a model of their own, which
+  carry it at the right side as before; hats.
+- **Piece B,** the item saying it (`grip`, `carry`, `muzzle`), is a plan for the orchestrator's answer:
+  docs/plans/held-things.md.

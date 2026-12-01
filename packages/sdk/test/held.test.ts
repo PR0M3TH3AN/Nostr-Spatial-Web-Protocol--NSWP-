@@ -1,0 +1,221 @@
+// A held thing in the Docent's palm (docs/backlog/how-things-are-held.md, the kit's turn, piece A): the grip worked
+// out from what an item already says (held.ts), the thing on the right palm by it, the arm carrying it at a desk and
+// the hand where it grips in a headset, the hand closed round it, and the far levels of detail.
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { generatedLook, type ItemCollider } from "@nswp/core";
+import { createDocent, docentStance, resetDocentFiles, setDocentFile } from "../src/docent.js";
+import { heldBox, howHeld, HELD_CLOSED, HELD_ONE_HAND } from "../src/held.js";
+import { docentForTests } from "./docent-file.js";
+
+let file: Awaited<ReturnType<typeof docentForTests>>;
+beforeAll(async () => {
+  file = await docentForTests();
+});
+afterEach(() => resetDocentFiles());
+const ready = () => setDocentFile(file.scene, file.animations, undefined, file.extras)!;
+
+type Said = { size: [number, number, number]; colliders: ItemCollider[]; aim: { at: [number, number, number]; zoom: number } | null };
+const box = (centre: [number, number, number], size: [number, number, number]): ItemCollider => ({ shape: "box", centre, size });
+/** The six starter items as their notes describe them (sites/items/*.event.json). */
+const STARTERS: Record<string, Said> = {
+  "dart blaster": { size: [0.075, 0.24, 0.306], colliders: [], aim: { at: [0, 0.217, -0.076], zoom: 0.6 } },
+  "tin mug": { size: [0.118, 0.097, 0.086], colliders: [box([0.016, 0.049, 0], [0.118, 0.097, 0.086])], aim: null },
+  "brass lantern": { size: [0.16, 0.4, 0.16], colliders: [box([0, 0.2, 0], [0.16, 0.4, 0.16])], aim: null },
+  "lantern seedling": { size: [0.22, 0.42, 0.191], colliders: [box([0, 0.21, 0], [0.22, 0.42, 0.191])], aim: null },
+  "old book": { size: [0.17, 0.24, 0.046], colliders: [box([0, 0.12, 0], [0.17, 0.24, 0.046])], aim: null },
+  "paper pinwheel": { size: [0.223, 0.452, 0.028], colliders: [box([0, 0.226, 0.008], [0.223, 0.452, 0.028])], aim: null },
+};
+/** A thing to hold, its box as the item says: the middle of its base at its origin. */
+const thingFor = (said: Said) => {
+  const b = heldBox(said);
+  const size = new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial());
+  mesh.position.set((b.max[0] + b.min[0]) / 2, (b.max[1] + b.min[1]) / 2, (b.max[2] + b.min[2]) / 2);
+  const thing = new THREE.Group();
+  thing.add(mesh);
+  return thing;
+};
+const PLACES = [
+  { x: 0, z: 0, yaw: 0 },
+  { x: 4, z: -3, yaw: 1.1 },
+  { x: -6, z: 5, yaw: -2.4 },
+] as const;
+const docentAt = (place: (typeof PLACES)[number]) => {
+  ready();
+  const d = createDocent(generatedLook("held-test-seed"));
+  const scene = new THREE.Scene();
+  scene.add(d.group);
+  return { d, at: () => new THREE.Vector3(place.x, 1.6, place.z), yaw: () => place.yaw };
+};
+const walk = (d: ReturnType<typeof createDocent>, seconds: number, at: (t: number) => THREE.Vector3, yaw: (t: number) => number, level: 0 | 1 | 2 = 0) => {
+  const dt = 1 / 60;
+  for (let t = 0; t < seconds; t += dt) {
+    d.head.position.copy(at(t));
+    d.head.quaternion.setFromEuler(new THREE.Euler(0, yaw(t), 0, "YXZ"));
+    d.step(dt, level);
+    d.group.updateMatrixWorld(true);
+  }
+};
+const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+
+describe("how a thing is held, worked out from what it says", () => {
+  it("takes a thing with an aim in the right hand round a handle under its back, the index along the frame, the left cupped under: aimed", () => {
+    const h = howHeld(STARTERS["dart blaster"]!);
+    expect(h).toMatchObject({ carry: "aimed", guessed: true });
+    expect(h.grips).toHaveLength(2);
+    const [main, support] = h.grips;
+    expect(main).toMatchObject({ close: "wrap", closed: HELD_CLOSED.trigger, palm: [-1, 0, 0] });
+    expect(main!.trigger).toBeDefined();
+    // Toward its back (+z), low on it; the index ahead of the hand and above it.
+    expect(main!.at[2]).toBeGreaterThan(0);
+    expect(main!.at[1]).toBeLessThan(0.24 / 2);
+    expect(main!.trigger![2]).toBeLessThan(main!.at[2]);
+    expect(main!.trigger![1]).toBeGreaterThan(main!.at[1]);
+    expect(support).toMatchObject({ close: "flat", closed: HELD_CLOSED.cupped, palm: [0, 1, 0] });
+    expect(support!.at[1]).toBeLessThan(0);
+  });
+
+  it("hangs every other starter item from the right hand, as by a handle on its top, the fist just above it", () => {
+    for (const [name, said] of Object.entries(STARTERS)) {
+      if (said.aim) continue;
+      const h = howHeld(said);
+      const b = heldBox(said);
+      expect(h.carry, name).toBe("side");
+      expect(h.grips, name).toHaveLength(1);
+      expect(h.grips[0], name).toMatchObject({ close: "wrap", closed: HELD_CLOSED.wrap, palm: [-1, 0, 0], fingers: [0, -1, 0] });
+      expect(h.grips[0]!.at[1], name).toBeGreaterThan(b.max[1]);
+      expect(h.grips[0]!.at[0], name).toBeCloseTo((b.min[0] + b.max[0]) / 2, 3);
+    }
+  });
+
+  it("reads its box from its colliders, else its size about the middle of its base", () => {
+    const mug = heldBox(STARTERS["tin mug"]!);
+    [...mug.min, ...mug.max].forEach((n, i) => expect(n).toBeCloseTo([-0.043, 0.0005, -0.043, 0.075, 0.0975, 0.043][i]!, 6));
+    expect(heldBox(STARTERS["dart blaster"]!)).toEqual({ min: [-0.0375, 0, -0.153], max: [0.0375, 0.24, 0.153] });
+  });
+
+  it("takes a thing wider than one hand in two flat hands under it, the right hand's first: before the body", () => {
+    const h = howHeld({ size: [0.5, 0.3, 0.4], colliders: [], aim: null });
+    expect(0.5).toBeGreaterThan(HELD_ONE_HAND);
+    expect(h.carry).toBe("front");
+    expect(h.grips.map((g) => g.close)).toEqual(["flat", "flat"]);
+    expect(h.grips[0]!.at[0]).toBeGreaterThan(h.grips[1]!.at[0]);
+    expect(h.grips.every((g) => g.at[1] === 0 && g.palm[1] === 1)).toBe(true);
+  });
+});
+
+describe("a Docent holding a thing", () => {
+  for (const place of PLACES) {
+    it(`at a desk, at (${place.x}, ${place.z}) turned ${place.yaw}, hangs a small thing upright at its side from its right palm, the hand closed round it`, () => {
+      const { d, at, yaw } = docentAt(place);
+      const said = STARTERS["brass lantern"]!;
+      const thing = thingFor(said);
+      d.hold(thing, howHeld(said));
+      walk(d, 0.5, at, yaw);
+      const s = docentStance(d)!.held!;
+      expect(s.palmOff).toBeLessThan(0.001);
+      expect(s.tilt).toBeLessThan(12);
+      expect(s.facing).toBeLessThan(12);
+      // Off the floor, and at the right side: further right of the body's middle than the right hand rests.
+      expect(s.lowest).toBeGreaterThan(0.05);
+      const right = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
+      const middle = new THREE.Box3().setFromObject(thing).getCenter(new THREE.Vector3()).sub(at(0)).dot(right);
+      expect(middle).toBeGreaterThan(0.15);
+      expect(d.closing.right).toEqual({ pose: "wrap", amount: HELD_CLOSED.wrap });
+      expect(d.closing.left.pose).toBe("relaxed");
+      // Its own size, whatever size the Docent is drawn to.
+      d.setSize({ eye: 1.9, reach: 0.7, sitting: false });
+      walk(d, 0.2, at, yaw);
+      expect(thing.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(1, 5);
+      expect(docentStance(d)!.held!.palmOff).toBeLessThan(0.001);
+    });
+
+    it(`at a desk, at (${place.x}, ${place.z}) turned ${place.yaw}, carries a thing with an aim level before it, facing ahead, the left hand cupped under`, () => {
+      const { d, at, yaw } = docentAt(place);
+      const said = STARTERS["dart blaster"]!;
+      d.hold(thingFor(said), howHeld(said));
+      walk(d, 0.5, at, yaw);
+      const s = docentStance(d)!.held!;
+      expect(s.palmOff).toBeLessThan(0.001);
+      expect(s.tilt).toBeLessThan(5);
+      expect(s.facing).toBeLessThan(5);
+      expect(s.support).not.toBeNull();
+      expect(s.support!).toBeLessThan(0.03);
+      expect(d.closing.right).toEqual({ pose: "trigger", amount: HELD_CLOSED.trigger });
+      expect(d.closing.left).toEqual({ pose: "flat", amount: HELD_CLOSED.cupped });
+    });
+  }
+
+  it("in a headset holds it where the hand grips, turned with the hand, the other hand its own", () => {
+    const { d, at, yaw } = docentAt(PLACES[1]);
+    const said = STARTERS["dart blaster"]!;
+    const thing = thingFor(said);
+    d.hold(thing, howHeld(said));
+    walk(d, 0.3, at, yaw);
+    const right = d.hands[1];
+    right.visible = true;
+    const shoulder = world(d.model.getObjectByName("rightUpperArm")!);
+    right.position.copy(shoulder).add(new THREE.Vector3(0.05, -0.15, -0.3));
+    right.quaternion.setFromEuler(new THREE.Euler(0.4, 1.1, 0.2));
+    walk(d, 0.2, at, yaw);
+    const s = docentStance(d)!.held!;
+    expect(s.palmOff).toBeLessThan(0.001);
+    // Turned with the hand: the hand turned again turns the thing as far.
+    const before = thing.getWorldQuaternion(new THREE.Quaternion());
+    right.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
+    walk(d, 0.1, at, yaw);
+    expect(thing.getWorldQuaternion(new THREE.Quaternion()).angleTo(before)).toBeGreaterThan(0.3);
+    // The left hand isn't put on it while the right is where its visitor's hand is.
+    expect(d.closing.left.pose).toBe("relaxed");
+  });
+
+  it("closes round it as its grip says, unless its visitor presses something else; the same clip pressed further closes further", () => {
+    const { d, at, yaw } = docentAt(PLACES[0]);
+    d.hold(thingFor(STARTERS["tin mug"]!), howHeld(STARTERS["tin mug"]!));
+    d.setHands({ left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0 } });
+    walk(d, 0.1, at, yaw);
+    expect(d.closing.right).toEqual({ pose: "wrap", amount: HELD_CLOSED.wrap });
+    // The squeeze alone points, as part two's hands do.
+    d.setHands({ left: { trigger: 0, squeeze: 0 }, right: { trigger: 0, squeeze: 0.9 } });
+    walk(d, 0.1, at, yaw);
+    expect(d.closing.right.pose).toBe("point");
+    // A blaster's trigger pressed all the way closes past its grip; a little, no less far than its grip.
+    d.hold(thingFor(STARTERS["dart blaster"]!), howHeld(STARTERS["dart blaster"]!));
+    d.setHands({ left: { trigger: 0, squeeze: 0 }, right: { trigger: 0.9, squeeze: 0 } });
+    walk(d, 0.1, at, yaw);
+    expect(d.closing.right).toEqual({ pose: "trigger", amount: 1 });
+    d.setHands({ left: { trigger: 0, squeeze: 0 }, right: { trigger: 0.1, squeeze: 0 } });
+    walk(d, 0.1, at, yaw);
+    expect(d.closing.right).toEqual({ pose: "trigger", amount: HELD_CLOSED.trigger });
+  });
+
+  it("far off (level 2) keeps it in the palm with no finger pose and no second hand", () => {
+    const { d, at, yaw } = docentAt(PLACES[2]);
+    const said = STARTERS["dart blaster"]!;
+    d.hold(thingFor(said), howHeld(said));
+    walk(d, 0.5, at, yaw, 2);
+    const s = docentStance(d)!.held!;
+    expect(s.palmOff).toBeLessThan(0.001);
+    expect(d.closing.left.pose).toBe("relaxed");
+    // The fingers left as they were: the right hand's index as at rest.
+    const index = d.model.getObjectByName("rightIndexProximal")!;
+    const rested = index.quaternion.clone();
+    walk(d, 0.3, at, yaw, 2);
+    expect(index.quaternion.angleTo(rested)).toBeLessThan(1e-6);
+  });
+
+  it("puts it down: out of its palm, and nothing held", () => {
+    const { d, at, yaw } = docentAt(PLACES[0]);
+    const thing = thingFor(STARTERS["old book"]!);
+    d.hold(thing, howHeld(STARTERS["old book"]!));
+    walk(d, 0.1, at, yaw);
+    expect(d.model.getObjectByName("rightPalm")!.getObjectById(thing.id)).toBeDefined();
+    d.hold(null);
+    expect(thing.parent).toBeNull();
+    expect(d.held).toBeNull();
+    expect(docentStance(d)!.held).toBeNull();
+    walk(d, 0.1, at, yaw);
+    expect(d.closing.right.pose).toBe("relaxed");
+  });
+});

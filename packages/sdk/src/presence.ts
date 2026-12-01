@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
+import { howHeld } from "./held.js";
 import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
@@ -848,6 +849,23 @@ export function createPresence(d: PresenceOptions): Presence {
     const held = a.heldItem ? d.items?.known(a.heldItem) : null;
     a.figure.setHands(a.member.hands ?? null, { trigger: held?.aim ? "right" : null });
   };
+  /**
+   * Put what they hold where it is drawn: in their Docent's palm, by how it is held as worked out from what the item
+   * says (`howHeld`, docs/backlog/how-things-are-held.md, piece A); at the right side of the simple figure, or of a
+   * model of their own, a little in front, where a hand that isn't being tracked rests.
+   */
+  const placeHeld = (a: Avatar) => {
+    const docent = isDocent(a.figure) ? a.figure : null;
+    const thing = a.held;
+    const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
+    if (docent && thing && described && !a.model) return docent.hold(thing, howHeld(described));
+    docent?.hold(null);
+    if (!thing) return;
+    thing.position.set(0.3, -0.12, -0.22);
+    thing.quaternion.identity();
+    thing.scale.setScalar(1);
+    a.torso.add(thing);
+  };
   const showHeld = async (a: Avatar | undefined, item: string) => {
     if (!a) return;
     // Their colours were for what they held before: what they hold now comes as its maker made it, until they say.
@@ -855,6 +873,7 @@ export function createPresence(d: PresenceOptions): Presence {
     a.heldItem = item;
     a.held?.removeFromParent();
     delete a.held;
+    if (isDocent(a.figure)) a.figure.hold(null);
     // Nothing of anyone's is fetched or drawn where the world has no items, or the visitor has turned them off.
     if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
     const described = await d.items.describe(item);
@@ -865,10 +884,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (a.heldItem !== item) return;
     // They may have said their colours while it was being fetched.
     if (a.tints) applyTints(model, described, a.tints);
-    // At their right side, a little in front: where a hand that isn't being tracked rests.
-    model.position.set(0.3, -0.12, -0.22);
-    a.torso.add(model);
     a.held = model;
+    placeHeld(a);
     closeHandsOf(a);
   };
 
@@ -955,8 +972,6 @@ export function createPresence(d: PresenceOptions): Presence {
       was.dispose();
     }
     if (a.light) figure.head.add(a.light);
-    // What they hold stays in their hand through a change of look.
-    if (a.held) figure.torso.add(a.held);
     if (a.beam) figure.head.add(a.beam);
     if (a.bubble) figure.head.add(a.bubble);
     a.root.add(figure.group);
@@ -977,6 +992,8 @@ export function createPresence(d: PresenceOptions): Presence {
     a.head = figure.head;
     a.torso = figure.torso;
     a.hands = figure.hands;
+    // What they hold stays in their hand through a change of look.
+    placeHeld(a);
     placeOverHead(a);
     a.materials = [...(isDocent(figure) ? figure.materials : [figure.metal]), a.label.material, ...(a.picture ? [a.picture.material] : [])].map((material: THREE.Material) => {
       const opacity = material === a.label.material || material === a.picture?.material ? 1 : material.opacity;
@@ -1154,6 +1171,7 @@ export function createPresence(d: PresenceOptions): Presence {
     delete a.mark;
     a.lift = 0;
     showFigure(a.figure, true);
+    placeHeld(a);
     if (a.docentMark) a.docentMark.visible = true;
     placeOverHead(a);
   };
@@ -1172,6 +1190,7 @@ export function createPresence(d: PresenceOptions): Presence {
     a.modelFor = key;
     a.root.add(model);
     showFigure(a.figure, false);
+    placeHeld(a);
     if (a.docentMark) a.docentMark.visible = false;
     a.mark = markSprite(mark);
     a.figure.head.add(a.mark);

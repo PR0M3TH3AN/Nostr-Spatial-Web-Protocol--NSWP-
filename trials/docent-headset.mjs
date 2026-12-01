@@ -1,5 +1,12 @@
 // The Docent driven by a headset (docs/plans/docent-figure.md, phase 2), slice by slice.
 //
+// The kit's turn at things held (docs/backlog/how-things-are-held.md, piece A): Fay, at a desk, holds the brass
+// lantern, the tin mug and the dart blaster in turn, and Ada, in her made-up headset, the dart blaster. What should
+// happen: Ben sees each in their Docent's right palm by the grip worked out from what the item says, upright and
+// facing the way she faces at the desk, the blaster carried before her with her left hand cupped under it, her hand
+// closed round it; and Ada's in her Docent's palm where her right hand grips. The six items are the starter items
+// as signed (sites/items/*.event.json), answered by the stand-in relay, their models served from sites/items/models.
+//
 // Slice 2, the size read and said: in this checkout's build of the Grove, three visitors in made-up Quest 3s (iwer)
 // and one at a desk, all in its room, with this script as the stand-in relay. Ada stands with her eyes at 1.80 m and
 // her arms held out, 0.66 m from shoulder to wrist (longer than the 0.635 a reader takes until it sees one); Cal sits, his eyes at 1.15 m and his reach 0.60 m; Dee stands at
@@ -21,7 +28,7 @@
 //
 //   npm run trial -- trials/docent-headset.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS } from "./lib.mjs";
@@ -116,13 +123,19 @@ try {
   await ctx.close();
 
   // ------------------------------------------------------------------ slice 2: the size read and said, in a room
-  const relay = [];
+  // The six starter items as signed, for anyone who asks: what a visitor holds is described from its note.
+  const ITEMS_DIR = join(NSWP, "sites", "items");
+  const itemEvents = readdirSync(ITEMS_DIR).filter((f) => f.endsWith(".event.json")).map((f) => JSON.parse(readFileSync(join(ITEMS_DIR, f), "utf8")));
+  const itemCoord = (name) => { const e = itemEvents.find((x) => x.tags.some((t) => t[0] === "d" && t[1] === name)); return `${e.kind}:${e.pubkey}:${name}`; };
+  const relay = [...itemEvents];
   const subs = new Set();
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
   const GTYPES = { ...TYPES, ".css": "text/css", ".svg": "image/svg+xml", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
   const visitor = async (name, o = {}) => {
     const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
     if (o.headset) await c.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+    // A made-up bag of the six, for a trial on this machine (`__nswpTrial.has`).
+    if (o.has) await c.addInitScript(`if (location.origin === ${JSON.stringify(GROVE)}) window.__nswpTrial = { has: ${JSON.stringify(itemEvents.map((e) => `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === "d")[1]}`))} };`);
     if (o.off) await c.addInitScript(() => {
       try {
         if (location.origin === "https://grove.localhost") localStorage.setItem("nswp:own-size", "off");
@@ -150,6 +163,11 @@ try {
     await c.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      // The items' model files, from the kit's own file host as their notes name it.
+      if (url.origin === "https://grove.bitblocks.network" && /^\/items\/[0-9a-f]{64}\.glb$/.test(url.pathname)) {
+        const model = join(ITEMS_DIR, "models", url.pathname.slice("/items/".length));
+        return existsSync(model) ? route.fulfill({ status: 200, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" }, body: readFileSync(model) }) : route.fulfill({ status: 404, body: "" });
+      }
       if (url.origin !== GROVE) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
@@ -356,9 +374,51 @@ try {
   results["Ada with bare hands, as Ben sees her"] = (bare ?? (await seen(keys.ada)))?.stance && { before, handsOff: (bare ?? (await seen(keys.ada))).stance.handsOff, reaching: (bare ?? (await seen(keys.ada))).stance.reaching };
   check("and Ben sees her Docent's hands follow her bare hands up and in, each palm on her hand's grip within 3 cm", !!bare && bare.stance.handsOff.every((h) => h !== null && h < 0.03), results["Ada with bare hands, as Ben sees her"]);
   await ben.page.screenshot({ path: join(shots, "5-ada-bare-hands.png") });
-  const all = [ben, ada, cal, dee].flatMap((v) => v.errs);
+  // ---------------------------------------------------------------- things held, in the Docent's palm (piece A)
+  /** Hold an item, by its name among the starter items; a thing that runs logic of its own is asked about first. */
+  const holdIt = async (v, name) => {
+    let said = await v.ev((item) => window.__nswpTest.hold(item), itemCoord(name));
+    if (!said.ok) said = await v.ev((item) => window.__nswpTest.hold(item), itemCoord(name));
+    return said;
+  };
+  const heldAs = (key, name) => until(ben.page, async () => { const p = await seen(key); return p?.holding?.endsWith(`:${name}`) && p?.stance?.held ? p : null; }, 30000);
+  const fay = await visitor("Fay", { has: true });
+  const keyF = await until(fay.page, () => fay.ev(() => window.__nswpTest.selfKey()));
+  await until(ben.page, () => seen(keyF), 30000);
+  // Fay faces -Z; Ben stands before her and to her right, looking a little down at her right hand.
+  await fay.ev(() => window.__nswpTest.face(0));
+  const [fx, fz] = await fay.ev(() => window.__nswpTest.where());
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.75, z - 1.25), window.__nswpTest.face(149, -16)), [fx, fz]);
+  for (const [name, aimed] of [["brass-lantern", false], ["tin-mug", false], ["dart-blaster", true]]) {
+    const said = await holdIt(fay, name);
+    const p = await heldAs(keyF, name);
+    const h = p?.stance?.held;
+    results[`Fay at her desk holding the ${name}, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
+    check(`Fay, at a desk, holds the ${name}: Ben sees it on her Docent's right palm (within 1 cm), upright and facing her way (within 12°), off the floor`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05, h ?? said);
+    if (aimed) {
+      check("the blaster carried before her, her left hand cupped under it (within 3 cm), the right in the trigger hold", !!h && h.support !== null && h.support < 0.03 && p.closing?.right?.pose === "trigger" && p.closing?.left?.pose === "flat", { support: h?.support, closing: p?.closing });
+    } else check(`her right hand closed round the ${name}`, p?.closing?.right?.pose === "wrap", p?.closing ?? null);
+    await ben.page.waitForTimeout(1200);
+    await ben.page.screenshot({ path: join(shots, `8-desk-holds-${name}.png`) });
+  }
+  // Ada, in her headset with her controllers again, holds the blaster: Ben sees it in her Docent's palm where her
+  // right hand grips, turned with her hand.
+  await ada.ev(() => { window.__xr.primaryInputMode = "controller"; });
+  await ada.page.waitForTimeout(1500);
+  const saidA = await holdIt(ada, "dart-blaster");
+  const pA = await heldAs(keys.ada, "dart-blaster");
+  const hA = pA?.stance?.held;
+  const aim = (await ada.ev(() => window.__nswpTest.xrHands())).hands[1]?.aim ?? null;
+  const angle = hA && aim ? Math.round((Math.acos(Math.max(-1, Math.min(1, hA.front[0] * aim[0] + hA.front[1] * aim[1] + hA.front[2] * aim[2]))) * 1800) / Math.PI) / 10 : null;
+  results["Ada in her headset holding the blaster, as Ben sees her"] = { said: saidA.said, held: hA ?? null, handsOff: pA?.stance?.handsOff ?? null, closing: pA?.closing ?? null, herRightRayPoints: aim, blasterFrontOffHerRay: angle };
+  check("Ada, in her headset, holds the blaster: Ben sees it on her Docent's right palm (within 1 cm), that palm on her right grip (within 3 cm), the left hand her own", !!hA && hA.palmOff < 0.01 && (pA.stance.handsOff[1] ?? 1) < 0.03 && pA.closing?.left?.pose !== "flat", results["Ada in her headset holding the blaster, as Ben sees her"]);
+  const [ax2, az2] = await ada.ev(() => window.__nswpTest.where());
+  await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.9, z - 1.5), window.__nswpTest.face(149, -8)), [ax2, az2]);
+  await ben.page.waitForTimeout(2000);
+  await ben.page.screenshot({ path: join(shots, "9-headset-holds-dart-blaster.png") });
+  const all = [ben, ada, cal, dee, fay].flatMap((v) => v.errs);
   check("no page errors in the room", all.length === 0, all);
-  for (const v of [ben, ada]) await v.ctx.close();
+  for (const v of [ben, ada, fay]) await v.ctx.close();
 } finally {
   await browser.close();
 }
