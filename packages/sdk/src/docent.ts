@@ -885,7 +885,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
  * feet, and how far its lower sole is above the floor under its eyes (`head.y` less the standing eye height), in
  * metres. Right then left. Null before its body is drawn.
  */
-export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[] } | null {
+export function docentStance(figure: DocentFigure): { knees: [number, number]; arms: [number, number]; hipsOff: number; feetUp: number; eye: number; handsOff: [number | null, number | null]; reaching: { to: number; arm: number }[]; handAngle: [number, number]; bodyOffHead: number } | null {
   const model = figure.model.getObjectByName("docent");
   if (!model) return null;
   model.updateWorldMatrix(true, true);
@@ -916,6 +916,20 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
       const h = figure.hands[i]!;
       return h.visible ? Math.round(figure.group.localToWorld(h.position.clone()).distanceTo(at(`${side}Hand`)) * 1000) / 1000 : null;
     }) as [number | null, number | null],
+    // Each hand's angle off its forearm, [left, right], in degrees: how far its fingers run from the line of the
+    // forearm. Measured in the world, so a hand turned by the body's own turn twice over would show here.
+    handAngle: (["left", "right"] as const).map((side, i) => {
+      const hand = model.getObjectByName(`${side}Hand`)!;
+      const fingers = new THREE.Vector3(i === 0 ? 1 : -1, 0, 0).applyQuaternion(docentTurnOf(hand, new THREE.Quaternion()));
+      return deg(fingers.angleTo(at(`${side}Hand`).sub(at(`${side}LowerArm`))));
+    }) as [number, number],
+    // How far its body is turned from where its head faces, in degrees: the neck takes a turn up to 45° before the
+    // body follows.
+    bodyOffHead: (() => {
+      const body = new THREE.Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model, new THREE.Quaternion())).setY(0);
+      const look = new THREE.Vector3(0, 0, -1).applyQuaternion(figure.head.getWorldQuaternion(new THREE.Quaternion())).setY(0);
+      return body.lengthSq() && look.lengthSq() ? deg(body.angleTo(look)) : 0;
+    })(),
     // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
     reaching: (["left", "right"] as const).flatMap((side, i) => {
       const h = figure.hands[i]!;

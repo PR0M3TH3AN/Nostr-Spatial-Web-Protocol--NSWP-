@@ -211,7 +211,7 @@ try {
   await ben.page.waitForTimeout(2000);
   const partWay = (await seen(keys.ada))?.drawnSize?.eye ?? null;
   const grown = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.drawnSize?.eye === 1.8 ? p : null; }, 180000);
-  results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, partWayAfterTwoSeconds: partWay, eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, knees: grown.stance?.knees };
+  results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, partWayAfterTwoSeconds: partWay, eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, handAngle: grown.stance?.handAngle, bodyOffHead: grown.stance?.bodyOffHead, knees: grown.stance?.knees };
   check("her Docent grows to her eased, not at a jump: part of the way after two seconds", partWay !== null && partWay > 1.6 && partWay < 1.8, partWay);
   check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
   // Its arms as long as the reach her headset read, on both sides; and a hand held all the way out within 3 cm of
@@ -220,6 +220,7 @@ try {
   // Which way a headset's body faces, between the head and the hands, is the hands' slice (slice 3).
   check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);
   check("and a wrist where her hand is, within 3 cm", !!grown && Math.min(...grown.stance.handsOff.filter((d) => d !== null)) < 0.03, grown?.stance?.handsOff);
+  check("her Docent's hands lie along its forearms, reaching (within 5 degrees)", !!grown && Math.max(...grown.stance.handAngle) < 5, grown?.stance?.handAngle);
   // Someone who comes in now meets Ada at her size from the first moment: no slow growing for a size already said.
   const eve = await visitor("Eve");
   const metA = await until(eve.page, () => eve.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k && p.size) ?? null, keys.ada), 90000);
