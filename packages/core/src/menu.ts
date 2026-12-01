@@ -570,15 +570,19 @@ export function cleanMenuSettings(input: unknown): MenuSettings {
 
 /**
  * The settings a world may report back, by name: comfort and layout, and nothing else. A world's report can never
- * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people.
+ * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people. And their
+ * size (`size`), which only a headset reads, and so only the world they wear it in: their own client keeps it for
+ * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off.
  */
-export const MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins"] as const;
+export const MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"] as const;
 
 /** What a client takes from the settings a world reported: the ones named in `MENU_REPORTED`, cleaned. Never throws. */
 export function reportedSettings(input: unknown): TravelSettings {
   const clean = cleanSettings(input) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const name of MENU_REPORTED) if (clean[name] !== undefined) out[name] = clean[name];
+  // "Drawn at my own size" only ever off: a world can keep a visitor's size back, never put it forward.
+  if (clean.ownSize === false) out.ownSize = false;
   return out as TravelSettings;
 }
 

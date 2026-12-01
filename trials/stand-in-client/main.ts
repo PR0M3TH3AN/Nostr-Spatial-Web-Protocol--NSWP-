@@ -6,7 +6,7 @@
 // Bundled and served by the trial that uses it (trials/menu-client.mjs). `?home=` is where its Home goes.
 // Only the kit's entries, as a client with a copy of the kit would load them: never a path into the kit's own files.
 // (It used to reach four things by path, and a real client then found they could not be had from an entry at all.)
-import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows } from "nswp-sdk/menu";
+import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, signInRows, sizeSwitch } from "nswp-sdk/menu";
 import { addBagControls, createItemStore, mayHold, scriptAllowed } from "nswp-sdk/bag";
 import { createControls } from "nswp-sdk/ui";
 
@@ -48,6 +48,8 @@ controls.add(
   { ...modelsSwitch(controls), hidden: () => !worldFills("people") },
   { ...chatSwitch((text) => controls.say(text)), hidden: () => !worldFills("room") },
 );
+// "Drawn at my own size", in the visitor's own look tab: the client's, as their other switches are.
+controls.add(...sizeSwitch(controls));
 
 // Sound and Help are tabs both fill. The client's part of Sound: the volumes, the visitor's own music, and the
 // switch for a place's hum, shown where the world says it has one.

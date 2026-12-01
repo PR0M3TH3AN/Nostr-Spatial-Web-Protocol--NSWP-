@@ -23,6 +23,9 @@ import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
 import { createPlay, mayHold, type Play, type PlayOptions } from "./play.js";
 import { mayWear } from "./hold.js";
+import { drawnAtOwnSize, keepSize, keptSize, onOwnSizeChange } from "./own-size.js";
+import { createSizeReader, type SizeReader } from "./size-reader.js";
+import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import { devicesOut } from "./devices-out.js";
 import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
@@ -271,7 +274,12 @@ export interface Presence {
    * pass says (in a room), and the emoji they set on their face. Null where this world draws people as the simple
    * figure, or the Docent's file couldn't be had.
    */
-  selfDocent(): { picture?: string; banner?: string; face?: string; wearing?: string; hat?: () => THREE.Object3D | null } | null;
+  selfDocent(): { picture?: string; banner?: string; face?: string; wearing?: string; hat?: () => THREE.Object3D | null; size?: PlayerSize } | null;
+  /**
+   * This visitor's size as their headset has read it so far (docs/plans/docent-figure.md, phase 2), or what it began
+   * from; null at a desk, before a reading, or with "Drawn at my own size" off.
+   */
+  readonly sizeRead: PlayerSize | null;
   /** How this visitor looks to the others: for a selfie, or a mirror. */
   selfLook(): Member["look"] | string;
   /** Show for a few seconds where one member is: a column of light over their head. */
@@ -947,6 +955,8 @@ export function createPresence(d: PresenceOptions): Presence {
       material.transparent = true;
       return { material, opacity };
     });
+    // A Docent is their size from the first moment, where they have said one.
+    if (isDocent(figure) && a.member.size) figure.setSize(a.member.size);
     // What they wear stays on their head through a change of look, where the new figure is a Docent.
     if (a.worn) putOnHat(a);
   };
@@ -1333,6 +1343,45 @@ export function createPresence(d: PresenceOptions): Presence {
     o.getWorldQuaternion(q);
     return { position: [v.x, v.y, v.z], quaternion: [q.x, q.y, q.z, q.w] };
   };
+  // ---- This visitor's size, in a headset (docs/plans/docent-figure.md, phase 2): read from where their head and
+  // hands are, said to the room and kept, while "Drawn at my own size" is on. Off, or at a desk, nothing is read or
+  // said, and the room is told there is none.
+  drawnAtOwnSize();
+  let sizeReader: SizeReader | null = null;
+  let sizeSaid: PlayerSize | null = null;
+  const saySize = (size: PlayerSize | null) => {
+    sizeSaid = size;
+    session?.setSize(size);
+  };
+  const sizeHead = new THREE.Vector3();
+  const sizeTurn = new THREE.Quaternion();
+  const sizeFloor = new THREE.Vector3();
+  const tendSize = (dt: number) => {
+    if (!d.renderer.xr.isPresenting || !drawnAtOwnSize()) {
+      sizeReader = null;
+      if (sizeSaid) saySize(null);
+      return;
+    }
+    if (!sizeReader) {
+      // What they were last read as, here or by their client, is said at once; a reading replaces it once it differs.
+      const reader = (sizeReader = createSizeReader(keptSize()));
+      reader.onChange((size) => {
+        if (sizeReader !== reader) return;
+        keepSize(size);
+        saySize(size);
+      });
+      if (reader.size) saySize(reader.size);
+    }
+    d.camera.getWorldPosition(sizeHead);
+    d.camera.getWorldQuaternion(sizeTurn);
+    d.rig.getWorldPosition(sizeFloor);
+    const hand = (c: THREE.Object3D | undefined) => (c?.visible ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
+    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [hand(d.controllers[0]), hand(d.controllers[1])], dt);
+  };
+  onOwnSizeChange(() => {
+    if (!drawnAtOwnSize() && sizeSaid) saySize(null);
+  });
+
   const ownPose = (): Pose => {
     const pose: Pose = { head: worldTransform(d.camera) };
     if (d.renderer.xr.isPresenting) {
@@ -1454,6 +1503,14 @@ export function createPresence(d: PresenceOptions): Presence {
     });
     // And what they wear.
     if (myHat) s.setWearing(myHat.item, myHat.tints);
+    // Others' sizes: their Docents grow or shrink to them, eased.
+    s.on("size", (m, size) => {
+      const a = avatars.get(m.pubkey);
+      if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: true });
+      changed();
+    });
+    // And this visitor's own, where it has been read.
+    if (sizeSaid) s.setSize(sizeSaid);
     s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
     s.on("look", (m, look) => {
@@ -1741,7 +1798,12 @@ export function createPresence(d: PresenceOptions): Presence {
         ...(me?.face ? { face: me.face } : {}),
         // Their hat, as the others see it: a copy for the picture, its own clip at rest.
         ...(hat ? { wearing: hat.item, hat: () => hat.model.clone(true) } : {}),
+        // Their size, as the others see it.
+        ...(sizeSaid ? { size: sizeSaid } : {}),
       };
+    },
+    get sizeRead() {
+      return sizeReader?.size ?? null;
     },
     selfLook() {
       if (session) return session.self.look;
@@ -1908,6 +1970,7 @@ export function createPresence(d: PresenceOptions): Presence {
       tendArrival();
       tendMusic(dt);
       placeMine(dt);
+      tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
       const docents: { a: Avatar; far: number }[] = [];
@@ -1996,6 +2059,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+          // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
+          size: a.member.size ?? null,
+          drawnSize: isDocent(a.figure) ? a.figure.size : null,
           wearTints: a.wornSaid?.tints ?? null,
           // The colours its tinted parts are drawn in, by slot.
           hatColours: a.worn ? hatColours(a.worn.model) : null,

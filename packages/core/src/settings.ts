@@ -22,6 +22,7 @@
  * travel under rules of their own or not at all.
  */
 import { itemCoordinate } from "./bag.js";
+import { cleanPlayerSize, type PlayerSize } from "./size.js";
 
 /**
  * What a visitor had in their hand as they left a world (protocol/17-items.md): which item, in which colours,
@@ -133,6 +134,14 @@ export interface TravelSettings {
    * where the next world draws items and lets them wear it.
    */
   wearing?: WornThrough | "";
+  /**
+   * Their size, as a headset read it (`PlayerSize`), so that their Docent is their size in the next world from the
+   * first moment; or `""` when they turned "Drawn at my own size" off. It is a measurement of their body, so it is
+   * never on a link and never taken from one: only their own client says it to the next world, in its first word.
+   */
+  size?: PlayerSize | "";
+  /** Whether they are drawn at their own size in a headset ("Drawn at my own size"). Left out, they are. */
+  ownSize?: boolean;
 }
 
 /** The most tabs of the menu a visitor may keep on their bar. */
@@ -217,6 +226,12 @@ export function cleanSettings(input: unknown): TravelSettings {
       out.holding = typeof script === "string" && /^[0-9a-f]{64}$/.test(script) ? { ...held, script } : held;
     }
   }
+  if (s.size === "") out.size = "";
+  else {
+    const size = cleanPlayerSize(s.size);
+    if (size) out.size = size;
+  }
+  if (typeof s.ownSize === "boolean") out.ownSize = s.ownSize;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
@@ -241,7 +256,9 @@ const fromBase64Url = (text: string): string => {
 
 /** Settings as they go on a link: "" when there are none, or they would be too long to send. */
 export function encodeSettings(settings: TravelSettings | undefined): string {
-  const clean = cleanSettings(settings);
+  // A body's measurements are never on a link: anyone can write one, and anyone it is sent to can read it.
+  const { size: _body, ...kept } = cleanSettings(settings);
+  const clean: TravelSettings = kept;
   if (!hasSettings(clean)) return "";
   const text = toBase64Url(JSON.stringify(clean));
   if (text.length <= SETTINGS_LINK_LIMIT) return text;
@@ -271,7 +288,9 @@ export function encodeSettings(settings: TravelSettings | undefined): string {
 export function decodeSettings(text: unknown): TravelSettings {
   if (typeof text !== "string" || !text || text.length > SETTINGS_LINK_LIMIT || !/^[A-Za-z0-9_-]+$/.test(text)) return {};
   try {
-    return cleanSettings(JSON.parse(fromBase64Url(text)));
+    // Nor taken from one: a link is anyone's to write.
+    const { size: _body, ...said } = cleanSettings(JSON.parse(fromBase64Url(text)));
+    return said;
   } catch {
     return {};
   }

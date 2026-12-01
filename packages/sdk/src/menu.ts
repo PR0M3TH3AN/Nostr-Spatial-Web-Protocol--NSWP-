@@ -26,6 +26,7 @@ export { addDeskControls } from "./desk.js";
 export { addSoundControls, createSounds, type SoundControlsOptions, type Sounds } from "./sound.js";
 export { helpWords } from "./ui/help.js";
 export { askDeskMoving, chatSwitch, deskMovingSwitch, modelsSwitch, picturesSwitch, VISITOR_SWITCHES } from "./visitor-switches.js";
+export { drawnAtOwnSize, keptSize, OWN_SIZE_TOLD, setDrawnAtOwnSize, sizeSwitch } from "./own-size.js";
 // The visitor's settings, in a client's page: what they are now, taking a change (a world's report from its headset
 // session, or what the client kept), and starting from what the client kept across a reload of its own page.
 export { arriveWith, changeSettings, currentSettings, type TravelSettings } from "./settings.js";

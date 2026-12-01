@@ -15,6 +15,7 @@ import { vrOrAside } from "./ui/vr-way.js";
 import { signInFirst } from "./ui/sign-in-here.js";
 import { filesAnywhere, setFilesAnywhere } from "./file-hosts.js";
 import { chatSwitch, modelsSwitch, picturesSwitch } from "./visitor-switches.js";
+import { sizeSwitch } from "./own-size.js";
 import { showsPictures } from "./picture.js";
 import { onChatChange, showsChat } from "./ui/chat.js";
 import { ago, FEED_LIMITS, type FeedSource } from "./ui/feed.js";
@@ -475,6 +476,8 @@ export function addRoomControls(
   });
   // Whether this visitor sees pictures at all. It is theirs, and goes with them from world to world.
   controls.add(picturesSwitch(controls));
+  // Whether they are drawn at their own size in a headset, and the one line on what that tells others (own-size.ts).
+  controls.add(...sizeSwitch(controls));
   // Whether this visitor sees people's own models, where this world draws them (protocol/05-looks.md). Theirs, and it travels.
   if (presence.drawsModels())
     controls.add(modelsSwitch(controls));
