@@ -101,7 +101,7 @@ where the body has nothing to say.
 |---|---|---|
 | `aim` | where the hand holding it points (its ray; a held thing aimed from its grip, along it) | built |
 | `fire`, `use` | the trigger of that hand | built |
-| `second`, `reload` | **B or Y on that hand** | **missing** |
+| `second`, `reload` | **undecided: B or Y, or A or X, on that hand (below)** | **missing** |
 | `take` | close the hand (grip) at a thing's grip; from afar, point and grip and it comes | built (`grabbable`) |
 | `let-go` | open the hand | built |
 | `throw` | open the hand while moving it: the thing leaves with the hand's own speed and way, its turn from the wrist | **missing**: let go drops it |
@@ -120,10 +120,14 @@ where the body has nothing to say.
 | `swap` | B or Y held, then the other hand's grip at the holster | missing |
 
 **The headset's own rules:**
-- **The holding hand's B or Y is `second`; A and X stay jump, on either hand.** With nothing held, B and Y do
-  nothing, and a world can't take them. The menu button stays the menu. Before step 1's code, its PR confirms that
-  B and Y are taken by nothing in the kit today (`actions.ts`, the console, the VR way's asks, BitBrowser's panel),
-  and says what each does, if anything.
+- **The holding hand's second press: undecided, the owner's** (the orchestrator, 2026-12-01). Step 1's check found B
+  and Y are not free: they are the kit's menu button on either hand (`actions.ts`: a press opens the console, held
+  it is the summons), as `docs/controls-kit.md`, the owner's Quest checks and the Godot add-on say. Put to him:
+  1. **B or Y on the holding hand is `second` while something is held;** the menu and the summons then come from the
+     free hand's B or Y, and with nothing held both work as today (recommended: reload where headset shooters put it).
+  2. **A or X on the holding hand is `second` while something is held;** jump from the free hand only.
+  Whichever he picks, its PR says what the holding hand's button does while the console is open (it still closes it),
+  what happens to a summons begun before something is taken up, and that with tracked bare hands nothing changes.
 - **The trigger of the free hand selects,** as now: pointing at a panel, a door or the console. The trigger of the
   holding hand fires, except while it points at the kit's own console or a panel (as now, `itemControls.trigger`).
 - **A throw is the hand's own, with no help at all for the first build:** its speed over the last 0.1 s before the
@@ -150,7 +154,7 @@ Space, M, T, 1 to 6, Escape, R, both mouse buttons):
 | `use`, `interact`, `take` | Trigger (take: Grip) | **F** | Click | Tap |
 | `let-go` | Open your hand | G | Click | Tap |
 | `fire` | Trigger (held) | Left mouse (held) | Click a target | the Fire button (held), or tap a target |
-| `second`, `reload` | B or Y | R | R, or the Reload button | the Reload button |
+| `second`, `reload` | the holding hand's B or Y, or A or X (undecided) | R | R, or the Reload button | the Reload button |
 | `sight` | Raise it to your eye | Right mouse | Right mouse | none (the sight is the middle) |
 | `throw` | Swing and open your hand | Hold F, let go | Drag | Swipe |
 | `strike` | Swing it | Left mouse | Click a target | the Fire button |
@@ -257,8 +261,8 @@ that wants to show who plays in a headset and who at a desk needs that word from
 
 ## 9. Order (each its own small PR, a headset's first)
 
-1. **A headset's second press, and a world told how the visitor plays:** B or Y on the holding hand is `second`;
-   `controls.moving()` and `onMoving`. Small, and it closes the first gap.
+1. **A world told how the visitor plays** (`controls.moving()` and `onMoving`), then **a headset's second press**
+   once the owner has chosen its button (section 2): two small PRs.
 2. **Meanings as data and the one table** (`controls.means`, the table in the kit, words to show), with an item's
    two presses through it, and the intense desk's keys from it (F is use; the number row as said).
 3. **A headset's throw**, with the hand's own speed and turn: the bowling ball, then any thing taken. Needs the
@@ -276,8 +280,8 @@ that wants to show who plays in a headset and who at a desk needs that word from
 1. **Names, given:** `controls.means`, `means.on`, `means.is`, `means.mean`, `means.done`; `controls.moving`,
    `controls.onMoving`; `HELD_HOLD_TOUCH`; the meanings as in section 1, `let-go` as one word. `controls.ask` became
    **`controls.offer`** (section 6).
-2. **B or Y on the holding hand is `second`: yes.** Nothing with nothing held; A and X stay jump on either hand.
-   Step 1's PR first confirms nothing in the kit takes B or Y today.
+2. **B or Y on the holding hand as `second`: answered yes, then reopened** when step 1's check found B and Y are the
+   kit's menu button; now the owner's (section 2).
 3. **Crouch at an intense desk: held by default,** with "toggle" in the visitor's settings (the common way and the
    playground's; the owner is told, and can turn it round).
 4. **The bar while the pad is up on a phone: the owner's, from pictures** (section 5): both in step 6's pictures.

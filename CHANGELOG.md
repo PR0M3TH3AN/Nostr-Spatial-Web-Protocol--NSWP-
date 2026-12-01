@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world told how the visitor plays** (intent in every mode, step 1; `controls.moving()`, `controls.onMoving`, `controls.setMoving`; `trials/moving.mjs`): `"headset"`, `"intense"`, `"casual"` or `"touch"`, told by the world's page as it changes, so a world's own code lays out for how they play. Read on the visitor's own page only; nothing is said to a room.
+
 - **What a visitor holds, on every flat screen alike** (games-with-items, step 6; SDK `held-view.ts`, `presence.ts` `placeMine`, `heldClearOf`, `heldOnView`; `trials/held-view.mjs`). Placed by shares of the view, the same rule at a desk and on a phone either way up: low to the right and near, seen from behind, turned in 0.07 rad, its grip off the foot of the view (the playground's D178 hold, `HELD_HOLD`), sized by its near end, and moved the least it can to keep clear of the bar and the thumb buttons. On a phone it was hidden behind Reload and Fire; now it is above them, and on its side low to the right as at a desk.
 - **What the menu covers, for any world's own code** (`controls.cover()`, `controls.onCover`, `controls.setCover`; the CSS variables `--nswp-cover-top`, `-bottom`, `-left`, `-right`): told by the kept menu, whoever draws it, a moment after the bars change, never each frame. Zeros where no menu is drawn, and in a headset.
 
