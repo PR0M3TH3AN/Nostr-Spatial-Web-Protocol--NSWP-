@@ -151,3 +151,60 @@ describe("the kit keeping an item's rounds", () => {
     expect(play.words).toBe("");
   });
 });
+
+describe("a world's say over what a visitor carries (docs/plans/games-with-items.md, 3)", () => {
+  it("draws a reload from what is carried; a dry one can't reload with none carried; a refill lets it", async () => {
+    const { play, box, send, shots, pass } = await holding(itemSaying({}));
+    play.supply("dart", { carried: 4, most: 10 });
+    expect(play.words).toBe("3 / 3 · 4");
+    send();
+    send();
+    send();
+    // The last one sent: it reloads by itself, and what goes in is no longer carried from the moment it begins.
+    expect(play.words).toBe("Reloading · 1");
+    pass(0.6);
+    expect(play.words).toBe("3 / 3 · 1");
+    send();
+    send();
+    send();
+    pass(0.6);
+    // Only one was carried: one goes in.
+    expect(play.words).toBe("1 / 3 · 0");
+    send();
+    pass(0.6);
+    expect(play.words).toBe("0 / 3 · 0");
+    const before = shots().length;
+    send();
+    expect(shots().length).toBe(before);
+    expect(box.told.at(-1)).toEqual(["empty", undefined]);
+    // A pack picked up: ten more, up to the most.
+    play.refill("dart", 12);
+    expect(play.info().supply).toEqual({ dart: { carried: 10, most: 10 } });
+    play.second();
+    pass(0.6);
+    expect(play.words).toBe("3 / 3 · 7");
+  });
+
+  it("takes one a send where the item holds no count of its own; none sent with none carried; and none of it once the world says no end", async () => {
+    const { play, box, send, shots } = await holding(itemSaying({ rounds: [] }));
+    play.supply("dart", { carried: 2, most: 20 });
+    expect(play.words).toBe("2");
+    send();
+    send();
+    send();
+    expect(shots()).toHaveLength(2);
+    expect(box.told.at(-1)).toEqual(["empty", undefined]);
+    play.supply("dart", null);
+    send();
+    expect(shots()).toHaveLength(3);
+    expect(play.words).toBe("");
+  });
+
+  it("counts what each member of the room has sent, for a world to check against what it gave", async () => {
+    const { play, send } = await holding(itemSaying({ rounds: [] }));
+    send();
+    send();
+    expect(play.sentBy("9".repeat(64))).toBe(2);
+    expect(play.sentBy("1".repeat(64))).toBe(0);
+  });
+});

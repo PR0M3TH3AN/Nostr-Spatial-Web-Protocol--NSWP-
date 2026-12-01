@@ -4,11 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's say over what a visitor carries** (games-with-items, step 4; SDK `play.ts` (`play.supply`, `play.refill`, `play.sentBy`); the test hooks `supply` and `refill`; protocol/17-items.md; `trials/blaster-rounds.mjs`).
+  - **`play.supply(name, { carried, most })`:** how many of a thing a visitor carries beyond what is loaded, kept on their device only; **`play.refill(name, n)`** when they pick some up. Left unsaid, no end of them.
+  - **A reload draws on what is carried;** a dry one with none can't reload; an item that holds no count takes one a send. Its script is told `empty`, never run differently. The counter shows it: "3 / 5 · 20".
+  - **`play.sentBy(pubkey)`:** what each member sent, for a world that checks it against what it gave.
+
 - **A world told where each thing landed, and on whom; a head where the head is; a check on hits that drops no honest one** (games-with-items, step 3; SDK `play.ts` (`Landed`, `PlayOptions.onLanded`, `play.on("landed")`, `HEAD_BALL`, `HIT_MARGIN`, `PlayPerson.turn`), `presence.ts`; protocol/17-items.md; `trials/hits-landed.mjs`).
   - **`onLanded`:** every thing that comes to rest, by anyone, on the world, a person or (soon) a world's own body: where, `head` or `body` on a person, and whether worked out from the flight or said by the person. `onStruck` is kept.
   - **A head is a ball the size of a head** where the person's pose puts it (0.14 m radius), so a seated or short visitor's head is where it is.
   - **Someone's `hit` is taken only if the thing's flight passed within a metre of them** (up to 0.5 s on). Between two real browsers with lag and a slowed page: no honest hit refused.
-  - **Fixed on the way:** a hit said after the thing had dropped off them (the kit waited only 0.6 s) was ignored; under lag about one in five honest hits at a run were lost. Now taken for 10 s, checked against its flight.
+  - **A live fault mended, found by the trial:** on the live kit (0.106.0), a hit said after the thing had dropped off the person (the kit waited only 0.6 s for their word) was ignored, so under lag about 4 in 20 honest hits were lost with the one hit running. Now a person's word is taken for 10 s, checked against the thing's flight.
 
 - **The kit counts and flies by an item's note** (games-with-items, step 2; core `play.ts` (`ITEM_EVENTS` with `sent`, `empty`, `reloading`, `reloaded`; `ITEM_ASKS.reload`; `cleanAsk`), `item-box.ts` (`item.reload()`); SDK `play.ts`; `scripts/make-items.mjs`, `sites/items/items.json`; protocol/17-items.md; `trials/blaster-rounds.mjs`).
   - **What it sends flies by its note's numbers** where the note says them, whatever its script asks.

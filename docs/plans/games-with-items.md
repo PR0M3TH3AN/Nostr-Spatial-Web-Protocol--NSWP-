@@ -260,6 +260,21 @@ inner elements by class name instead.
   220 ms in order, Ben's page slowed four times, Ben strafing 0.35 m each way at a walk and at a run while Ada fires
   40 darts each round. In the last two runs, 37 and 36 honest hits: every one kept, none dropped, none late.
 
+## Step 4, as built: a world's say over what is carried
+
+- **`play.supply(name, { carried, most } | null)`, `play.refill(name, n)`, `play.sentBy(pubkey)`** (`play.ts`): kept
+  in this page only, for each thing sent by name (so it stays when the item is put away and taken up again).
+- **With `rounds`:** a reload draws on what is carried, and what goes in stops being carried the moment it begins
+  (the playground's D176: a pack taken mid-reload must not read wrong); a dry clip with none carried doesn't reload,
+  and a press tells the script `empty`.
+- **Without `rounds`:** each send takes one; with none, nothing is sent and the script is told `empty`.
+- **Left unsaid, or `supply(name, null)`:** no end of them, as before.
+- **The counter:** "3 / 5 · 20" (loaded / holds · carried), "Reloading · 20", or "20" for an item that holds no count.
+- **`sentBy`** counts each member's things as this page hears them (and this visitor's own), for a world that checks
+  what was sent against what it gave.
+- **The clip arrives full** when an item is taken up, here or through a door; a world that wants to count what is
+  loaded as well says so with its own rule (taking up again isn't a free reload unless the world lets it be).
+
 ## Order, once answered (each its own PR)
 
 1. **Core:** the note's numbers, `rounds`, moments and `plays`, written and read with limits; vectors; protocol/17.
