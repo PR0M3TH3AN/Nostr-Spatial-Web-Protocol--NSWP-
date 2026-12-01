@@ -189,18 +189,28 @@ try {
   // take longer than five seconds here. The reach is read from the kit's own controller objects, which sit a few
   // centimetres from the grip this script places: within 4 cm.
   const started = Date.now();
-  const readA = await until(ada.page, () => ada.ev(() => window.__nswpTest.sizeRead()), 90000);
+  const readA = await until(ada.page, () => ada.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Ada's headset read, and after how long here"] = { read: readA, seconds: Math.round((Date.now() - started) / 1000) };
   check("Ada's headset reads her: eye 1.80 m, reach 0.62 m within 4 cm, standing", readA?.eye === 1.8 && Math.abs(readA?.reach - 0.62) <= 0.04 && readA?.sitting === false, readA);
-  const readC = await until(cal.page, () => cal.ev(() => window.__nswpTest.sizeRead()), 90000);
+  const readC = await until(cal.page, () => cal.ev(() => window.__nswpTest.sizeRead()), 180000);
   results["what Cal's headset read"] = readC;
   check("Cal's reads him as seated, standing as tall as his reach says (reach ÷ 0.353)", readC?.sitting === true && Math.abs(readC?.reach - 0.6) <= 0.04 && Math.abs(readC?.eye - readC?.reach / 0.353) <= 0.01, readC);
+  const sawC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.size?.sitting === true ? p : null; }, 20000);
+  check("Ben is told Cal is seated", !!sawC, (await seen(keys.cal))?.size);
+  await ben.page.waitForTimeout(3000);
+  const sawD = await until(ben.page, () => seen(keys.dee), 30000);
+  check("Dee, with it off: her headset reads nothing, and Ben is told nothing and sees the standard Docent", (await dee.ev(() => window.__nswpTest.sizeRead())) === null && sawD?.size === null && sawD?.drawnSize === null, { read: await dee.ev(() => window.__nswpTest.sizeRead()), seen: sawD && { size: sawD.size, drawnSize: sawD.drawnSize } });
+  // Cal and Dee are done with: their pages close, so the machine draws fewer pages for the rest.
+  const keptD = await dee.ev(() => localStorage.getItem("nswp:size"));
+  results["Dee's device keeps"] = keptD;
+  check("Dee's device keeps no size", keptD === null, keptD);
+  for (const v of [cal, dee]) await v.ctx.close();
   const sawA = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.size?.eye === 1.8 ? p : null; }, 30000);
   check("Ben is told Ada's size, exactly as her headset read it", !!sawA && JSON.stringify(sawA.size) === JSON.stringify(readA), { told: sawA?.size, read: readA });
   // Eased, never at a jump: part of the way after two seconds.
   await ben.page.waitForTimeout(2000);
   const partWay = (await seen(keys.ada))?.drawnSize?.eye ?? null;
-  const grown = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.drawnSize?.eye === 1.8 ? p : null; }, 60000);
+  const grown = await until(ben.page, async () => { const p = await seen(keys.ada); return p?.drawnSize?.eye === 1.8 ? p : null; }, 180000);
   results["Ada as Ben sees her"] = grown && { size: grown.size, drawnSize: grown.drawnSize, partWayAfterTwoSeconds: partWay, eye: grown.stance?.eye, handsOff: grown.stance?.handsOff, reaching: grown.stance?.reaching, knees: grown.stance?.knees };
   check("her Docent grows to her eased, not at a jump: part of the way after two seconds", partWay !== null && partWay > 1.6 && partWay < 1.8, partWay);
   check("Ben sees her Docent's eye at hers, within 3 cm", !!grown && Math.abs(grown.stance.eye - 1.8) < 0.03, grown?.stance);
@@ -210,14 +220,15 @@ try {
   // Which way a headset's body faces, between the head and the hands, is the hands' slice (slice 3).
   check("its arms are drawn as long as the reach she said, within 1 cm", !!grown && grown.stance.reaching.length === 2 && grown.stance.reaching.every((r) => Math.abs(r.arm - grown.size.reach) <= 0.01), grown?.stance?.reaching);
   check("and a wrist where her hand is, within 3 cm", !!grown && Math.min(...grown.stance.handsOff.filter((d) => d !== null)) < 0.03, grown?.stance?.handsOff);
-  const sawC = await until(ben.page, async () => { const p = await seen(keys.cal); return p?.size?.sitting === true ? p : null; }, 20000);
-  check("Ben is told Cal is seated", !!sawC, (await seen(keys.cal))?.size);
-  await ben.page.waitForTimeout(3000);
-  const sawD = await seen(keys.dee);
-  check("Dee, with it off: her headset reads nothing, and Ben is told nothing and sees the standard Docent", (await dee.ev(() => window.__nswpTest.sizeRead())) === null && sawD?.size === null && sawD?.drawnSize === null, { read: await dee.ev(() => window.__nswpTest.sizeRead()), seen: sawD && { size: sawD.size, drawnSize: sawD.drawnSize } });
+  // Someone who comes in now meets Ada at her size from the first moment: no slow growing for a size already said.
+  const eve = await visitor("Eve");
+  const metA = await until(eve.page, () => eve.ev((k) => window.__nswpTest.roomInfo().find((p) => p.pubkey === k && p.size) ?? null, keys.ada), 90000);
+  results["Ada as Eve first sees her"] = metA && { size: metA.size, drawnSize: metA.drawnSize };
+  if (!metA) results["what Eve sees instead"] = await eve.ev((k) => ({ people: window.__nswpTest.roomInfo().map((p) => ({ ada: p.pubkey === k, size: p.size, drawnSize: p.drawnSize, figure: p.figure })), self: window.__nswpTest.selfKey() }), keys.ada);
+  check("Eve, coming in later, sees Ada at her size from the first moment, not grown to it", !!metA && metA.drawnSize?.eye === metA.size.eye, results["Ada as Eve first sees her"]);
+  await eve.ctx.close();
   const keptA = await ada.ev(() => localStorage.getItem("nswp:size"));
-  const keptD = await dee.ev(() => localStorage.getItem("nswp:size"));
-  check("Ada's reading is kept on her device under nswp:size, and Dee's device keeps none", JSON.parse(keptA ?? "null")?.eye === 1.8 && keptD === null, { keptA, keptD });
+  check("Ada's reading is kept on her device under nswp:size", JSON.parse(keptA ?? "null")?.eye === 1.8, keptA);
   // Ben stands in front of the three for a picture, facing them: Dee (the standard Docent), Ada, and Cal.
   const [ax, az] = await ada.ev(() => window.__nswpTest.where());
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x, z - 4.2), window.__nswpTest.face(180)), [ax, az]);
@@ -225,7 +236,7 @@ try {
   await ben.page.screenshot({ path: join(shots, "3-ben-sees-ada-at-her-size.png") });
   const all = [ben, ada, cal, dee].flatMap((v) => v.errs);
   check("no page errors in the room", all.length === 0, all);
-  for (const v of [ben, ada, cal, dee]) await v.ctx.close();
+  for (const v of [ben, ada]) await v.ctx.close();
 } finally {
   await browser.close();
 }
