@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent's hands from where the visitor grips** (phase 2, slice 3, part one; SDK `presence.ts` (`PresenceOptions.grips`), `docent.ts` (the palm on the grip, `Body.palms`), `size-reader.ts` (`SIZE_READING.wrist`); protocol/06; `trials/docent-headset.mjs`, the test hook `xrHands`).
+  - **The room is told where each hand grips** (WebXR's grip space), not where it points: the same 88 bytes, each hand now the middle of the curled fingers, turned as the hand is. Which hand is which comes from the controller itself, not its slot. Aiming, and the visitor's own held thing, stay on the target ray.
+  - **Others see the Docent's palm on that grip,** its hand turned as the visitor's is, its elbow bent toward the forearm the grip implies.
+  - **A reach is read from the grips,** back to the wrist (6.4 cm, the Docent's palm node).
+  - **Found on the way:** the made-up headset draws one eye's view, its camera 3.15 cm to the left of the head's middle. Every reach its trials read was 3 cm long for that, not for the controllers; the trial now places the hands from the camera.
+
 - **Item files kept on the device** (item pictures, PR C; SDK `item-keep.ts` (`ItemKeep.mayHaveFiles`, an index to trim by), `item-store.ts` (`KEPT_FILE_GRACE_MS`), `kept-stills.ts` (`KEPT_THUMB_MS`, `KeptStillsOptions.refused` and `thumbMs`), `item-preview.ts` (`ItemPreviews.gaveUp`); protocol/17).
   - **A model's file is kept** once its bytes matched its hash and the kit's reader took it, and checked against its hash again each time it is read: a thing held, worn or pinned, or turning in the Bag, is read from the device on the next visit. 32 MB at most, the least recently used first; a first visit never waits for the keep.
   - **A `thumb` stands in only while its model may yet be drawn:** where drawing it was given up on, the model was refused, or 20 seconds have passed, the tile shows the item's letters.
