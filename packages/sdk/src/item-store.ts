@@ -28,6 +28,8 @@ export const ITEM_BUDGET = {
   ...MODEL_BUDGET,
   /** The most one of an item's sounds may weigh, in bytes. */
   sound: 150_000,
+  /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
+  thumb: 200_000,
 } as const;
 
 const ITEMS_KEY = "nswp:items";
@@ -81,9 +83,12 @@ export function onItemsChange(fn: () => void): () => void {
   return () => void watchers.delete(fn);
 }
 
-/** What this page keeps of items on the device (item-keep.ts): one for the page, made when first wanted. */
+/**
+ * What this page keeps of items on the device (item-keep.ts): one for the page, made when first wanted. Nothing is
+ * read or kept from it while items are off, and turning them off clears it.
+ */
 let pageKeep: ItemKeep | null = null;
-function keepHere(): ItemKeep {
+export function pageItemKeep(): ItemKeep {
   if (!pageKeep) {
     pageKeep = createItemKeep({ allowed: () => showsItems() });
     // Items off: everything kept is forgotten, as they are turned off and where they were off already.
@@ -129,6 +134,11 @@ export interface ItemStore {
   modelBytes(named: ModelNamed): Promise<{ bytes: Uint8Array; count: GlbCount } | null>;
   /** One of an item's own sounds, as its bytes: fetched and checked against its hash. Null if there is none, or it failed. */
   sound(item: Item, name: string): Promise<Uint8Array | null>;
+  /**
+   * An item's own small picture (`thumb`), as its bytes: fetched and checked against its hash, within
+   * `ITEM_BUDGET.thumb`. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
+   */
+  thumb(item: Item): Promise<Uint8Array | null>;
   /** An item's script, as its text: fetched and checked against its hash. Null if it has none, or it failed. */
   script(item: Item): Promise<string | null>;
   /**
@@ -156,7 +166,7 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   const refused = new Set<string>();
   const described = new Map<string, Promise<Item | null>>();
   const settled = new Map<string, Item | null>();
-  const keep = opts.keep === undefined ? keepHere() : opts.keep;
+  const keep = opts.keep === undefined ? pageItemKeep() : opts.keep;
   /** The newest note taken for each item: never an older one over it. */
   const newest = new Map<string, NostrEvent>();
   const changes = new Set<(coordinate: string) => void>();
@@ -300,6 +310,9 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     async sound(item, name) {
       const named = item.sounds[name];
       return named && showsItems() ? file(named, ITEM_BUDGET.sound) : null;
+    },
+    async thumb(item) {
+      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
     async script(item) {

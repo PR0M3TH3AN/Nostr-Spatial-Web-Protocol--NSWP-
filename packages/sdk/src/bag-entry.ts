@@ -13,9 +13,15 @@
  * Nothing here loads Three.js (a test checks that nothing this entry reaches names it). So the Bag's things are
  * shown by their first letters unless the page passes `previews` of its own making. A world, which has the
  * renderer, takes `addBagControls` from `nswp-sdk/three` and gets each thing drawn as itself.
+ *
+ * Whatever draws the pictures, the Bag shows a still kept on the device first, by its model's hash and its tints, and
+ * asks for it to be drawn only where none is kept (kept-stills.ts). The store is the page's own (`pageItemKeep`):
+ * IndexedDB at the page's origin, `nswp-items`.
  */
 export { createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { addBagControls, itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
 export { allowScript, mayHold, mayWear, scriptAllowed } from "./hold.js";
-export { createItemStore, type ItemStore, type ItemStoreOptions } from "./item-store.js";
+export { createItemKeep, ITEM_KEEP_LIMITS, type ItemKeep, type ItemKeepOptions } from "./item-keep.js";
+export { createItemStore, pageItemKeep, type ItemStore, type ItemStoreOptions } from "./item-store.js";
+export { keptStills, type KeptStillsOptions } from "./kept-stills.js";
 export type { ItemPreviews } from "./item-preview.js";
