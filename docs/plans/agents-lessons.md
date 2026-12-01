@@ -1952,6 +1952,46 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The fair fight: every skill against fighters on the same rules (D164, 2026-12-01; free)
+
+- **The owner chose it:** "Re-test skills fairly". Most rounds measured a
+  skill against two stand-ins (a shooter standing in the open, an advancer
+  walking at the agent); D163 showed a skill can look good by doing what
+  they never answer.
+- **The test** (`src/arena/fair.ts`): both sides are fighters on the free
+  rules, on a yard the same from both ends. Red plays `RIVAL_ON`, every
+  default at D164, frozen. A skill's worth is the margin (downs dealt less
+  taken) it adds, seed by seed; a verdict needs two standard errors.
+- **Seven set-ups** (duel, pairs, threes, two against three, short of
+  rounds, shots that fly, an armoury), **two ways of counting a down** (back
+  in 3 s, or for good), 200 fights per skill per set-up per way: about
+  70,000 fights. Raw numbers under `docs/measurements/fair-fight-D164/` in
+  nswp-agents.
+- **Pays both ways:** Assess, Pick Up, Equip, Press the Advantage. Keep
+  Your Head pays where a down lasts 3 s.
+- **Costs both ways:** Disengage, about one down a fight in every team
+  set-up, still when a down is for good. Share Knowledge costs mostly
+  through Disengage (it miscounts itself outnumbered).
+- **Costs in some fights:** Reload (walks to cover without firing what it
+  has left), Swap (it and Equip change the weapon back and forth).
+- **No difference seen:** Use Cover, Listen, Track, Aim, Reserve, Flank,
+  Dodge, Evade, Seek Ammo, Fire Discipline, Seek Safety, Lead & Arc. Each
+  does what its own round says; none is proven to win fights. Suppress and
+  Back Up a Friend: no gain, still off.
+- **`FIGHT_ON`** (every default but Disengage) beats the frozen rivals
+  outright (pairs: 991 downs to 797). `ALL_ON` is unchanged, so earlier
+  numbers hold; switching Disengage's default is the owner's to say. Two
+  fair fights are in the playground's skills arena.
+- **The test had three faults, found by its own baseline:** the side
+  deciding first won more (sides now swap each seed); fall-back places
+  belonged to no side; and with a 3 s return hiding can never pay. Before
+  the first two were fixed, Aim and Reserve looked costly.
+- On `agents/playground` (7f3e4cd), not merged.
+- *For agents:* judge any game's skills this way, against frozen rivals on
+  the same rules. What a down costs belongs to the game's rules, because it
+  decides which skills pay. A map's fall-back places need an owner (a side).
+  And run the test's own baseline first: a test can be unfair before a skill is.
+
 ## Back Up a Friend is off by default (D163, 2026-11-30; free)
 
 - **This corrects D162 below.** The skill was measured again against
