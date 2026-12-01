@@ -11,7 +11,8 @@ import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
-import { howHeld } from "./held.js";
+import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
+import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
@@ -260,6 +261,13 @@ export interface Presence {
   readonly play: Play | null;
   /** Which hand holds the item in a headset: the index of its controller, or -1 at a desk or with nothing held. */
   readonly holdingHand: number;
+  /**
+   * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
+   * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held
+   * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
+   * nothing held.
+   */
+  readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null } | null;
   /**
    * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
    * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
@@ -754,6 +762,46 @@ export function createPresence(d: PresenceOptions): Presence {
     bob.x = Math.sin(step) * 0.012 * swing;
     bob.y = -Math.abs(Math.sin(step)) * 0.016 * swing;
   };
+  // ---- In a headset what they hold is in their own hand, by its grip (protocol/17-items.md, "Where it is held from"):
+  // on the kit's held hand's palm where a Quest's controller is drawn with one (the artist's `palm`), else on a palm put
+  // on the hand's grip, as a Docent's palm is (`palmOnGrip`). A thing aimed is turned along the ray of the hand that
+  // holds it, so it points where its shots go; anything else hangs upright from the palm, facing the way the hand
+  // points. The held hand closes round it by its grip's clip, its controller not drawn.
+  /** Where the thing they hold is now: in which hand's palm, and the held hand closed round it, if one is drawn. */
+  let ownHeld: { palm: THREE.Object3D; model: HeldModel | null } | null = null;
+  const palmsOnGrips = new Map<"left" | "right", THREE.Object3D>();
+  const letGoOwn = () => {
+    ownHeld?.model?.hold(null);
+    ownHeld = null;
+  };
+  /** Put what they hold in the hand at slot `i` by its grip, and true; false where that hand's grip isn't known yet. */
+  const holdInOwnHand = (i: number, thing: THREE.Object3D, described: Item): boolean => {
+    const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+    const side = handed === "left" || handed === "right" ? handed : null;
+    const grip = side ? gripOf(side) : null;
+    const ray = d.controllers[i];
+    if (!side || !grip || !ray) return false;
+    const heldHand = heldModelOn(grip);
+    let palm = heldHand?.palm ?? null;
+    if (!palm) {
+      palm = palmsOnGrips.get(side) ?? palmOnGrip(side);
+      palmsOnGrips.set(side, palm);
+      if (palm.parent !== grip) grip.add(palm);
+    }
+    const how = howHeld(described);
+    // A grip is said for the main hand, the right: in the left hand it is turned over.
+    const handGrip = side === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
+    // A held hand that arrives (its files fetched) or goes takes the thing from the palm on the grip, and back.
+    if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
+    if (thing.parent !== palm) palm.add(thing);
+    if (!ownHeld) {
+      heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
+      ownHeld = { palm, model: heldHand };
+    }
+    const points = new THREE.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE.Quaternion()));
+    heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
+    return true;
+  };
   const placeMine = (dt = 0) => {
     const now = hand();
     // Worked out whether or not this draws the thing: another engine draws it, and is told (`heldBob`).
@@ -794,14 +842,25 @@ export function createPresence(d: PresenceOptions): Presence {
       // Something that is pointed is turned a little toward the middle, as a hand holds it.
       mineModel.rotation.set(0, acts ? 0.1 * (1 - sightK) : 0, 0);
     }
+    if (now >= 0) {
+      if (now !== inHand) endSight();
+      inHand = now;
+      if (described && holdInOwnHand(now, mineModel, described)) return;
+      // No grip to hold it by yet: where the hand points, as before.
+      letGoOwn();
+      if (mineModel.parent !== d.controllers[now]) {
+        mineModel.rotation.set(0, 0, 0);
+        mineModel.scale.setScalar(1);
+        mineModel.position.set(0, -0.06, 0.02);
+        d.controllers[now]!.add(mineModel);
+      }
+      return;
+    }
     if (now === inHand) return;
     inHand = now;
-    if (now >= 0) {
-      endSight();
-      mineModel.rotation.set(0, 0, 0);
-      mineModel.position.set(0, -0.06, 0.02);
-      d.controllers[now]!.add(mineModel);
-    } else d.camera.add(mineModel);
+    letGoOwn();
+    mineModel.scale.setScalar(1);
+    d.camera.add(mineModel);
   };
   const play: Play | null = d.items
     ? createPlay({
@@ -1746,6 +1805,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const item = itemCoordinate(itemIn);
       const put = () => {
         mine = "";
+        letGoOwn();
         mineModel?.removeFromParent();
         mineModel = null;
         inHand = -2;
@@ -1824,6 +1884,24 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     get holdingHand() {
       return mine ? hand() : -1;
+    },
+    get ownHeld() {
+      const described = mine ? d.items?.known(mine) : null;
+      const i = hand();
+      if (!ownHeld || !mineModel || !described || i < 0) return null;
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      const how = howHeld(described);
+      const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+      const handGrip = handed === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
+      mineModel.updateWorldMatrix(true, false);
+      // The controller is the held hand's group's first part, the hand its second (held-hands.ts).
+      const controller = ownHeld.model?.group.children[0] ?? null;
+      const gripOff = mineModel.localToWorld(new THREE.Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new THREE.Vector3()));
+      const turn = mineModel.getWorldQuaternion(new THREE.Quaternion());
+      const front = new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
+      const heldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
+      const ray = new THREE.Vector3(0, 0, -1).applyQuaternion(d.controllers[i]!.getWorldQuaternion(new THREE.Quaternion()));
+      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round((front.angleTo(ray) * 1800) / Math.PI) / 10, tilt: Math.round((heldUp.angleTo(new THREE.Vector3(0, 1, 0)) * 1800) / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
     setSighting(on) {
       sightWant = on && !!mine && !d.renderer.xr.isPresenting;

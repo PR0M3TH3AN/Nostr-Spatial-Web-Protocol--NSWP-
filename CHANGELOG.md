@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, what you hold is in your own hand by its grip** (piece B, step 3a; SDK `presence.ts` (`Presence.ownHeld`), `held.ts` (`heldTurn`, `heldInPalm`, `mirroredGrip`, `palmOnGrip`), `held-hands.ts` (`HeldModel.hold`, `.palm`, `.holding`, `heldModelOn`); `packages/sdk/assets/hands/hand-left.glb`, `hand-right.glb`; the test hook `ownHeld`; `trials/docent-headset.mjs`).
+  - **By its grip** (as the item says, else worked out), on a palm on your hand's grip, as a Docent's palm goes. Before, it was drawn on the controller's ray, 6 cm under it, unturned.
+  - **A thing with an aim points along your hand's ray,** where its darts go (from its muzzle, 3b). **Anything else hangs upright** from the palm, facing the way your hand points. In your left hand, a grip said for the right is turned over.
+  - **Your hand closes round it** by the artist's clip for its grip (the trigger hold for the blaster, a fist round the lantern's handle, a pinch on the mug's), and **its controller isn't drawn** while something is held. Where a world serves older hands with no such clip, the hand closes by its own squeeze.
+  - **The artist's newer visitor hands** (bitportal-art 195af75, on the owner's word: "Yes, ship them"): the same hands with the grip clips (`hand-relaxed`, `-wrap`, `-pinch`, `-flat`, `-point`, `-trigger`) and a `palm` node, 143 to 212 KB each, fetched only on a Quest's controllers as before. `packages/sdk/assets/hands/PROVENANCE.md` says where they come from, and now says that their mesh and joints are WebXR Input Profiles' generic hand (MIT), as the older ones' were too.
+
 - **What an item sends leaves from its muzzle** (piece B, step 3b; SDK `play.ts`; `trials/item-presses.mjs`; protocol/17-items.md).
   - **From the muzzle the item says,** else the worked-out one (the middle of its front, at 0.7 of its height), on the thing as the holder sees it drawn: low and to the right of the view at a desk, or in the hand in a headset.
   - **Still toward where they aim:** the middle of the view (where the ring is), a tap, or the hand's ray. So a dart comes out of the barrel and lands where it did before.
