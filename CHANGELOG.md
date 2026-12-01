@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A seated visitor's Docent sits, never on nothing** (phase 2, slice 4; SDK `docent.ts` (`DocentFigure.setFloor`, `.seatUnder`, `docentStance().seat`), `presence.ts`, `room.ts` (`hands:0000` said twice); protocol/06; `trials/docent-headset.mjs`).
+  - **Taken as seated** (their size says `sitting`), others see their Docent sitting at their height: its eye at their head, its legs folded down onto the floor they last stood on (or the viewer's own), on `seatUnder`, a plain low pedestal in their look's glow colour from the floor to just under its hips. It goes when they stand.
+  - **An opening is said twice:** `hands:0000` once more 2 seconds on, so that one lost word can't leave a fist drawn until the next change.
+  - **Not yet:** sitting in a world's own seat, which waits for `xrInput.sit` (docs/plans/seated-mode.md, step 2).
+
 - **A Bag tile's picture is no longer lost in a client's own room** (SDK `menu-above.ts`). On the live portal (0.103.1), in one look of three, one tile of six stayed a letter for good while the other five were pictured; bag-timing's own page under its client did the same in 4 first visits of 10.
   - **The cause:** a page described itself to the page above in the middle of a change. The Bag draws its tiles again by taking them all away and putting them back; each step says it changed, and the description ran between them (here, for 1.4 s, while the next tile's first still was drawn). The page above was told of tiles half gone and let their pictures go with their rows; this page counted them as said, and never said them again.
   - **Now** a page describes itself only once what is changing has finished; a picture counts as said only once it has gone up, and one not said is made again the next time its row is described; and one whose row went out of the description is said again when it comes back.

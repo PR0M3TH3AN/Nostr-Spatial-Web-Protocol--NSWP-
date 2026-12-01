@@ -201,8 +201,15 @@ try {
     // placed from the camera, as a body's are from its head: at once where it will be, then as it is.
     await v.ev((o) => window.__xr.position.set(o.x ?? 0, o.eye, 0), pose);
     await place((pose.x ?? 0) - 0.0315);
-    await v.page.waitForTimeout(500);
-    const seen = await v.ev(() => window.__nswpTest.xrHands());
+    // Read once the camera is where the head was set (a loaded machine draws slowly): its height at the eye, twice.
+    let seen = null;
+    for (let i = 0; i < 100; i++) {
+      await v.page.waitForTimeout(200);
+      const now = await v.ev(() => window.__nswpTest.xrHands());
+      const settled = Math.abs(now.head[1] - now.floor[1] - pose.eye) < 0.002 && seen && Math.abs(now.head[0] - seen.head[0]) < 0.0005;
+      seen = now;
+      if (settled) break;
+    }
     await place(seen.head[0] - seen.floor[0]);
     return inside;
   };

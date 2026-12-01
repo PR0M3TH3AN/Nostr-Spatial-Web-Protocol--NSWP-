@@ -641,3 +641,15 @@ Pictures go to the orchestrator with each; none is committed.
   - trigger alone: `hand-pinch`;
   - neither: `hand-relaxed` at half.
 - **Not this part:** `hand-flat` for an open tracked hand, and a held thing in the palm (it stays at the side).
+
+## Phase 2, slice 4, as built (2026-12-01): sitting
+
+- **Taken as seated** (the size's `sitting`), a Docent sits:
+  - its body as it stands, its eye at its visitor's head;
+  - its legs folded from its hips down onto the floor, the feet a thigh's length ahead (0.9 of it), the knees bent up and forward;
+  - never bobbing or leaning.
+- **The floor** is the one they last stood on at their size (their head less their eye height), else the viewer's own, else as low as its shins put its feet. Never above its own seat.
+- **`seatUnder`:** a plain pedestal (0.17 m across at its own size, a little wider at the foot), in the look's glow colour, from that floor to 6 cm under its hips, turned with it. It goes when they stand.
+- **In a world's own seat: not built.** The kit has no seat yet: `xrInput.sit` is step 2 of docs/plans/seated-mode.md. When it is, a world's seat should say the visitor seated (the size's `sitting`) and draw no `seatUnder` where the world has a seat.
+- **Seated before any reach is read** (a Docent at its own size under a low head): not changed. A receiver doesn't know the floor of a visitor whose size it hasn't been told.
+- **The lost opening** (the orchestrator, on part two): `hands:0000` is said once more 2 seconds on. Of the two ways offered, this one needs no timer in every receiver and costs one word.
