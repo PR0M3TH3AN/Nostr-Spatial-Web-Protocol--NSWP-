@@ -1007,6 +1007,23 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   ```css
   .score { position: fixed; top: calc(var(--nswp-cover-top, 0px) + 8px); right: 12px; }
   ```
+- **What a player can mean, never a key:** say the meanings that apply now,
+  from one list (core `MEANINGS`: `use`, `fire`, `reload`, `crouch`,
+  `choose`, `throw` and the rest), each in your own words, and hear them:
+
+  ```ts
+  const means = controls.means([{ meaning: "fire", says: "Fire" }, { meaning: "crouch", says: "Crouch" }]);
+  means.on("fire", (on) => …);   // a hold: true down, false up
+  means.is("crouch");            // held now
+  means.mean("fire", true);      // the same, from your own code or an agent's
+  means.done();                  // as the place is left; anything held is let go
+  ```
+
+  The kit gives each meaning its input in each way of playing from one table
+  (core `MEANING_TABLE`): on an intense desk F is use, C crouch (held), R
+  reload, Q swap, G let go; the number row is the bar's unless you mean
+  `choose`, and then it chooses until you're done. Escape is always the
+  menu. Keys are never heard while the visitor writes or their menu is up.
 - **How the visitor plays:** `controls.moving()` is `"headset"`, `"intense"`
   (at a desk, the mouse is the view), `"casual"` or `"touch"`, and
   `controls.onMoving(fn)` is told when it changes. Lay out for it: bigger

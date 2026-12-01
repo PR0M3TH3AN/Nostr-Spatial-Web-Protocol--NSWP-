@@ -9124,6 +9124,130 @@ postMessage({ t: "started" });
     return [h.left.trigger, h.left.squeeze, h.right.trigger, h.right.squeeze].some((v2) => v2 > 0);
   }
 
+  // packages/core/dist/meanings.js
+  var MEANINGS = {
+    aim: "pointing",
+    use: "press",
+    second: "press",
+    fire: "hold",
+    take: "press",
+    "let-go": "press",
+    throw: "release",
+    strike: "hand-motion",
+    block: "hold",
+    reload: "press",
+    swap: "press",
+    interact: "press",
+    jump: "press",
+    crouch: "hold",
+    run: "hold",
+    sight: "hold",
+    steer: "amount",
+    speed: "amount",
+    brake: "amount",
+    pitch: "amount",
+    roll: "amount",
+    choose: "press",
+    place: "amount"
+  };
+  var isMeaning = (word) => typeof word === "string" && Object.hasOwn(MEANINGS, word);
+  var MEANING_TABLE = {
+    headset: {
+      aim: { say: "Point your hand" },
+      use: { say: "Trigger", pad: "trigger" },
+      interact: { say: "Trigger", pad: "trigger" },
+      fire: { say: "Trigger", pad: "trigger", hold: true },
+      take: { say: "Grip", pad: "squeeze" },
+      "let-go": { say: "Open your hand" },
+      throw: { say: "Swing and open your hand", hold: true },
+      // Not bound: B and Y are the kit's menu, and which button is the holding hand's second press is the owner's
+      // (the plan's section 2). Until he says, a headset's second press is on the console.
+      second: null,
+      reload: null,
+      crouch: { say: "Crouch down", hold: true },
+      jump: { say: "A or X", pad: "primary" },
+      run: { say: "Press the stick in", pad: "press", hold: true },
+      sight: { say: "Raise it to your eye", hold: true },
+      choose: { say: "Point and pull the trigger", pad: "trigger" },
+      place: { say: "Walk there" }
+    },
+    intense: {
+      aim: { say: "The mouse" },
+      use: { say: "F", code: "KeyF" },
+      interact: { say: "F", code: "KeyF" },
+      take: { say: "F", code: "KeyF" },
+      "let-go": { say: "G", code: "KeyG" },
+      fire: { say: "Left mouse", mouse: 0, hold: true },
+      second: { say: "R", code: "KeyR" },
+      reload: { say: "R", code: "KeyR" },
+      sight: { say: "Right mouse", mouse: 2, hold: true },
+      throw: { say: "Hold F, let go", code: "KeyF", hold: true },
+      strike: { say: "Left mouse", mouse: 0 },
+      block: { say: "Right mouse, held", mouse: 2, hold: true },
+      // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
+      crouch: { say: "C", code: "KeyC", hold: true },
+      jump: { say: "Space", code: "Space" },
+      run: { say: "Shift", code: "ShiftLeft", hold: true },
+      // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
+      choose: { say: "1 to 9", code: "Digit1" },
+      swap: { say: "Q", code: "KeyQ" }
+    },
+    casual: {
+      aim: { say: "Click what you mean" },
+      use: { say: "Click" },
+      interact: { say: "Click" },
+      take: { say: "Click" },
+      "let-go": { say: "Click" },
+      fire: { say: "Click a target" },
+      second: { say: "R", code: "KeyR" },
+      reload: { say: "R", code: "KeyR" },
+      throw: { say: "Drag" },
+      strike: { say: "Click a target" },
+      crouch: { say: "C", code: "KeyC", hold: true },
+      jump: { say: "Space", code: "Space" },
+      run: { say: "Shift", code: "ShiftLeft", hold: true },
+      choose: { say: "Click" }
+    },
+    touch: {
+      aim: { say: "Drag to look: the sight is in the middle" },
+      use: { say: "Tap" },
+      interact: { say: "Tap" },
+      take: { say: "Tap" },
+      "let-go": { say: "Tap" },
+      fire: { say: "The Fire button, or tap a target", hold: true },
+      second: { say: "The Reload button" },
+      reload: { say: "The Reload button" },
+      throw: { say: "Swipe" },
+      strike: { say: "The Fire button" },
+      crouch: { say: "The Crouch button" },
+      jump: { say: "The Jump button" },
+      run: { say: "Push the stick right out", hold: true },
+      choose: { say: "Tap" }
+    }
+  };
+  var CHOOSE_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
+  function meaningBindings(way, mine = {}) {
+    const out = { ...MEANING_TABLE[way] };
+    for (const [name, b] of Object.entries(mine ?? {})) {
+      if (!isMeaning(name))
+        continue;
+      if (b === null)
+        out[name] = null;
+      else if (b && typeof b === "object" && typeof b.say === "string" && b.say.length <= 40)
+        out[name] = b;
+    }
+    return out;
+  }
+  function meaningsOfKey(code, way, wanted, mine = {}) {
+    const table = meaningBindings(way, mine);
+    return wanted.filter((m) => {
+      const b = table[m];
+      if (!b?.code)
+        return false;
+      return m === "choose" ? CHOOSE_KEYS.includes(code) : b.code === code;
+    });
+  }
+
   // packages/sdk/src/ui/theme.ts
   var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
   var UI_PRESETS = [
@@ -58857,6 +58981,112 @@ if (fuv.x <= 1.0) {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/means.ts
+  function createMeansHub(o) {
+    const sets = /* @__PURE__ */ new Set();
+    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+    const tell2 = (meaning, value) => {
+      for (const s of [...sets]) {
+        if (!s.said.some((m) => m.meaning === meaning)) continue;
+        const kind = MEANINGS[meaning];
+        if (kind === "hold" || kind === "amount") {
+          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+          if (value === false || value === 0) s.held.delete(meaning);
+          else s.held.set(meaning, value);
+        }
+        for (const fn of [...s.fns.get(meaning) ?? []]) {
+          try {
+            fn(value);
+          } catch {
+          }
+        }
+      }
+    };
+    let listening = false;
+    let barPaused = false;
+    const down = /* @__PURE__ */ new Map();
+    const keyWay = () => {
+      const way = o.way();
+      return way === "intense" || way === "casual" ? way : null;
+    };
+    const onDown = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      const way = keyWay();
+      if (!way) return;
+      const gives = meaningsOfKey(e.code, way, meant());
+      if (!gives.length) return;
+      down.set(e.code, gives);
+      for (const m of gives) {
+        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+        else tell2(m, true);
+      }
+    };
+    const onUp = (e) => {
+      const gave = down.get(e.code);
+      if (!gave) return;
+      down.delete(e.code);
+      for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell2(m, false);
+    };
+    const letAllUp = () => {
+      for (const [code] of down) onUp({ code });
+    };
+    const tend = () => {
+      const want2 = sets.size > 0 && typeof addEventListener === "function";
+      if (want2 && !listening) {
+        addEventListener("keydown", onDown);
+        addEventListener("keyup", onUp);
+        addEventListener("blur", letAllUp);
+        listening = true;
+      } else if (!want2 && listening) {
+        letAllUp();
+        removeEventListener("keydown", onDown);
+        removeEventListener("keyup", onUp);
+        removeEventListener("blur", letAllUp);
+        listening = false;
+      }
+      const choosing = meant().includes("choose");
+      if (choosing !== barPaused) {
+        barPaused = choosing;
+        o.pauseBar(choosing);
+      }
+    };
+    return {
+      meant,
+      means(list) {
+        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
+        const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+        sets.add(set);
+        tend();
+        let gone = false;
+        return {
+          said: said2,
+          on(meaning, fn) {
+            if (!isMeaning(meaning) || gone) return () => {
+            };
+            let fns = set.fns.get(meaning);
+            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+            fns.add(fn);
+            return () => void fns.delete(fn);
+          },
+          is(meaning) {
+            return set.held.has(meaning);
+          },
+          mean(meaning, value = true) {
+            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+            tell2(meaning, value);
+          },
+          done() {
+            if (gone) return;
+            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+            gone = true;
+            sets.delete(set);
+            tend();
+          }
+        };
+      }
+    };
+  }
+
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
   function createUiFeed(changed, now = () => Date.now()) {
@@ -59117,6 +59347,26 @@ if (fuv.x <= 1.0) {
     const signals = /* @__PURE__ */ new Set();
     let covered = { top: 0, bottom: 0, left: 0, right: 0 };
     let movingAs = "casual";
+    let barKeysBefore = null;
+    let menuUp = false;
+    const typingIn = (e) => {
+      const t = e?.composedPath?.()[0] ?? e?.target;
+      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    };
+    const meansHub = createMeansHub({
+      way: () => movingAs,
+      quiet: (e) => menuUp || typingIn(e),
+      pauseBar: (paused) => {
+        if (paused) {
+          barKeysBefore = keys.hotbar;
+          keys = cleanKeys2(keys, { hotbar: false });
+        } else {
+          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+          barKeysBefore = null;
+        }
+        changed();
+      }
+    });
     const movingFns = /* @__PURE__ */ new Set();
     const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
@@ -59320,7 +59570,12 @@ if (fuv.x <= 1.0) {
         listeners.add(fn);
         return () => listeners.delete(fn);
       },
+      means(list) {
+        return meansHub.means(list);
+      },
       signal(name) {
+        if (name === "menuOpen") menuUp = true;
+        else if (name === "menuClose") menuUp = false;
         for (const fn of signals) {
           try {
             fn(name);

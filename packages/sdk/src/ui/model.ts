@@ -14,6 +14,7 @@
  */
 import { cleanMenuWorld, cleanSettings, PINS_MOST, type MenuFileKind } from "@nswp/core";
 import { arrivedSettings, reportSettings } from "../settings.js";
+import { createMeansHub, type Means, type MeaningSaid } from "../means.js";
 import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
@@ -392,6 +393,12 @@ export interface Controls {
   onMoving(fn: (moving: ControlsMoving) => void): () => void;
   /** Say how the visitor plays now: for whoever reads their input (the world's page), not a world's own code. */
   setMoving(moving: ControlsMoving): void;
+  /**
+   * Say what a player can mean here (docs/plans/intent-in-every-mode.md): meanings from one list (core `MEANINGS`),
+   * each in words of the world's own, heard from every way of playing by the one table, and from code by `mean`.
+   * Never a key. Put away with `done`.
+   */
+  means(list: readonly MeaningSaid[]): Means;
   /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
   readonly chat: UiChat;
   /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */
@@ -538,6 +545,27 @@ export function createControls(opts: ControlsOptions): Controls {
   const signals = new Set<(name: string) => void>();
   let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs: ControlsMoving = "casual";
+  // The number row, paused for the bar while a place means `choose`, as the world had it before.
+  let barKeysBefore: boolean | null = null;
+  let menuUp = false;
+  const typingIn = (e?: KeyboardEvent) => {
+    const t = (e?.composedPath?.()[0] ?? e?.target) as HTMLElement | null | undefined;
+    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+  };
+  const meansHub = createMeansHub({
+    way: () => movingAs,
+    quiet: (e) => menuUp || typingIn(e),
+    pauseBar: (paused) => {
+      if (paused) {
+        barKeysBefore = keys.hotbar;
+        keys = cleanKeys(keys, { hotbar: false });
+      } else {
+        keys = cleanKeys(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+        barKeysBefore = null;
+      }
+      changed();
+    },
+  });
   const movingFns = new Set<(moving: ControlsMoving) => void>();
   const coverFns = new Set<(cover: ControlsCover) => void>();
   let visitor = loadVisitorTheme();
@@ -759,7 +787,12 @@ export function createControls(opts: ControlsOptions): Controls {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    means(list) {
+      return meansHub.means(list);
+    },
     signal(name) {
+      if (name === "menuOpen") menuUp = true;
+      else if (name === "menuClose") menuUp = false;
       for (const fn of signals) {
         try {
           fn(name);

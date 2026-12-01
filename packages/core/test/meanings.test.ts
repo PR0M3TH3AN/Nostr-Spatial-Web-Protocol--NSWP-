@@ -1,0 +1,48 @@
+// What a player means, and the one table of inputs (meanings.ts; docs/plans/intent-in-every-mode.md, step 2).
+import { describe, expect, it } from "vitest";
+import { CHOOSE_KEYS, isMeaning, MEANING_KINDS, MEANING_TABLE, MEANINGS, meaningBindings, meaningSaid, meaningsOfKey, PLAYING_WAYS } from "../src/meanings.js";
+
+describe("the meanings and the one table", () => {
+  it("are one word each, each of a known kind, in the four ways a headset's first", () => {
+    for (const [m, kind] of Object.entries(MEANINGS)) {
+      expect(m, m).toMatch(/^[a-z]+(-[a-z]+)?$/);
+      expect(MEANING_KINDS).toContain(kind);
+    }
+    expect(isMeaning("let-go")).toBe(true);
+    expect(isMeaning("let go")).toBe(false);
+    expect(isMeaning("toString")).toBe(false);
+    expect(PLAYING_WAYS).toEqual(["headset", "intense", "casual", "touch"]);
+    // Every way's table names only meanings.
+    for (const way of PLAYING_WAYS) for (const m of Object.keys(MEANING_TABLE[way])) expect(isMeaning(m), `${way}: ${m}`).toBe(true);
+  });
+
+  it("leaves a headset's second press not bound, on purpose, until the owner chooses its button", () => {
+    expect(MEANING_TABLE.headset.second).toBeNull();
+    expect(meaningSaid("second", "headset")).toBeNull();
+    // And takes nothing the kit's headset already has: B and Y are its menu.
+    expect(Object.values(MEANING_TABLE.headset).filter((b) => b?.pad === "secondary")).toEqual([]);
+  });
+
+  it("gives an intense desk's keys without taking the kit's own: the walking keys, M, T, Escape", () => {
+    const kit = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyM", "KeyT", "Escape"];
+    for (const b of Object.values(MEANING_TABLE.intense)) if (b?.code) expect(kit, b.say).not.toContain(b.code);
+    // F is use, and use is the default for things in the world; the mouse fires.
+    expect(meaningsOfKey("KeyF", "intense", ["use", "fire", "take"])).toEqual(["use", "take"]);
+    expect(MEANING_TABLE.intense.fire).toMatchObject({ mouse: 0, hold: true });
+    // Crouch is held by default.
+    expect(MEANING_TABLE.intense.crouch).toMatchObject({ code: "KeyC", hold: true });
+    // The number row chooses only where `choose` is meant.
+    expect(meaningsOfKey("Digit3", "intense", ["choose"])).toEqual(["choose"]);
+    expect(meaningsOfKey("Digit3", "intense", ["use"])).toEqual([]);
+    expect(CHOOSE_KEYS).toHaveLength(9);
+  });
+
+  it("takes a visitor's own changes over the table, and nothing that isn't one", () => {
+    const mine = meaningBindings("intense", { use: { say: "E", code: "KeyE" }, crouch: null, nonsense: { say: "X" }, jump: 7 });
+    expect(mine.use).toEqual({ say: "E", code: "KeyE" });
+    expect(mine.crouch).toBeNull();
+    expect(mine.jump).toEqual(MEANING_TABLE.intense.jump);
+    expect("nonsense" in mine).toBe(false);
+    expect(meaningsOfKey("KeyE", "intense", ["use"], { use: { say: "E", code: "KeyE" } })).toEqual(["use"]);
+  });
+});
