@@ -17,7 +17,7 @@
  * The kit's world page runs it, and a client's page above a world runs the same on the world's word that it is being
  * played (`MenuWorld.playing`): the browser holds keys and asks before leaving only for the top page.
  *
- *   const kept = keepOpen({ playing: () => controls.view().playing, keysInUse: () => controls.meant().length > 0,
+ *   const kept = keepOpen({ playing: () => controls.view().playing, keysInUse: () => padMeanings(controls).meant().length > 0,
  *     atDesk: () => controls.moving() === "intense" || controls.moving() === "casual", say: (w) => controls.say(w) });
  *   controls.onMoving(() => kept.check());
  */
