@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A headset's strike and block** (intent in every mode, step 4; SDK `swing.ts` (`isBlocking`, `strikeOf`, `STRIKE_LEAST`, `STRIKE_AGAIN`), `input.ts` (`GrabOptions.strikes`, `onStrike`, `blocks`, `onBlock`; `XrInput.lastStrike`, `blocking`); `trials/strike-block.mjs`). A grabbable thing set `strikes`, swung into a shape of the world at 1 m/s or more, is told it struck: what, where, and how hard. A slower push is nothing, and a swing through is one strike. Set `blocks`, held across the front of the body, it is told a block begins and ends. By the body, no help. Opt-in: nothing live strikes or blocks yet.
+
 ## 0.109.1
 
 - **A ball to throw in the Grove** (the owner, 2026-12-01: "Yes, add the ball"; `sites/grove/src/main.ts`; `trials/grove-ball.mjs`). A small ball on a low stand in front of the hearth, made in code. In a headset it is taken with the grip and thrown with the hand's own speed and way (`release: "throw"`); it rests on the floor, and is back on its stand 10 s after it came to rest, or at once if it is ever off the Grove's ground (15 m from the hearth) or below it. At a desk and on a phone it is a ball on a stand. It is each visitor's own: nobody else sees it thrown.

@@ -118,6 +118,8 @@ input.grabbable(mesh, { release: "return" });
 | Pushes a stick forward, points at the floor, lets go | Steps there, as a select would |
 | Pulls a stick back | One step back |
 | Squeezes the grip on a thing, or pinches it with tracked fingers | Picks it up. Lets go, and it stays, goes home, or flies as thrown |
+| Swings a thing into a shape of the world (`strikes: true`) | A strike: `onStrike(slot, met, { at, speed, velocity })`, at least 1 m/s where it met, one on one thing per 0.3 s, no help. A slower push is a touch, and nothing |
+| Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it |

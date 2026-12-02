@@ -217,6 +217,11 @@ type TestHooks = {
    */
   body?: (id: string, at: [number, number], yaw: number, item: string) => Promise<{ ok: boolean; said: string }>;
   sendFor?: (id: string, at: [number, number, number]) => boolean;
+  /** A headset's strike and block, for a trial: the last strike, who is blocking, a stick to swing and a post to strike. */
+  lastStrike?: () => unknown;
+  blocking?: () => number[];
+  strikeStick?: (x: number, y: number, z: number) => void;
+  strikePost?: (x: number, y: number, z: number) => void;
   /** How the last thing let go in a headset was thrown (`XrInput.lastThrow`), and a small box to throw, for a trial. */
   lastThrow?: () => unknown;
   throwBox?: (x: number, y: number, z: number) => void;
@@ -1269,6 +1274,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.moving = () => controls.moving();
   // A headset's throw, for a trial: how the last thing let go was thrown, and a small box to throw.
   hooks.lastThrow = () => input?.lastThrow ?? null;
+  // A stick to swing and a post to strike, for a trial of a headset's strike and block (step 4); and what they said.
+  hooks.lastStrike = () => input?.lastStrike ?? null;
+  hooks.blocking = () => input?.blocking ?? [];
+  hooks.strikeStick = (x, y, z) => {
+    const stick = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.04), new THREE.MeshStandardMaterial({ color: 0x8ecae6 }));
+    stick.name = "trial-stick";
+    stick.position.set(x, y, z);
+    scene.add(stick);
+    const options: GrabOptions = { release: "stay", far: false, reach: 0.4, strikes: true, blocks: true };
+    if (input) input.grabbable(stick, options);
+    else toHold.push([stick, options]);
+  };
+  hooks.strikePost = (x, y, z) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.2), new THREE.MeshStandardMaterial({ color: 0xe63946 }));
+    post.name = "trial-post";
+    post.position.set(x, y, z);
+    scene.add(post);
+  };
   hooks.throwBox = (x, y, z) => {
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0xff9f1c }));
     box.name = "trial-throw-box";
