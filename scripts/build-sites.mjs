@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
 for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(root, "sites", n, "world.json")]), ["starter", join(root, "sites", "template-demo", "world.json")], ["foundry", join(root, "engines", "godot", "world.json")]]) {
@@ -35,6 +35,17 @@ for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(ro
   // `--before-pictures` builds without, which is how a new world's first one gets taken (`npm run previews`).
   if (!((read.world ?? read).previews ?? []).some((p) => p.type === "pano") && !process.argv.includes("--before-pictures"))
     throw new Error(`${name} has no 360° picture for doors to show, and a world must have one. Take it: npm run build -- --before-pictures, then npm run previews -- --only ${name}, then npm run build.`);
+  // What it offers to put in a bag: a list of items, each written as one, at most 60; and its page offers the same.
+  if (world.items_offered !== undefined) {
+    const offered = itemsOffered(world);
+    if (!Array.isArray(world.items_offered) || offered.length !== world.items_offered.length) throw new Error(`${name}: "items_offered" in its world.json must be a list of items' coordinates (37303:<maker>:<name>) or naddrs naming items, each once, at most 60.`);
+    if (config.worlds[name]) {
+      const text = readFileSync(join(root, "sites", name, "src", "main.ts"), "utf8");
+      const inCode = /itemsOffered:\s*\[([^\]]*)\]/.exec(text)?.[1] ?? "";
+      const named = [...inCode.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+      if (JSON.stringify(named) !== JSON.stringify(world.items_offered)) throw new Error(`${name}: its world.json offers ${JSON.stringify(world.items_offered)} and its src/main.ts \`itemsOffered\` ${JSON.stringify(named)}. They must agree, in the same order.`);
+    }
+  }
   // And the page must do what the announcement says: a reference world's own code names the same rule.
   if (config.worlds[name]) {
     const inCode = /^\s*items: "([a-z]+)",?\s*$/m.exec(readFileSync(join(root, "sites", name, "src", "main.ts"), "utf8"))?.[1] ?? "allowed";
@@ -162,6 +173,9 @@ const manifest = (world) => ({
   // Where a tip to this world goes, if it takes them: a lightning address, which is public. A visitor's sign-in
   // address reads it from here, at this world's own address, and from nowhere else (protocol/10-identity.md).
   ...(cleanLightningAddress(world.tip) ? { tip: cleanLightningAddress(world.tip) } : {}),
+  // What this world offers to put in a visitor's bag (BitLogin's `bagAdd` adds only what this file lists): its
+  // world.json's `items_offered`, each an item's coordinate or an naddr naming one.
+  items_offered: itemsOffered(world),
   worlds: {
     [world.d]: {
       entry: { url: world.url, modes: world.modes },

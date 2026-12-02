@@ -12,9 +12,10 @@
  *
  * The `hand` is whatever can have the bag signed. Reading a bag needs none: a bag is public.
  */
-import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS, itemCoordinate, newestBag, publishEvent, queryRelays, RELAY_PICK, SITE_MARKS, verifyEvent, type NostrEvent } from "@nswp/core";
+import { BAG_KIND, BAG_LIMITS, bagIn, bagTints, changeBag, tintBag, DEFAULT_RELAYS, itemCoordinate, newestBag, publishEvent, queryRelays, RELAY_PICK, SITE_MARKS, verifyEvent, type BagAddRefusal, type NostrEvent } from "@nswp/core";
 import { askOwn, sendWell } from "./relay-book.js";
 import { refusedWords } from "./refused.js";
+import type { BagAdded } from "./signer.js";
 
 export interface BagHand {
   /** Whether a change can be signed now, with nothing more asked of the visitor. */
@@ -28,6 +29,14 @@ export interface BagOptions {
   me(): string | null;
   /** What signs a change, where this place can: a visitor's own client. Left out, the bag can only be read. */
   hand?: BagHand | null;
+  /**
+   * Where this place has no hand but may add one thing it offers (a world with no client: BitLogin's `bagAdd`,
+   * `signer.bagAdd`): asked with the item and the bag this page found, and its answer published here. Never a
+   * removal, never colours: `canChange()` stays false, and `canAdd()` says yes.
+   */
+  addOne?: ((item: string, bag: NostrEvent | null) => Promise<BagAdded>) | null;
+  /** Whether `addOne` may be used now (not while a client above writes the bag). Left out, whenever it is given. */
+  mayAdd?: () => boolean;
   relays?: string[];
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   now?: () => number;
@@ -52,6 +61,8 @@ export interface Bag {
   load(fresh?: boolean): Promise<string[] | null>;
   /** Whether this place can change it at all. */
   canChange(): boolean;
+  /** Whether this place can put a thing in it: it can change it, or add one thing it offers (`addOne`). */
+  canAdd(): boolean;
   add(item: string, title?: string): Promise<BagResult>;
   remove(item: string, title?: string): Promise<BagResult>;
   /**
@@ -75,6 +86,14 @@ export interface Bag {
 }
 
 const FRESH_MS = 60_000;
+
+/** What a world can truthfully say for each of a signer's reasons not to add a thing (BitLogin's docs/bag-add.md). */
+export const ADD_REFUSED: Record<BagAddRefusal, string> = {
+  item: "This can't be added.",
+  unread: "Your bag couldn't be read. Try again.",
+  full: "Your bag is full.",
+  slow: "Try again later.",
+};
 
 export function createBag(opts: BagOptions): Bag {
   const now = opts.now ?? (() => Date.now());
@@ -195,6 +214,7 @@ export function createBag(opts: BagOptions): Bag {
     const it = title || "It";
     const item = itemCoordinate(itemIn);
     if (!who) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
+    if (!opts.hand && adding && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who, item, it);
     if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
     if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
     if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -223,6 +243,29 @@ export function createBag(opts: BagOptions): Bag {
     if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
     const done = adding ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
     // Fewer than enough took it: said, with how many, and sent again at the next look.
+    if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
+    return { ok: true, said: done };
+  };
+
+  /**
+   * One thing this world offers, added by the visitor's signer (`addOne`): it finds the newest bag and signs; what
+   * came back was checked by the signer's side (`isBagAdded`) and is kept and published here. The four refusals in
+   * BitLogin's own sense (its docs/bag-add.md), each said plainly.
+   */
+  const addOffered = async (who: string, item: string, it: string): Promise<BagResult> => {
+    await load().catch(() => null);
+    const found = known && known.who === who ? known.bag : null;
+    const got = await opts.addOne!(item, found).catch(() => ({ refused: null }) as BagAdded);
+    if ("refused" in got) return { ok: false, why: "refused", said: got.refused ? ADD_REFUSED[got.refused] : "It wasn't put in your bag. Your bag is as it was." };
+    if (got.event.pubkey !== who) return { ok: false, why: "refused", said: "It wasn't put in your bag. Your bag is as it was." };
+    keep(got.event);
+    known = { who, bag: got.event, answered: true, own: known?.own ?? [], at: now() };
+    changed();
+    if (got.had) return { ok: true, why: "already", said: `${it} is already in your bag.` };
+    const sent = await sendWell(got.event, { own: known.own, usual: usual(), publish, query, now }).catch(() => null);
+    markSent(got.event, sent?.took ?? 0);
+    if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
+    const done = `${it} is in your bag. Anyone can see what is in it.`;
     if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
     return { ok: true, said: done };
   };
@@ -311,6 +354,7 @@ export function createBag(opts: BagOptions): Bag {
     looking: () => progress,
     load,
     canChange: () => !!opts.hand,
+    canAdd: () => !!opts.hand || (!!opts.addOne && (opts.mayAdd?.() ?? true)),
     add: (item, title = "") => change(item, true, title),
     remove: (item, title = "") => change(item, false, title),
     start(items) {

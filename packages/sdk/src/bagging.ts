@@ -142,6 +142,12 @@ export interface Bagging {
    * bag: protocol/17-items.md). A line to say as they go, or null where nothing is left behind.
    */
   leftBehind(): string | null;
+  /**
+   * One press on a thing, as on its tile: the thing held is put away, a thing in their bag is held, a thing offered
+   * here is held and put in their bag in the same press where this page can. For a thing in the world a scene offers
+   * (`kit.offerItem`).
+   */
+  press(item: string): Promise<void>;
 }
 
 const PAGE = 24;
@@ -197,7 +203,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       say(done.said);
       refresh();
     };
-    if (!bag.canChange()) return say("Your bag is changed at your home, not from here.");
+    if (!(adding ? bag.canAdd() : bag.canChange())) return say("Your bag is changed at your home, not from here.");
     if (opts.allowed && !opts.allowed() && opts.ask) return say(opts.ask(() => void now()));
     void now();
   };
@@ -251,12 +257,12 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /**
    * Put a thing offered here in their bag, where this page can write it (a client, which holds the key that signs
    * the bag); what to say of it, or null where it was asked first and is said by the asking. Where no page here
-   * can (a world with no client), the bag is unchanged, said in one plain line. The place for a world's narrower
-   * ask, adding one thing it offers (BitLogin's `bagAdd`, to come), is here: `bag.canChange()` then says yes.
+   * can, the bag is unchanged, said in one plain line. A world with no client adds one thing it offers by the
+   * visitor's signer (BitLogin's `bagAdd`, `bag.canAdd()`): an account is asked once to let it, a guest isn't.
    */
   const bagIt = async (item: string, me: string | null): Promise<string | null> => {
     if (!me) return "It isn't kept: no bag is kept on this visit.";
-    if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+    if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
     if (opts.allowed && !opts.allowed() && opts.ask) {
       say(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say(done.said), refresh()))));
       return null;
@@ -459,7 +465,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           return "Looking for your bag.";
         }
         if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
-        if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? (offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item.") : "Things are put in it at your home."} ${here}`;
+        if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? (offers().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item.") : bag.canAdd() && offers().length ? "Take one of the things offered here." : "Things are put in it at your home."} ${here}`;
         return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
       },
       card: () => {
@@ -679,7 +685,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       const item = chosen;
       if (holding === item) add(away());
       else if (worn === item) add(takeOff());
-      else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+      else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
     }
     cardActs = shown.slice(firstOfTheirs);
     // Something else is in their hand than the thing they are looking at: the way to put it away is still here.
@@ -828,6 +834,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   (watch as { unref?: () => void }).unref?.();
   return {
     refresh,
+    press: (item) => pressThing(item)(),
     leftBehind() {
       const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
       if (!left.length) return null;

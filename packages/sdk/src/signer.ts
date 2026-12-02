@@ -16,7 +16,7 @@
  * is the client's own page, which this page can't read.
  */
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
-import { checkDestination, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
+import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 
@@ -306,6 +306,13 @@ export interface WorldSigner {
    * as for `score`.
    */
   achieve(world: string, achievement: string, title: string): Promise<NostrEvent | null>;
+  /**
+   * Put one thing this world offers in the visitor's bag (BitLogin's `bagAdd`, its docs/bag-add.md): an account that
+   * let this world `items`, or a guest. The signer finds the newest bag, puts the item last and signs; what comes back
+   * is their bag, checked here (`isBagAdded`), for this page to publish. `bag` is the bag this page found, weighed only
+   * as newer than any relay's. Only an item this world's own file offers (`items_offered`) is added.
+   */
+  bagAdd(item: string, bag?: NostrEvent | null): Promise<BagAdded>;
   /** Be told when its state changes. Returns how to stop. */
   onChange(fn: () => void): () => void;
   /**
@@ -334,6 +341,12 @@ export interface WorldSignerOptions {
   /** This page's query string, for tests (`signer=test` asks the client's window for a throwaway identity). */
   search?: string;
 }
+
+/** How long a world waits for an added item: the signer looks for the newest bag on several relays first. */
+export const BAG_ADD_WAIT_MS = 20_000;
+
+/** What came of asking to put one thing in the bag: their bag, signed, to publish (`had`: it was there already); or a refusal, with why where it says. */
+export type BagAdded = { event: NostrEvent; had: boolean } | { refused: BagAddRefusal | null };
 
 const NONE: WorldSigner = {
   state: "none",
@@ -392,6 +405,7 @@ const NONE: WorldSigner = {
   reach: async () => null,
   score: async () => null,
   achieve: async () => null,
+  bagAdd: async () => ({ refused: null }),
   onChange: () => () => {},
   whenAnswered: async () => {},
   dispose() {},
@@ -421,12 +435,12 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const pending = new Map<string, { asked?: { kind: number; content: string; tags: string[][] }; session?: string; done: (e: NostrEvent | null, device?: NostrEvent) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions about saves, each with what its answer must be. A signer that keeps nothing says nothing: then there is none. */
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
-  const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null): Promise<T | null> =>
+  const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
         kept.delete(request.id);
         done(null);
-      }, 8000);
+      }, ms);
       kept.set(request.id, { answer: (reply) => done(reply ? read(reply) : null), timer });
       tell(request);
     });
@@ -638,7 +652,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       kept.delete(reply.id);
       clearTimeout(question.timer);
       if (reply.t === "refused") heard(reply.words);
-      return question.answer(reply.t === "refused" ? null : reply);
+      // A refusal that says why (bagAdd's) goes to the question, to be said; any other is no answer.
+      return question.answer(reply.t === "refused" && !reply.why ? null : reply);
     }
     const waiting = pending.get(reply.id);
     if (!waiting) return;
@@ -1030,6 +1045,16 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // What the board is called and how it counts go with the score, so it can be shown where the world isn't.
       const more = { ...(said.title ? { title: said.title } : {}), ...(said.format === "time" ? { format: "time" as const } : {}) };
       return askAbout({ t: "score", id: `c${++n}`, world, board, score, ...more }, (reply) => (reply.t === "signed" && isScoreAsked(reply.event, { pubkey, world, board, score, ...more, origin: location.origin }) ? reply.event : null));
+    },
+    bagAdd(item, bag) {
+      const asked = itemCoordinate(item);
+      if (state !== "unlocked" || !frame || !asked || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
+      // The signer asks relays for the newest bag before it signs: longer than a plain question.
+      return askAbout<BagAdded>(
+        { t: "bagAdd", id: `ba${++n}`, item: asked, ...(bag ? { bag } : {}) },
+        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why ?? null } : null),
+        BAG_ADD_WAIT_MS,
+      ).then((got) => got ?? { refused: null });
     },
     achieve(world, achievement, title) {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);

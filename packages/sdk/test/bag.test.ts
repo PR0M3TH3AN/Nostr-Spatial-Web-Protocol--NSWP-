@@ -156,7 +156,7 @@ describe("the Bag tab", () => {
 
   it("says how far the look has got while it goes on in waves through their relays", () => {
     let far: { asked: number; of: number } | null = null;
-    const looking = { items: () => null, looking: () => far, load: () => new Promise(() => {}), canChange: () => false, tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as unknown as Bag;
+    const looking = { items: () => null, looking: () => far, load: () => new Promise(() => {}), canChange: () => false, canAdd: () => false, tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as unknown as Bag;
     const m = menu();
     let note: (() => string) | null = null;
     m.controls.addSection = ((section: { id: string; note?: () => string }) => void (section.id === "bag" && (note = section.note ?? null))) as never;

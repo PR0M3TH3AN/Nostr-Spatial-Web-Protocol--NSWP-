@@ -23,6 +23,7 @@ const bag = {
   items: () => [...has],
   load: async () => [...has],
   canChange: () => true,
+  canAdd: () => true,
   add: async (item: string) => { has = [...has, item]; changed(); return { ok: true, said: "Put in your bag." }; },
   remove: async (item: string) => { has = has.filter((i) => i !== item); if (holding === item) holding = ""; changed(); return { ok: true, said: "Taken out of your bag." }; },
   tints: () => ({}),
