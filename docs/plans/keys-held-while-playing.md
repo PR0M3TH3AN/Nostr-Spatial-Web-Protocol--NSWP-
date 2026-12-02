@@ -68,6 +68,19 @@ While a world's means include any desk key (`controls.meant()`), Ctrl together w
 default refused (save, bookmark, select all, reload, find): what a page is allowed to refuse. This is the
 playground's D195. Ctrl+W, Ctrl+T and Ctrl+N a page is not allowed to refuse: only full screen (3) answers them.
 
+**Crouched on Ctrl, a player does what they could crouched on C** (*answered, the orchestrator, 2026-12-02*). Found
+with step 1: every other kit key refused a press with Ctrl held, so crouched on Ctrl, Space didn't jump, F didn't use,
+R didn't reload and M didn't open the menu. While crouch is held on Ctrl and a world means crouch:
+
+- the game keys a page may refuse count as themselves: Space jumps, F uses, R reloads, and G, Q, E and the number row
+  give what the table gives them;
+- the browser's own Ctrl shortcuts for those (Ctrl+R reload, Ctrl+F find, Ctrl+S save, Ctrl+D bookmark) are refused;
+- M with Ctrl opens the menu, as M does;
+- Ctrl+W, Ctrl+T and Ctrl+N still only full screen's held keys answer (3).
+
+A trial holds it with real presses. The step's pull request says plainly what Firefox and Safari do without the held
+keys.
+
 ## 5. Under a client: the shell's page
 
 - **The world already says when it is being played** (`MenuWorld.playing`, the menu protocol). The shell, whose page
@@ -101,7 +114,9 @@ name anything the template's page misses.
    trial can show:
    - the question while playing, and none through a door;
    - `keyboard.lock` asked with `GAME_KEYS` in full screen, and given back out of it;
-   - Ctrl gives crouch.
+   - Ctrl gives crouch;
+   - crouched on Ctrl, Space jumps, F uses, R reloads and M opens the menu, and the browser's Ctrl+R, Ctrl+F,
+     Ctrl+S and Ctrl+D are refused (4).
 
    That Ctrl+W really stays inside the page is the owner's to see in his Brave (a Quest-style check on his page).
 3. **SDK:** the view's drop and the slower pace while crouched.
@@ -117,7 +132,9 @@ name anything the template's page misses.
    Escape stays the browser's. Typing (a chat row, a search) still works with the keys held, and is tested (3, above).
 3. **Names given:** `keepOpen`, `GAME_KEYS`, `CROUCH_DROP`, `CROUCH_PACE`, `MeaningBinding.also`, the entry
    `nswp-sdk/keep-open`.
-4. **The drop and the pace are the kit's,** the same in every world (the owner's standing word: the kit is
+4. **Crouched on Ctrl, the same as crouched on C** (4, above): the game keys count as themselves while crouch is held
+   on Ctrl, and the browser's shortcuts for them are refused. In step 2, with its refusals.
+5. **The drop and the pace are the kit's,** the same in every world (the owner's standing word: the kit is
    consistent for everyone). No world sets them now; if a game asks later, it comes to the orchestrator.
 
 **How it goes:** built in the order above. The core table, the hub and the vectors come to the orchestrator as a
