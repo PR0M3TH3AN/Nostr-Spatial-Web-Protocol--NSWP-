@@ -176,6 +176,8 @@ export interface WorldConfig {
 }
 
 type TestHooks = {
+  /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
+  worldPlay?: () => WorldPlay | null;
   /** A trial's: the world's own `update` throws every frame from now on (true), or is its own again (false). */
   breakWorldUpdate?: (on: boolean) => void;
   /** A trial's: how many frames have been drawn since the world opened. */
@@ -1545,6 +1547,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   let worldUpdateBroken = false;
   hooks.breakWorldUpdate = (on) => void (worldUpdateBroken = on);
+  hooks.worldPlay = () => worldsPlay;
   let drawn = 0;
   hooks.framesDrawn = () => drawn;
   renderer.setAnimationLoop(() => {

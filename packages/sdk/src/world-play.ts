@@ -23,7 +23,10 @@ import type { Landed, Play } from "./play.js";
 
 /** A thing sent come to rest, as a world's own code is told of it. */
 export interface WorldLanded {
-  /** Who sent it: a person's key (the room says it with each `shot:`), or a world's body's id. */
+  /**
+   * Who sent it: a person's key (the room says it with each `shot:`), or a world's body's id. This visitor's own
+   * shots carry their key while they are in a room, and "" while they aren't: there is no key of theirs here then.
+   */
   by: string;
   /** The item's coordinate, the thing's name, and its number. */
   item: string;
