@@ -27,16 +27,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "controls.meanOn",
-      "reason": "A click or a tap on a thing a world named. Waits for the release that vendors `things` (after 0.110.0).",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "controls.meantThings",
-      "reason": "A click or a tap on a thing a world named. Waits for the release that vendors `things` (after 0.110.0).",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "createPresence.heldHold",
       "reason": "A trial's hook: a hold tried in place of the kit's.",
       "accepted": "2026-12-02"
@@ -44,26 +34,6 @@
     {
       "name": "createPresence.looks",
       "reason": "Our worlds' own figures (cfg.avatar), and a trial's looks on a local address. The template's scene dresses people with figureStyle.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "createPresence.onLanded",
-      "reason": "Items in play for a world's own code (kit.play). Waits for the release that vendors worldPlay; then the template's half of play-from-a-worlds-code.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "kit.play",
-      "reason": "Items in play for a world's own code. ctx.play comes with the template's half of play-from-a-worlds-code, after the release that vendors it.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "kit.scores",
-      "reason": "ctx.scores comes with the template's half of play-from-a-worlds-code, after the release.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "kit.achievements",
-      "reason": "ctx.achievements comes with the template's half of play-from-a-worlds-code, after the release.",
       "accepted": "2026-12-02"
     },
     {
