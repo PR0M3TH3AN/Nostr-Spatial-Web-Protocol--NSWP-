@@ -101,7 +101,7 @@ where the body has nothing to say.
 |---|---|---|
 | `aim` | where the hand holding it points (its ray; a held thing aimed from its grip, along it) | built |
 | `fire`, `use` | the trigger of that hand | built |
-| `second`, `reload` | **undecided: B or Y, or A or X, on that hand (below)** | **missing** |
+| `second`, `reload` | B or Y on that hand (the owner's choice) | built |
 | `take` | close the hand (grip) at a thing's grip; from afar, point and grip and it comes | built (`grabbable`) |
 | `let-go` | open the hand | built |
 | `throw` | open the hand while moving it: the thing leaves with the hand's own speed and way, its turn from the wrist | built (step 3: `release: "throw"`, `onRelease`'s `thrown`) |
@@ -120,14 +120,14 @@ where the body has nothing to say.
 | `swap` | B or Y held, then the other hand's grip at the holster | missing |
 
 **The headset's own rules:**
-- **The holding hand's second press: undecided, the owner's** (the orchestrator, 2026-12-01). Step 1's check found B
-  and Y are not free: they are the kit's menu button on either hand (`actions.ts`: a press opens the console, held
-  it is the summons), as `docs/controls-kit.md`, the owner's Quest checks and the Godot add-on say. Put to him:
-  1. **B or Y on the holding hand is `second` while something is held;** the menu and the summons then come from the
-     free hand's B or Y, and with nothing held both work as today (recommended: reload where headset shooters put it).
-  2. **A or X on the holding hand is `second` while something is held;** jump from the free hand only.
-  Whichever he picks, its PR says what the holding hand's button does while the console is open (it still closes it),
-  what happens to a summons begun before something is taken up, and that with tracked bare hands nothing changes.
+- **The holding hand's B or Y is `second` (Reload), while what it holds has a second press: the owner's choice,
+  2026-12-01 ("B or Y"; built).** The menu and the summons are then the free hand's B or Y. With nothing held, with
+  something held that has no second press (a lantern), and while the console is open, B or Y on either hand is the
+  menu, as before: the holding hand's closes the console, and reloads nothing. A press is what it was when it went
+  down until it is let up: a reload is never the menu if the thing is put away mid-press, and a menu press held on is
+  still the summons if something is taken up meanwhile. A and X stay jump on either hand. With tracked bare hands
+  nothing changes: no buttons, and Reload is the console's row, as before. The Godot add-on's B or Y is the menu on
+  either hand still, until the step that has it read the table.
 - **The trigger of the free hand selects,** as now: pointing at a panel, a door or the console. The trigger of the
   holding hand fires, except while it points at the kit's own console or a panel (as now, `itemControls.trigger`).
 - **A throw is the hand's own, with no help at all for the first build:** its speed over the last 0.1 s before the
@@ -154,7 +154,7 @@ Space, M, T, 1 to 6, Escape, R, both mouse buttons):
 | `use`, `interact`, `take` | Trigger (take: Grip) | **F** | Click | Tap |
 | `let-go` | Open your hand | G | Click | Tap |
 | `fire` | Trigger (held) | Left mouse (held) | Click a target | the Fire button (held), or tap a target |
-| `second`, `reload` | the holding hand's B or Y, or A or X (undecided) | R | R, or the Reload button | the Reload button |
+| `second`, `reload` | B or Y on the holding hand | R | R, or the Reload button | the Reload button |
 | `sight` | Raise it to your eye | Right mouse | Right mouse | none (the sight is the middle) |
 | `throw` | Swing and open your hand | Hold F, let go | Drag | Swipe |
 | `strike` | Swing it | Left mouse | Click a target | the Fire button |
@@ -281,7 +281,7 @@ that wants to show who plays in a headset and who at a desk needs that word from
    `controls.onMoving`; `HELD_HOLD_TOUCH`; the meanings as in section 1, `let-go` as one word. `controls.ask` became
    **`controls.offer`** (section 6).
 2. **B or Y on the holding hand as `second`: answered yes, then reopened** when step 1's check found B and Y are the
-   kit's menu button; now the owner's (section 2).
+   kit's menu button; **the owner chose "B or Y"** (2026-12-01; section 2).
 3. **Crouch at an intense desk: held by default,** with "toggle" in the visitor's settings (the common way and the
    playground's; the owner is told, and can turn it round).
 4. **The bar while the pad is up on a phone: the owner's, from pictures** (section 5): both in step 6's pictures.

@@ -108,7 +108,10 @@ describe("what another engine takes from the kit", () => {
     expect(visitor).toMatch(/for tracker in \["left_hand", "right_hand"\]:\n\t\tvar hand := XRController3D\.new\(\)/);
     // The kit's menu button is the upper one under the thumb, B or Y (`Intent.menu`, from `secondary`): Godot's name for it.
     expect(visitor).toContain('const MENU_BUTTON := "by_button"');
-    expect(readFileSync(join(root, "packages", "sdk", "src", "actions.ts"), "utf8")).toMatch(/const menu = pads\.some\(\(p\) => p\.pad\.secondary\);/);
+    // Each hand's B or Y by itself: the menu, except the hand holding something with a second press (the owner's
+    // "B or Y"), which a Godot world doesn't say yet, so there it is the menu on either hand, as before.
+    expect(readFileSync(join(root, "packages", "sdk", "src", "actions.ts"), "utf8")).toMatch(/const now = p\.pad\.secondary;[\s\S]{0,400}intent\.menu = true;/);
+    expect(readFileSync(join(root, "packages", "sdk", "src", "engine-hands.ts"), "utf8")).toContain("loco.frame(num(o.dt, 0, 0.25), readPads(o.pads), comfort);");
     // The kit says the button went down, and the console comes up or is put away. It no longer leaves the session.
     expect(visitor).toMatch(/if bool\(meant\.get\("menu", false\)\):\n\t\t_console_set\(not _console_open\)/);
     expect(visitor).not.toContain("_on_hand_button");

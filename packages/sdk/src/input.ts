@@ -77,8 +77,17 @@ export interface XrInputOptions {
    * taken only when it allows, so stepping back is no faster than any other way of going.
    */
   pace?: { take(metres: number): boolean };
-  /** The menu button (B or Y) went down. */
+  /** The menu button went down: B or Y on a hand that holds nothing (with nothing held, either hand's). */
   onMenu?: () => void;
+  /**
+   * The slot of the hand that holds an item now (`presence.holdingHand`), or -1: its B or Y is the item's second
+   * press (`onSecond`), and the menu is on the free hand's (the owner, 2026-12-01). Left out, nothing is held.
+   */
+  holding?: () => number;
+  /** B or Y went down on the hand that holds an item: its second press (Reload). */
+  onSecond?: (slot: number) => void;
+  /** Whether the console is open: then B or Y on either hand closes it, as the menu, and reloads nothing. */
+  menuOpen?: () => boolean;
   /**
    * The menu button (B or Y) has been held for a moment: the visitor is summoning their controls, which no world
    * may refuse (ui/summon.ts). Open the console: `() => xrConsole.setOpen(true)`.
@@ -536,7 +545,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       const read_ = read();
       // While the menu has the sticks, nothing walks or turns: the pads go on with their sticks at rest.
       const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] as [number, number] } })) : read_;
-      const intent = loco.frame(dt, pads, keeper.comfort);
+      // The hand that holds an item: its B or Y is the item's second press, except while the console is open.
+      const holdingNow = opts.menuOpen?.() ? -1 : (opts.holding?.() ?? -1);
+      const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
       if (intent.turn !== 0) {
         turnVisitor(rig, camera, intent.turn);
         if (keeper.comfort.turn === "steps") for (const p of pads) if (Math.abs(p.pad.stick[0]) > 0.5) pulse(p.index, 0.2, 12);
@@ -555,6 +566,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         pulse(slot, 0.35, 20);
       }
       if (intent.menu) opts.onMenu?.();
+      for (const slot of intent.second) {
+        opts.onSecond?.(slot);
+        pulse(slot, 0.3, 20);
+      }
       if (intent.jump) opts.onJump?.();
       if (intent.summon) opts.onSummon?.();
       aiming = intent.aiming;
