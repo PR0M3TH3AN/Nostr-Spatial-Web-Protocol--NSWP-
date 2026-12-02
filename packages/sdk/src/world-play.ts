@@ -96,6 +96,10 @@ export function worldPlay(play: Play | (() => Play | null), o: { items: Items; l
   const fns = new Set<(l: WorldLanded) => void>();
   /** The bodies holding through here, by id, with what is drawn in each one's hand. */
   const holding = new Map<string, THREE.Object3D>();
+  /** The bodies holding, or on their way to it (counted from a call's start): what `WORLD_BODIES_MOST` is kept by. */
+  const places = new Set<string>();
+  /** Each body's newest call, by number: an older call that resolves late does nothing. */
+  const calls = new Map<string, number>();
   /** Every body id said here, holding or not: what `on` and `by` are told apart by. */
   const bodies = new Set<string>();
   let warned = false;
@@ -143,23 +147,41 @@ export function worldPlay(play: Play | (() => Play | null), o: { items: Items; l
         }
         return null;
       }
-      bodies.add(body.id);
-      const had = holding.get(body.id);
+      const id = body.id;
+      bodies.add(id);
+      // The newest call for a body wins: each raises its number, and an older one that resolves late does nothing.
+      const n = (calls.get(id) ?? 0) + 1;
+      calls.set(id, n);
+      const newest = () => calls.get(id) === n;
+      const at = { id, head: body.head, ...(body.eye ? { eye: body.eye } : {}) };
       if (!item) {
-        p.bodyHolds({ id: body.id, head: body.head, held: null, ...(body.eye ? { eye: body.eye } : {}) }, null);
-        had?.removeFromParent();
-        holding.delete(body.id);
+        p.bodyHolds({ ...at, held: null }, null);
+        holding.get(id)?.removeFromParent();
+        holding.delete(id);
+        places.delete(id);
         return null;
       }
-      if (!had && holding.size >= WORLD_BODIES_MOST) return null;
+      // Counted as holding from now, before anything is fetched: calls that overlap (a world giving a hundred bodies
+      // their items in one loop) can't all pass the most together.
+      if (!places.has(id)) {
+        if (places.size >= WORLD_BODIES_MOST) return null;
+        places.add(id);
+      }
+      /** Refused: its place given back, unless a newer call has it or it still holds what it had. */
+      const refused = (): null => {
+        if (newest() && !holding.has(id)) places.delete(id);
+        return null;
+      };
       const described: Item | null = await o.items.describe(item).catch(() => null);
-      if (!described) return null;
+      if (!newest()) return null;
+      if (!described) return refused();
       const model = await o.items.model(described).catch(() => null);
-      if (!model) return null;
-      had?.removeFromParent();
+      if (!newest()) return null;
+      if (!model) return refused();
+      holding.get(id)?.removeFromParent();
       body.hand.add(model);
-      holding.set(body.id, model);
-      p.bodyHolds({ id: body.id, head: body.head, held: model, ...(body.eye ? { eye: body.eye } : {}) }, described);
+      holding.set(id, model);
+      p.bodyHolds({ ...at, held: model }, described);
       return model;
     },
     sendFor(id, s) {

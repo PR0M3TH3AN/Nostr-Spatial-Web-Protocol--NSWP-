@@ -115,4 +115,49 @@ describe("worldPlay: items in play for a world's own code", () => {
     expect(heard).toHaveLength(1);
     void land;
   });
+
+  it("keeps the most when calls overlap: a hundred bodies given items in one loop, not awaited in turn", async () => {
+    const { play, items } = standIn();
+    const wp = worldPlay(play, { items });
+    const all = await Promise.all(Array.from({ length: 100 }, (_, i) => wp.bodyHolds(body(`crowd-${i}`), "37302:x:dart-blaster")));
+    expect(all.filter((m) => m !== null)).toHaveLength(WORLD_BODIES_MOST);
+    // A refusal gives its place back: one put away, one refused for what isn't described, and another still gets in.
+    await wp.bodyHolds(body("crowd-0"), null);
+    // The place freed is taken at once by the next call, before anything is fetched: a call made while it is
+    // being fetched finds none.
+    const bad = wp.bodyHolds(body("late-bad"), "bad");
+    expect(await wp.bodyHolds(body("too-soon"), "37302:x:dart-blaster")).toBeNull();
+    expect(await bad).toBeNull();
+    expect(await wp.bodyHolds(body("late-good"), "37302:x:dart-blaster")).not.toBeNull();
+  });
+
+  it("lets the newest call for a body win: one resolving late does nothing", async () => {
+    // What each fetch waits for, released by the test in any order.
+    const gates: (() => void)[] = [];
+    const { play, held } = standIn();
+    const items = {
+      describe: (c: string) => new Promise((r) => void gates.push(() => r({ d: c }))),
+      model: async () => new THREE.Group(),
+    } as unknown as Items;
+    const wp = worldPlay(play, { items });
+    // Taken, then put away before the take has resolved: put away it stays.
+    const a = body("a");
+    const taking = wp.bodyHolds(a, "37302:x:dart-blaster");
+    const away = wp.bodyHolds(a, null);
+    gates.shift()!();
+    expect(await taking).toBeNull();
+    expect(await away).toBeNull();
+    expect(a.hand.children).toHaveLength(0);
+    expect(held.filter(([id]) => id === "a").map(([, item]) => item === null)).toEqual([true]);
+    // Two items one after the other, the first resolving last: the second is what is held.
+    const b = body("b");
+    const first = wp.bodyHolds(b, "37302:x:first");
+    const second = wp.bodyHolds(b, "37302:x:second");
+    gates[1]!();
+    const drawn = await second;
+    gates[0]!();
+    expect(await first).toBeNull();
+    expect(b.hand.children).toEqual([drawn]);
+    expect(held.filter(([id]) => id === "b").map(([, item]) => (item as { d: string }).d)).toEqual(["37302:x:second"]);
+  });
 });
