@@ -1023,7 +1023,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   ```
 
   The kit gives each meaning its input in each way of playing from one table
-  (core `MEANING_TABLE`): on an intense desk F is use, C crouch (held), R
+  (core `MEANING_TABLE`): on an intense desk F is use, Ctrl or C crouch (held), R
   reload, Q swap, G let go; the number row is the bar's unless you mean
   `choose`, and then it chooses until you're done. Escape is always the
   menu. Keys are never heard while the visitor writes or their menu is up.

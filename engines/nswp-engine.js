@@ -9185,7 +9185,7 @@ postMessage({ t: "started" });
       strike: { say: "Left mouse", mouse: 0 },
       block: { say: "Right mouse, held", mouse: 2, hold: true },
       // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
-      crouch: { say: "C", code: "KeyC", hold: true },
+      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
       jump: { say: "Space", code: "Space" },
       run: { say: "Shift", code: "ShiftLeft", hold: true },
       // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
@@ -9203,7 +9203,7 @@ postMessage({ t: "started" });
       reload: { say: "R", code: "KeyR" },
       throw: { say: "Drag" },
       strike: { say: "Click a target" },
-      crouch: { say: "C", code: "KeyC", hold: true },
+      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
       jump: { say: "Space", code: "Space" },
       run: { say: "Shift", code: "ShiftLeft", hold: true },
       choose: { say: "Click" }
@@ -9244,7 +9244,9 @@ postMessage({ t: "started" });
       const b = table[m];
       if (!b?.code)
         return false;
-      return m === "choose" ? CHOOSE_KEYS.includes(code) : b.code === code;
+      if (m === "choose")
+        return CHOOSE_KEYS.includes(code);
+      return b.code === code || Array.isArray(b.also) && b.also.includes(code);
     });
   }
 
@@ -59031,7 +59033,8 @@ if (fuv.x <= 1.0) {
       return way === "intense" || way === "casual" ? way : null;
     };
     const onDown = (e) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      const ctrl = e.code === "ControlLeft" || e.code === "ControlRight";
+      if (e.repeat || e.ctrlKey && !ctrl || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
       const way = keyWay();
       if (!way) return;
       const gives = meaningsOfKey(e.code, way, meant());
@@ -59046,7 +59049,8 @@ if (fuv.x <= 1.0) {
       const gave = down.get(e.code);
       if (!gave) return;
       down.delete(e.code);
-      for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell2(m, false);
+      const still = new Set([...down.values()].flat());
+      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
     };
     const letAllUp = () => {
       for (const [code] of down) onUp({ code });

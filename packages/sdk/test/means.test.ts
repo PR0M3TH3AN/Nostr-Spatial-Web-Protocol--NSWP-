@@ -15,8 +15,8 @@ afterEach(() => {
   delete g.addEventListener;
   delete g.removeEventListener;
 });
-const key = (type: "keydown" | "keyup", code: string, o: { repeat?: boolean; target?: unknown } = {}) => {
-  for (const fn of [...(handlers.get(type) ?? [])]) fn({ code, repeat: !!o.repeat, ctrlKey: false, metaKey: false, altKey: false, target: o.target ?? null });
+const key = (type: "keydown" | "keyup", code: string, o: { repeat?: boolean; target?: unknown; ctrlKey?: boolean } = {}) => {
+  for (const fn of [...(handlers.get(type) ?? [])]) fn({ code, repeat: !!o.repeat, ctrlKey: !!o.ctrlKey, metaKey: false, altKey: false, target: o.target ?? null });
 };
 
 describe("a world's meanings, heard from the table", () => {
@@ -44,6 +44,43 @@ describe("a world's meanings, heard from the table", () => {
       ["crouch", false],
       ["reload", true],
     ]);
+  });
+
+  it("hears crouch on either Ctrl as well as C, at an intense and a casual desk; lets it up with the last key", () => {
+    for (const way of ["intense", "casual"] as const) {
+      const controls = createControls({ title: "The Range" });
+      controls.setMoving(way);
+      const means = controls.means([{ meaning: "crouch" }, { meaning: "use" }]);
+      const heard: [string, unknown][] = [];
+      for (const m of ["crouch", "use"] as const) means.on(m, (v) => void heard.push([m, v]));
+      // A Ctrl key's own keydown carries ctrlKey; its keyup doesn't.
+      key("keydown", "ControlLeft", { ctrlKey: true });
+      expect(means.is("crouch")).toBe(true);
+      key("keyup", "ControlLeft");
+      key("keydown", "ControlRight", { ctrlKey: true });
+      key("keyup", "ControlRight");
+      // Held on two keys at once: still down until the last is let go.
+      key("keydown", "KeyC");
+      key("keydown", "ControlLeft", { ctrlKey: true });
+      key("keyup", "KeyC");
+      expect(means.is("crouch")).toBe(true);
+      key("keyup", "ControlLeft");
+      expect(means.is("crouch")).toBe(false);
+      // A key pressed with Ctrl held is the browser's or the page's: F is not use, C is not crouch.
+      key("keydown", "KeyF", { ctrlKey: true });
+      key("keydown", "KeyC", { ctrlKey: true });
+      key("keyup", "KeyF");
+      key("keyup", "KeyC");
+      expect(heard).toEqual([
+        ["crouch", true],
+        ["crouch", false],
+        ["crouch", true],
+        ["crouch", false],
+        ["crouch", true],
+        ["crouch", false],
+      ]);
+      means.done();
+    }
   });
 
   it("leaves keys alone while the visitor writes, while their menu is up, in a headset and on a phone", () => {

@@ -92,7 +92,7 @@ gives its words to show. Some of it:
 | reload | B or Y on the hand that holds it | R | R | The Reload button |
 | take | Grip | F | Click | Tap |
 | jump | A or X | Space | Space | The Jump button |
-| crouch | Crouch down | C | C | The Crouch button |
+| crouch | Crouch down | Ctrl or C | Ctrl or C | The Crouch button |
 | throw | Swing and open your hand | Hold F, let go | Drag | Swipe |
 
 The table says how each meaning will be given. Not all of it is built:

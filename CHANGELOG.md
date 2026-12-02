@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Crouch on Ctrl at a desk** (keys held while playing, step 1; core `MeaningBinding.also`, `MEANING_TABLE`, `meaningsOfKey`; SDK `means.ts`). At an intense and a casual desk, crouch is held on the left Ctrl, and on the right Ctrl and C as well; the table says "Ctrl or C". A binding's `also` names the keys that give its meaning beside its `code`.
+  - The means hub hears a Ctrl key itself. A key pressed with Ctrl held is still never a meaning: it is the browser's or the page's.
+  - A meaning held on two keys at once (Ctrl and C) is let up with the last of them.
+  - Ctrl held in a browser still reaches the browser's own shortcuts (Ctrl+W closes the tab). Holding them while playing is step 2 (`keepOpen`).
+
 - **`npm run template:parity` also watches what each page imports from the kit** (`scripts/template-parity.mjs`, `kitImports`). A kit function our worlds' page imports and the template's doesn't fails the check, unless it is written down. The touch pad's `createTouchPad` and `padMeanings` showed only this way. Against the template as it was on 2026-12-02 before its frame guard, it names `createFrameGuard`. Written down today:
   - the pad, until the release that vendors it;
   - our worlds' own building kit, Docents and figures;

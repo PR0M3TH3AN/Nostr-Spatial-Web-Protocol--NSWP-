@@ -120,7 +120,9 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     return way === "intense" || way === "casual" ? way : null;
   };
   const onDown = (e: KeyboardEvent) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    // A Ctrl key itself is a meaning's key (crouch); a key pressed with Ctrl held is the browser's or the page's.
+    const ctrl = e.code === "ControlLeft" || e.code === "ControlRight";
+    if (e.repeat || (e.ctrlKey && !ctrl) || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
     const way = keyWay();
     if (!way) return;
     const gives = meaningsOfKey(e.code, way, meant());
@@ -135,7 +137,9 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     const gave = down.get(e.code);
     if (!gave) return;
     down.delete(e.code);
-    for (const m of gave) if (MEANINGS[m] === "hold" || MEANINGS[m] === "release") tell(m, false);
+    // A meaning held by two keys at once (Ctrl and C) is let up with the last of them.
+    const still = new Set([...down.values()].flat());
+    for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell(m, false);
   };
   // Away from the page, nothing stays held.
   const letAllUp = () => {

@@ -33,10 +33,15 @@ describe("the meanings and the one table", () => {
     expect(meaningsOfKey("KeyF", "intense", ["use", "fire", "take"])).toEqual(["use", "take"]);
     expect(MEANING_TABLE.intense.fire).toMatchObject({ mouse: 0, hold: true });
     // Crouch is held by default.
-    expect(MEANING_TABLE.intense.crouch).toMatchObject({ code: "KeyC", hold: true });
+    expect(MEANING_TABLE.intense.crouch).toMatchObject({ say: "Ctrl or C", code: "ControlLeft", hold: true });
+    expect(MEANING_TABLE.casual.crouch).toEqual(MEANING_TABLE.intense.crouch);
     // The number row chooses only where `choose` is meant.
     expect(meaningsOfKey("Digit3", "intense", ["choose"])).toEqual(["choose"]);
     expect(meaningsOfKey("Digit3", "intense", ["use"])).toEqual([]);
+    // A binding's other keys give it too: crouch on either Ctrl and on C.
+    for (const code of ["ControlLeft", "ControlRight", "KeyC"]) expect(meaningsOfKey(code, "casual", ["crouch"]), code).toEqual(["crouch"]);
+    expect(meaningsOfKey("KeyX", "intense", ["crouch"], { crouch: { say: "X", code: "KeyX", also: "KeyY" } })).toEqual(["crouch"]);
+    expect(meaningsOfKey("KeyY", "intense", ["crouch"], { crouch: { say: "X", code: "KeyX", also: "KeyY" } })).toEqual([]);
     expect(CHOOSE_KEYS).toHaveLength(9);
   });
 
