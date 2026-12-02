@@ -38,11 +38,14 @@ contains every part:
   input `holding`, `menuOpen` and `onSecond`; the template's gives none.
   So in a world made from the template B and Y are always the menu, and
   Reload was not on the holding hand's B or Y (kit 0.109.0's change never
-  reached it). **Mended** 2026-12-02 (template PR 166). The builder's
-  trial on the template before it also failed with nothing held: B and Y
-  did not both open and close the menu. So the starter world, live on kit
-  0.110.0, likely has that fault in a headset until the next release;
-  not seen on a real headset.
+  reached it). **Mended** 2026-12-02 (template PR 166). So in the
+  starter world, live on kit 0.110.0, B and Y are always the menu in a
+  headset, which works, and Reload is not on them, until the next
+  release. (Corrected the same day: the builder's first run of the trial
+  on the template before the fix also failed its nothing-held check, and
+  the orchestrator wrote that the menu was faulty there. Run again on
+  that build's own files it passed; the first failure was most likely a
+  slow press on a busy machine. Not seen on a real headset either way.)
 - **Items in play, scores and achievements** reach no scene's code
   (`play-from-a-worlds-code`).
 - Compared by the builder, 2026-12-02. **Already there:** the said line
