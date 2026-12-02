@@ -1,0 +1,195 @@
+# Making an item
+
+An item is a thing a visitor carries from world to world: a lantern, a mug, a
+toy blaster. It is a signed description that points at its files: a model,
+and optionally sounds, things it sends out, and a small script
+([NSWP-17](../protocol/17-items.md)). This guide goes from a model file to a
+signed item, written from the kit as it is. Where the kit stops, it says so
+and names the backlog entry.
+
+You run the kit's command-line tool (`packages/cli`):
+- in the [world template](https://github.com/PR0M3TH3AN/nswp-world-template),
+  as `node vendor/nswp/nswp-cli.js`;
+- in this repository, as `npm run nswp --`.
+
+The commands below are written as `nswp`.
+
+## The steps
+
+1. **A key.** Signing needs a publisher key. `nswp keygen` writes a new one to
+   a file only you can read (mode 600). Keep it to yourself. Nothing in the kit
+   prints a key or sends it anywhere, and no guide, agent or tool should read it
+   for you.
+
+   ```bash
+   nswp keygen my-key.hex
+   ```
+
+2. **A description from the model.** `make-item` takes a GLB file and writes a
+   description:
+
+   ```bash
+   nswp make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items
+   ```
+
+   - It checks the model against the kit's budget (below) and names the file
+     by its SHA-256, so every copy can be checked.
+   - `--files` copies the model into the folder you serve from.
+   - What it writes is the least an item is: a name (`d`), its title, its
+     model, its size, one box to bump into, and "can be held, in either
+     hand". Materials named `tint:<slot>` become colours the holder can
+     choose.
+   - Anything more you add by hand (below). Where it has to guess how the item
+     is held, it says so.
+
+3. **Its files, online.** The model, and any sounds and script, must be at
+   https addresses under the `--host` you gave. Their SHA-256 must match what
+   the description says.
+
+4. **The words** (below): what it sends out, how many it holds, its sounds and
+   poses, how it is held, its script.
+
+5. **Signing.** `sign-item` signs the description with your key and writes a
+   signed event. It needs no network, and publishes nothing.
+
+   ```bash
+   nswp sign-item lantern.item.json --key-file my-key.hex --out lantern.event.json
+   ```
+
+6. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
+   event to public relays (nos.lol, relay.primal.net, relay.snort.social,
+   nostr.mom, unless `--relays` names others). It publishes to public relays,
+   for good. It asks nothing first.
+
+   ```bash
+   nswp publish lantern.event.json
+   ```
+
+7. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
+   address (`naddr1…`), and "Hold" puts it in your hand in any world whose
+   items rule lets it (`allowed` or `play`, NSWP-17).
+
+## The budget
+
+A model may be at most 2,000,000 bytes, with 20,000 triangles, 40 meshes, 16
+materials, and no picture over 1024 px a side (core `MODEL_BUDGET`). No side of
+an item may be longer than 4 m.
+
+## The words
+
+The core's `buildItem` refuses a description that breaks any of these, and
+`parseItem` reads them (`packages/core/src/item.ts`).
+
+| Word | What it says | Most |
+|---|---|---|
+| `title` | Its name, in characters. | 60 |
+| `summary` | A sentence or two about it, in characters. | 280 |
+| `size` | Its box, `[across, up, front to back]`, in metres a side. | 4 |
+| `colliders` | The shapes it is bumped into by: box, sphere or capsule. | 8 |
+| `sounds` | Its own sounds, by name. A sound may have takes (`fire-2`, up to `-4`); one is chosen each time. | 12 |
+| `sends` | The things it sends out: each with a model, a size, its flight (`speed`, `stick`, `spread`, `lift`) and its sounds. | 4 |
+| `speed` | How fast a thing sent out leaves, in metres a second. | 40 |
+| `trail` | The trail behind a thing sent out, in seconds of its flight. | 0.6 |
+| `rounds` | How many of a thing it holds, `count`, and how long a reload takes. The kit keeps the count. | 99 |
+| `clips` | Which of its model's animations plays at each moment. | 16 |
+| `tints` | Colours a holder may choose. | 4 |
+| `grips` | Where a hand holds it: one or two grips, each with a palm, the way the fingers run, and how they close. | 2 |
+
+And:
+- **`behaviors`:** what can be done with it: `holdable`, `sittable`,
+  `touchable`, `readable`, `wearable`.
+- **`fits`:** where it goes: `place`, `head`, `back`, `hand-left`,
+  `hand-right`, `side`.
+- **`plays`:** which of its sounds goes with which moment.
+- **The moments:** `held`, `away`, `use`, `reload`, `reloaded`, `empty` and
+  the rest. The `rounds` clip shows the count left: its name has a `#` for the
+  number (`pose#`). A clip named `pose…` stays as it ended.
+- **`effects`:** what a thing sent out does to a person it reaches: for now,
+  takes from their health.
+- **`does`:** the words for its two presses, `use` and `second` ("Fire",
+  "Reload").
+- **`aim`:** the point you look along when it is raised to the eye, and how
+  far it zooms.
+- **`carry`:** how it hangs when not aimed: `side`, `level`, `front`, `aimed`
+  or `shoulder`.
+- **`muzzle`:** where what it sends out leaves from.
+
+## Its script
+
+An item that does something has a short script. It runs only on its
+carrier's device, after they have said yes to that script once. It runs
+shut away in a worker, in a sandboxed frame of its own (`item-box`).
+
+It is told:
+- of its own item: `held`, `away`, `use`, `second`;
+- of its count: `sent` (with how many are left), `empty`, `reloading`,
+  `reloaded`;
+- of the passing of time: `tick`.
+
+It may ask for `play` (one of its own sounds), `clip` (one of its own
+animations), `send` (one of the things it describes), `show` (a few words, a
+counter) and `reload`, and set a timer (`item.after`). Each ask has a rate the
+kit keeps (core `ITEM_ASKS`).
+
+It may not:
+- reach the network, any storage, the world or the visitor;
+- learn whether what it sent hit anything.
+
+It may be at most 64,000 bytes. It is stopped if it doesn't answer for 3 s.
+A visitor's press does nothing for an item with a script that isn't running.
+
+## A worked example: the dart blaster
+
+The kit's own dart blaster is in [`sites/items/items.json`](../sites/items/items.json),
+made by `scripts/make-items.mjs`. Its words, apart from its files:
+
+```json
+{
+  "d": "dart-blaster",
+  "size": [0.075, 0.24, 0.306],
+  "behaviors": ["holdable"],
+  "fits": ["hand-left", "hand-right"],
+  "rounds": [{ "of": "dart", "count": 5, "reload": 1.4 }],
+  "clips": { "reload": "reload", "rounds": "pose#" },
+  "plays": { "use": "fire", "reload": "reload", "held": "equip", "away": "unequip" },
+  "effects": [{ "of": "dart", "state": "health", "take": 1 }],
+  "does": { "use": "Fire", "second": "Reload" },
+  "aim": { "at": [0, 0.217, -0.076], "zoom": 0.6 },
+  "carry": "aimed",
+  "muzzle": [0, 0.144, -0.153]
+}
+```
+
+It sends one thing, a `dart`: speed 40, stuck for 3 s where it lands, a
+little spread, a trail of 0.22 s, and a sound for landing, dropping, striking
+someone and the tick of a hit being told. Its script is all of this:
+
+```js
+item.on("use", function () {
+  item.send("dart");
+});
+```
+
+The count, the reload, the sounds and the poses all come from the words; the
+script only says that a press fires. The gate checks this example
+(`packages/core/test/making-an-item.test.ts`):
+- the words above are the blaster's in `items.json`;
+- the script is its script file;
+- every file's SHA-256 is the file's;
+- `buildItem` takes it and `parseItem` reads it back;
+- the limits in the table are the core's.
+
+## Where the kit stops
+
+- **Trying an item before it is signed and published:** no command does it.
+- **Checking a description by itself:** `nswp validate` doesn't take items.
+- **Which word is wrong:** `sign-item` doesn't say which word it refused.
+- **The address:** nothing prints an item's `naddr1…` to put in a bag.
+
+All four are in [items-made-by-strangers](backlog/items-made-by-strangers.md).
+
+- **Script asks NSWP-17 names that aren't built:** glowing, changing its own
+  state, saying what happened to the world. They are in the same entry.
+- **The six starter items' signed copies** (`sites/items/*.event.json`) are
+  older than their words in `items.json`. Signing them again is the owner's
+  step ([how-things-are-held](backlog/how-things-are-held.md)).
