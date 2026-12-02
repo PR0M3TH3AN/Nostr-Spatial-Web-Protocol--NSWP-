@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Fixed: in a headset, the row pointed at in the menu kept its old words after a press** (SDK `console-sheet.ts`; `trials/forward-repaint.mjs`). What is pointed at comes forward as a piece of its own, cut from the menu's picture when the ray first rests on it. A switch row pressed with the ray still on it ("Profile pictures: on", then "off") kept showing the old words until the ray moved off. Now, while the same thing stays pointed at, the piece is cut again whenever the menu is drawn anew, and stays as far forward. Seen in PR 830's picture.
+
 - **A click or a tap on a thing means what the world said of it** (intent in every mode, step 5's second half; SDK `means.ts` (`MeaningSaid.things`, `MeantThing`, `CLICKED_MEANINGS`, `MEAN_REACH`; a listener is told the thing), `ui/model.ts` (`controls.meantThings`, `controls.meanOn`), `sites/shared/world.ts`; `trials/clicks-by-meaning.mjs`). A world names the things a meaning is meant on (`controls.means([{ meaning: "take", says: "Take the ball", things: [ball] }])`). At a casual desk and on a phone, a click or a tap on one tells the world that meaning, with that thing. Further than 2 m along the floor, the visitor walks there first, stopping just inside the reach, clear of the bar at the foot of the view, and it is meant if they got there. `fire` reaches anything in view. A hold such as `fire` is given and let go at once. The pointer over such a thing shows the world's words beside the controls, and a hand. It is given by a click for `use`, `interact`, `take`, `let-go`, `fire`, `strike` and `choose`. Nothing live says any things yet.
 
 ## 0.110.0

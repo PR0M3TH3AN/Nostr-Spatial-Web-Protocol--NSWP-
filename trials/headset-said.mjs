@@ -140,7 +140,7 @@ try {
   check("gone after as long as the desk's strip keeps it (about 5 s for these words)", !!gone && lasted > 3.5 && lasted < 7, { lasted });
   await ev(() => window.__nswpTest.breakWorldUpdate(false));
 
-  // ---- The menu open on the Bag tab: "Put … away" pressed with the trigger says "Put away.", under the menu.
+  // ---- The menu open: a row of the People tab pressed with the trigger says its words, under the menu.
   await press("left", "y-button");
   const openNow = await until(() => ev(() => window.__nswpTest.console.describe().open), 5000);
   check("Y on the free hand opens the menu", !!openNow, await ev(() => window.__nswpTest.console.describe()));
