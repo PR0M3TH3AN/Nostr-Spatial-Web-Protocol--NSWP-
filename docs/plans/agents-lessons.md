@@ -1952,6 +1952,30 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The browser's own close shortcuts, while a game is played (D194, 2026-12-02; free)
+
+- **The owner, playing the yard:** "using shift while pressing W seems to
+  close the browser window", then "maybe i hit ctrl. either way that needs
+  to be disabled".
+- **What it was:** nothing in the page or the kit closes a window. Ctrl+W
+  closes a tab and Ctrl+Shift+W the whole window in Chromium browsers, and
+  no page can turn those off in an ordinary tab.
+- **`embed/keep-open.ts`:** while a game is played, the browser asks before
+  the page is left; in full screen the game's keys (W, A, S, D and others,
+  not Escape) are held for the page with the Keyboard Lock API, so Ctrl+W
+  is only W. In the yard with the mouse aiming, the first press on the view
+  goes full screen. "Playing" means fighting in the yard or holding the
+  blaster in a room.
+- **Checked:** three tests; type check clean; in the page, no prompt outside
+  the yard, a prompt while fighting, full screen and keys held after a
+  press, both given back on leaving. The full gate was not run. **Not
+  checked, and it matters:** the real shortcut in the owner's Brave. A test
+  browser's key presses are not browser shortcuts, so nothing there proves
+  the window stays open. The owner has to try it. On `agents/playground`,
+  not merged.
+- *For the kit* (`docs/backlog/keys-held-while-playing.md`): every world
+  played with W, Shift and Ctrl has the same trap.
+
 ## A second level from a rules file alone: the watch (D193, 2026-12-02; free)
 
 - **The owner,** asked what next: "Sentry level".
