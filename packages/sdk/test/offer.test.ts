@@ -157,4 +157,27 @@ describe("a place's offer", () => {
     expect(JSON.stringify(rows)).not.toMatch(/"bar":true/);
     expect(JSON.stringify(up.hand ?? [])).not.toMatch(/offer-/);
   });
+
+  it("a pad taken on a touch screen puts the kit's stick and buttons up, and the place left puts them away", async () => {
+    const c = createControls({ title: "The Range" });
+    c.setMoving("touch");
+    const offered = c.offer({ pad: true, says: "Played with a stick and buttons." });
+    await settle();
+    expect(c.pad).toBe(false);
+    expect(c.view().pad).toBe(false);
+    c.run("offer-1-show");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(offered.taken).toBe(true);
+    expect(c.pad).toBe(true);
+    expect(c.view().pad).toBe(true);
+    offered.done();
+    expect(c.pad).toBe(false);
+    // Turned down, nothing comes up.
+    const again = c.offer({ pad: true, says: "Again." });
+    await settle();
+    c.run("offer-2-not-now");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.pad).toBe(false);
+    again.done();
+  });
 });

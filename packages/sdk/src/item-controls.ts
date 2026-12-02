@@ -72,8 +72,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const refresh = () => {
     const now = does();
     const onTouch = touch();
-    // Under the thumb, on a touch screen, while there is something to press and nothing is over the view.
-    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() ? now : null, thumbSide(), controls.theme);
+    // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
+    // the kit's own stick and buttons are up, whose Fire and Reload are these (touch-pad.ts).
+    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls.pad ? now : null, thumbSide(), controls.theme);
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
     const taken = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;

@@ -59096,6 +59096,10 @@ if (fuv.x <= 1.0) {
           }
         return out;
       },
+      give(meaning, value) {
+        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+        tell2(meaning, value);
+      },
       meanOn(meaning, thing) {
         if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
         for (const s of [...sets]) {
@@ -59157,6 +59161,8 @@ if (fuv.x <= 1.0) {
     const said2 = /* @__PURE__ */ new Set();
     const declined = /* @__PURE__ */ new Set();
     let next = 1;
+    const padsTaken = /* @__PURE__ */ new Set();
+    const tellPad = () => host.setPad?.(padsTaken.size > 0);
     let timer = null;
     let stopWatching = null;
     const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
@@ -59175,6 +59181,10 @@ if (fuv.x <= 1.0) {
       host.remove(id2.show);
       host.remove(id2.notNow);
       if (e.kind) declined.delete(e.kind);
+      if (e.kind === "pad") {
+        padsTaken.add(e.n);
+        tellPad();
+      }
       answer(e, true);
       settle(e);
     };
@@ -59243,6 +59253,7 @@ ${e.o.says}`;
           host.remove(id2.show);
           host.remove(id2.notNow);
           if (e.taken === null) answer(e, false);
+          if (padsTaken.delete(e.n)) tellPad();
           settle(e);
         }
       };
@@ -59587,6 +59598,7 @@ ${e.o.says}`;
     let loading4 = null;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
     let playing = false;
+    let padUp = false;
     const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
@@ -59736,6 +59748,7 @@ ${e.o.says}`;
           presence: drawnAs(),
           level: presence3,
           playing,
+          pad: padUp,
           corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -59756,7 +59769,8 @@ ${e.o.says}`;
           run: (id2) => controls2.run(id2),
           moving: () => movingAs,
           showing: () => controls2.view().sections.map((x) => x.id),
-          subscribe: (fn) => controls2.subscribe(fn)
+          subscribe: (fn) => controls2.subscribe(fn),
+          setPad: (on3) => controls2.setPad(on3)
         }));
         return offers3(o);
       },
@@ -59765,6 +59779,20 @@ ${e.o.says}`;
       },
       meantThings() {
         return meansHub.things();
+      },
+      meant() {
+        return meansHub.meant();
+      },
+      mean(meaning, value) {
+        meansHub.give(meaning, value);
+      },
+      setPad(on3) {
+        if (on3 === padUp) return;
+        padUp = on3;
+        changed();
+      },
+      get pad() {
+        return padUp;
       },
       meanOn(meaning, thing) {
         meansHub.meanOn(meaning, thing);
@@ -60876,6 +60904,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host([data-presence="quiet"]) .quiet { display: grid; }
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
+:host([data-pad]) .bar { display: none !important; }
 :host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
 :host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
@@ -60885,6 +60914,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* With no hotbar under it, the sheet opens in the middle of the bottom edge, clear of the corners. */
 :host(:not([data-bar])) .sheet { bottom: max(72px, env(safe-area-inset-bottom)); }
 :host(:not([data-bar])) .says { bottom: max(72px, env(safe-area-inset-bottom)); }
+/* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
+:host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
@@ -60991,7 +61022,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const title = el("b");
     const address = el("span", { class: "mono" });
     const id2 = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
-    const barShown = (presence3) => presence3 === "full" || presence3 === "quiet" && startingForm() === "touch";
+    const barShown = (presence3, pad = false) => !pad && (presence3 === "full" || presence3 === "quiet" && startingForm() === "touch");
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
     const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
@@ -61752,7 +61783,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.style.setProperty("--s", String(t.scale));
       host.classList.toggle("moving", t.motion);
       host.dataset.presence = view2.presence;
-      host.toggleAttribute("data-bar", barShown(view2.presence));
+      host.toggleAttribute("data-bar", barShown(view2.presence, view2.pad));
+      host.toggleAttribute("data-pad", view2.pad);
       host.dataset.corner = view2.corner;
       host.classList.toggle("no-menu-key", view2.keys.menu === null);
       host.classList.toggle("no-hotbar-keys", !view2.keys.hotbar);
@@ -61796,7 +61828,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (now === drawn2) return;
       drawn2 = now;
       const here = view2.sections.find((s) => s.id === section);
-      pinIt.hidden = !here || !barShown(view2.presence);
+      pinIt.hidden = !here || !barShown(view2.presence, view2.pad);
       pinIt.setAttribute("aria-pressed", String(!!here?.pinned));
       pinIt.disabled = !here?.pinned && view2.pinsFull;
       pinWords.textContent = here?.pinned ? "On your bar. Take it off" : view2.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
@@ -62239,7 +62271,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return [id2, menu2, quiet, bar, target2, loadingLine2, sheet, ...chatState === "open" ? [chat] : []].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }));
       },
       cover() {
-        if (host.hidden || !barShown(controls2.presence)) return { top: 0, bottom: 0, left: 0, right: 0 };
+        if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
         const low = bar.getBoundingClientRect();
         const high = id2.getBoundingClientRect();
         return { top: Math.round(high.bottom), bottom: Math.round(innerHeight - low.top), left: 0, right: 0 };
@@ -65176,7 +65208,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const refresh = () => {
       const now = does();
       const onTouch = touch();
-      thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() ? now : null, thumbSide(), controls2.theme);
+      thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
       const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
       if (key === shown4) return;
       const taken = !shown4.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown4;

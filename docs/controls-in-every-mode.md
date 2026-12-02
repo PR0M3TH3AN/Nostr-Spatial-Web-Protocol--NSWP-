@@ -97,8 +97,9 @@ gives its words to show. Some of it:
 
 The table says how each meaning will be given. Not all of it is built:
 
-- **Built, and heard by a world's `means`:** every key at a desk, and a
-  click or a tap on a thing (below).
+- **Built, and heard by a world's `means`:** every key at a desk, a click or
+  a tap on a thing (below), and a touch screen's Fire, Reload and Crouch
+  buttons while the kit's stick and buttons are up (below).
 - **Built, and the kit's own or the held item's:**
   - a desk's mouse buttons;
   - a headset's trigger, grip, B or Y and A or X;
@@ -109,9 +110,6 @@ The table says how each meaning will be given. Not all of it is built:
   A world hears what these do (a jump, where a shot came to rest, a strike on
   a thing it made grabbable). It doesn't hear the press itself.
 - **Not built:**
-  - a phone's stick and its Crouch button (step 6 of
-    [the plan](plans/intent-in-every-mode.md), backlog
-    [intent-in-every-mode](backlog/intent-in-every-mode.md));
   - a casual desk's drag to throw, and a phone's swipe;
   - steer, speed, brake, pitch and roll in any way (step 7);
   - a visitor's own keys over the table (remapping, step 8);
@@ -187,8 +185,18 @@ offered.done();   // as the place is left
   where the stick and buttons are "Controls".
 - **Taken at a casual desk,** the visitor moves the intense way, by the same
   switch as their own row in Moving.
-- **Taken on a phone,** you are told it was taken. The kit's own stick and
-  buttons are not built yet (step 6), so until then your world draws its own.
+- **Taken on a phone,** you are told it was taken, and the kit's own stick and
+  buttons come up until the place is left (`offered.done()`), upright and on
+  its side alike, and the bar steps aside while they are up:
+  - the stick under the left thumb walks, and pushed right out, runs;
+  - Fire large, with Reload and Crouch small, round the corner on the right.
+    Each gives its meaning to your `means`, and Fire and Reload are the held
+    item's own presses too;
+  - a button shows only where something here means it, or the held item has
+    that press;
+  - the held thing is laid out with them, low and right of the middle and
+    clear of every button (`HELD_HOLD_TOUCH` upright, the desk's hold on its
+    side). The view between still drags to look.
 - **Turned down,** you are told `false`, and that kind is turned down for the
   visit: a later offer of the same kind, whatever its words, comes up already
   turned down. Its row is in Moving only, nothing is on the bar or said, and

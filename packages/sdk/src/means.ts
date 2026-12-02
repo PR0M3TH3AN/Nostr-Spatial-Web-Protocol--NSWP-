@@ -80,6 +80,8 @@ interface Hub {
   things(): MeantThing[];
   /** A click or a tap on a thing: its meaning is told to whoever said it of that thing, with the thing. */
   meanOn(meaning: Meaning, thing: unknown): void;
+  /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button): as a key gives it. */
+  give(meaning: Meaning, value: MeantValue): void;
 }
 
 /**
@@ -186,6 +188,10 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
           }
         }
       return out;
+    },
+    give(meaning, value) {
+      if (!isMeaning(meaning) || (typeof value !== "boolean" && !Number.isFinite(value))) return;
+      tell(meaning, value);
     },
     meanOn(meaning, thing) {
       if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;

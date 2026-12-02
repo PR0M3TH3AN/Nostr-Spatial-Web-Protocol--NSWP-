@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit's own stick and buttons on a touch screen** (intent in every mode, step 6; SDK `touch-pad.ts` (`createTouchPad`, `TouchPad`, `PadButtons`, `RUN_PAST`, `STICK_REST`, `PAD_SIZES`), `held-view.ts` (`HELD_HOLD_TOUCH`), `offer.ts`, `ui/model.ts` (`controls.pad`, `setPad`, `meant`, `mean`), `ui/hud.ts`, `item-controls.ts`, `sites/shared/world.ts`; `trials/phone-pad.mjs`). Where a place's `controls.offer({ pad })` is taken on a touch screen, the kit's own stick and buttons come up until the place is left.
+  - The stick under the left thumb walks; pushed right out, it runs.
+  - Fire large, with Reload and Crouch small, round the corner on the right: upright, Reload above Fire and Crouch below; on its side, up the right edge.
+  - Each button gives its meaning to a world's `means` (`controls.mean`), and Fire and Reload are the held item's own presses too. A button shows only where something means it.
+  - The held thing is laid out with them, clear of every part: upright `HELD_HOLD_TOUCH` (across 0.59), on its side the desk's hold.
+  - While the pad is up the bar steps aside, upright and on its side (the owner, 2026-12-02); the title and the mark stay. The thumb buttons give way to it, and what is said stands over the stick.
+
 - **A check that the world template's page does for a visitor what our worlds' page does: `npm run template:parity`** (`scripts/template-parity.mjs`, `scripts/template-parity.json`).
   - It reads both pages as text: the options each hands the kit's `createXrInput`, `createPresence`, `createConsole` and `createFps` (nested ones too, such as `createPresence.arrival.jump`), every `controls.<call>(`, and what each hands a world's own code (`WorldKit` against `SceneContext`).
   - It fails on anything ours has that the template's doesn't, unless it is written down with its reason and the date it was accepted. An entry no longer needed is said.

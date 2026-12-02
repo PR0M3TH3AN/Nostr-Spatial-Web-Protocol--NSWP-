@@ -280,6 +280,8 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
+  pad: boolean;
   corner: Corner;
   keys: UiKeys;
   sections: UiSectionView[];
@@ -344,6 +346,14 @@ export interface Controls {
    * the moment it ends. For the length of a round only, never a whole visit.
    */
   setPlaying(on: boolean): void;
+  /**
+   * A touch screen's stick and buttons are up, or put away (touch-pad.ts): set by the offer when a place's pad is
+   * taken and when it is put away. While they are up the bar steps aside, upright and on its side alike (the owner,
+   * 2026-12-02); the rest stays.
+   */
+  setPad(on: boolean): void;
+  /** Whether a touch screen's stick and buttons are up. */
+  readonly pad: boolean;
   /** Which corner the quiet mark sits in. */
   setCorner(corner: Corner): void;
   /** Which keys the HUD answers to. */
@@ -413,6 +423,10 @@ export interface Controls {
   meantThings(): MeantThing[];
   /** A click or a tap on a thing a world said a meaning of: the world is told it, with the thing. */
   meanOn(meaning: Meaning, thing: unknown): void;
+  /** Every meaning some world's `means` says now: for which of a touch pad's buttons there is anything to do with. */
+  meant(): Meaning[];
+  /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button), as a key gives it. */
+  mean(meaning: Meaning, value: boolean | number): void;
   /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
   readonly chat: UiChat;
   /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */
@@ -627,6 +641,7 @@ export function createControls(opts: ControlsOptions): Controls {
   let loading: UiLoading | null = null;
   let presence: Presence = PRESENCES.includes(opts.presence as Presence) ? (opts.presence as Presence) : "full";
   let playing = false;
+  let padUp = false;
   /** How the controls are drawn: hidden where the world chose it, quiet while a round is played, else full. */
   const drawnAs = (): Presence => (presence === "hidden" ? "hidden" : playing ? "quiet" : "full");
   let corner: Corner = CORNERS.includes(opts.corner as Corner) ? (opts.corner as Corner) : "top-left";
@@ -791,6 +806,7 @@ export function createControls(opts: ControlsOptions): Controls {
         presence: drawnAs(),
         level: presence,
         playing,
+        pad: padUp,
         corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -812,6 +828,7 @@ export function createControls(opts: ControlsOptions): Controls {
         moving: () => movingAs,
         showing: () => controls.view().sections.map((x) => x.id),
         subscribe: (fn) => controls.subscribe(fn),
+        setPad: (on) => controls.setPad(on),
       });
       return offers(o);
     },
@@ -820,6 +837,20 @@ export function createControls(opts: ControlsOptions): Controls {
     },
     meantThings() {
       return meansHub.things();
+    },
+    meant() {
+      return meansHub.meant();
+    },
+    mean(meaning, value) {
+      meansHub.give(meaning, value);
+    },
+    setPad(on) {
+      if (on === padUp) return;
+      padUp = on;
+      changed();
+    },
+    get pad() {
+      return padUp;
     },
     meanOn(meaning, thing) {
       meansHub.meanOn(meaning, thing);

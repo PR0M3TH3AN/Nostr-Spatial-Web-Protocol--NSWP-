@@ -164,4 +164,20 @@ describe("a world's meanings, heard from the table", () => {
       console.warn = was;
     }
   });
+
+  it("hears a touch pad's button as a key is heard: its meaning, held and let go; nothing a world doesn't mean", () => {
+    const controls = createControls({ title: "The Range" });
+    const means = controls.means([{ meaning: "fire" }, { meaning: "crouch" }]);
+    const heard: [string, unknown][] = [];
+    means.on("fire", (v) => void heard.push(["fire", v]));
+    means.on("crouch", (v) => void heard.push(["crouch", v]));
+    expect(controls.meant().sort()).toEqual(["crouch", "fire"]);
+    controls.mean("fire", true);
+    controls.mean("fire", false);
+    controls.mean("crouch", true);
+    controls.mean("reload", true);
+    expect(heard).toEqual([["fire", true], ["fire", false], ["crouch", true]]);
+    means.done();
+    expect(controls.meant()).toEqual([]);
+  });
 });
