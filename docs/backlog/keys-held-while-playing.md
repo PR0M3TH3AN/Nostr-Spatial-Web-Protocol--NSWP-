@@ -8,7 +8,11 @@
   `embed/keep-open.ts`); then the kit and BitPortal's shell. Not briefed for
   the kit; no names given.
 - **State:** built in the playground, not yet tried by the owner in his own
-  browser. Nothing in the kit.
+  browser. In the kit, planned in `docs/plans/keys-held-while-playing.md`:
+  crouch on Ctrl (step 1, PR 863, merged 2026-12-02); asking before
+  leaving, the keys held in full screen and the refusals, with the kit's
+  keys counting as themselves while crouched on Ctrl (step 2, in the pull
+  request after it). Not live until a release has them.
 
 ## What it is
 

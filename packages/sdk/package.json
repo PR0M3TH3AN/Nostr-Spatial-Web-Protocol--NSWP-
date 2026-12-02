@@ -12,7 +12,8 @@
     "./menu": "./src/menu.ts",
     "./menu-above": "./src/menu-above.ts",
     "./bag": "./src/bag-entry.ts",
-    "./terminal": "./src/terminal.ts"
+    "./terminal": "./src/terminal.ts",
+    "./keep-open": "./src/keep-open.ts"
   },
   "peerDependencies": {
     "three": ">=0.170.0"

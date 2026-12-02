@@ -155,6 +155,21 @@
       "name": "import.worldGate",
       "reason": "A paid or shut world's gate: not wanted in the template now (the owner, 2026-12-02).",
       "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.keepOpen",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.onMoving",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.view",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
     }
   ]
 }

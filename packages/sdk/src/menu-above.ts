@@ -15,6 +15,7 @@
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
 import { framed, hearClientMenu, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { plainPress } from "./means.js";
 import { loadPicture } from "./picture.js";
 import { changeSettings, currentSettings } from "./settings.js";
 import { KIT_QUESTION_TABS, type Controls, type UiCard, type UiItemView, type UiView } from "./ui/model.js";
@@ -496,7 +497,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (!has || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (!has || !plainPress(e) || typing(e)) return;
     if (e.code === SUMMON_KEY) {
       // The summons is the visitor's whatever the world has done with its keys, and the world never hears it.
       e.preventDefault();
@@ -511,7 +512,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (view.keys.hotbar && view.presence === "full" && (MENU_KEYS as readonly string[]).includes(e.key) && /^[1-9]$/.test(e.key)) tell(e.key as MenuKey);
   };
   const swallow = (e: KeyboardEvent) => {
-    if (has && e.code === SUMMON_KEY && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+    if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
   };
   const listening = { capture: true } as const;
   keys?.addEventListener("keydown", onKey as EventListener, listening);

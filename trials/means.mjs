@@ -60,7 +60,7 @@ try {
   await page.keyboard.press("r");
   await page.waitForTimeout(200);
   check("intense: F, C held and let up, R, each heard as meant", JSON.stringify(await heard()) === JSON.stringify([["use", true], ["crouch", true], ["crouch", false], ["reload", true]]) && crouching, { heard: await heard(), crouching });
-  // ---- Crouch on either Ctrl too (keys plan, step 1); a key pressed with Ctrl held is not a meaning.
+  // ---- Crouch on either Ctrl too (keys plan, step 1); crouched on Ctrl, F is use as crouched on C (step 2).
   const ctrlHeld = async (key) => {
     await page.evaluate(() => (window.__heard.length = 0));
     await page.keyboard.down(key);
@@ -73,7 +73,7 @@ try {
   const crouchOnly = JSON.stringify([["crouch", true], ["crouch", false]]);
   for (const key of ["ControlLeft", "ControlRight"]) {
     const got = await ctrlHeld(key);
-    check(`intense: ${key} held crouches and let up stands; F with it held is not use`, got.down && !got.up && JSON.stringify(got.heard) === crouchOnly, got);
+    check(`intense: ${key} held crouches and let up stands; F with it held is use`, got.down && !got.up && JSON.stringify(got.heard) === JSON.stringify([["crouch", true], ["use", true], ["crouch", false]]), got);
   }
   // ---- The number row while `choose` is meant: chosen, and the bar's keys wait; back to the bar after.
   const barBefore = await page.evaluate(() => window.__nswpTest.controls.view().keys.hotbar);

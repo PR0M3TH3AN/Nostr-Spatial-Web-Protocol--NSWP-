@@ -25,6 +25,7 @@
  */
 import type * as THREE from "three";
 import type { Play } from "./play.js";
+import { plainPress } from "./means.js";
 import type { Controls } from "./ui/model.js";
 import { meaningBindings } from "@nswp/core";
 import { currentForm } from "./form.js";
@@ -153,7 +154,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (!document.pointerLockElement) sight(false);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
   };
   o.dom?.addEventListener("mousedown", onDown);
   o.dom?.addEventListener("contextmenu", onMenu);

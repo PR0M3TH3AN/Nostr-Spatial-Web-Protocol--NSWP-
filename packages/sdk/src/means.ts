@@ -51,6 +51,20 @@ export const MEAN_REACH = 2;
  */
 export const MEANT_THINGS_MOST = 200;
 
+// ---- Crouch held on Ctrl (docs/plans/keys-held-while-playing.md, section 4): while it is, Ctrl is crouch and not a
+// shortcut, so the kit's other keys count as themselves (Space jumps, F uses, R reloads, M is the menu), as they do
+// crouched on C. Across the page: whichever hub heard the Ctrl key.
+const ctrlCrouching = new Set<object>();
+const isCtrl = (code: string): boolean => code === "ControlLeft" || code === "ControlRight";
+/** Whether crouch is held on a Ctrl key just now, somewhere on this page. */
+export const crouchOnCtrl = (): boolean => ctrlCrouching.size > 0;
+/**
+ * Whether a key press is plain for the kit's own keys: no Alt or Meta, and no Ctrl unless the Ctrl held is crouch.
+ * Every key of the kit's that refused Ctrl asks this instead, so crouched on Ctrl a player does what they could
+ * crouched on C.
+ */
+export const plainPress = (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey">): boolean => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
+
 /** A thing a click or a tap means something on, now: the first meaning said for it, in the world's order. */
 export interface MeantThing {
   meaning: Meaning;
@@ -120,14 +134,15 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     return way === "intense" || way === "casual" ? way : null;
   };
   const onDown = (e: KeyboardEvent) => {
-    // A Ctrl key itself is a meaning's key (crouch); a key pressed with Ctrl held is the browser's or the page's.
-    const ctrl = e.code === "ControlLeft" || e.code === "ControlRight";
-    if (e.repeat || (e.ctrlKey && !ctrl) || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    // A Ctrl key itself is a meaning's key (crouch). A key pressed with Ctrl held is the browser's or the page's,
+    // unless that Ctrl is crouch: then it is the key it is.
+    if (e.repeat || (e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl()) || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
     const way = keyWay();
     if (!way) return;
     const gives = meaningsOfKey(e.code, way, meant());
     if (!gives.length) return;
     down.set(e.code, gives);
+    if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
     for (const m of gives) {
       if (m === "choose") tell(m, (CHOOSE_KEYS as readonly string[]).indexOf(e.code) + 1);
       else tell(m, true);
@@ -137,6 +152,7 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     const gave = down.get(e.code);
     if (!gave) return;
     down.delete(e.code);
+    if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
     // A meaning held by two keys at once (Ctrl and C) is let up with the last of them.
     const still = new Set([...down.values()].flat());
     for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell(m, false);

@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.
+  - While a round is played (`setPlaying`), leaving the page asks first, in the browser's own words. Never through the kit's own ways out: a door, home, the doors, the page loaded afresh.
+  - In full screen at a desk, the game's keys are held with Escape where the browser lets it (Chromium's), so Ctrl+W there is only W. One lock for the page: Escape and the game's keys are asked for together. Given back out of full screen, in a headset, and while the page is hidden. Where the browser can't hold keys (Firefox, Safari), the kit says so once.
+  - While the game's keys are in use, Ctrl (or Cmd) with one of them has its browser shortcut refused, never in a box being typed in. Ctrl+W, Ctrl+T and Ctrl+N no page may refuse.
+  - Crouched on Ctrl, the kit's other keys count as themselves, as crouched on C: Space jumps, F uses, R reloads and M is the menu; the bar's number keys and the summons ask the same rule (the orchestrator, 2026-12-02). Step 1's "a key pressed with Ctrl held is never a meaning" holds only while Ctrl isn't crouch.
+
 - **`npm run template:parity` no longer writes down the Help tab's kit words or a doorway's ripple** (`scripts/template-parity.json`): the template's page has both now (template PR 171, `helpWords` and `ripplePortal`, on the vendored kit 0.111.0).
 
 - **Crouch on Ctrl at a desk** (keys held while playing, step 1; core `MeaningBinding.also`, `MEANING_TABLE`, `meaningsOfKey`; SDK `means.ts`). At an intense and a casual desk, crouch is held on the left Ctrl, and on the right Ctrl and C as well; the table says "Ctrl or C". A binding's `also` names the keys that give its meaning beside its `code`.

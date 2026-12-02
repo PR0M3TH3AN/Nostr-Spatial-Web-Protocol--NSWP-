@@ -78,6 +78,43 @@ describe("holding Escape in fullscreen", () => {
   });
 });
 
+describe("one lock for the page: Escape and a game's keys together (holdKeys)", () => {
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+  };
+  it("asks for Escape and the game's keys in one call while the screen is filled, and Escape alone once they're given back", async () => {
+    fs.watchEscape();
+    const giveBack = fs.holdKeys(["KeyW", "KeyR"]);
+    // Not filled: nothing asked.
+    expect(locked).toEqual([]);
+    fill();
+    await settle();
+    expect(locked.at(-1)).toEqual(["Escape", "KeyW", "KeyR"]);
+    expect(fs.escapeHeld()).toBe(true);
+    expect(fs.keysHeld()).toEqual(["Escape", "KeyW", "KeyR"]);
+    giveBack();
+    await settle();
+    expect(locked.at(-1)).toEqual(["Escape"]);
+    expect(fs.escapeHeld()).toBe(true);
+    unfill();
+    expect(locked.at(-1)).toEqual([]);
+    expect(fs.keysHeld()).toEqual([]);
+  });
+
+  it("holds a game's keys without Escape where the kit doesn't watch it (a client's own page), and none out of fullscreen", async () => {
+    const giveBack = fs.holdKeys(["KeyW"]);
+    fill();
+    await settle();
+    expect(locked).toEqual([["KeyW"]]);
+    expect(fs.escapeHeld()).toBe(false);
+    unfill();
+    expect(locked.at(-1)).toEqual([]);
+    giveBack();
+    expect(locked).toHaveLength(2);
+    expect(fs.canHoldKeys()).toBe(true);
+  });
+});
+
 describe("holding Escape where the browser won't", () => {
   beforeEach(async () => {
     lockOffered = false;

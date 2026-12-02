@@ -22,6 +22,7 @@
  */
 import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from "@nswp/core";
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
+import { plainPress } from "../means.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -2015,7 +2016,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (pin) openPin(pin.id);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     // Escape: in fullscreen, where the page holds the key, the first opens the menu and the next leaves fullscreen
@@ -2084,7 +2085,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // can neither take the gesture nor be disturbed by it.
   const onSummonKey = (e: KeyboardEvent) => {
     // With only the chat's pane, the summons is the world's end of the port's to hear, and to say upward.
-    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
@@ -2092,7 +2093,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!e.repeat) setOpen(!open);
   };
   const swallow = (e: KeyboardEvent) => {
-    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
   };
   const hold = createHoldWatch({
     onHeld: () => {

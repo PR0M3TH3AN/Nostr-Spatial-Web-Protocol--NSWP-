@@ -24,6 +24,7 @@
  */
 import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
+import { plainPress } from "./means.js";
 import { startingForm } from "./form.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
@@ -309,7 +310,7 @@ export function createFps(o: FpsOptions): Fps {
       if (e.code.startsWith("Arrow")) e.preventDefault();
       return;
     }
-    if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) o.onUse();
+    if (e.code === "KeyF" && !e.repeat && plainPress(e)) o.onUse();
   };
   const onKeyUp = (e: KeyboardEvent) => {
     const which = heldKey(e.code);
