@@ -2,10 +2,19 @@
  * The Grove: a ring of seats round a hearth, under lantern trees.
  * It exists for sitting down and talking with whoever else is here.
  */
-import { addBench, addCrystal, addLamp, addTree } from "nswp-sdk/home";
+import * as THREE from "three";
+import { addBench, addCrystal, addLamp, addTree, MeshBuilder } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
 
 const HEARTH: [number, number] = [0, -2];
+/** How far from the hearth the Grove's ground goes: where a visitor may stand, and a thrown ball may come down. */
+const REACH = 15;
+/** The ball's stand: in front of the hearth, on the side left open towards the way in, clear of the path. */
+const STAND: [number, number] = [1.1, 0.1];
+const STAND_TOP = 0.8;
+const BALL = 0.065;
+/** How long a thrown ball lies where it came to rest before it is back on its stand, in seconds. */
+const BALL_BACK = 10;
 
 void startWorld({
   site: "grove",
@@ -24,7 +33,7 @@ void startWorld({
     { to: "observatory", label: "The Observatory", position: [3.2, 0, -9] },
   ],
   middle: HEARTH,
-  reach: 15,
+  reach: REACH,
   build(kit) {
     const grove = kit.builder;
     const leaf = grove.tone.clone().lerp(kit.accent, 0.035);
@@ -59,5 +68,54 @@ void startWorld({
     for (let i = 0; i < 26; i++) tree(16 + i, (i / 26) * Math.PI * 2, 14 + ((i * 7) % 5) * 2.3);
     addCrystal(grove, 0.7, 9, [-6.2, 0, 1.4], 140);
     addCrystal(grove, 0.55, 2, [6.4, 0, -0.6], 250);
+
+    // A ball to throw, on a low stand by the hearth (the owner, 2026-12-01: "Yes, add the ball"). In a headset it is
+    // taken with the grip and leaves with the hand's own speed and way when the hand opens (the kit's throw, no help);
+    // at a desk and on a phone it is a ball on a stand. It is this visitor's own: nobody else sees it thrown. Made here,
+    // in code: no file, no item.
+    grove.at([STAND[0], 0, STAND[1]]);
+    grove.lathe([[0.15, 0], [0.15, 0.04], [0.05, 0.09], [0.035, STAND_TOP - 0.06], [0.09, STAND_TOP - 0.02], [0.1, STAND_TOP], [0.0005, STAND_TOP - 0.015]], [0, 0, 0], 10, (row) => (row === 4 ? { glow: 0.6 } : { shade: 1 }));
+    const round = new MeshBuilder().at();
+    round.tone = kit.soft.clone();
+    round.light = kit.accent.clone();
+    const sides = 9;
+    round.lathe(Array.from({ length: sides }, (_, i) => {
+      const a = -Math.PI / 2 + (i / (sides - 1)) * Math.PI;
+      return [Math.max(0.0005, Math.cos(a) * BALL), Math.sin(a) * BALL] as [number, number];
+    }), [0, 0, 0], 12, (row) => (row === 4 ? { glow: 0.9 } : { shade: 0.9 + (row % 2) * 0.2 }));
+    const ball = round.build(kit.alloy({ gloss: 0.8 }));
+    ball.name = "grove-ball";
+    const home = new THREE.Vector3(STAND[0], STAND_TOP + BALL, STAND[1]);
+    ball.position.copy(home);
+    kit.scene.add(ball);
+    let held = false;
+    /** When it came to rest where it is, off its stand, by the clock (seconds), or null while it moves. */
+    let restedAt: number | null = null;
+    const was = new THREE.Vector3().copy(home);
+    const back = () => {
+      ball.position.copy(home);
+      ball.quaternion.identity();
+      was.copy(home);
+      restedAt = null;
+    };
+    kit.grabbable(ball, { release: "throw", reach: 0.15, onGrab: () => void (held = true), onRelease: () => void ((held = false), (restedAt = null)) });
+    return {
+      // Nobody walks into the stand.
+      canStand: (x, z) => Math.hypot(x - STAND[0], z - STAND[1]) > 0.32,
+      update(t) {
+        if (held || ball.position.distanceToSquared(home) < 1e-8) return;
+        const at = ball.position;
+        // Off the Grove's ground, or below it: back at once, so it is never lost. (The kit's flight already stops
+        // a thrown thing where a visitor couldn't stand and rests it on the floor: this is for anything else.)
+        if (Math.hypot(at.x - HEARTH[0], at.z - HEARTH[1]) > REACH || at.y < -0.5) return back();
+        // Lying still: back on its stand once it has lain BALL_BACK seconds, by the clock (a slow page's frames are
+        // each counted as no more than a tenth of a second, so their steps can't be added up for this).
+        if (at.distanceToSquared(was) > 1e-8) {
+          was.copy(at);
+          restedAt = null;
+        } else if (restedAt === null) restedAt = t;
+        else if (t - restedAt >= BALL_BACK) back();
+      },
+    };
   },
 });
