@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Fixed: `docs/start.md` said what `check:live` ends with wrongly.** A site that is up and not yet announced ends `Reachable, but not verified.`, and it can't say `Verified world.` before the first announcement. Found while the kit's plugin was written (NSWP 840).
+
 - **Three guides for strangers: controls in every way of playing, making an item, a game with items** (`docs/controls-in-every-mode.md`, `docs/making-an-item.md`, `docs/a-game-with-items.md`, each from `docs/start.md`). Each is written from the kit as it is, names the backlog entry wherever the kit stops, and has a worked example the gate checks, so it can't go stale silently:
   - the controls guide has a range in a world (`docs/examples/controls-in-every-mode.ts`), run against the kit's controls; its table is checked against the kit's table, cell by cell;
   - the item guide has the kit's own dart blaster: its words, script and file hashes checked against `items.json`, built and read back by the core; its limits checked against the core's;
