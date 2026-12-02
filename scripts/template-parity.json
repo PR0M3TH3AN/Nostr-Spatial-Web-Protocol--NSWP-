@@ -1,0 +1,125 @@
+{
+  "about": "Differences between our worlds' page (sites/shared/world.ts, WorldKit) and the world template's (src/plumbing/boot.ts, SceneContext) that are written down: each with its reason and the date it was accepted. scripts/template-parity.mjs fails on any other. Take a line out when the template has it.",
+  "exceptions": [
+    {
+      "name": "controls.cover",
+      "reason": "A trial's hook in our page (hooks.cover). The kit sets the cover itself, in both pages.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.moving",
+      "reason": "A trial's hook in our page (hooks.moving). Both pages tell the controls with setMoving (template #165).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.setPresence",
+      "reason": "Our worlds' `quiet` config. The template does the same from world.json's `controls`, handed to createControls.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.setCorner",
+      "reason": "Our worlds' `quiet` config. The template does the same from world.json's `controls`, handed to createControls.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.setKeys",
+      "reason": "Our worlds' `quiet` config. The template does the same from world.json's `controls`, handed to createControls.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.meanOn",
+      "reason": "A click or a tap on a thing a world named. Waits for the release that vendors `things` (after 0.110.0).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "controls.meantThings",
+      "reason": "A click or a tap on a thing a world named. Waits for the release that vendors `things` (after 0.110.0).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "createPresence.heldHold",
+      "reason": "A trial's hook: a hold tried in place of the kit's.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "createPresence.looks",
+      "reason": "Our worlds' own figures (cfg.avatar), and a trial's looks on a local address. The template's scene dresses people with figureStyle.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "createPresence.onLanded",
+      "reason": "Items in play for a world's own code (kit.play). Waits for the release that vendors worldPlay; then the template's half of play-from-a-worlds-code.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "createXrInput.accent",
+      "reason": "The held hands drawn in the world's own accent. Not yet brought across: small, and not briefed (the-template-keeps-up-with-our-worlds).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.play",
+      "reason": "Items in play for a world's own code. ctx.play comes with the template's half of play-from-a-worlds-code, after the release that vendors it.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.scores",
+      "reason": "ctx.scores comes with the template's half of play-from-a-worlds-code, after the release.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.achievements",
+      "reason": "ctx.achievements comes with the template's half of play-from-a-worlds-code, after the release.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.accent",
+      "reason": "Our worlds' own building kit. The template's scene builds with three.js and nswp-sdk/home itself, and has the layout's accent.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.builder",
+      "reason": "Our worlds' own building kit (one MeshBuilder for everything still). The template's scene builds its own way.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.soft",
+      "reason": "Our worlds' own building kit (their metal with a little accent). The template's scene builds its own way.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.alloy",
+      "reason": "Our worlds' own building kit (createAlloy). The template's scene can make one itself from nswp-sdk/home.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.sign",
+      "reason": "Our worlds' own building kit (a sign that faces the reader). The template's scene makes its own.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.halo",
+      "reason": "Our worlds' own building kit (a soft glow). The template's scene makes its own.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.head",
+      "reason": "Where the visitor's head is. The template's scene has the camera, and reads it there.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.sound",
+      "reason": "The kit's own sounds for a world's moments. The template's scene has them as ctx.sounds.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.note",
+      "reason": "A trial's hook: a note for tests.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.panel",
+      "reason": "A world hanging a panel of its own (notes, pictures). The template's scene has none yet: not briefed (the-template-keeps-up-with-our-worlds).",
+      "accepted": "2026-12-02"
+    }
+  ]
+}

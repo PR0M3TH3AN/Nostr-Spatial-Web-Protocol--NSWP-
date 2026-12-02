@@ -78,7 +78,7 @@ describe("npm run release:prepare", () => {
     expect(r.out).toContain("Kit 0.83.0 -> 0.84.0");
     expect(r.out).toContain("nothing is deployed");
     expect(r.status).toBe(0);
-    const order = ["npm run gate", "git commit -m Kit 0.84.0", "git push -u origin kit-0.84.0", "gh pr create", "gh pr merge kit-0.84.0 --merge --match-head-commit " + SHA, "git pull --ff-only origin main", "npm run vendor -- --only nswp", "npm run gate", "gh pr merge", "npm run vendor", "npm run check", "gh pr merge", "git pull --ff-only origin main", "git pull --ff-only origin main", "npm run release:all"];
+    const order = ["npm run template:parity -- --template", "npm run gate", "git commit -m Kit 0.84.0", "git push -u origin kit-0.84.0", "gh pr create", "gh pr merge kit-0.84.0 --merge --match-head-commit " + SHA, "git pull --ff-only origin main", "npm run vendor -- --only nswp", "npm run gate", "gh pr merge", "npm run vendor", "npm run check", "gh pr merge", "git pull --ff-only origin main", "git pull --ff-only origin main", "npm run release:all"];
     let at = 0;
     for (const want of order) {
       const found = r.asked.findIndex((l, i) => i >= at && l.startsWith(want));
@@ -105,6 +105,15 @@ describe("npm run release:prepare", () => {
     const vendor = place("vendor").go([], { FAIL_AT: "npm run vendor -- --only nswp" });
     expect(vendor.status).toBe(1);
     expect(after(vendor.asked, "npm run vendor -- --only nswp").some((l) => l.startsWith("npm ") || l.startsWith("gh ") || l.startsWith("git push") || l.startsWith("git pull"))).toBe(false);
+  }, 90_000);
+
+  it("checks our page against the template's first: a difference not written down stops it before anything is cut", () => {
+    const r = place("parity").go([], { FAIL_AT: "npm run template:parity" });
+    expect(r.status).toBe(1);
+    expect(r.asked.find((l) => l.startsWith("npm run template:parity"))).toContain("--ref origin/main");
+    // Nothing after it: no worktree, no build, no gate, no push, no pull request.
+    expect(after(r.asked, "npm run template:parity").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
+    expect(r.left).toEqual([]);
   }, 90_000);
 
   it("merges nothing when GitHub shows another commit, a conflict, or never shows it mergeable", () => {

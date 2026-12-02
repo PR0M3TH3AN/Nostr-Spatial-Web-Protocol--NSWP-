@@ -9,10 +9,13 @@
   keeps the two in step.
 - **State:** building in pieces as they are found: the frame guard,
   how the visitor plays and the headset's second press are mended
-  (template PRs 164, 165, 166, 2026-12-02); four more and the check are
-  briefed.
-  The rest, and the check that keeps the two pages in step, to be briefed
-  after `play-from-a-worlds-code`'s kit half.
+  (template PRs 164, 165, 166, 2026-12-02); the held view kept clear,
+  the stick scrolling the menu, typing in a headset and the arrival nudge
+  (template PR 167, 2026-12-02). The check that keeps the two pages in step,
+  `npm run template:parity` (`scripts/template-parity.mjs`, its written-down
+  differences in `scripts/template-parity.json`), in this pull request. What
+  waits for the release after 0.110.0 (a click on a thing, `ctx.play`,
+  scores, achievements) is written down there, with its reason.
 
 ## The gap
 

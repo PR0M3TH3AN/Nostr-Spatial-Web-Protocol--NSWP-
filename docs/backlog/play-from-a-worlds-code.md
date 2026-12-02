@@ -4,7 +4,7 @@
   (`guides-for-items-and-games`). Not asked by the owner: found.
 - **Who:** the NSWP builder (the kit, its worlds' kit in `sites/shared/world.ts`),
   and the template's plumbing (whoever keeps the template).
-- **State:** building: the kit's half in this pull request (`kit.play`, `worldPlay`, with names and five conditions given 2026-12-01); the template's (`ctx.play`, `ctx.scores`, `ctx.achievements`) after the release that vendors it.
+- **State:** the kit's half merged (NSWP PR 848, bd267a8, 2026-12-02): `kit.play`, `worldPlay`, `WorldPlay`, `WorldLanded` (with `mine`), `WorldBody`, `WORLD_BODIES_MOST`. The template's half (`ctx.play`, `ctx.scores`, `ctx.achievements`) waits for the release that vendors it.
 
 ## What a world meets today
 

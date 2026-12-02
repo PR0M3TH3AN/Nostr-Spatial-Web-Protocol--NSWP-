@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A check that the world template's page does for a visitor what our worlds' page does: `npm run template:parity`** (`scripts/template-parity.mjs`, `scripts/template-parity.json`).
+  - It reads both pages as text: the options each hands the kit's `createXrInput`, `createPresence`, `createConsole` and `createFps` (nested ones too, such as `createPresence.arrival.jump`), every `controls.<call>(`, and what each hands a world's own code (`WorldKit` against `SceneContext`).
+  - It fails on anything ours has that the template's doesn't, unless it is written down with its reason and the date it was accepted. An entry no longer needed is said.
+  - The gate runs it against the sibling `../nswp-world-template`'s `origin/main` as last fetched, beside NSWP's main folder, and says "skipped" where there is none.
+  - `npm run release:prepare` runs it first, against the template's `origin/main` as it fetches it, before anything is cut.
+
 - **Items in play handed to a world's own code: `kit.play`** (SDK `world-play.ts` (`worldPlay`, `WorldPlay`, `WorldLanded`, `WorldBody`, `WORLD_BODIES_MOST`), from `nswp-sdk/three` with `Landed` and `PlayBody`; `sites/shared/world.ts`; `trials/world-play.mjs`). Where a world's items rule is `play`, its code has six calls of the kit's own play:
   - `onLanded`: where a thing sent came to rest, on what (`on`: world, person or body; `who`), by whom, and whether it was this visitor's own (`mine`);
   - `supply` and `refill`;
