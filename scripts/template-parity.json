@@ -52,11 +52,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "createXrInput.accent",
-      "reason": "The held hands drawn in the world's own accent. Not yet brought across: small, and not briefed (the-template-keeps-up-with-our-worlds).",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "kit.play",
       "reason": "Items in play for a world's own code. ctx.play comes with the template's half of play-from-a-worlds-code, after the release that vendors it.",
       "accepted": "2026-12-02"
@@ -114,11 +109,6 @@
     {
       "name": "kit.note",
       "reason": "A trial's hook: a note for tests.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "kit.panel",
-      "reason": "A world hanging a panel of its own (notes, pictures). The template's scene has none yet: not briefed (the-template-keeps-up-with-our-worlds).",
       "accepted": "2026-12-02"
     }
   ]
