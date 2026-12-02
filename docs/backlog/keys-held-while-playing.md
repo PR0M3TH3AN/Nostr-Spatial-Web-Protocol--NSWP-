@@ -43,3 +43,23 @@ Two things a page can do, both the browser's own:
   round ends or full screen is left.
 - A plan first when it is briefed: it touches what the shell does with the
   keyboard for a world, which is a thing to design once.
+
+## 2026-12-02, later: crouch on Ctrl (D195)
+
+- **The owner,** after the first guard: "It still closes. Can we make
+  crouch ctrl?" The playground now has crouch on the left Ctrl with C as an
+  alternative, asks before leaving from the first step anywhere, goes full
+  screen at a press whenever the mouse is aiming, and refuses Ctrl with the
+  game keys what a page may refuse (save, bookmark, reload). Not yet tried
+  in his Brave.
+- **For the kit's table** (`MEANING_TABLE`, core): crouch at an intense desk
+  is C, held, by the orchestrator's choice on 2026-12-01. His ask was for
+  the playground; it is put to him for the kit with this entry's piece,
+  since a Ctrl binding without the keys held is the trap itself. If Brave
+  doesn't hold the keys in full screen as Chrome does, Ctrl is the wrong
+  key anywhere.
+- **Found the same day in the kit:** in a headset nothing the kit says is
+  seen (the HUD isn't drawn and the console shows no said line). Briefed to
+  the builder as a small piece of its own, ahead of the controls plan's
+  step 5.
+
