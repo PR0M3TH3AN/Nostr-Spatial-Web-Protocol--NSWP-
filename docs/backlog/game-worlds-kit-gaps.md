@@ -236,3 +236,38 @@ cover.
   says whether items are allowed, so a visitor and their client know before
   they fire. Until then it is each world's own rule, unsaid.
 
+## 2026-12-02: a world's opt-in for WebAssembly (the owner, through the agents session)
+
+- **The owner, in the agents session (2026-12-01), of the in-page voice:**
+  "For Chimera, what would be the most flexable and dynamic way to do the
+  voices? If we need to adjust the web assembly rules to benefit other devs
+  and making worlds esier then thats fine. I think as worlds get more
+  complex and diolauge lines get multiplied by thousands this Chimera
+  generated voice will scale better". Asked whether to build the voice
+  live-first and put the opt-in to the orchestrator: "Yes, do both".
+- **What the agents session measured:** the whole engine is about 2.1 MB
+  (1.2 MB of WebAssembly, 0.9 MB of dictionary), the same for ten lines or
+  ten thousand; baked sound is roughly 9 KB a line, so 10,000 lines in five
+  voices is about 450 MB, and a line a mind writes can't be baked at all.
+- **This corrects the orchestrator's earlier view** (the 2026-12-01 section
+  above, "bake the lines"): baking suits a few dozen fixed lines, not this.
+- **Agreed, to be briefed to the builder as a small piece:** an opt-in, not
+  a default. A world says it in its build's config (not its announcement);
+  its build writes `script-src 'self' 'wasm-unsafe-eval'` for that world
+  alone; the checker says so in plain words; the Foundry's by-hand rule
+  becomes the same named choice. The word in the config is the
+  orchestrator's to give when the PR proposes one. It allows compiling
+  WebAssembly only: no string eval, no new place to connect to.
+- **Not agreed now:** the same for every world by default (ten live sites'
+  rules changed for one world's need). To be put to the owner if a second
+  kind of world wants it.
+- **Later, if wanted:** the voice as a kit module a world opts into. The
+  agents session builds it as a plain service first.
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The owner asked for each gap of `kit-plugin-on-tessera` to be written
+down. Two of this file's needs now have their own entries so they can be
+finished by themselves: a world's own panes (`a-worlds-hud`) and agents a
+builder can use (`agents-for-world-builders`). Many levels in one world is
+`levels-in-one-world`.

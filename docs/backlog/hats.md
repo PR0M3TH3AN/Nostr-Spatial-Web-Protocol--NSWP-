@@ -140,3 +140,9 @@ accessory, its tints and its `idle` clip; none on a far Docent; the Bag's
 `wearing` through a door; a hat's limits (`HAT_BUDGET`: 100 KB, 800
 triangles, 8 parts, 4 materials, no picture, skeleton, morphs or script).
 NSWP-17, "Worn things".
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+Part of "skinning users" in `kit-plugin-on-tessera`: the plugin can teach
+hats once they are items in the kit and the twelve are published (the
+owner's step, with the publisher key).

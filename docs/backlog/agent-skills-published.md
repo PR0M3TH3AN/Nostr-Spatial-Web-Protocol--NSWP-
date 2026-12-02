@@ -133,3 +133,12 @@ any time.
   already checks.
 - Let a skill make an agent speak, or act as a visitor.
 - Publish anything to Tessera or to relays without the owner's own word.
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The owner listed "skills and sharing them on tessera" among what a plugin
+for building on the kit should teach (`kit-plugin-on-tessera`). That
+plugin is instructions for a coding agent; a skill an agent learns in a
+world is the different thing this entry is about, and still needs its own
+format and its listing of which actions it may name. The plugin's second
+cut waits for it.

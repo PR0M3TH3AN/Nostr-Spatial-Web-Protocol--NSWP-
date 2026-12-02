@@ -495,11 +495,11 @@ In the Grove, in VR:
 - Known: the ball is each visitor's own, so a laptop in the same room won't show your throw; at a desk and on a
   phone it is a ball on a stand, since things can only be picked up in a headset for now.
 
-## 26. What the kit says, seen in VR (three minutes; once the kit with it is live)
+## 26. What the kit says, seen in VR (three minutes; live since kit 0.110.0)
 
 **Why:** in a headset nothing the kit says was seen: the strip of words at a desk ("You are holding…", why
 something was refused, "Part of this world stopped working") was a sound at most. Now one line shows in view
-for a few seconds, the newest replacing the last (kit PR 830, merged 2026-12-02, not released). Tried only in a
+for a few seconds, the newest replacing the last (kit PR 830, live since kit 0.110.0, 2026-12-01). Tried only in a
 made-up headset.
 
 In any world, in VR:
