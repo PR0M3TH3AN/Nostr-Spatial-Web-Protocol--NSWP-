@@ -15,6 +15,7 @@
 import { cleanMenuWorld, cleanSettings, PINS_MOST, type MenuFileKind, type Meaning } from "@nswp/core";
 import { arrivedSettings, reportSettings } from "../settings.js";
 import { createMeansHub, type Means, type MeaningSaid, type MeantThing } from "../means.js";
+import { createOffers, type PlaceOffer, type PlaceOffered } from "../offer.js";
 import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
@@ -400,6 +401,12 @@ export interface Controls {
    */
   means(list: readonly MeaningSaid[]): Means;
   /**
+   * The place offers more than walking about, and the visitor takes it or not (offer.ts): a stick and buttons on a
+   * touch screen (`pad`), the intense way at a casual desk (`intense`). One line of the world's own (`says`) is said
+   * once a visit; the rows are the kit's. Nothing is offered in a headset. Put away with `done` as the place is left.
+   */
+  offer(o: PlaceOffer): PlaceOffered;
+  /**
    * The things a click or a tap means something on now (`MeaningSaid.things`), for whoever draws the place: on a
    * casual desk and a phone, a press on one is `meanOn` its meaning, on it.
    */
@@ -651,6 +658,8 @@ export function createControls(opts: ControlsOptions): Controls {
     else sections[i] = { ...sections[i], ...s };
   }
 
+  /** The place's offers, made the first time one is (offer.ts). */
+  let offers: ((o: PlaceOffer) => PlaceOffered) | null = null;
   const controls: Controls = {
     get theme() {
       return theme;
@@ -793,6 +802,18 @@ export function createControls(opts: ControlsOptions): Controls {
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    offer(o) {
+      offers ??= createOffers({
+        add: (...a) => controls.add(...a),
+        remove: (id) => controls.remove(id),
+        say: (text) => controls.say(text),
+        run: (id) => controls.run(id),
+        moving: () => movingAs,
+        showing: () => controls.view().sections.map((x) => x.id),
+        subscribe: (fn) => controls.subscribe(fn),
+      });
+      return offers(o);
     },
     means(list) {
       return meansHub.means(list);

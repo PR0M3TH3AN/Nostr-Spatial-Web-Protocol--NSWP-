@@ -59135,6 +59135,115 @@ if (fuv.x <= 1.0) {
     };
   }
 
+  // packages/sdk/src/offer.ts
+  var OFFER_WORDS = { pad: "Show them", intense: "Play the intense way", notNow: "Not now" };
+  var OFFER_ROW = "offer-";
+  var OFFER_WAITS_MS = 2e3;
+  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
+  function createOffers(host, now = () => Date.now()) {
+    const startedAt = now();
+    const queue2 = [];
+    const said2 = /* @__PURE__ */ new Set();
+    let next = 1;
+    let timer = null;
+    let stopWatching = null;
+    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
+    const answer = (e, taken) => {
+      e.taken = taken;
+      for (const fn of [...e.fns]) {
+        try {
+          fn(taken);
+        } catch {
+        }
+      }
+    };
+    const take = (e) => {
+      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
+      const id2 = ids(e);
+      host.remove(id2.show);
+      host.remove(id2.notNow);
+      answer(e, true);
+      settle(e);
+    };
+    const decline = (e) => {
+      const id2 = ids(e);
+      host.remove(id2.notNow);
+      host.add({ id: id2.show, section: "moving", icon: "play", label: OFFER_WORDS[e.kind ?? "pad"], act: () => take(e) });
+      answer(e, false);
+      settle(e);
+    };
+    const settle = (e) => {
+      const i = queue2.indexOf(e);
+      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
+      tend();
+    };
+    const show = (e) => {
+      e.up = true;
+      const id2 = ids(e);
+      const words2 = OFFER_WORDS[e.kind];
+      host.add(
+        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
+        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2, short: words2, act: () => take(e) },
+        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
+      );
+      const key = `${e.kind}
+${e.o.says}`;
+      if (!said2.has(key)) {
+        said2.add(key);
+        host.say(e.o.says);
+      }
+    };
+    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+    const tend = () => {
+      const first = queue2[0];
+      if (first && !first.up && !askingFirst()) show(first);
+      const waiting3 = queue2.length > 0 && !queue2[0].up;
+      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
+      if (!waiting3 && stopWatching) {
+        stopWatching();
+        stopWatching = null;
+      }
+      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
+        timer = setTimeout(() => {
+          timer = null;
+          tend();
+        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
+      }
+    };
+    return (o) => {
+      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
+      const way = host.moving();
+      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
+      const made = {
+        get taken() {
+          return e.taken;
+        },
+        onAnswer(fn) {
+          e.fns.add(fn);
+          return () => void e.fns.delete(fn);
+        },
+        done() {
+          if (e.gone) return;
+          e.gone = true;
+          const id2 = ids(e);
+          host.remove(id2.show);
+          host.remove(id2.notNow);
+          if (e.taken === null) answer(e, false);
+          settle(e);
+        }
+      };
+      if (!e.kind) {
+        const taken = way === "intense" && !!o?.intense;
+        queueMicrotask(() => !e.gone && answer(e, taken));
+        e.taken = taken;
+        return made;
+      }
+      queue2.push(e);
+      tend();
+      return made;
+    };
+  }
+
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
   function createUiFeed(changed, now = () => Date.now()) {
@@ -59481,6 +59590,7 @@ if (fuv.x <= 1.0) {
       if (i === -1) sections.push({ ...s });
       else sections[i] = { ...sections[i], ...s };
     }
+    let offers3 = null;
     const controls2 = {
       get theme() {
         return theme;
@@ -59617,6 +59727,18 @@ if (fuv.x <= 1.0) {
       subscribe(fn) {
         listeners.add(fn);
         return () => listeners.delete(fn);
+      },
+      offer(o) {
+        offers3 ?? (offers3 = createOffers({
+          add: (...a) => controls2.add(...a),
+          remove: (id2) => controls2.remove(id2),
+          say: (text2) => controls2.say(text2),
+          run: (id2) => controls2.run(id2),
+          moving: () => movingAs,
+          showing: () => controls2.view().sections.map((x) => x.id),
+          subscribe: (fn) => controls2.subscribe(fn)
+        }));
+        return offers3(o);
       },
       means(list) {
         return meansHub.means(list);
@@ -59983,14 +60105,14 @@ if (fuv.x <= 1.0) {
         // Not the way home, and not a switch that changes one of the visitor's travelling settings: those are the
         // client's own rows, which it draws itself inside this tab.
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
-        rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id)))
+        rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
       // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
       // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
       // draws them under the thumb.
       ...(() => {
-        const hand = view2.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+        const hand = view2.hotbar.filter((i) => i.lead && i.kind === "button" && !i.id.startsWith(OFFER_ROW)).slice(0, MENU_LIMITS.hand);
         return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
       })()
     };
