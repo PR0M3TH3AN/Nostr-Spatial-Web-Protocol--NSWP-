@@ -31,6 +31,7 @@ import { MeshBuilder } from "./mesh.js";
 import { turnVisitor } from "./turn.js";
 import { keepComfort, MOVE_QUESTION } from "./comfort-controls.js";
 import { HAND_SAMPLES_KEPT, handThrow, THROW_WINDOW, type HandSample, type HandThrow } from "./throw.js";
+import { isBlocking, STRIKE_AGAIN, strikeOf, type Strike } from "./swing.js";
 
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
@@ -51,6 +52,15 @@ export interface GrabOptions {
   onGrab?: (slot: number) => void;
   /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
   onRelease?: (slot: number, thrown: HandThrow) => void;
+  /**
+   * While held, its swing meeting a shape of the world is a strike (swing.ts): told what it met, where, and how hard
+   * (its speed there), at least `STRIKE_LEAST` and one strike on one thing per `STRIKE_AGAIN`. No help. Default false.
+   */
+  strikes?: boolean;
+  onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
+  /** While held, being held across the front of the body is a block (`isBlocking`): told as it begins and ends. */
+  blocks?: boolean;
+  onBlock?: (slot: number, on: boolean) => void;
 }
 
 export interface XrInputOptions {
@@ -155,6 +165,10 @@ export interface XrInput {
   pulse(slot: number, strength?: number, ms?: number): void;
   /** The last thing let go, and how it was thrown: for a trial, and a world that wants to know. Null before any. */
   readonly lastThrow: { slot: number; thrown: HandThrow } | null;
+  /** The last strike, by which hand, on what (its name) and how hard: for a trial. Null before any. */
+  readonly lastStrike: { slot: number; met: string; strike: Strike } | null;
+  /** The hands holding something across the front of the body now (`blocks`), by slot. */
+  readonly blocking: number[];
   info(): XrInputInfo;
   dispose(): void;
 }
@@ -413,6 +427,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     object: THREE.Object3D;
     onGrab?: (slot: number) => void;
     onRelease?: (slot: number, thrown: HandThrow) => void;
+    strikes?: boolean;
+    onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
+    blocks?: boolean;
+    onBlock?: (slot: number, on: boolean) => void;
   }
   interface Held {
     thing: Grabbable;
@@ -432,6 +450,48 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const flying: { object: THREE.Object3D; velocity: THREE.Vector3; spin: THREE.Vector3; floor: number; t: number }[] = [];
   const spun = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3();
+  // A swing: where each held striker's middle was, and when; what each struck last, and when; who is blocking.
+  const swingWas = new Map<number, { at: THREE.Vector3; t: number }>();
+  const struckAt = new WeakMap<THREE.Object3D, number>();
+  let lastStrike: { slot: number; met: string; strike: Strike } | null = null;
+  const blockingNow = new Set<number>();
+  const swingRay = new THREE.Raycaster();
+  /**
+   * The world's solid shapes, for a swing to meet: its meshes, not the visitor's own rig, nothing that says it isn't
+   * solid, nothing unseen; never a sprite or a line (a label's sprite can't be tested without a camera). Gathered
+   * again every 1.5 s, as things sent out gather theirs (play.ts).
+   */
+  let solids: THREE.Object3D[] = [];
+  let solidsAt = -Infinity;
+  const solidShapes = (): THREE.Object3D[] => {
+    if (handClock - solidsAt < 1.5) return solids;
+    solidsAt = handClock;
+    const found: THREE.Object3D[] = [];
+    const walk = (node: THREE.Object3D): void => {
+      if (node === opts.rig || !node.visible || node.userData.nswpNoHit) return;
+      if ((node as THREE.Mesh).isMesh && !(node as THREE.SkinnedMesh).isSkinnedMesh) found.push(node);
+      for (const child of node.children) walk(child);
+    };
+    walk(opts.scene);
+    solids = found;
+    return solids;
+  };
+  /** Whether `o` is `inside` or within it. */
+  const within = (o: THREE.Object3D | null, inside: THREE.Object3D): boolean => {
+    for (let n = o; n; n = n.parent) if (n === inside) return true;
+    return false;
+  };
+  /** Its length's way in the world: the longest side of its own box (its geometry's, where it is one mesh). */
+  const lengthOf = (object: THREE.Object3D): THREE.Vector3 => {
+    const mesh = object as THREE.Mesh;
+    const size = new THREE.Vector3(1, 0, 0);
+    if (mesh.isMesh && mesh.geometry) {
+      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+      mesh.geometry.boundingBox?.getSize(size);
+    }
+    const axis = size.x >= size.y && size.x >= size.z ? new THREE.Vector3(1, 0, 0) : size.y >= size.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+    return axis.applyQuaternion(object.getWorldQuaternion(new THREE.Quaternion()));
+  };
   const box = new THREE.Box3();
   const ball = new THREE.Sphere();
   const handAt = new THREE.Vector3();
@@ -499,6 +559,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     held.delete(slot);
     const thrown = handThrow(handSamples.get(slot) ?? []);
     handSamples.delete(slot);
+    swingWas.delete(slot);
+    if (blockingNow.delete(slot)) h.thing.onBlock?.(slot, false);
     lastThrow = { slot, thrown };
     const object = h.thing.object;
     // Thrown, it flies in the world's own space; otherwise it goes back to what it was in.
@@ -612,6 +674,41 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       while (kept.length > HAND_SAMPLES_KEPT || (kept.length > 2 && handClock - kept[0]!.t > THROW_WINDOW * 2)) kept.shift();
       handSamples.set(slot, kept);
     }
+    // What is held, swung: a strike where it meets a shape of the world fast enough; a block held across the body.
+    for (const [slot, h] of held) {
+      const thing = h.thing;
+      if (!thing.strikes && !thing.blocks) continue;
+      box.setFromObject(thing.object).getBoundingSphere(ball);
+      if (thing.strikes) {
+        const was = swingWas.get(slot);
+        swingWas.set(slot, { at: ball.center.clone(), t: handClock });
+        const step = was ? ball.center.clone().sub(was.at) : null;
+        const far = step?.length() ?? 0;
+        if (was && step && far > 1e-4) {
+          swingRay.set(was.at, step.divideScalar(far));
+          swingRay.far = far + ball.radius;
+          const hit = swingRay.intersectObjects(solidShapes(), false).find((x) => !within(x.object, thing.object));
+          const last = hit ? (struckAt.get(hit.object) ?? -Infinity) : 0;
+          const strike = hit && handClock - last >= STRIKE_AGAIN ? strikeOf(was.at.toArray(), ball.center.toArray(), handClock - was.t, hit.point.toArray()) : null;
+          if (hit && strike) {
+            struckAt.set(hit.object, handClock);
+            lastStrike = { slot, met: hit.object.name, strike };
+            pulse(slot, Math.min(1, 0.3 + strike.speed / 8), 30);
+            thing.onStrike?.(slot, hit.object, strike);
+          }
+        }
+      }
+      if (thing.blocks) {
+        const eyes = camera.getWorldPosition(new THREE.Vector3());
+        const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        const on = isBlocking(eyes.toArray(), facing.toArray(), ball.center.toArray(), lengthOf(thing.object).toArray());
+        if (on !== blockingNow.has(slot)) {
+          if (on) blockingNow.add(slot);
+          else blockingNow.delete(slot);
+          thing.onBlock?.(slot, on);
+        }
+      }
+    }
     // Things thrown fall as they fly, and turn as they were spun, until they rest on the floor (or 10 s pass).
     for (let i = flying.length - 1; i >= 0; i--) {
       const f = flying[i]!;
@@ -654,6 +751,12 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     get lastThrow() {
       return lastThrow;
     },
+    get lastStrike() {
+      return lastStrike;
+    },
+    get blocking() {
+      return [...blockingNow];
+    },
     get comfort() {
       return keeper.comfort;
     },
@@ -664,7 +767,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     update,
     jump,
     grabbable(object, o = {}) {
-      things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}) });
+      things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) });
       return () => {
         for (const [slot, h] of held) if (h.thing.object === object) release(slot);
         things.delete(object);
