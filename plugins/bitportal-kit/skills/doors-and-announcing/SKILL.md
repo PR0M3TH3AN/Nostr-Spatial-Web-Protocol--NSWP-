@@ -148,5 +148,5 @@ node vendor/nswp/nswp-cli.js worlds --verify --not-on my-list.event.json
 ## Not in this skill
 
 - `sign-world-list` (a world owner's list of who is kept out or let in). Such a list counts only where the world's manifest names the signing key in `keepers`, and the template's build writes no `keepers`. This cut does not cover it.
-- `make-item` and `sign-item`. Items are not in this cut.
+- `make-item` and `sign-item`: see `make-an-item`.
 - A site that was not made from the template: see `add-the-kit-to-an-existing-site`.
