@@ -19,6 +19,9 @@ const BALL_BACK = 10;
 void startWorld({
   site: "grove",
   title: "The Grove",
+  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
+  // as its world.json's items_offered says: the build checks the two agree.
+  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   // What people carry is drawn here: the one thing each holds (protocol/17-items.md). It is what this world's
   // announcement says, and the build checks that the two agree.
   items: "allowed",

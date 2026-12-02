@@ -18,6 +18,9 @@ const at = (i: number) => 1 - i * 4.2; // how far along the path each stop is
 void startWorld({
   site: "tour",
   title: "The Tour",
+  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
+  // as its world.json's items_offered says: the build checks the two agree.
+  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "Five stops that teach looking, moving, doors and the way home. Follow the rings.",
   palette: { ground: 0x070b05, accent: 0xb6f24a, text: "#f1fbdc" },
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 6.2], yaw: 0 }, { position: [-1.2, 0, 6.2], yaw: 0 }, { position: [1.2, 0, 6.2], yaw: 0 }] } },

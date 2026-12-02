@@ -19,6 +19,9 @@ const works: [string, string, (b: MeshBuilder) => void][] = [
 void startWorld({
   site: "gallery",
   title: "The Gallery",
+  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
+  // as its world.json's items_offered says: the build checks the two agree.
+  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "Six sculptures, each a few lines of code turned into a shape. Walk round them: their colour moves as you do.",
   palette: { ground: 0x040912, accent: 0x4cc9f0, text: "#e0fbfc" },
   entryPoints: {

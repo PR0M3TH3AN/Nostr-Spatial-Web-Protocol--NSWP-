@@ -11,6 +11,9 @@ const MIDDLE: [number, number] = [0, -3];
 void startWorld({
   site: "observatory",
   title: "The Observatory",
+  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
+  // as its world.json's items_offered says: the build checks the two agree.
+  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "A terrace for looking at the sky. The world overhead is ruled with the same grid as the ground you are standing on.",
   palette: { ground: 0x06050f, accent: 0x9b8cff, text: "#ebe8ff" },
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 3.8], yaw: 0 }, { position: [-1.2, 0, 3.8], yaw: 0 }, { position: [1.2, 0, 3.8], yaw: 0 }] } },

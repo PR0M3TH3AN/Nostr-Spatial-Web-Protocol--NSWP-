@@ -40,7 +40,9 @@
   "audience": "general",
   "category": "social",
   "items": "allowed",
-  "items_offered": [],
+  "items_offered": [
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"
+  ],
   "entryPoints": [
     "main-entrance",
     "clearing"

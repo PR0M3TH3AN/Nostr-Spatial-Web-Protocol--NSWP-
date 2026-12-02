@@ -13,7 +13,11 @@
 // kit's own descriptions; and the world's offer, which no live world makes. Nothing is fetched from anywhere but the
 // Grove's own files and the items' own models from this checkout; nothing is published anywhere real.
 //
-//   npm run build && npm run trial -- trials/bag-add.mjs
+// With `as-built`, the Grove's own offer instead (its world.json's items_offered, the dart blaster, in its manifest as
+// built), the items' own signed notes from sites/items/, and no override: the blaster from its tile, and the lantern,
+// which no world offers, refused as a thing.
+//
+//   npm run build && npm run trial -- trials/bag-add.mjs [as-built]
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -33,9 +37,13 @@ const key = (words) => new Uint8Array(createHash("sha256").update(words).digest(
 const described = JSON.parse(readFileSync(join(NSWP, "sites", "items", "items.json"), "utf8"));
 const MAKER = key("bag-add trial stand-in maker");
 const itemEvent = (d) => core.finalizeEvent(core.buildItem({ ...described.find((i) => i.d === d), now: Math.floor(Date.now() / 1000) }), MAKER);
-const ITEMS = [itemEvent("dart-blaster"), itemEvent("brass-lantern")];
+// `as-built`: the Grove's own offer as built (its world.json's items_offered, in its manifest), with the items' own signed
+// notes from sites/items/, and no override; the lantern, which no world offers, is then refused rather than clicked.
+const AS_BUILT = process.argv.includes("as-built");
+const ITEMS = AS_BUILT ? ["dart-blaster", "brass-lantern"].map((d) => JSON.parse(readFileSync(join(NSWP, "sites", "items", `${d}.event.json`), "utf8"))) : [itemEvent("dart-blaster"), itemEvent("brass-lantern")];
 const [BLASTER, LANTERN] = ITEMS.map((e) => `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === "d")[1]}`);
-const OFFERED = [BLASTER, LANTERN];
+const OFFERED = AS_BUILT ? core.itemsOffered(JSON.parse(readFileSync(join(DIST, ".well-known", "nswp.json"), "utf8"))) : [BLASTER, LANTERN];
+if (AS_BUILT && JSON.stringify(OFFERED) !== JSON.stringify([BLASTER])) throw new Error(`The Grove as built offers ${JSON.stringify(OFFERED)}, not the dart blaster alone.`);
 
 const results = {};
 const fail = [];
@@ -74,10 +82,10 @@ try {
     const kept = [...ITEMS];
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
     await ctx.addInitScript((offered) => {
-      window.__nswpTrial = { gate: true, itemsOffered: offered };
+      window.__nswpTrial = { gate: true, ...(offered ? { itemsOffered: offered } : {}) };
       const media = window.matchMedia.bind(window);
       window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
-    }, OFFERED);
+    }, AS_BUILT ? null : OFFERED);
     await ctx.exposeFunction("__trialState", () => ({ pubkey: person.pubkey, guest: person.guest, more: person.more }));
     await ctx.exposeFunction("__trialWant", (more) => void person.wanted.push(more));
     // BitLogin's bagAdd, as its docs give it: only what the world's file offers; the newest bag of theirs among the
@@ -114,7 +122,7 @@ try {
       if (url.origin !== WORLD) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       // The world's file, as these browsers are handed it: it offers the two things.
-      if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: TYPES[".json"], headers: { ...siteRules(DIST)(url.pathname), "access-control-allow-origin": "*" }, body: JSON.stringify({ ...JSON.parse(readFileSync(on, "utf8")), items_offered: OFFERED }) });
+      if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: TYPES[".json"], headers: { ...siteRules(DIST)(url.pathname), "access-control-allow-origin": "*" }, body: AS_BUILT ? readFileSync(on) : JSON.stringify({ ...JSON.parse(readFileSync(on, "utf8")), items_offered: OFFERED }) });
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
@@ -164,6 +172,15 @@ try {
     // ---- A thing in the world, offered by its code: the lantern; one real click on it.
     await page.keyboard.press("Escape");
     await until(() => ev(() => window.__nswpTest.hud?.open === false), 5000);
+    if (AS_BUILT) {
+      // The Grove's own file offers the blaster alone: the lantern is refused, and the blaster may be offered as a thing.
+      const lantern = await ev((l) => window.__nswpTest.offerThing(l), LANTERN);
+      const blaster = await ev((b) => window.__nswpTest.offerThing(b), BLASTER);
+      check(n("as built, the Grove offers the blaster as a thing, and refuses the lantern it doesn't offer"), lantern === false && blaster === true, { lantern, blaster });
+      check(n("no page errors"), errors.length === 0, errors);
+      await ctx.close();
+      continue;
+    }
     const offered = await ev((l) => window.__nswpTest.offerThing(l), LANTERN);
     const refusedOther = await ev(() => window.__nswpTest.offerThing(`37303:${"b".repeat(64)}:not-offered`));
     await page.waitForTimeout(400);

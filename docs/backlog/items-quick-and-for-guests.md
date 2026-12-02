@@ -203,3 +203,11 @@ to build after its `bagAdd` release is live.
   what is asked with it.
 - **Then:** built after the release, so the template takes it with the
   next vendor.
+
+## 2026-12-02: the dart blaster offered everywhere
+
+The owner, 2026-12-02: "Ok yes for dart gun everywhere". Every world here
+offers the dart blaster in its `items_offered` (its manifest, never its
+signed announcement). The Starter Home's world.json says it too, and its
+manifest will carry it once the template writes `items_offered`. The
+Foundry doesn't yet: its engine's Bag doesn't add by `bagAdd`.
