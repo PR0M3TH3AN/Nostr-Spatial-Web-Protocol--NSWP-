@@ -8,10 +8,16 @@
   build to bundel that all up for an agent to easily use and begin full
   stack development?" Then, shown the gaps: "ok lets document each gap in
   the back log".
-- **Who:** not briefed. The NSWP builder for the guides and the skills'
-  words (they are the kit's own docs); the orchestrator for the bundle;
+- **Who:** the orchestrator for the first cut and the bundle (the parts
+  that are written down today); the NSWP builder for
+  `guides-for-items-and-games`, which the item and game skills wait for;
   the owner for anything signed or made public.
-- **State:** asked.
+- **State:** building, the first cut only. Asked whether to start it now,
+  "writing only, kept as a private Tessera draft until you say publish",
+  the owner, 2026-12-01: "Yes go with your recommended". Saving the draft
+  to Tessera is signed with a key, so it waits for the owner to say which
+  identity saves it; until then the plugin is a folder in this repository
+  (`plugins/bitportal-kit/`).
 
 ## What it is
 
@@ -51,7 +57,7 @@ entry:
 | A look for agents | `a-look-for-agents` |
 | A look for visitors | `avatars-own-models`, `hats` |
 | A world's own HUD | `a-worlds-hud` |
-| Sharing items on Tessera | `items-shared-on-tessera` (the owner's call) |
+| Sharing items | answered (`items-shared-on-tessera`): items stay signed notes, taught by the item skill |
 | A world with its own server | `worlds-with-their-own-server` |
 | Many levels in one world | `levels-in-one-world` |
 

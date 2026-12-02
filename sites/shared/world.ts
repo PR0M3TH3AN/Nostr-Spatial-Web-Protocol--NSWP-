@@ -13,9 +13,9 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
-import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
+import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, MEAN_REACH, type MeantThing, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -939,6 +939,42 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
   fps = createFps({ mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive });
   hooks.fps = fps;
+  /**
+   * A thing a world said a meaning of (`controls.means`, `things`) under the pointer: the meaning, the world's words
+   * for it, the thing, and where it was met. Only the things are looked at, as doors are.
+   */
+  const meantAt = (): { meaning: Meaning; says?: string; thing: THREE.Object3D; point: THREE.Vector3 } | null => {
+    const list = controls.meantThings().filter((m): m is MeantThing & { thing: THREE.Object3D } => m.thing instanceof THREE.Object3D);
+    if (!list.length) return null;
+    const hit = raycaster.intersectObjects(
+      list.map((m) => m.thing),
+      true,
+    )[0];
+    for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) {
+      const m = list.find((x) => x.thing === o);
+      if (m) return { meaning: m.meaning, ...(m.says ? { says: m.says } : {}), thing: m.thing, point: hit!.point.clone() };
+    }
+    return null;
+  };
+  /** A meaning clicked on a thing out of reach: walked to first, then meant, if they got there. */
+  let meaningAfterWalk: { meaning: Meaning; thing: THREE.Object3D } | null = null;
+  const meantThingAt = new THREE.Vector3();
+  const farFromThing = (thing: THREE.Object3D) => {
+    thing.getWorldPosition(meantThingAt);
+    camera.getWorldPosition(headAt);
+    return Math.hypot(meantThingAt.x - headAt.x, meantThingAt.z - headAt.z);
+  };
+  /** A click or a tap on a thing: its meaning, at once where it reaches (fire reaches anywhere), else walked to first. */
+  const meanThere = (m: { meaning: Meaning; thing: THREE.Object3D }) => {
+    meaningAfterWalk = null;
+    const far = farFromThing(m.thing);
+    if (m.meaning === "fire" || far <= MEAN_REACH) return controls.meanOn(m.meaning, m.thing);
+    // Stopped just inside the reach, facing it: the same walk a press on the floor makes. Not nearer: a thing low
+    // down, close by, is under the foot of the view, where the bar is.
+    const back = (MEAN_REACH * 0.9) / far;
+    stroll.to(meantThingAt.x + (headAt.x - meantThingAt.x) * back, meantThingAt.z + (headAt.z - meantThingAt.z) * back);
+    meaningAfterWalk = m;
+  };
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (gameControls()) return;
     setPointer(e);
@@ -959,10 +995,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return;
     }
     if (moved > 6 || renderer.xr.isPresenting || gameControls() || e.target !== renderer.domElement) return;
+    // Any other press puts aside a meaning they were walking to give.
+    meaningAfterWalk = null;
     setPointer(e);
     raycaster.setFromCamera(pointer, camera);
     const onPanel = panels?.pick(raycaster);
     if (onPanel) return void panels!.press(onPanel);
+    // A thing the world said a meaning of: a click or a tap means it (take it, press it, fire at it), on that thing.
+    const meant = meantAt();
+    if (meant) return meanThere(meant);
     // With something in hand that does something, a tap is its first press, sent where they tapped. A press held
     // is still how they walk, choose someone or go through a door.
     if (itemControls?.tap(raycaster.ray, performance.now() - downAt, e.pointerType)) return;
@@ -1541,6 +1582,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let panelAimed = null as string | null;
     let hover = null as [number, number] | null;
     let going = null as readonly (readonly [number, number])[] | null;
+    let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
     if (renderer.xr.isPresenting) {
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
@@ -1595,11 +1637,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         panelAimed = panels!.pick(raycaster);
         aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
         tile = panelAimed || aimed >= 0 ? null : offerAt();
+        // A thing the world said a meaning of, under a pointer that hovers: its words beside the controls.
+        thingAimed = fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch" ? null : meantAt();
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
-        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed ? "pointer" : "grab";
+        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
         // there is nothing to hover with, so only where they are going is marked.
-        const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
+        const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && !thingAimed && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
         if (!mayHover) hoverKept = null;
         else if (hoverTick++ % 3 === 0) {
           // Looked for every third frame: finding what is in the way means looking at everything in the place.
@@ -1619,6 +1663,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (through >= 0) void go(through, "walked");
       panels!.aim(panelAimed);
     });
+    guard("a meaning walked to", () => {
+      // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
+      if (!meaningAfterWalk || stroll.going) return;
+      const m = meaningAfterWalk;
+      meaningAfterWalk = null;
+      if (farFromThing(m.thing) <= MEAN_REACH + 0.25) controls.meanOn(m.meaning, m.thing);
+    });
     guard("the menu", () => {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
@@ -1630,6 +1681,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
       const beside = tile ? gates[tile.door]! : null;
       if (tile && beside) controls.setTarget(`${tile.offer.name}: ${beside.door.label}`, [tile.offer.words]);
+      // A thing the world said a meaning of: its words ("Take the ball"), or the meaning's own.
+      else if (thingAimed) controls.setTarget(thingAimed.says ?? meaningWord(thingAimed.meaning), []);
       // Pointed at the shut gate: what it is and why it is shut, beside the controls like anything pointed at.
       else if (!at && !panelAimed && gate && gateAimed()) controls.setTarget("The way in", [gate.why]);
       else controls.setTarget(at ? `${at.door.label}, at ${host(at.place.url)}` : "", rated ? [rated] : []);
@@ -1654,6 +1707,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
 /** What a visitor is told, once a visit, when a part of the world's frame fails and is left out (the rest goes on). */
 export const WORLD_PART_STOPPED = "Part of this world stopped working. The menu and the way out still work.";
+
+/** A meaning as a word to show where a world gave none: "Take", "Let go". */
+const meaningWord = (meaning: string): string => {
+  const w = meaning.replace("-", " ");
+  return w[0]!.toUpperCase() + w.slice(1);
+};
 
 function host(url: string): string {
   const chk = checkDestination(url);
