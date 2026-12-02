@@ -30,6 +30,7 @@
  *   // a key was pressed, a door was taken, a headset session began:
  *   stroll.stop();
  */
+import { CROUCH_PACE } from "./crouch.js";
 
 /** Metres a second: the pace the keys walk at, and so the pace a tap walks at. */
 export const WALK_SPEED = 2.4;
@@ -253,6 +254,8 @@ export function createStroll(o: {
   move(dx: number, dz: number): void;
   /** Metres a second. */
   speed?: number;
+  /** Crouched now (crouch.ts): the walk goes at `CROUCH_PACE` of a walk, and a run stops. */
+  crouched?: () => boolean;
   /** How far one press reaches, in metres. `TAP_REACH` when left out. */
   reach?: number;
   /** Called when something in the way stopped the walk short. */
@@ -321,8 +324,11 @@ export function createStroll(o: {
       const dz = next[1] - z;
       const far = Math.hypot(dx, dz);
       aim(x, z, next[0], next[1]);
+      // Crouched, a slower walk, and a run is over (crouch.ts).
+      const crouched = o.crouched?.() ?? false;
+      if (crouched) running = false;
       // A long frame (a tab that was away) is not a reason to leap.
-      const step = Math.min(far, speed * (running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
+      const step = Math.min(far, speed * (crouched ? CROUCH_PACE : running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
       /** At a spot on the path: on to the next, or done. */
       const arrived = () => {
         path.shift();
