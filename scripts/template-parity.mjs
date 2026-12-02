@@ -1,0 +1,286 @@
+// Does the world template's page do for a visitor what the kit's own worlds' page does? (docs/backlog/
+// the-template-keeps-up-with-our-worlds.md.) Pieces of the controls work ran in our page and never reached the
+// template's: `setMoving`, the frame guard, the second press, the held view kept clear, typing in a headset. This
+// fails the day our page starts using a part of the kit the template's page doesn't, unless that difference is
+// written down, with its reason and the date it was accepted, in scripts/template-parity.json.
+//
+// It reads text only, and runs nothing of the template:
+//   - the options our page (sites/shared/world.ts) and the template's (src/plumbing/boot.ts) hand the kit's
+//     createXrInput, createPresence, createConsole and createFps, by name, and those of the objects inside them
+//     (`createPresence.arrival.jump`);
+//   - every `controls.<call>(` each page makes;
+//   - what each hands a world's own code: our `WorldKit` against the template's `SceneContext`, by name.
+// Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
+//
+//   npm run template:parity                                  the sibling ../nswp-world-template, its origin/main
+//   npm run template:parity -- --template <folder> [--ref <ref>]
+//
+// With no --ref it reads the template's `origin/main` as last fetched (`git show`, nothing is fetched), and says
+// which commit that is. Where there is no sibling template folder, it says "skipped" and exits 0: the gate runs it
+// when there is one. `npm run release:prepare` runs it first, against the template's origin/main as it fetched it,
+// before anything is cut, pushed or merged.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const opt = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const CALLS = ["createXrInput", "createPresence", "createConsole", "createFps"];
+
+/**
+ * The text of a JavaScript or TypeScript file with what can't hold a name blanked out (strings, template literals,
+ * comments, regular expressions), the same length, so that brackets can be counted on what is left.
+ */
+export function blank(text) {
+  const out = text.split("");
+  let i = 0;
+  let prev = "";
+  const fill = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
+  };
+  while (i < text.length) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (c === "/" && n === "/") {
+      const end = text.indexOf("\n", i);
+      const to = end < 0 ? text.length : end;
+      fill(i, to);
+      i = to;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const to = end < 0 ? text.length : end + 2;
+      fill(i, to);
+      i = to;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      let k = i + 1;
+      while (k < text.length && text[k] !== c) k += text[k] === "\\" ? 2 : 1;
+      fill(i + 1, k);
+      i = k + 1;
+      prev = c;
+      continue;
+    }
+    // A regular expression: a slash where a value starts.
+    if (c === "/" && (prev === "" || "(,=:[!&|?{};".includes(prev))) {
+      let k = i + 1;
+      let inClass = false;
+      while (k < text.length && text[k] !== "\n") {
+        if (text[k] === "\\") k += 2;
+        else if (text[k] === "[") (inClass = true), k++;
+        else if (text[k] === "]") (inClass = false), k++;
+        else if (text[k] === "/" && !inClass) break;
+        else k++;
+      }
+      fill(i + 1, k);
+      i = k + 1;
+      prev = "/";
+      continue;
+    }
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return out.join("");
+}
+
+/**
+ * The names of an object literal's properties, beginning at the `{` at `start` in blanked text, and of the object
+ * literals inside it (a property's value, or what an arrow gives back: `arrival: () => ({ … })`), as dotted paths. A
+ * spread's object (`...(x ? { a } : {})`) counts as the object's own. A function's body counts for nothing.
+ */
+export function keysOf(code, start) {
+  const names = new Set();
+  /** Each open bracket: its character, whether it is an object literal, and the path its properties go under. */
+  const stack = [];
+  let i = start;
+  let lastSig = "";
+  let lastWord = "";
+  /** The property whose value is being read, for each object literal open: its name and the stack depth it is at. */
+  const pending = [];
+  const pathFor = (depth) => {
+    const p = pending.filter((x) => x.depth < depth).map((x) => x.name);
+    return p;
+  };
+  while (i < code.length) {
+    const c = code[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === "{") {
+      const arrowBody = lastSig === ">" && code.slice(0, i).trimEnd().endsWith("=>");
+      const top = stack[stack.length - 1];
+      // An object literal where a value begins; a block after `=>` or at the start of a statement isn't one.
+      const literal = stack.length === 0 || (!arrowBody && "(,:?[=".includes(lastSig) && (!top || top.literal || top.ch !== "{"));
+      const inLiteral = stack.length === 0 || stack.every((s) => s.literal || s.ch !== "{");
+      stack.push({ ch: "{", literal: literal && inLiteral });
+      lastSig = "{";
+      i++;
+      continue;
+    }
+    if (c === "(" || c === "[") {
+      stack.push({ ch: c, literal: true });
+      lastSig = c;
+      i++;
+      continue;
+    }
+    if (c === "}" || c === ")" || c === "]") {
+      stack.pop();
+      // A property's value ends where its object does.
+      while (pending.length && pending[pending.length - 1].depth > stack.length) pending.pop();
+      lastSig = c;
+      i++;
+      if (stack.length === 0) break;
+      continue;
+    }
+    if (c === ",") {
+      while (pending.length && pending[pending.length - 1].depth >= stack.length) pending.pop();
+      lastSig = ",";
+      i++;
+      continue;
+    }
+    const word = /^[A-Za-z_$][\w$]*/.exec(code.slice(i, i + 64));
+    if (word) {
+      const w = word[0];
+      const top = stack[stack.length - 1];
+      const after = code.slice(i + w.length).trimStart()[0] ?? "";
+      // A property of an object literal: just after `{` or `,`, and followed by `:`, `,`, `}` or `(`, with every
+      // bracket open around it an object literal or a call's or spread's parentheses.
+      const isKey = top && top.ch === "{" && top.literal && (lastSig === "{" || lastSig === ",") && ":,}(?".includes(after) && stack.every((s) => s.literal);
+      if (isKey && w !== "async") {
+        const path = [...pathFor(stack.length), w].join(".");
+        names.add(path);
+        if (after === ":") pending.push({ name: w, depth: stack.length });
+      }
+      lastWord = w;
+      lastSig = w[w.length - 1];
+      i += w.length;
+      continue;
+    }
+    lastSig = c;
+    void lastWord;
+    i++;
+  }
+  return names;
+}
+
+/** What a page hands each of the kit's calls, and the controls calls it makes. */
+export function pageNames(text) {
+  const code = blank(text);
+  const names = new Set();
+  for (const call of CALLS) {
+    for (const m of code.matchAll(new RegExp(`\\b${call}\\(`, "g"))) {
+      // The options are the argument that is an object literal: the first `{` at the call's own level.
+      let k = m.index + m[0].length;
+      let depth = 0;
+      for (; k < code.length; k++) {
+        const ch = code[k];
+        if (ch === "(" || ch === "[") depth++;
+        else if (ch === ")" || ch === "]") {
+          if (depth === 0) break;
+          depth--;
+        } else if (ch === "{" && depth === 0) break;
+      }
+      if (code[k] !== "{") continue;
+      for (const key of keysOf(code, k)) names.add(`${call}.${key}`);
+    }
+  }
+  for (const m of code.matchAll(/\bcontrols\s*\.\s*([A-Za-z]+)\s*\(/g)) names.add(`controls.${m[1]}`);
+  return names;
+}
+
+/** The members an interface names, by name: its own lines, two spaces in. */
+export function interfaceNames(text, name) {
+  const at = text.indexOf(`export interface ${name} {`);
+  if (at < 0) return null;
+  const end = text.indexOf("\n}", at);
+  const body = text.slice(at, end);
+  const names = new Set();
+  for (const m of body.matchAll(/^ {2}(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*[:(<]/gm)) names.add(`kit.${m[1]}`);
+  return names;
+}
+
+/** Ours against the template's: what ours has that the template's doesn't, less what is written down. */
+export function compare(ours, theirs, exceptions) {
+  const excepted = new Map(exceptions.map((e) => [e.name, e]));
+  const missing = [...ours].filter((n) => !theirs.has(n)).sort();
+  return {
+    missing: missing.filter((n) => !excepted.has(n)),
+    excepted: missing.filter((n) => excepted.has(n)),
+    stale: exceptions.filter((e) => !missing.includes(e.name)).map((e) => e.name),
+  };
+}
+
+/** Each exception says what, why, and when it was accepted. */
+export function checkExceptions(list) {
+  const bad = [];
+  for (const e of list) {
+    if (!e || typeof e.name !== "string" || !e.name) bad.push(`an exception with no name: ${JSON.stringify(e)}`);
+    else if (typeof e.reason !== "string" || e.reason.trim().length < 8) bad.push(`${e.name}: no reason`);
+    else if (typeof e.accepted !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(e.accepted)) bad.push(`${e.name}: no date it was accepted (YYYY-MM-DD)`);
+  }
+  return bad;
+}
+
+function main() {
+  // Beside NSWP's main folder (the first worktree git lists), wherever this is run from: an agent's worktree has no
+  // template beside it.
+  let main = root;
+  try {
+    main = /^worktree (.+)$/m.exec(execFileSync("git", ["-C", root, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))?.[1] ?? root;
+  } catch {
+    /* not a git checkout: beside this folder */
+  }
+  const folder = opt("--template") ?? join(main, "..", "nswp-world-template");
+  if (!existsSync(join(folder, ".git")) && !existsSync(join(folder, "src", "plumbing", "boot.ts"))) {
+    console.log(`template:parity: skipped. There is no world template beside this repository (${folder}). It runs where one is.`);
+    return 0;
+  }
+  const ref = opt("--ref") ?? (opt("--template") ? null : "origin/main");
+  const theirsFile = (path) => {
+    if (!ref) return readFileSync(join(folder, path), "utf8");
+    return execFileSync("git", ["-C", folder, "show", `${ref}:${path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 24 });
+  };
+  let commit = "its working files";
+  if (ref) {
+    try {
+      commit = `${ref} at ${execFileSync("git", ["-C", folder, "rev-parse", "--short", ref], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()}`;
+    } catch {
+      console.error(`template:parity: the template at ${folder} has no ${ref} to read.`);
+      return 1;
+    }
+  }
+  const oursWorld = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
+  const ours = new Set([...pageNames(oursWorld), ...(interfaceNames(oursWorld, "WorldKit") ?? [])]);
+  const theirsBoot = theirsFile("src/plumbing/boot.ts");
+  const theirsKit = interfaceNames(theirsFile("src/plumbing/types.ts"), "SceneContext");
+  if (!theirsKit) {
+    console.error("template:parity: the template's src/plumbing/types.ts has no SceneContext to read.");
+    return 1;
+  }
+  const theirs = new Set([...pageNames(theirsBoot), ...theirsKit]);
+  const exceptions = JSON.parse(readFileSync(join(root, "scripts", "template-parity.json"), "utf8")).exceptions ?? [];
+  const bad = checkExceptions(exceptions);
+  if (bad.length) {
+    for (const b of bad) console.error(`✘ scripts/template-parity.json: ${b}`);
+    return 1;
+  }
+  const r = compare(ours, theirs, exceptions);
+  console.log(`template:parity: our page against the template's (${folder}, ${commit}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
+  for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
+  if (r.missing.length) {
+    for (const n of r.missing) console.error(`✘ ${n}: our page uses it and the template's doesn't. Bring it across (src/plumbing/), or write it down in scripts/template-parity.json with its reason and the date.`);
+    return 1;
+  }
+  console.log("✔ the template's page has everything ours does, but what is written down.");
+  return 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main());

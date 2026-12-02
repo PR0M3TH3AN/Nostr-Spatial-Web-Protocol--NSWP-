@@ -15,6 +15,8 @@ const steps = [
   // could never fail: a stale committed script passed.
   ["engine:check", "what is in the repository is what the source builds"],
   ["vectors:check", "the examples are current, and the core agrees with every one"],
+  // Text only: our page against the world template's beside this repository, where there is one ("skipped" where not).
+  ["template:parity", "the template's page does for a visitor what ours does, but what is written down"],
   ["typecheck", "types"],
   ["test", "tests"],
   ...(quick ? [] : [["build:godot", "the Godot world"]]),

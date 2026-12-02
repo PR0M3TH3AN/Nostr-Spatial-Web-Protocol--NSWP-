@@ -8,6 +8,7 @@
 //   npm run release:prepare -- --dry-run        a rehearsal: every step it can do without pushing, the rest printed
 //
 // What it does, each step tested by its exit code and nothing run after one that failed:
+//   0. Our worlds' page against the template's, as fetched (`npm run template:parity`): before anything is cut.
 //   1. NSWP: the version pull request as fleet rule 11 says (the `## Next` heading gets the number under it,
 //      KIT_VERSION, `npm run build`, the engine script rebuilt), the full gate, the pull request, merged once GitHub
 //      shows that very commit mergeable, and read back merged.
@@ -159,6 +160,10 @@ async function main() {
     say(`  ✔  ${name}: on main, clean`);
   }
   const now = /KIT_VERSION = "([^"]+)"/.exec(read("git", ["show", "origin/main:packages/core/src/constants.ts"], nswp))?.[1] ?? stop("NSWP's main has no KIT_VERSION");
+  // First of all, before anything is cut, pushed or merged: our page against the template's, as just fetched. A
+  // failure here costs nothing.
+  run("npm", ["run", "template:parity", "--", "--template", template, "--ref", "origin/main"], nswp);
+  say("  ✔  the template's page does for a visitor what ours does, but what is written down (template:parity)");
   const number = asked ?? nextVersion(now, patch) ?? stop(`KIT_VERSION on main is "${now}", which isn't a number this can count from. Give the number.`);
   const branch = `kit-${number}`;
   say(`\nKit ${now} -> ${number}\n`);
