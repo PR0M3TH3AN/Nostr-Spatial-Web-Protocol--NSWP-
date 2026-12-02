@@ -4,9 +4,7 @@
   (`guides-for-items-and-games`). Not asked by the owner: found.
 - **Who:** the NSWP builder (the kit, its worlds' kit in `sites/shared/world.ts`),
   and the template's plumbing (whoever keeps the template).
-- **State:** briefed 2026-12-01 by the orchestrator, ahead of the doc faults: a proposal of names first,
-  then the kit's pull request and the template's. (The kit comes first: steps 1 to 6 of the games plan reach
-  no world's code until this is done.)
+- **State:** building: the kit's half in this pull request (`kit.play`, `worldPlay`, with names and five conditions given 2026-12-01); the template's (`ctx.play`, `ctx.scores`, `ctx.achievements`) after the release that vendors it.
 
 ## What a world meets today
 
