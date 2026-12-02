@@ -450,6 +450,14 @@ being played:
 Crouched on Ctrl, a player does what they could crouched on C: Space
 jumps, F uses, R reloads and M is the menu.
 
+**Crouch is seen, at a desk and on a phone.** Where your world means
+crouch and it is held, the kit takes the visitor's eye down 0.45 m
+(`CROUCH_DROP`), eased over 0.15 s, and back up on release; walking is
+half a walk's pace (`CROUCH_PACE`), with no run. Never in a headset,
+where the visitor crouches with their own body. It is the same in every
+world; you hear crouch as before (`means.is("crouch")`), and may do more
+with it.
+
 A client's page runs it itself:
 
 ```ts
@@ -1140,6 +1148,16 @@ when it takes the new SDK and rebuilds.
 Loading the kit live from one address into every world would mean one site's
 code running inside all of them, able to read how each visitor arrived. The
 template's checker refuses exactly that.
+
+**A new entry of the kit** (a line in `packages/sdk/package.json`'s
+`exports`, such as `nswp-sdk/keep-open`) is named in BitPortal's
+`scripts/sdk-entries.mjs` (taken, with its alias, its path and its test, or
+left with why) and in the template's `scripts/vendor.mjs` and
+`tsconfig.json`, in the same go as the kit's own pull request. Otherwise the
+release stops for it: `npm run release:prepare` asks BitPortal's own list at
+its first step, before anything is cut, and stops on an entry it doesn't
+know. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`,
+after its version was merged; that check is why it stops first now.
 
 So what keeps them together is knowing when they aren't. Every world says
 the kit it was built with, in its manifest (`"kit"`), and BitPortal says its

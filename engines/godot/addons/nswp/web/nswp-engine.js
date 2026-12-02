@@ -15028,6 +15028,13 @@ postMessage({ t: "started" });
     };
     return {
       meant,
+      held(meaning) {
+        for (const s of sets) {
+          const v2 = s.held.get(meaning);
+          if (v2 !== void 0 && v2 !== false && v2 !== 0) return true;
+        }
+        return false;
+      },
       things() {
         const out = [];
         const seen = /* @__PURE__ */ new Set();
@@ -15135,6 +15142,848 @@ postMessage({ t: "started" });
         return Math.max(0, (readyAt - now()) / 1e3);
       }
     };
+  }
+
+  // packages/sdk/src/offer.ts
+  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
+  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
+  var OFFER_ROW = "offer-";
+  var OFFER_WAITS_MS = 2e3;
+  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
+  function createOffers(host, now = () => Date.now()) {
+    const startedAt = now();
+    const queue2 = [];
+    const said2 = /* @__PURE__ */ new Set();
+    const declined = /* @__PURE__ */ new Set();
+    let next = 1;
+    const padsTaken = /* @__PURE__ */ new Set();
+    const tellPad = () => host.setPad?.(padsTaken.size > 0);
+    let timer = null;
+    let stopWatching = null;
+    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
+    const answer = (e, taken) => {
+      e.taken = taken;
+      for (const fn of [...e.fns]) {
+        try {
+          fn(taken);
+        } catch {
+        }
+      }
+    };
+    const take = (e) => {
+      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
+      const id2 = ids(e);
+      host.remove(id2.show);
+      host.remove(id2.notNow);
+      if (e.kind) declined.delete(e.kind);
+      if (e.kind === "pad") {
+        padsTaken.add(e.n);
+        tellPad();
+      }
+      answer(e, true);
+      settle(e);
+    };
+    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
+    const decline = (e) => {
+      host.remove(ids(e).notNow);
+      askRow(e);
+      if (e.kind) declined.add(e.kind);
+      answer(e, false);
+      settle(e);
+    };
+    const settle = (e) => {
+      const i = queue2.indexOf(e);
+      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
+      tend();
+    };
+    const show = (e) => {
+      e.up = true;
+      const id2 = ids(e);
+      const words2 = wordsOf(e.kind);
+      host.add(
+        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
+        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
+        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
+      );
+      const key = `${e.kind}
+${e.o.says}`;
+      if (!said2.has(key)) {
+        said2.add(key);
+        host.say(e.o.says);
+      }
+    };
+    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+    const tend = () => {
+      const first = queue2[0];
+      if (first && !first.up && !askingFirst()) show(first);
+      const waiting3 = queue2.length > 0 && !queue2[0].up;
+      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
+      if (!waiting3 && stopWatching) {
+        stopWatching();
+        stopWatching = null;
+      }
+      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
+        timer = setTimeout(() => {
+          timer = null;
+          tend();
+        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
+      }
+    };
+    return (o) => {
+      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
+      const way = host.moving();
+      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
+      const made = {
+        get taken() {
+          return e.taken;
+        },
+        onAnswer(fn) {
+          e.fns.add(fn);
+          return () => void e.fns.delete(fn);
+        },
+        done() {
+          if (e.gone) return;
+          e.gone = true;
+          const id2 = ids(e);
+          host.remove(id2.show);
+          host.remove(id2.notNow);
+          if (e.taken === null) answer(e, false);
+          if (padsTaken.delete(e.n)) tellPad();
+          settle(e);
+        }
+      };
+      if (!e.kind) {
+        const taken = way === "intense" && !!o?.intense;
+        queueMicrotask(() => !e.gone && answer(e, taken));
+        e.taken = taken;
+        return made;
+      }
+      if (declined.has(e.kind)) {
+        askRow(e);
+        e.taken = false;
+        queueMicrotask(() => !e.gone && answer(e, false));
+        return made;
+      }
+      queue2.push(e);
+      tend();
+      return made;
+    };
+  }
+
+  // packages/sdk/src/ui/chat.ts
+  var CHAT_KEY = "nswp:chat";
+  var shown2 = null;
+  var watchers5 = /* @__PURE__ */ new Set();
+  function showsChat() {
+    if (shown2 !== null) return shown2;
+    const came = arrivedSettings().chat;
+    let kept2 = null;
+    try {
+      kept2 = localStorage.getItem(CHAT_KEY);
+    } catch {
+    }
+    shown2 = came ?? kept2 !== "0";
+    if (came !== void 0) keep4(shown2);
+    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
+    return shown2;
+  }
+  var keep4 = (on3) => {
+    try {
+      if (on3) localStorage.removeItem(CHAT_KEY);
+      else localStorage.setItem(CHAT_KEY, "0");
+    } catch {
+    }
+  };
+  function setShowsChat(on3) {
+    showsChat();
+    shown2 = on3;
+    keep4(on3);
+    for (const w of watchers5) w();
+  }
+  function onChatChange(cb) {
+    watchers5.add(cb);
+    return () => void watchers5.delete(cb);
+  }
+  function createUiChat(changed) {
+    let send = null;
+    let title = "Room chat";
+    let lines = [];
+    let unread = 0;
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    onChatChange(() => {
+      if (!showsChat()) {
+        lines = [];
+        unread = 0;
+      }
+      bump2();
+    });
+    return {
+      attach(fn, opts = {}) {
+        send = fn;
+        title = opts.title ?? "Room chat";
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      detach() {
+        if (!send && !lines.length) return;
+        send = null;
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      add(line3) {
+        if (!send || !showsChat()) return;
+        const text2 = cleanChat(line3.text);
+        if (!text2) return;
+        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
+        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
+        if (!line3.mine && !line3.note) unread++;
+        bump2();
+      },
+      send(text2) {
+        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
+        if (!cleanChat(text2)) return null;
+        return send(text2) ?? null;
+      },
+      seen() {
+        if (!unread) return;
+        unread = 0;
+        bump2();
+      },
+      view() {
+        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, version };
+      }
+    };
+  }
+  function wrapWords(text2, measure, width, rows) {
+    const out = [];
+    let row = "";
+    const push = (word) => {
+      let rest = [...word];
+      while (rest.length) {
+        let n = rest.length;
+        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
+        const piece = rest.slice(0, n).join("");
+        rest = rest.slice(n);
+        if (rest.length) out.push(piece);
+        else row = piece;
+      }
+    };
+    for (const word of text2.split(" ").filter(Boolean)) {
+      const tried = row ? `${row} ${word}` : word;
+      if (measure(tried) <= width) row = tried;
+      else {
+        if (row) out.push(row);
+        row = "";
+        if (measure(word) <= width) row = word;
+        else push(word);
+      }
+    }
+    if (row) out.push(row);
+    if (out.length <= rows) return out;
+    const kept2 = out.slice(0, rows);
+    let last = [...kept2[rows - 1]];
+    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
+    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+    return kept2;
+  }
+
+  // packages/sdk/src/ui/feed.ts
+  var FEED_LIMITS = { shown: 420, kept: 30 };
+  function createUiFeed(changed, now = () => Date.now()) {
+    let opts = null;
+    let posts = [];
+    let loading4 = false;
+    let said2 = "";
+    let version = 0;
+    let count3 = 0;
+    let asked2 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    const sort = () => {
+      posts.sort((a, b) => b.at - a.at);
+      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
+      posts = kept2;
+    };
+    return {
+      attach(next) {
+        opts = next;
+        posts = [];
+        loading4 = false;
+        said2 = "";
+        asked2 = 0;
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        posts = [];
+        loading4 = false;
+        said2 = "";
+        bump2();
+      },
+      opened() {
+        const mine = opts;
+        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
+        asked2 = now();
+        loading4 = true;
+        bump2();
+        void mine.load().catch(() => null).then((got) => {
+          if (opts !== mine) return;
+          loading4 = false;
+          if (!got) said2 = "Your earlier posts couldn't be fetched just now.";
+          else {
+            const seen = new Set(posts.map((p) => p.key));
+            for (const p of got) {
+              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
+              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
+              seen.add(p.id);
+              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
+            }
+            sort();
+          }
+          bump2();
+        });
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nothing to post with: sign in first.";
+        const words2 = cleanChat(text2);
+        if (!words2) return null;
+        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        posts.unshift(post);
+        said2 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          post.state = how.ok ? "out" : "failed";
+          if (how.ok && how.id) post.id = how.id;
+          said2 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      remove(key) {
+        const mine = opts;
+        const post = posts.find((p) => p.key === key);
+        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
+        const id2 = post.id;
+        post.state = "removing";
+        said2 = "";
+        bump2();
+        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) posts = posts.filter((p) => p !== post);
+          else post.state = "out";
+          said2 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
+        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
+        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said2, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+      }
+    };
+  }
+  function ago(at, nowSec) {
+    const s = Math.max(0, nowSec - at);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    const days = Math.floor(s / 86400);
+    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
+    return new Date(at * 1e3).toISOString().slice(0, 10);
+  }
+
+  // packages/sdk/src/ui/letters.ts
+  function createUiLetters(changed, now = () => Date.now()) {
+    let opts = null;
+    let waiting3 = [];
+    let said2 = "";
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    return {
+      attach(next) {
+        opts = next;
+        waiting3 = [];
+        said2 = "";
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        waiting3 = [];
+        said2 = "";
+        bump2();
+      },
+      touch: bump2,
+      seen() {
+        opts?.seen?.();
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nobody to write to: choose someone first.";
+        const words2 = cleanMessage(text2);
+        if (!words2) return null;
+        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        waiting3.push(line3);
+        said2 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
+          else line3.state = "failed";
+          said2 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
+        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
+        return {
+          ready: !!opts,
+          title: name ? `${name}, privately` : "Private messages",
+          with: name,
+          lines,
+          said: said2,
+          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+          limit: MESSAGE_LIMITS.chars,
+          version
+        };
+      }
+    };
+  }
+
+  // packages/sdk/src/ui/model.ts
+  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
+  var PRESENCES = ["full", "quiet", "hidden"];
+  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  function cleanKeys2(now, k) {
+    const out = { ...now };
+    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
+    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
+    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
+    return out;
+  }
+  var read2 = (t) => typeof t === "function" ? t() : t ?? "";
+  var STANDARD = [
+    { id: "travel", label: "Travel", icon: "door" },
+    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
+    { id: "you", label: "You", icon: "you" },
+    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
+    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
+    { id: "figure", label: "Your look", icon: "look" },
+    { id: "room", label: "Room", icon: "room" },
+    { id: "people", label: "People", icon: "people" },
+    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
+    { id: "following", label: "Following", icon: "list" },
+    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
+    { id: "messages", label: "Messages", icon: "chat" },
+    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
+    { id: "scores", label: "Scores", icon: "list" },
+    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
+    { id: "achievements", label: "Achievements", icon: "check" },
+    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
+    { id: "bag", label: "Bag", icon: "save" },
+    { id: "camera", label: "Camera", icon: "camera" },
+    { id: "panels", label: "Panels", icon: "panel" },
+    { id: "view", label: "View", icon: "vr" },
+    { id: "moving", label: "Moving", icon: "step" },
+    { id: "sound", label: "Sound", icon: "sound" },
+    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
+    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
+    { id: "help", label: "Help", icon: "help" }
+  ];
+  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
+  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
+  var STANDARD_ORDER = ["back", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var rank = (id2) => {
+    const i = STANDARD_ORDER.indexOf(id2);
+    return i === -1 ? STANDARD_ORDER.length : i;
+  };
+  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
+  var PINS_KEY = "nswp:ui:pins";
+  function loadPins() {
+    try {
+      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
+      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function savePins(pins) {
+    try {
+      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
+    } catch {
+    }
+  }
+  var LOADING_WORDS = 80;
+  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
+  function cleanLoading(state) {
+    if (!state || typeof state !== "object") return null;
+    const raw = typeof state.words === "string" ? state.words : "";
+    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
+    const f = state.fraction;
+    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
+    return { fraction, words: words2 };
+  }
+  var hubs = /* @__PURE__ */ new WeakMap();
+  function createControls(opts) {
+    const sections = STANDARD.map((s) => ({ ...s }));
+    for (const s of opts.sections ?? []) addSection(s);
+    const actions = [];
+    const listeners = /* @__PURE__ */ new Set();
+    const sayers = /* @__PURE__ */ new Set();
+    const signals = /* @__PURE__ */ new Set();
+    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+    let movingAs = "casual";
+    let barKeysBefore = null;
+    let menuUp = false;
+    const typingIn = (e) => {
+      const t = e?.composedPath?.()[0] ?? e?.target;
+      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    };
+    const meansHub = createMeansHub({
+      way: () => movingAs,
+      quiet: (e) => menuUp || typingIn(e),
+      pauseBar: (paused) => {
+        if (paused) {
+          barKeysBefore = keys.hotbar;
+          keys = cleanKeys2(keys, { hotbar: false });
+        } else {
+          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+          barKeysBefore = null;
+        }
+        changed();
+      }
+    });
+    const movingFns = /* @__PURE__ */ new Set();
+    const coverFns = /* @__PURE__ */ new Set();
+    let visitor = loadVisitorTheme();
+    const came = arrivedSettings();
+    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    if (Object.keys(brought).length) {
+      visitor = { ...visitor, ...brought };
+      saveVisitorTheme(visitor);
+    }
+    reportSettings(
+      "look",
+      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
+      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
+      (now) => {
+        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
+        if (!Object.keys(patch).length) return;
+        visitor = { ...visitor, ...patch };
+        saveVisitorTheme(visitor);
+        theme = resolveTheme(opts.theme, visitor);
+        changed();
+      }
+    );
+    let pins = loadPins();
+    if (came.pins !== void 0) {
+      pins = [...came.pins];
+      savePins(pins);
+    }
+    reportSettings(
+      "pins",
+      () => pins ? { pins } : {},
+      (now) => {
+        if (now.pins === void 0) return;
+        pins = [...now.pins];
+        savePins(pins);
+        changed();
+      }
+    );
+    let theme = resolveTheme(opts.theme, visitor);
+    let target2 = "";
+    let detail = [];
+    let loading4 = null;
+    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
+    let playing = false;
+    let padUp = false;
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
+    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
+    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
+    let claimed = false;
+    const changed = () => {
+      for (const fn of listeners) fn();
+    };
+    const chat = createUiChat(changed);
+    const feed = createUiFeed(changed);
+    const letters = createUiLetters(changed);
+    const toldOfTabs = /* @__PURE__ */ new Set();
+    const tellOfTab = (id2) => {
+      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
+      toldOfTabs.add(id2);
+      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
+      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
+    };
+    function addSection(s) {
+      tellOfTab(s.id);
+      const i = sections.findIndex((x) => x.id === s.id);
+      if (i === -1) sections.push({ ...s });
+      else sections[i] = { ...sections[i], ...s };
+    }
+    let offers3 = null;
+    const controls2 = {
+      get theme() {
+        return theme;
+      },
+      add(...more) {
+        for (const a of more) {
+          const i = actions.findIndex((x) => x.id === a.id);
+          if (i === -1) actions.push(a);
+          else actions[i] = a;
+        }
+        changed();
+      },
+      has: (id2) => actions.some((x) => x.id === id2),
+      remove(id2) {
+        const i = actions.findIndex((x) => x.id === id2);
+        if (i !== -1) actions.splice(i, 1);
+        changed();
+      },
+      addSection(s) {
+        addSection(s);
+        changed();
+      },
+      get presence() {
+        return drawnAs();
+      },
+      setPlaying(on3) {
+        if (on3 === playing) return;
+        playing = on3;
+        if (on3 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+        changed();
+      },
+      setPresence(next) {
+        if (!PRESENCES.includes(next) || next === presence3) return;
+        presence3 = next;
+        changed();
+      },
+      setCorner(next) {
+        if (!CORNERS2.includes(next) || next === corner) return;
+        corner = next;
+        changed();
+      },
+      setKeys(next) {
+        keys = cleanKeys2(keys, next);
+        changed();
+      },
+      claimInput(next) {
+        if (claimed === next) return;
+        claimed = next;
+        changed();
+      },
+      setLoading(state) {
+        const next = cleanLoading(state);
+        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
+        loading4 = next;
+        changed();
+      },
+      setTarget(text2, more = []) {
+        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
+        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
+        target2 = text2;
+        detail = next;
+        changed();
+      },
+      say(text2) {
+        for (const fn of sayers) fn(text2);
+      },
+      run(id2, typed, file) {
+        const a = actions.find((x) => x.id === id2);
+        if (!a || a.hidden?.() || a.kind === "line") return false;
+        for (const fn of signals) fn("press");
+        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
+        }).finally(changed);
+        return true;
+      },
+      setTheme(patch, keep7 = false) {
+        if (keep7) {
+          visitor = { ...visitor, ...patch };
+          saveVisitorTheme(visitor);
+        }
+        theme = resolveTheme({ ...opts.theme, ...keep7 ? {} : patch }, visitor);
+        changed();
+      },
+      get pins() {
+        return pins ?? [];
+      },
+      setPinned(section, pinned) {
+        const now = pins ?? [];
+        if (pinned === now.includes(section)) return true;
+        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
+        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
+        savePins(pins);
+        changed();
+        return true;
+      },
+      view() {
+        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
+        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
+        const own2 = pressable.filter((a) => !a.kept);
+        const bar = [...[...own2.filter((a) => a.hotbar && a.lead), ...own2.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const item = (a) => {
+          const slot = bar.indexOf(a);
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+        };
+        const known = new Set(sections.map((s) => s.id));
+        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
+        const shown4 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
+        return {
+          title: opts.title,
+          address: opts.address ?? "",
+          target: target2,
+          detail,
+          loading: loading4,
+          sections: shown4,
+          hotbar: bar.map(item),
+          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
+          pins: (pins ?? []).flatMap((id2, i) => {
+            const tab = shown4.find((x) => x.id === id2);
+            const n = bar.length + i + 1;
+            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
+          }),
+          pinsFull: (pins ?? []).length >= PINS_MOST,
+          theme,
+          presence: drawnAs(),
+          level: presence3,
+          playing,
+          pad: padUp,
+          corner,
+          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
+          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+          chat: chat.view(),
+          feed: feed.view(),
+          letters: letters.view()
+        };
+      },
+      subscribe(fn) {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      offer(o) {
+        offers3 ?? (offers3 = createOffers({
+          add: (...a) => controls2.add(...a),
+          remove: (id2) => controls2.remove(id2),
+          say: (text2) => controls2.say(text2),
+          run: (id2) => controls2.run(id2),
+          moving: () => movingAs,
+          showing: () => controls2.view().sections.map((x) => x.id),
+          subscribe: (fn) => controls2.subscribe(fn),
+          setPad: (on3) => controls2.setPad(on3)
+        }));
+        return offers3(o);
+      },
+      means(list) {
+        return meansHub.means(list);
+      },
+      meantThings() {
+        return meansHub.things();
+      },
+      setPad(on3) {
+        if (on3 === padUp) return;
+        padUp = on3;
+        changed();
+      },
+      get pad() {
+        return padUp;
+      },
+      meanOn(meaning, thing) {
+        meansHub.meanOn(meaning, thing);
+      },
+      signal(name) {
+        if (name === "menuOpen") menuUp = true;
+        else if (name === "menuClose") menuUp = false;
+        for (const fn of signals) {
+          try {
+            fn(name);
+          } catch {
+          }
+        }
+      },
+      onSignal(fn) {
+        signals.add(fn);
+        return () => signals.delete(fn);
+      },
+      cover() {
+        return { ...covered };
+      },
+      onCover(fn) {
+        coverFns.add(fn);
+        return () => coverFns.delete(fn);
+      },
+      moving() {
+        return movingAs;
+      },
+      onMoving(fn) {
+        movingFns.add(fn);
+        return () => movingFns.delete(fn);
+      },
+      setMoving(next) {
+        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+        movingAs = next;
+        for (const fn of movingFns) fn(movingAs);
+      },
+      setCover(next) {
+        const was = covered;
+        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+        const root = typeof document === "undefined" ? null : document.documentElement;
+        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+        for (const fn of coverFns) fn({ ...covered });
+      },
+      onSay(fn) {
+        sayers.add(fn);
+        return () => sayers.delete(fn);
+      },
+      chat,
+      feed,
+      letters
+    };
+    const keep6 = (patch) => controls2.setTheme(patch, true);
+    controls2.add(
+      ...UI_PRESETS.map(
+        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep6({ accent: p.accent }) })
+      ),
+      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep6({ scale: theme.scale > 1 ? 1 : 1.25 }) },
+      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep6({ motion: !theme.motion }) },
+      {
+        id: "look-wrist",
+        section: "look",
+        icon: "menu",
+        label: () => theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`,
+        on: () => theme.wrist !== "off",
+        act: () => keep6({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
+      },
+      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
+        visitor = {};
+        saveVisitorTheme({});
+        theme = resolveTheme(opts.theme, visitor);
+      } }
+    );
+    hubs.set(controls2, meansHub);
+    return controls2;
   }
 
   // packages/sdk/src/fps.ts
@@ -49941,7 +50790,7 @@ void main() {
   };
 
   // packages/sdk/src/engine-world.ts
-  var read2 = (text2) => {
+  var read3 = (text2) => {
     try {
       const v2 = typeof text2 === "string" && text2 ? JSON.parse(text2) : text2;
       return v2 && typeof v2 === "object" && !Array.isArray(v2) ? v2 : {};
@@ -49977,7 +50826,7 @@ void main() {
   function frame(view2) {
     if (!world || !parts2.length) return "{}";
     const w = world;
-    const i = read2(view2);
+    const i = read3(view2);
     const nudge = w.set && (Math.abs(w.rig.position.x - w.set.x) > 1e-4 || Math.abs(w.rig.position.z - w.set.z) > 1e-4) ? [w.rig.position.x - w.set.x, w.rig.position.z - w.set.z] : null;
     const head = three(i.head);
     const turn = Array.isArray(i.turn) && i.turn.length === 4 && i.turn.every((x) => typeof x === "number" && Number.isFinite(x)) ? i.turn : null;
@@ -52878,9 +53727,9 @@ void main() {
     thumb: 2e5
   };
   var ITEMS_KEY = "nswp:items";
-  var watchers5 = /* @__PURE__ */ new Set();
-  var shown2 = null;
-  var keep4 = (on3) => {
+  var watchers6 = /* @__PURE__ */ new Set();
+  var shown3 = null;
+  var keep5 = (on3) => {
     try {
       if (on3) globalThis.localStorage?.removeItem(ITEMS_KEY);
       else globalThis.localStorage?.setItem(ITEMS_KEY, "off");
@@ -52888,27 +53737,27 @@ void main() {
     }
   };
   function showsItems() {
-    if (shown2 !== null) return shown2;
+    if (shown3 !== null) return shown3;
     const came = arrivedSettings().items;
     let kept2 = null;
     try {
       kept2 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown2 = came ?? kept2 !== "off";
-    if (came !== void 0) keep4(shown2);
-    reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown2 && setShowsItems(now.items)));
-    return shown2;
+    shown3 = came ?? kept2 !== "off";
+    if (came !== void 0) keep5(shown3);
+    reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown3 && setShowsItems(now.items)));
+    return shown3;
   }
   function setShowsItems(on3) {
     showsItems();
-    shown2 = on3;
-    keep4(on3);
-    for (const fn of watchers5) fn();
+    shown3 = on3;
+    keep5(on3);
+    for (const fn of watchers6) fn();
   }
   function onItemsChange(fn) {
-    watchers5.add(fn);
-    return () => void watchers5.delete(fn);
+    watchers6.add(fn);
+    return () => void watchers6.delete(fn);
   }
   var pageKeep = null;
   function pageItemKeep() {
@@ -55439,130 +56288,6 @@ if (fuv.x <= 1.0) {
       else storage?.removeItem(KEY6);
     } catch {
     }
-  }
-
-  // packages/sdk/src/ui/chat.ts
-  var CHAT_KEY = "nswp:chat";
-  var shown3 = null;
-  var watchers6 = /* @__PURE__ */ new Set();
-  function showsChat() {
-    if (shown3 !== null) return shown3;
-    const came = arrivedSettings().chat;
-    let kept2 = null;
-    try {
-      kept2 = localStorage.getItem(CHAT_KEY);
-    } catch {
-    }
-    shown3 = came ?? kept2 !== "0";
-    if (came !== void 0) keep5(shown3);
-    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown3 && setShowsChat(now.chat)));
-    return shown3;
-  }
-  var keep5 = (on3) => {
-    try {
-      if (on3) localStorage.removeItem(CHAT_KEY);
-      else localStorage.setItem(CHAT_KEY, "0");
-    } catch {
-    }
-  };
-  function setShowsChat(on3) {
-    showsChat();
-    shown3 = on3;
-    keep5(on3);
-    for (const w of watchers6) w();
-  }
-  function onChatChange(cb) {
-    watchers6.add(cb);
-    return () => void watchers6.delete(cb);
-  }
-  function createUiChat(changed) {
-    let send = null;
-    let title = "Room chat";
-    let lines = [];
-    let unread = 0;
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    onChatChange(() => {
-      if (!showsChat()) {
-        lines = [];
-        unread = 0;
-      }
-      bump2();
-    });
-    return {
-      attach(fn, opts = {}) {
-        send = fn;
-        title = opts.title ?? "Room chat";
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      detach() {
-        if (!send && !lines.length) return;
-        send = null;
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      add(line3) {
-        if (!send || !showsChat()) return;
-        const text2 = cleanChat(line3.text);
-        if (!text2) return;
-        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
-        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
-        if (!line3.mine && !line3.note) unread++;
-        bump2();
-      },
-      send(text2) {
-        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
-        if (!cleanChat(text2)) return null;
-        return send(text2) ?? null;
-      },
-      seen() {
-        if (!unread) return;
-        unread = 0;
-        bump2();
-      },
-      view() {
-        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, version };
-      }
-    };
-  }
-  function wrapWords(text2, measure, width, rows) {
-    const out = [];
-    let row = "";
-    const push = (word) => {
-      let rest = [...word];
-      while (rest.length) {
-        let n = rest.length;
-        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
-        const piece = rest.slice(0, n).join("");
-        rest = rest.slice(n);
-        if (rest.length) out.push(piece);
-        else row = piece;
-      }
-    };
-    for (const word of text2.split(" ").filter(Boolean)) {
-      const tried = row ? `${row} ${word}` : word;
-      if (measure(tried) <= width) row = tried;
-      else {
-        if (row) out.push(row);
-        row = "";
-        if (measure(word) <= width) row = word;
-        else push(word);
-      }
-    }
-    if (row) out.push(row);
-    if (out.length <= rows) return out;
-    const kept2 = out.slice(0, rows);
-    let last = [...kept2[rows - 1]];
-    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-    return kept2;
   }
 
   // packages/sdk/src/hold.ts
@@ -59276,724 +60001,6 @@ if (fuv.x <= 1.0) {
     controls2.addSection(vrWalletSection());
     controls2.addSection(vrFilesSection());
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
-  }
-
-  // packages/sdk/src/offer.ts
-  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
-  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
-  var OFFER_ROW = "offer-";
-  var OFFER_WAITS_MS = 2e3;
-  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
-  function createOffers(host, now = () => Date.now()) {
-    const startedAt = now();
-    const queue2 = [];
-    const said2 = /* @__PURE__ */ new Set();
-    const declined = /* @__PURE__ */ new Set();
-    let next = 1;
-    const padsTaken = /* @__PURE__ */ new Set();
-    const tellPad = () => host.setPad?.(padsTaken.size > 0);
-    let timer = null;
-    let stopWatching = null;
-    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
-    const answer = (e, taken) => {
-      e.taken = taken;
-      for (const fn of [...e.fns]) {
-        try {
-          fn(taken);
-        } catch {
-        }
-      }
-    };
-    const take = (e) => {
-      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
-      const id2 = ids(e);
-      host.remove(id2.show);
-      host.remove(id2.notNow);
-      if (e.kind) declined.delete(e.kind);
-      if (e.kind === "pad") {
-        padsTaken.add(e.n);
-        tellPad();
-      }
-      answer(e, true);
-      settle(e);
-    };
-    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
-    const decline = (e) => {
-      host.remove(ids(e).notNow);
-      askRow(e);
-      if (e.kind) declined.add(e.kind);
-      answer(e, false);
-      settle(e);
-    };
-    const settle = (e) => {
-      const i = queue2.indexOf(e);
-      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
-      tend();
-    };
-    const show = (e) => {
-      e.up = true;
-      const id2 = ids(e);
-      const words2 = wordsOf(e.kind);
-      host.add(
-        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
-        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
-        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
-      );
-      const key = `${e.kind}
-${e.o.says}`;
-      if (!said2.has(key)) {
-        said2.add(key);
-        host.say(e.o.says);
-      }
-    };
-    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
-    const tend = () => {
-      const first = queue2[0];
-      if (first && !first.up && !askingFirst()) show(first);
-      const waiting3 = queue2.length > 0 && !queue2[0].up;
-      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
-      if (!waiting3 && stopWatching) {
-        stopWatching();
-        stopWatching = null;
-      }
-      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
-        timer = setTimeout(() => {
-          timer = null;
-          tend();
-        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
-      }
-    };
-    return (o) => {
-      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
-      const way = host.moving();
-      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
-      const made = {
-        get taken() {
-          return e.taken;
-        },
-        onAnswer(fn) {
-          e.fns.add(fn);
-          return () => void e.fns.delete(fn);
-        },
-        done() {
-          if (e.gone) return;
-          e.gone = true;
-          const id2 = ids(e);
-          host.remove(id2.show);
-          host.remove(id2.notNow);
-          if (e.taken === null) answer(e, false);
-          if (padsTaken.delete(e.n)) tellPad();
-          settle(e);
-        }
-      };
-      if (!e.kind) {
-        const taken = way === "intense" && !!o?.intense;
-        queueMicrotask(() => !e.gone && answer(e, taken));
-        e.taken = taken;
-        return made;
-      }
-      if (declined.has(e.kind)) {
-        askRow(e);
-        e.taken = false;
-        queueMicrotask(() => !e.gone && answer(e, false));
-        return made;
-      }
-      queue2.push(e);
-      tend();
-      return made;
-    };
-  }
-
-  // packages/sdk/src/ui/feed.ts
-  var FEED_LIMITS = { shown: 420, kept: 30 };
-  function createUiFeed(changed, now = () => Date.now()) {
-    let opts = null;
-    let posts = [];
-    let loading4 = false;
-    let said2 = "";
-    let version = 0;
-    let count3 = 0;
-    let asked2 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    const sort = () => {
-      posts.sort((a, b) => b.at - a.at);
-      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
-      posts = kept2;
-    };
-    return {
-      attach(next) {
-        opts = next;
-        posts = [];
-        loading4 = false;
-        said2 = "";
-        asked2 = 0;
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        posts = [];
-        loading4 = false;
-        said2 = "";
-        bump2();
-      },
-      opened() {
-        const mine = opts;
-        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
-        asked2 = now();
-        loading4 = true;
-        bump2();
-        void mine.load().catch(() => null).then((got) => {
-          if (opts !== mine) return;
-          loading4 = false;
-          if (!got) said2 = "Your earlier posts couldn't be fetched just now.";
-          else {
-            const seen = new Set(posts.map((p) => p.key));
-            for (const p of got) {
-              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
-              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
-              seen.add(p.id);
-              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
-            }
-            sort();
-          }
-          bump2();
-        });
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nothing to post with: sign in first.";
-        const words2 = cleanChat(text2);
-        if (!words2) return null;
-        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        posts.unshift(post);
-        said2 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          post.state = how.ok ? "out" : "failed";
-          if (how.ok && how.id) post.id = how.id;
-          said2 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      remove(key) {
-        const mine = opts;
-        const post = posts.find((p) => p.key === key);
-        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
-        const id2 = post.id;
-        post.state = "removing";
-        said2 = "";
-        bump2();
-        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) posts = posts.filter((p) => p !== post);
-          else post.state = "out";
-          said2 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
-        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
-        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said2, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
-      }
-    };
-  }
-  function ago(at, nowSec) {
-    const s = Math.max(0, nowSec - at);
-    if (s < 60) return "just now";
-    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-    const days = Math.floor(s / 86400);
-    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
-    return new Date(at * 1e3).toISOString().slice(0, 10);
-  }
-
-  // packages/sdk/src/ui/letters.ts
-  function createUiLetters(changed, now = () => Date.now()) {
-    let opts = null;
-    let waiting3 = [];
-    let said2 = "";
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    return {
-      attach(next) {
-        opts = next;
-        waiting3 = [];
-        said2 = "";
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        waiting3 = [];
-        said2 = "";
-        bump2();
-      },
-      touch: bump2,
-      seen() {
-        opts?.seen?.();
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nobody to write to: choose someone first.";
-        const words2 = cleanMessage(text2);
-        if (!words2) return null;
-        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        waiting3.push(line3);
-        said2 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
-          else line3.state = "failed";
-          said2 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
-        return {
-          ready: !!opts,
-          title: name ? `${name}, privately` : "Private messages",
-          with: name,
-          lines,
-          said: said2,
-          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-          limit: MESSAGE_LIMITS.chars,
-          version
-        };
-      }
-    };
-  }
-
-  // packages/sdk/src/ui/model.ts
-  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
-  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
-  var PRESENCES = ["full", "quiet", "hidden"];
-  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
-  function cleanKeys2(now, k) {
-    const out = { ...now };
-    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
-    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
-    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
-    return out;
-  }
-  var read3 = (t) => typeof t === "function" ? t() : t ?? "";
-  var STANDARD = [
-    { id: "travel", label: "Travel", icon: "door" },
-    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
-    { id: "you", label: "You", icon: "you" },
-    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
-    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
-    { id: "figure", label: "Your look", icon: "look" },
-    { id: "room", label: "Room", icon: "room" },
-    { id: "people", label: "People", icon: "people" },
-    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
-    { id: "following", label: "Following", icon: "list" },
-    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
-    { id: "messages", label: "Messages", icon: "chat" },
-    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
-    { id: "scores", label: "Scores", icon: "list" },
-    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
-    { id: "achievements", label: "Achievements", icon: "check" },
-    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
-    { id: "bag", label: "Bag", icon: "save" },
-    { id: "camera", label: "Camera", icon: "camera" },
-    { id: "panels", label: "Panels", icon: "panel" },
-    { id: "view", label: "View", icon: "vr" },
-    { id: "moving", label: "Moving", icon: "step" },
-    { id: "sound", label: "Sound", icon: "sound" },
-    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
-    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
-    { id: "help", label: "Help", icon: "help" }
-  ];
-  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
-  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
-  var rank = (id2) => {
-    const i = STANDARD_ORDER.indexOf(id2);
-    return i === -1 ? STANDARD_ORDER.length : i;
-  };
-  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
-  var PINS_KEY = "nswp:ui:pins";
-  function loadPins() {
-    try {
-      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
-      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
-    } catch {
-      return null;
-    }
-  }
-  function savePins(pins) {
-    try {
-      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
-    } catch {
-    }
-  }
-  var LOADING_WORDS = 80;
-  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
-  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
-  function cleanLoading(state) {
-    if (!state || typeof state !== "object") return null;
-    const raw = typeof state.words === "string" ? state.words : "";
-    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
-    const f = state.fraction;
-    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
-    return { fraction, words: words2 };
-  }
-  var hubs = /* @__PURE__ */ new WeakMap();
-  function createControls(opts) {
-    const sections = STANDARD.map((s) => ({ ...s }));
-    for (const s of opts.sections ?? []) addSection(s);
-    const actions = [];
-    const listeners = /* @__PURE__ */ new Set();
-    const sayers = /* @__PURE__ */ new Set();
-    const signals = /* @__PURE__ */ new Set();
-    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
-    let movingAs = "casual";
-    let barKeysBefore = null;
-    let menuUp = false;
-    const typingIn = (e) => {
-      const t = e?.composedPath?.()[0] ?? e?.target;
-      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
-    };
-    const meansHub = createMeansHub({
-      way: () => movingAs,
-      quiet: (e) => menuUp || typingIn(e),
-      pauseBar: (paused) => {
-        if (paused) {
-          barKeysBefore = keys.hotbar;
-          keys = cleanKeys2(keys, { hotbar: false });
-        } else {
-          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
-          barKeysBefore = null;
-        }
-        changed();
-      }
-    });
-    const movingFns = /* @__PURE__ */ new Set();
-    const coverFns = /* @__PURE__ */ new Set();
-    let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
-    if (Object.keys(brought).length) {
-      visitor = { ...visitor, ...brought };
-      saveVisitorTheme(visitor);
-    }
-    reportSettings(
-      "look",
-      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
-      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
-      (now) => {
-        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
-        if (!Object.keys(patch).length) return;
-        visitor = { ...visitor, ...patch };
-        saveVisitorTheme(visitor);
-        theme = resolveTheme(opts.theme, visitor);
-        changed();
-      }
-    );
-    let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
-      savePins(pins);
-    }
-    reportSettings(
-      "pins",
-      () => pins ? { pins } : {},
-      (now) => {
-        if (now.pins === void 0) return;
-        pins = [...now.pins];
-        savePins(pins);
-        changed();
-      }
-    );
-    let theme = resolveTheme(opts.theme, visitor);
-    let target2 = "";
-    let detail = [];
-    let loading4 = null;
-    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
-    let playing = false;
-    let padUp = false;
-    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
-    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
-    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
-    let claimed = false;
-    const changed = () => {
-      for (const fn of listeners) fn();
-    };
-    const chat = createUiChat(changed);
-    const feed = createUiFeed(changed);
-    const letters = createUiLetters(changed);
-    const toldOfTabs = /* @__PURE__ */ new Set();
-    const tellOfTab = (id2) => {
-      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
-      toldOfTabs.add(id2);
-      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
-      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
-    };
-    function addSection(s) {
-      tellOfTab(s.id);
-      const i = sections.findIndex((x) => x.id === s.id);
-      if (i === -1) sections.push({ ...s });
-      else sections[i] = { ...sections[i], ...s };
-    }
-    let offers3 = null;
-    const controls2 = {
-      get theme() {
-        return theme;
-      },
-      add(...more) {
-        for (const a of more) {
-          const i = actions.findIndex((x) => x.id === a.id);
-          if (i === -1) actions.push(a);
-          else actions[i] = a;
-        }
-        changed();
-      },
-      has: (id2) => actions.some((x) => x.id === id2),
-      remove(id2) {
-        const i = actions.findIndex((x) => x.id === id2);
-        if (i !== -1) actions.splice(i, 1);
-        changed();
-      },
-      addSection(s) {
-        addSection(s);
-        changed();
-      },
-      get presence() {
-        return drawnAs();
-      },
-      setPlaying(on3) {
-        if (on3 === playing) return;
-        playing = on3;
-        if (on3 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
-        changed();
-      },
-      setPresence(next) {
-        if (!PRESENCES.includes(next) || next === presence3) return;
-        presence3 = next;
-        changed();
-      },
-      setCorner(next) {
-        if (!CORNERS2.includes(next) || next === corner) return;
-        corner = next;
-        changed();
-      },
-      setKeys(next) {
-        keys = cleanKeys2(keys, next);
-        changed();
-      },
-      claimInput(next) {
-        if (claimed === next) return;
-        claimed = next;
-        changed();
-      },
-      setLoading(state) {
-        const next = cleanLoading(state);
-        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
-        loading4 = next;
-        changed();
-      },
-      setTarget(text2, more = []) {
-        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
-        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
-        target2 = text2;
-        detail = next;
-        changed();
-      },
-      say(text2) {
-        for (const fn of sayers) fn(text2);
-      },
-      run(id2, typed, file) {
-        const a = actions.find((x) => x.id === id2);
-        if (!a || a.hidden?.() || a.kind === "line") return false;
-        for (const fn of signals) fn("press");
-        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
-        }).finally(changed);
-        return true;
-      },
-      setTheme(patch, keep7 = false) {
-        if (keep7) {
-          visitor = { ...visitor, ...patch };
-          saveVisitorTheme(visitor);
-        }
-        theme = resolveTheme({ ...opts.theme, ...keep7 ? {} : patch }, visitor);
-        changed();
-      },
-      get pins() {
-        return pins ?? [];
-      },
-      setPinned(section, pinned) {
-        const now = pins ?? [];
-        if (pinned === now.includes(section)) return true;
-        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
-        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
-        savePins(pins);
-        changed();
-        return true;
-      },
-      view() {
-        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
-        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const own2 = pressable.filter((a) => !a.kept);
-        const bar = [...[...own2.filter((a) => a.hotbar && a.lead), ...own2.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
-        const item = (a) => {
-          const slot = bar.indexOf(a);
-          return { id: a.id, label: read3(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read3(a.short) || read3(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read3(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read3(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
-        };
-        const known = new Set(sections.map((s) => s.id));
-        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown4 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read3(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
-        return {
-          title: opts.title,
-          address: opts.address ?? "",
-          target: target2,
-          detail,
-          loading: loading4,
-          sections: shown4,
-          hotbar: bar.map(item),
-          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
-          pins: (pins ?? []).flatMap((id2, i) => {
-            const tab = shown4.find((x) => x.id === id2);
-            const n = bar.length + i + 1;
-            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
-          }),
-          pinsFull: (pins ?? []).length >= PINS_MOST,
-          theme,
-          presence: drawnAs(),
-          level: presence3,
-          playing,
-          pad: padUp,
-          corner,
-          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
-          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          chat: chat.view(),
-          feed: feed.view(),
-          letters: letters.view()
-        };
-      },
-      subscribe(fn) {
-        listeners.add(fn);
-        return () => listeners.delete(fn);
-      },
-      offer(o) {
-        offers3 ?? (offers3 = createOffers({
-          add: (...a) => controls2.add(...a),
-          remove: (id2) => controls2.remove(id2),
-          say: (text2) => controls2.say(text2),
-          run: (id2) => controls2.run(id2),
-          moving: () => movingAs,
-          showing: () => controls2.view().sections.map((x) => x.id),
-          subscribe: (fn) => controls2.subscribe(fn),
-          setPad: (on3) => controls2.setPad(on3)
-        }));
-        return offers3(o);
-      },
-      means(list) {
-        return meansHub.means(list);
-      },
-      meantThings() {
-        return meansHub.things();
-      },
-      setPad(on3) {
-        if (on3 === padUp) return;
-        padUp = on3;
-        changed();
-      },
-      get pad() {
-        return padUp;
-      },
-      meanOn(meaning, thing) {
-        meansHub.meanOn(meaning, thing);
-      },
-      signal(name) {
-        if (name === "menuOpen") menuUp = true;
-        else if (name === "menuClose") menuUp = false;
-        for (const fn of signals) {
-          try {
-            fn(name);
-          } catch {
-          }
-        }
-      },
-      onSignal(fn) {
-        signals.add(fn);
-        return () => signals.delete(fn);
-      },
-      cover() {
-        return { ...covered };
-      },
-      onCover(fn) {
-        coverFns.add(fn);
-        return () => coverFns.delete(fn);
-      },
-      moving() {
-        return movingAs;
-      },
-      onMoving(fn) {
-        movingFns.add(fn);
-        return () => movingFns.delete(fn);
-      },
-      setMoving(next) {
-        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
-        movingAs = next;
-        for (const fn of movingFns) fn(movingAs);
-      },
-      setCover(next) {
-        const was = covered;
-        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
-        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
-        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
-        const root = typeof document === "undefined" ? null : document.documentElement;
-        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
-        for (const fn of coverFns) fn({ ...covered });
-      },
-      onSay(fn) {
-        sayers.add(fn);
-        return () => sayers.delete(fn);
-      },
-      chat,
-      feed,
-      letters
-    };
-    const keep6 = (patch) => controls2.setTheme(patch, true);
-    controls2.add(
-      ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep6({ accent: p.accent }) })
-      ),
-      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep6({ scale: theme.scale > 1 ? 1 : 1.25 }) },
-      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep6({ motion: !theme.motion }) },
-      {
-        id: "look-wrist",
-        section: "look",
-        icon: "menu",
-        label: () => theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`,
-        on: () => theme.wrist !== "off",
-        act: () => keep6({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
-      },
-      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
-        visitor = {};
-        saveVisitorTheme({});
-        theme = resolveTheme(opts.theme, visitor);
-      } }
-    );
-    hubs.set(controls2, meansHub);
-    return controls2;
   }
 
   // packages/sdk/src/visitor-switches.ts
@@ -65520,7 +65527,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function items(options) {
     const parts3 = engineParts();
     if (on) return JSON.stringify({ ok: true, rule: on.rule });
-    const o = read2(options);
+    const o = read3(options);
     if (!parts3) return JSON.stringify({ ok: false, rule: "none", why: "menu-first" });
     const relays = Array.isArray(o.relays) ? o.relays.filter((r) => typeof r === "string") : void 0;
     const rule = engineAllowsItems(o.rule, o.box === false ? false : typeof o.box === "string" && o.box ? { url: o.box } : true, relays);
@@ -65607,7 +65614,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return typeof sha === "string" ? models.get(sha) ?? "" : "";
   }
   function itemTap(press) {
-    const p = read2(press);
+    const p = read3(press);
     const from = three(p.from);
     const dir = three(p.dir);
     if (!on || !from || !dir) return false;
@@ -65615,7 +65622,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function itemUse(toward) {
     if (!on?.play.does?.use) return false;
-    const to = three(read2(toward).to);
+    const to = three(read3(toward).to);
     on.play.use(to ? new Vector3().fromArray(to) : void 0);
     return true;
   }
@@ -66944,7 +66951,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const parts3 = engineParts();
     const presence3 = enginePresence();
     if (!parts3 || !presence3) return JSON.stringify({ ok: false, why: "menu-first" });
-    const o = read2(options);
+    const o = read3(options);
     const world2 = engineWorld();
     const { controls: controls2, sounds: sounds2 } = parts3;
     const room3 = addRoomControls(controls2, presence3, {
@@ -67113,7 +67120,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (!asked2) return "false";
     waiting2 = null;
     clearTimeout(asked2.timer);
-    const given = read2(faces).faces;
+    const given = read3(faces).faces;
     const pngs = Array.isArray(given) ? given.filter((f) => typeof f === "string" && /^[A-Za-z0-9+/=]+$/.test(f)) : [];
     if (pngs.length !== PANORAMA_VIEWS.length) {
       asked2.reject(new Error("nswp-sdk: a picture needs six views"));
