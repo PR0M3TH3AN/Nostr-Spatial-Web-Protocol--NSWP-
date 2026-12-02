@@ -167,3 +167,18 @@ asked. Briefed to BitLogin the same day, to be built on a branch; its
 merge deploys, so going live is the owner's word for that commit. Then,
 straight after: narrowing what a world may do to a guest's whole bag, so
 that it can only add.
+
+## 2026-12-02: what narrowing a guest's bag breaks in the kit: nothing
+
+Read by the NSWP builder: in a world opened without BitPortal's shell, a
+world writes nothing to a guest's bag today. Both pages make the bag with
+no signer (`bag.canChange()` is false): taking a thing out and putting
+one in aren't offered there, colours are kept on the device and said to
+the room (`tint:`) without being signed, the starter set is the shell's,
+and a relay hint is written only by core's own add. So BitLogin taking a
+guest's whole-bag signing from worlds, and keeping it for the shell,
+breaks nothing in the kit; the one write a world will have is `bagAdd`.
+(The orchestrator's first reading, that a guest there keeps taking out
+and colours, was wrong: neither is written today.) Briefed to BitLogin,
+to build after its `bagAdd` release is live.
+
