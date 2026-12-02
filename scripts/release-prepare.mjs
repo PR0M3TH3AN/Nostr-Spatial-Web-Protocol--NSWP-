@@ -8,7 +8,10 @@
 //   npm run release:prepare -- --dry-run        a rehearsal: every step it can do without pushing, the rest printed
 //
 // What it does, each step tested by its exit code and nothing run after one that failed:
-//   0. Our worlds' page against the template's, as fetched (`npm run template:parity`): before anything is cut.
+//   0. Before anything is cut: our worlds' page against the template's, as fetched (`npm run template:parity`); and
+//      BitPortal's own list of the kit's entries (its scripts/sdk-entries.mjs, `sdkEntries`) against the kit's
+//      `exports`, both as fetched, so a new entry stops the release here, where stopping costs nothing, and not at
+//      BitPortal's vendor step after NSWP's version is merged (kit 0.112.0, `nswp-sdk/keep-open`).
 //   1. NSWP: the version pull request as fleet rule 11 says (the `## Next` heading gets the number under it,
 //      KIT_VERSION, `npm run build`, the engine script rebuilt), the full gate, the pull request, merged once GitHub
 //      shows that very commit mergeable, and read back merged.
@@ -33,7 +36,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordGated } from "./release-gated.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -145,6 +148,23 @@ export function cutVersion(dir, number) {
   writeFileSync(constAt, consts.replace(/KIT_VERSION = "[^"]+"/, `KIT_VERSION = "${number}"`));
 }
 
+/**
+ * BitPortal's own check of the kit's entries (`sdkEntries`, from its scripts/sdk-entries.mjs as given) run against the
+ * kit's packages/sdk/package.json (as given). Throws with BitPortal's own words where its vendor step would stop.
+ */
+export async function checkPortalEntries(source, packageJson) {
+  const dir = mkdtempSync(join(tmpdir(), "nswp-sdk-entries-"));
+  try {
+    const at = join(dir, "sdk-entries.mjs");
+    writeFileSync(at, source);
+    const { sdkEntries } = await import(pathToFileURL(at).href);
+    if (typeof sdkEntries !== "function") throw new Error("BitPortal's scripts/sdk-entries.mjs has no sdkEntries to ask");
+    sdkEntries(JSON.parse(packageJson).exports);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   if (unknown.length) stop(`not understood: ${unknown.join(" ")}. It takes a number (0.84.0), --patch and --dry-run.`);
   // Where things are: NSWP's main folder is the first worktree git lists, whichever worktree this is run from.
@@ -164,6 +184,12 @@ async function main() {
   // failure here costs nothing.
   run("npm", ["run", "template:parity", "--", "--template", template, "--ref", "origin/main"], nswp);
   say("  ✔  the template's page does for a visitor what ours does, but what is written down (template:parity)");
+  // And BitPortal's vendor step, asked now: does its list know every entry the kit has? A new entry the kit gained
+  // since stops here, before anything is cut, and is added to BitPortal's sdk-entries.mjs and its test first.
+  const portalEntries = read("git", ["show", "origin/main:scripts/sdk-entries.mjs"], portal);
+  const kitPackage = read("git", ["show", "origin/main:packages/sdk/package.json"], nswp);
+  await checkPortalEntries(portalEntries, kitPackage).catch((e) => stop(`BitPortal's vendor step would stop: ${e instanceof Error ? e.message : String(e)}`));
+  say("  ✔  BitPortal's vendor script knows every entry the kit has (its scripts/sdk-entries.mjs)");
   const number = asked ?? nextVersion(now, patch) ?? stop(`KIT_VERSION on main is "${now}", which isn't a number this can count from. Give the number.`);
   const branch = `kit-${number}`;
   say(`\nKit ${now} -> ${number}\n`);

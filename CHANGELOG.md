@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run release:prepare` asks BitPortal's list of the kit's entries first** (`scripts/release-prepare.mjs`, `checkPortalEntries`). At step 0, beside `template:parity`, it runs BitPortal's own `sdkEntries` (its `scripts/sdk-entries.mjs`, as fetched) against the kit's `packages/sdk/package.json` exports (as fetched). An entry BitPortal doesn't know stops the release before anything is cut, in BitPortal's own words. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`, after its version was merged. The kit's guide says to name a new entry in BitPortal's and the template's lists in the same go.
+
 ## 0.112.0
 
 - **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.
