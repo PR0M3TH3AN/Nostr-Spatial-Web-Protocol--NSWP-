@@ -63,6 +63,45 @@ nowhere:
 The Arcade's Lantern Run (`sites/arcade/src/main.ts`) is a whole game made
 this way.
 
+## Items in play, from a world's own code
+
+Where a world's items rule is `play`, its code has `kit.play` (in the
+template, `ctx.play`, from the release after 0.110.0). It is `null` anywhere
+else. It hands over six calls of the kit's own play (`worldPlay`, in
+`packages/sdk/src/world-play.ts`):
+
+- **`onLanded(fn)`:** each thing sent that comes to rest here, as a
+  `WorldLanded`:
+  - `on`: `"world"` (one of the world's own shapes, given as `object`),
+    `"body"` (one of its own bodies) or `"person"`;
+  - `who`: the person's key or the body's id;
+  - `by`: who sent it;
+  - `mine`: whether this visitor did;
+  - `at` and `part`: where.
+
+  A landing on a person reaches your code only as that person's own say
+  (`how: "said"`), which the room already carries. This page's own guess that
+  a flight reached someone else is never handed, and `object` is never a
+  person's figure.
+- **`supply(name, { carried, most })` and `refill(name, n)`:** your say over
+  how many of a thing the visitor carries beyond what is loaded. `null` means
+  no end of them.
+- **`sentBy(key)`:** how many things a member of the room, or one of your
+  bodies, has sent since the page began.
+- **`bodyHolds(body, item)` and `sendFor(id, { at })`:** one of your world's
+  own bodies (an NPC, an agent's figure) takes an item by its coordinate and
+  fires it by the item's own words.
+  - The item is fetched and checked as anyone's held item is: its description,
+    its files' hashes, the model budget. A model that fails a check is a plain
+    marker of its size.
+  - No script ever runs for a body.
+  - At most 32 bodies hold at once (`WORLD_BODIES_MOST`); past that,
+    `bodyHolds` gives `null`.
+  - A body's id may never look like a person's key (64 hex characters).
+
+None of it is said to the room. Nothing here fires, reloads, gives or takes
+what a visitor holds.
+
 ## A worked example: a round of target practice
 
 [`examples/a-round.ts`](examples/a-round.ts) is a round of target practice:
@@ -71,29 +110,33 @@ this way.
 - the bar stepped aside while it runs;
 - the score handed to `record` at the end.
 
-It fires at a target the way a world can hear today: a click or a tap on it
-(`fire`, said of the targets as `things`). A click on a named target is the
-world's: the held item doesn't also fire at it.
+Where items are in play (given `kit.play`), a hit is the visitor's own shot
+(`mine`) coming to rest on a target. That is the same in every way of playing:
+- a click or a tap fires what they hold;
+- in a headset, the trigger;
+- at an intense desk, the left mouse.
+
+Where they aren't, a click or a tap on a target is the shot (`fire`, said of
+the targets as `things`).
 
 The gate runs it against the kit's own controls
 (`packages/sdk/test/game-guide.test.ts`). It checks:
 - the bar steps aside as the round starts and comes back as it ends;
-- a click on a target counts, and anything else doesn't;
+- with items in play, only the visitor's own shots on a target count: not a
+  wall, not someone else's, not a body's, not a person;
+- without, a click on a target counts, and anything else doesn't;
 - the time ends the round and records the score;
 - nothing more is heard once the visitor has left.
 
+A trial (`trials/world-play.mjs`) has real shots come to rest on a target in
+the Grove: a click at a desk, the trigger in a made-up headset, and a world's
+own body firing.
+
 ## Where the kit stops
 
-- **A world can't hear where an item's shot landed, or what it reached.** It
-  can't give or take an item's supply either, and its own bodies can't hold
-  and fire an item. The kit has all of it (`play` in
-  `packages/sdk/src/play.ts`: supply and refill, landings, bodies), and runs
-  it for the visitor's own items. But neither this repository's worlds nor the
-  template hand it to a world's code. So a headset's or an intense desk's shot
-  at a target can't be counted yet. See
-  [play-from-a-worlds-code](backlog/play-from-a-worlds-code.md).
-- **The template's scene has no scores or achievements.** Only this
-  repository's worlds have them: same entry.
+- **The template's scene doesn't have `ctx.play`, scores or achievements
+  yet.** They come with the release after 0.110.0
+  ([play-from-a-worlds-code](backlog/play-from-a-worlds-code.md)).
 - **One page deciding for everyone** (a referee, the bodies run once for the
   room): [game-worlds-kit-gaps](backlog/game-worlds-kit-gaps.md).
 - **Checked scores:** [scores-checked](backlog/scores-checked.md).

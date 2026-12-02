@@ -569,7 +569,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // listen from its first line; each call asks for the play as it is then, and what comes to rest is handed on.
   let playNow: Play | null = null;
   const landedFns = new Set<(l: Landed) => void>();
-  const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn) }) : null;
+  let meNow: () => string | null = () => null;
+  const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
   const kit: WorldKit = {
     scene,
     accent,
@@ -1222,6 +1223,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let trialHold: ViewHold | null = null;
   const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
   playNow = presence.play;
+  meNow = () => presence.session?.self.pubkey ?? null;
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
   presence.onGone((_who, at) => {

@@ -28,6 +28,8 @@ export interface WorldLanded {
    * shots carry their key while they are in a room, and "" while they aren't: there is no key of theirs here then.
    */
   by: string;
+  /** Whether this visitor sent it: their own shot. Nothing of anyone else is in it: it is only `by` against their key. */
+  mine: boolean;
   /** The item's coordinate, the thing's name, and its number. */
   item: string;
   name: string;
@@ -89,7 +91,7 @@ const PERSON_KEY = /^[0-9a-f]{64}$/i;
  * made after the world's code first runs. `items` fetches and checks a body's item. Where the play is asked for
  * later, `landed` is how its host hears what comes to rest (the presence's `onLanded`): it hands each one on.
  */
-export function worldPlay(play: Play | (() => Play | null), o: { items: Items; listen?: (fn: (l: Landed) => void) => void }): WorldPlay {
+export function worldPlay(play: Play | (() => Play | null), o: { items: Items; listen?: (fn: (l: Landed) => void) => void; /** This visitor's key in the room, or null out of one. */ me?: () => string | null }): WorldPlay {
   const get = (): Play | null => (typeof play === "function" ? play() : play);
   const fns = new Set<(l: WorldLanded) => void>();
   /** The bodies holding through here, by id, with what is drawn in each one's hand. */
@@ -103,7 +105,9 @@ export function worldPlay(play: Play | (() => Play | null), o: { items: Items; l
     const kind: WorldLanded["on"] = l.on === "world" ? "world" : onBody ? "body" : "person";
     // On a person, only their own say: this page's guess about someone else is never handed.
     if (kind === "person" && l.how !== "said") return;
-    const out: WorldLanded = { by: l.by, item: l.item, name: l.name, id: l.id, at: [l.at[0], l.at[1], l.at[2]], on: kind, who: kind === "world" ? null : l.on, object: kind === "person" ? null : l.object, part: kind === "world" ? null : l.part, how: l.how };
+    const me = o.me?.() ?? null;
+    const mine = !bodies.has(l.by) && (l.by === "" || (me !== null && l.by === me));
+    const out: WorldLanded = { by: l.by, mine, item: l.item, name: l.name, id: l.id, at: [l.at[0], l.at[1], l.at[2]], on: kind, who: kind === "world" ? null : l.on, object: kind === "person" ? null : l.object, part: kind === "world" ? null : l.part, how: l.how };
     for (const fn of [...fns]) {
       try {
         fn(out);

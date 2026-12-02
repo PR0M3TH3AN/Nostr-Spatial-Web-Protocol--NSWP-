@@ -87,6 +87,19 @@ describe("worldPlay: items in play for a world's own code", () => {
     expect(await wp.bodyHolds(body("one-more"), "37302:x:dart-blaster")).not.toBeNull();
   });
 
+  it("says which shots are this visitor's own (mine), from nothing but who sent them", async () => {
+    const { play, items, land } = standIn();
+    const wp = worldPlay(play, { items, me: () => KEY });
+    const heard: WorldLanded[] = [];
+    wp.onLanded((l) => void heard.push(l));
+    await wp.bodyHolds(body("guard"), "37302:x:dart-blaster");
+    land({ by: KEY });
+    land({ by: "" });
+    land({ by: "e".repeat(64) });
+    land({ by: "guard" });
+    expect(heard.map((l) => l.mine)).toEqual([true, true, false, false]);
+  });
+
   it("asked for later, as a world's kit makes it before the presence: calls wait for the play, landings come by its host", async () => {
     const { play, items, land } = standIn();
     let now: Play | null = null;
