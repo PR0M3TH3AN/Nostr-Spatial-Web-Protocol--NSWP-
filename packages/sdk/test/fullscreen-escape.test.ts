@@ -174,3 +174,66 @@ describe("the Full screen button at the top", () => {
     expect(fs.fullscreenButton.shown()).toBe(false);
   });
 });
+
+describe("in a frame: whether this page may fill the screen is read only once it may matter, and once", () => {
+  let clock = 0;
+  let reads = 0;
+  let hear: (e: { source: unknown; data: unknown }) => void = () => {};
+  const above = { postMessage: vi.fn() };
+  const framedHere = async (o: { throws?: boolean } = {}) => {
+    vi.resetModules();
+    clock = 0;
+    reads = 0;
+    vi.stubGlobal("window", { parent: above });
+    vi.stubGlobal("location", { pathname: "/", search: "" });
+    vi.stubGlobal("performance", { now: () => clock });
+    vi.stubGlobal("addEventListener", (type: string, fn: typeof hear) => {
+      if (type === "message") hear = fn;
+    });
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("fine") }));
+    // WebKit reports a permission policy error at every read in a frame that may not fill the screen: counted here.
+    Object.defineProperty(doc, "fullscreenEnabled", {
+      configurable: true,
+      get: () => {
+        reads++;
+        if (o.throws) throw new Error("Permission policy 'Fullscreen' check failed");
+        return false;
+      },
+    });
+    const f = await import("../src/ui/fullscreen.js");
+    const { createControls } = await import("../src/ui/model.js");
+    f.fullscreenAction(createControls({ title: "A world" }), () => false);
+    return f;
+  };
+
+  it("under a client that holds the screen: never read; the row is the client's to fill", async () => {
+    const f = await framedHere();
+    expect(f.fullscreenButton.shown()).toBe(false);
+    hear({ source: above, data: { nswp: "screen", holds: true, filled: false } });
+    for (let i = 0; i < 11; i++) expect(f.fullscreenButton.shown()).toBe(true);
+    clock = 10_000;
+    f.fullscreenButton.shown();
+    expect(reads).toBe(0);
+  });
+
+  it("before the page above has had its say: not read, and the row waits", async () => {
+    const f = await framedHere();
+    for (let i = 0; i < 11; i++) expect(f.fullscreenButton.shown()).toBe(false);
+    expect(reads).toBe(0);
+  });
+
+  it("where the page above says nothing (not a client): read once, after it has stayed silent a while", async () => {
+    const f = await framedHere();
+    const { SCREEN_WAIT_MS } = await import("../src/client-frame.js");
+    clock = SCREEN_WAIT_MS;
+    for (let i = 0; i < 11; i++) expect(f.fullscreenButton.shown()).toBe(false);
+    expect(reads).toBe(1);
+  });
+
+  it("a read that throws is taken as 'may not', once, and nothing breaks", async () => {
+    const f = await framedHere({ throws: true });
+    hear({ source: above, data: { nswp: "screen", holds: false } });
+    for (let i = 0; i < 11; i++) expect(f.fullscreenButton.shown()).toBe(false);
+    expect(reads).toBe(1);
+  });
+});

@@ -9588,6 +9588,8 @@ postMessage({ t: "started" });
   };
   var holds = false;
   var filled = false;
+  var screenSpoken = false;
+  var metAt = null;
   var menuSpoken = 0;
   var saidHereAt = null;
   var menuHearer = null;
@@ -9603,6 +9605,9 @@ postMessage({ t: "started" });
     menuPlace = fn;
   }
   var clientHoldsScreen = () => holds;
+  var SCREEN_WAIT_MS = 2e3;
+  var clientScreenSettled = () => screenSpoken || metAt !== null && screenClock() - metAt >= SCREEN_WAIT_MS;
+  var screenClock = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   var clientScreenFilled = () => holds && filled;
   function onClientScreen(fn) {
     watchers.add(fn);
@@ -9659,6 +9664,7 @@ postMessage({ t: "started" });
   function meetClient() {
     if (met || !framed()) return;
     met = true;
+    metAt = screenClock();
     addEventListener("message", (e) => {
       if (e.source !== window.parent) return;
       const said2 = e.data;
@@ -9682,6 +9688,7 @@ postMessage({ t: "started" });
       }
       if (said2.nswp !== "screen" || typeof said2.holds !== "boolean") return;
       const was = `${holds}${filled}${signInAt}`;
+      screenSpoken = true;
       holds = said2.holds;
       filled = said2.filled === true;
       if (said2.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said2.signIn);
@@ -10515,6 +10522,19 @@ postMessage({ t: "started" });
   var holdFullscreen = (on3) => {
     held = on3;
   };
+  var mayFillHere = null;
+  function pageMayFill() {
+    if (typeof document === "undefined") return false;
+    if (framed() && (clientHoldsScreen() || !clientScreenSettled())) return false;
+    if (mayFillHere === null) {
+      try {
+        mayFillHere = !!document.fullscreenEnabled;
+      } catch {
+        mayFillHere = false;
+      }
+    }
+    return mayFillHere;
+  }
   function resumeFullscreen(presenting = () => false) {
     if (resumed || typeof document === "undefined") return;
     resumed = true;
@@ -10529,7 +10549,7 @@ postMessage({ t: "started" });
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
     const mayAsk = framed();
-    waiting = prefers && (document.fullscreenEnabled && !document.fullscreenElement || mayAsk);
+    waiting = prefers && (mayAsk || pageMayFill() && !document.fullscreenElement);
     if (!waiting) return;
     const presses = ["keydown", "pointerdown", "pointerup", "touchend"];
     const stop = () => {
@@ -10545,7 +10565,7 @@ postMessage({ t: "started" });
     const onPress = (e) => {
       if (e.code === "Escape" || held || presenting() || document.fullscreenElement) return;
       if (clientHoldsScreen()) return void (clientScreenFilled() ? stop() : askClientForScreen(true));
-      if (!document.fullscreenEnabled) return;
+      if (!pageMayFill()) return;
       void document.documentElement.requestFullscreen().then(stop, () => {
       });
     };
@@ -10554,7 +10574,7 @@ postMessage({ t: "started" });
     onChange();
   }
   var isFilled = () => clientHoldsScreen() ? clientScreenFilled() : !!document.fullscreenElement;
-  var canFill = () => clientHoldsScreen() || document.fullscreenEnabled;
+  var canFill = () => clientHoldsScreen() || pageMayFill();
   function fullscreenAction(controls2, presenting) {
     resumeFullscreen(presenting);
     presentingNow = presenting;
