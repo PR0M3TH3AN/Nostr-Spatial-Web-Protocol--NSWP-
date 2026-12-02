@@ -132,6 +132,30 @@ describe("keepOpen", () => {
   });
 });
 
+describe("refuseShortcuts: the refusing alone, for a world's page under a client", () => {
+  it("refuses Ctrl (or Cmd) with a game key while the keys are in use, by keepOpen's rule; asks nothing and holds nothing", async () => {
+    let inUse = true;
+    const refusing = ko.refuseShortcuts({ keysInUse: () => inUse });
+    for (const code of ["KeyR", "KeyF", "KeyS", "KeyD"]) expect(press(code, { ctrlKey: true }), code).toBe(true);
+    expect(press("KeyR", { metaKey: true })).toBe(true);
+    expect(press("KeyR")).toBe(false);
+    expect(press("KeyL", { ctrlKey: true })).toBe(false);
+    expect(press("KeyS", { ctrlKey: true, altKey: true })).toBe(false);
+    expect(press("KeyA", { ctrlKey: true, at: { tagName: "TEXTAREA" } })).toBe(false);
+    // Nothing asked before leaving, nothing held in full screen: those are the client's page's.
+    expect(leave()).toBe(false);
+    fill();
+    await settle();
+    expect(locked).toEqual([]);
+    inUse = false;
+    expect(press("KeyR", { ctrlKey: true })).toBe(false);
+    refusing.stop();
+    inUse = true;
+    expect(press("KeyR", { ctrlKey: true })).toBe(false);
+    expect([...listeners.values()].reduce((n, l) => n + l.size, 0)).toBe(0);
+  });
+});
+
 describe("keepOpen where the browser can't hold keys", () => {
   beforeEach(async () => {
     lockOffered = false;
