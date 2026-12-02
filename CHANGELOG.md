@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Fixed: in a headset, the row pointed at in the menu kept its old words after a press** (SDK `console-sheet.ts`; `trials/forward-repaint.mjs`). What is pointed at comes forward as a piece of its own, cut from the menu's picture when the ray first rests on it. A switch row pressed with the ray still on it ("Profile pictures: on", then "off") kept showing the old words until the ray moved off. Now, while the same thing stays pointed at, the piece is cut again whenever the menu is drawn anew, and stays as far forward. Seen in PR 830's picture.
+
 ## 0.110.0
 
 - **What the kit says is seen in a headset** (SDK `said-line.ts` (`createSaidLine`, `SAID_LINE`, `SaidLine`, `SaidBeside`), `console.ts` (`XrConsole.saying`); `trials/headset-said.mjs`). In a headset the flat controls aren't drawn, so what the kit says (`controls.say`: what is held or put away, a refusal's reason, a part of a world that stopped) was a sound at most. Now it is one line, low in view: 0.8 m ahead and 0.36 m below the eyes, just above the Menu button while the menu is put away, and under the open menu's bar while it is open (over it on the wrist). The newest replaces the last, and it is gone after as long as the desk's strip keeps it (4.2 s, a little more past sixty letters, 10 s at most), timed by the clock. It stays where it came up and follows only once the visitor has turned or walked well away, and it takes no ray. The console owns it, so every world with the kit's console has it. Not yet in an engine's headset console.
