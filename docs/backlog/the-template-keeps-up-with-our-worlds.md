@@ -7,8 +7,10 @@
   builders. And our framework. So that its consistent for everyone."
 - **Who:** the NSWP builder: the template's plumbing, and a check that
   keeps the two in step.
-- **State:** building in pieces as they are found: the frame guard and
-  how the visitor plays are mended (template PRs 164, 165, 2026-12-02).
+- **State:** building in pieces as they are found: the frame guard,
+  how the visitor plays and the headset's second press are mended
+  (template PRs 164, 165, 166, 2026-12-02); four more and the check are
+  briefed.
   The rest, and the check that keeps the two pages in step, to be briefed
   after `play-from-a-worlds-code`'s kit half.
 
@@ -35,13 +37,27 @@ contains every part:
 - **A held thing's second press in a headset.** Ours gives the headset's
   input `holding`, `menuOpen` and `onSecond`; the template's gives none.
   So in a world made from the template B and Y are always the menu, and
-  Reload is not on the holding hand's B or Y (kit 0.109.0's change never
-  reached it). The template's README says it is; that is true only of our
-  own worlds until this is done. Found by the builder, 2026-12-02.
+  Reload was not on the holding hand's B or Y (kit 0.109.0's change never
+  reached it). **Mended** 2026-12-02 (template PR 166). The builder's
+  trial on the template before it also failed with nothing held: B and Y
+  did not both open and close the menu. So the starter world, live on kit
+  0.110.0, likely has that fault in a headset until the next release;
+  not seen on a real headset.
 - **Items in play, scores and achievements** reach no scene's code
   (`play-from-a-worlds-code`).
-- Not yet compared: the held view, the said line in a headset, the bars'
-  cover, the offer's rows under a client. The first job is the whole list.
+- Compared by the builder, 2026-12-02. **Already there:** the said line
+  in a headset and the bars' cover (the vendored kit does both by itself).
+  **Missing, and can come across on kit 0.110.0** (briefed as one template
+  pull request): a held thing kept clear of the bar and the thumb buttons
+  on a phone (`heldClearOf`); a stick scrolling the menu without also
+  walking the visitor (`sticksTaken`); typing in a headset, in a row or
+  the chat (`ask`, the kit's keyboard); the step aside on arrival faded
+  as a jump (`jump`). **Waits for the release that vendors them:** clicks
+  by meaning (`meanOn`), the offer, `ctx.play`, `ctx.scores`,
+  `ctx.achievements`, the kit's own `WORLD_PART_STOPPED`. **A feature and
+  not a fix, for the owner:** a paid or shut world's gate (`worldGate`),
+  which the template has never had. Ours alone, by design: our worlds'
+  own figures and the trials' hooks.
 
 One more thing the guides overstate, to be put right with this: a world's
 `means` listener hears keys, `mean` from code and a click on a named
@@ -55,9 +71,14 @@ to a world's listener, so a world cannot yet hear "fire" from either.
   alone, with the reason.
 - The template's page does what ours does for each piece of the controls
   plan and the frame guard.
-- A check in the gate that fails when our page starts using a part of the
-  kit's controls that the template's page does not use, so the two cannot
-  drift again without someone deciding it.
+- A check that fails when our page starts using a part of the kit that
+  the template's page does not, so the two cannot drift again without
+  someone deciding it. Briefed 2026-12-02: `scripts/template-parity.mjs`
+  reads both pages as text (the options given to the headset's input, the
+  presence, the console and the desk's way of moving; every `controls`
+  call; what each hands a world's code), with an exceptions file of
+  reasons and dates. It runs first in `release:prepare`, before anything
+  is cut or merged, and in the gate where the template's folder is there.
 - The guides and the plugin's skills say what is true after.
 
 ## It must not
