@@ -447,6 +447,11 @@ being played:
   Never in a box being typed in. Ctrl+W, Ctrl+T and Ctrl+N no page may
   refuse: only full screen answers them.
 
+**Under a client,** the client's page asks and holds, since a browser does
+both only for the top page; a world's page in its frame refuses alone
+(`refuseShortcuts({ keysInUse })`, the same rule), for a press made while
+the frame has the focus.
+
 Crouched on Ctrl, a player does what they could crouched on C: Space
 jumps, F uses, R reloads and M is the menu.
 
