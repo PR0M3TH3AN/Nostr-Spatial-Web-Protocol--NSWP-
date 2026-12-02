@@ -851,6 +851,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       rig.position.z += dz;
     },
     onBlocked: () => sounds.bump(),
+    crouched: () => crouch.down,
   });
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const spotAt = new THREE.Vector3();

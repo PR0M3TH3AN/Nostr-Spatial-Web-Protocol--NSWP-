@@ -334,6 +334,17 @@ export function createFps(o: FpsOptions): Fps {
   // is also a panel asked for with the menu down and the pointer held (a world's own thing that needs the visitor
   // signed in). When it goes there is nothing to do: a menu that stepped aside for it comes back by itself, and
   // otherwise the next press on the view takes the pointer, as after the menu.
+  // A box to type in takes the focus while the view has the pointer (a kit panel opened from a bar key, a world's
+  // own row): the pointer is let go, as for the menu, so the box can be clicked into and its text chosen. Firefox
+  // gives a page the pointer again at any key press, so there a panel can come up over a held pointer.
+  const onFocus = (e: FocusEvent) => {
+    const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
+    if (!t || !(t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (!looking()) return;
+    for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
+    letGo();
+  };
+  document.addEventListener("focusin", onFocus);
   const stopPanel = onClientSignIn((up) => {
     if (!up) return;
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
@@ -465,6 +476,7 @@ export function createFps(o: FpsOptions): Fps {
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKeyUp);
       removeEventListener("blur", onBlur);
+      document.removeEventListener("focusin", onFocus);
     },
   };
 }

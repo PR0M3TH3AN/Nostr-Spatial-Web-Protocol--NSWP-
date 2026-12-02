@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createStepPace, createStroll, dotsBetween, DOUBLE_TAP, FACE_RATE, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED } from "../src/stroll.js";
 import { RUN_FACTOR, WALK_SPEED as HEADSET_WALK } from "../src/actions.js";
 import { SPRINT } from "../src/fps.js";
+import { CROUCH_PACE } from "../src/crouch.js";
 
 const walker = (canStand: (x: number, z: number) => boolean = () => true) => {
   const at: [number, number] = [0, 0];
@@ -10,6 +11,22 @@ const walker = (canStand: (x: number, z: number) => boolean = () => true) => {
 };
 
 describe("a tap on a flat screen", () => {
+  it("crouched, walks at CROUCH_PACE of a walk, and a run stops (crouch.ts)", () => {
+    const at: [number, number] = [0, 0];
+    let crouched = true;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: () => true, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), crouched: () => crouched });
+    stroll.to(20, 0, true);
+    stroll.update(0.05);
+    expect(at[0]).toBeCloseTo(WALK_SPEED * CROUCH_PACE * 0.05);
+    expect(stroll.running).toBe(false);
+    // Standing again: a walk, not the run it began as.
+    crouched = false;
+    const was = at[0];
+    stroll.update(0.05);
+    expect(at[0] - was).toBeCloseTo(WALK_SPEED * 0.05);
+  });
+
+
   it("reaches no further than a few steps", () => {
     expect(reachOf(0, 0, 1, 0)).toEqual([1, 0]);
     const [x, z] = reachOf(0, 0, 30, 40);
