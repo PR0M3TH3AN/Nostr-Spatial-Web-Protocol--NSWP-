@@ -4,7 +4,9 @@
   "how to use bitportal kit and build worlds, gameplay with agents ...
   creating items", and: "ok lets document each gap in the back log".
 - **Who:** the NSWP builder. Docs only.
-- **State:** asked.
+- **State:** briefed 2026-12-01, to follow step 6's pictures of
+  `intent-in-every-mode` (the plugin's first cut was started the same day:
+  the owner, "Yes go with your recommended").
 
 ## The gap
 

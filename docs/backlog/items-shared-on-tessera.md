@@ -1,4 +1,4 @@
-# Items shared on Tessera: a question for the owner
+# Items stay signed notes; Tessera carries the how-to
 
 - **Asked:** 2026-12-01, by the owner, as part of `kit-plugin-on-tessera`:
   "creating items, skills and sharing them on tessera", and: "ok lets
@@ -6,7 +6,11 @@
 - **Who:** the owner's call first. Then a design (the orchestrator, the
   NSWP builder; Tessera is the owner's own app and no session is briefed
   on it).
-- **State:** asked. Waiting on the owner's answer.
+- **State:** answered 2026-12-01. Asked which of the three below he meant,
+  with the first recommended, the owner: "Yes go with your recommended".
+  So: items stay as they are, and Tessera carries the how-to (the plugin)
+  and, later, agents' skills. Nothing to build here; the second and third
+  are not wanted now.
 
 ## The gap
 
