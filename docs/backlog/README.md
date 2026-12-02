@@ -213,6 +213,6 @@ urgent (a live fault), it goes first.
 | [a-feed-of-doors](a-feed-of-doors.md) | A place whose doors load like a social feed | the owner's four choices first; then the kit and BitPortal | asked; waiting on the owner |
 | [rules-carried-by-update](rules-carried-by-update.md) | The kit's rules reach a world that updates | NSWP builder (the template) | asked; a way is chosen |
 | [serve-your-own-world-locally](serve-your-own-world-locally.md) | A builder's own world, on their phone and headset, before it is online | NSWP builder (`serve-local.mjs`) | asked; a way is chosen |
-| [the-template-keeps-up-with-our-worlds](the-template-keeps-up-with-our-worlds.md) | The template's page does what our own worlds' page does, and a check keeps them in step | NSWP builder (the template) | asked |
+| [the-template-keeps-up-with-our-worlds](the-template-keeps-up-with-our-worlds.md) | The template's page does what our own worlds' page does, and a check keeps them in step | NSWP builder (the template) | building in pieces (template PRs 164, 165) |
 | [items-made-by-strangers](items-made-by-strangers.md) | Someone making their first item can't try it, check it, or find its address | NSWP builder | asked |
 | [play-from-a-worlds-code](play-from-a-worlds-code.md) | A world's own code can't reach items in play, and the template's can't keep score | NSWP builder (kit); the template | briefed (a proposal first) |

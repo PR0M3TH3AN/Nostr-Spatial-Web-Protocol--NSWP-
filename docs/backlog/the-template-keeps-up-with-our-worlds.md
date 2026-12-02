@@ -7,8 +7,10 @@
   builders. And our framework. So that its consistent for everyone."
 - **Who:** the NSWP builder: the template's plumbing, and a check that
   keeps the two in step.
-- **State:** asked. To be briefed after `play-from-a-worlds-code`'s kit
-  half.
+- **State:** building in pieces as they are found: the frame guard and
+  how the visitor plays are mended (template PRs 164, 165, 2026-12-02).
+  The rest, and the check that keeps the two pages in step, to be briefed
+  after `play-from-a-worlds-code`'s kit half.
 
 ## The gap
 
@@ -18,19 +20,24 @@ New work lands in ours and is tried there. Several pieces never reached
 the template's page, so no builder has them, though the kit they vendor
 contains every part:
 
-- **How the visitor plays is never told to the controls.** Ours calls
-  `controls.setMoving` each frame; the template's does not. So in every
-  world made from the template `controls.moving()` says `casual` for
-  everyone, `onMoving` never fires, and keys are heard by the casual
-  column whichever way the visitor plays (read in the template at kit
-  0.110.0, not run).
+- **How the visitor plays was never told to the controls.** Ours calls
+  `controls.setMoving` each frame; the template's did not, so
+  `controls.moving()` said `casual` for everyone there. **Mended**
+  2026-12-02 (template PR 165), with our worlds' own rule; tried on its own
+  build in each way of playing, a made-up headset for the fourth.
 - **A click or a tap on a thing a world named** is given by the page
   (`controls.meanOn`, with the walk to it). Ours does it (kit PR 836); the
   template's does not, so `things` will do nothing there even after the
   release that vendors it.
 - **The frame guard.** Ours guards each step of a frame (kit PR 826); the
-  template's frame loop does not, so a fault in a builder's `update` can
-  freeze a headset. Briefed separately, 2026-12-01.
+  template's frame loop did not, so a fault in a builder's `update` could
+  freeze a headset. **Mended** 2026-12-02 (template PR 164).
+- **A held thing's second press in a headset.** Ours gives the headset's
+  input `holding`, `menuOpen` and `onSecond`; the template's gives none.
+  So in a world made from the template B and Y are always the menu, and
+  Reload is not on the holding hand's B or Y (kit 0.109.0's change never
+  reached it). The template's README says it is; that is true only of our
+  own worlds until this is done. Found by the builder, 2026-12-02.
 - **Items in play, scores and achievements** reach no scene's code
   (`play-from-a-worlds-code`).
 - Not yet compared: the held view, the said line in a headset, the bars'
