@@ -109,3 +109,11 @@
 - Let size change reach, walking speed, door reach or personal space.
 - Draw a model before its hash and `readGlb` have passed.
 - Hide or replace the mark.
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The owner listed "skinning users" among what a plugin for building on the
+kit should teach (`kit-plugin-on-tessera`). What a builder can do today:
+a scene's `figureStyle` (material, palette, what is left out). A visitor's
+own model is this entry, still parked; the plugin's second cut waits for
+it. A look for agents is `a-look-for-agents`.

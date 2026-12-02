@@ -55,3 +55,10 @@ big worlds full of players, NPCs and agents.
 
 - Make a server needed for a world that doesn't want one.
 - Give a server a visitor's key, or let it sign for them.
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The owner asked what is missing for an agent to "begin full stack
+development" on the kit (`kit-plugin-on-tessera`). This is the missing
+half of the stack: a world's own server. Still asked, design not started;
+the plugin's second cut waits for it.
