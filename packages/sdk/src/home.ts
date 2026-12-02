@@ -38,6 +38,11 @@ export interface PortalGateOptions {
    * shows the eight a door shows, lit and dark, beside its frame. Left out, the door shows none: nothing is known.
    */
   offers?: readonly Offer[];
+  /**
+   * How the doorway's frame is drawn: `"alloy"`, the polished metal arch (the default), or `"wire"`, its edges as lit
+   * lines on dark, for a place with a neon look. The opening, its glow and its sign are the same either way.
+   */
+  frame?: "alloy" | "wire";
 }
 
 export interface PortalGate {
@@ -76,6 +81,13 @@ export interface PortalGate {
    */
   showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
   update(t: number, dt: number): void;
+  /**
+   * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
+   * its veil and glow, its offers, its frame's material, and the window and picture `showThrough` was handed). The
+   * shapes every doorway shares are kept. For a place whose doors come and go (a hall of doors). Nothing it does after
+   * this does anything.
+   */
+  dispose(): void;
 }
 
 /**
@@ -219,12 +231,57 @@ function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.Sha
  * above it saying where it leads. It is the same shape wherever a visitor
  * meets one, so a way out is always recognisable.
  */
+let wireGeometry: THREE.BufferGeometry | null = null;
+/**
+ * A wire doorway's frame: thin lit tubes along the arch's inner and outer edges, front and back, and across its feet.
+ * One shape for every wire doorway; each has its own colour.
+ */
+export function wireFrameGeometry(): THREE.BufferGeometry {
+  if (wireGeometry) return wireGeometry;
+  const tube = 0.014;
+  const parts: THREE.BufferGeometry[] = [];
+  const arch = (r: number, z: number) => {
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    path.add(new THREE.LineCurve3(new THREE.Vector3(-r, 0, z), new THREE.Vector3(-r, SPRING, z)));
+    const arc = new THREE.EllipseCurve(0, SPRING, r, r, Math.PI, 0, true);
+    const pts = arc.getPoints(32).map((p) => new THREE.Vector3(p.x, p.y, z));
+    for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(pts[i - 1]!, pts[i]!));
+    path.add(new THREE.LineCurve3(new THREE.Vector3(r, SPRING, z), new THREE.Vector3(r, 0, z)));
+    parts.push(new THREE.TubeGeometry(path, 96, tube, 5, false));
+  };
+  const inner = PORTAL_WIDTH / 2;
+  const outer = inner + 0.16;
+  for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
+  // Across each foot, front to back, and along the floor between the two edges.
+  for (const x of [-inner, inner, -outer, outer]) parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(x, 0.005, 0.07), new THREE.Vector3(x, 0.005, -0.07)), 1, tube, 5, false));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(side * inner, 0.005, z), new THREE.Vector3(side * outer, 0.005, z)), 1, tube, 5, false));
+  // One shape, so one draw for the whole frame: each tube's triangles, laid end to end.
+  const positions: number[] = [];
+  const normals: number[] = [];
+  for (const g of parts) {
+    const flat = g.index ? g.toNonIndexed() : g;
+    positions.push(...(flat.getAttribute("position").array as Float32Array));
+    normals.push(...(flat.getAttribute("normal").array as Float32Array));
+    if (flat !== g) flat.dispose();
+    g.dispose();
+  }
+  wireGeometry = new THREE.BufferGeometry();
+  wireGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  wireGeometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  wireGeometry.computeBoundingBox();
+  wireGeometry.computeBoundingSphere();
+  return wireGeometry;
+}
+
 export function createPortalGate(destination: PortalDestination, opts: PortalGateOptions = {}): PortalGate {
   const color = new THREE.Color(opts.color ?? 0x4cc9f0);
   const textColor = opts.textColor ?? "#f2f3f6";
   const group = new THREE.Group();
-  const alloy = createAlloy(color, { gloss: 0.75 });
-  const frame = new THREE.Mesh(archFrameGeometry(), alloy);
+  // The frame: polished metal, or (a neon place) its edges as lit lines, unlit and untouched by tone mapping.
+  const wire = opts.frame === "wire";
+  const alloy = wire ? null : createAlloy(color, { gloss: 0.75 });
+  const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
+  const frame = new THREE.Mesh(wire ? wireFrameGeometry() : archFrameGeometry(), (alloy ?? wireMaterial)!);
   const veil = veilMaterial(color);
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT);
   const target = new THREE.Mesh(plane, veil);
@@ -253,6 +310,9 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   setLabel(said);
 
   let aim = 0;
+  let gone = false;
+  /** The windows `showThrough` made: theirs and their pictures are given back with the doorway. */
+  const windows: THREE.Mesh[] = [];
   const gate: PortalGate = {
     group,
     target,
@@ -284,15 +344,41 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       const through = createPortalWindow(plane, pano, { ...opts, mask: archMaskTexture() });
       through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
       target.add(through);
+      windows.push(through);
       return through;
     },
     update(t, dt) {
+      if (gone) return;
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
       veil.uniforms.uTime!.value = t;
       veil.uniforms.uAim!.value = aim;
       glow.material.uniforms.uAim!.value = aim;
-      alloy.tick(t);
-      alloy.aim(aim);
+      if (alloy) {
+        alloy.tick(t);
+        alloy.aim(aim);
+      }
+    },
+    dispose() {
+      if (gone) return;
+      gone = true;
+      group.removeFromParent();
+      if (sign) {
+        sign.material.map?.dispose();
+        sign.material.dispose();
+      }
+      veil.dispose();
+      plane.dispose();
+      glow.material.dispose();
+      for (const sheet of glow.group.children) (sheet as THREE.Mesh).geometry.dispose();
+      offers.dispose();
+      (alloy ?? wireMaterial)!.dispose();
+      for (const w of windows) {
+        const material = w.material as THREE.ShaderMaterial;
+        for (const u of Object.values(material.uniforms ?? {})) if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask) (u as { value: THREE.Texture }).value.dispose();
+        material.dispose();
+      }
+      windows.length = 0;
+      // The frame's shape (`archFrameGeometry`, `wireFrameGeometry`) and the opening's mask are every doorway's: kept.
     },
   };
   return gate;
