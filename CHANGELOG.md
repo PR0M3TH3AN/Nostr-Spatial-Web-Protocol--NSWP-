@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.112.0
+
 - **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.
   - While a round is played (`setPlaying`), leaving the page asks first, in the browser's own words. Never through the kit's own ways out: a door, home, the doors, the page loaded afresh.
   - In full screen at a desk, the game's keys are held with Escape where the browser lets it (Chromium's), so Ctrl+W there is only W. One lock for the page: Escape and the game's keys are asked for together. Given back out of full screen, in a headset, and while the page is hidden. Where the browser can't hold keys (Firefox, Safari), the kit says so once.
