@@ -1952,6 +1952,45 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A voice for every agent, made in the page as lines are needed (D197, 2026-12-01; free)
+
+- **The owner:** "as worlds get more complex and diolauge lines get
+  multiplied by thousands this Chimera generated voice will scale better",
+  and to building it live-first and asking for the opt-in: "Yes, do both".
+  This is the build the WebAssembly opt-in was asked for
+  (`docs/backlog/game-worlds-kit-gaps.md`).
+- **One service a world calls** (`embed/agent-voice.ts`): `say` (a line is
+  made a part at a time, said from its first part, and kept in the
+  browser), `expect` (lines an agent may say soon are made ahead), a voice
+  as data (a name draws its own; a hundred names gave over ninety-five
+  different voices), a fallback when it cannot speak, and the wait before
+  the first sound recorded.
+- **A conversation tells its host what may be said next** at each point
+  (`DialogueHost.expect`), so replies are made while the visitor chooses.
+- **One queue for all making:** one line at a time, a line someone is
+  waiting for first. Kept lines are capped at 60 MB a browser.
+- **Shown** (in the page, headless, on a loaded machine): a foreseen
+  greeting 18 to 60 ms to first sound; a kept line 1 ms; a line foreseen
+  eight seconds earlier 1 ms; a line nobody foresaw 2.2 to 2.8 s. Before
+  the queue, one such line waited 32 s behind lines being made in the
+  background.
+- **Checked:** type check clean; 23 of 23 in the voice and dialogue tests.
+  The full gate was not run. Not checked: the unforeseen wait on a real
+  desk or phone; how it sounds over a long sitting; a mind's lines (paid,
+  none made). On `agents/playground` (662a92a), not merged.
+- *For the kit:* this is the shape of a voice module of the kit's: `say`,
+  `expect`, a voice as data, a fallback. With a world's opt-in for
+  WebAssembly, a world would get spoken agents by switching it on. No name
+  is given yet.
+- *For the protocol:* an agent's voice is five numbers and a name, small
+  enough to travel with whatever says who an agent is, so every visitor
+  hears the same one. Nothing proposed, nothing taken.
+- *For worlds:* conversations and scripted scenes already know what will
+  be said next; the voice only has to be told. Whatever cannot be foreseen
+  costs two to three seconds, so a world that wants quick talk writes its
+  talk so the next lines are known.
+- *For agents:* nothing changed.
+
 ## Ctrl is hold-to-crouch everywhere at a desk; the window stays open in the owner's Brave (D196, 2026-12-02; free)
 
 - **The owner confirmed D195 in his Brave:** in full screen it "Stays
