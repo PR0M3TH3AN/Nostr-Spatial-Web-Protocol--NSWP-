@@ -43,6 +43,9 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // A part of a frame that threw is said in the console, not as a page error (frame-guard.ts): counted as one here.
+  // And anything thrown out of a frame, which the made-up headset says raw ("TypeError: ...").
+  page.on("console", (m) => m.type() === "error" && (m.text().includes("[nswp]") || /^(TypeError|ReferenceError|RangeError|Error):/.test(m.text())) && errors.push(m.text().slice(0, 300)));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await page.goto(`${WORLD}/`, { timeout: 60000 });
