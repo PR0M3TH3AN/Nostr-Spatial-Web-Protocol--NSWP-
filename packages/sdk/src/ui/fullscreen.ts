@@ -2,7 +2,7 @@
  * The control that fills the screen with the world, and gives it back. The
  * same in every world, whatever draws it.
  */
-import { askClientForScreen, clientHoldsScreen, clientScreenFilled, framed, meetClient, onClientScreen } from "../client-frame.js";
+import { askClientForScreen, clientHoldsScreen, clientScreenFilled, clientScreenSettled, framed, meetClient, onClientScreen } from "../client-frame.js";
 import { currentForm } from "../form.js";
 import { arrivedSettings, reportSettings } from "../settings.js";
 import type { Controls, UiAction } from "./model.js";
@@ -36,6 +36,27 @@ let held = false;
 export const holdFullscreen = (on: boolean): void => {
   held = on;
 };
+
+/** Whether this page itself may fill the screen, once read: `document.fullscreenEnabled`. */
+let mayFillHere: boolean | null = null;
+/**
+ * Whether this page itself may fill the screen. Read once, in a try. In a frame, not while the page above may still
+ * say it holds the screen, and never where it does: WebKit reports a permission policy error at every read in a frame
+ * that may not fill the screen (BitPortal's shell frames worlds with `fullscreen 'none'`), and the Full screen row
+ * asks at every drawing of the menu. A frame whose page above says nothing reads it once, after `SCREEN_WAIT_MS`.
+ */
+function pageMayFill(): boolean {
+  if (typeof document === "undefined") return false;
+  if (framed() && (clientHoldsScreen() || !clientScreenSettled())) return false;
+  if (mayFillHere === null) {
+    try {
+      mayFillHere = !!document.fullscreenEnabled;
+    } catch {
+      mayFillHere = false;
+    }
+  }
+  return mayFillHere;
+}
 
 /**
  * A visitor who prefers the world filling their screen has it filling their
@@ -72,7 +93,7 @@ export function resumeFullscreen(presenting: () => boolean = () => false): void 
   // Whether it does hold it is heard a moment after this page loads, so a framed page waits to hear.
   meetClient();
   const mayAsk = framed();
-  waiting = prefers && ((document.fullscreenEnabled && !document.fullscreenElement) || mayAsk);
+  waiting = prefers && (mayAsk || (pageMayFill() && !document.fullscreenElement));
   if (!waiting) return;
   const presses = ["keydown", "pointerdown", "pointerup", "touchend"] as const;
   const stop = () => {
@@ -91,7 +112,7 @@ export function resumeFullscreen(presenting: () => boolean = () => false): void 
     if ((e as KeyboardEvent).code === "Escape" || held || presenting() || document.fullscreenElement) return;
     if (clientHoldsScreen()) return void (clientScreenFilled() ? stop() : askClientForScreen(true));
     // In a frame whose page hasn't said it holds the screen, and may not fill it itself: nothing to ask.
-    if (!document.fullscreenEnabled) return;
+    if (!pageMayFill()) return;
     // Some presses a browser won't take (it decides which). The next one is tried, until one is.
     void document.documentElement.requestFullscreen().then(stop, () => {});
   };
@@ -103,7 +124,7 @@ export function resumeFullscreen(presenting: () => boolean = () => false): void 
 /** Whether the screen is filled just now: by this page, or by the client it is shown in. */
 const isFilled = (): boolean => (clientHoldsScreen() ? clientScreenFilled() : !!document.fullscreenElement);
 /** Whether there is any way to fill it here: this page may, or the client that holds it can be asked. */
-const canFill = (): boolean => clientHoldsScreen() || document.fullscreenEnabled;
+const canFill = (): boolean => clientHoldsScreen() || pageMayFill();
 
 /** Whether the screen is still waiting for a press to fill it again. */
 export const fullscreenWaiting = (): boolean => waiting && canFill() && !isFilled();

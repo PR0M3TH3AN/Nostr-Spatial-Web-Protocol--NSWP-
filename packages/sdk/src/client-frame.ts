@@ -93,6 +93,10 @@ export const screenNotHere = (by: string = framedBy()): [string, string] => {
 
 let holds = false;
 let filled = false;
+/** The page above has said anything of the screen yet. */
+let screenSpoken = false;
+/** When this page began to listen to the page above, by its own clock, or null before it has. */
+let metAt: number | null = null;
 /** The version of the menu's words this page speaks, said in its `here` (protocol/02-doors.md, "The client has the menu"), or 0. */
 let menuSpoken = 0;
 /** When this page said `here`, by its own clock, or null before it has. */
@@ -126,6 +130,15 @@ export function setMenuPlace(fn: (() => MenuPlace | null) | null): void {
 
 /** Whether the page above this one has said it holds the screen. False for a world opened as a page of its own. */
 export const clientHoldsScreen = (): boolean => holds;
+/** How long a framed page waits for the page above to say anything of the screen before taking it to say nothing. */
+export const SCREEN_WAIT_MS = 2000;
+/**
+ * Whether the page above has had its say about the screen: it has spoken, or it has stayed silent for
+ * `SCREEN_WAIT_MS` since this page began to listen (a page above that isn't a client). False before, and for a world
+ * opened as a page of its own (there is no page above).
+ */
+export const clientScreenSettled = (): boolean => screenSpoken || (metAt !== null && now() - metAt >= SCREEN_WAIT_MS);
+const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 /** Whether it has the screen filled just now. */
 export const clientScreenFilled = (): boolean => holds && filled;
 /** Be told when either changes. */
@@ -221,6 +234,7 @@ const secureOrigin = (address: unknown): string | null => {
 export function meetClient(): void {
   if (met || !framed()) return;
   met = true;
+  metAt = now();
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== window.parent) return;
     const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
@@ -246,6 +260,7 @@ export function meetClient(): void {
     }
     if (said.nswp !== "screen" || typeof said.holds !== "boolean") return;
     const was = `${holds}${filled}${signInAt}`;
+    screenSpoken = true;
     holds = said.holds;
     filled = said.filled === true;
     // Said once, with the first answer; a client that stops saying it hasn't taken it back.
