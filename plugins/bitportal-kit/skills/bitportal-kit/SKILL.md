@@ -1,0 +1,91 @@
+---
+name: bitportal-kit
+description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit. It says what a world is, which skill covers which job, which steps belong to the human, and what this cut leaves out.
+---
+
+# The BitPortal kit: start here
+
+## What you are working with
+
+- A **world** is a website: a 3D place in a page, on an https address its owner controls. It works in an ordinary browser and in a VR headset.
+- A **door** is a link from one world to another. Nobody runs the network. A world says who it is with signed Nostr notes, and any client can show a door to it. BitPortal is one such client.
+- Three things make a 3D site a world:
+  1. It says whose it is, in a file at `/.well-known/nswp.json` on its own site, naming the key allowed to announce it.
+  2. It is announced: a signed note, kind 37300, published to Nostr relays.
+  3. It welcomes travellers: it reads how a visitor arrived, sends them on through their own Airlock, and offers the way home.
+- The **Airlock** is the page that shows a visitor where a door really leads and waits for them to agree.
+- **NSWP** is the Nostr Spatial Web Protocol. The **kit** is its library, SDK and `nswp` command-line tool. A world carries its own copy of the kit in `vendor/nswp/`.
+- The **world template** (`nswp-world-template`) is a world with the protocol's plumbing already done. You change a scene.
+
+This plugin teaches. It carries no kit code. The kit comes with the template.
+
+## Which file wins
+
+A world made from the template has an `AGENTS.md` at its root. Read it whole before you change anything. Where a skill in this plugin and that `AGENTS.md` differ, `AGENTS.md` wins and the plugin is wrong.
+
+## The kit version
+
+This cut was written for kit **0.110.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+
+```sh
+grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
+```
+
+`npm run check` says the same number, on the line that reads `vendor/nswp/ matches its integrity record (kit ...`.
+
+Do not read the version from these. None is the kit version:
+
+- `"version"` in `vendor/integrity.json`
+- `"version"` in `package.json`
+- `node vendor/nswp/nswp-cli.js version`
+
+If the world's kit is older than 0.110.0, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `AGENTS.md` is ahead of this plugin: follow it.
+
+## The skills
+
+| Job | Skill |
+|---|---|
+| From nothing to a world running on this machine | `start-a-world` |
+| Change the scene or the home, and keep the rules | `write-a-scene` |
+| Add doors, sign, publish, get listed | `doors-and-announcing` |
+| Check it at a desk, on a phone and in a headset | `check-in-every-mode` |
+| Bring a newer kit into a world | `keep-up-with-the-kit` |
+| Make a site that already exists a world | `add-the-kit-to-an-existing-site` |
+
+## The human's steps
+
+These are never yours. When you reach one, stop, say plainly that it is the owner's step, and give them the exact command to run themselves.
+
+| Step | In a world from the template | With the `nswp` tool directly |
+|---|---|---|
+| Make a key | `npm run keygen` | `node vendor/nswp/nswp-cli.js keygen <key-file>` |
+| Sign a world | `npm run sign` | `node vendor/nswp/nswp-cli.js sign-world <input.json> --key-file <f> --out <file>` |
+| Sign a list of worlds | | `node vendor/nswp/nswp-cli.js sign-list <input.json> --key-file <f> --out <file>` |
+| Publish to relays | `npm run announce -- --yes` | `node vendor/nswp/nswp-cli.js publish <event.json>` |
+| Put the site online | Upload `dist/` to their host. No command is given: how to upload is each host's own | The same |
+| Accept terms | A host's, a relay's or any service's terms are the owner's to accept | The same |
+
+Signing an item (`sign-item`) is the human's too. Items are not in this cut.
+
+Rules that go with these:
+
+- Never read, print, move or create a key file. The key lives outside the world's folder.
+- Never ask for a secret key in chat. If the owner pastes something that starts with `nsec`, stop and tell them it is their secret key and must not be put in any file.
+- Publishing is public and cannot be taken back. A published note can be replaced by a newer one, never removed.
+- Never change `url` or `d` in `world.json` once the world is signed, unless the owner asks for exactly that.
+- `npm run announce` without `--yes` sends nothing. It only shows what would be sent. You may run it.
+
+## Not covered yet
+
+This cut has no skill for these. Do not work them out from this plugin:
+
+- Making items.
+- Games with items.
+- Controls for every way of playing.
+- Agents: gameplay with agents, an agent's skills, a look for agents.
+- A world's own HUD.
+- Looks for visitors.
+- A world with its own server.
+- Many levels in one world.
+
+Items, games with items and their controls are written down only in plans so far. Agents, a world's HUD, looks, a world's own server and levels wait for things that are not built. If the owner asks for one, say this cut does not cover it, and follow the world's `AGENTS.md` for whatever it does say.
