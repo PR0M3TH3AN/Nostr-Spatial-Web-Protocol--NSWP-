@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blank, checkExceptions, compare, interfaceNames, pageNames } from "../../../scripts/template-parity.mjs";
+import { blank, checkExceptions, compare, interfaceNames, kitImports, pageNames } from "../../../scripts/template-parity.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -54,6 +54,11 @@ describe("template:parity", () => {
     expect(blank(text).replace(/[^{}()[\]]/g, "")).toBe("()");
   });
 
+  it("reads what a page imports from the kit, by name, values only", () => {
+    const page = `import { createFrameGuard, type FrameGuard, createTouchPad as pad } from "nswp-sdk/three";\nimport { keepMenu } from 'nswp-sdk/menu-above';\nimport { arrival } from "nswp-sdk";\nimport { parseItem } from "@nswp/core";\nimport * as THREE from "three";`;
+    expect([...kitImports(page)].sort()).toEqual(["import.arrival", "import.createFrameGuard", "import.createTouchPad", "import.keepMenu"]);
+  });
+
   it("reads what a page hands a world's code, by name", () => {
     const types = `export interface SceneContext {\n  scene: THREE.Scene;\n  readonly controls: Controls;\n  grabbable(o: T): void;\n  sounds?: Sounds;\n  /**\n   * not: a name\n   */\n}\n`;
     expect([...(interfaceNames(types, "SceneContext") ?? [])]).toEqual(["kit.scene", "kit.controls", "kit.grabbable", "kit.sounds"]);
@@ -81,5 +86,6 @@ describe("template:parity", () => {
     const names = pageNames(world);
     for (const n of ["createXrInput.holding", "createXrInput.sticksTaken", "createPresence.heldClearOf", "createPresence.arrival.jump", "createConsole.ask", "controls.setMoving"]) expect(names.has(n), n).toBe(true);
     expect(interfaceNames(world, "WorldKit")?.has("kit.play")).toBe(true);
+    expect(kitImports(world).has("import.createFrameGuard")).toBe(true);
   });
 });

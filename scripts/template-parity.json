@@ -80,6 +80,91 @@
       "name": "kit.note",
       "reason": "A trial's hook: a note for tests.",
       "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.HELD_HOLD",
+      "reason": "A trial's hook in our page (hooks.heldHoldKit): the kit's hold, for trials trying others.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.HELD_HOLD_TOUCH",
+      "reason": "The kit's touch pad (step 6, NSWP 857): the held thing's hold while it is up. Waits for the release that vendors 857.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createTouchPad",
+      "reason": "The kit's touch pad (step 6, NSWP 857). Waits for the release that vendors 857, then the template's page makes it as ours does.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.padMeanings",
+      "reason": "The kit's touch pad (step 6, NSWP 857): its buttons' meanings. Waits for the release that vendors 857.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.MeshBuilder",
+      "reason": "Our worlds' own building kit. The template's scene builds with three.js and nswp-sdk/home itself.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createAlloy",
+      "reason": "Our worlds' own building kit (kit.alloy). The template's scene can make one itself from nswp-sdk/home.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createEnvironment",
+      "reason": "Our worlds' own shared environment (sky, ground, distant city). The template's scene draws its own.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createHalo",
+      "reason": "Our worlds' own building kit (kit.halo).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.metalTone",
+      "reason": "Our worlds' own building kit (their metal).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.textSprite",
+      "reason": "Our worlds' own building kit (kit.sign).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createDocent",
+      "reason": "Our worlds' own Docent guides. Not a template feature.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createFigure",
+      "reason": "Our worlds' own standing figures. Not a template feature.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.howHeld",
+      "reason": "Our worlds' Docents holding an item. Not a template feature.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.addGateControls",
+      "reason": "A paid or shut world's gate: not wanted in the template now (the owner, 2026-12-02).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.worldGate",
+      "reason": "A paid or shut world's gate: not wanted in the template now (the owner, 2026-12-02).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.helpWords",
+      "reason": "The kit's words on how to move, after the world's own sentence in Help. The template's Help says the world's summary only. Not yet brought across: not briefed (the-template-keeps-up-with-our-worlds).",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.ripplePortal",
+      "reason": "A doorway's water ripples where someone went through it, or where the visitor touches it. Not yet brought across: not briefed (the-template-keeps-up-with-our-worlds).",
+      "accepted": "2026-12-02"
     }
   ]
 }
