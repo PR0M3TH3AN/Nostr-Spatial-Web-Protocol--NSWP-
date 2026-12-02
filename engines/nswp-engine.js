@@ -9160,10 +9160,10 @@ postMessage({ t: "started" });
       take: { say: "Grip", pad: "squeeze" },
       "let-go": { say: "Open your hand" },
       throw: { say: "Swing and open your hand", hold: true },
-      // Not bound: B and Y are the kit's menu, and which button is the holding hand's second press is the owner's
-      // (the plan's section 2). Until he says, a headset's second press is on the console.
-      second: null,
-      reload: null,
+      // B or Y on the hand that holds it (the owner, 2026-12-01: "B or Y"), while what it holds has a second press;
+      // the menu is then the free hand's B or Y. With nothing held, or the console open, B or Y is the menu.
+      second: { say: "B or Y on the hand that holds it", pad: "secondary" },
+      reload: { say: "B or Y on the hand that holds it", pad: "secondary" },
       crouch: { say: "Crouch down", hold: true },
       jump: { say: "A or X", pad: "primary" },
       run: { say: "Press the stick in", pad: "press", hold: true },
@@ -16488,14 +16488,22 @@ postMessage({ t: "started" });
       __publicField(this, "turned", /* @__PURE__ */ new Set());
       __publicField(this, "forward", /* @__PURE__ */ new Set());
       __publicField(this, "backward", /* @__PURE__ */ new Set());
-      __publicField(this, "menuDown", false);
+      /** Each controller's B or Y as it was last frame: a press is its going down, read for each hand by itself. */
+      __publicField(this, "secondaryWas", /* @__PURE__ */ new Map());
+      /** The hand whose B or Y went down as the menu and is still held: that one press is the summons, held. */
+      __publicField(this, "menuHand", null);
       __publicField(this, "jumpDown", false);
       __publicField(this, "heldMenu", createHeldButton());
       /** Running, once the moving stick is pressed in, until that stick comes back to rest. */
       __publicField(this, "running", false);
     }
-    frame(dt, pads, comfort) {
-      const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, jump: false, summon: false, running: false, narrow: 0 };
+    /**
+     * `holding` is the slot of the hand that holds something now, or -1: its B or Y is the item's second press. Left
+     * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
+     * menu, as it always was.
+     */
+    frame(dt, pads, comfort, holding2 = -1) {
+      const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
       let pushed = false;
       const roles = stickRoles(pads, comfort.moveHand);
       const seen = /* @__PURE__ */ new Set();
@@ -16543,10 +16551,21 @@ postMessage({ t: "started" });
       for (const set of [this.turned, this.forward, this.backward]) for (const i of set) if (!seen.has(i) || !roles.has(i)) set.delete(i);
       if (!pushed) this.running = false;
       intent.running = this.running;
-      const menu2 = pads.some((p) => p.pad.secondary);
-      intent.menu = menu2 && !this.menuDown;
-      this.menuDown = menu2;
-      intent.summon = this.heldMenu(menu2, dt);
+      for (const p of pads) {
+        const now = p.pad.secondary;
+        const was = this.secondaryWas.get(p.index) ?? false;
+        this.secondaryWas.set(p.index, now);
+        if (!now || was) continue;
+        if (p.index === holding2) intent.second.push(p.index);
+        else {
+          intent.menu = true;
+          this.menuHand ?? (this.menuHand = p.index);
+        }
+      }
+      for (const i of [...this.secondaryWas.keys()]) if (!seen.has(i)) this.secondaryWas.delete(i);
+      const menuHeld = this.menuHand !== null && pads.some((p) => p.index === this.menuHand && p.pad.secondary);
+      if (!menuHeld) this.menuHand = null;
+      intent.summon = this.heldMenu(menuHeld, dt);
       const jump = pads.some((p) => p.pad.primary);
       intent.jump = jump && !this.jumpDown;
       this.jumpDown = jump;

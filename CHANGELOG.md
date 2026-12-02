@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Reload in a headset: B or Y on the hand that holds it** (the owner's choice; intent in every mode; SDK `actions.ts` (`Intent.second`, `Locomotion.frame`'s `holding`), `input.ts` (`holding`, `onSecond`, `menuOpen`); core `MEANING_TABLE` (the headset's `second` and `reload` bound); `trials/second-press.mjs`). While a hand holds something with a second press, its B or Y is that press, and the menu and the summons are the free hand's. With nothing held, and while the console is open, B or Y on either hand is the menu, as before. A and X stay jump. Before, an item's second press had no button in a headset; it was only on the console.
+
 ## 0.108.0
 
 - **The kept menu never throws on its cover timer** (SDK `menu-keeper.ts`): what the menu covers is told 60 ms after a change (step 6's `controls.cover()`); a menu that can't say (made without `cover`) now covers nothing as far as anyone can tell, instead of throwing on the timer, and a keeper put away has its timer cleared. Found by the release's full gate: the menu-keeper tests' stand-in menus had no `cover`, and the throws landed after the tests ended. Nothing a visitor sees was wrong: every menu the kit mounts has `cover`.

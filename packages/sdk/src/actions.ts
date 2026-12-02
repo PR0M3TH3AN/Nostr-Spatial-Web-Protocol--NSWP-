@@ -195,8 +195,13 @@ export interface Intent {
   stepFrom: number[];
   /** Slots whose stick is held forward now: they are choosing where to step. */
   aiming: number[];
-  /** The menu button went down. */
+  /** The menu button went down: B or Y on a hand that holds nothing (or either hand, with nothing held). */
   menu: boolean;
+  /**
+   * Slots whose B or Y went down while that hand holds something: the item's second press (Reload). The owner,
+   * 2026-12-01: "B or Y". The menu is then on the free hand's B or Y.
+   */
+  second: number[];
   /** The jump button (A or X) went down. */
   jump: boolean;
   /** The menu button has been held for a moment: the visitor is summoning their controls (ui/summon.ts). */
@@ -247,14 +252,22 @@ export class Locomotion {
   private readonly turned = new Set<number>();
   private readonly forward = new Set<number>();
   private readonly backward = new Set<number>();
-  private menuDown = false;
+  /** Each controller's B or Y as it was last frame: a press is its going down, read for each hand by itself. */
+  private readonly secondaryWas = new Map<number, boolean>();
+  /** The hand whose B or Y went down as the menu and is still held: that one press is the summons, held. */
+  private menuHand: number | null = null;
   private jumpDown = false;
   private readonly heldMenu = createHeldButton();
   /** Running, once the moving stick is pressed in, until that stick comes back to rest. */
   private running = false;
 
-  frame(dt: number, pads: HeldPad[], comfort: Comfort): Intent {
-    const intent: Intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, jump: false, summon: false, running: false, narrow: 0 };
+  /**
+   * `holding` is the slot of the hand that holds something now, or -1: its B or Y is the item's second press. Left
+   * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
+   * menu, as it always was.
+   */
+  frame(dt: number, pads: HeldPad[], comfort: Comfort, holding = -1): Intent {
+    const intent: Intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
     let pushed = false;
     const roles = stickRoles(pads, comfort.moveHand);
     const seen = new Set<number>();
@@ -310,11 +323,26 @@ export class Locomotion {
 
     if (!pushed) this.running = false;
     intent.running = this.running;
-    const menu = pads.some((p) => p.pad.secondary);
-    intent.menu = menu && !this.menuDown;
-    this.menuDown = menu;
+    // B or Y, each hand by itself. A press is what it was when it went down, until it is let up: on the hand that
+    // holds something, the item's second press; on any other, the menu. So a press that began as a reload is never
+    // the menu when the thing is put away mid-press, and a menu press held on is still the summons if something is
+    // taken up meanwhile.
+    for (const p of pads) {
+      const now = p.pad.secondary;
+      const was = this.secondaryWas.get(p.index) ?? false;
+      this.secondaryWas.set(p.index, now);
+      if (!now || was) continue;
+      if (p.index === holding) intent.second.push(p.index);
+      else {
+        intent.menu = true;
+        this.menuHand ??= p.index;
+      }
+    }
+    for (const i of [...this.secondaryWas.keys()]) if (!seen.has(i)) this.secondaryWas.delete(i);
+    const menuHeld = this.menuHand !== null && pads.some((p) => p.index === this.menuHand && p.pad.secondary);
+    if (!menuHeld) this.menuHand = null;
     // Held, it is the summons: it brings the visitor's controls up whatever the world does with a press.
-    intent.summon = this.heldMenu(menu, dt);
+    intent.summon = this.heldMenu(menuHeld, dt);
     // One jump for one press, from either hand, however they are moving.
     const jump = pads.some((p) => p.pad.primary);
     intent.jump = jump && !this.jumpDown;

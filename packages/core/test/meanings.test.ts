@@ -16,11 +16,14 @@ describe("the meanings and the one table", () => {
     for (const way of PLAYING_WAYS) for (const m of Object.keys(MEANING_TABLE[way])) expect(isMeaning(m), `${way}: ${m}`).toBe(true);
   });
 
-  it("leaves a headset's second press not bound, on purpose, until the owner chooses its button", () => {
-    expect(MEANING_TABLE.headset.second).toBeNull();
-    expect(meaningSaid("second", "headset")).toBeNull();
-    // And takes nothing the kit's headset already has: B and Y are its menu.
-    expect(Object.values(MEANING_TABLE.headset).filter((b) => b?.pad === "secondary")).toEqual([]);
+  it("binds a headset's second press to B or Y on the holding hand (the owner's choice), and nothing else to B or Y", () => {
+    expect(MEANING_TABLE.headset.second).toEqual({ say: "B or Y on the hand that holds it", pad: "secondary" });
+    expect(meaningSaid("reload", "headset")).toBe("B or Y on the hand that holds it");
+    // B and Y are otherwise the kit's menu: only the item's second press (and reload, its name in a game) is on them.
+    const onB = Object.entries(MEANING_TABLE.headset).filter(([, b]) => b?.pad === "secondary").map(([m]) => m);
+    expect(onB.sort()).toEqual(["reload", "second"]);
+    // A and X stay jump.
+    expect(MEANING_TABLE.headset.jump?.pad).toBe("primary");
   });
 
   it("gives an intense desk's keys without taking the kit's own: the walking keys, M, T, Escape", () => {

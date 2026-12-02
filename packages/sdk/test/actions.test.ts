@@ -130,6 +130,64 @@ describe("smooth movement, for those who ask for it", () => {
   });
 });
 
+describe("B or Y while something is held (the owner, 2026-12-01: \"B or Y\")", () => {
+  /** Left hand slot 0, right hand slot 1; B or Y down on each as given. */
+  const bY = (left: boolean, right: boolean): HeldPad[] => [
+    { index: 0, hand: "left", pad: pad([0, 0], { secondary: left }) },
+    { index: 1, hand: "right", pad: pad([0, 0], { secondary: right }) },
+  ];
+  it("is the item's second press on the holding hand, and the menu on the free one", () => {
+    const l = new Locomotion();
+    // Holding in the right (slot 1): its B is the second press, once; the left's Y is the menu.
+    expect(l.frame(0.016, bY(false, true), steps, 1)).toMatchObject({ second: [1], menu: false });
+    expect(l.frame(0.016, bY(false, true), steps, 1)).toMatchObject({ second: [], menu: false });
+    expect(l.frame(0.016, bY(true, false), steps, 1)).toMatchObject({ second: [], menu: true });
+  });
+
+  it("is the menu on either hand with nothing held, or with the console open (the world says -1 then)", () => {
+    const l = new Locomotion();
+    expect(l.frame(0.016, bY(false, true), steps, -1)).toMatchObject({ second: [], menu: true });
+    expect(l.frame(0.016, bY(false, false), steps, -1).menu).toBe(false);
+    expect(l.frame(0.016, bY(true, false), steps).menu).toBe(true);
+  });
+
+  it("keeps what a press began as: a reload is never the menu when the thing is put away mid-press", () => {
+    const l = new Locomotion();
+    expect(l.frame(0.016, bY(false, true), steps, 1).second).toEqual([1]);
+    // Put away, the same press still down: nothing, and no summons however long it is held.
+    let summoned = false;
+    for (let i = 0; i < 120; i++) {
+      const f = l.frame(0.016, bY(false, true), steps, -1);
+      expect(f.menu).toBe(false);
+      summoned ||= f.summon;
+    }
+    expect(summoned).toBe(false);
+    // Let up and pressed again: now it is the menu.
+    l.frame(0.016, bY(false, false), steps, -1);
+    expect(l.frame(0.016, bY(false, true), steps, -1).menu).toBe(true);
+  });
+
+  it("keeps a summons begun before something is taken up: the menu press, held on, still summons", () => {
+    const l = new Locomotion();
+    expect(l.frame(0.016, bY(false, true), steps, -1).menu).toBe(true);
+    // Taken up in that hand, the press still held: it was the menu, and held long enough it is the summons.
+    let summoned = 0;
+    let seconds = 0;
+    for (let i = 0; i < 120; i++) {
+      const f = l.frame(0.016, bY(false, true), steps, 1);
+      if (f.summon) summoned++;
+      seconds += f.second.length;
+    }
+    expect(summoned).toBe(1);
+    expect(seconds).toBe(0);
+  });
+
+  it("leaves A and X as jump on either hand, held or not", () => {
+    const l = new Locomotion();
+    expect(l.frame(0.016, [{ index: 1, hand: "right", pad: pad([0, 0], { primary: true }) }], steps, 1)).toMatchObject({ jump: true, second: [], menu: false });
+  });
+});
+
 describe("the menu button", () => {
   it("fires once when B or Y goes down", () => {
     const l = new Locomotion();

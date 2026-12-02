@@ -66,8 +66,9 @@ export interface MeaningBinding {
  *
  * Checked against what the kit already takes: WASD and the arrows walk, Shift runs, Space jumps, M is the menu, T
  * the chat, 1 to 6 the bar, Escape the menu on an intense desk; R an item's second press; the mouse's buttons an
- * item's use and sight while the view is the mouse's. In a headset, A and X jump, B and Y are the menu (held, the
- * summons), the trigger of the hand that holds a thing uses it, and the other hand's trigger selects.
+ * item's use and sight while the view is the mouse's. In a headset, A and X jump; B and Y are the menu (held, the
+ * summons), except the holding hand's while it holds something with a second press, which is that press; the trigger
+ * of the hand that holds a thing uses it, and the other hand's trigger selects.
  */
 export const MEANING_TABLE: Readonly<Record<PlayingWay, Readonly<Partial<Record<Meaning, MeaningBinding | null>>>>> = {
   headset: {
@@ -78,10 +79,10 @@ export const MEANING_TABLE: Readonly<Record<PlayingWay, Readonly<Partial<Record<
     take: { say: "Grip", pad: "squeeze" },
     "let-go": { say: "Open your hand" },
     throw: { say: "Swing and open your hand", hold: true },
-    // Not bound: B and Y are the kit's menu, and which button is the holding hand's second press is the owner's
-    // (the plan's section 2). Until he says, a headset's second press is on the console.
-    second: null,
-    reload: null,
+    // B or Y on the hand that holds it (the owner, 2026-12-01: "B or Y"), while what it holds has a second press;
+    // the menu is then the free hand's B or Y. With nothing held, or the console open, B or Y is the menu.
+    second: { say: "B or Y on the hand that holds it", pad: "secondary" },
+    reload: { say: "B or Y on the hand that holds it", pad: "secondary" },
     crouch: { say: "Crouch down", hold: true },
     jump: { say: "A or X", pad: "primary" },
     run: { say: "Press the stick in", pad: "press", hold: true },

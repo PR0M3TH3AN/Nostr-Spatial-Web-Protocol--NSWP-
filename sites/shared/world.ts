@@ -1050,6 +1050,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (spot) stepTo(spot);
     },
     onMenu: () => xrConsole.setOpen(!xrConsole.open),
+    // While an item with a second press is held, B or Y on its hand is that press (Reload), and the menu is the free
+    // hand's (the owner, 2026-12-01). Something held that has none (a lantern), and with the console open, either
+    // hand's B or Y is the menu, as before.
+    holding: () => (presence.play?.does?.second ? presence.holdingHand : -1),
+    menuOpen: () => xrConsole.open,
+    onSecond: () => {
+      if (presence.play?.does?.second) presence.play.second();
+    },
     onJump: () => void jump.jump(),
     // The visitor's own way to their controls, whatever this world is showing: the menu button held.
     onSummon: () => xrConsole.setOpen(true),
