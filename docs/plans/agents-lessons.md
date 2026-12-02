@@ -1952,6 +1952,35 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Going down and getting up, the same everywhere (D187, 2026-12-01; free)
+
+- **The owner:** "yeah lets make everything consistent can you fix those
+  other 4 items?"
+- **Getting up is a motion:** 0.8 s from how it lay to how it stands, where
+  a fighter in a recorded round used to jump to its feet.
+- **The red X is drawn** (two strokes), not the device's emoji font.
+- **`docent/downed.ts` (`Downed`):** fall, dark, X, lie, get up, for any
+  Docent not on an arena stage. In the trial the café's bartender and the
+  vault's keeper have five health on their face ring and a `harm()` that
+  puts them down the same way and has them get up whole after three
+  seconds. The range and the ammo yard are pictured with a fighter down and
+  getting up.
+- **Two things to know:** nothing in a room harms those agents today (only
+  a check calls `harm()`; whether something should is the owner's call).
+  And their ring is now a health bar where it used to glow with their
+  feeling (the face still shows the feeling): chosen for consistency, one
+  line to turn off per room.
+- **Checked:** type check clean; 68 related tests; a new test on the
+  Docent's bones without drawing; in the page the range, the ammo yard, the
+  café and the vault each pictured down (X, dark) and up again, pictures
+  looked at. The full gate was not run. Not checked: the owner's eye. On
+  `agents/playground`, not merged.
+- *For worlds and the kit:* `Downed` is the one thing a world needs to put
+  any Docent down and have it get up; a room took a dozen lines. While it
+  lies, a room's agent is not stepped.
+- *For the artist, not asked:* a "down" face of the artist's own would sit
+  better with the Docent's pictures than two strokes.
+
 ## A Docent that goes down goes dark, with a red X on its face (D186, 2026-12-01; free)
 
 - **The owner:** "can we have all the glow accent colors go dark when the
