@@ -21,6 +21,7 @@ import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
 import { worldCoordinate } from "./rating.js";
+import { BAG_ADD_REFUSALS, itemCoordinate, type BagAddRefusal } from "./bag.js";
 import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
 import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
@@ -230,6 +231,12 @@ export type SignerRequest =
    */
   | { t: "achieve"; id: string; world: string; achievement: string; title: string }
   /**
+   * Put one thing this world offers in my visitor's bag (BitLogin's `bagAdd`, docs/bag-add.md): the item's coordinate,
+   * and the bag as the world found it, weighed only as a newer bag than any relay gave. The signer finds the newest
+   * bag, puts the item last, keeps everything else and signs. Never a removal, never more than one item.
+   */
+  | { t: "bagAdd"; id: string; item: string; bag?: NostrEvent }
+  /**
    * Put this to the person themselves (protocol/10-identity.md, "Asking the person"): a note of a careful kind,
    * which the signer never signs on a world's word. The sign-in address shows it to them in words, on a page of
    * its own, and it is signed only at their press there.
@@ -316,8 +323,10 @@ export function cleanWalletUri(input: unknown): string {
  *
  * - "follows": follow and unfollow people for them, one at a time (the `follow` message).
  * - "messages": send private messages as them, and read the ones sent to them (`seal`, `unwrap`, `reach`).
+ * - "items": put things this world offers in their bag, one at a time (`bagAdd`; BitLogin's words: "Let this world
+ *   put things it offers in your bag."). A guest's signer adds without asking.
  */
-export const SIGNER_MORE = ["follows", "messages"] as const;
+export const SIGNER_MORE = ["follows", "messages", "items"] as const;
 export type SignerMore = (typeof SIGNER_MORE)[number];
 
 /** What was asked for or allowed, as it may be used: only names on the list, each once. */
@@ -372,7 +381,12 @@ export type SignerReply =
    * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
    * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
    */
-  | { t: "refused"; id: string; words?: string }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal }
+  /**
+   * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
+   * it already, and this is their bag as it is.
+   */
+  | { t: "bagAdded"; id: string; event: NostrEvent; had?: true }
   /** The VR way: a careful ask put to the kit to draw, in BitLogin's own words and amounts (vr-way.ts), answered by `confirmed`. */
   | ({ t: "confirm"; id: string } & VrConfirm)
   /** The VR way: what the wallet holds (`walletState`, and `walletClaim` with `claimed`). */
@@ -410,6 +424,7 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "achieve" && worldCoordinate(d.world) && cleanAchievementId(d.achievement) && cleanLine(d.title, ACHIEVEMENT_LIMITS.title)) {
     return { t: "achieve", id: d.id, world: worldCoordinate(d.world), achievement: cleanAchievementId(d.achievement), title: cleanLine(d.title, ACHIEVEMENT_LIMITS.title) };
   }
+  if (d.t === "bagAdd" && itemCoordinate(d.item)) return { t: "bagAdd", id: d.id, item: itemCoordinate(d.item), ...(hasEventShape(d.bag) ? { bag: d.bag } : {}) };
   if (d.t === "seal" && isHex64(d.to) && cleanMessage(d.text)) return { t: "seal", id: d.id, to: d.to, text: cleanMessage(d.text) };
   if (d.t === "unwrap" && d.event && typeof d.event === "object") return { t: "unwrap", id: d.id, event: d.event as NostrEvent };
   if (d.t === "reach" && Array.isArray(d.relays) && d.relays.length <= 8 && d.relays.every((r) => typeof r === "string" && r.length <= 200)) return { t: "reach", id: d.id, relays: d.relays as string[] };
@@ -479,7 +494,9 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : {}) };
+  // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
+  if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...(isHex64(d.preimage) ? { preimage: d.preimage } : {}) };
