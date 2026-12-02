@@ -19,6 +19,9 @@ const notes: [string, string][] = [
 void startWorld({
   site: "library",
   title: "The Library",
+  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
+  // as its world.json's items_offered says: the build checks the two agree.
+  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "Eight short notes on why the open spatial web is built the way it is. Read them in any order.",
   palette: { ground: 0x05080e, accent: 0xa9c7ff, text: "#eaf1ff" },
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 6.2], yaw: 0 }, { position: [-1.2, 0, 6.2], yaw: 0 }, { position: [1.2, 0, 6.2], yaw: 0 }] } },
