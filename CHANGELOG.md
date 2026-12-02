@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.111.0
+
 - **A check that the world template's page does for a visitor what our worlds' page does: `npm run template:parity`** (`scripts/template-parity.mjs`, `scripts/template-parity.json`).
   - It reads both pages as text: the options each hands the kit's `createXrInput`, `createPresence`, `createConsole` and `createFps` (nested ones too, such as `createPresence.arrival.jump`), every `controls.<call>(`, and what each hands a world's own code (`WorldKit` against `SceneContext`).
   - It fails on anything ours has that the template's doesn't, unless it is written down with its reason and the date it was accepted. An entry no longer needed is said.
