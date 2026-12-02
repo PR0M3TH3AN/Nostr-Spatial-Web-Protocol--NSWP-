@@ -30,6 +30,11 @@ The kit names four ways of playing (core `PLAYING_WAYS`):
 `controls.onMoving(fn)` says when it changes, for example when they put a
 headset on. Use them to lay a place out for how the visitor plays.
 
+The template's own page tells the controls how the visitor plays, each frame,
+as this repository's worlds do, since 2026-12-02. A world copied from the
+template before then reads `casual` for everyone: `npm run update` brings the
+change.
+
 How someone plays is theirs. Read it on their own page; never say it to the
 room. The kit says nothing about it to anyone.
 
@@ -56,9 +61,19 @@ The meanings are `aim`, `use`, `second`, `fire`, `take`, `let-go`, `throw`,
 is one of seven kinds: a press, a hold, an amount, a direction, pointing, a
 hand's motion, or a release.
 
-The kit hears each meaning from the input the table below gives for the way
-the visitor plays. Keys are heard only while a meaning that takes them is
-meant. They are never heard while the visitor is writing or has their menu
+**What your listener hears:**
+- **A key at a desk,** from the way's column of the table below.
+- **A click or a tap on a thing** you named (below).
+- **`means.mean`,** from code: yours, or an agent's.
+
+**What it doesn't hear: the held item's own presses.** These are the mouse
+buttons at an intense desk, a headset's trigger and the holding hand's B or
+Y, and a phone's Fire and Reload buttons. They go to the item in hand, its
+`use` and `second`, and its script hears them. What it sends out reaches your
+code as where it came to rest (`kit.play`, in
+[a game with items](a-game-with-items.md)).
+
+Keys are heard only while a meaning that takes them is meant. They are never heard while the visitor is writing or has their menu
 open, and Escape is never one. The number row belongs to the bar (1 to 6)
 unless a place means `choose`; then 1 to 9 choose.
 
@@ -82,10 +97,17 @@ gives its words to show. Some of it:
 
 The table says how each meaning will be given. Not all of it is built:
 
-- **Built:** every key and mouse button at a desk; the headset's trigger,
-  grip, B or Y, A or X, and the throw, strike and block below; a click or a
-  tap on a thing (below); on a touch screen, the Fire and Reload buttons
-  while something is held, and the Jump button.
+- **Built, and heard by a world's `means`:** every key at a desk, and a
+  click or a tap on a thing (below).
+- **Built, and the kit's own or the held item's:**
+  - a desk's mouse buttons;
+  - a headset's trigger, grip, B or Y and A or X;
+  - the throw, strike and block below;
+  - on a touch screen, the Fire and Reload buttons while something is held,
+    and the Jump button.
+
+  A world hears what these do (a jump, where a shot came to rest, a strike on
+  a thing it made grabbable). It doesn't hear the press itself.
 - **Not built:**
   - a phone's stick and its Crouch button (step 6 of
     [the plan](plans/intent-in-every-mode.md), backlog
@@ -144,10 +166,9 @@ the desk's said line is.
 In this repository's own worlds, every step of the frame runs under a guard
 (`createFrameGuard`). If your `update` throws, it is said once in the console
 and left out of that frame; the scene still draws, the menu opens, and the way
-out of VR works. The template's own frame doesn't do this yet: it can take
-`createFrameGuard` from `nswp-sdk/three` once a release has vendored it.
-Either way, don't count on it: a world that throws every frame does nothing in
-that step.
+out of VR works. The template's own frame does the same, with the kit's
+`createFrameGuard` (vendored since 0.110.0). Either way, don't count on it: a
+world that throws every frame does nothing in that step.
 
 ## Offering more than walking about
 
