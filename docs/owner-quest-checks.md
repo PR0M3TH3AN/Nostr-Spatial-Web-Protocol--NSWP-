@@ -495,6 +495,27 @@ In the Grove, in VR:
 - Known: the ball is each visitor's own, so a laptop in the same room won't show your throw; at a desk and on a
   phone it is a ball on a stand, since things can only be picked up in a headset for now.
 
+## 26. What the kit says, seen in VR (three minutes; once the kit with it is live)
+
+**Why:** in a headset nothing the kit says was seen: the strip of words at a desk ("You are holding…", why
+something was refused, "Part of this world stopped working") was a sound at most. Now one line shows in view
+for a few seconds, the newest replacing the last (kit PR 830, merged 2026-12-02, not released). Tried only in a
+made-up headset.
+
+In any world, in VR:
+
+1. With the menu put away, do something the kit answers in words (take a thing in hand from the Bag, or switch
+   a row in the menu and close it). A line of words comes up low in view, just above the Menu button, and goes
+   after about four seconds.
+2. With the menu open, switch a row that says something (People, Profile pictures). The line hangs under the
+   menu's bar, not over its buttons.
+3. Look away while a line is up: it stays where it came up unless you move well away.
+
+- Say: whether you could read it comfortably (its size and how far off it sits are a first guess).
+- Say: whether it was ever in the way of what you were aiming at, and whether four seconds is right.
+- Known: with the menu on your wrist it shows over the menu, untried. In the Foundry (Godot) there is no such
+  line yet.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
