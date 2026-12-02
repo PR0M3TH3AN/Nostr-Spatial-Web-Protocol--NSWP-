@@ -10537,6 +10537,7 @@ postMessage({ t: "started" });
   }
   var keyboard = () => typeof navigator === "undefined" ? void 0 : navigator.keyboard;
   var holding = false;
+  var keysHeldNow = [];
   var leaving = false;
   var watching2 = false;
   var leftByBrowser = /* @__PURE__ */ new Set();
@@ -10544,31 +10545,64 @@ postMessage({ t: "started" });
     leftByBrowser.add(fn);
     return () => void leftByBrowser.delete(fn);
   }
-  function watchEscape() {
-    if (watching2 || typeof document === "undefined") return;
-    watching2 = true;
-    let wasFilled = !!document.fullscreenElement;
-    const onChange = () => {
-      const filled3 = !!document.fullscreenElement;
-      if (filled3) {
-        holding = false;
-        try {
-          const asked2 = keyboard()?.lock?.(["Escape"]);
-          if (asked2) void asked2.then(() => holding = !!document.fullscreenElement, () => holding = false);
-        } catch {
-        }
-      } else {
-        holding = false;
+  var keysWanted = /* @__PURE__ */ new Map();
+  var keysLockCall = 0;
+  var keysLocked = false;
+  var keysLockListening = false;
+  function relockKeys() {
+    if (typeof document === "undefined") return;
+    const filled3 = !!document.fullscreenElement;
+    const keys = filled3 ? [.../* @__PURE__ */ new Set([...watching2 ? ["Escape"] : [], ...[...keysWanted.values()].flat()])] : [];
+    const call = ++keysLockCall;
+    holding = false;
+    keysHeldNow = [];
+    if (!keys.length) {
+      if (keysLocked) {
         try {
           keyboard()?.unlock?.();
         } catch {
         }
+      }
+      keysLocked = false;
+      return;
+    }
+    try {
+      const p = keyboard()?.lock?.(keys);
+      if (!p) return;
+      keysLocked = true;
+      void p.then(
+        () => {
+          if (call !== keysLockCall || !document.fullscreenElement) return;
+          keysHeldNow = keys;
+          holding = keys.includes("Escape");
+        },
+        () => {
+          if (call === keysLockCall) keysLocked = false;
+        }
+      );
+    } catch {
+    }
+  }
+  var listenForKeysLock = () => {
+    if (keysLockListening || typeof document === "undefined") return;
+    keysLockListening = true;
+    document.addEventListener("fullscreenchange", relockKeys);
+  };
+  function watchEscape() {
+    if (watching2 || typeof document === "undefined") return;
+    watching2 = true;
+    listenForKeysLock();
+    let wasFilled = !!document.fullscreenElement;
+    const onChange = () => {
+      const filled3 = !!document.fullscreenElement;
+      if (!filled3) {
         if (wasFilled && !leaving) for (const fn of [...leftByBrowser]) fn();
         leaving = false;
       }
       wasFilled = filled3;
     };
     document.addEventListener("fullscreenchange", onChange);
+    relockKeys();
   }
   var escapeHeld = () => holding && typeof document !== "undefined" && !!document.fullscreenElement;
   function escapeDoes(state) {
@@ -10687,6 +10721,12 @@ postMessage({ t: "started" });
   var shared = null;
   function devicesOut() {
     return shared ?? (shared = createDevicesOut());
+  }
+
+  // packages/sdk/src/leaving.ts
+  var onPurposeUntil = 0;
+  function leavingOnPurpose() {
+    onPurposeUntil = Date.now() + 5e3;
   }
 
   // packages/sdk/src/file-hosts.ts
@@ -12320,7 +12360,9 @@ postMessage({ t: "started" });
       }
       const airlock = portal.airlockFor(opts);
       if (airlock) {
-        location.assign(await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive))));
+        const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+        leavingOnPurpose();
+        location.assign(to);
         return;
       }
       showFallback(dest);
@@ -12340,7 +12382,9 @@ postMessage({ t: "started" });
         } catch {
         }
       }
-      location.assign(await toLocal(buildWayUrl(airlock, carried(opts, immersive))));
+      const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+      leavingOnPurpose();
+      location.assign(way);
       return true;
     },
     /**
@@ -12394,7 +12438,9 @@ postMessage({ t: "started" });
         } catch {
         }
       }
-      location.assign(await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true })));
+      const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+      leavingOnPurpose();
+      location.assign(to);
       return true;
     },
     /**
@@ -12413,7 +12459,9 @@ postMessage({ t: "started" });
         } catch {
         }
       }
-      location.assign(await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true })));
+      const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+      leavingOnPurpose();
+      location.assign(doors3);
       return true;
     }
   };
@@ -12449,7 +12497,10 @@ postMessage({ t: "started" });
     go2.disabled = !chk?.ok;
     cancel.onclick = () => host.remove();
     go2.onclick = () => {
-      if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => location.assign(to));
+      if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+        leavingOnPurpose();
+        location.assign(to);
+      });
     };
     row.append(cancel, go2);
     card.append(h, where, row);
@@ -14820,6 +14871,162 @@ postMessage({ t: "started" });
     onDeskChange(() => controls2.setTarget(""));
   }
 
+  // packages/sdk/src/means.ts
+  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+  var MEANT_THINGS_MOST = 200;
+  var ctrlCrouching = /* @__PURE__ */ new Set();
+  var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
+  var crouchOnCtrl = () => ctrlCrouching.size > 0;
+  var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
+  function createMeansHub(o) {
+    const sets = /* @__PURE__ */ new Set();
+    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+    const tell2 = (meaning, value) => {
+      for (const s of [...sets]) {
+        if (!s.said.some((m) => m.meaning === meaning)) continue;
+        const kind = MEANINGS[meaning];
+        if (kind === "hold" || kind === "amount") {
+          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+          if (value === false || value === 0) s.held.delete(meaning);
+          else s.held.set(meaning, value);
+        }
+        for (const fn of [...s.fns.get(meaning) ?? []]) {
+          try {
+            fn(value);
+          } catch {
+          }
+        }
+      }
+    };
+    let listening = false;
+    let barPaused = false;
+    const down = /* @__PURE__ */ new Map();
+    const keyWay = () => {
+      const way = o.way();
+      return way === "intense" || way === "casual" ? way : null;
+    };
+    const onDown = (e) => {
+      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      const way = keyWay();
+      if (!way) return;
+      const gives = meaningsOfKey(e.code, way, meant());
+      if (!gives.length) return;
+      down.set(e.code, gives);
+      if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
+      for (const m of gives) {
+        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+        else tell2(m, true);
+      }
+    };
+    const onUp = (e) => {
+      const gave = down.get(e.code);
+      if (!gave) return;
+      down.delete(e.code);
+      if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
+      const still = new Set([...down.values()].flat());
+      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
+    };
+    const letAllUp = () => {
+      for (const [code] of down) onUp({ code });
+    };
+    const tend = () => {
+      const want2 = sets.size > 0 && typeof addEventListener === "function";
+      if (want2 && !listening) {
+        addEventListener("keydown", onDown);
+        addEventListener("keyup", onUp);
+        addEventListener("blur", letAllUp);
+        listening = true;
+      } else if (!want2 && listening) {
+        letAllUp();
+        removeEventListener("keydown", onDown);
+        removeEventListener("keyup", onUp);
+        removeEventListener("blur", letAllUp);
+        listening = false;
+      }
+      const choosing = meant().includes("choose");
+      if (choosing !== barPaused) {
+        barPaused = choosing;
+        o.pauseBar(choosing);
+      }
+    };
+    let saidTooMany = false;
+    const thingsOf = (m) => {
+      const all = [...m.things ?? []];
+      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+        saidTooMany = true;
+        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+      }
+      return all.slice(0, MEANT_THINGS_MOST);
+    };
+    return {
+      meant,
+      things() {
+        const out = [];
+        const seen = /* @__PURE__ */ new Set();
+        for (const s of sets)
+          for (const m of s.said) {
+            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
+            for (const thing of m.things) {
+              if (thing == null || seen.has(thing)) continue;
+              seen.add(thing);
+              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
+            }
+          }
+        return out;
+      },
+      give(meaning, value) {
+        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+        tell2(meaning, value);
+      },
+      meanOn(meaning, thing) {
+        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
+        for (const s of [...sets]) {
+          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
+          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
+          for (const value of values)
+            for (const fn of [...s.fns.get(meaning) ?? []]) {
+              try {
+                fn(value, thing);
+              } catch {
+              }
+            }
+        }
+      },
+      means(list) {
+        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
+        const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+        sets.add(set);
+        tend();
+        let gone = false;
+        return {
+          said: said2,
+          on(meaning, fn) {
+            if (!isMeaning(meaning) || gone) return () => {
+            };
+            let fns = set.fns.get(meaning);
+            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+            fns.add(fn);
+            return () => void fns.delete(fn);
+          },
+          is(meaning) {
+            return set.held.has(meaning);
+          },
+          mean(meaning, value = true) {
+            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+            tell2(meaning, value);
+          },
+          done() {
+            if (gone) return;
+            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+            gone = true;
+            sets.delete(set);
+            tend();
+          }
+        };
+      }
+    };
+  }
+
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
     try {
@@ -16149,6 +16356,7 @@ postMessage({ t: "started" });
     const go2 = () => {
       if (gone) return;
       gone = true;
+      leavingOnPurpose();
       location.reload();
     };
     try {
@@ -59002,157 +59210,6 @@ if (fuv.x <= 1.0) {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
-  // packages/sdk/src/means.ts
-  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
-  var MEANT_THINGS_MOST = 200;
-  function createMeansHub(o) {
-    const sets = /* @__PURE__ */ new Set();
-    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
-    const tell2 = (meaning, value) => {
-      for (const s of [...sets]) {
-        if (!s.said.some((m) => m.meaning === meaning)) continue;
-        const kind = MEANINGS[meaning];
-        if (kind === "hold" || kind === "amount") {
-          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
-          if (value === false || value === 0) s.held.delete(meaning);
-          else s.held.set(meaning, value);
-        }
-        for (const fn of [...s.fns.get(meaning) ?? []]) {
-          try {
-            fn(value);
-          } catch {
-          }
-        }
-      }
-    };
-    let listening = false;
-    let barPaused = false;
-    const down = /* @__PURE__ */ new Map();
-    const keyWay = () => {
-      const way = o.way();
-      return way === "intense" || way === "casual" ? way : null;
-    };
-    const onDown = (e) => {
-      const ctrl = e.code === "ControlLeft" || e.code === "ControlRight";
-      if (e.repeat || e.ctrlKey && !ctrl || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
-      const way = keyWay();
-      if (!way) return;
-      const gives = meaningsOfKey(e.code, way, meant());
-      if (!gives.length) return;
-      down.set(e.code, gives);
-      for (const m of gives) {
-        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
-        else tell2(m, true);
-      }
-    };
-    const onUp = (e) => {
-      const gave = down.get(e.code);
-      if (!gave) return;
-      down.delete(e.code);
-      const still = new Set([...down.values()].flat());
-      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
-    };
-    const letAllUp = () => {
-      for (const [code] of down) onUp({ code });
-    };
-    const tend = () => {
-      const want2 = sets.size > 0 && typeof addEventListener === "function";
-      if (want2 && !listening) {
-        addEventListener("keydown", onDown);
-        addEventListener("keyup", onUp);
-        addEventListener("blur", letAllUp);
-        listening = true;
-      } else if (!want2 && listening) {
-        letAllUp();
-        removeEventListener("keydown", onDown);
-        removeEventListener("keyup", onUp);
-        removeEventListener("blur", letAllUp);
-        listening = false;
-      }
-      const choosing = meant().includes("choose");
-      if (choosing !== barPaused) {
-        barPaused = choosing;
-        o.pauseBar(choosing);
-      }
-    };
-    let saidTooMany = false;
-    const thingsOf = (m) => {
-      const all = [...m.things ?? []];
-      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
-        saidTooMany = true;
-        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
-      }
-      return all.slice(0, MEANT_THINGS_MOST);
-    };
-    return {
-      meant,
-      things() {
-        const out = [];
-        const seen = /* @__PURE__ */ new Set();
-        for (const s of sets)
-          for (const m of s.said) {
-            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
-            for (const thing of m.things) {
-              if (thing == null || seen.has(thing)) continue;
-              seen.add(thing);
-              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
-            }
-          }
-        return out;
-      },
-      give(meaning, value) {
-        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-        tell2(meaning, value);
-      },
-      meanOn(meaning, thing) {
-        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
-        for (const s of [...sets]) {
-          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
-          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
-          for (const value of values)
-            for (const fn of [...s.fns.get(meaning) ?? []]) {
-              try {
-                fn(value, thing);
-              } catch {
-              }
-            }
-        }
-      },
-      means(list) {
-        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
-        const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
-        sets.add(set);
-        tend();
-        let gone = false;
-        return {
-          said: said2,
-          on(meaning, fn) {
-            if (!isMeaning(meaning) || gone) return () => {
-            };
-            let fns = set.fns.get(meaning);
-            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
-            fns.add(fn);
-            return () => void fns.delete(fn);
-          },
-          is(meaning) {
-            return set.held.has(meaning);
-          },
-          mean(meaning, value = true) {
-            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-            tell2(meaning, value);
-          },
-          done() {
-            if (gone) return;
-            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
-            gone = true;
-            sets.delete(set);
-            tend();
-          }
-        };
-      }
-    };
-  }
-
   // packages/sdk/src/offer.ts
   var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
   var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
@@ -60365,7 +60422,7 @@ ${e.o.says}`;
       return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
     };
     const onKey = (e) => {
-      if (!has || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+      if (!has || !plainPress(e) || typing(e)) return;
       if (e.code === SUMMON_KEY) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -60379,7 +60436,7 @@ ${e.o.says}`;
       if (view2.keys.hotbar && view2.presence === "full" && MENU_KEYS.includes(e.key) && /^[1-9]$/.test(e.key)) tell2(e.key);
     };
     const swallow = (e) => {
-      if (has && e.code === SUMMON_KEY && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+      if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
     };
     const listening = { capture: true };
     keys?.addEventListener("keydown", onKey, listening);
@@ -62145,7 +62202,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (pin) openPin(pin.id);
     };
     const onKey = (e) => {
-      if (host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       if (e.key === "Escape" && !chatOnly) {
@@ -62198,7 +62255,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("keydown", onTabKey, true);
     const onSummonKey = (e) => {
-      if (chatOnly || e.code !== SUMMON_KEY || host.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       e.preventDefault();
@@ -62206,7 +62263,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!e.repeat) setOpen2(!open3);
     };
     const swallow = (e) => {
-      if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();
+      if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
     };
     const hold = createHoldWatch({
       onHeld: () => {
@@ -65269,7 +65326,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!document.pointerLockElement) sight(false);
     };
     const onKey = (e) => {
-      if (e.code === desk.second?.code && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && does()?.second) o.play()?.second();
+      if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
     };
     o.dom?.addEventListener("mousedown", onDown);
     o.dom?.addEventListener("contextmenu", onMenu2);

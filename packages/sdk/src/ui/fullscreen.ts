@@ -166,7 +166,7 @@ const keyboard = (): KeyboardLock | undefined => (typeof navigator === "undefine
 /** Whether this page holds Escape now: it is in fullscreen and the browser let it lock the key. */
 let holding = false;
 /** The keys the browser let this page hold just now: Escape's, and those asked for by `holdKeys`. */
-let heldNow: readonly string[] = [];
+let keysHeldNow: readonly string[] = [];
 /** The page itself is leaving fullscreen (the second Escape, or the control): that isn't the browser taking it. */
 let leaving = false;
 let watching = false;
@@ -179,51 +179,51 @@ export function onBrowserLeftFullscreen(fn: () => void): () => void {
 
 // ---- One lock for the page. A browser holds one set of keys for a page, and each `keyboard.lock` replaces the last:
 // so Escape (`watchEscape`) and a game's keys (`holdKeys`, keep-open.ts) are asked for together, by this alone.
-const asked = new Map<symbol, readonly string[]>();
-let lockCall = 0;
-let locked = false;
-let lockListening = false;
+const keysWanted = new Map<symbol, readonly string[]>();
+let keysLockCall = 0;
+let keysLocked = false;
+let keysLockListening = false;
 /** Ask the browser for the keys wanted now, or give them all back: in fullscreen only. */
-function relock(): void {
+function relockKeys(): void {
   if (typeof document === "undefined") return;
   const filled = !!document.fullscreenElement;
-  const keys = filled ? [...new Set([...(watching ? ["Escape"] : []), ...[...asked.values()].flat()])] : [];
-  const call = ++lockCall;
+  const keys = filled ? [...new Set([...(watching ? ["Escape"] : []), ...[...keysWanted.values()].flat()])] : [];
+  const call = ++keysLockCall;
   holding = false;
-  heldNow = [];
+  keysHeldNow = [];
   if (!keys.length) {
-    if (locked) {
+    if (keysLocked) {
       try {
         keyboard()?.unlock?.();
       } catch {
         /* nothing held */
       }
     }
-    locked = false;
+    keysLocked = false;
     return;
   }
   try {
     const p = keyboard()?.lock?.(keys);
     if (!p) return;
-    locked = true;
+    keysLocked = true;
     void p.then(
       () => {
-        if (call !== lockCall || !document.fullscreenElement) return;
-        heldNow = keys;
+        if (call !== keysLockCall || !document.fullscreenElement) return;
+        keysHeldNow = keys;
         holding = keys.includes("Escape");
       },
       () => {
-        if (call === lockCall) locked = false;
+        if (call === keysLockCall) keysLocked = false;
       },
     );
   } catch {
     /* not offered here */
   }
 }
-const listenForLock = () => {
-  if (lockListening || typeof document === "undefined") return;
-  lockListening = true;
-  document.addEventListener("fullscreenchange", relock);
+const listenForKeysLock = () => {
+  if (keysLockListening || typeof document === "undefined") return;
+  keysLockListening = true;
+  document.addEventListener("fullscreenchange", relockKeys);
 };
 
 /**
@@ -233,15 +233,15 @@ const listenForLock = () => {
  */
 export function holdKeys(keys: readonly string[]): () => void {
   const id = Symbol("held");
-  asked.set(id, [...keys]);
-  listenForLock();
-  relock();
+  keysWanted.set(id, [...keys]);
+  listenForKeysLock();
+  relockKeys();
   return () => {
-    if (asked.delete(id)) relock();
+    if (keysWanted.delete(id)) relockKeys();
   };
 }
 /** The keys this page holds just now (fullscreen, and the browser let it). */
-export const keysHeld = (): readonly string[] => (typeof document !== "undefined" && document.fullscreenElement ? heldNow : []);
+export const keysHeld = (): readonly string[] => (typeof document !== "undefined" && document.fullscreenElement ? keysHeldNow : []);
 /** Whether this browser offers to hold keys at all (Chromium's do; Firefox and Safari don't). */
 export const canHoldKeys = (): boolean => typeof keyboard()?.lock === "function";
 
@@ -252,7 +252,7 @@ export const canHoldKeys = (): boolean => typeof keyboard()?.lock === "function"
 export function watchEscape(): void {
   if (watching || typeof document === "undefined") return;
   watching = true;
-  listenForLock();
+  listenForKeysLock();
   let wasFilled = !!document.fullscreenElement;
   const onChange = () => {
     const filled = !!document.fullscreenElement;
@@ -263,7 +263,7 @@ export function watchEscape(): void {
     wasFilled = filled;
   };
   document.addEventListener("fullscreenchange", onChange);
-  relock();
+  relockKeys();
 }
 
 /** Whether Escape is this page's just now: in fullscreen, with the key held by it. */
