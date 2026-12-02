@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.113.0
+
 - **The dart blaster is offered in every world** (`items_offered` in each `sites/*/world.json`, with `itemsOffered` in each world's `src/main.ts`; the owner, 2026-12-02: "Ok yes for dart gun everywhere"). In a world opened without BitPortal's shell, its tile in the Bag puts it in the visitor's bag in one press: an account is asked once, a guest isn't. It is in each world's manifest only, never its signed announcement, so nothing is signed again. The Starter Home's `world.json` says it too, for when the template writes `items_offered`. The Foundry offers nothing: its engine's Bag doesn't add by `bagAdd` yet.
 
 - **`kit.offerItem`: one offer for each thing** (SDK `bag-add.ts`, `offerItemFor`). Offering the same thing again puts its last offer away first, and `kit.offerItem(thing, "")` takes it away. A scene that offers things room by room no longer keeps adding sets of meanings (asked at PR 874's review).
