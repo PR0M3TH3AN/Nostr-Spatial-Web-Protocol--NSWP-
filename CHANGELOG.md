@@ -13,6 +13,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## 0.112.0
 
+- **`trials/crouch-view.mjs` measures pace as the world steps it** (the trial only). It counts only the frames in which the visitor moved, from the camera's unrounded place, over 2-second walks; each tap walk starts from the same spot and leaves out its short last step; and a failed check prints what it measured. It had failed 2 runs in 20 at a load of 8 to 9: the trial's measuring, not the kit's pace.
+
 - **A walk a tap begins slows while crouched** (SDK `stroll.ts`, `crouched`). Crouched at a desk or on a phone, a walk a tap began goes at `CROUCH_PACE` of a walk, and a run stops, as the keys' walk already does (keys plan, step 3; the orchestrator, 2026-12-02).
 
 - **A box to type in lets the view's pointer go** (SDK `fps.ts`; `trials/pointer-for-typing.mjs`). A kit panel opened while the view holds the pointer (the Note, from a bar key or a world's code) used to leave the pointer held, so a click meant for its box went to the view. Found in Firefox, which takes the pointer again at any key press. Now, when a box to type in takes the focus while the view holds the pointer, the pointer is let go, as for the menu.
