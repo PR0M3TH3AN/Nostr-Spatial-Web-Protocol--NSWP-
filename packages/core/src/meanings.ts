@@ -58,6 +58,8 @@ export interface MeaningBinding {
   mouse?: 0 | 2;
   pad?: "trigger" | "squeeze" | "primary" | "secondary" | "press";
   hold?: boolean;
+  /** Other keys that give it too, beside `code` (crouch: C and the right Ctrl, beside the left). */
+  also?: readonly string[];
 }
 
 /**
@@ -104,7 +106,7 @@ export const MEANING_TABLE: Readonly<Record<PlayingWay, Readonly<Partial<Record<
     strike: { say: "Left mouse", mouse: 0 },
     block: { say: "Right mouse, held", mouse: 2, hold: true },
     // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
-    crouch: { say: "C", code: "KeyC", hold: true },
+    crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["ControlRight", "KeyC"], hold: true },
     jump: { say: "Space", code: "Space" },
     run: { say: "Shift", code: "ShiftLeft", hold: true },
     // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
@@ -122,7 +124,7 @@ export const MEANING_TABLE: Readonly<Record<PlayingWay, Readonly<Partial<Record<
     reload: { say: "R", code: "KeyR" },
     throw: { say: "Drag" },
     strike: { say: "Click a target" },
-    crouch: { say: "C", code: "KeyC", hold: true },
+    crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["ControlRight", "KeyC"], hold: true },
     jump: { say: "Space", code: "Space" },
     run: { say: "Shift", code: "ShiftLeft", hold: true },
     choose: { say: "Click" },
@@ -168,7 +170,8 @@ export function meaningsOfKey(code: string, way: PlayingWay, wanted: readonly Me
   return wanted.filter((m) => {
     const b = table[m];
     if (!b?.code) return false;
-    return m === "choose" ? (CHOOSE_KEYS as readonly string[]).includes(code) : b.code === code;
+    if (m === "choose") return (CHOOSE_KEYS as readonly string[]).includes(code);
+    return b.code === code || (Array.isArray(b.also) && b.also.includes(code));
   });
 }
 

@@ -1,6 +1,6 @@
 // A world's meanings heard from real key presses (`controls.means`; docs/plans/intent-in-every-mode.md, step 2), in
 // this checkout's Grove under its built rules, at a desk the intense way and then the casual way: F, C held, R, and
-// the number row while `choose` is meant (the bar's keys waiting meanwhile, and back after). Real key presses into
+// either Ctrl (crouch, held), the number row while `choose` is meant (the bar's keys waiting meanwhile, and back after). Real key presses into
 // the page, as a visitor's.
 //
 // What is real: the Grove as built, its rules, the kit in it, the key presses. Every relay is closed; nothing is
@@ -60,6 +60,21 @@ try {
   await page.keyboard.press("r");
   await page.waitForTimeout(200);
   check("intense: F, C held and let up, R, each heard as meant", JSON.stringify(await heard()) === JSON.stringify([["use", true], ["crouch", true], ["crouch", false], ["reload", true]]) && crouching, { heard: await heard(), crouching });
+  // ---- Crouch on either Ctrl too (keys plan, step 1); a key pressed with Ctrl held is not a meaning.
+  const ctrlHeld = async (key) => {
+    await page.evaluate(() => (window.__heard.length = 0));
+    await page.keyboard.down(key);
+    const down = await page.evaluate(() => window.__means.is("crouch"));
+    await page.keyboard.press("f");
+    await page.keyboard.up(key);
+    await page.waitForTimeout(150);
+    return { down, up: await page.evaluate(() => window.__means.is("crouch")), heard: await heard() };
+  };
+  const crouchOnly = JSON.stringify([["crouch", true], ["crouch", false]]);
+  for (const key of ["ControlLeft", "ControlRight"]) {
+    const got = await ctrlHeld(key);
+    check(`intense: ${key} held crouches and let up stands; F with it held is not use`, got.down && !got.up && JSON.stringify(got.heard) === crouchOnly, got);
+  }
   // ---- The number row while `choose` is meant: chosen, and the bar's keys wait; back to the bar after.
   const barBefore = await page.evaluate(() => window.__nswpTest.controls.view().keys.hotbar);
   await page.evaluate(() => {
@@ -84,6 +99,16 @@ try {
   await page.keyboard.press("r");
   await page.waitForTimeout(150);
   check("casual: R heard, F not (a click is the casual way's use)", JSON.stringify(await heard()) === JSON.stringify([["reload", true]]), await heard());
+  const casualCtrl = await ctrlHeld("ControlLeft");
+  await page.evaluate(() => (window.__heard.length = 0));
+  await page.keyboard.down("c");
+  const casualC = await page.evaluate(() => window.__means.is("crouch"));
+  await page.keyboard.up("c");
+  await page.waitForTimeout(150);
+  check("casual: Ctrl held crouches, and C still does", casualCtrl.down && !casualCtrl.up && JSON.stringify(casualCtrl.heard) === crouchOnly && casualC && JSON.stringify(await heard()) === crouchOnly, { casualCtrl, casualC, heard: await heard() });
+  await page.evaluate(() => (window.__heard.length = 0));
+  await page.keyboard.press("r");
+  await page.waitForTimeout(150);
   // ---- Put away: nothing more.
   await page.evaluate(() => window.__means.done());
   await page.keyboard.press("r");
