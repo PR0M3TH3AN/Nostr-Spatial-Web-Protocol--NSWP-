@@ -516,11 +516,11 @@ In any world, in VR:
 - Known: with the menu on your wrist it shows over the menu, untried. In the Foundry (Godot) there is no such
   line yet.
 
-## 27. A menu row's words change while you point at it (one minute; once the kit with it is live)
+## 27. A menu row's words change while you point at it (one minute; live since kit 0.111.0)
 
 **Why:** in a headset the row you point at comes forward as a piece of its own. It was cut from the menu's picture
 only when the ray first rested on it, so a switch pressed with the ray still on it kept its old words until you
-looked away (kit PR 839, merged 2026-12-01, not released). Tried only in a made-up headset.
+looked away (kit PR 839, live since kit 0.111.0, 2026-12-02). Tried only in a made-up headset.
 
 In any world, in VR:
 
