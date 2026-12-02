@@ -14,9 +14,9 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen } from "nswp-sdk/keep-open";
-import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
+import { itemsOffered, offeredCoordinate, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, padMeanings, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -96,6 +96,12 @@ export interface WorldKit {
    * not kept by any of them.
    */
   panel(content: PanelContent, place?: Partial<PanelPlace>): void;
+  /**
+   * Name a thing in the world as one this world offers (an item's coordinate, or an `naddr` naming one): a click or
+   * a tap on it is one press, held and put in the visitor's bag at once (BitLogin's `bagAdd`, where no client writes
+   * the bag). Only for an item this world's `itemsOffered` lists: anything else is refused, with one console line.
+   */
+  offerItem(thing: THREE.Object3D, item: string): boolean;
 }
 
 export interface WorldHandle {
@@ -130,6 +136,12 @@ export interface WorldConfig {
    * nothing carried is drawn or works here. It must be what the world's announcement says.
    */
   items?: ItemsRule;
+  /**
+   * What this world offers to put in its visitors' bags (`items_offered` in its world.json, which its manifest says
+   * too): each an item's coordinate or an `naddr` naming one, at most 60. Left out, nothing. Its Bag shows them as
+   * things offered here, and a scene may name a thing in the world as one of them (`kit.offerItem`).
+   */
+  itemsOffered?: string[];
   /**
    * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"), as its manifest's
    * `avatar` says it. Left out, everyone is drawn as their simple look, as in every world here for now.
@@ -591,6 +603,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let playNow: Play | null = null;
   const landedFns = new Set<(l: Landed) => void>();
   let meNow: () => string | null = () => null;
+  // What this world offers to put in a bag (its world.json's `items_offered`), and a scene's way to name a thing as one.
+  const itemsHere = itemsOffered({ items_offered: cfg.itemsOffered ?? [] });
+  let pressOffered: (item: string) => Promise<void> = async () => {};
+  const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
   const kit: WorldKit = {
     scene,
@@ -630,6 +646,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (panels) panels.open(content, { ...(place ? { place } : {}), keep: false });
       else toHang.push([content, place]);
     },
+    offerItem: (thing, item) => offerItem(thing, item),
   };
   const handle = cfg.build(kit) ?? {};
   scene.add(builder.build(alloy()));
@@ -1341,9 +1358,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
   // The stand-in keeps the colours chosen for this visit, so a trial can choose them in the Bag.
   const trialTints = new Map<string, Record<string, string>>();
+  // Where no client above writes the bag, a thing this world offers is added by the visitor's signer (bag-add.ts).
+  const adding = worldBagAdd(controls, { presenting: () => renderer.xr.isPresenting, mayAdd: () => !above.has });
   const bag: ReturnType<typeof createBag> = trialHas
-    ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
-    : createBag({ me: visitor });
+    ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, canAdd: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
+    : createBag({ me: visitor, addOne: adding.addOne, mayAdd: adding.mayAdd });
   const bagging = addBagControls(controls, {
     bag,
     items,
@@ -1365,7 +1384,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     keyboard: () => panels?.keyboard ?? null,
     presenting: () => renderer.xr.isPresenting,
+    // What this world offers, as tiles; added by the visitor's signer where it may: a guest, or an account asked once.
+    offered: () => itemsHere.map((e) => offeredCoordinate(e)),
+    allowed: adding.allowed,
+    ask: adding.ask,
   });
+  pressOffered = (item) => bagging.press(item);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
   itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting });

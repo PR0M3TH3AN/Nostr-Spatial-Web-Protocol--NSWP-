@@ -19,6 +19,7 @@
     "achievements"
   ],
   "items": "allowed",
+  "items_offered": [],
   "comfort": {
     "locomotion": "teleport",
     "intensity": "medium",

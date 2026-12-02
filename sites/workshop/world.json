@@ -16,6 +16,7 @@
     "avatars"
   ],
   "items": "allowed",
+  "items_offered": [],
   "comfort": {
     "locomotion": "teleport",
     "intensity": "low",

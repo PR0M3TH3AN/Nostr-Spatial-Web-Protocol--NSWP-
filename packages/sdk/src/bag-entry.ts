@@ -18,7 +18,7 @@
  * asks for it to be drawn only where none is kept (kept-stills.ts). The store is the page's own (`pageItemKeep`):
  * IndexedDB at the page's origin, `nswp-items`.
  */
-export { createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
+export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { addBagControls, itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
 export { allowScript, mayHold, mayWear, scriptAllowed } from "./hold.js";
 export { createItemKeep, ITEM_KEEP_LIMITS, type ItemKeep, type ItemKeepOptions } from "./item-keep.js";
