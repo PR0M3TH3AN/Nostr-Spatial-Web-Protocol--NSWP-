@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A box to type in lets the view's pointer go** (SDK `fps.ts`; `trials/pointer-for-typing.mjs`). A kit panel opened while the view holds the pointer (the Note, from a bar key or a world's code) used to leave the pointer held, so a click meant for its box went to the view. Found in Firefox, which takes the pointer again at any key press. Now, when a box to type in takes the focus while the view holds the pointer, the pointer is let go, as for the menu.
+
 ## 0.112.0
 
 - **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.
