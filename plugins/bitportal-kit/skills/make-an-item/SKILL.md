@@ -1,0 +1,150 @@
+---
+name: make-an-item
+description: Use when asked to make an item, a thing a visitor carries from world to world such as a lantern or a toy blaster. Takes a model file to a description that is ready for the human to sign, and says what cannot be done yet.
+---
+
+# Make an item
+
+An item is a signed description that points at its files: a model, and optionally sounds, things it sends out, and a small script. This skill goes from a model file to a description. Signing and publishing are the human's.
+
+Items stay signed notes published to relays. They are not shared through Tessera.
+
+Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has `make-item` and `sign-item`. The kit's guide is `docs/making-an-item.md` in the NSWP repository. Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+
+## What cannot be done yet
+
+Say these to the owner before you start. Do not work round them.
+
+- **No way to try an item before it is signed and published.** No command does it.
+- **No way to check a description by itself.** `validate` does not take items. A description can only be checked by signing it.
+- **`sign-item` does not say which word it refused.** It says what an item needs at the least, whatever was wrong.
+- **Nothing prints an item's address** (`naddr1...`), which is what BitPortal's Bag tab asks for.
+- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world. Do not write a script that asks for them.
+
+So you cannot see or test what you made. Say plainly that nobody has seen the item held.
+
+## 1. HUMAN: a key
+
+Signing needs a publisher key. The owner makes it, at a path of their own outside every repository. Do not run this, and never read, print or look for the file.
+
+```sh
+node vendor/nswp/nswp-cli.js keygen <key-file>
+```
+
+## 2. You: a description from the model
+
+The model is a binary glTF file (`.glb`), with everything packed inside. One unit is one metre. `make-item` reads the file, checks it against the budget, names it by its SHA-256, and writes a description. It needs no network and no key.
+
+```sh
+node vendor/nswp/nswp-cli.js make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items --out lantern.item.json
+```
+
+- `--title` and `--host` are required. `--host` is the https address the item's files will be served from. Ask the owner for it. Do not make one up.
+- `--files` copies the model, named `<sha256>.glb`, into the folder the owner serves from. The folder name is theirs: the template has no folder for item files.
+- `--out` writes the description to a file. Without it the description goes to standard output.
+- `--d` sets the item's name (lower-case letters, digits and hyphens). Left out, it is made from the title. `--summary` adds a sentence about it.
+
+What it writes is the least an item is: its name (`d`), its title, its model, its size, one box to bump into, and that it can be held. A material named `tint:<slot>` becomes a colour the holder can choose. Where it has to guess how the item is held, it says so.
+
+It refuses a model that is not a binary glTF, that names a file outside itself, or that needs a compression such as Draco or Meshopt or a picture that is not PNG, JPEG or WebP. It refuses one over the budget: 2,000,000 bytes, 20,000 triangles, 40 meshes, 16 materials, any picture over 1024 px a side. And it refuses one with a side longer than 4 m.
+
+## 3. You: the words
+
+Add anything more to the description by hand. The kit refuses a description that breaks a limit.
+
+| Word | What it says | Most |
+|---|---|---|
+| `title` | Its name, in characters | 60 |
+| `summary` | A sentence or two about it, in characters | 280 |
+| `size` | Its box, `[across, up, front to back]`, in metres a side | 4 |
+| `colliders` | The shapes it is bumped into by: box, sphere or capsule | 8 |
+| `sounds` | Its own sounds, by name. A sound may have takes (`fire-2`, up to `-4`) | 12 |
+| `sends` | The things it sends out, each with a model, a size, its flight (`speed`, `stick`, `spread`, `lift`) and its sounds | 4 |
+| `speed` | How fast a thing sent out leaves, in metres a second | 40 |
+| `trail` | The trail behind a thing sent out, in seconds of its flight | 0.6 |
+| `rounds` | How many of a thing it holds (`count`), and how long a reload takes. The kit keeps the count | 99 |
+| `clips` | Which of its model's animations plays at each moment | 16 |
+| `tints` | Colours a holder may choose | 4 |
+| `grips` | Where a hand holds it: one or two grips | 2 |
+
+And:
+
+- `behaviors`: `holdable`, `sittable`, `touchable`, `readable`, `wearable`.
+- `fits`: `place`, `head`, `back`, `hand-left`, `hand-right`, `side`.
+- `plays`: which of its sounds goes with which moment. The moments include `held`, `away`, `use`, `reload`, `reloaded`, `empty`.
+- `effects`: what a thing sent out does to a person it reaches. For now, it takes from their health.
+- `does`: the words for its two presses, `use` and `second`.
+- `aim`, `carry` (`side`, `level`, `front`, `aimed` or `shoulder`) and `muzzle`: how it is aimed, how it hangs, and where what it sends out leaves from.
+
+The kit's own dart blaster, apart from its files:
+
+```json
+{
+  "d": "dart-blaster",
+  "size": [0.075, 0.24, 0.306],
+  "behaviors": ["holdable"],
+  "fits": ["hand-left", "hand-right"],
+  "rounds": [{ "of": "dart", "count": 5, "reload": 1.4 }],
+  "clips": { "reload": "reload", "rounds": "pose#" },
+  "plays": { "use": "fire", "reload": "reload", "held": "equip", "away": "unequip" },
+  "effects": [{ "of": "dart", "state": "health", "take": 1 }],
+  "does": { "use": "Fire", "second": "Reload" },
+  "aim": { "at": [0, 0.217, -0.076], "zoom": 0.6 },
+  "carry": "aimed",
+  "muzzle": [0, 0.144, -0.153]
+}
+```
+
+Each file is named in the description by its address and its SHA-256, as the model is: `{ "url": "https://.../<sha256>.ogg", "sha256": "<sha256>" }`. The blaster's `script` is one such pair, and each entry of its `sounds` is one. Its whole description is in `sites/items/items.json` in the NSWP repository. Read it there before you write `sends`, `grips` or `sounds`: this skill does not give their inner fields.
+
+## 4. You: its script, if it does something
+
+A script runs only on its carrier's device, after they have said yes to it once, shut away in a locked box. It may be at most 64,000 bytes. It is stopped if it does not answer for 3 s.
+
+- It is told of its own item (`held`, `away`, `use`, `second`), of its count (`sent`, `empty`, `reloading`, `reloaded`), and of time (`tick`).
+- It may ask for `play` (one of its own sounds), `clip` (one of its own animations), `send` (one of the things it describes), `show` (a few words, a counter) and `reload`, and set a timer (`item.after`). The kit keeps a rate for each ask.
+- It may not reach the network, any storage, the world or the visitor. It cannot learn whether what it sent hit anything.
+
+The blaster's script is all of this. The count, the reload, the sounds and the poses come from the words:
+
+```js
+item.on("use", function () {
+  item.send("dart");
+});
+```
+
+Use only `item.on`, `item.send` and the asks named above. Do not guess at others.
+
+## 5. HUMAN: put its files online
+
+The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
+
+## 6. HUMAN: sign
+
+`sign-item` needs no network and publishes nothing. The owner fills in their own key file's path.
+
+```sh
+node vendor/nswp/nswp-cli.js sign-item lantern.item.json --key-file <key-file> --out lantern.event.json
+```
+
+For a file that holds a list of descriptions, the owner gives `--out-dir <dir>` in place of `--out`.
+
+If it refuses, it will not say which word was wrong. Go back over the limits in step 3.
+
+## 7. HUMAN: publish
+
+Public relays, for good. It asks nothing first. Tell the owner so.
+
+```sh
+node vendor/nswp/nswp-cli.js publish lantern.event.json
+```
+
+## 8. HUMAN: hold it
+
+In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), and "Hold" puts it in the hand in any world whose items rule lets it. Nothing in the kit prints that address yet. Say so.
+
+## In a world from the template
+
+- A world draws what visitors hold unless `world.json` says `"items": "none"`. Do not set `"items"` for the owner: it changes what their world announces.
+- Never run an item's script yourself, and never draw an item any other way. The plumbing does it all. See "Things people carry" and "Items that do something" in `AGENTS.md`.
+- For what a world's code can do with items in play, see `a-game-with-items`.

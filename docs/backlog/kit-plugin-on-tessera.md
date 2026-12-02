@@ -20,7 +20,10 @@
   (`plugins/bitportal-kit/`). The first cut is written (2026-12-01): seven
   skills for kit 0.110.0, each command and fact read back against the
   template and the kit by the orchestrator. Not tried by an agent with
-  only the plugin (`kit-plugin-fresh-agent-trial`).
+  only the plugin (`kit-plugin-fresh-agent-trial`). The second cut
+  (2026-12-01, plugin 0.2.0): `make-an-item`, `a-game-with-items` and
+  `controls-in-every-mode`, written from the builder's three guides; each
+  says where the kit stops and what is on main and not released.
 
 ## What it is
 
@@ -47,8 +50,8 @@ template and the `nswp` tool today:
   docs that exist (`headset-checklist.md`, `local-server.md`,
   `keeping-up.md`).
 
-It needs `guides-for-items-and-games` first, since the item and game parts
-are written down only in plans.
+Its item, game and controls skills were written from
+`guides-for-items-and-games` once those were merged (the second cut).
 
 **The second cut waits for things that are not built.** Each is its own
 entry:

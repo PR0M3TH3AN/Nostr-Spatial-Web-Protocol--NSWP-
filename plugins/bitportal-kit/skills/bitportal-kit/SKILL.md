@@ -1,6 +1,6 @@
 ---
 name: bitportal-kit
-description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit. It says what a world is, which skill covers which job, which steps belong to the human, and what this cut leaves out.
+description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit, or to make an item or a game for one. It says what a world is, which skill covers which job, which steps belong to the human, and what this plugin leaves out.
 ---
 
 # The BitPortal kit: start here
@@ -25,7 +25,7 @@ A world made from the template has an `AGENTS.md` at its root. Read it whole bef
 
 ## The kit version
 
-This cut was written for kit **0.110.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+This plugin was written for kit **0.110.0**. Before you start, read the world's own kit version and compare. In the world's folder:
 
 ```sh
 grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
@@ -41,6 +41,8 @@ Do not read the version from these. None is the kit version:
 
 If the world's kit is older than 0.110.0, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `AGENTS.md` is ahead of this plugin: follow it.
 
+Two skills name things newer than 0.110.0: `a-game-with-items` and `controls-in-every-mode`. Each says where it needs a newer kit, or something on the kit's main that is not released, and gives a command to check the world's own copy.
+
 ## The skills
 
 | Job | Skill |
@@ -51,6 +53,9 @@ If the world's kit is older than 0.110.0, something a skill names may be missing
 | Check it at a desk, on a phone and in a headset | `check-in-every-mode` |
 | Bring a newer kit into a world | `keep-up-with-the-kit` |
 | Make a site that already exists a world | `add-the-kit-to-an-existing-site` |
+| Make an item a visitor carries, ready for the human to sign | `make-an-item` |
+| A game in a world where visitors hold items | `a-game-with-items` |
+| Input for play that works in a headset, at a desk and on a phone | `controls-in-every-mode` |
 
 ## The human's steps
 
@@ -61,11 +66,10 @@ These are never yours. When you reach one, stop, say plainly that it is the owne
 | Make a key | `npm run keygen` | `node vendor/nswp/nswp-cli.js keygen <key-file>` |
 | Sign a world | `npm run sign` | `node vendor/nswp/nswp-cli.js sign-world <input.json> --key-file <f> --out <file>` |
 | Sign a list of worlds | | `node vendor/nswp/nswp-cli.js sign-list <input.json> --key-file <f> --out <file>` |
+| Sign an item | | `node vendor/nswp/nswp-cli.js sign-item <input.json> --key-file <f> --out <file>` |
 | Publish to relays | `npm run announce -- --yes` | `node vendor/nswp/nswp-cli.js publish <event.json>` |
 | Put the site online | Upload `dist/` to their host. No command is given: how to upload is each host's own | The same |
 | Accept terms | A host's, a relay's or any service's terms are the owner's to accept | The same |
-
-Signing an item (`sign-item`) is the human's too. Items are not in this cut.
 
 Rules that go with these:
 
@@ -77,15 +81,14 @@ Rules that go with these:
 
 ## Not covered yet
 
-This cut has no skill for these. Do not work them out from this plugin:
+This plugin has no skill for these. Do not work them out from it:
 
-- Making items.
-- Games with items.
-- Controls for every way of playing.
 - Agents: gameplay with agents, an agent's skills, a look for agents.
 - A world's own HUD.
 - Looks for visitors.
 - A world with its own server.
 - Many levels in one world.
 
-Items, games with items and their controls are written down only in plans so far. Agents, a world's HUD, looks, a world's own server and levels wait for things that are not built. If the owner asks for one, say this cut does not cover it, and follow the world's `AGENTS.md` for whatever it does say.
+They wait for things that are not built. If the owner asks for one, say this plugin does not cover it, and follow the world's `AGENTS.md` for whatever it does say.
+
+Items, games and controls have skills now, and each of those says plainly where the kit stops. Much of a game with items is not reachable from a world's code yet: read `a-game-with-items` before you promise one.
