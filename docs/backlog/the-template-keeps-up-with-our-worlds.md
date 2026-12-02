@@ -15,7 +15,9 @@
   `npm run template:parity` (`scripts/template-parity.mjs`, its written-down
   differences in `scripts/template-parity.json`), in this pull request. What
   waits for the release after 0.110.0 (a click on a thing, `ctx.play`,
-  scores, achievements) is written down there, with its reason.
+  scores, achievements) is written down there, with its reason. The Help
+  tab's kit words on moving and a doorway's ripple, found by the check,
+  are brought across (template PR 171, 2026-12-02).
 
 ## The gap
 
