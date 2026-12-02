@@ -89,3 +89,25 @@ next page, and doors that come and go as you move. And nothing reads
   for.
 - Put a paid placement among the doors without it saying so (the rule is
   in `ads-on-billboards`).
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Decided.** The four choices, as recommended:
+
+1. **Shape:** an endless hall: walk on and more doors come.
+2. **Where:** a hall off the visitor's own room, through a doorway of its
+   own. The room stays theirs and small.
+3. **What feeds it first:** the lists they follow, then worlds announced by
+   people they follow, then the newest, each a wing. A guest: the
+   curator's list, then the newest.
+4. **Strangers' worlds:** only worlds whose own site vouches for the
+   announcement by default, the rest behind the visitor's choice; and a
+   door's picture from outside their lists and follows is held until they
+   choose to see it (a stranger's server would see their address).
+
+**State:** decided; a design next (the kit's hall of doors, then what
+BitPortal feeds through it). Not briefed yet: after the release and the
+keys plan.

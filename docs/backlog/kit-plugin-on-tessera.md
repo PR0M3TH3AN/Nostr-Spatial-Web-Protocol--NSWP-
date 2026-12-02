@@ -91,3 +91,13 @@ And two things of the plugin's own: `kit-plugin-cut-with-each-release` and
   template's `AGENTS.md` wins and the plugin is wrong.
 - Carry a copy of the kit, or instructions fetched at run time from an
   address. A skill's words are fixed by the release's hash.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Left in this repository for now.** Nothing goes to Tessera, not even a
+private draft, until `kit-plugin-fresh-agent-trial` has had an agent
+build a world from the plugin alone. The identity it is saved under is
+chosen then.
