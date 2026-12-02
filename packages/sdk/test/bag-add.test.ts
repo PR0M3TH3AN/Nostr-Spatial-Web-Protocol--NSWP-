@@ -168,6 +168,27 @@ describe("kit.offerItem", () => {
       expect(offerItem({ name: "lamp" }, LANTERN)).toBe(false);
       expect(offerItem({ name: "lamp again" }, LANTERN)).toBe(false);
       expect(warned).toEqual([`[nswp] offerItem: ${LANTERN} isn't in this world's items_offered, so a press on it does nothing.`]);
+      // Offered again: one offer, the last; a click is one press, not two.
+      expect(offerItem(stand, BLASTER)).toBe(true);
+      expect(offerItem(stand, BLASTER)).toBe(true);
+      expect(controls.meantThings().filter((t) => t.thing === stand)).toHaveLength(1);
+      pressed.length = 0;
+      controls.meanOn("take", stand);
+      expect(pressed).toEqual([BLASTER]);
+      // Taken away: nothing more, and nothing said of it.
+      expect(offerItem(stand, "")).toBe(false);
+      controls.meanOn("take", stand);
+      expect(pressed).toEqual([BLASTER]);
+      expect(warned).toHaveLength(1);
+      // Room by room: a hundred things offered and taken away leave no meanings behind.
+      for (let i = 0; i < 100; i++) {
+        const thing = { name: `room-thing-${i}` };
+        offerItem(thing, BLASTER);
+        offerItem(thing, "");
+      }
+      expect(controls.meantThings().filter((t) => String((t.thing as { name?: string }).name).startsWith("room-thing"))).toEqual([]);
+      // Nor is the stand, taken away above.
+      expect(controls.meantThings().filter((t) => t.thing === stand)).toHaveLength(0);
     } finally {
       console.warn = warn;
     }

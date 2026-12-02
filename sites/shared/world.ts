@@ -100,6 +100,8 @@ export interface WorldKit {
    * Name a thing in the world as one this world offers (an item's coordinate, or an `naddr` naming one): a click or
    * a tap on it is one press, held and put in the visitor's bag at once (BitLogin's `bagAdd`, where no client writes
    * the bag). Only for an item this world's `itemsOffered` lists: anything else is refused, with one console line.
+   * One offer for each thing: offering it again replaces its last; `offerItem(thing, "")` takes it away (as a scene
+   * leaves a room whose things it offered).
    */
   offerItem(thing: THREE.Object3D, item: string): boolean;
 }
