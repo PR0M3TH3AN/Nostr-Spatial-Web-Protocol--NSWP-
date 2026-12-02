@@ -1,0 +1,153 @@
+---
+name: add-the-kit-to-an-existing-site
+description: Use when a website that already exists (a game, a gallery, any site with a 3D view, in Three.js or another engine) should become a world on the spatial web, without starting from the world template. Covers the three steps, the agreement every world keeps, and what has not been tried.
+---
+
+# Add the kit to a site that already exists
+
+The site does not have to support VR. None of its code has to change for the first two steps. If the site is new, use `start-a-world` instead: the template does all of this already.
+
+Be honest with the owner about how far this has been tried. The kit's own guide says step 2's commands and step 3's code were run against a scratch site, that `check` and publishing were not run for that site, and that **no site outside the kit's own project has followed it yet**.
+
+## Three steps, and each works without the next
+
+1. **Be listed.** A lobby's curator can list any site without the site doing anything. The door is marked "listed by" whoever listed it. Nothing here is yours to do.
+2. **Announce yourself.** One static file and one signed note. The door then shows as **verified**.
+3. **Welcome travellers.** A few lines of code. Arriving feels like arriving, and there is a way back.
+
+## Before you start
+
+The `nswp` tool and the SDK are not on a package registry yet. Take both from the world template: copy its `vendor/nswp/` folder into the project. It holds `nswp-cli.js` (the tool, run as `node vendor/nswp/nswp-cli.js`), and `nswp-core.js` and `sdk/index.js` (the library and the SDK, for step 3).
+
+Do not load either from an address at run time. Copy them in, so they are bundled.
+
+## Step 2: announce
+
+**HUMAN: make a key.** The owner runs this, with a path of their own outside every repository. Do not run it, and do not read the file. It prints the public key, 64 letters and digits, which the manifest needs. Ask the owner for the public key only.
+
+```sh
+node vendor/nswp/nswp-cli.js keygen <key-file>
+```
+
+**You: describe the world** in a file, `world.json`. Unlike the template's `world.json`, this one is flat: the fields are at the top, not under `"world"`.
+
+```json
+{
+  "d": "my-game",
+  "title": "My Game",
+  "url": "https://game.example/",
+  "summary": "One line about it.",
+  "modes": ["inline-3d"],
+  "comfort": { "locomotion": "smooth", "intensity": "medium" },
+  "inputs": ["keyboard-mouse", "gamepad"],
+  "perf": "desktop",
+  "topics": ["game"],
+  "languages": ["en"],
+  "status": "beta"
+}
+```
+
+- `d` is the world's name under the owner's key. Pick it once: changing it later makes a different world. `url` is where a visitor lands, and must be `https`.
+- `modes`: `inline-3d` for a 3D view on an ordinary screen, `immersive-vr` if it has a VR mode. `comfort`, `inputs` and `perf` (`mobile`, `standalone` or `desktop`) must be honest.
+
+**You: add the picture a door shows.** A world must have one, and `sign-world` will not sign without it. A place that can be stood in gives a 360° `pano`: equirectangular, at most 4096 x 2048 and 2 MB, taken from where a visitor arrives at eye height, with `capturePanorama` from `nswp-sdk/three` or with the site's own renderer. A place that is only an ordinary web page gives a `flat`: at most 1920 x 1080 and 500 KB.
+
+Name the file by its SHA-256 (`sha256sum picture.webp`), serve it with `Access-Control-Allow-Origin: *`, and add it to `world.json`. For a `flat`:
+
+```json
+"previews": [{
+  "url": "https://game.example/previews/<sha256 of the file>.webp",
+  "type": "flat", "sha256": "<sha256 of the file>", "width": 1280, "height": 720
+}]
+```
+
+**You: write the manifest**, to be served at `/.well-known/nswp.json`:
+
+```json
+{
+  "schema": "nswp/manifest/0.3",
+  "listing": "allow",
+  "publishers": { "<the public key>": { "worlds": ["my-game"] } },
+  "worlds": {
+    "my-game": {
+      "entry": { "url": "https://game.example/", "modes": ["inline-3d"] },
+      "airlock": "https://portal.bitblocks.network/go/"
+    }
+  },
+  "relays": ["wss://nos.lol", "wss://relay.primal.net"]
+}
+```
+
+It must be served with the header `Access-Control-Allow-Origin: *`, or a lobby's page cannot read it. A manifest may also say which kit the site was built with, as `"kit"`: the value is `KIT_VERSION` from `@nswp/core`.
+
+**HUMAN: put the manifest online first.** Deploying is the owner's step. Publishing cannot be taken back, so the manifest goes up before anything is published.
+
+**HUMAN: sign.** The owner fills in their own key file's path.
+
+```sh
+node vendor/nswp/nswp-cli.js sign-world world.json --key-file <key-file> --out announcement.json
+```
+
+**You: check the signed file.** This reads the file and nothing else.
+
+```sh
+node vendor/nswp/nswp-cli.js validate announcement.json
+```
+
+**HUMAN: publish.** Public, and for good.
+
+```sh
+node vendor/nswp/nswp-cli.js publish announcement.json --relays wss://nos.lol,wss://relay.primal.net
+```
+
+**You: check.** It reads the manifest, finds the announcement on the relays, and ends with `Verified world.` when the two agree. It also says how old the site's kit is.
+
+```sh
+node vendor/nswp/nswp-cli.js check https://game.example/
+```
+
+After any change to `world.json`, the owner signs and publishes again. The new note replaces the old.
+
+## Step 3: welcome travellers (a JavaScript site)
+
+Point the bundler at the copied files, so `nswp-sdk` means `vendor/nswp/sdk/index.js` and `@nswp/core` means `vendor/nswp/nswp-core.js`. Then, as early as the page runs, before any third-party script:
+
+```js
+import { arrival, configure, portal } from "nswp-sdk";
+
+const { context } = arrival.read();   // also removes the note from the address
+configure({
+  defaultAirlock: "https://portal.bitblocks.network/go/",
+  defaultSigner: "https://bitlogin.network/",
+});
+if (arrival.returnAirlock()) showBackToLobbyButton(() => portal.home());
+exitButton.onclick = () => portal.go({ url: "https://gallery.bitblocks.network/" });
+```
+
+`showBackToLobbyButton` and `exitButton` stand for the site's own interface.
+
+## The agreement every world keeps
+
+- **Never navigate a visitor away yourself.** `location.href = ...` to another site skips the page that shows where they are going. Use `portal.go()`.
+- **Never ask for a password, a key or a sign-in.** A world never shows a sign-in and never holds a key.
+- **In one deliberate action each,** a visitor can always: go home, when they arrived with somewhere to return to (`portal.home()`); see the address of the world they are in; leave VR, if there is a VR mode; and know whether others can see or hear them, and stop it, if there are shared rooms.
+- **Serve the latest.** The host sends the page and its scripts with `Cache-Control: no-cache`. `check` says which is being sent. Never clear a visitor's storage to make an update take.
+- **The visitor's own controls** come up with the gesture that is theirs in every world (the key left of 1, or two fingers held still). Use it for nothing else.
+
+The full list of eleven is "The agreement: required" in `docs/integrating.md` in the NSWP repository. A Three.js site can mount the kit's own controls (`createControls`, `mountHud`, `createConsole`), which draw the visitor's things for it: "Using it" in `docs/controls-kit.md`. This cut does not teach that.
+
+## Another engine
+
+A site whose engine exports to a web page uses one script from the NSWP repository, `engines/nswp-engine.js`. It puts `NSWP` on the page. Every function takes text and returns text or a yes or no.
+
+- `NSWP.start(options)`: call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one.
+- `NSWP.arrival()`: how they arrived, as JSON. `NSWP.go(destination, state)`: through a door. `NSWP.home(state)`: to their own start.
+- `NSWP.menu(options)`: call once. Puts the kit's menu over the canvas and starts the sounds. `NSWP.events()`: what the visitor did in the menu, asked every frame.
+- `NSWP.KIT` is the kit's version: put it in the manifest as `"kit"`.
+
+This skill names the calls only. Their arguments and events are in `docs/other-engines.md` in the NSWP repository. Read that file from a checkout before you write engine code, and do not guess a call that is not there.
+
+What the sources say is and is not done:
+
+- **Godot 4:** there is an addon (`engines/godot/addons/nswp/`) with `Nswp`, `NswpGate`, `NswpVisitor` and `NswpPortal`. It was run exported for the Web, in Chrome on a flat screen, with a mouse and keyboard. Not tried: a real phone, Firefox, Safari, a real headset.
+- **Unity, Unreal, others:** not done.

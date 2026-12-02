@@ -1,0 +1,152 @@
+---
+name: doors-and-announcing
+description: Use when adding a door (a portal) from a world to another place, or when a world is ready to be signed, put online, announced or listed. Every signing and publishing step here is the human's; this skill says where to stop and which command to hand them.
+---
+
+# Doors, and announcing a world
+
+Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+
+## Doors out of a world
+
+Anything that takes a visitor to another site is a portal. A portal sends them through their own Airlock, which shows the real address and waits for them to agree. Never navigate away yourself, and never hide the second line of a portal's sign: it is the address.
+
+**In `home.json`,** a door is an item:
+
+```json
+{"type": "portal", "position": [-3.4, 0, -5], "rotation": 20, "args": ["37300:<key>:<name>"]}
+```
+
+- The first value in `args` is an https address, or a world's Nostr coordinate (`37300:<key>:<name>`). An optional second value is the sign's text.
+- `position` is the middle of the doorway's threshold. Leave 2 m between doorways.
+
+**In a scene,** use the context:
+
+```ts
+ctx.addPortal({ url: "https://another-world.example/" }, { label: "Next door", position: [0, 0, -6] });
+ctx.addPortal({ coordinate: "37300:<key>:<name>" }, { label: "Further on", position: [3, 0, -6], rotation: -20 });
+```
+
+The options are `label`, `position` (where the doorway stands on the floor), `rotation` in degrees and `color`.
+
+The plumbing does the rest: the sign, clicking, pointing in VR and walking through. A portal works whenever it is visible.
+
+**To find a world's coordinate,** this lists every world announced on the relays, newest first, with its coordinate. It reads from relays and publishes nothing:
+
+```sh
+node vendor/nswp/nswp-cli.js worlds
+```
+
+### What a door shows
+
+A doorway shows a 360° picture of the world it leads to. The picture is shipped from this site, never loaded from the other world while a visitor is here. Fetch it with:
+
+```sh
+npm run doors
+```
+
+For a portal your own code adds, name it:
+
+```sh
+npm run doors -- 37300:<key>:<name>
+```
+
+What it does: asks the relays in `world.json` for each door's announcement, fetches the picture that world announced, checks it against the announced hash, and keeps it in `doors/` with `doors/index.json`. It reads from the network. It signs nothing and publishes nothing.
+
+It contacts the relays and each linked world's own server from this machine, so those servers see this machine's address. Tell the owner which worlds it will fetch from before the first run.
+
+- Never edit `doors/` by hand.
+- A door given as a plain https address has no picture to fetch.
+- A world that announced no picture keeps a field of light in its doorway. That is not a fault.
+- `npm run check` says, with a `!`, when a door in `home.json` has no picture.
+
+## Announcing a world made from the template
+
+Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and give them the command.
+
+1. **You:** set `url`, `d` and `title` in `world.json` (see `start-a-world`). Set `d` before step 2.
+2. **HUMAN: make the key.** It is saved outside the folder, and it is a secret.
+   ```sh
+   npm run keygen
+   ```
+   Do not run this. Do not look for the key file, read it or print it. Tell the owner to back it up: it cannot be recovered, and whoever holds it can speak for the world.
+3. **You: take the world's picture.** A world must have one. It needs Google Chrome installed, and it stops while `url` is still the placeholder.
+   ```sh
+   npm run preview
+   ```
+   It writes the picture into `previews/` and rewrites `world.json` to name it. List anything about one visitor in the scene's `hideFromPreview`, so it stays out.
+4. **HUMAN: sign.**
+   ```sh
+   npm run sign
+   ```
+   It writes `signed/world.event.json` and `signed/layout.event.json`. It will not sign with the placeholder address or without the picture.
+5. **You: build and check.**
+   ```sh
+   npm run check
+   ```
+   On a signed world it also checks that the manifest vouches for the announcement. `previews/` and `signed/` are part of the world: keep them with it. The key never goes with them.
+6. **HUMAN: put it online.** `dist/` is a folder of plain files for any static host. There is no command for this: how to upload is each host's own. Do not deploy or upload `dist/` yourself.
+   The host must send `Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`, `/previews/` and `/pictures/`. The build writes `dist/vercel.json` (Vercel) and `dist/_headers` (Netlify, Cloudflare Pages).
+7. **You: check the live site.** This only reads.
+   ```sh
+   npm run check:live -- https://your-world.example/
+   ```
+   Before the world is announced, a site that is up shows `Entry URL responds`, `Valid manifest` and `Access-Control-Allow-Origin: *`, and ends with `Reachable, but not verified.` It ends with `Problems found.` when the site is unreachable, its manifest is invalid, or that header is missing.
+8. **You: show what would be sent.** This sends nothing.
+   ```sh
+   npm run announce
+   ```
+9. **HUMAN: publish.** Tell the owner what will be sent and to which relays (step 8 prints both). It publishes to public relays, for good. Nothing in it checks that the world is online, so step 7 comes first.
+   ```sh
+   npm run announce -- --yes
+   ```
+10. **You:** run step 7 again. It ends with `Verified world.` when the site's own file vouches for the key that announced it.
+
+After any later change to `world.json` or `home.json`: sign, check, upload and announce again. After a new picture too, because the picture's hash is part of the announcement.
+
+## Getting listed
+
+- A lobby's curator can list any site, with their own description, without the site doing anything. The door says who listed it.
+- There is no message for asking, and no queue. Announcing a world is the request: it puts the world where every curator can read it.
+- A rating gets a world treated properly. It does not get it listed. BitPortal shows worlds its operator has put on a list, whatever they say about themselves.
+- Never set `audience` to `kids` or `general` to get a world listed. It is the owner's word, and it must be true.
+
+## A list of worlds
+
+A list is a signed note too (kind 30004), and anyone can publish one. You may write its input file:
+
+```json
+{ "d": "my-favourites", "title": "Quiet places", "description": "Worlds worth sitting down in.", "worlds": ["37300:<pubkey>:grove"] }
+```
+
+Each world is a coordinate or an `naddr`, in the order the curator wants them shown.
+
+**HUMAN: sign and publish the list.** The owner fills in their own key file's path.
+
+```sh
+node vendor/nswp/nswp-cli.js sign-list my-list.json --key-file <path> --out my-list.event.json
+```
+
+```sh
+node vendor/nswp/nswp-cli.js publish my-list.event.json
+```
+
+Signing prints the `naddr` people follow the list by. Publishing again under the same `d` replaces the list.
+
+You may check a signed file. This reads the file and nothing else:
+
+```sh
+node vendor/nswp/nswp-cli.js validate my-list.event.json
+```
+
+For a curator, this prints every announced world a list does not have yet, and whether each site vouches for it:
+
+```sh
+node vendor/nswp/nswp-cli.js worlds --verify --not-on my-list.event.json
+```
+
+## Not in this skill
+
+- `sign-world-list` (a world owner's list of who is kept out or let in). Such a list counts only where the world's manifest names the signing key in `keepers`, and the template's build writes no `keepers`. This cut does not cover it.
+- `make-item` and `sign-item`. Items are not in this cut.
+- A site that was not made from the template: see `add-the-kit-to-an-existing-site`.
