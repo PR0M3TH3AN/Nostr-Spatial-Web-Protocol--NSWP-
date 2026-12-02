@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world putting one thing it offers in its visitor's bag** (BitLogin's `bagAdd`; core `bag.ts` (`isBagAdded`, `BAG_ADD_REFUSALS`, `ITEMS_OFFERED_MOST`, `itemsOffered`, `offeredItem`, `offeredCoordinate`), `signing.ts` (`SIGNER_MORE` "items", `bagAdd`, `bagAdded`, `refused`'s `why`), `manifest.ts` (`itemsOffered`); SDK `signer.ts` (`signer.bagAdd`, `BagAdded`, `BAG_ADD_WAIT_MS`), `bag.ts` (`BagOptions.addOne`, `mayAdd`, `bag.canAdd()`, `ADD_REFUSED`), `bagging.ts` (`press`), `bag-add.ts` (`worldBagAdd`, `offerItemFor`), `signer-ask.ts`; `kit.offerItem`; spec §7.2 and NSWP-17; `trials/bag-add.mjs`).
+  - In a world opened without a client that writes the bag, a press on a thing the world offers holds it and puts it in the bag in the same press: on its tile in the Bag, or on the thing in the world (`kit.offerItem`). An account is asked once to let the world (`items`); a guest isn't.
+  - The visitor's sign-in address finds the newest bag, puts the one item last and signs; the world checks what came back is their bag naming the item (`isBagAdded`) and publishes it. Never a removal. Its four refusals are said plainly: "This can't be added." / "Your bag couldn't be read. Try again." / "Your bag is full." / "Try again later."
+  - What a world offers is `items_offered` in its world.json and its manifest (60 at most); a scene may offer only what that lists. Every world here has an empty list: none of the live worlds offers anything yet.
+  - Under a client that writes the bag (BitPortal's shell), nothing changes.
+  - A `Bag` has `canAdd()` beside `canChange()`: a client with a Bag of its own adds it.
+
 ## 0.112.0
 
 - **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.

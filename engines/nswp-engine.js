@@ -4872,6 +4872,166 @@ var NSWP = (() => {
     return JSON.stringify(signed.tags.filter((t) => !NOT_READ.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
   }
 
+  // packages/core/dist/layout.js
+  var ITEM_KIND = 37303;
+  var LAYOUT_LIMITS = {
+    placements: 64,
+    publishedItems: 16,
+    /** Furthest a placement may be from the home's origin, in metres. */
+    reach: 50,
+    noteChars: 280,
+    /** A picture in a frame (spec §10.1). */
+    pictureBytes: 1024 * 1024
+  };
+
+  // packages/core/dist/bag.js
+  var BAG_KIND = 37308;
+  var BAG_D = "bag";
+  var BAG_LIMITS = {
+    /** No more than this many items are read from a bag. */
+    items: 200
+  };
+  var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  function itemCoordinate(input) {
+    if (typeof input !== "string" || input.length > 200)
+      return "";
+    const [kind, maker, ...rest] = input.split(":");
+    const d = rest.join(":");
+    return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
+  }
+  function bagIn(event) {
+    if (!event || !Array.isArray(event.tags))
+      return [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const t of event.tags) {
+      if (!Array.isArray(t) || t[0] !== "a")
+        continue;
+      const item = itemCoordinate(t[1]);
+      if (item && seen.size < BAG_LIMITS.items)
+        seen.add(item);
+    }
+    return [...seen];
+  }
+  function newestBag(events2, pubkey) {
+    return events2.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
+  }
+  function bagTints(event) {
+    const out = {};
+    if (!event || !Array.isArray(event.tags))
+      return out;
+    const has = new Set(bagIn(event));
+    for (const t of event.tags) {
+      if (!Array.isArray(t) || t[0] !== "tint")
+        continue;
+      const item = itemCoordinate(t[1]);
+      if (!item || !has.has(item) || out[item])
+        continue;
+      const tints = {};
+      for (const word of t.slice(2, 6)) {
+        const [slot, color] = typeof word === "string" ? word.split("=") : [];
+        if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? ""))
+          tints[slot] = color;
+      }
+      out[item] = tints;
+    }
+    return out;
+  }
+  function tintBag(newest2, change2) {
+    if (!newest2 || newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags))
+      return null;
+    const item = itemCoordinate(change2.item);
+    if (!item || !bagIn(newest2).includes(item))
+      return null;
+    const words2 = Object.entries(change2.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
+    const was = bagTints(newest2)[item] ?? {};
+    if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
+      return null;
+    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
+    return {
+      kind: BAG_KIND,
+      created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
+      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
+      content: ""
+    };
+  }
+  function changeBag(newest2, change2) {
+    if (newest2 && (newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags)))
+      return null;
+    if (!newest2 && !change2.fromNothing)
+      return null;
+    const add = itemCoordinate(change2.add);
+    const remove = itemCoordinate(change2.remove);
+    if (add === "" === (remove === ""))
+      return null;
+    const which = add || remove;
+    const had = newest2 ? newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
+    const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
+    const has = had.some(names);
+    if (add ? has : !has)
+      return null;
+    if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
+      return null;
+    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
+    return {
+      kind: BAG_KIND,
+      created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
+      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
+      content: ""
+    };
+  }
+  var BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"];
+  var ITEMS_OFFERED_MOST = 60;
+  function isBagAdded(event, o) {
+    const item = itemCoordinate(o.item);
+    if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND)
+      return false;
+    if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D))
+      return false;
+    return bagIn(event).includes(item);
+  }
+  function offeredItem(input) {
+    if (typeof input !== "string")
+      return "";
+    const item = itemCoordinate(input);
+    if (item)
+      return item;
+    if (!input.startsWith("naddr1") || input.length > 1e3)
+      return "";
+    try {
+      const a = decodeNaddr(input);
+      return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
+    } catch {
+      return "";
+    }
+  }
+  function offeredCoordinate(entry) {
+    const item = itemCoordinate(entry);
+    if (item)
+      return item;
+    try {
+      const a = decodeNaddr(entry);
+      return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
+    } catch {
+      return "";
+    }
+  }
+  function itemsOffered(manifest) {
+    const list = manifest && typeof manifest === "object" ? manifest.items_offered ?? manifest.itemsOffered : void 0;
+    if (!Array.isArray(list))
+      return [];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
+      const e = offeredItem(entry);
+      const c = e ? offeredCoordinate(e) : "";
+      if (!c || seen.has(c))
+        continue;
+      seen.add(c);
+      out.push(e);
+    }
+    return out;
+  }
+
   // packages/core/dist/manifest.js
   var KEEPERS_MOST = OWNER_LIST_LIMITS.root;
   var stringArray = (v2) => Array.isArray(v2) && v2.every((x) => typeof x === "string");
@@ -5052,7 +5212,10 @@ var NSWP = (() => {
       else
         c.warn("invalid_field", "kit", 'kit must be a version such as "0.21.0"; ignoring it.');
     }
-    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {} });
+    if (input.items_offered !== void 0 && !Array.isArray(input.items_offered))
+      c.warn("invalid_field", "items_offered", "items_offered must be an array of item coordinates or naddrs.");
+    const offered = itemsOffered(input);
+    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {}, ...offered.length ? { itemsOffered: offered } : {} });
   }
   function doorFor(manifest, url) {
     const here = normalizeUrl(url);
@@ -5070,114 +5233,6 @@ var NSWP = (() => {
     const sellers = Object.keys(manifest.publishers).filter((key) => manifest.publishers[key].worlds.includes(d));
     const w = manifest.worlds[d];
     return { d, listings: [...w.access ?? []], sellers, keepers: w.keepers ? [...w.keepers] : null, namedOnly: w.namedOnly === true, byInvitation: w.byInvitation === true, takesGuests: w.guests !== false, guestItems: w.guestItems !== false };
-  }
-
-  // packages/core/dist/layout.js
-  var ITEM_KIND = 37303;
-  var LAYOUT_LIMITS = {
-    placements: 64,
-    publishedItems: 16,
-    /** Furthest a placement may be from the home's origin, in metres. */
-    reach: 50,
-    noteChars: 280,
-    /** A picture in a frame (spec §10.1). */
-    pictureBytes: 1024 * 1024
-  };
-
-  // packages/core/dist/bag.js
-  var BAG_KIND = 37308;
-  var BAG_D = "bag";
-  var BAG_LIMITS = {
-    /** No more than this many items are read from a bag. */
-    items: 200
-  };
-  var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
-  function itemCoordinate(input) {
-    if (typeof input !== "string" || input.length > 200)
-      return "";
-    const [kind, maker, ...rest] = input.split(":");
-    const d = rest.join(":");
-    return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
-  }
-  function bagIn(event) {
-    if (!event || !Array.isArray(event.tags))
-      return [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const t of event.tags) {
-      if (!Array.isArray(t) || t[0] !== "a")
-        continue;
-      const item = itemCoordinate(t[1]);
-      if (item && seen.size < BAG_LIMITS.items)
-        seen.add(item);
-    }
-    return [...seen];
-  }
-  function newestBag(events2, pubkey) {
-    return events2.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
-  }
-  function bagTints(event) {
-    const out = {};
-    if (!event || !Array.isArray(event.tags))
-      return out;
-    const has = new Set(bagIn(event));
-    for (const t of event.tags) {
-      if (!Array.isArray(t) || t[0] !== "tint")
-        continue;
-      const item = itemCoordinate(t[1]);
-      if (!item || !has.has(item) || out[item])
-        continue;
-      const tints = {};
-      for (const word of t.slice(2, 6)) {
-        const [slot, color] = typeof word === "string" ? word.split("=") : [];
-        if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? ""))
-          tints[slot] = color;
-      }
-      out[item] = tints;
-    }
-    return out;
-  }
-  function tintBag(newest2, change2) {
-    if (!newest2 || newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags))
-      return null;
-    const item = itemCoordinate(change2.item);
-    if (!item || !bagIn(newest2).includes(item))
-      return null;
-    const words2 = Object.entries(change2.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
-    const was = bagTints(newest2)[item] ?? {};
-    if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
-      return null;
-    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
-    return {
-      kind: BAG_KIND,
-      created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
-      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
-      content: ""
-    };
-  }
-  function changeBag(newest2, change2) {
-    if (newest2 && (newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags)))
-      return null;
-    if (!newest2 && !change2.fromNothing)
-      return null;
-    const add = itemCoordinate(change2.add);
-    const remove = itemCoordinate(change2.remove);
-    if (add === "" === (remove === ""))
-      return null;
-    const which = add || remove;
-    const had = newest2 ? newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
-    const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
-    const has = had.some(names);
-    if (add ? has : !has)
-      return null;
-    if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
-      return null;
-    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
-    return {
-      kind: BAG_KIND,
-      created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
-      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
-      content: ""
-    };
   }
 
   // packages/core/dist/size.js
@@ -7249,7 +7304,7 @@ ${roomName}`)));
   function cleanWalletUri(input) {
     return typeof input === "string" && input.length <= 2e3 && /^nostr\+walletconnect:\/\/[0-9a-f]{64}\?[\x21-\x7e]+$/.test(input) ? input : "";
   }
-  var SIGNER_MORE = ["follows", "messages"];
+  var SIGNER_MORE = ["follows", "messages", "items"];
   function cleanMore(input) {
     if (!Array.isArray(input))
       return [];
@@ -7314,7 +7369,9 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : {} };
+    if (d.t === "bagAdded" && hasEventShape(d.event))
+      return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
       return { t: "asking", id: d.id };
     if (d.t === "wallet" && cleanWalletUri(d.uri))
@@ -12733,6 +12790,7 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/signer.ts
+  var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
     state: "none",
     pubkey: null,
@@ -12793,6 +12851,7 @@ postMessage({ t: "started" });
     reach: async () => null,
     score: async () => null,
     achieve: async () => null,
+    bagAdd: async () => ({ refused: null }),
     onChange: () => () => {
     },
     whenAnswered: async () => {
@@ -12818,11 +12877,11 @@ postMessage({ t: "started" });
     const watchers8 = /* @__PURE__ */ new Set();
     const pending = /* @__PURE__ */ new Map();
     const kept2 = /* @__PURE__ */ new Map();
-    const askAbout = (request, read6) => new Promise((done) => {
+    const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept2.delete(request.id);
         done(null);
-      }, 8e3);
+      }, ms);
       kept2.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
@@ -12991,7 +13050,7 @@ postMessage({ t: "started" });
         kept2.delete(reply.id);
         clearTimeout(question.timer);
         if (reply.t === "refused") heard(reply.words);
-        return question.answer(reply.t === "refused" ? null : reply);
+        return question.answer(reply.t === "refused" && !reply.why ? null : reply);
       }
       const waiting4 = pending.get(reply.id);
       if (!waiting4) return;
@@ -13348,6 +13407,15 @@ postMessage({ t: "started" });
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
         const more2 = { ...said2.title ? { title: said2.title } : {}, ...said2.format === "time" ? { format: "time" } : {} };
         return askAbout({ t: "score", id: `c${++n}`, world: world2, board: board2, score, ...more2 }, (reply) => reply.t === "signed" && isScoreAsked(reply.event, { pubkey, world: world2, board: board2, score, ...more2, origin: location.origin }) ? reply.event : null);
+      },
+      bagAdd(item, bag) {
+        const asked2 = itemCoordinate(item);
+        if (state !== "unlocked" || !frame2 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
+        return askAbout(
+          { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
+          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why ?? null } : null,
+          BAG_ADD_WAIT_MS
+        ).then((got) => got ?? { refused: null });
       },
       achieve(world2, achievement, title) {
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
@@ -64025,6 +64093,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/bag.ts
   var FRESH_MS3 = 6e4;
+  var ADD_REFUSED = {
+    item: "This can't be added.",
+    unread: "Your bag couldn't be read. Try again.",
+    full: "Your bag is full.",
+    slow: "Try again later."
+  };
   function createBag(opts) {
     const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
@@ -64124,6 +64198,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const it = title || "It";
       const item = itemCoordinate(itemIn2);
       if (!who2) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
+      if (!opts.hand && adding && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who2, item, it);
       if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
       if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
       if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -64148,6 +64223,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       markSent(signed, sent?.took ?? 0);
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
       const done = adding ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
+      if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
+      return { ok: true, said: done };
+    };
+    const addOffered = async (who2, item, it) => {
+      await load3().catch(() => null);
+      const found2 = known && known.who === who2 ? known.bag : null;
+      const got = await opts.addOne(item, found2).catch(() => ({ refused: null }));
+      if ("refused" in got) return { ok: false, why: "refused", said: got.refused ? ADD_REFUSED[got.refused] : "It wasn't put in your bag. Your bag is as it was." };
+      if (got.event.pubkey !== who2) return { ok: false, why: "refused", said: "It wasn't put in your bag. Your bag is as it was." };
+      keep6(got.event);
+      known = { who: who2, bag: got.event, answered: true, own: known?.own ?? [], at: now() };
+      changed();
+      if (got.had) return { ok: true, why: "already", said: `${it} is already in your bag.` };
+      const sent = await sendWell(got.event, { own: known.own, usual: usual(), publish, query, now }).catch(() => null);
+      markSent(got.event, sent?.took ?? 0);
+      if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
+      const done = `${it} is in your bag. Anyone can see what is in it.`;
       if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
       return { ok: true, said: done };
     };
@@ -64229,6 +64321,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       looking: () => progress,
       load: load3,
       canChange: () => !!opts.hand,
+      canAdd: () => !!opts.hand || !!opts.addOne && (opts.mayAdd?.() ?? true),
       add: (item, title = "") => change2(item, true, title),
       remove: (item, title = "") => change2(item, false, title),
       start(items2) {
@@ -64454,7 +64547,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         say3(done.said);
         refresh();
       };
-      if (!bag.canChange()) return say3("Your bag is changed at your home, not from here.");
+      if (!(adding ? bag.canAdd() : bag.canChange())) return say3("Your bag is changed at your home, not from here.");
       if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
       void now();
     };
@@ -64496,7 +64589,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const bagIt = async (item, me) => {
       if (!me) return "It isn't kept: no bag is kept on this visit.";
-      if (!bag.canChange()) return "Your bag isn't changed from here: it is kept by your own client.";
+      if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
       if (opts.allowed && !opts.allowed() && opts.ask) {
         say3(opts.ask(() => void bag.add(item, titleOf(item)).then((done) => (say3(done.said), refresh()))));
         return null;
@@ -64662,7 +64755,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             return "Looking for your bag.";
           }
           if (!showsItems()) return `Items are off for you, so nothing of anyone's is fetched, drawn or run, and each thing is shown by its first letter.${has.length ? ` ${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag.` : ""}`;
-          if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers3().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : "Things are put in it at your home."} ${here}`;
+          if (has.length === 0) return `Your bag is empty. ${bag.canChange() ? offers3().length ? "Take one of the things offered here, or put an item in by its address." : "Put an item in by its address: copy it from the place that keeps the item." : bag.canAdd() && offers3().length ? "Take one of the things offered here." : "Things are put in it at your home."} ${here}`;
           return `${has.length === 1 ? "1 thing" : `${has.length} things`} in your bag. Anyone can see what is in it. ${here}`;
         },
         card: () => {
@@ -64866,7 +64959,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const item = chosen;
         if (holding2 === item) add(away());
         else if (worn === item) add(takeOff());
-        else if (bag.canChange()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
+        else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
       }
       cardActs = shown4.slice(firstOfTheirs);
       if (holding2 && holding2 !== chosen) add(away());
@@ -65001,6 +65094,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     watch2.unref?.();
     return {
       refresh,
+      press: (item) => pressThing(item)(),
       leftBehind() {
         const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
         if (!left.length) return null;
@@ -65534,6 +65628,39 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return true;
   }
 
+  // packages/sdk/src/signer-ask.ts
+  var askers = /* @__PURE__ */ new WeakMap();
+  function askWorldSigner(controls2, opts) {
+    const made = askers.get(controls2);
+    if (made) return made;
+    const waitingFor = /* @__PURE__ */ new Map();
+    let watchingSigner = false;
+    const askSigner = (what, to, then) => {
+      const signer = worldSigner();
+      if (!watchingSigner) {
+        watchingSigner = true;
+        signer.onChange(() => {
+          for (const [name, was] of [...waitingFor]) {
+            if (!signer.more.includes(name)) continue;
+            waitingFor.delete(name);
+            if (Date.now() - was.at < 3e5) was.then();
+          }
+        });
+      }
+      const where = signer.host ?? "your sign-in address";
+      if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
+      waitingFor.set(what, { then, at: Date.now() });
+      signer.want([...signer.more, what]);
+      const here = signer.panel;
+      const inVr = opts.presenting();
+      const shown4 = outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+      if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
+      return shown4 ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
+    };
+    askers.set(controls2, askSigner);
+    return askSigner;
+  }
+
   // packages/sdk/src/messages.ts
   var MOST2 = 300;
   var FRESH_MS4 = 45e3;
@@ -65927,30 +66054,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const as = s.self.guest ? "" : ` You are here as ${s.self.name}.`;
       return `${presence3.roomName ? "Private room" : s.name.startsWith("lobby-") ? `Open room, ${s.name.replace(/^lobby-/, "Lobby ")}` : "Open room"}: ${who2}.${thin}${as}${presence3.micOn ? " Your microphone is on." : ""}${presence3.musicOn ? ` Your music is offered to people near you: ${presence3.musicListeners === 0 ? "nobody is hearing it" : presence3.musicListeners === 1 ? "1 person is hearing it" : `${presence3.musicListeners} people are hearing it`}.` : ""}${presence3.screenOn ? ` You are sharing your screen: ${presence3.screenViewers === 0 ? "nobody is watching" : presence3.screenViewers === 1 ? "1 person is watching" : `${presence3.screenViewers} people are watching`}.` : ""}`;
     };
-    const waitingFor = /* @__PURE__ */ new Map();
-    let watchingSigner = false;
-    const askSigner = (what, to, then) => {
-      const signer = worldSigner();
-      if (!watchingSigner) {
-        watchingSigner = true;
-        signer.onChange(() => {
-          for (const [name, was] of [...waitingFor]) {
-            if (!signer.more.includes(name)) continue;
-            waitingFor.delete(name);
-            if (Date.now() - was.at < 3e5) was.then();
-          }
-        });
-      }
-      const where = signer.host ?? "your sign-in address";
-      if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
-      waitingFor.set(what, { then, at: Date.now() });
-      signer.want([...signer.more, what]);
-      const here = signer.panel;
-      const inVr = !!opts.presenting?.();
-      const shown4 = outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
-      if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
-      return shown4 ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
-    };
+    const askSigner = askWorldSigner(controls2, { presenting: () => !!opts.presenting?.() });
     const signedInHere = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner().pubkey : null;
     const worldFollows = () => ({
       people: worldPeople(),

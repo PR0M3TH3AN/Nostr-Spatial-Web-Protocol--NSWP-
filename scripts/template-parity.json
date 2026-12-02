@@ -170,6 +170,21 @@
       "name": "controls.view",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
       "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.offerItemFor",
+      "reason": "A world putting one thing it offers in the bag (BitLogin's bagAdd; docs/backlog/items-quick-and-for-guests.md): our page adds through the visitor's signer (worldBagAdd) and lets a scene offer a thing (offerItemFor, kit.offerItem). The template takes it, as ctx.offerItem, with its next vendor after the release that has it, as the orchestrator briefed.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.worldBagAdd",
+      "reason": "A world putting one thing it offers in the bag (BitLogin's bagAdd; docs/backlog/items-quick-and-for-guests.md): our page adds through the visitor's signer (worldBagAdd) and lets a scene offer a thing (offerItemFor, kit.offerItem). The template takes it, as ctx.offerItem, with its next vendor after the release that has it, as the orchestrator briefed.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "kit.offerItem",
+      "reason": "A world putting one thing it offers in the bag (BitLogin's bagAdd; docs/backlog/items-quick-and-for-guests.md): our page adds through the visitor's signer (worldBagAdd) and lets a scene offer a thing (offerItemFor, kit.offerItem). The template takes it, as ctx.offerItem, with its next vendor after the release that has it, as the orchestrator briefed.",
+      "accepted": "2026-12-02"
     }
   ]
 }

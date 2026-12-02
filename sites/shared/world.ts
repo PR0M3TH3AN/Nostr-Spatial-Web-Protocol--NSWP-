@@ -292,6 +292,8 @@ type TestHooks = {
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
+  /** Set a thing ahead of the visitor that this world offers (`kit.offerItem`), named "offered-thing". */
+  offerThing?: (item: string) => boolean;
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
@@ -350,6 +352,11 @@ declare global {
        * so it says the visitor's own tabs upward, the Bag among them (trials/bag-timing.mjs).
        */
       own?: boolean;
+      /**
+       * For a trial on this machine only: what this world offers to put in a bag, in place of its own (none, in
+       * every world here for now), as its manifest would say (trials/bag-add.mjs).
+       */
+      itemsOffered?: string[];
     };
   }
 }
@@ -604,7 +611,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const landedFns = new Set<(l: Landed) => void>();
   let meNow: () => string | null = () => null;
   // What this world offers to put in a bag (its world.json's `items_offered`), and a scene's way to name a thing as one.
-  const itemsHere = itemsOffered({ items_offered: cfg.itemsOffered ?? [] });
+  const trialOffered = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.itemsOffered) ? window.__nswpTrial.itemsOffered : null;
+  const itemsHere = itemsOffered({ items_offered: trialOffered ?? cfg.itemsOffered ?? [] });
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
@@ -1488,6 +1496,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  // A thing a scene offers, set a couple of metres ahead of the visitor as a world's code would (`kit.offerItem`).
+  hooks.offerThing = (item) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0xd8a24a }));
+    box.name = "offered-thing";
+    const ahead = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(1.6);
+    box.position.copy(camera.getWorldPosition(new THREE.Vector3())).add(ahead).setY(1.1);
+    scene.add(box);
+    return kit.offerItem(box, item);
+  };
   // Stand a figure somewhere, to see how one looks: from a seed, as it is or re-dressed in one of three ways.
   const skins: Record<string, FigureStyle> = {
     plastic: { material: () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.55, metalness: 0.1 }) },

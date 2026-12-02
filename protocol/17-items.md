@@ -607,14 +607,41 @@ naming each item by its coordinate:
   else kept; nothing is changed when no relay could be reached; and a first
   bag is written only when the person has said they have none (`changeBag`).
 - **It is changed at the visitor's own client.** A world can look through
-  its visitor's bag, which is public, and can't change it. A world giving
-  an item is a later thing.
+  its visitor's bag, which is public, and can't change it. A world may put
+  one thing it offers in it, through the visitor's sign-in address (below).
 - **A client may offer a few items to start with,** to put in with one
   press. They are items like any other: someone else's, taken up.
 - 200 items at most are read from one.
 
 Carrying an item into a world is tied to who they are there. A guest of
 one visit, with no key of their own, carries nothing.
+
+### A world putting one thing it offers in the bag
+
+A world never signs a bag, nor hands one over to be signed: a world that
+could write the list could empty it. It names **one item** it offers, and
+the visitor's sign-in address finds the newest bag itself, puts that item
+last, keeps everything else and signs (`bagAdd`; BitLogin's
+`docs/bag-add.md` has it whole). Never a removal, never more than one item.
+
+- **What a world offers** is listed in its manifest: `items_offered`, an
+  array of items' coordinates or `naddr`s naming items, the first **60**
+  read (spec.md §7.2). The sign-in address reads that
+  file itself, from the address the browser says the world is at, and adds
+  nothing else.
+- **Who is asked:** an account, once for that world (the `items` ask,
+  "Let this world put things it offers in your bag."). A guest account is
+  not asked.
+- **What comes back** is the visitor's bag, signed, with the item in it
+  (`bagAdded`, with `had` where it was there already), for the world to
+  publish; the world checks it is theirs and names the item before it does.
+  Or a refusal, which may say why: `full`, `unread` (too few relays answered
+  to be sure of the newest bag), `item` (not one this world may add, or its
+  maker keeps it from guests) or `slow` (too many asks).
+- **In the kit:** a press on a thing a world offers, on its tile in the Bag
+  or on the thing in the world (`kit.offerItem`), holds it and adds it in
+  the same press, where no client writes the bag. Under a client that does
+  (BitPortal's shell), the client writes it as before.
 
 ### Guests
 
