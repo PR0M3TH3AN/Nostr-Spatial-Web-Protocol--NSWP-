@@ -5,7 +5,12 @@
   this. The wireframe neon cyber look please".
 - **Who:** a design first: where it lives (below), then the scene. The kit's
   hall of doors (`a-feed-of-doors`) is what lines its corridors.
-- **State:** asked. One question with the owner (where it lives).
+- **State:** briefed 2026-12-02, first in the order. The owner: "Let's focus on
+  this first next. Getting the feed algo, hashtags, user raiting and search and
+  stuff working next." Taken as a place of BitPortal's (the recommended answer
+  below; he can still say otherwise). BitPortal writes the plan for the place,
+  the search and the ranking; the NSWP builder proposes the kit's hall of doors;
+  the orchestrator puts the two together and gives the names.
 
 ## The sketch, in words
 
