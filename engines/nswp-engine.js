@@ -59002,6 +59002,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/means.ts
   var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+  var MEANT_THINGS_MOST = 200;
   function createMeansHub(o) {
     const sets = /* @__PURE__ */ new Set();
     const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
@@ -59070,6 +59071,15 @@ if (fuv.x <= 1.0) {
         o.pauseBar(choosing);
       }
     };
+    let saidTooMany = false;
+    const thingsOf = (m) => {
+      const all = [...m.things ?? []];
+      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+        saidTooMany = true;
+        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+      }
+      return all.slice(0, MEANT_THINGS_MOST);
+    };
     return {
       meant,
       things() {
@@ -59101,7 +59111,7 @@ if (fuv.x <= 1.0) {
         }
       },
       means(list) {
-        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: [...m.things] } : {} }));
+        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
         const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
         sets.add(set);
         tend();
@@ -59136,7 +59146,8 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/offer.ts
-  var OFFER_WORDS = { pad: "Show them", intense: "Play the intense way", notNow: "Not now" };
+  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
+  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
   var OFFER_ROW = "offer-";
   var OFFER_WAITS_MS = 2e3;
   var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
@@ -59144,6 +59155,7 @@ if (fuv.x <= 1.0) {
     const startedAt = now();
     const queue2 = [];
     const said2 = /* @__PURE__ */ new Set();
+    const declined = /* @__PURE__ */ new Set();
     let next = 1;
     let timer = null;
     let stopWatching = null;
@@ -59162,13 +59174,15 @@ if (fuv.x <= 1.0) {
       const id2 = ids(e);
       host.remove(id2.show);
       host.remove(id2.notNow);
+      if (e.kind) declined.delete(e.kind);
       answer(e, true);
       settle(e);
     };
+    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
     const decline = (e) => {
-      const id2 = ids(e);
-      host.remove(id2.notNow);
-      host.add({ id: id2.show, section: "moving", icon: "play", label: OFFER_WORDS[e.kind ?? "pad"], act: () => take(e) });
+      host.remove(ids(e).notNow);
+      askRow(e);
+      if (e.kind) declined.add(e.kind);
       answer(e, false);
       settle(e);
     };
@@ -59180,10 +59194,10 @@ if (fuv.x <= 1.0) {
     const show = (e) => {
       e.up = true;
       const id2 = ids(e);
-      const words2 = OFFER_WORDS[e.kind];
+      const words2 = wordsOf(e.kind);
       host.add(
         // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
-        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2, short: words2, act: () => take(e) },
+        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
         { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
       );
       const key = `${e.kind}
@@ -59236,6 +59250,12 @@ ${e.o.says}`;
         const taken = way === "intense" && !!o?.intense;
         queueMicrotask(() => !e.gone && answer(e, taken));
         e.taken = taken;
+        return made;
+      }
+      if (declined.has(e.kind)) {
+        askRow(e);
+        e.taken = false;
+        queueMicrotask(() => !e.gone && answer(e, false));
         return made;
       }
       queue2.push(e);

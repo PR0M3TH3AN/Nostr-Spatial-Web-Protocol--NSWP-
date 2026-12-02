@@ -74,6 +74,39 @@ describe("a place's offer", () => {
     expect(offerRows(c)).toEqual([]);
   });
 
+  it("turned down is turned down for the visit, by kind: a later offer of that kind, whatever its words, comes up turned down", async () => {
+    const c = createControls({ title: "The Range" });
+    c.setMoving("touch");
+    const heard = said(c);
+    const first = c.offer({ pad: true, says: "The range is played with a stick and buttons." });
+    await settle();
+    // On the bar, short; in Moving, in full.
+    const bar = c.view().hotbar.find((i) => i.id === "offer-1-show");
+    expect([bar?.label, bar?.short]).toEqual([OFFER_WORDS.pad, OFFER_WORDS.padShort]);
+    c.run("offer-1-not-now");
+    await vi.advanceTimersByTimeAsync(0);
+    first.done();
+    // Another place, other words, the same kind: told no at once; its row in Moving only; nothing on the bar or said.
+    const answers: boolean[] = [];
+    const second = c.offer({ pad: true, says: "The arena is played with a stick and buttons too." });
+    second.onAnswer((t) => void answers.push(t));
+    expect(second.taken).toBe(false);
+    await settle();
+    expect(answers).toEqual([false]);
+    expect(offerRows(c).map((r) => [r.id, r.label])).toEqual([["offer-2-show", OFFER_WORDS.pad]]);
+    expect(c.view().hotbar.some((i) => i.id.startsWith("offer-"))).toBe(false);
+    expect(heard).toEqual(["The range is played with a stick and buttons."]);
+    // Asked for from its row: taken, and the kind is theirs again.
+    c.run("offer-2-show");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answers).toEqual([false, true]);
+    second.done();
+    const third = c.offer({ pad: true, says: "A third." });
+    await settle();
+    expect(c.view().hotbar.some((i) => i.id === "offer-3-show")).toBe(true);
+    third.done();
+  });
+
   it("one at a time, and behind the kit's own questions", async () => {
     const c = createControls({ title: "The Range" });
     c.setMoving("casual");
