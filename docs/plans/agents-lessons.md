@@ -1952,6 +1952,45 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A world's director: rules as data that give and take skills, raise events and call on the world (D189, 2026-12-01; free)
+
+- **The owner** asked whether the director still needs work so it can load
+  and unload skills and trigger world events, then: "Yes, start that".
+- **A correction the session made to the owner:** it had said the arena's
+  fighters and the rooms' agents use two separate skill systems. They do
+  not: one shared skill shape and learned set has been there since D133. So
+  the director was the first step, not the second.
+- **`world-director.ts` (`WorldDirector`, `checkDirector`):** WHEN an
+  event, IF conditions, DO: teach or forget a skill (by id, by tag,
+  everyone, or the one the event is about), play a scene, raise another
+  event now or later, call something the world does by name, count, flag,
+  tell. A checker in plain words for a stranger's file; a log of what it
+  did and why.
+- **`directed.ts`:** adapters for an arena fighter and a room agent;
+  neither kind of agent was changed. Each wave-yard hostile now has its own
+  skill switches.
+- **Two rules files:** the wave yard (waves learn as they go, mercy when
+  the visitor is nearly down, the last one digs in, five darts for a wave
+  cleared) and a room whose agent can be shot (it will not fetch or carry
+  for 30 s). The yard's director is off unless switched on at its console,
+  so the yard plays as before; the room's is on in the café and the vault.
+- **Checked:** type check clean; 84 related tests, eight new; in the page,
+  the yard with the director on: wave one's hostiles lacked advance, flank,
+  flush and fallback and the log said why; the café's bartender, put down,
+  would not bring a juice, and 30 s later did. The full gate was not run.
+  Not checked: mercy in the page (unit-tested only); the console's switch
+  by a real press; whether the rules are fun. A shot agent asked to fetch
+  says it doesn't understand rather than that it won't; the yard's waves
+  themselves are still game code. On `agents/playground`, not merged.
+- *For agents:* skills go in and out with nothing of the agent changed,
+  because the learned set is read at each decision.
+- *For worlds:* a world gives a director its events by name, its agents
+  with tags, and its calls. The kit's `play.on("landed")` and its other
+  events are a ready source of world events.
+- *For the protocol, nothing proposed:* a rules file is a candidate for
+  something a world's maker publishes beside its declarations, as a
+  sequence and a dialogue are. No kind and no tag is given for it.
+
 ## The blaster in the café and the vault; their agents can be put down (D188, 2026-12-01; free)
 
 - **The owner,** asked whether the blaster should work there: "Yes, add
