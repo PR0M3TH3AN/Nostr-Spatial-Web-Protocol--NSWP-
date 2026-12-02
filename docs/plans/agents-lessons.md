@@ -1952,6 +1952,31 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A Docent that goes down goes dark, with a red X on its face (D186, 2026-12-01; free)
+
+- **The owner:** "can we have all the glow accent colors go dark when the
+  agent does. And lets make the emoji on the face be a red X emoji when
+  they die as well", then "lets make these changes the default for all
+  games if an agent does. Not just the shooting gallery".
+- **`rig.down(is)`:** the body's accent stripes and antenna tip, the chest
+  screen and the ring round the face go dark; the face shows a red X. Up
+  again, all as it was.
+- **The default in every arena game:** ragdolls and the health ring are on
+  unless a game says false. The skills arena, the range and the ammo yard
+  now show a downed Docent falling and lying (it used to be hidden for
+  three seconds). The wave yard runs on the same defaults.
+- **Checked:** type check clean; 65 related tests, none of which draws a
+  Docent, so the pictures are the check: in the page, the wave yard and the
+  skills arena, a red X on the face, the ring dark, the accents dark,
+  pictures looked at. The full gate was not run. Not checked: the range and
+  the ammo yard by picture. In a recorded round a fighter jumps from lying
+  to standing when it gets up. A device with no colour emoji font would
+  draw the X in one colour. On `agents/playground`, not merged.
+- *For worlds:* `rig.down(true)` is one call for any world whose agents can
+  be put out of action.
+- *For the artist, not asked:* a "down" face in the Docent's own pictures
+  would not depend on the device's font.
+
 ## A fallen body as thick as the model (D185, 2026-12-01; free)
 
 - **The owner confirmed D184's reading:** "they should be rigid so when
