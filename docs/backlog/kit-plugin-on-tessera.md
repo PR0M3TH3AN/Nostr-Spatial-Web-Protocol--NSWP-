@@ -17,7 +17,10 @@
   the owner, 2026-12-01: "Yes go with your recommended". Saving the draft
   to Tessera is signed with a key, so it waits for the owner to say which
   identity saves it; until then the plugin is a folder in this repository
-  (`plugins/bitportal-kit/`).
+  (`plugins/bitportal-kit/`). The first cut is written (2026-12-01): seven
+  skills for kit 0.110.0, each command and fact read back against the
+  template and the kit by the orchestrator. Not tried by an agent with
+  only the plugin (`kit-plugin-fresh-agent-trial`).
 
 ## What it is
 

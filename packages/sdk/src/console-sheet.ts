@@ -278,7 +278,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       d.hollow = forward ? d.aimed : null;
       d.barHollow = forward ? d.barAimed : null;
       const before = [d.sheet.width, d.sheet.height, d.bar.width, d.bar.height].join();
-      if (d.paint()) {
+      const repainted = d.paint();
+      if (repainted) {
         upload(sheet, d.sheet);
         if (d.barLayout?.keys.length) upload(bar, d.bar);
         void before;
@@ -290,6 +291,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         pieceFor = wantPiece;
         lift = 0;
         piece.visible = !!wantPiece && makePiece(wantPiece);
+      } else if (wantPiece && repainted) {
+        // The same thing still pointed at, the menu drawn anew under it: its words may have changed (a switch row
+        // just pressed reads "on", then "off"), so it is cut again from the new picture. It stays as far forward.
+        piece.visible = makePiece(wantPiece);
       }
     },
     pick(raycaster) {

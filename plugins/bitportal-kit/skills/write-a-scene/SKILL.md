@@ -1,0 +1,130 @@
+---
+name: write-a-scene
+description: Use when changing what a world made from the template shows or does, by laying out the home in home.json or by writing a scene in src/scenes/. Covers the scene function, the plumbing you must not edit, the rules that must survive any change, and keeping it fast in a headset.
+---
+
+# Write a scene
+
+This is a summary. The authority is `AGENTS.md` in the world's folder. Read the sections this skill names before you write code. Where the two differ, `AGENTS.md` wins.
+
+## What you may touch
+
+| Path | What you may do |
+|---|---|
+| `src/scene.ts`, `src/scenes/` | Change freely. Almost all work belongs here |
+| `home.json` | Change freely. Often the whole task |
+| `pictures/` | Add files the owner gives you |
+| `world.json` | Change what the owner asks, and keep it true. `url` and `d` are the world's identity: see `start-a-world` |
+| `src/index.html` | Keep `#stage`. Add no HTML buttons |
+| `src/plumbing/` | Avoid. Change only if the task cannot be done otherwise, and say that you did |
+| `scripts/` | Avoid |
+| `vendor/` | Never edit. `npm run check` fails if it changes |
+| `signed/`, `previews/`, `doors/`, `dist/` | Never edit by hand |
+
+`src/main.ts` calls `startWorld()` from the plumbing first. Leave that as it is.
+
+## Two ways to change a world
+
+**1. Lay out the home, with no code.** The starting scene (`src/scenes/home.ts`) draws whatever `home.json` describes.
+
+- `room.template` is `hall` or `open`. `room.color` is the ground's colour. `room.accent` is the colour of its light.
+- Each entry in `items` has a `type`, a `position` (`[x, y, z]` in metres), and optionally a `rotation` in degrees and `args`.
+- Types: `portal`, `note`, `frame`, `bench`, `table`, `plinth`, `plant`, `lamp`.
+- A `frame` names one file in `pictures/`. If there is no picture file yet, leave the frame out. Do not invent an address or a hash.
+
+The room's measurements, the axes, and how each item sits are under "Laying out a home (`home.json`)" in `AGENTS.md`. Read it before you place anything on a wall.
+
+**2. Write a scene.** A scene is one function in `src/scenes/`, chosen by the one line in `src/scene.ts`:
+
+```ts
+export { buildScene } from "./scenes/home.js";
+```
+
+Write your own file in `src/scenes/` and point that line at it. `src/scenes/game.ts` is a worked example of a scene that is not a home.
+
+```ts
+import * as THREE from "three";
+import type { SceneContext, SceneHandle } from "../plumbing/types.js";
+
+export async function buildScene(ctx: SceneContext): Promise<SceneHandle> {
+  return {
+    update(t, dt) {},                 // every frame; t and dt are in seconds
+    canStand(x, z) { return true; },  // false inside walls and past edges
+    hideFromPreview: [],              // objects about one visitor
+  };
+}
+```
+
+What `ctx` gives you (`src/plumbing/types.ts`):
+
+- `ctx.scene`, `ctx.camera`, `ctx.renderer`: plain Three.js objects.
+- `ctx.rig`: move this to move the visitor. Never move the camera itself.
+- `ctx.layout` is `home.json`, parsed. `ctx.config` is `world.json`. `ctx.arrival` is how they arrived, or null.
+- `ctx.addPortal()`, `ctx.usePortals()`: the only ways out. See `doors-and-announcing`.
+- `ctx.controls`: everything a visitor can press. `ctx.sounds`: the world's sounds. `ctx.grabbable()`: something to pick up in a headset.
+
+The handle may also return `figureStyle` (how other people are drawn) and `stepping`.
+
+## Things a first scene gets wrong
+
+Each of these is under "Writing a scene" in `AGENTS.md`. Read that section whole.
+
+- **The plumbing adds nothing you can see.** No lights, no floor. A scene that adds neither is black. `createHome()` from `nswp-sdk/home` adds both.
+- **Units and arrival.** Metres. Y is up. A visitor arrives at `main-entrance` in `world.json` (by default `[0, 0, 4]`) facing -Z, eyes about 1.6 m up. Put what they should see first at negative Z.
+- **Light it more than seems necessary.** A headset's screen is dimmer than a monitor. Then look, with `npm run look`.
+- **Walls and edges.** Return `canStand(x, z)`. Keep visitors 0.3 m back from every wall. Do not push the visitor back yourself.
+- **Stepping must keep working.** Pointing at the floor and selecting is the only way to move on a phone or in a headset. The floor is the plane y = 0.
+- **Add nothing to the moment of arriving or leaving.** No splash screen, no "click to start", no confirmation before a portal.
+- **Everything works by pointing and selecting.** Never make a stick, a grip or a button the only way to do something a visitor needs. In VR listen for `select` only.
+- **Buttons come from `ctx.controls`.** `ctx.controls.add({ id, section, label, icon, act })` appears on a flat screen and in a headset. HTML buttons cannot be reached in a headset.
+- **Text a visitor must read belongs in the scene**: `textSprite()` from `nswp-sdk/three`.
+- **Sound goes through `ctx.sounds.play(cue)`.** No `<audio>` tags, no audio contexts of your own, nothing from another site.
+- **Progress is a save**: `worldSaves()` from `nswp-sdk/three`. Never put a key, a password or anything about another person in a save.
+- **A scene that differs each visit** still has one preview picture. Say so to the owner, and remove `rooms` from `capabilities`.
+
+## Rules that must survive any change
+
+These are the ten rules under "Rules that must survive any change" in `AGENTS.md`, in short. Read them there in full.
+
+1. Every way out is a portal: `ctx.addPortal()` or `ctx.usePortals()`. No `location.href = ...`, `location.assign()`, `window.open()` or link to another site.
+2. Never ask for credentials. No password fields, no key or `nsec` entry, no `window.nostr`, no sign-in of any kind.
+3. No code from other sites. No `<script src="https://...">`, no importing from a URL. Add a dependency with `npm install` so it is bundled.
+4. The page starts through the plumbing: `src/main.ts` calls `startWorld()` first.
+5. A portal's sign always shows the address.
+6. The owner's terminal is the owner's. Never read, store, send or use it from the scene.
+7. A refresh is not an arrival. Do not send visitors to the entrance when the page loads.
+8. A home keeps the way to its owner's doors. Do not hide **Your doors**. If the owner does not want a home, take `"home"` out of `capabilities`.
+9. A door shows only a picture this site ships, from `doors/`.
+10. Visitors always get the latest. Do not lengthen what a browser may keep, add no service worker that serves old copies, never clear a visitor's storage.
+
+`npm run check` looks in your code for three of these: leaving without a portal, asking for credentials, loading outside code. It also checks that `src/main.ts` starts through the plumbing and `src/index.html` has `#stage`. The rest are yours to keep by hand.
+
+When the owner asks for something a rule forbids: say no to that part, say why in a sentence, offer what does work, and do the rest of the request. The table under "When the owner asks for something the rules forbid" in `AGENTS.md` has the common cases.
+
+## Keeping it fast
+
+A standalone headset draws every frame twice, 72 to 90 times a second, on a phone's processor. From "Keeping it fast" in `AGENTS.md`:
+
+- Keep the whole scene under about 100,000 triangles and 50 draw calls. Merge or instance repeated objects.
+- Use at most four real lights. Prefer emissive materials for things that glow.
+- No real-time shadows, no post-processing.
+- Keep the first download small. Do not add large libraries for small effects.
+- Never move the visitor without their input. If a scene does move them, set `comfort.intensity` in `world.json` honestly.
+
+`new MeshBuilder()` from `nswp-sdk/home` collects everything that stays still into one mesh. `src/scenes/game.ts` shows it.
+
+## After every change
+
+```sh
+npm run check
+```
+
+```sh
+npm run look
+```
+
+Fix every line marked `✘`. Open `look.png` and check it.
+
+If your change makes a claim in `world.json` untrue, update it ("Honesty in `world.json`" in `AGENTS.md`).
+
+After any change to `world.json` or `home.json`, the owner needs to run `npm run sign` again. Tell them. Do not run it yourself. Once a world is signed, `npm run check` fails with "has changed since it was signed" until they do.

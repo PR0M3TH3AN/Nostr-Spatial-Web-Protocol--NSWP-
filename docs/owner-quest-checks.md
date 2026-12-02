@@ -516,6 +516,20 @@ In any world, in VR:
 - Known: with the menu on your wrist it shows over the menu, untried. In the Foundry (Godot) there is no such
   line yet.
 
+## 27. A menu row's words change while you point at it (one minute; once the kit with it is live)
+
+**Why:** in a headset the row you point at comes forward as a piece of its own. It was cut from the menu's picture
+only when the ray first rested on it, so a switch pressed with the ray still on it kept its old words until you
+looked away (kit PR 839, merged 2026-12-01, not released). Tried only in a made-up headset.
+
+In any world, in VR:
+
+1. Open the menu, go to People, and point at Profile pictures.
+2. Press it, keeping the ray on it. Its words should change at once ("on" to "off", or back), without moving the ray.
+3. Press it again.
+
+- Say: whether the words changed each time while you still pointed at it.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
