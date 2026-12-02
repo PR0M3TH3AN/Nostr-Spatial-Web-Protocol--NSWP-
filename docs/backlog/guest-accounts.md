@@ -131,4 +131,7 @@ owner, 2026-12-02: "I agree to all. Yes".
 **Guests and score boards:** a guest's scores are not posted to public
 boards (a guest's key costs nothing, so a board open to guests can be
 filled with anything). Their best is kept on their device, and offered
-to post when they sign in. Not briefed; for whoever next builds scores.
+to post when they sign in. **Already so** (the NSWP builder's read, 2026-12-02): the Scores
+and Achievements tabs refuse a guest's post ("Sign in to post a score.") and keep its bests on
+the device under its key; "Secure this account" keeps that key (above), so once secured the
+same bests can be posted from the tab. Nothing to build.
