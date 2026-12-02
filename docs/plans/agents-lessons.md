@@ -1952,6 +1952,34 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Ctrl is hold-to-crouch everywhere at a desk; the window stays open in the owner's Brave (D196, 2026-12-02; free)
+
+- **The owner confirmed D195 in his Brave:** in full screen it "Stays
+  open". Then: "it stays open but why does it jingle when i crouch and send
+  me a notification? And ctrl for crouch should be the default all the time
+  in full screen or not."
+- **The jingle and the notice** were D195's own warning, said through the
+  kit's `say` whenever Ctrl was pressed outside full screen. Removed; the
+  page says nothing on Ctrl.
+- **Ctrl held is crouch in every way of playing at a desk** (casual and
+  with the mouse aiming), full screen or not, and lowers the view anywhere
+  in the playground, not only in the yard. C is as before.
+- **The yard sets the view's height only while the visitor is at the
+  yard:** from far off it is stepped ten times a second, which would have
+  flickered.
+- **Checked:** type check clean; 12 tests; in the page, away from any game
+  at a casual desk and not in full screen, Ctrl held lowered the view from
+  1.6 m to 1.0 and nothing was said; in the yard Ctrl crouched the player
+  both ways. The full gate was not run. Not checked: by the owner's hand; a
+  phone and a headset are untouched. On `agents/playground`, not merged.
+- *For worlds:* a warning said through the kit's `say` chimes and shows a
+  notice; said on every press of a common key it is a nuisance. Say such a
+  thing once, or not at all.
+- *For the kit* (`docs/backlog/keys-held-while-playing.md`): crouch as a
+  held key at a desk in both ways of moving is one line in the kit's table
+  of inputs, and the view going down with it is the kit's too: it owns the
+  view's height at a casual desk, so a world writing it there needs care.
+
 ## Crouch on Ctrl, and the close keys guarded everywhere (D195, 2026-12-02; free)
 
 - **The owner,** after D194: "It still closes. Can we make crouch ctrl?"
