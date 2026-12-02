@@ -30,6 +30,7 @@ import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import { mayAskHowTheyMove } from "./ask-once.js";
 import { RUN } from "./stroll.js";
+import { CROUCH_PACE } from "./crouch.js";
 import type { Controls } from "./ui/model.js";
 
 /** Radians of turn for each pixel the mouse moves. */
@@ -162,6 +163,8 @@ export interface FpsOptions {
   onUse(): void;
   /** Walking pace, in metres a second. */
   speed?: number;
+  /** Crouched now (crouch.ts): walking goes at `CROUCH_PACE` of a walk, with no run. */
+  crouched?(): boolean;
   /** They walked into something. */
   onBlocked?(): void;
   /** Start in it: their own client says they were moving this way where they came from. */
@@ -435,7 +438,8 @@ export function createFps(o: FpsOptions): Fps {
       }
       o.dom.style.cursor = aiming ? "none" : "";
       if (o.hud?.open) return true;
-      const [dx, dz] = strideOf(held, o.rig.rotation.y, o.speed ?? 2.4, dt);
+      const crouched = o.crouched?.() ?? false;
+      const [dx, dz] = strideOf(crouched ? { ...held, sprint: false } : held, o.rig.rotation.y, (o.speed ?? 2.4) * (crouched ? CROUCH_PACE : 1), dt);
       if (!dx && !dz) return true;
       o.camera.getWorldPosition(at);
       // The whole step, then each direction alone, so a visitor slides along a wall instead of sticking to it.

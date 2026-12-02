@@ -96,6 +96,8 @@ interface Hub {
   meanOn(meaning: Meaning, thing: unknown): void;
   /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button): as a key gives it. */
   give(meaning: Meaning, value: MeantValue): void;
+  /** Whether a hold is held now, for any world that means it: by a key, a pad's button or a world's own code. */
+  held(meaning: Meaning): boolean;
 }
 
 /**
@@ -195,6 +197,13 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
   };
   return {
     meant,
+    held(meaning) {
+      for (const s of sets) {
+        const v = s.held.get(meaning);
+        if (v !== undefined && v !== false && v !== 0) return true;
+      }
+      return false;
+    },
     things() {
       const out: MeantThing[] = [];
       const seen = new Set<unknown>();

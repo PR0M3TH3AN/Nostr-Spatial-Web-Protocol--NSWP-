@@ -170,6 +170,21 @@
       "name": "controls.view",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
       "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.createCrouch",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.CROUCH_PACE",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
+    },
+    {
+      "name": "createFps.crouched",
+      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
+      "accepted": "2026-12-02"
     }
   ]
 }

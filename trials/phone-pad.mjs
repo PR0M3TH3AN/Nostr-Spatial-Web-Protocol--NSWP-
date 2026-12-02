@@ -127,9 +127,13 @@ try {
     const crouch = await part("crouch");
     await touch("touchStart", crouch.x + crouch.w / 2, crouch.y + crouch.h / 2);
     await page.waitForTimeout(400);
+    // While it is held the view is down (keys plan, step 3: CROUCH_DROP), and back up once it is let go.
+    const downHeld = await ev(() => window.__nswpTest.crouch?.() ?? null);
     await touch("touchEnd");
+    const upAfter = await until(async () => { const c = await ev(() => window.__nswpTest.crouch?.() ?? null); return c && !c.down && c.drop === 0 ? c : null; }, 3000);
     const heardCrouch = (await ev(() => window.__heard)).filter(([m]) => m === "crouch").map(([, v]) => v);
     check(`${way}: Crouch held: the world hears crouch down, then up`, JSON.stringify(heardCrouch) === "[true,false]", heardCrouch);
+    check(`${way}: Crouch held: the view goes down 0.45 m, and back up once it is let go`, !!downHeld && downHeld.down && Math.abs(downHeld.drop - 0.45) < 1e-6 && !!upAfter, { downHeld, upAfter });
     // The stick, pushed ahead.
     const rigAt = () => ev(() => { let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let cam = null; top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; }); return cam.parent.position.toArray(); });
     const before = await rigAt();

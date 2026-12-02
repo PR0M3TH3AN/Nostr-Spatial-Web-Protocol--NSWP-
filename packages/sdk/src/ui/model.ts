@@ -561,7 +561,7 @@ export function cleanLoading(state: { fraction?: unknown; words?: unknown } | nu
 }
 
 /** Each controls' keeper of meanings, for the kit's own touch pad (`padMeanings`): not a world's to reach. */
-const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] }>();
+const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[]; held(meaning: Meaning): boolean }>();
 
 /**
  * For the kit's own touch pad, which the page makes (touch-pad.ts): which meanings some world means now, for which
@@ -570,6 +570,14 @@ const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | num
  */
 export function padMeanings(controls: Controls): { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] } {
   return hubs.get(controls) ?? { give: () => {}, meant: () => [] };
+}
+
+/**
+ * Whether a hold is held now, for any world here that means it (crouch, for the kit's own view: crouch.ts). Not on
+ * `Controls`: a world asks its own `means.is`.
+ */
+export function heldMeaning(controls: Controls, meaning: Meaning): boolean {
+  return hubs.get(controls)?.held(meaning) ?? false;
 }
 
 export function createControls(opts: ControlsOptions): Controls {
