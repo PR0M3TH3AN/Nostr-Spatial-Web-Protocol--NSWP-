@@ -226,3 +226,13 @@ cover.
   it. The playground's "red ring of health around the face emoji" (the
   owner's words) works it out from the eye's middle instead.
 
+## 2026-12-01: whether a world's agents can be harmed (D188)
+
+- **Incident:** the playground's café and vault. The owner, asked whether
+  the blaster should work there: "Yes, add that". A world's own agents can
+  now be put down by a visitor's darts there, by the room's own choice.
+- **For the kit and the protocol, not briefed, no word given:** a world
+  might say in its announcement whether its agents can be harmed, as it
+  says whether items are allowed, so a visitor and their client know before
+  they fire. Until then it is each world's own rule, unsaid.
+

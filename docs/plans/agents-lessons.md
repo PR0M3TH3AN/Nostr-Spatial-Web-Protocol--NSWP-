@@ -1952,6 +1952,36 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The blaster in the café and the vault; their agents can be put down (D188, 2026-12-01; free)
+
+- **The owner,** asked whether the blaster should work there: "Yes, add
+  that".
+- **`games/room-blaster` (`RoomBlaster`):** the yard's own blaster and
+  darts in a room-sized arena, with a mark standing where the room's agent
+  stands. The arena says what each dart struck; the room keeps the agent's
+  health and its fall (`Downed`, D187). A stage option `bare` (only what
+  flies and lands), and `Downed.nudge` (a dart nudges a lying body).
+- **In the rooms:** "Take the dart blaster" on the console; held, it fires
+  as in the yard. A hit takes health off the ring and the agent says "Ow!";
+  at none it falls pushed by the dart, goes dark with the X, lies three
+  seconds, and gets up whole. The blaster stays in the room.
+- **Checked:** type check clean; 50 related tests; in the page, walked in
+  and out on the keys and fired on the mouse: the café's health 5, 3, 1, 0
+  then down, a dart moved the lying body 3 cm, up again with 5, the blaster
+  back at the console on leaving; the vault the same. Pictures looked at.
+  The full gate was not run. Not checked: the console's button by a real
+  press (the check called what the button calls); a touch screen; a
+  headset; sound by ear. A shot agent only speaks and, after getting up,
+  carries on as if nothing happened. On `agents/playground`, not merged.
+- *For the kit:* this stands in for the kit's real held items. With those
+  (`onLanded`, a world's own bodies, live in kit 0.108.0) a world needs only
+  to be told what a dart struck: the join here is a mark where the agent
+  stands and one callback.
+- *For worlds:* a world decides whether its agents can be harmed; its
+  announcement might say so, as it says whether items are allowed
+  (`docs/backlog/game-worlds-kit-gaps.md`).
+- *For agents:* remembering being shot, or ducking, would be skills.
+
 ## Going down and getting up, the same everywhere (D187, 2026-12-01; free)
 
 - **The owner:** "yeah lets make everything consistent can you fix those
