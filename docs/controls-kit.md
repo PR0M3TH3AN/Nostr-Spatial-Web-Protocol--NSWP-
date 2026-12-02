@@ -1149,6 +1149,16 @@ Loading the kit live from one address into every world would mean one site's
 code running inside all of them, able to read how each visitor arrived. The
 template's checker refuses exactly that.
 
+**A new entry of the kit** (a line in `packages/sdk/package.json`'s
+`exports`, such as `nswp-sdk/keep-open`) is named in BitPortal's
+`scripts/sdk-entries.mjs` (taken, with its alias, its path and its test, or
+left with why) and in the template's `scripts/vendor.mjs` and
+`tsconfig.json`, in the same go as the kit's own pull request. Otherwise the
+release stops for it: `npm run release:prepare` asks BitPortal's own list at
+its first step, before anything is cut, and stops on an entry it doesn't
+know. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`,
+after its version was merged; that check is why it stops first now.
+
 So what keeps them together is knowing when they aren't. Every world says
 the kit it was built with, in its manifest (`"kit"`), and BitPortal says its
 own in `/version.json`. One command sets them side by side:

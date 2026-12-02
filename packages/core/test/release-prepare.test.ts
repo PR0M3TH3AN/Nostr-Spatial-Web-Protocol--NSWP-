@@ -40,6 +40,8 @@ if (cmd === "git") {
   if (a[0] === "worktree" && a[1] === "list") out("worktree ${nswp}\\nHEAD ${SHA}\\nbranch refs/heads/main");
   else if (a[0] === "branch" && a[1] === "--show-current") out(process.env.ON_BRANCH ?? "main");
   else if (a[0] === "status") out(process.env.DIRTY ?? "");
+  else if (a[0] === "show" && a[1].endsWith("scripts/sdk-entries.mjs")) out(process.env.PORTAL_ENTRIES ?? "export function sdkEntries(e) { return Object.values(e ?? {}); }");
+  else if (a[0] === "show" && a[1].endsWith("packages/sdk/package.json")) out(process.env.KIT_PACKAGE ?? JSON.stringify({ exports: { ".": "./src/index.ts", "./three": "./src/three.ts" } }));
   else if (a[0] === "show") out('export const KIT_VERSION = "0.83.0";');
   else if (a[0] === "rev-parse") out(a.includes("--short") ? "${SHA.slice(0, 7)}" : "${SHA}");
   else if (a[0] === "worktree" && a[1] === "add") {
@@ -115,6 +117,22 @@ describe("npm run release:prepare", () => {
     expect(after(r.asked, "npm run template:parity").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
     expect(r.left).toEqual([]);
   }, 90_000);
+
+  it("asks BitPortal's own list of the kit's entries first: an entry it doesn't know stops it before anything is cut", () => {
+    // BitPortal's sdk-entries.mjs in little: it knows two entries, and throws for any other, in its own words.
+    const PORTAL_ENTRIES = `export const SDK_TAKEN = ["./three"]; export const SDK_LEFT = { ".": "the world's own" };
+export function sdkEntries(exported) { const unknown = Object.keys(exported).filter((n) => !SDK_TAKEN.includes(n) && !(n in SDK_LEFT)); if (unknown.length) throw new Error("The kit has an entry this site's vendor script doesn't know: " + unknown.join(", ")); return SDK_TAKEN.map((n) => exported[n]); }`;
+    const known = place("entries-known").go([], { PORTAL_ENTRIES });
+    expect(known.status).toBe(0);
+    expect(known.out).toContain("BitPortal's vendor script knows every entry the kit has");
+    const r = place("entries-new").go([], { PORTAL_ENTRIES, KIT_PACKAGE: JSON.stringify({ exports: { ".": "./src/index.ts", "./three": "./src/three.ts", "./keep-open": "./src/keep-open.ts" } }) });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("BitPortal's vendor step would stop: The kit has an entry this site's vendor script doesn't know: ./keep-open");
+    // Before anything was cut: no worktree, no install, no version.
+    expect(r.asked.some((l) => l.startsWith("git worktree add"))).toBe(false);
+    expect(r.asked.some((l) => l.startsWith("npm ci"))).toBe(false);
+    expect(r.left).toEqual([]);
+  });
 
   it("merges nothing when GitHub shows another commit, a conflict, or never shows it mergeable", () => {
     for (const env of [{ HEAD_SEEN: "b".repeat(40) }, { MERGEABLE: "CONFLICTING" }, { MERGEABLE: "UNKNOWN" }]) {
