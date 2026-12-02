@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A part of the headset's frame that throws takes only itself, and is said** (SDK `frame-guard.ts` (`createFrameGuard`), `input.ts`). A headset's input each frame is five parts: getting about and the menu (first), hands for a throw, strikes and blocks, things thrown, things carried. One that throws is said once in the console, with its stack, and left out of that frame; the others go on. Before, one throw there stopped the rest of the world's frame (its drawing, the menu, the way out of VR) every frame, and showed nowhere a page error would: the made-up headset said it raw in the console, and a Quest's browser as an uncaught error. Found by step 4's trial. The headset trials now count such a line as a failure.
+
 - **A headset's strike and block** (intent in every mode, step 4; SDK `swing.ts` (`isBlocking`, `strikeOf`, `STRIKE_LEAST`, `STRIKE_AGAIN`), `input.ts` (`GrabOptions.strikes`, `onStrike`, `blocks`, `onBlock`; `XrInput.lastStrike`, `blocking`); `trials/strike-block.mjs`). A grabbable thing set `strikes`, swung into a shape of the world at 1 m/s or more, is told it struck: what, where, and how hard. A slower push is nothing, and a swing through is one strike. Set `blocks`, held across the front of the body, it is told a block begins and ends. By the body, no help. Opt-in: nothing live strikes or blocks yet.
 
 ## 0.109.1

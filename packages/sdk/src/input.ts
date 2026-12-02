@@ -32,6 +32,7 @@ import { turnVisitor } from "./turn.js";
 import { keepComfort, MOVE_QUESTION } from "./comfort-controls.js";
 import { HAND_SAMPLES_KEPT, handThrow, THROW_WINDOW, type HandSample, type HandThrow } from "./throw.js";
 import { isBlocking, STRIKE_AGAIN, strikeOf, type Strike } from "./swing.js";
+import { createFrameGuard } from "./frame-guard.js";
 
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
@@ -591,160 +592,173 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const read = (): HeldPad[] =>
     slots.flatMap((s, index) => (kindOf(s) === "controller" && s.source?.gamepad ? [{ index, hand: handOf(s), pad: readPad(s.source.gamepad) }] : []));
 
+  const guardFrame = createFrameGuard("headset input");
   const update = (dt: number) => {
-    const presenting = renderer.xr.isPresenting;
-    if (!presenting) {
-      aiming = [];
-      narrow = 0;
-      vignette.visible = false;
-      // Out of the headset: a jump waiting for the dark is made now, and nothing stays dark.
-      for (const fn of jumps.splice(0)) fn();
-      fading = null;
-      dark = 0;
-      sheet.visible = false;
-      for (const slot of [...held.keys()]) release(slot);
-    } else {
-      const read_ = read();
-      // While the menu has the sticks, nothing walks or turns: the pads go on with their sticks at rest.
-      const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] as [number, number] } })) : read_;
-      // The hand that holds an item: its B or Y is the item's second press, except while the console is open.
-      const holdingNow = opts.menuOpen?.() ? -1 : (opts.holding?.() ?? -1);
-      const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
-      if (intent.turn !== 0) {
-        turnVisitor(rig, camera, intent.turn);
-        if (keeper.comfort.turn === "steps") for (const p of pads) if (Math.abs(p.pad.stick[0]) > 0.5) pulse(p.index, 0.2, 12);
-      }
-      // Stepping, what is walked is one step backwards, landing at once: paced like any other step. Walking smoothly
-      // is already no faster than a run.
-      const stepped = keeper.comfort.move === "steps";
-      if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
-        // A step back lands at once: a jump, faded for someone who fades. Walking smoothly is never faded.
-        const [x, z] = intent.walk;
-        if (stepped) jump(() => walk(x, z));
-        else walk(x, z);
-      }
-      for (const slot of intent.stepFrom) {
-        opts.stepFrom?.(slot);
-        pulse(slot, 0.35, 20);
-      }
-      if (intent.menu) opts.onMenu?.();
-      for (const slot of intent.second) {
-        opts.onSecond?.(slot);
-        pulse(slot, 0.3, 20);
-      }
-      if (intent.jump) opts.onJump?.();
-      if (intent.summon) opts.onSummon?.();
-      aiming = intent.aiming;
-      // Close in fast and open slowly: it is the closing that helps.
-      narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));
-      (vignette.material as THREE.ShaderMaterial).uniforms.uAmount!.value = narrow * 0.85;
-      vignette.visible = narrow > 0.01;
-      tendFade(dt);
-
-      slots.forEach((s, i) => {
-        const kind = kindOf(s);
-        // The kit's held hand where it has one for this controller, moved as it is held; the kit's own drawing otherwise.
-        if (s.held) {
-          s.held.group.visible = kind === "controller";
-          if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+    // Each part of a frame by itself: one that throws is said once and left out, and the others go on: getting
+    // about and the menu button first, so the way out is never taken with a fault elsewhere (frame-guard.ts).
+    guardFrame("getting about and the menu", () => {
+      const presenting = renderer.xr.isPresenting;
+      if (!presenting) {
+        aiming = [];
+        narrow = 0;
+        vignette.visible = false;
+        // Out of the headset: a jump waiting for the dark is made now, and nothing stays dark.
+        for (const fn of jumps.splice(0)) fn();
+        fading = null;
+        dark = 0;
+        sheet.visible = false;
+        for (const slot of [...held.keys()]) release(slot);
+      } else {
+        const read_ = read();
+        // While the menu has the sticks, nothing walks or turns: the pads go on with their sticks at rest.
+        const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] as [number, number] } })) : read_;
+        // The hand that holds an item: its B or Y is the item's second press, except while the console is open.
+        const holdingNow = opts.menuOpen?.() ? -1 : (opts.holding?.() ?? -1);
+        const intent = loco.frame(dt, pads, keeper.comfort, holdingNow);
+        if (intent.turn !== 0) {
+          turnVisitor(rig, camera, intent.turn);
+          if (keeper.comfort.turn === "steps") for (const p of pads) if (Math.abs(p.pad.stick[0]) > 0.5) pulse(p.index, 0.2, 12);
         }
-        if (s.model) {
-          s.model.group.visible = kind === "controller" && !s.held;
-          const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
-          (s.model.trigger.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
-          (s.model.squeeze.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
+        // Stepping, what is walked is one step backwards, landing at once: paced like any other step. Walking smoothly
+        // is already no faster than a run.
+        const stepped = keeper.comfort.move === "steps";
+        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
+          // A step back lands at once: a jump, faded for someone who fades. Walking smoothly is never faded.
+          const [x, z] = intent.walk;
+          if (stepped) jump(() => walk(x, z));
+          else walk(x, z);
         }
-        if (opts.models !== false && kind === "hand") dressHand(s.hand);
-        s.hand.visible = opts.models !== false && kind === "hand";
-      });
-    }
+        for (const slot of intent.stepFrom) {
+          opts.stepFrom?.(slot);
+          pulse(slot, 0.35, 20);
+        }
+        if (intent.menu) opts.onMenu?.();
+        for (const slot of intent.second) {
+          opts.onSecond?.(slot);
+          pulse(slot, 0.3, 20);
+        }
+        if (intent.jump) opts.onJump?.();
+        if (intent.summon) opts.onSummon?.();
+        aiming = intent.aiming;
+        // Close in fast and open slowly: it is the closing that helps.
+        narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));
+        (vignette.material as THREE.ShaderMaterial).uniforms.uAmount!.value = narrow * 0.85;
+        vignette.visible = narrow > 0.01;
+        tendFade(dt);
 
-    // Where each holding hand is now, for a throw: kept for its last moments only, timed by the clock. A world's
-    // step is no more than a tenth of a second however long a frame took, so on a page that stalls mid-swing, steps
-    // added up would make a throw too fast.
+        slots.forEach((s, i) => {
+          const kind = kindOf(s);
+          // The kit's held hand where it has one for this controller, moved as it is held; the kit's own drawing otherwise.
+          if (s.held) {
+            s.held.group.visible = kind === "controller";
+            if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+          }
+          if (s.model) {
+            s.model.group.visible = kind === "controller" && !s.held;
+            const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
+            (s.model.trigger.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
+            (s.model.squeeze.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
+          }
+          if (opts.models !== false && kind === "hand") dressHand(s.hand);
+          s.hand.visible = opts.models !== false && kind === "hand";
+        });
+      }
+
+      // Where each holding hand is now, for a throw: kept for its last moments only, timed by the clock. A world's
+      // step is no more than a tenth of a second however long a frame took, so on a page that stalls mid-swing, steps
+      // added up would make a throw too fast.
+    });
     handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1000;
-    for (const [slot] of held) {
-      const s = slots[slot];
-      if (!s) continue;
-      const hand = s.grip.visible ? s.grip : s.ray;
-      const at = hand.getWorldPosition(new THREE.Vector3());
-      const turn = hand.getWorldQuaternion(new THREE.Quaternion());
-      const kept = handSamples.get(slot) ?? [];
-      kept.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn.x, turn.y, turn.z, turn.w] });
-      while (kept.length > HAND_SAMPLES_KEPT || (kept.length > 2 && handClock - kept[0]!.t > THROW_WINDOW * 2)) kept.shift();
-      handSamples.set(slot, kept);
-    }
-    // What is held, swung: a strike where it meets a shape of the world fast enough; a block held across the body.
-    for (const [slot, h] of held) {
-      const thing = h.thing;
-      if (!thing.strikes && !thing.blocks) continue;
-      box.setFromObject(thing.object).getBoundingSphere(ball);
-      if (thing.strikes) {
-        const was = swingWas.get(slot);
-        swingWas.set(slot, { at: ball.center.clone(), t: handClock });
-        const step = was ? ball.center.clone().sub(was.at) : null;
-        const far = step?.length() ?? 0;
-        if (was && step && far > 1e-4) {
-          swingRay.set(was.at, step.divideScalar(far));
-          swingRay.far = far + ball.radius;
-          const hit = swingRay.intersectObjects(solidShapes(), false).find((x) => !within(x.object, thing.object));
-          const last = hit ? (struckAt.get(hit.object) ?? -Infinity) : 0;
-          const strike = hit && handClock - last >= STRIKE_AGAIN ? strikeOf(was.at.toArray(), ball.center.toArray(), handClock - was.t, hit.point.toArray()) : null;
-          if (hit && strike) {
-            struckAt.set(hit.object, handClock);
-            lastStrike = { slot, met: hit.object.name, strike };
-            pulse(slot, Math.min(1, 0.3 + strike.speed / 8), 30);
-            thing.onStrike?.(slot, hit.object, strike);
+    guardFrame("hands for a throw", () => {
+      for (const [slot] of held) {
+        const s = slots[slot];
+        if (!s) continue;
+        const hand = s.grip.visible ? s.grip : s.ray;
+        const at = hand.getWorldPosition(new THREE.Vector3());
+        const turn = hand.getWorldQuaternion(new THREE.Quaternion());
+        const kept = handSamples.get(slot) ?? [];
+        kept.push({ t: handClock, at: [at.x, at.y, at.z], turn: [turn.x, turn.y, turn.z, turn.w] });
+        while (kept.length > HAND_SAMPLES_KEPT || (kept.length > 2 && handClock - kept[0]!.t > THROW_WINDOW * 2)) kept.shift();
+        handSamples.set(slot, kept);
+      }
+    });
+    guardFrame("strikes and blocks", () => {
+      // What is held, swung: a strike where it meets a shape of the world fast enough; a block held across the body.
+      for (const [slot, h] of held) {
+        const thing = h.thing;
+        if (!thing.strikes && !thing.blocks) continue;
+        box.setFromObject(thing.object).getBoundingSphere(ball);
+        if (thing.strikes) {
+          const was = swingWas.get(slot);
+          swingWas.set(slot, { at: ball.center.clone(), t: handClock });
+          const step = was ? ball.center.clone().sub(was.at) : null;
+          const far = step?.length() ?? 0;
+          if (was && step && far > 1e-4) {
+            swingRay.set(was.at, step.divideScalar(far));
+            swingRay.far = far + ball.radius;
+            const hit = swingRay.intersectObjects(solidShapes(), false).find((x) => !within(x.object, thing.object));
+            const last = hit ? (struckAt.get(hit.object) ?? -Infinity) : 0;
+            const strike = hit && handClock - last >= STRIKE_AGAIN ? strikeOf(was.at.toArray(), ball.center.toArray(), handClock - was.t, hit.point.toArray()) : null;
+            if (hit && strike) {
+              struckAt.set(hit.object, handClock);
+              lastStrike = { slot, met: hit.object.name, strike };
+              pulse(slot, Math.min(1, 0.3 + strike.speed / 8), 30);
+              thing.onStrike?.(slot, hit.object, strike);
+            }
+          }
+        }
+        if (thing.blocks) {
+          const eyes = camera.getWorldPosition(new THREE.Vector3());
+          const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+          const on = isBlocking(eyes.toArray(), facing.toArray(), ball.center.toArray(), lengthOf(thing.object).toArray());
+          if (on !== blockingNow.has(slot)) {
+            if (on) blockingNow.add(slot);
+            else blockingNow.delete(slot);
+            thing.onBlock?.(slot, on);
           }
         }
       }
-      if (thing.blocks) {
-        const eyes = camera.getWorldPosition(new THREE.Vector3());
-        const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-        const on = isBlocking(eyes.toArray(), facing.toArray(), ball.center.toArray(), lengthOf(thing.object).toArray());
-        if (on !== blockingNow.has(slot)) {
-          if (on) blockingNow.add(slot);
-          else blockingNow.delete(slot);
-          thing.onBlock?.(slot, on);
-        }
+    });
+    guardFrame("things thrown", () => {
+      // Things thrown fall as they fly, and turn as they were spun, until they rest on the floor (or 10 s pass).
+      for (let i = flying.length - 1; i >= 0; i--) {
+        const f = flying[i]!;
+        f.t += dt;
+        f.velocity.y -= 9.8 * dt;
+        const at = f.object.position;
+        const nextX = at.x + f.velocity.x * dt;
+        const nextZ = at.z + f.velocity.z * dt;
+        // Where a visitor couldn't stand is a wall, near enough: it stops going that way, and falls.
+        if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
+        at.x += f.velocity.x * dt;
+        at.y += f.velocity.y * dt;
+        at.z += f.velocity.z * dt;
+        const rate = f.spin.length();
+        if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
+        box.setFromObject(f.object);
+        if (box.min.y <= f.floor) {
+          at.y += f.floor - box.min.y;
+          flying.splice(i, 1);
+        } else if (f.t > 10) flying.splice(i, 1);
       }
-    }
-    // Things thrown fall as they fly, and turn as they were spun, until they rest on the floor (or 10 s pass).
-    for (let i = flying.length - 1; i >= 0; i--) {
-      const f = flying[i]!;
-      f.t += dt;
-      f.velocity.y -= 9.8 * dt;
-      const at = f.object.position;
-      const nextX = at.x + f.velocity.x * dt;
-      const nextZ = at.z + f.velocity.z * dt;
-      // Where a visitor couldn't stand is a wall, near enough: it stops going that way, and falls.
-      if (!canStand(nextX, nextZ)) f.velocity.x = f.velocity.z = 0;
-      at.x += f.velocity.x * dt;
-      at.y += f.velocity.y * dt;
-      at.z += f.velocity.z * dt;
-      const rate = f.spin.length();
-      if (rate > 1e-6) f.object.quaternion.premultiply(spun.setFromAxisAngle(spinAxis.copy(f.spin).divideScalar(rate), rate * dt));
-      box.setFromObject(f.object);
-      if (box.min.y <= f.floor) {
-        at.y += f.floor - box.min.y;
-        flying.splice(i, 1);
-      } else if (f.t > 10) flying.splice(i, 1);
-    }
-    // Something taken from afar comes to the hand; something let go finds its way home.
-    for (const h of held.values()) {
-      if (!h.pull) continue;
-      h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
-      h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
-      if (h.pull.t === 1) delete h.pull;
-    }
-    for (let i = returning.length - 1; i >= 0; i--) {
-      const r = returning[i]!;
-      r.t = Math.min(1, r.t + dt / 0.35);
-      const k = 1 - (1 - r.t) ** 3;
-      r.object.position.lerpVectors(r.from, r.to, k);
-      r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
-      if (r.t === 1) returning.splice(i, 1);
-    }
+    });
+    guardFrame("things carried", () => {
+      // Something taken from afar comes to the hand; something let go finds its way home.
+      for (const h of held.values()) {
+        if (!h.pull) continue;
+        h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
+        h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
+        if (h.pull.t === 1) delete h.pull;
+      }
+      for (let i = returning.length - 1; i >= 0; i--) {
+        const r = returning[i]!;
+        r.t = Math.min(1, r.t + dt / 0.35);
+        const k = 1 - (1 - r.t) ** 3;
+        r.object.position.lerpVectors(r.from, r.to, k);
+        r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
+        if (r.t === 1) returning.splice(i, 1);
+      }
+    });
   };
 
   return {
