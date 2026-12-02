@@ -9,7 +9,9 @@
 //     createXrInput, createPresence, createConsole and createFps, by name, and those of the objects inside them
 //     (`createPresence.arrival.jump`);
 //   - every `controls.<call>(` each page makes;
-//   - what each hands a world's own code: our `WorldKit` against the template's `SceneContext`, by name.
+//   - what each hands a world's own code: our `WorldKit` against the template's `SceneContext`, by name;
+//   - what each imports from the kit (`nswp-sdk`, `nswp-sdk/three`, …), by name, types left out: a kit function our page
+//     uses and the template's doesn't (the touch pad's `createTouchPad` showed only through its calls).
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
 //
 //   npm run template:parity                                  the sibling ../nswp-world-template, its origin/main
@@ -196,6 +198,19 @@ export function pageNames(text) {
   return names;
 }
 
+/** What a page imports from the kit (`nswp-sdk` and its entries), by name: values only, a type's import left out. */
+export function kitImports(text) {
+  const names = new Set();
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](nswp-sdk(?:\/[\w-]+)?)["']/g)) {
+    for (const part of m[1].split(",")) {
+      const n = part.trim();
+      if (!n || n.startsWith("type ")) continue;
+      names.add(`import.${n.split(/\s+as\s+/)[0].trim()}`);
+    }
+  }
+  return names;
+}
+
 /** The members an interface names, by name: its own lines, two spaces in. */
 export function interfaceNames(text, name) {
   const at = text.indexOf(`export interface ${name} {`);
@@ -258,14 +273,14 @@ function main() {
     }
   }
   const oursWorld = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
-  const ours = new Set([...pageNames(oursWorld), ...(interfaceNames(oursWorld, "WorldKit") ?? [])]);
+  const ours = new Set([...pageNames(oursWorld), ...(interfaceNames(oursWorld, "WorldKit") ?? []), ...kitImports(oursWorld)]);
   const theirsBoot = theirsFile("src/plumbing/boot.ts");
   const theirsKit = interfaceNames(theirsFile("src/plumbing/types.ts"), "SceneContext");
   if (!theirsKit) {
     console.error("template:parity: the template's src/plumbing/types.ts has no SceneContext to read.");
     return 1;
   }
-  const theirs = new Set([...pageNames(theirsBoot), ...theirsKit]);
+  const theirs = new Set([...pageNames(theirsBoot), ...theirsKit, ...kitImports(theirsBoot)]);
   const exceptions = JSON.parse(readFileSync(join(root, "scripts", "template-parity.json"), "utf8")).exceptions ?? [];
   const bad = checkExceptions(exceptions);
   if (bad.length) {

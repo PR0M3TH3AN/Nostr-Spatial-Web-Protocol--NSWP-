@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run template:parity` also watches what each page imports from the kit** (`scripts/template-parity.mjs`, `kitImports`). A kit function our worlds' page imports and the template's doesn't fails the check, unless it is written down. The touch pad's `createTouchPad` and `padMeanings` showed only this way. Against the template as it was on 2026-12-02 before its frame guard, it names `createFrameGuard`. Written down today:
+  - the pad, until the release that vendors it;
+  - our worlds' own building kit, Docents and figures;
+  - the paid gate, not wanted in the template now;
+  - two gaps not briefed: the Help tab's kit words on moving (`helpWords`), and a doorway's water rippling where someone went through it (`ripplePortal`).
+
 - **The kit's own stick and buttons on a touch screen** (intent in every mode, step 6; SDK `touch-pad.ts` (`createTouchPad`, `TouchPad`, `PadButtons`, `RUN_PAST`, `STICK_REST`, `PAD_SIZES`), `held-view.ts` (`HELD_HOLD_TOUCH`), `offer.ts`, `ui/model.ts` (`controls.pad`, `setPad`; `padMeanings`, the pad's own way to give a meaning), `ui/hud.ts`, `item-controls.ts`, `sites/shared/world.ts`; `trials/phone-pad.mjs`). Where a place's `controls.offer({ pad })` is taken on a touch screen, the kit's own stick and buttons come up until the place is left.
   - The stick under the left thumb walks; pushed right out, it runs.
   - Fire large, with Reload and Crouch small, round the corner on the right: upright, Reload above Fire and Crouch below; on its side, up the right edge.
