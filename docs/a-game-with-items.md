@@ -67,7 +67,9 @@ nowhere:
   their own sign-in address (an account is asked once to let this world; a
   guest isn't). The Bag shows it as a thing offered here too. Only what
   `items_offered` lists: `offerItem` refuses anything else, with one line in
-  the console. Under a client that writes the bag (BitPortal's shell), the
+  the console. One offer for each thing: offering it again replaces the
+  last, and `kit.offerItem(thing, "")` takes it away, as a scene leaves a
+  room whose things it offered. Under a client that writes the bag (BitPortal's shell), the
   client does, as before ([NSWP-17](../protocol/17-items.md), "A world
   putting one thing it offers in the bag").
 

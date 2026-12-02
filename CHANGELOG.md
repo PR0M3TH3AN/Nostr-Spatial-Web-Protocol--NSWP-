@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`kit.offerItem`: one offer for each thing** (SDK `bag-add.ts`, `offerItemFor`). Offering the same thing again puts its last offer away first, and `kit.offerItem(thing, "")` takes it away. A scene that offers things room by room no longer keeps adding sets of meanings (asked at PR 874's review).
+
 - **Whether a world may fill the screen is asked only where it may matter, and once** (SDK `ui/fullscreen.ts`, `pageMayFill`; `client-frame.ts`, `clientScreenSettled`, `SCREEN_WAIT_MS`; `trials/fullscreen-in-frame.mjs`). BitPortal's finding: in WebKit, the Grove's frame under its shell (`fullscreen 'none'`) reported "Permission policy 'Fullscreen' check failed" as page errors, 11 there and 63 in this trial, as the menu's Full screen row read `document.fullscreenEnabled` at every drawing. Now it is read once, in a try; in a frame, never where the page above holds the screen, and not before the page above has spoken or stayed silent for 2 s. Under the shell: none. Under a page above that says nothing: at most one, in WebKit.
 
 - **A world's page under a client refuses the browser's Ctrl shortcuts for the game's keys** (SDK `keep-open.ts`, `refuseShortcuts`; `trials/keep-open-frame.mjs`). BitPortal's finding: with the world's frame focused, Ctrl+R, Ctrl+F, Ctrl+S and Ctrl+D reached the world's page, where nothing refused them, and Ctrl+R reloaded the shell. Now a world's page in a frame runs the refusing part of `keepOpen` alone, by the same rule (Ctrl or Cmd with a game key while the game's keys are in use, never in a box being typed in). Asking before leaving and holding the keys stay the client page's.

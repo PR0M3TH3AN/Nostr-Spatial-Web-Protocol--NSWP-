@@ -13,6 +13,7 @@ import { itemCoordinate, offeredCoordinate, type NostrEvent } from "@nswp/core";
 import type { BagAdded } from "./signer.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { signerNamed, worldSigner } from "./ui/identity.js";
+import type { Means } from "./means.js";
 import type { Controls } from "./ui/model.js";
 
 export interface WorldBagAdd {
@@ -41,13 +42,26 @@ export function worldBagAdd(controls: Controls, o: { presenting: () => boolean; 
  * A scene's way to name a thing in the world as one it offers (`kit.offerItem(thing, item)`): a click or a tap on it
  * is the one press its tile in the Bag is, held and bagged at once. Only for an item this world's own file offers
  * (`items_offered`); anything else is refused, with one console line. True where it is offered now.
+ *
+ * One offer for each thing: offering the same thing again puts its last offer away first, so a scene can change what
+ * a thing offers as often as it likes. `kit.offerItem(thing, "")` takes a thing's offer away (no console line): a
+ * scene that offers things room by room takes the last room's away as it leaves it, so nothing is kept for them.
  */
 export function offerItemFor(controls: Controls, o: { offered: () => readonly string[]; press: (item: string) => Promise<void> }): (thing: unknown, item: string) => boolean {
   const warned = new Set<string>();
+  /** Each thing's offer now: its meanings, put away when it is offered again or taken away. */
+  const offers = new Map<unknown, Means>();
+  const takeAway = (thing: unknown) => {
+    offers.get(thing)?.done();
+    offers.delete(thing);
+  };
   return (thing, item) => {
+    if (thing == null) return false;
+    takeAway(thing);
+    if (item === "") return false;
     const asked = itemCoordinate(item) || (typeof item === "string" ? offeredCoordinate(item) : "");
     const listed = !!asked && o.offered().some((e) => offeredCoordinate(e) === asked);
-    if (!listed || thing == null) {
+    if (!listed) {
       const said = String(item).slice(0, 120);
       if (!warned.has(said)) {
         warned.add(said);
@@ -56,9 +70,11 @@ export function offerItemFor(controls: Controls, o: { offered: () => readonly st
       return false;
     }
     // A click or a tap on this thing means `take`, on it alone; a key's `take` names no thing and is not this.
-    controls.means([{ meaning: "take", says: "Take it", things: [thing] }]).on("take", (on, which) => {
+    const means = controls.means([{ meaning: "take", says: "Take it", things: [thing] }]);
+    means.on("take", (on, which) => {
       if (on && which === thing) void o.press(asked);
     });
+    offers.set(thing, means);
     return true;
   };
 }
