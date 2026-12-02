@@ -1952,6 +1952,35 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Crouch on Ctrl, and the close keys guarded everywhere (D195, 2026-12-02; free)
+
+- **The owner,** after D194: "It still closes. Can we make crouch ctrl?"
+- **A likely cause, not seen in his browser:** D194 guarded only while a
+  game was being fought, and asked for full screen only in the yard;
+  running about between games was unguarded.
+- **Crouch** on the intense desk is the left Ctrl, with C as an alternative
+  (`Binding.also`).
+- **`keepOpen` now also refuses what a page may refuse:** Ctrl with S, D, A,
+  R, F and the other game keys no longer saves, bookmarks or reloads the
+  page while playing. The browser asks before leaving from the first step
+  on the keys, anywhere; a press on the view goes full screen whenever the
+  mouse is aiming, anywhere; Ctrl pressed while the keys are not held is
+  said on screen.
+- **Still true:** in an ordinary tab, Ctrl+W and Ctrl+Shift+W reach the
+  browser, and the most a page gets is the browser's question. Only full
+  screen with the keys held makes them harmless.
+- **Checked:** type check clean; 21 related tests; in the page, a prompt
+  after one step in no game, full screen and keys held after a press with
+  the mouse aiming, Ctrl and C both crouch, Ctrl+W walked the visitor a
+  metre. The full gate was not run. Not checked: the owner's Brave. If it
+  still closes there in full screen, Brave is not holding the keys as
+  Chrome does, and crouch should not stay on Ctrl. On `agents/playground`,
+  not merged.
+- *For the kit* (`docs/backlog/keys-held-while-playing.md`): a crouch on
+  Ctrl belongs in the kit's one table of inputs together with the three
+  guards: they are one decision. A world should not be able to bind Ctrl
+  without them.
+
 ## The browser's own close shortcuts, while a game is played (D194, 2026-12-02; free)
 
 - **The owner, playing the yard:** "using shift while pressing W seems to
