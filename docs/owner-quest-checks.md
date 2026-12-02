@@ -475,6 +475,27 @@ In any world (the Grove, say), in VR, take the dart blaster in hand from the Bag
 - Known: holding something with no second press (the lantern), both hands' B or Y are still the menu. In the
   Foundry (Godot) B or Y is the menu on either hand for now.
 
+## 25. Throw the Grove's ball (three minutes; once the kit with it is live)
+
+**Why:** a throw in a headset now leaves with your hand's own speed and way, with no help (live since kit
+0.108.0), and nothing in a live world used it. You said "Yes, add the ball": a small ball on a low stand by the
+Grove's hearth, back on its stand 10 seconds after it comes to rest (kit PR 817, merged 2026-12-01, not
+released). Tried only in a made-up headset.
+
+In the Grove, in VR:
+
+1. Walk to the hearth from the way in. On its near side, a little to the right, is a low stand with a small
+   ball on it.
+2. Take the ball: close your hand's grip on it (or point at it and squeeze, and it comes to your hand).
+3. Throw it: swing your arm and open your hand as it comes through. It leaves the way your hand was going, as
+   fast as it was going, falls, and comes to rest on the floor. There is no help.
+4. Wait 10 seconds: it is back on its stand.
+
+- Say: whether the throw went where and as fast as your hand did, and whether it felt right to let go.
+- Say: whether you'd want a little help with the release's timing (it would be said, never hidden).
+- Known: the ball is each visitor's own, so a laptop in the same room won't show your throw; at a desk and on a
+  phone it is a ball on a stand, since things can only be picked up in a headset for now.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room
