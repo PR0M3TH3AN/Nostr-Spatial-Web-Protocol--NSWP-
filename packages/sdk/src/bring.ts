@@ -13,6 +13,7 @@
  * this world too. Nothing a visitor to the world does can bring it about.
  */
 import { readBrought, type Brought } from "@nswp/core";
+import { leavingOnPurpose } from "./leaving.js";
 
 export type { Brought } from "@nswp/core";
 
@@ -89,6 +90,7 @@ export function watchBrought(): void {
       return;
     }
     takeBrought();
+    leavingOnPurpose();
     location.reload();
   });
 }

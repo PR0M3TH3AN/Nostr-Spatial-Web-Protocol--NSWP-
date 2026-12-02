@@ -83,6 +83,33 @@ describe("a world's meanings, heard from the table", () => {
     }
   });
 
+  it("crouched on Ctrl, the other keys count as themselves, as crouched on C; let Ctrl go and they are Ctrl's again", async () => {
+    const { plainPress, crouchOnCtrl } = await import("../src/means.js");
+    const controls = createControls({ title: "The Range" });
+    controls.setMoving("intense");
+    const means = controls.means([{ meaning: "crouch" }, { meaning: "use" }, { meaning: "reload" }]);
+    const heard: [string, unknown][] = [];
+    for (const m of ["crouch", "use", "reload"] as const) means.on(m, (v) => void heard.push([m, v]));
+    expect(plainPress({ ctrlKey: true, metaKey: false, altKey: false })).toBe(false);
+    key("keydown", "ControlLeft", { ctrlKey: true });
+    expect(crouchOnCtrl()).toBe(true);
+    expect(plainPress({ ctrlKey: true, metaKey: false, altKey: false })).toBe(true);
+    // Never with Alt or Meta besides.
+    expect(plainPress({ ctrlKey: true, metaKey: true, altKey: false })).toBe(false);
+    key("keydown", "KeyF", { ctrlKey: true });
+    key("keydown", "KeyR", { ctrlKey: true });
+    key("keyup", "ControlLeft");
+    expect(crouchOnCtrl()).toBe(false);
+    key("keydown", "KeyF", { ctrlKey: true });
+    expect(heard).toEqual([
+      ["crouch", true],
+      ["use", true],
+      ["reload", true],
+      ["crouch", false],
+    ]);
+    means.done();
+  });
+
   it("leaves keys alone while the visitor writes, while their menu is up, in a headset and on a phone", () => {
     const controls = createControls({ title: "The Range" });
     const means = controls.means([{ meaning: "use" }]);

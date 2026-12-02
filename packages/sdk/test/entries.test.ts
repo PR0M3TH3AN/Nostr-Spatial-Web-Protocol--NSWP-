@@ -28,10 +28,10 @@ async function namesRenderer(file: string): Promise<string[]> {
 
 describe("the kit's entries", () => {
   it("are these, each a file of the kit's own", () => {
-    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal"]);
+    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open"]);
   });
 
-  for (const entry of [".", "./ui", "./menu", "./menu-above", "./bag"]) {
+  for (const entry of [".", "./ui", "./menu", "./menu-above", "./bag", "./keep-open"]) {
     it(`${entry === "." ? "nswp-sdk" : `nswp-sdk/${entry.slice(2)}`} names no renderer: nothing it reaches imports Three.js`, async () => {
       expect(await namesRenderer(join(sdk, exportsOf[entry]!))).toEqual([]);
     }, 60000);

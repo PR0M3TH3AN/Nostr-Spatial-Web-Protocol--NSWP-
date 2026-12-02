@@ -19,6 +19,7 @@
  *   if (!jump.airborne) sounds.moved(metresWalked);
  */
 import { hasMouse } from "./fps.js";
+import { plainPress } from "./means.js";
 import type { Controls } from "./ui/model.js";
 
 /** How high a jump lifts a visitor, in metres. */
@@ -113,7 +114,7 @@ export function addJump(controls: Controls, o: AddJumpOptions): Jump {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e: KeyboardEvent) => e.code === "Space" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
+  const ours = (e: KeyboardEvent) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
   const onKey = (e: KeyboardEvent) => {
     if (!ours(e)) return;
     // Space also presses whatever button was last used, and scrolls a page. Here it is a jump and nothing else.

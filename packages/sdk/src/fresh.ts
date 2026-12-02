@@ -22,6 +22,7 @@
  *   const fresh = watchFresh({ busy: () => inARoom(), onStale: () => controls.say("…") });
  *   // fresh.stale, fresh.reload()
  */
+import { leavingOnPurpose } from "./leaving.js";
 
 export interface Fresh {
   /** The site has been updated since this page was loaded. */
@@ -64,6 +65,7 @@ export function reloadAfresh(): void {
   const go = () => {
     if (gone) return;
     gone = true;
+    leavingOnPurpose();
     location.reload();
   };
   try {

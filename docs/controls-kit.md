@@ -425,6 +425,38 @@ fullscreen (`escapeDoes` is the one rule; don't answer Escape yourself as
 well). Firefox and Safari don't let a page hold it, so there the first
 Escape leaves fullscreen and the menu comes up then. A long hold of Escape
 always leaves, whatever the page does.
+always leaves, whatever the page does.
+
+**A game a slip of the fingers can't close** (`nswp-sdk/keep-open`). With
+W to walk, Shift to run and Ctrl to crouch, the browser's Ctrl+W is under
+one hand. The kit's own world page does three things for you, and a
+client's page above a world does the same on the world's word that it is
+being played:
+
+- **While a round is played** (`controls.setPlaying(true)`), leaving the
+  page asks first: the browser's own "Leave site?". Never through the
+  kit's own ways out (a door, home, the doors), and never when nothing is
+  being played.
+- **In full screen at a desk,** the game's keys (`GAME_KEYS`) are held for
+  the page with Escape, where the browser lets it (Chromium's: Chrome,
+  Edge, Brave), so Ctrl+W there is only W. Firefox and Safari don't, and
+  the kit says so once, the first time Ctrl is pressed in full screen.
+  Typing in a row or a box still gets every key.
+- **While the game's keys are in use,** Ctrl (or Cmd) with one of them has
+  its browser shortcut refused: save, bookmark, find, reload, another tab.
+  Never in a box being typed in. Ctrl+W, Ctrl+T and Ctrl+N no page may
+  refuse: only full screen answers them.
+
+Crouched on Ctrl, a player does what they could crouched on C: Space
+jumps, F uses, R reloads and M is the menu.
+
+A client's page runs it itself:
+
+```ts
+import { keepOpen } from "nswp-sdk/keep-open";
+const kept = keepOpen({ playing: () => worldSaysPlaying, keysInUse: () => worldSaysPlaying, atDesk: () => !inHeadset, say: (w) => show(w) });
+// kept.check() when the way of playing changes; kept.stop() to end it.
+```
 
 A visitor can keep a tab of the menu on their bar: each tab has "Keep this
 tab on your bar" beside Close, and a pinned tab stands after your own keys

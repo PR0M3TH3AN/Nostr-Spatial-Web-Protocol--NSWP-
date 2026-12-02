@@ -13,6 +13,7 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
+import { keepOpen } from "nswp-sdk/keep-open";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
 import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, padMeanings, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
@@ -273,6 +274,8 @@ type TestHooks = {
   hud?: { readonly open: boolean; setOpen(open: boolean): void };
   /** Whether the page above this one draws the visitor's menu, so that this page draws none. */
   menuAbove?: () => boolean;
+  /** Whether this page keeps itself open while played (nswp-sdk/keep-open), and asks for the game's keys now. */
+  keepOpen?: () => { holding: boolean } | null;
   /** Whether this page is drawing the chat's pane by itself, its client having the rest of the menu. */
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
@@ -467,6 +470,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.signer = () => (signerNamed() ? worldSigner() : null);
   hooks.hud = hud;
   hooks.menuAbove = () => above.has;
+  // A game a slip of the fingers can't close (nswp-sdk/keep-open): asked about before the page is left while a round
+  // is played, the game's keys held in full screen at a desk, and the browser's Ctrl shortcuts for them refused while
+  // they are in use. Only the top page: under a client, the client's page does it on this world's word.
+  const topPage = (() => {
+    try {
+      return window.top === window;
+    } catch {
+      return false;
+    }
+  })();
+  const desk = () => controls.moving() === "intense" || controls.moving() === "casual";
+  const kept = topPage
+    ? keepOpen({ playing: () => controls.view().playing, keysInUse: () => desk() && (controls.view().playing || padMeanings(controls).meant().length > 0), atDesk: desk, say: (w) => controls.say(w) })
+    : null;
+  if (kept) controls.onMoving(() => kept.check());
+  hooks.keepOpen = () => (kept ? { holding: kept.holding } : null);
   hooks.chatPane = () => hud.chatPane;
   // The gate of a paid world, where this world is one. None here is: `on` is false in every world.json's reading,
   // so no gate is made and nothing of this runs. What it is entered by is read from the world's own manifest.
