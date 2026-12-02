@@ -597,8 +597,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       });
     }
 
-    // Where each holding hand is now, for a throw: kept for its last moments only.
-    handClock += dt;
+    // Where each holding hand is now, for a throw: kept for its last moments only, timed by the clock. A world's
+    // step is no more than a tenth of a second however long a frame took, so on a page that stalls mid-swing, steps
+    // added up would make a throw too fast.
+    handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1000;
     for (const [slot] of held) {
       const s = slots[slot];
       if (!s) continue;
