@@ -122,3 +122,13 @@ everything they did as a guest still theirs.
 - Hide from a guest that they are the same guest everywhere: the You tab says it.
 - Let a guest account hold money it can lose by clearing a browser, without
   saying so first.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Guests and score boards:** a guest's scores are not posted to public
+boards (a guest's key costs nothing, so a board open to guests can be
+filled with anything). Their best is kept on their device, and offered
+to post when they sign in. Not briefed; for whoever next builds scores.

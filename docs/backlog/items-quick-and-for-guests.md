@@ -156,3 +156,14 @@ own file lists is added).
   offered here shown meanwhile, so a bad moment on the network isn't an
   empty Bag until the visitor presses "Look again".
 
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**A world adding one thing it offers to a bag: yes, as BitLogin designed
+it** (above), the account asked once for that world and a guest not
+asked. Briefed to BitLogin the same day, to be built on a branch; its
+merge deploys, so going live is the owner's word for that commit. Then,
+straight after: narrowing what a world may do to a guest's whole bag, so
+that it can only add.

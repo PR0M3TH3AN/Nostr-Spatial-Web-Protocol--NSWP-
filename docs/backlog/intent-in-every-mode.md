@@ -166,3 +166,12 @@ throw and a real phone are untried. Not in the kit.
   stepped aside and kept small, for him to choose from before any code.
   Steps 7 and 8 wait.
 
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**The phone's bar while the pad is up: stepped aside**, upright and on
+its side alike; the mark at the top right stays. Step 6 goes on: the
+kit's own stick and buttons on a touch screen, the held thing laid out
+with them, the bar aside while they are up.
