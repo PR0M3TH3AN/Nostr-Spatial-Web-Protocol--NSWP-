@@ -59001,6 +59001,7 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/means.ts
+  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
   function createMeansHub(o) {
     const sets = /* @__PURE__ */ new Set();
     const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
@@ -59071,8 +59072,36 @@ if (fuv.x <= 1.0) {
     };
     return {
       meant,
+      things() {
+        const out = [];
+        const seen = /* @__PURE__ */ new Set();
+        for (const s of sets)
+          for (const m of s.said) {
+            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
+            for (const thing of m.things) {
+              if (thing == null || seen.has(thing)) continue;
+              seen.add(thing);
+              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
+            }
+          }
+        return out;
+      },
+      meanOn(meaning, thing) {
+        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
+        for (const s of [...sets]) {
+          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
+          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
+          for (const value of values)
+            for (const fn of [...s.fns.get(meaning) ?? []]) {
+              try {
+                fn(value, thing);
+              } catch {
+              }
+            }
+        }
+      },
       means(list) {
-        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {} }));
+        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: [...m.things] } : {} }));
         const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
         sets.add(set);
         tend();
@@ -59591,6 +59620,12 @@ if (fuv.x <= 1.0) {
       },
       means(list) {
         return meansHub.means(list);
+      },
+      meantThings() {
+        return meansHub.things();
+      },
+      meanOn(meaning, thing) {
+        meansHub.meanOn(meaning, thing);
       },
       signal(name) {
         if (name === "menuOpen") menuUp = true;
