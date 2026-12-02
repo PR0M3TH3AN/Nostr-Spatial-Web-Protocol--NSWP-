@@ -408,6 +408,29 @@ Rooms are in the script ("Other people", above), and so is everything
 between people: what each holds, what their items send out, a hit, how
 someone is, muting one person's items.
 
+## An engine's own frames
+
+What every frame must keep doing, whatever the world's own code does: **draw,
+answer the menu (B and Y in a headset, `NSWP.hands`'s `menu`), and let the
+visitor out of a headset.** In a headset a world that stops drawing, or whose
+menu stops answering, can't be left: the worst thing a world can do to someone
+wearing it. So a step of a frame that fails takes only itself:
+
+- **The kit's own worlds** (Three.js) run each step of their frame under a guard
+  (`createFrameGuard` in `nswp-sdk/three`, used by `sites/shared/world.ts`): a
+  step that throws is said once in the console and left out of that frame, and
+  the rest goes on, drawing last. The visitor is told once a visit, in the kit's
+  words: "Part of this world stopped working. The menu and the way out still
+  work."
+- **An engine runs its own frames**, so the kit can't guard them: the engine's
+  side keeps the menu, the hands and the way out apart from the world's own
+  code, so that a fault in one isn't a fault in the others. In Godot, keep the
+  add-on's nodes as they are, and the world's own work in nodes of its own: an
+  error in a script's function ends that call, and other nodes' frames go on.
+- **What the kit says** (`controls.say`): in a Three.js world in a headset it is
+  a line low in view for a few seconds (`said-line.ts`). An engine's headset
+  console (`NSWP.console`) doesn't carry it yet.
+
 ## Godot
 
 [`engines/godot/addons/nswp/`](../engines/godot/addons/nswp/README.md): an

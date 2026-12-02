@@ -1,0 +1,247 @@
+/**
+ * What the kit says (`controls.say`), in a headset: one line, low in view, for a few seconds. At a desk and on a
+ * phone the flat controls show what is said in their strip; in a headset that page isn't drawn, so until this, "In
+ * your hand.", "Put away.", a refusal's reason and the like were a sound at most (the orchestrator, 2026-12-01: every
+ * flat function is in VR).
+ *
+ * As the desk's strip: one line at a time, the newest in place of the last, gone after as long as the strip keeps it
+ * (`sayStays`: 4.2 seconds for a short line, a little more for each letter past sixty, ten at most), so the same
+ * words are up as long in both ways. Not a thing to read while moving: it stays where it came up, and follows only
+ * once the visitor has turned or walked well away.
+ *
+ * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
+ * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
+ * aimed at, which is mostly ahead. It can't be pointed at or pressed: it is never picked.
+ *
+ * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
+ */
+import * as THREE from "three";
+import { sayStays, type Controls } from "./ui/model.js";
+import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+
+export const SAID_LINE = {
+  /** How far ahead of the eyes, and how far below them, in metres. */
+  ahead: 0.8,
+  below: 0.36,
+  /** How wide, in metres, and in the canvas's own pixels (the menu's words come out a little larger than the sheet's). */
+  wide: 0.36,
+  px: 360,
+  /** The most rows a long line wraps to; past that it ends in "…". */
+  rows: 3,
+  /** Seconds to come up, and to go. */
+  fadeIn: 0.15,
+  fadeOut: 0.3,
+  /** How far, in metres, where it would be now is from where it is before it moves there. */
+  settle: 0.35,
+  /** Drawn after the menu (30) and before the hands (40). */
+  order: 35,
+} as const;
+
+/** The canvas's pixels for each of the line's own. */
+const SHARP = 2;
+const PAD = [10, 14] as const;
+const TEXT = 15;
+const LINE = TEXT * LOOK.text.line;
+
+export interface SaidLine {
+  object: THREE.Mesh;
+  /** The words up now, or "" (for tests). */
+  readonly showing: string;
+  /**
+   * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
+   * or with `presenting` false to put it away.
+   */
+  update(
+    dt: number,
+    head: THREE.Vector3,
+    facing: THREE.Vector3,
+    parent: THREE.Object3D,
+    presenting: boolean,
+    beside?: SaidBeside | null,
+  ): void;
+}
+
+/**
+ * Where the line goes while the menu is open, so it is never over it: a point by the menu, the line's top there and
+ * hanging down from it (`up` false: under the open menu's bar), or its bottom there (`up` true: over the menu on the
+ * wrist, where the hand is under it). The line is as big in view there as it is low in front of the eyes.
+ */
+export interface SaidBeside {
+  at: THREE.Vector3;
+  up: boolean;
+}
+
+export function createSaidLine(controls: Controls): SaidLine {
+  const canvas = document.createElement("canvas");
+  canvas.width = SAID_LINE.px * SHARP;
+  canvas.height = Math.ceil((PAD[0] * 2 + LINE * SAID_LINE.rows) * SHARP);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    opacity: 0,
+  });
+  const tall = (SAID_LINE.wide * canvas.height) / canvas.width;
+  const object = new THREE.Mesh(
+    new THREE.PlaneGeometry(SAID_LINE.wide, tall),
+    material,
+  );
+  object.name = "nswp-said";
+  object.renderOrder = SAID_LINE.order;
+  object.visible = false;
+  // Never in the way of a ray: what is pointed at through it is what is pressed.
+  object.raycast = () => {};
+
+  let words = "";
+  /** How much of the plane's height the painted box takes, from its top: 0 to 1. */
+  let painted = 1;
+  /** When the words came up, and when they go, by the clock (seconds): a slow headset's frames are each counted as
+   * no more than a tenth of a second (world.ts), so their steps can't be added up for this. */
+  let since = 0;
+  let until = 0;
+  const now = () => performance.now() / 1000;
+  let placed = false;
+  let settling = false;
+  const at = new THREE.Vector3();
+  const want = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const parentTurn = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+
+  const paint = () => {
+    const t = controls.theme;
+    const c = canvas.getContext("2d")!;
+    c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+    c.clearRect(0, 0, SAID_LINE.px, canvas.height / SHARP);
+    c.font = `500 ${TEXT}px ${LOOK.text.family}`;
+    const room = SAID_LINE.px - 2 * PAD[1] - 4;
+    const rows: string[] = [];
+    let line = "";
+    for (const word of words.replace(/\s+/g, " ").trim().split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (!line || c.measureText(next).width <= room) line = next;
+      else {
+        rows.push(line);
+        line = word;
+      }
+    }
+    if (line) rows.push(line);
+    if (rows.length > SAID_LINE.rows) {
+      rows.length = SAID_LINE.rows;
+      let last = rows[SAID_LINE.rows - 1]!;
+      while (last && c.measureText(`${last}…`).width > room)
+        last = last.slice(0, -1);
+      rows[SAID_LINE.rows - 1] = `${last.trimEnd()}…`;
+    }
+    const widest = Math.max(...rows.map((r) => c.measureText(r).width));
+    const w = Math.min(SAID_LINE.px, widest + 2 * PAD[1] + 4);
+    const h = PAD[0] * 2 + rows.length * LINE;
+    painted = h / (canvas.height / SHARP);
+    // Hung from its top, in the middle: a short line is a short box, a long one wraps downward.
+    const x = (SAID_LINE.px - w) / 2;
+    c.beginPath();
+    c.roundRect(x, 1, w, h - 2, 10);
+    c.globalAlpha = 0.9;
+    c.fillStyle = t.glass;
+    c.fill();
+    c.globalAlpha = 1;
+    c.lineWidth = 1.5;
+    c.strokeStyle = t.accent;
+    c.globalAlpha = 0.55;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = t.accent;
+    c.fillRect(x + 1, 10, 3, h - 20);
+    c.fillStyle = t.ink;
+    c.textBaseline = "middle";
+    rows.forEach((r, i) =>
+      c.fillText(r, x + PAD[1] + 4, PAD[0] + LINE * (i + 0.5)),
+    );
+    texture.needsUpdate = true;
+  };
+
+  controls.onSay((text) => {
+    const next = String(text ?? "").trim();
+    if (!next) return;
+    // The newest in place of the last: where it is, if one is up.
+    if (!words) placed = false;
+    if (!words || next !== words) since = now();
+    words = next;
+    until = now() + sayStays(next) / 1000;
+    paint();
+  });
+
+  return {
+    object,
+    get showing() {
+      return words;
+    },
+    update(dt, head, facing, parent, presenting, beside) {
+      if (!presenting || !words) {
+        object.visible = false;
+        material.opacity = 0;
+        if (!presenting) words = "";
+        return;
+      }
+      const t = now();
+      const left = until - t;
+      const age = t - since;
+      if (left <= 0) {
+        words = "";
+        object.visible = false;
+        material.opacity = 0;
+        return;
+      }
+      let size = 1;
+      if (beside) {
+        // By the open menu: where it says, as big in view as low in front of the eyes. Put away, the menu leaves it
+        // low in front of the eyes again.
+        size = Math.max(
+          0.5,
+          Math.hypot(beside.at.x - head.x, beside.at.z - head.z) /
+            SAID_LINE.ahead,
+        );
+        at.copy(beside.at);
+        if (beside.up) at.y += painted * tall * size;
+        placed = false;
+      } else {
+        const flat = Math.hypot(facing.x, facing.z) || 1;
+        want.set(
+          head.x + (facing.x / flat) * SAID_LINE.ahead,
+          head.y - SAID_LINE.below,
+          head.z + (facing.z / flat) * SAID_LINE.ahead,
+        );
+        if (!placed) {
+          at.copy(want);
+          placed = true;
+          settling = false;
+        } else {
+          // Where it came up, until they have turned or walked well away: then it comes round, eased.
+          if (at.distanceTo(want) > SAID_LINE.settle) settling = true;
+          if (settling) {
+            at.lerp(want, Math.min(1, dt * 6));
+            if (at.distanceTo(want) < 0.02) settling = false;
+          }
+        }
+      }
+      // Turned to the eyes, upright; its top edge at `at`, so the words hang down from there.
+      turn.setFromAxisAngle(up, Math.atan2(head.x - at.x, head.z - at.z));
+      parent.updateWorldMatrix(true, false);
+      local.copy(at).addScaledVector(up, (-tall / 2) * size);
+      object.scale.setScalar(size);
+      parent.worldToLocal(local);
+      object.position.copy(local);
+      parent.getWorldQuaternion(parentTurn);
+      object.quaternion.copy(parentTurn.invert().multiply(turn));
+      const motion = controls.theme.motion;
+      material.opacity = Math.min(
+        motion ? Math.min(1, age / SAID_LINE.fadeIn) : 1,
+        Math.min(1, left / SAID_LINE.fadeOut),
+      );
+      object.visible = true;
+    },
+  };
+}
