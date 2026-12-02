@@ -1,17 +1,79 @@
-# Waiting for the owner's Quest 3S
+# Waiting for the owner: everything to check, and your own steps
 
-**What this is.** Every check that only the owner's own headset can make,
-in the order to make them, each with what to do and what to say back. Kept
-by the orchestrator. Written on 2026-11-24, when the owner said: "can you
-document this quest check i need to run. Ill have to wait until i get off
-work. So i dont want it lost".
+**What this is.** Every check that only the owner can make (a real Quest
+3S, his own Brave, two devices at once), and the steps that need his own
+keys, in the order to do them. Kept by the orchestrator. Begun on
+2026-11-24, when the owner said: "can you document this quest check i need
+to run. Ill have to wait until i get off work. So i dont want it lost";
+gathered into one list on 2026-12-02, when he asked for "a documented
+list of all the things I should check when I have the time".
 
 Say the answers in the orchestrator's session (the NSWP one), in any words.
-A "no" is as useful as a "yes". Nothing here needs an account, and none of
-it sends anything anywhere.
+A "no" is as useful as a "yes". None of the checks sends anything
+anywhere; the steps in part C do, and say so.
 
-Check 1 is struck (below, with why). Check 2 is the one to do first; it
-takes two minutes. The rest can be done on the same evening or another.
+## Your list, in order
+
+Every numbered check has its own section further down, with what to do and
+what to say back. Nothing from kit 0.103.0 on has been seen on a real
+headset yet, so part B matters most; part A takes ten minutes at a desk.
+
+**A. At your desk, in your own Brave (no headset)**
+
+1. **28. Ctrl+W can't close a game** (five minutes; live since kit 0.112.0).
+2. **29. A guest's Bag still works in BitPortal** (two minutes; live on
+   bitlogin.network since 2026-12-02).
+3. **Full screen and BitLogin's panel** (five minutes; live since kit
+   0.88.0; the section near the end).
+
+**B. In your Quest 3S**
+
+4. **22. Someone else's Docent has a body**: first, since nobody can see
+   it but you (two devices in the Grove).
+5. **27** and **26**: what the kit says, seen in VR, and a menu row's words
+   changing while you point at it (four minutes together).
+6. **24** and **25**: Reload on the holding hand, and the Grove's ball.
+7. **21** and **23**: your own held thing in VR, and the Foundry's console.
+8. **16 to 20**: your Docent's size, hands, sitting and what it holds (with
+   a laptop in the same Grove room; about twenty minutes together).
+9. **9 to 15**: older ones, still open: the artist's hands, BitBrowser's
+   window, signing in by phone, the flat menu in VR, BitLogin inside VR
+   (twice), the water on the doors.
+10. **2 to 8**: the oldest. Skip any you have already answered, and say
+    which, so they come off.
+
+**C. Your own steps, with your keys**
+
+11. **Sign the six starter items again.** Their live descriptions don't
+    have the grips, or the blaster's rounds and newer script. From the NSWP
+    main folder, with your publisher key file (never shown or pasted to
+    anyone):
+
+    ```bash
+    nswp sign-item sites/items/items.json --key-file <your publisher key> --out-dir sites/items
+    ```
+
+    then publish each signed item, which is public and for good:
+
+    ```bash
+    nswp publish sites/items/dart-blaster.event.json
+    ```
+
+    (and the same for `brass-lantern`, `lantern-seedling`, `old-book`,
+    `paper-pinwheel` and `tin-mug`). Tell me when it's done, so I can
+    commit the newly signed files.
+12. **The twelve hats: not ready for you yet.** The artist's models exist,
+    but their item descriptions and where their files are served from come
+    first. That is the builder's to prepare; I'll tell you when they're
+    ready to sign.
+13. **BitBrowser's install on your Quest**, whenever you next have it on:
+    ask the BitBrowser session for its current steps.
+
+**D. A decision waiting**
+
+14. **Which world offers the dart blaster**, one press into your bag, once
+    the kit's side of that is built (after kit 0.112.0)? The Arcade is my
+    suggestion, as the games world; or another; or none yet.
 
 ## The laptop's certificate, for every page served from it
 
@@ -529,6 +591,51 @@ In any world, in VR:
 3. Press it again.
 
 - Say: whether the words changed each time while you still pointed at it.
+
+## 28. Ctrl+W can't close a game (five minutes; live since kit 0.112.0; your own Brave)
+
+**Why:** in a game moved with W, run with Shift and crouched with Ctrl, a
+slip of Ctrl+W closed the tab (you hit it in the playground, 2026-12-02).
+Now, at a desk, crouch is Ctrl (or C), held, wherever a world uses crouch;
+in the kit's full screen the game's keys are held, so Ctrl+W there is only
+W; while a round is played, leaving asks first; and the browser's Ctrl+R,
+Ctrl+S, Ctrl+D and Ctrl+F do nothing while a game uses the desk keys (kit
+PRs 863 and 866). No scripted press reaches the browser's own shortcuts, so
+nobody has seen Ctrl+W kept: only your hand can. Not yet under BitPortal's
+shell (that is the shell's piece, next); open the Arcade on its own
+address.
+
+In your Brave, at https://arcade.bitblocks.network, at a desk:
+
+1. Press the "Full screen" button at the top. Hold Ctrl and press W, then
+   Ctrl+Shift+W. The tab and the window should both stay open.
+2. Catch the first lantern, so a round is on (the bar steps aside). Leave
+   full screen (Escape twice), then press Ctrl+W. Brave should ask "Leave
+   site?" first. Choose to stay.
+3. With the round still on, press Ctrl+R. Nothing should happen; the page
+   isn't reloaded.
+
+- Say: which of the three did as said, and what happened instead.
+- Known: the Arcade doesn't use crouch, so Ctrl isn't crouch there. Crouch
+  on Ctrl is seen in a world that uses it, and no live world does yet.
+- Known: in Firefox and Safari nothing can hold Ctrl+W; there the kit says
+  so once, the first time Ctrl is pressed in full screen.
+
+## 29. A guest's Bag still works in BitPortal (two minutes; live on bitlogin.network since 2026-12-02)
+
+**Why:** BitLogin now signs a guest's whole bag only for BitPortal's own
+address, so no world can empty or fill it (BitLogin d086234). BitPortal
+signs from exactly that address, read in its code, and its own trial
+expects it; but nobody has tried a fresh guest on the live site since.
+
+1. Open a private window in your Brave (so you're a new guest), and go to
+   https://portal.bitblocks.network.
+2. Walk in. Open the menu, then the Bag tab. After a moment it should
+   show the starter items with their pictures.
+3. Press the dart blaster: it should be in your hand. Close the menu: still
+   in hand.
+
+- Say: whether the Bag filled, and whether the blaster came to your hand.
 
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
