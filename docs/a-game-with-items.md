@@ -59,6 +59,17 @@ nowhere:
   desk or on a phone (`things`), or with the grip in a headset
   (`grabbable`). In a headset a thing held can be thrown, can strike and can
   block.
+- **Offer a thing to take away,** in this repository's worlds: list it in
+  the world's `items_offered` (its world.json, and `itemsOffered` in its
+  configuration, the same list; the build checks they agree), and name a
+  thing in the scene as it with `kit.offerItem(thing, item)`. A click or a
+  tap on it is one press: held, and put in the visitor's bag at once, by
+  their own sign-in address (an account is asked once to let this world; a
+  guest isn't). The Bag shows it as a thing offered here too. Only what
+  `items_offered` lists: `offerItem` refuses anything else, with one line in
+  the console. Under a client that writes the bag (BitPortal's shell), the
+  client does, as before ([NSWP-17](../protocol/17-items.md), "A world
+  putting one thing it offers in the bag").
 
 The Arcade's Lantern Run (`sites/arcade/src/main.ts`) is a whole game made
 this way.

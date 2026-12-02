@@ -87,7 +87,7 @@ if (inBag) {
   const askedAbout = { sha: "" };
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
   const bagging = addBagControls(controls, {
-    bag: { items: () => [...has], load: async () => [...has], canChange: () => false, add: refuse, remove: refuse, start: refuse, tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as never,
+    bag: { items: () => [...has], load: async () => [...has], canChange: () => false, canAdd: () => false, add: refuse, remove: refuse, start: refuse, tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as never,
     items,
     ...(previews ? { previews } : {}),
     me: () => "e".repeat(64),

@@ -11,6 +11,7 @@ export const KEEPERS_MOST = OWNER_LIST_LIMITS.root;
 import { cleanListing, listingSeller } from "./receipt.js";
 import { Collector, isPlainObject, NswpError, type Issue, type Result } from "./result.js";
 import type { World } from "./world.js";
+import { itemsOffered } from "./bag.js";
 
 /** Above this many megabytes, a world's first download is a lot to ask (spec §10.1, "Budgets": "initial world download warned above 50 MB"). */
 export const DOWNLOAD_WARN_MB = 50;
@@ -77,6 +78,11 @@ export interface Manifest {
   relays: string[];
   /** The version of the kit the site was built with, when it says. Its own word, and only ever something to tell someone. */
   kit?: string;
+  /**
+   * What this site's worlds offer to put in a visitor's bag (`items_offered`; BitLogin's `bagAdd`): each an item's
+   * coordinate or an `naddr` naming one, at most `ITEMS_OFFERED_MOST`. A signer adds only what this file lists.
+   */
+  itemsOffered?: string[];
 }
 
 const stringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -234,7 +240,9 @@ export function parseManifest(input: unknown, opts: { byteLength?: number } = {}
     else c.warn("invalid_field", "kit", "kit must be a version such as \"0.21.0\"; ignoring it.");
   }
 
-  return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...(kit ? { kit } : {}) });
+  if (input.items_offered !== undefined && !Array.isArray(input.items_offered)) c.warn("invalid_field", "items_offered", "items_offered must be an array of item coordinates or naddrs.");
+  const offered = itemsOffered(input);
+  return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...(kit ? { kit } : {}), ...(offered.length ? { itemsOffered: offered } : {}) });
 }
 
 export interface VerificationCheck {

@@ -40,6 +40,7 @@
   "audience": "general",
   "category": "social",
   "items": "allowed",
+  "items_offered": [],
   "entryPoints": [
     "main-entrance",
     "clearing"

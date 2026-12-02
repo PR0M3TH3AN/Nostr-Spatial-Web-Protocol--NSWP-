@@ -11,7 +11,8 @@
  *
  * Nothing here signs anything or talks to a relay.
  */
-import { isHex64, type EventTemplate, type NostrEvent } from "./event.js";
+import { isHex64, verifyEvent, type EventTemplate, type NostrEvent } from "./event.js";
+import { decodeNaddr } from "./nip19.js";
 import { ITEM_KIND } from "./layout.js";
 import { SITE_MARKS } from "./rating.js";
 
@@ -127,4 +128,71 @@ export function changeBag(newest: Pick<NostrEvent, "kind" | "created_at" | "tags
     tags: [["d", BAG_D], ...kept, ["alt", "A bag: the items this person has"]],
     content: "",
   };
+}
+
+// ---- A world adding one thing it offers to its visitor's bag (BitLogin's `bagAdd`; its docs/bag-add.md). A world never
+// signs a bag, nor hands one over to be signed: it names one item, and the visitor's signer finds the newest bag, puts
+// that item last and signs. Only what the world's own file offers (`items_offered`) is added.
+
+/** Why a signer said no to adding one thing, where it says: the bag is full, couldn't be read, the item isn't one it may add, or too many asks. */
+export const BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"] as const;
+export type BagAddRefusal = (typeof BAG_ADD_REFUSALS)[number];
+
+/** The most entries of a world's `items_offered` that are read. */
+export const ITEMS_OFFERED_MOST = 60;
+
+/**
+ * What a signer gave back for an added item is the visitor's bag with that item in it: a bag (kind 37308, `d` bag),
+ * signed by their key, naming the item. A world never publishes or trusts an answer without this.
+ */
+export function isBagAdded(event: unknown, o: { pubkey: string | null; item: string }): event is NostrEvent {
+  const item = itemCoordinate(o.item);
+  if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND) return false;
+  if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D)) return false;
+  return bagIn(event).includes(item);
+}
+
+/** One entry of `items_offered`: an item's coordinate, or an `naddr` naming one (its relays kept for the signer). "" otherwise. */
+export function offeredItem(input: unknown): string {
+  if (typeof input !== "string") return "";
+  const item = itemCoordinate(input);
+  if (item) return item;
+  if (!input.startsWith("naddr1") || input.length > 1000) return "";
+  try {
+    const a = decodeNaddr(input);
+    return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The item an entry of `items_offered` names, by its coordinate. "" for one that names none. */
+export function offeredCoordinate(entry: string): string {
+  const item = itemCoordinate(entry);
+  if (item) return item;
+  try {
+    const a = decodeNaddr(entry);
+    return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * What a world offers to put in its visitors' bags, from its manifest (or its world.json): `items_offered`, each an
+ * item's coordinate or an `naddr` naming one, the first `ITEMS_OFFERED_MOST` read, each once. Empty where it says none.
+ */
+export function itemsOffered(manifest: unknown): string[] {
+  const list = manifest && typeof manifest === "object" ? (manifest as { items_offered?: unknown; itemsOffered?: unknown }).items_offered ?? (manifest as { itemsOffered?: unknown }).itemsOffered : undefined;
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
+    const e = offeredItem(entry);
+    const c = e ? offeredCoordinate(e) : "";
+    if (!c || seen.has(c)) continue;
+    seen.add(c);
+    out.push(e);
+  }
+  return out;
 }

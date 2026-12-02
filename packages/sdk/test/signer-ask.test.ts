@@ -265,3 +265,42 @@ describe("asking the person: careful kinds, and a wallet", () => {
     expect(sentTo().filter((m) => m.t === "tip").length).toBe(before);
   });
 });
+
+describe("putting one thing this world offers in the bag (bagAdd)", () => {
+  const BLASTER = `37303:${"a".repeat(64)}:dart-blaster`;
+  const bagOf = (items: string[], by = key) => finalizeEvent({ kind: 37308, created_at: 1_800_000_000, tags: [["d", "bag"], ...items.map((i) => ["a", i])], content: "" }, by);
+
+  it("asks only where it may: an account that let it `items`, or a guest; never for something that isn't an item", async () => {
+    expect(await signer.bagAdd(BLASTER)).toEqual({ refused: null });
+    expect(sentTo().filter((m) => m.t === "bagAdd")).toEqual([]);
+    expect(await signer.bagAdd("not an item")).toEqual({ refused: null });
+    say({ t: "state", unlocked: true, pubkey: me, more: ["items"] });
+    const asked = signer.bagAdd(BLASTER, bagOf([]));
+    const sent = last("bagAdd") as unknown as { id: string; item: string; bag?: NostrEvent };
+    expect(sent.item).toBe(BLASTER);
+    expect(sent.bag?.kind).toBe(37308);
+    const back = bagOf([BLASTER]);
+    say({ t: "bagAdded", id: sent.id, event: back });
+    expect(await asked).toEqual({ event: back, had: false });
+  });
+
+  it("takes back only their own bag with the item in it; says each refusal; and a guest isn't asked first", async () => {
+    say({ t: "state", unlocked: true, pubkey: me, guest: true });
+    for (const wrong of [bagOf([BLASTER], other), bagOf([])]) {
+      const asked = signer.bagAdd(BLASTER);
+      say({ t: "bagAdded", id: last("bagAdd").id, event: wrong });
+      expect(await asked).toEqual({ refused: null });
+    }
+    const had = signer.bagAdd(BLASTER);
+    say({ t: "bagAdded", id: last("bagAdd").id, event: bagOf([BLASTER]), had: true });
+    expect(await had).toMatchObject({ had: true });
+    const full = signer.bagAdd(BLASTER);
+    say({ t: "refused", id: last("bagAdd").id, why: "full" });
+    expect(await full).toEqual({ refused: "full" });
+    // A signer that takes a while (it asks relays first): waited for, longer than a plain question.
+    const slow = signer.bagAdd(BLASTER);
+    await vi.advanceTimersByTimeAsync(8100);
+    say({ t: "refused", id: last("bagAdd").id, why: "slow" });
+    expect(await slow).toEqual({ refused: "slow" });
+  });
+});

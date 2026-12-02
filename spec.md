@@ -726,6 +726,8 @@ Only the well-known path counts for verification.
 
 `rooms` says which room transports the world supports (§9), the room server it offers for hosted rooms, its limit for peer-to-peer rooms, and any STUN or TURN servers it provides. `multiplayer` is for a world with its own custom multiplayer server (§9.9). Both are optional.
 
+`items_offered` (optional) lists what the site's worlds offer to put in a visitor's bag: items' coordinates, or `naddr`s naming items, the first 60 read. A visitor's sign-in address adds to a bag only what this list names, and only at the visitor's own word or as a guest ([NSWP-17](protocol/17-items.md), "A world putting one thing it offers in the bag").
+
 ### 7.3 Verification and conflict rules
 
 An announcement is **verified for its origin** only when all of these hold:
