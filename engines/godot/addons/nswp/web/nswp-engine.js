@@ -9185,7 +9185,7 @@ postMessage({ t: "started" });
       strike: { say: "Left mouse", mouse: 0 },
       block: { say: "Right mouse, held", mouse: 2, hold: true },
       // Held by default; "toggle" is the visitor's to choose in their settings (the orchestrator, 2026-12-01).
-      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["ControlRight", "KeyC"], hold: true },
+      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
       jump: { say: "Space", code: "Space" },
       run: { say: "Shift", code: "ShiftLeft", hold: true },
       // The number row is the bar's (1 to 6) unless a place means `choose`; then 1 to 9 choose.
@@ -9203,7 +9203,7 @@ postMessage({ t: "started" });
       reload: { say: "R", code: "KeyR" },
       throw: { say: "Drag" },
       strike: { say: "Click a target" },
-      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["ControlRight", "KeyC"], hold: true },
+      crouch: { say: "Ctrl or C", code: "ControlLeft", also: ["KeyC", "ControlRight"], hold: true },
       jump: { say: "Space", code: "Space" },
       run: { say: "Shift", code: "ShiftLeft", hold: true },
       choose: { say: "Click" }
