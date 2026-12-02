@@ -121,3 +121,14 @@ as published data can follow with `door-and-airlock-skins`.
 - Leave a world with no menu at all when no client is above it.
 - Make BitPortal the only client that can do this: the words are the
   protocol's.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**A world's keys on the client's bar look slightly different from the
+client's own** (a divider, or the world's accent at the edge), the same
+in every client, so a world can't put up a button that passes for the
+portal's own (a "Sign in" that isn't). Not briefed; a picture first,
+from BitPortal's session.

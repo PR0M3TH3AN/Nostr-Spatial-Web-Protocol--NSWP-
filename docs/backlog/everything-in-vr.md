@@ -214,3 +214,12 @@ real headset and phone (the owner's Quest checks 13 and 14).
 
 - Draw BitLogin's wallet, Files or approvals in a world's page unless the
   visitor turned the VR way on for that world on BitLogin's own page.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Things bought elsewhere, shown to a world in VR: closed.** It stays
+behind its constant until BitLogin's own page can draw that question in
+VR, where a world cannot press it.

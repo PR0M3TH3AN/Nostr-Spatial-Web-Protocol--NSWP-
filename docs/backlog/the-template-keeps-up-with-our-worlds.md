@@ -91,3 +91,12 @@ to a world's listener, so a world cannot yet hear "fire" from either.
 
 Copy our worlds' own content or their site list into the template, or
 change what a builder's scene is handed without a name given for it.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**A paid or shut world's gate in the template: not now.** It touches
+payments, and no builder outside this project has made a world yet. It
+stays written down as ours alone until he says otherwise.

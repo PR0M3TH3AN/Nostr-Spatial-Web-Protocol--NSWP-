@@ -79,3 +79,14 @@ Two things a page can do, both the browser's own:
   can ask before leaving anywhere, and hold the keys in full screen.
   Whether to plan it next is put to the owner.
 
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Planned next, after kit 0.111.0:** crouch on Ctrl, as his words had it
+("ctrl for crouch should be the default all the time in full screen or
+not"), with C as well; asking before the page is left while a world says
+it is being played; the game's keys held in full screen; under a client,
+the shell's page holds them. A written plan to the orchestrator first
+(the NSWP builder), then the kit and BitPortal's shell.

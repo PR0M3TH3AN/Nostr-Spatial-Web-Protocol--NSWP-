@@ -341,3 +341,12 @@ order of two steps mended, free; the second body.
   visitor could read it.
 - Spend a visitor's credit without their own press, or past their limit.
 - Let an agent act as the visitor.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**The AI key vault's design waits**, as before: not a priority, and
+`agents-for-world-builders` comes first, since that is what would use
+it.

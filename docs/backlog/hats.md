@@ -146,3 +146,13 @@ NSWP-17, "Worn things".
 Part of "skinning users" in `kit-plugin-on-tessera`: the plugin can teach
 hats once they are items in the kit and the twelve are published (the
 owner's step, with the publisher key).
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**Order of the owner's own signing steps:** the six starter items again
+first (the live ones still carry descriptions without grips, and the
+blaster without its rounds and newer script), then the twelve hats.
+Both are his, with the publisher key.

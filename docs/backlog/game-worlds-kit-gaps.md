@@ -271,3 +271,13 @@ down. Two of this file's needs now have their own entries so they can be
 finished by themselves: a world's own panes (`a-worlds-hud`) and agents a
 builder can use (`agents-for-world-builders`). Many levels in one world is
 `levels-in-one-world`.
+
+## 2026-12-02: the owner's answer
+
+Asked with the orchestrator's recommendation and its reasons beside it, the
+owner, 2026-12-02: "I agree to all. Yes".
+
+**The three asks for the 3D artist: sent as one brief** the same day: a
+"down" face among the Docent's face pictures; coordinates round the
+face's ring for a bar; a radius for each bone in the Docent's file. The
+names of anything the kit reads are given when the artist proposes them.
