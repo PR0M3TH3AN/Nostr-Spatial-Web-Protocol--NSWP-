@@ -1952,6 +1952,41 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A second level from a rules file alone: the watch (D193, 2026-12-02; free)
+
+- **The owner,** asked what next: "Sentry level".
+- **Two more things the yard can be asked to do:** `sendSentry(gate,
+  leash)` and `sendPatrol(route by name)`. Each sends one hostile that
+  guards or patrols, does not hunt, and sees 11 m (a fighter come to fight
+  sees 30, the whole yard). The yard also says what each hostile was sent
+  in as (squad, sentry, patrol).
+- **`games/waves/watch.ts`:** sentries keep their gates and a patrol walks
+  its round until one sees the visitor. Then the alarm: Guard and Patrol
+  are taken out of all of them and Hunt put in, and five seconds later a
+  squad comes in at the far gate. A watch cleared unseen is ten darts;
+  after the alarm, five. Each watch is larger. The yard's director button
+  cycles off, waves that learn, the watch.
+- **Checked:** thirteen director tests, four new (unseen for half a minute,
+  seen and alarmed, the next watch larger); the gate 1,233 of 1,234, the
+  one failure the arena's speed test (6.2 ms against a 5 ms limit) with the
+  machine's load at 7.8; alone it passed three times (3.8 to 4.4 ms), and
+  is now close to its limit even alone. In the page: unseen at the
+  visitor's end for six seconds; stood further up, the alarm at once and
+  two more hostiles six seconds later. Not checked: whether a person can
+  creep through it, or whether it is fun; 11 m of sight and the posts are a
+  first guess; the page check stood the visitor further up the yard rather
+  than walking there. On `agents/playground`, not merged.
+- *For agents:* "on watch" is two skills and a shorter sight, not a
+  different agent.
+- *For worlds and the protocol, nothing proposed:* two levels for one place
+  now differ only in a rules file and two things the place can be asked to
+  do: the evidence for a rules file as something a world's maker publishes
+  or swaps. A place offers named spots and routes, and a level's rules
+  refer to them by name; a world's declarations could carry both.
+- *For every session's gate:* a speed test that fails under load and passes
+  alone, near its limit, is a test to mend (measure against the machine, or
+  widen with a reason), not one to wave through a third time.
+
 ## Teamwork: Ask for Cover, Give Cover, Give Rounds (D192, 2026-12-01; free)
 
 - **The owner,** asked which skills next: "Teamwork skills".
