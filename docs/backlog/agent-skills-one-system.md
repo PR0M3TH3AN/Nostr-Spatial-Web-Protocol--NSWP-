@@ -25,3 +25,9 @@
 ## Must not
 
 - Publish anything to Tessera or relays without the owner's own word.
+
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The "very good docs and agent tooling" asked for here are what the kit's
+plugin would carry to a builder's agent (`kit-plugin-on-tessera`). Its
+second cut waits for the one system and for `agents-for-world-builders`.

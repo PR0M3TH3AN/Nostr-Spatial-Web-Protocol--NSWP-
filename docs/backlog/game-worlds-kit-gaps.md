@@ -264,3 +264,10 @@ cover.
 - **Later, if wanted:** the voice as a kit module a world opts into. The
   agents session builds it as a plain service first.
 
+## 2026-12-01: wanted by the kit's plugin on Tessera
+
+The owner asked for each gap of `kit-plugin-on-tessera` to be written
+down. Two of this file's needs now have their own entries so they can be
+finished by themselves: a world's own panes (`a-worlds-hud`) and agents a
+builder can use (`agents-for-world-builders`). Many levels in one world is
+`levels-in-one-world`.

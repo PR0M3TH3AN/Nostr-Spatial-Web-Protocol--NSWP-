@@ -1,0 +1,31 @@
+# The kit's plugin, cut again at each release
+
+- **Asked:** 2026-12-01, by the owner, as part of `kit-plugin-on-tessera`
+  ("ok lets document each gap in the back log").
+- **Who:** the NSWP builder (`scripts/`, beside `release-prepare` and
+  `release-all`). After the plugin's first cut exists.
+- **State:** asked.
+
+## The gap
+
+The kit changes several times a week. A plugin written once would teach
+last month's kit within days, and an agent following it would fail in
+ways it cannot explain.
+
+## Wanted
+
+- The plugin's skills live in this repository beside the docs they are
+  made from, and the gate fails when a skill names a call, a command or a
+  tag the kit no longer has.
+- `release:prepare` builds the plugin's archive for the new version and
+  says what changed in it.
+- Releasing it to Tessera is one more step of the release that waits for
+  the owner's word, as the deploy does. Tessera's versions cannot be
+  replaced, so nothing is released before the sites are live on that kit.
+- The plugin says which kit it was cut for, and a skill tells an agent to
+  check that against the world's own kit before it starts.
+
+## It must not
+
+Release to Tessera from a script without the owner's word, or hold the
+key it is released with.
