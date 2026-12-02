@@ -1506,6 +1506,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const movedFrom = rig.position.clone();
   let hoverKept: [number, number] | null = null;
   let hoverTick = 0;
+  /** The thing a world named that the pointer was last found on (looked for every third frame), and the count. */
+  let thingKept: ReturnType<typeof meantAt> = null;
+  let thingTick = 0;
   // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
@@ -1638,7 +1641,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
         tile = panelAimed || aimed >= 0 ? null : offerAt();
         // A thing the world said a meaning of, under a pointer that hovers: its words beside the controls.
-        thingAimed = fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch" ? null : meantAt();
+        // Looked for every third frame, as the floor's ring is: a big world may name hundreds of things.
+        if (fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch") thingKept = null;
+        else if (thingTick++ % 3 === 0) thingKept = meantAt();
+        thingAimed = thingKept;
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
         if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger

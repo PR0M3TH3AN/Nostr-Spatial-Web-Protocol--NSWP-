@@ -3,8 +3,9 @@
 //
 //   - A casual desk, offered the intense way: its line is said, "Play the intense way" leads the bar, and a real
 //     press on it moves the visitor the intense way; the world is told taken.
-//   - A phone, offered the stick and buttons: "Show them" leads the bar; "Not now", tapped in Moving, tells the world
-//     no, takes it off the bar, and leaves "Show them" in Moving.
+//   - A phone, offered the stick and buttons: "Show game controls" leads the bar ("Controls"); "Not now", tapped in
+//     Moving, tells the world no, takes it off the bar, and leaves "Show game controls" in Moving; a second offer of
+//     the same kind, in other words, comes up turned down: no bar, nothing said, told no at once.
 //   - A made-up Quest 3 (iwer), entered with a real press: nothing shown or said, and the world told no at once.
 //
 // What is real: the Grove as built, its rules, the kit in it, the presses. Made up: the world's lines that make the
@@ -96,8 +97,8 @@ try {
   {
     const { ctx, page, errors, until, ev } = await open("phone");
     await offer(ev, { intense: true, pad: true, says: "The Grove is played with a stick and buttons today." });
-    const bar = await until(() => hudButton(page, /Show them/).isVisible(), 8000);
-    check("phone: Show them leads the bar, and the line is said once", !!bar && (await ev(() => window.__said.filter((s) => /stick and buttons today/.test(s)).length)) === 1, { bar, said: await ev(() => window.__said) });
+    const bar = await until(() => hudButton(page, /Show game controls|Controls/).isVisible(), 8000);
+    check("phone: Show game controls leads the bar, and the line is said once", !!bar && (await ev(() => window.__said.filter((s) => /stick and buttons today/.test(s)).length)) === 1, { bar, said: await ev(() => window.__said) });
     await page.screenshot({ path: join(SHOTS, "place-offer-phone.png") });
     await ev(() => window.__nswpTest.hud.setOpen(true, "moving"));
     await page.waitForTimeout(600);
@@ -109,7 +110,14 @@ try {
     await until(async () => (await ev(() => window.__answers.length)) > 0, 5000);
     const rows = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "moving")?.items.filter((i) => i.id.startsWith("offer-")).map((i) => i.label));
     const onBar = await ev(() => window.__nswpTest.controls.view().hotbar.filter((i) => i.id.startsWith("offer-")).length);
-    check("phone: Not now, tapped in Moving, tells the world no; off the bar, Show them left in Moving", JSON.stringify(await ev(() => window.__answers)) === "[false]" && JSON.stringify(rows) === JSON.stringify(["Show them"]) && onBar === 0, { answers: await ev(() => window.__answers), rows, onBar });
+    check("phone: Not now, tapped in Moving, tells the world no; off the bar, Show game controls left in Moving", JSON.stringify(await ev(() => window.__answers)) === "[false]" && JSON.stringify(rows) === JSON.stringify(["Show game controls"]) && onBar === 0, { answers: await ev(() => window.__answers), rows, onBar });
+    // The place left, another offers the same kind in other words: turned down already, for the visit.
+    const saidBefore = await ev(() => window.__said.length);
+    await ev(() => window.__offered.done());
+    await offer(ev, { pad: true, says: "Another place, played with a stick and buttons as well." });
+    await page.waitForTimeout(2500);
+    const again = { answers: await ev(() => window.__answers), onBar: await ev(() => window.__nswpTest.controls.view().hotbar.filter((i) => i.id.startsWith("offer-")).length), said: (await ev(() => window.__said.length)) - saidBefore };
+    check("phone: a second offer of the kind, in other words, comes up turned down: no bar, nothing said, told no", JSON.stringify(again.answers) === "[false]" && again.onBar === 0 && again.said === 0, again);
     check("phone: no page errors", errors.length === 0, errors);
     await ctx.close();
   }
