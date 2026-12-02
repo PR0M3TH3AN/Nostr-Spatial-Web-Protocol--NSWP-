@@ -969,8 +969,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     meaningAfterWalk = null;
     const far = farFromThing(m.thing);
     if (m.meaning === "fire" || far <= MEAN_REACH) return controls.meanOn(m.meaning, m.thing);
-    // Stopped a little inside the reach, facing it: the same walk a press on the floor makes.
-    const back = (MEAN_REACH * 0.7) / far;
+    // Stopped just inside the reach, facing it: the same walk a press on the floor makes. Not nearer: a thing low
+    // down, close by, is under the foot of the view, where the bar is.
+    const back = (MEAN_REACH * 0.9) / far;
     stroll.to(meantThingAt.x + (headAt.x - meantThingAt.x) * back, meantThingAt.z + (headAt.z - meantThingAt.z) * back);
     meaningAfterWalk = m;
   };
@@ -1581,6 +1582,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let panelAimed = null as string | null;
     let hover = null as [number, number] | null;
     let going = null as readonly (readonly [number, number])[] | null;
+    let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
     if (renderer.xr.isPresenting) {
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
@@ -1635,11 +1637,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         panelAimed = panels!.pick(raycaster);
         aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
         tile = panelAimed || aimed >= 0 ? null : offerAt();
+        // A thing the world said a meaning of, under a pointer that hovers: its words beside the controls.
+        thingAimed = fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch" ? null : meantAt();
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
-        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed ? "pointer" : "grab";
+        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
         // there is nothing to hover with, so only where they are going is marked.
-        const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
+        const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && !thingAimed && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
         if (!mayHover) hoverKept = null;
         else if (hoverTick++ % 3 === 0) {
           // Looked for every third frame: finding what is in the way means looking at everything in the place.
@@ -1659,6 +1663,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (through >= 0) void go(through, "walked");
       panels!.aim(panelAimed);
     });
+    guard("a meaning walked to", () => {
+      // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
+      if (!meaningAfterWalk || stroll.going) return;
+      const m = meaningAfterWalk;
+      meaningAfterWalk = null;
+      if (farFromThing(m.thing) <= MEAN_REACH + 0.25) controls.meanOn(m.meaning, m.thing);
+    });
     guard("the menu", () => {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
@@ -1670,6 +1681,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
       const beside = tile ? gates[tile.door]! : null;
       if (tile && beside) controls.setTarget(`${tile.offer.name}: ${beside.door.label}`, [tile.offer.words]);
+      // A thing the world said a meaning of: its words ("Take the ball"), or the meaning's own.
+      else if (thingAimed) controls.setTarget(thingAimed.says ?? meaningWord(thingAimed.meaning), []);
       // Pointed at the shut gate: what it is and why it is shut, beside the controls like anything pointed at.
       else if (!at && !panelAimed && gate && gateAimed()) controls.setTarget("The way in", [gate.why]);
       else controls.setTarget(at ? `${at.door.label}, at ${host(at.place.url)}` : "", rated ? [rated] : []);
@@ -1694,6 +1707,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
 /** What a visitor is told, once a visit, when a part of the world's frame fails and is left out (the rest goes on). */
 export const WORLD_PART_STOPPED = "Part of this world stopped working. The menu and the way out still work.";
+
+/** A meaning as a word to show where a world gave none: "Take", "Let go". */
+const meaningWord = (meaning: string): string => {
+  const w = meaning.replace("-", " ");
+  return w[0]!.toUpperCase() + w.slice(1);
+};
 
 function host(url: string): string {
   const chk = checkDestination(url);

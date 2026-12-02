@@ -106,4 +106,39 @@ describe("a world's meanings, heard from the table", () => {
     // Nothing that isn't a meaning is said.
     expect(controls.means([{ meaning: "fly" as never }, { meaning: "use" }]).said.map((m) => m.meaning)).toEqual(["use"]);
   });
+
+  it("tells a click on a thing its meaning, with the thing; once each, the world's first; only clicked meanings", () => {
+    const controls = createControls({ title: "The Grove" });
+    const ball = { name: "ball" };
+    const post = { name: "post" };
+    const means = controls.means([
+      { meaning: "take", says: "Take the ball", things: [ball] },
+      { meaning: "fire", says: "Fire at it", things: [post, ball] },
+      { meaning: "crouch", things: [post] },
+    ]);
+    // Each thing once, by its first meaning; crouch isn't given by a click.
+    expect(controls.meantThings()).toEqual([
+      { meaning: "take", says: "Take the ball", thing: ball },
+      { meaning: "fire", says: "Fire at it", thing: post },
+    ]);
+    const heard: [string, unknown, unknown][] = [];
+    means.on("take", (v, thing) => void heard.push(["take", v, thing]));
+    means.on("fire", (v, thing) => void heard.push(["fire", v, thing]));
+    controls.meanOn("take", ball);
+    // A hold is given and let go: a click is both, and nothing stays held.
+    controls.meanOn("fire", post);
+    // Not said of that thing, or not a clicked meaning: nothing.
+    controls.meanOn("take", post);
+    controls.meanOn("crouch", post);
+    expect(heard).toEqual([
+      ["take", true, ball],
+      ["fire", true, post],
+      ["fire", false, post],
+    ]);
+    expect(means.is("fire")).toBe(false);
+    means.done();
+    expect(controls.meantThings()).toEqual([]);
+    controls.meanOn("take", ball);
+    expect(heard).toHaveLength(3);
+  });
 });
