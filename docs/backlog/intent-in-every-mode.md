@@ -113,3 +113,26 @@ throw and a real phone are untried. Not in the kit.
   games plan's step 6; 1, 3 and 5 are this entry's own piece, a plan of its
   own after the games plan, with VR first as he said on 2026-11-30.
 
+## 2026-12-01: a headset's second press is B or Y on the holding hand (the owner)
+
+- The plan had B or Y as free; the builder checked before writing code and
+  found them the kit's menu button in a headset, on either hand (a press
+  opens or closes the console, held it is the summons). The orchestrator
+  had told the owner they were free, and corrected it.
+- Put to him as two choices: B or Y on the holding hand reloads, the menu
+  and the summons then on the free hand's B or Y while something is held;
+  or A or X on the holding hand reloads, jump then on the free hand only.
+  Asked "In VR, while holding an item, which button should reload?", he
+  said: "B or Y".
+- So: while something is held, the holding hand's B or Y is the item's
+  `second`; the free hand's is the menu. With nothing held, both hands as
+  before. A and X stay jump. Briefed to the builder the same day, that one
+  piece only.
+- **Built so far, live in kit 0.108.0** (plan steps 1's first half, 2 and
+  3): `controls.moving()`; the meanings and the one table in core with
+  `controls.means`; an item's desk presses read from the table, unchanged;
+  a headset's throw with the hand's own speed, which no live world uses
+  yet. **Not yet answered by the owner:** a ball to throw by the Grove's
+  fountain, and whether to go on with the plan's steps 4 and later now or
+  after his Quest checks.
+
