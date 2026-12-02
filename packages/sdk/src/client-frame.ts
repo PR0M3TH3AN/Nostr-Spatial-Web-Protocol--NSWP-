@@ -137,8 +137,8 @@ export const SCREEN_WAIT_MS = 2000;
  * `SCREEN_WAIT_MS` since this page began to listen (a page above that isn't a client). False before, and for a world
  * opened as a page of its own (there is no page above).
  */
-export const clientScreenSettled = (): boolean => screenSpoken || (metAt !== null && now() - metAt >= SCREEN_WAIT_MS);
-const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+export const clientScreenSettled = (): boolean => screenSpoken || (metAt !== null && screenClock() - metAt >= SCREEN_WAIT_MS);
+const screenClock = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 /** Whether it has the screen filled just now. */
 export const clientScreenFilled = (): boolean => holds && filled;
 /** Be told when either changes. */
@@ -234,7 +234,7 @@ const secureOrigin = (address: unknown): string | null => {
 export function meetClient(): void {
   if (met || !framed()) return;
   met = true;
-  metAt = now();
+  metAt = screenClock();
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== window.parent) return;
     const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
