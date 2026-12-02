@@ -450,6 +450,14 @@ being played:
 Crouched on Ctrl, a player does what they could crouched on C: Space
 jumps, F uses, R reloads and M is the menu.
 
+**Crouch is seen, at a desk and on a phone.** Where your world means
+crouch and it is held, the kit takes the visitor's eye down 0.45 m
+(`CROUCH_DROP`), eased over 0.15 s, and back up on release; walking is
+half a walk's pace (`CROUCH_PACE`), with no run. Never in a headset,
+where the visitor crouches with their own body. It is the same in every
+world; you hear crouch as before (`means.is("crouch")`), and may do more
+with it.
+
 A client's page runs it itself:
 
 ```ts
