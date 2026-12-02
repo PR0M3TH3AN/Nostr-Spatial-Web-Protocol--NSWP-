@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, MEAN_REACH, type MeantThing, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -76,6 +76,12 @@ export interface WorldKit {
    * from the Achievements tab the kit adds to the menu.
    */
   achievements: Achievements | null;
+  /**
+   * Items in play (docs/a-game-with-items.md), where this world's items rule is "play"; null where it isn't. Where a
+   * thing sent came to rest and on what, a say over how many of a thing are carried, and this world's own bodies
+   * holding and firing an item. Nothing of it is said to the room.
+   */
+  play: WorldPlay | null;
   /**
    * Make something a visitor in a headset can pick up: with a controller's
    * grip, or a pinch of tracked fingers. Give the object a `name` to tell it
@@ -170,6 +176,8 @@ export interface WorldConfig {
 }
 
 type TestHooks = {
+  /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
+  worldPlay?: () => WorldPlay | null;
   /** A trial's: the world's own `update` throws every frame from now on (true), or is its own again (false). */
   breakWorldUpdate?: (on: boolean) => void;
   /** A trial's: how many frames have been drawn since the world opened. */
@@ -551,6 +559,18 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         counted: () => (signedInHere() && worldSigner().more.includes("follows") ? (worldPeople().follows() ?? []) : []),
       })
     : null;
+  // What this world does with items. `?items=none` (or `play`) is for trying another rule on a copy of a world, on the
+  // maker's own network: a published world is what its announcement says and nothing a link can change, or a
+  // link could put someone in a place where items work with no warning on any door.
+  const onMyNetwork = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+  const itemsRule = cleanItemsRule((onMyNetwork ? new URLSearchParams(location.search).get("items") : null) ?? cfg.items);
+  const items = createItems();
+  // Items in play, for the world's own code (world-play.ts): made before the presence that runs them, so a world can
+  // listen from its first line; each call asks for the play as it is then, and what comes to rest is handed on.
+  let playNow: Play | null = null;
+  const landedFns = new Set<(l: Landed) => void>();
+  let meNow: () => string | null = () => null;
+  const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
   const kit: WorldKit = {
     scene,
     accent,
@@ -580,6 +600,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     scores,
     achievements,
+    play: worldsPlay,
     grabbable(object, options) {
       if (input) input.grabbable(object, options);
       else toHold.push([object, options]);
@@ -1179,12 +1200,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let refreshRoom = () => {};
   let itemControls: ItemControls | null = null;
   // They are drawn to the others as they chose to arrive: wearing their look, or plain (spec §4.2).
-  // What this world does with items. `?items=none` (or `play`) is for trying another rule on a copy of a world, on the
-  // maker's own network: a published world is what its announcement says and nothing a link can change, or a
-  // link could put someone in a place where items work with no warning on any door.
-  const onMyNetwork = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-  const itemsRule = cleanItemsRule((onMyNetwork ? new URLSearchParams(location.search).get("items") : null) ?? cfg.items);
-  const items = createItems();
   // An item's own logic runs here, in its locked box, where this world draws items at all.
   // Where they arrived: if they join and find themselves inside someone, the kit steps them to the first clear
   // place of the entry point they came by, once, while they are still (presence.ts, `arrival`).
@@ -1206,7 +1221,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   ];
   /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
   let trialHold: ViewHold | null = null;
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold });
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  playNow = presence.play;
+  meNow = () => presence.session?.self.pubkey ?? null;
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
   presence.onGone((_who, at) => {
@@ -1532,6 +1549,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   let worldUpdateBroken = false;
   hooks.breakWorldUpdate = (on) => void (worldUpdateBroken = on);
+  hooks.worldPlay = () => worldsPlay;
   let drawn = 0;
   hooks.framesDrawn = () => drawn;
   renderer.setAnimationLoop(() => {
@@ -1710,9 +1728,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   state.ready = true;
   worldOpened();
 }
-
-/** What a visitor is told, once a visit, when a part of the world's frame fails and is left out (the rest goes on). */
-export const WORLD_PART_STOPPED = "Part of this world stopped working. The menu and the way out still work.";
 
 /** A meaning as a word to show where a world gave none: "Take", "Let go". */
 const meaningWord = (meaning: string): string => {

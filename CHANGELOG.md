@@ -4,6 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Items in play handed to a world's own code: `kit.play`** (SDK `world-play.ts` (`worldPlay`, `WorldPlay`, `WorldLanded`, `WorldBody`, `WORLD_BODIES_MOST`), from `nswp-sdk/three` with `Landed` and `PlayBody`; `sites/shared/world.ts`; `trials/world-play.mjs`). Where a world's items rule is `play`, its code has six calls of the kit's own play:
+  - `onLanded`: where a thing sent came to rest, on what (`on`: world, person or body; `who`), by whom, and whether it was this visitor's own (`mine`);
+  - `supply` and `refill`;
+  - `sentBy`;
+  - `bodyHolds` and `sendFor`: the world's own bodies holding an item, checked as anyone's held item is, with no script, at most 32 at once, and firing it by its own words.
+  - On a person, a landing is handed only as that person's own say. This page's guess about someone else never is, and `object` is never a person's figure.
+  - Nothing new is said to the room. Nothing fires, reloads, gives or takes what a visitor holds.
+  - The game guide's worked example now counts a shot in every way of playing. The template takes it with the next release.
+  - `WORLD_PART_STOPPED` (the words a visitor is told when part of a world's frame stops) is now given by `nswp-sdk/three`, so the template takes the same words at its next vendor.
+
 - **Fixed: `docs/start.md` said what `check:live` ends with wrongly.** A site that is up and not yet announced ends `Reachable, but not verified.`, and it can't say `Verified world.` before the first announcement. Found while the kit's plugin was written (NSWP 840).
 
 - **Three guides for strangers: controls in every way of playing, making an item, a game with items** (`docs/controls-in-every-mode.md`, `docs/making-an-item.md`, `docs/a-game-with-items.md`, each from `docs/start.md`). Each is written from the kit as it is, names the backlog entry wherever the kit stops, and has a worked example the gate checks, so it can't go stale silently:

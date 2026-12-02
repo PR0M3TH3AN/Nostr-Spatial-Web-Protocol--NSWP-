@@ -7,6 +7,7 @@ import { HEALTH } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetPractice } from "../../../docs/examples/a-round.js";
 import { createControls } from "../src/ui/model.js";
+import { WORLD_BODIES_MOST, type WorldLanded, type WorldPlay } from "../src/world-play.js";
 
 const root = join(import.meta.dirname, "../../..");
 const guide = join(root, "docs", "a-game-with-items.md");
@@ -33,6 +34,31 @@ describe("docs/a-game-with-items.md", () => {
     expect(text).toContain(`full at ${HEALTH.full}`);
     expect(text).toContain(`after ${HEALTH.restSeconds} s`);
     expect(text).toContain(`down for ${HEALTH.downSeconds} s`);
+    expect(text).toContain(`At most ${WORLD_BODIES_MOST} bodies hold at once`);
+  });
+
+  it("with items in play, its example counts the visitor's own shots come to rest on a target, in every way of playing", async () => {
+    const controls = createControls({ title: "The Range" });
+    let hear: ((l: WorldLanded) => void) | null = null;
+    const play = { onLanded: (fn: (l: WorldLanded) => void) => ((hear = fn), () => void (hear = null)) } as unknown as WorldPlay;
+    const a = { name: "a" };
+    const wall = { name: "wall" };
+    const kept: number[] = [];
+    const round = targetPractice(controls, [a], { play, seconds: 10, record: (n) => void kept.push(n) });
+    // No clicks are taken on the targets: the shot is the item's own, however it is fired.
+    expect(controls.meantThings()).toEqual([]);
+    const land = (l: Partial<WorldLanded>) => hear?.({ by: "", mine: true, item: "i", name: "dart", id: 1, at: [0, 0, 0], on: "world", who: null, object: a as never, part: null, how: "flown", ...l });
+    round.start();
+    land({});
+    land({ object: wall as never });
+    land({ mine: false, by: "f".repeat(64) });
+    land({ mine: false, by: "range-guard" });
+    land({ on: "person", who: "f".repeat(64), object: null, how: "said" });
+    expect(round.hits).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(kept).toEqual([1]);
+    round.leave();
+    expect(hear).toBeNull();
   });
 
   it("its worked example runs against the kit: the bar steps aside, a target counts, the time ends it, the score is kept", async () => {
