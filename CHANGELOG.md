@@ -12,6 +12,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - On a person, a landing is handed only as that person's own say. This page's guess about someone else never is, and `object` is never a person's figure.
   - Nothing new is said to the room. Nothing fires, reloads, gives or takes what a visitor holds.
   - The game guide's worked example now counts a shot in every way of playing. The template takes it with the next release.
+  - `WORLD_PART_STOPPED` (the words a visitor is told when part of a world's frame stops) is now given by `nswp-sdk/three`, so the template takes the same words at its next vendor.
 
 - **Fixed: `docs/start.md` said what `check:live` ends with wrongly.** A site that is up and not yet announced ends `Reachable, but not verified.`, and it can't say `Verified world.` before the first announcement. Found while the kit's plugin was written (NSWP 840).
 
