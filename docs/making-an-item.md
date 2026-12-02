@@ -17,27 +17,28 @@ The commands below are written as `nswp`.
 ## The steps
 
 1. **A key.** Signing needs a publisher key. `nswp keygen` writes a new one to
-   a file only you can read (mode 600). Keep it to yourself. Nothing in the kit
-   prints a key or sends it anywhere, and no guide, agent or tool should read it
-   for you.
+   a file only you can read (mode 600). Keep it outside every repository (here,
+   a `keys` folder in your home), so it can never be committed, and keep it to
+   yourself. Nothing in the kit prints a key or sends it anywhere, and no guide,
+   agent or tool should read it for you.
 
    ```bash
-   nswp keygen my-key.hex
+   nswp keygen ~/keys/nswp-items.key
    ```
 
 2. **A description from the model.** `make-item` takes a GLB file and writes a
    description:
 
    ```bash
-   nswp make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items
+   nswp make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items --out lantern.item.json
    ```
 
    - It checks the model against the kit's budget (below) and names the file
      by its SHA-256, so every copy can be checked.
    - `--files` copies the model into the folder you serve from.
    - What it writes is the least an item is: a name (`d`), its title, its
-     model, its size, one box to bump into, and "can be held, in either
-     hand". Materials named `tint:<slot>` become colours the holder can
+     model, its size, one box to bump into, and where it goes: held in
+     either hand, or set down (`fits`: `place`, `hand-left`, `hand-right`). Materials named `tint:<slot>` become colours the holder can
      choose.
    - Anything more you add by hand (below). Where it has to guess how the item
      is held, it says so.
@@ -53,7 +54,7 @@ The commands below are written as `nswp`.
    signed event. It needs no network, and publishes nothing.
 
    ```bash
-   nswp sign-item lantern.item.json --key-file my-key.hex --out lantern.event.json
+   nswp sign-item lantern.item.json --key-file ~/keys/nswp-items.key --out lantern.event.json
    ```
 
 6. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
