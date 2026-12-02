@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -170,6 +170,10 @@ export interface WorldConfig {
 }
 
 type TestHooks = {
+  /** A trial's: the world's own `update` throws every frame from now on (true), or is its own again (false). */
+  breakWorldUpdate?: (on: boolean) => void;
+  /** A trial's: how many frames have been drawn since the world opened. */
+  framesDrawn?: () => number;
   marks?: () => { ring: [number, number] | null; dot: [number, number] | null; dots: number; turns: number };
   /** The way they are walking: each spot still ahead. */
   path?: () => number[][];
@@ -1467,136 +1471,189 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.jump = jump;
   /** How the visitor plays now, told to the controls for a world's own code (`controls.moving()`). */
   const playingAs = (): ControlsMoving => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual");
+  // Each step of a frame runs under a guard (frame-guard.ts): a step that throws is said once in the console and left
+  // out of that frame, and every other step goes on, drawing last. A throw in a world's own `update`, or in any of
+  // the kit's steps, every frame, is then not a world that stops drawing and can't be left: in a headset the worst
+  // thing the kit could do to someone wearing it. The visitor is told once a visit, in the kit's own words.
+  let toldStopped = false;
+  const guard = createFrameGuard("world frame", (words, error) => {
+    console.error(words, error);
+    if (toldStopped) return;
+    toldStopped = true;
+    try {
+      controls.say(WORLD_PART_STOPPED);
+    } catch {
+      // Nothing more to say it with.
+    }
+  });
+  let worldUpdateBroken = false;
+  hooks.breakWorldUpdate = (on) => void (worldUpdateBroken = on);
+  let drawn = 0;
+  hooks.framesDrawn = () => drawn;
   renderer.setAnimationLoop(() => {
-    controls.setMoving(playingAs());
     const t = (performance.now() - startedAt) / 1000;
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;
-    input!.update(dt);
-    panels!.update(t, dt);
-    // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
-    // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
-    // most often for it.
-    const busy = panels!.keyboard.open || panels!.library.showing;
-    if (busy && !wasBusy) {
-      steppedAside = xrConsole.open;
-      xrConsole.setOpen(false);
-    }
-    if (!busy && wasBusy && steppedAside && renderer.xr.isPresenting) xrConsole.setOpen(true);
-    if (!busy) steppedAside = false;
-    wasBusy = busy;
-    crossing.update(t, dt);
-    camera.getWorldPosition(head);
-    // Steps are made from how far the visitor was moved, not from how their head sways.
-    // And not while they are in the air.
-    if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
-    movedFrom.copy(rig.position);
-    rig.position.y = floorY + jump.update(dt);
-    // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
-    presence.setHidden(crossing.state !== "none");
-    presence.update(dt);
-    environment.update(t);
-    for (const a of alloys) a.tick(t);
-    for (const f of figures) f.tick(t);
-    for (const docent of docents) docent.step(dt);
-    handle.update?.(t, dt);
+    guard("how they play", () => controls.setMoving(playingAs()));
+    // Hands, getting about and the menu button first (the headset's input guards its own parts too).
+    guard("hands and the menu button", () => input!.update(dt));
+    guard("panels", () => {
+      panels!.update(t, dt);
+      // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
+      // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
+      // most often for it.
+      const busy = panels!.keyboard.open || panels!.library.showing;
+      if (busy && !wasBusy) {
+        steppedAside = xrConsole.open;
+        xrConsole.setOpen(false);
+      }
+      if (!busy && wasBusy && steppedAside && renderer.xr.isPresenting) xrConsole.setOpen(true);
+      if (!busy) steppedAside = false;
+      wasBusy = busy;
+    });
+    guard("the crossing", () => crossing.update(t, dt));
+    guard("walking", () => {
+      camera.getWorldPosition(head);
+      // Steps are made from how far the visitor was moved, not from how their head sways.
+      // And not while they are in the air.
+      if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
+      movedFrom.copy(rig.position);
+      rig.position.y = floorY + jump.update(dt);
+    });
+    guard("people", () => {
+      // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
+      presence.setHidden(crossing.state !== "none");
+      presence.update(dt);
+    });
+    guard("the place", () => {
+      environment.update(t);
+      for (const a of alloys) a.tick(t);
+      for (const f of figures) f.tick(t);
+      for (const docent of docents) docent.step(dt);
+    });
+    guard("the world's own update", () => {
+      if (worldUpdateBroken) throw new Error("a trial's world update, thrown every frame");
+      handle.update?.(t, dt);
+    });
+    // Set by the steps below (as casts, so the checker doesn't take them for null after a step that set them).
     let aimed = -1;
-    let tile: { door: number; offer: Offer } | null = null;
-    let panelAimed: string | null = null;
-    let hover: [number, number] | null = null;
-    let going: readonly (readonly [number, number])[] | null = null;
+    let tile = null as { door: number; offer: Offer } | null;
+    let panelAimed = null as string | null;
+    let hover = null as [number, number] | null;
+    let going = null as readonly (readonly [number, number])[] | null;
     reticle.visible = false;
     if (renderer.xr.isPresenting) {
-      dragLook.update(dt, { walking: false, active: false });
-      let button: string | null = null;
+      guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
+      let button = null as string | null;
       for (const c of controllers) {
         if (!c.visible) continue;
-        const door = aimFrom(c);
-        tile = offerAt() ?? tile;
-        const key = panels!.keyboard.pick(raycaster);
-        const onMenu = key ? null : xrConsole.pick(raycaster);
-        if (onMenu) {
-          button = onMenu;
-          continue;
-        }
-        const onPanel = key ?? panels!.pick(raycaster);
-        if (onPanel) {
-          panelAimed = onPanel;
-          continue;
-        }
-        if (door >= 0) aimed = door;
-        const spot = door >= 0 ? null : floorUnder();
-        if (spot) {
-          reticle.position.set(spot.x, 0.02, spot.z);
-          reticle.visible = true;
-          // Dim while the last step is still being paid for: a press now would do nothing.
-          (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
-        }
+        // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
+        let onMenu = null as string | null;
+        let onPanel = null as string | null;
+        guard("pointing at the menu", () => {
+          aimFrom(c);
+          const key = panels!.keyboard.pick(raycaster);
+          onMenu = key ? null : xrConsole.pick(raycaster);
+          onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
+        });
+        guard("pointing at doors and the floor", () => {
+          const door = aimFrom(c);
+          tile = offerAt() ?? tile;
+          if (onMenu || onPanel) return;
+          if (door >= 0) aimed = door;
+          const spot = door >= 0 ? null : floorUnder();
+          if (spot) {
+            reticle.position.set(spot.x, 0.02, spot.z);
+            reticle.visible = true;
+            // Dim while the last step is still being paid for: a press now would do nothing.
+            (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
+          }
+        });
+        if (onMenu) button = onMenu;
+        else if (onPanel) panelAimed = onPanel;
       }
-      xrConsole.aim(button);
+      guard("the menu", () => xrConsole.aim(button));
     } else {
-      // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
-      if (fps!.update(dt)) {
-        pointer.set(0, 0);
-        dragLook.update(dt, { walking: false, active: false });
-      } else {
-        walk(dt);
-        stroll.update(dt);
-        // Walking, by a tap or by the keys, brings the view back level.
-        const keyed = ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown"].some((k) => keys.has(k));
-        dragLook.update(dt, { walking: stroll.going || keyed, active: true });
-        // They face the way they walk, so the next press ahead is a press where they are looking. Not while they
-        // are turning the view themselves.
-        if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
-      }
-      raycaster.setFromCamera(pointer, camera);
-      panelAimed = panels!.pick(raycaster);
-      aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
-      tile = panelAimed || aimed >= 0 ? null : offerAt();
-      // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
-      if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed ? "pointer" : "grab";
-      // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
-      // there is nothing to hover with, so only where they are going is marked.
-      const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
-      if (!mayHover) hoverKept = null;
-      else if (hoverTick++ % 3 === 0) {
-        // Looked for every third frame: finding what is in the way means looking at everything in the place.
-        const spot = floorUnder();
-        // Where a press would lead: from their feet standing, from the end of the path they are walking.
-        const led = spot ? stroll.reach(floorHit.x, floorHit.z) : null;
-        hoverKept = led && floorIsClear() && canStand(led[0], led[1]) ? led : null;
-      }
-      hover = hoverKept;
-      going = fps!.enabled ? null : stroll.path;
+      guard("walking and looking", () => {
+        // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
+        if (fps!.update(dt)) {
+          pointer.set(0, 0);
+          dragLook.update(dt, { walking: false, active: false });
+        } else {
+          walk(dt);
+          stroll.update(dt);
+          // Walking, by a tap or by the keys, brings the view back level.
+          const keyed = ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown"].some((k) => keys.has(k));
+          dragLook.update(dt, { walking: stroll.going || keyed, active: true });
+          // They face the way they walk, so the next press ahead is a press where they are looking. Not while they
+          // are turning the view themselves.
+          if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
+        }
+      });
+      guard("pointing", () => {
+        raycaster.setFromCamera(pointer, camera);
+        panelAimed = panels!.pick(raycaster);
+        aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
+        tile = panelAimed || aimed >= 0 ? null : offerAt();
+        // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
+        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed ? "pointer" : "grab";
+        // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
+        // there is nothing to hover with, so only where they are going is marked.
+        const mayHover = !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
+        if (!mayHover) hoverKept = null;
+        else if (hoverTick++ % 3 === 0) {
+          // Looked for every third frame: finding what is in the way means looking at everything in the place.
+          const spot = floorUnder();
+          // Where a press would lead: from their feet standing, from the end of the path they are walking.
+          const led = spot ? stroll.reach(floorHit.x, floorHit.z) : null;
+          hoverKept = led && floorIsClear() && canStand(led[0], led[1]) ? led : null;
+        }
+        hover = hoverKept;
+        going = fps!.enabled ? null : stroll.path;
+      });
     }
-    marks.update({ hover, from: [head.x, head.z], path: going, t });
-    // Walking into a doorway goes through it, on foot or in a headset, with nothing brought up first.
-    const through = state.ready ? walkedInto() : -1;
-    if (through >= 0) void go(through, "walked");
-    panels!.aim(panelAimed);
-    xrConsole.update(dt, camera, renderer.xr.isPresenting);
-    // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-    if (panels!.keyboard.open) xrConsole.group.visible = false;
-    const at = gates[aimed];
-    const rated = at ? doorRatings.words(coordinateOf(at.place)) : "";
-    // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
-    const beside = tile ? gates[tile.door]! : null;
-    if (tile && beside) controls.setTarget(`${tile.offer.name}: ${beside.door.label}`, [tile.offer.words]);
-    // Pointed at the shut gate: what it is and why it is shut, beside the controls like anything pointed at.
-    else if (!at && !panelAimed && gate && gateAimed()) controls.setTarget("The way in", [gate.why]);
-    else controls.setTarget(at ? `${at.door.label}, at ${host(at.place.url)}` : "", rated ? [rated] : []);
-    gates.forEach((g, i) => {
-      g.gate.offers.point(tile && tile.door === i ? tile.offer : null, renderer.xr.isPresenting);
-      g.gate.aimed = i === aimed ? 1 : 0;
-      g.gate.update(t, dt);
+    guard("marks and doorways", () => {
+      marks.update({ hover, from: [head.x, head.z], path: going, t });
+      // Walking into a doorway goes through it, on foot or in a headset, with nothing brought up first.
+      const through = state.ready ? walkedInto() : -1;
+      if (through >= 0) void go(through, "walked");
+      panels!.aim(panelAimed);
     });
-    renderer.render(scene, camera);
+    guard("the menu", () => {
+      xrConsole.update(dt, camera, renderer.xr.isPresenting);
+      // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
+      if (panels!.keyboard.open) xrConsole.group.visible = false;
+    });
+    guard("what is pointed at", () => {
+      const at = gates[aimed];
+      const rated = at ? doorRatings.words(coordinateOf(at.place)) : "";
+      // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
+      const beside = tile ? gates[tile.door]! : null;
+      if (tile && beside) controls.setTarget(`${tile.offer.name}: ${beside.door.label}`, [tile.offer.words]);
+      // Pointed at the shut gate: what it is and why it is shut, beside the controls like anything pointed at.
+      else if (!at && !panelAimed && gate && gateAimed()) controls.setTarget("The way in", [gate.why]);
+      else controls.setTarget(at ? `${at.door.label}, at ${host(at.place.url)}` : "", rated ? [rated] : []);
+    });
+    guard("the doors", () =>
+      gates.forEach((g, i) => {
+        g.gate.offers.point(tile && tile.door === i ? tile.offer : null, renderer.xr.isPresenting);
+        g.gate.aimed = i === aimed ? 1 : 0;
+        g.gate.update(t, dt);
+      }),
+    );
+    guard("drawing", () => {
+      renderer.render(scene, camera);
+      drawn++;
+    });
   });
   // Out of a door, if they came through one. A browser may hold this back until their first touch.
   if (context) sounds.play("arrive");
   state.ready = true;
   worldOpened();
 }
+
+/** What a visitor is told, once a visit, when a part of the world's frame fails and is left out (the rest goes on). */
+export const WORLD_PART_STOPPED = "Part of this world stopped working. The menu and the way out still work.";
 
 function host(url: string): string {
   const chk = checkDestination(url);
