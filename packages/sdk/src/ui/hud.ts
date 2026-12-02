@@ -427,6 +427,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host([data-presence="quiet"]) .quiet { display: grid; }
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
+:host([data-pad]) .bar { display: none !important; }
 :host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
 :host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
@@ -436,6 +437,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* With no hotbar under it, the sheet opens in the middle of the bottom edge, clear of the corners. */
 :host(:not([data-bar])) .sheet { bottom: max(72px, env(safe-area-inset-bottom)); }
 :host(:not([data-bar])) .says { bottom: max(72px, env(safe-area-inset-bottom)); }
+/* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
+:host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
@@ -566,8 +569,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const title = el("b");
   const address = el("span", { class: "mono" });
   const id = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
-  /** Whether the bar is shown: in full, and in quiet where the visit started by touch. */
-  const barShown = (presence: string) => presence === "full" || (presence === "quiet" && startingForm() === "touch");
+  /**
+   * Whether the bar is shown: in full, and in quiet where the visit started by touch; never while a touch screen's
+   * stick and buttons are up (the owner, 2026-12-02: stepped aside while a game is played, upright and on its side).
+   */
+  const barShown = (presence: string, pad = false) => !pad && (presence === "full" || (presence === "quiet" && startingForm() === "touch"));
   // The menu's button is the mark, with no words, in every form (the owner, 2026-11-24: "can we use this menu icon
   // everywhere? With no text? Still have the color changes of course."). Its name is still read aloud, and its key
   // still opens it; a hint says both on hover with a mouse (the owner: "Yes, hover hint"), and nowhere else.
@@ -1563,7 +1569,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // on his phone: "On mobile I can't see the menu bar in the arcade"). Quiet keeps the keyboard for play; a touch
     // screen has none, and without the bar nothing is there to press for what it carries. By the form the visit
     // started in, which doesn't change during it, so the bar never comes and goes as a hand moves to a mouse.
-    host.toggleAttribute("data-bar", barShown(view.presence));
+    host.toggleAttribute("data-bar", barShown(view.presence, view.pad));
+    // A touch screen's stick and buttons up: the bar steps aside, whatever the presence.
+    host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
     host.classList.toggle("no-menu-key", view.keys.menu === null);
     host.classList.toggle("no-hotbar-keys", !view.keys.hotbar);
@@ -1616,7 +1624,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
     const here = view.sections.find((s) => s.id === section);
     // A tab is kept on the bar only where there is a bar.
-    pinIt.hidden = !here || !barShown(view.presence);
+    pinIt.hidden = !here || !barShown(view.presence, view.pad);
     pinIt.setAttribute("aria-pressed", String(!!here?.pinned));
     pinIt.disabled = !here?.pinned && view.pinsFull;
     pinWords.textContent = here?.pinned ? "On your bar. Take it off" : view.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
@@ -2163,7 +2171,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         .map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }));
     },
     cover() {
-      if (host.hidden || !barShown(controls.presence)) return { top: 0, bottom: 0, left: 0, right: 0 };
+      if (host.hidden || !barShown(controls.presence, controls.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
       const low = bar.getBoundingClientRect();
       const high = id.getBoundingClientRect();
       // The controls, and not the words about what is pointed at: those come and go as the pointer moves, and a

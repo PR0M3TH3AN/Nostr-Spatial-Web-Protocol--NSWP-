@@ -280,6 +280,8 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
+  pad: boolean;
   corner: Corner;
   keys: UiKeys;
   sections: UiSectionView[];
@@ -344,6 +346,14 @@ export interface Controls {
    * the moment it ends. For the length of a round only, never a whole visit.
    */
   setPlaying(on: boolean): void;
+  /**
+   * A touch screen's stick and buttons are up, or put away (touch-pad.ts): set by the offer when a place's pad is
+   * taken and when it is put away. While they are up the bar steps aside, upright and on its side alike (the owner,
+   * 2026-12-02); the rest stays.
+   */
+  setPad(on: boolean): void;
+  /** Whether a touch screen's stick and buttons are up. */
+  readonly pad: boolean;
   /** Which corner the quiet mark sits in. */
   setCorner(corner: Corner): void;
   /** Which keys the HUD answers to. */
@@ -550,6 +560,18 @@ export function cleanLoading(state: { fraction?: unknown; words?: unknown } | nu
   return { fraction, words };
 }
 
+/** Each controls' keeper of meanings, for the kit's own touch pad (`padMeanings`): not a world's to reach. */
+const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] }>();
+
+/**
+ * For the kit's own touch pad, which the page makes (touch-pad.ts): which meanings some world means now, for which
+ * buttons to show, and a button's meaning given as a key gives it. Not on `Controls`: a world has `means.mean` and its
+ * own list, and nothing else needs these.
+ */
+export function padMeanings(controls: Controls): { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] } {
+  return hubs.get(controls) ?? { give: () => {}, meant: () => [] };
+}
+
 export function createControls(opts: ControlsOptions): Controls {
   const sections: UiSection[] = STANDARD.map((s) => ({ ...s }));
   for (const s of opts.sections ?? []) addSection(s);
@@ -627,6 +649,7 @@ export function createControls(opts: ControlsOptions): Controls {
   let loading: UiLoading | null = null;
   let presence: Presence = PRESENCES.includes(opts.presence as Presence) ? (opts.presence as Presence) : "full";
   let playing = false;
+  let padUp = false;
   /** How the controls are drawn: hidden where the world chose it, quiet while a round is played, else full. */
   const drawnAs = (): Presence => (presence === "hidden" ? "hidden" : playing ? "quiet" : "full");
   let corner: Corner = CORNERS.includes(opts.corner as Corner) ? (opts.corner as Corner) : "top-left";
@@ -791,6 +814,7 @@ export function createControls(opts: ControlsOptions): Controls {
         presence: drawnAs(),
         level: presence,
         playing,
+        pad: padUp,
         corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -812,6 +836,7 @@ export function createControls(opts: ControlsOptions): Controls {
         moving: () => movingAs,
         showing: () => controls.view().sections.map((x) => x.id),
         subscribe: (fn) => controls.subscribe(fn),
+        setPad: (on) => controls.setPad(on),
       });
       return offers(o);
     },
@@ -820,6 +845,14 @@ export function createControls(opts: ControlsOptions): Controls {
     },
     meantThings() {
       return meansHub.things();
+    },
+    setPad(on) {
+      if (on === padUp) return;
+      padUp = on;
+      changed();
+    },
+    get pad() {
+      return padUp;
     },
     meanOn(meaning, thing) {
       meansHub.meanOn(meaning, thing);
@@ -899,6 +932,7 @@ export function createControls(opts: ControlsOptions): Controls {
         theme = resolveTheme(opts.theme, visitor);
       } },
   );
+  hubs.set(controls, meansHub);
   return controls;
 }
 

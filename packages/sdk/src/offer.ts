@@ -7,6 +7,8 @@
  * - **A row in Moving, with "Not now" beside it.** In the kit's own menu, where a world stands alone, the same row
  *   leads the bar too. Under a client (menu-above.ts), only the rows go up: the bar's is never said upward.
  * - **Nothing in a headset:** the hands are already the controls. The world is told `taken: false` at once.
+ * - **Taken on a touch screen,** the kit's own stick and buttons come up (`setPad`, touch-pad.ts) until the place is
+ *   left; at a casual desk, the intense way.
  *
  * And the order: the kit's own questions first (how they move, BitLogin's asks): an offer waits while one is up or
  * due, and is never drawn over one. One offer at a time: the next waits for the first to be taken, turned down or put
@@ -61,6 +63,8 @@ export interface OfferHost {
   showing(): string[];
   /** Be told when the controls change. Returns how to stop. */
   subscribe(fn: () => void): () => void;
+  /** The kit's own stick and buttons up on a touch screen, or put away (touch-pad.ts). */
+  setPad?(on: boolean): void;
 }
 
 interface Entry {
@@ -81,6 +85,9 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
   /** The kinds turned down this visit: a later offer of one comes up already turned down. */
   const declined = new Set<"pad" | "intense">();
   let next = 1;
+  /** The pad offers taken and not yet put away: the kit's stick and buttons are up while there is one. */
+  const padsTaken = new Set<number>();
+  const tellPad = () => host.setPad?.(padsTaken.size > 0);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopWatching: (() => void) | null = null;
 
@@ -103,6 +110,11 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
     host.remove(id.notNow);
     // Asked for: that kind is theirs again for the visit.
     if (e.kind) declined.delete(e.kind);
+    // Taken on a touch screen: the kit's own stick and buttons come up, until the place is left.
+    if (e.kind === "pad") {
+      padsTaken.add(e.n);
+      tellPad();
+    }
     answer(e, true);
     settle(e);
   };
@@ -176,6 +188,7 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
         host.remove(id.show);
         host.remove(id.notNow);
         if (e.taken === null) answer(e, false);
+        if (padsTaken.delete(e.n)) tellPad();
         settle(e);
       },
     };

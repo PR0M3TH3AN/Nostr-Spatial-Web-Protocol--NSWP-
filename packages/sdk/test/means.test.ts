@@ -2,7 +2,7 @@
 // docs/plans/intent-in-every-mode.md, step 2). The page's key events are stand-ins.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MEANT_THINGS_MOST } from "../src/means.js";
-import { createControls } from "../src/ui/model.js";
+import { createControls, padMeanings } from "../src/ui/model.js";
 
 const handlers = new Map<string, Set<(e: unknown) => void>>();
 const g = globalThis as unknown as { addEventListener?: unknown; removeEventListener?: unknown };
@@ -163,5 +163,22 @@ describe("a world's meanings, heard from the table", () => {
     } finally {
       console.warn = was;
     }
+  });
+
+  it("hears a touch pad's button as a key is heard: its meaning, held and let go; nothing a world doesn't mean", () => {
+    const controls = createControls({ title: "The Range" });
+    const means = controls.means([{ meaning: "fire" }, { meaning: "crouch" }]);
+    const heard: [string, unknown][] = [];
+    means.on("fire", (v) => void heard.push(["fire", v]));
+    means.on("crouch", (v) => void heard.push(["crouch", v]));
+    const pad = padMeanings(controls);
+    expect(pad.meant().sort()).toEqual(["crouch", "fire"]);
+    pad.give("fire", true);
+    pad.give("fire", false);
+    pad.give("crouch", true);
+    pad.give("reload", true);
+    expect(heard).toEqual([["fire", true], ["fire", false], ["crouch", true]]);
+    means.done();
+    expect(pad.meant()).toEqual([]);
   });
 });

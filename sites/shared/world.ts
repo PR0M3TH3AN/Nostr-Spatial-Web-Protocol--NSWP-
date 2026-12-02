@@ -15,7 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, padMeanings, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -176,6 +176,8 @@ export interface WorldConfig {
 }
 
 type TestHooks = {
+  /** The kit's touch pad: whether it is up, and each part's words and box. */
+  touchPad?: () => ReturnType<TouchPad["info"]> | null;
   /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
   worldPlay?: () => WorldPlay | null;
   /** A trial's: the world's own `update` throws every frame from now on (true), or is its own again (false). */
@@ -1174,6 +1176,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
+  /** A touch screen's stick and buttons, made once the room's play is (touch-pad.ts); up while a place's pad is taken. */
+  let touchPad: TouchPad | null = null;
   const stride = new THREE.Vector3();
   const walk = (dt: number) => {
     const forward = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
@@ -1183,11 +1187,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       stroll.stop(); // a walk a tap began turns them its own way
       rig.rotation.y += turn * KEY_TURN * dt;
     }
-    if (!forward && !strafe) return;
+    // A touch screen's stick (touch-pad.ts): as far as it is pushed, and pushed right out, a run.
+    const stick = touchPad?.up ? touchPad.stick : null;
+    const pushed = !!stick && (stick.x !== 0 || stick.y !== 0);
+    if (!forward && !strafe && !pushed) return;
     stroll.stop(); // the keys take over from a walk a tap began
     // Shift runs, moving the casual way as it does the intense way.
-    const pace = 2.4 * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? RUN : 1);
-    stride.set(strafe, 0, -forward).normalize().multiplyScalar(pace * dt).applyAxisAngle(yawAxis, rig.rotation.y);
+    const pace = 2.4 * (keys.has("ShiftLeft") || keys.has("ShiftRight") || (pushed && stick!.run) ? RUN : 1);
+    if (forward || strafe) stride.set(strafe, 0, -forward).normalize();
+    else stride.set(stick!.x, 0, -stick!.y).clampLength(0, 1);
+    stride.multiplyScalar(pace * dt).applyAxisAngle(yawAxis, rig.rotation.y);
     // Try the whole step, then each direction alone, so a visitor slides along an edge instead of sticking to it.
     if (canStand(head.x + stride.x, head.z + stride.z)) rig.position.add(stride);
     else if (canStand(head.x + stride.x, head.z)) rig.position.x += stride.x;
@@ -1218,11 +1227,27 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const heldClearOf = (): { x: number; y: number; w: number; h: number }[] => [
     ...hud.bounds().filter((b) => b.y + b.height >= innerHeight - 24).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })),
     ...(itemControls?.thumbs().buttons ?? []).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
+    // And the kit's own stick and buttons, while they are up.
+    ...(touchPad?.info().parts ?? []).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
   ];
   /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
   let trialHold: ViewHold | null = null;
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold ?? (touchPad?.up && innerHeight >= innerWidth ? HELD_HOLD_TOUCH : null), onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
   playNow = presence.play;
+  // The kit's own stick and buttons on a touch screen, while a place's pad is taken (controls.offer({ pad })): each
+  // button its meaning, and the held item's own press where something is held.
+  touchPad = createTouchPad({
+    fire: (down) => {
+      if (down && presence.play?.does?.use) presence.play.use();
+      padMeanings(controls).give("fire", down);
+    },
+    reload: () => {
+      if (presence.play?.does?.second) presence.play.second();
+      padMeanings(controls).give("reload", true);
+    },
+    crouch: (down) => padMeanings(controls).give("crouch", down),
+  });
+  hooks.touchPad = () => touchPad?.info() ?? null;
   meNow = () => presence.session?.self.pubkey ?? null;
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
@@ -1526,6 +1551,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** The thing a world named that the pointer was last found on (looked for every third frame), and the count. */
   let thingKept: ReturnType<typeof meantAt> = null;
   let thingTick = 0;
+  /** What the touch pad last showed, so it is drawn again only when that changes. */
+  let padShown = "";
   // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
@@ -1686,6 +1713,18 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const through = state.ready ? walkedInto() : -1;
       if (through >= 0) void go(through, "walked");
       panels!.aim(panelAimed);
+    });
+    guard("the touch pad", () => {
+      // Up on a touch screen while a place's pad is taken, out of a headset and with the menu put away.
+      const meant = padMeanings(controls).meant();
+      const does = presence.play?.does ?? null;
+      const want = controls.pad && currentForm() === "touch" && !renderer.xr.isPresenting && !hud.open;
+      const buttons = want ? { fire: does?.use || (meant.includes("fire") ? "Fire" : ""), reload: does?.second || (meant.includes("reload") ? "Reload" : ""), crouch: meant.includes("crouch") ? "Crouch" : "" } : null;
+      const key = buttons ? `${buttons.fire}|${buttons.reload}|${buttons.crouch}|${controls.theme.accent}` : "";
+      if (key !== padShown) {
+        padShown = key;
+        touchPad?.show(buttons, controls.theme);
+      }
     });
     guard("a meaning walked to", () => {
       // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
