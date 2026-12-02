@@ -151,3 +151,16 @@ throw and a real phone are untried. Not in the kit.
   later (a strike and a block in a headset, a place's offer, the phone's
   pad) now or after his Quest checks.
 
+## 2026-12-02: carry on with the plan (the owner)
+
+- **Live since kit 0.109.1:** the Grove's ball to throw (his "Yes, add the
+  ball"), each visitor's own, a headset's only for now.
+- Asked "Carry on building the controls plan now, or hold until you've
+  tried your Quest checks?", with holding recommended by the orchestrator
+  (ten Quest checks on headset work are untried), he said: "Carry on now".
+  Briefed to the builder the same day: the plan's step 4 (a headset's
+  strike and block), step 5 (a place's offer, the casual desk's clicks),
+  then step 6's pictures of the phone's pad with the held thing, the bar
+  stepped aside and kept small, for him to choose from before any code.
+  Steps 7 and 8 wait.
+
