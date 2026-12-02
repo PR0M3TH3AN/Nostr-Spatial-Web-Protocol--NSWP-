@@ -63,3 +63,19 @@ Two things a page can do, both the browser's own:
   the builder as a small piece of its own, ahead of the controls plan's
   step 5.
 
+## 2026-12-02, later still: it holds in his Brave, and Ctrl is crouch (D196)
+
+- **Tried by the owner in his own Brave:** in full screen with the keys
+  held, the window "Stays open". So Brave holds the keys as Chrome does,
+  and the guard works where it can.
+- **His word on crouch:** "ctrl for crouch should be the default all the
+  time in full screen or not." Said of the playground; taken for the kit's
+  table too when this piece is built: crouch at a desk, intense and casual,
+  is the left Ctrl, held, with C as well (it was C, held, by the
+  orchestrator's choice of 2026-12-01). The view's height going down with
+  it at a casual desk is the kit's to do.
+- **So this entry's piece is wanted with it,** not after: with crouch on
+  Ctrl, Ctrl+W in an ordinary tab is one slip from a closed tab. The kit
+  can ask before leaving anywhere, and hold the keys in full screen.
+  Whether to plan it next is put to the owner.
+
