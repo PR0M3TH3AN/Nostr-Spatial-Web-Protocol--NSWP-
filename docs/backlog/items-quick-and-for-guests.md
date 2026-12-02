@@ -182,3 +182,24 @@ breaks nothing in the kit; the one write a world will have is `bagAdd`.
 and colours, was wrong: neither is written today.) Briefed to BitLogin,
 to build after its `bagAdd` release is live.
 
+
+## 2026-12-02: the kit's side of `bagAdd`, briefed
+
+- **Asked:** the orchestrator, with the owner's "Yes" to its list
+  (2026-12-02), after kit 0.112.0. BitLogin's half is live on
+  bitlogin.network (its `docs/bag-add.md`).
+- **Wanted:** in a world opened without BitPortal's shell, a press on a
+  thing the world offers puts it in the bag in the same press (Wanted 1,
+  "One press"), for an account that allowed `items` and for a guest. The
+  sites' and the template's manifests write `items_offered` from what each
+  world offers. Under the shell nothing changes: the shell writes the bag
+  as it does now.
+- **First:** a short proposal to the orchestrator, sent the same day: the
+  names on the kit's side (core's `items` permission, `bagAdd` and its
+  answers, `isBagAdded`, `items_offered` in world.json and the manifest;
+  the SDK's `signer.bagAdd`, `BagOptions.addOne`, `bag.canAdd()`), the
+  press in `bagging.ts` (`bagIt`), and the publish in `bag.ts`. Found
+  meanwhile: no world of ours offers an item today, so which world offers
+  what is asked with it.
+- **Then:** built after the release, so the template takes it with the
+  next vendor.

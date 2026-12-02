@@ -6,6 +6,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **The view goes down with crouch at a desk** (keys held while playing, step 3; SDK `crouch.ts` (`createCrouch`, `Crouch`, `CROUCH_DROP`, `CROUCH_PACE`, `CROUCH_EASE_S`), `fps.ts` (`crouched`), `means.ts` (the hub's `held`), `ui/model.ts` (`heldMeaning`); `trials/crouch-view.mjs`). Where a world means crouch and it is held (Ctrl or C, the phone pad's Crouch button, or a world's own code), the eye goes down 0.45 m, eased over 0.15 s, and back up on release. Walking is half a walk's pace, with no run. At a casual and an intense desk and on a phone; never in a headset. The same in every world. A walk a tap began keeps its own pace.
 
+## 0.112.0
+
 - **A game a slip of the fingers can't close** (keys held while playing, step 2; SDK `keep-open.ts` (`keepOpen`, `GAME_KEYS`, `CANT_HOLD_KEYS`, `KeepOpenOptions`, `KeepOpen`), the entry `nswp-sdk/keep-open`; `ui/fullscreen.ts` (`holdKeys`, `keysHeld`, `canHoldKeys`), `means.ts` (`crouchOnCtrl`, `plainPress`), `leaving.ts`; `trials/keep-open.mjs`). The kit's world page runs it, and a client's page can run the same.
   - While a round is played (`setPlaying`), leaving the page asks first, in the browser's own words. Never through the kit's own ways out: a door, home, the doors, the page loaded afresh.
   - In full screen at a desk, the game's keys are held with Escape where the browser lets it (Chromium's), so Ctrl+W there is only W. One lock for the page: Escape and the game's keys are asked for together. Given back out of full screen, in a headset, and while the page is hidden. Where the browser can't hold keys (Firefox, Safari), the kit says so once.
