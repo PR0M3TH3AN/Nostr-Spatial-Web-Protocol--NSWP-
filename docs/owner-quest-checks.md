@@ -475,12 +475,11 @@ In any world (the Grove, say), in VR, take the dart blaster in hand from the Bag
 - Known: holding something with no second press (the lantern), both hands' B or Y are still the menu. In the
   Foundry (Godot) B or Y is the menu on either hand for now.
 
-## 25. Throw the Grove's ball (three minutes; once the kit with it is live)
+## 25. Throw the Grove's ball (three minutes; live since kit 0.109.1)
 
 **Why:** a throw in a headset now leaves with your hand's own speed and way, with no help (live since kit
 0.108.0), and nothing in a live world used it. You said "Yes, add the ball": a small ball on a low stand by the
-Grove's hearth, back on its stand 10 seconds after it comes to rest (kit PR 817, merged 2026-12-01, not
-released). Tried only in a made-up headset.
+Grove's hearth, back on its stand 10 seconds after it comes to rest (kit PR 817, live since kit 0.109.1). Tried only in a made-up headset.
 
 In the Grove, in VR:
 

@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## Teamwork: Ask for Cover, Give Cover, Give Rounds (D192, 2026-12-01; free)
+
+- **The owner,** asked which skills next: "Teamwork skills".
+- **Ask for Cover:** reloading, or empty and about to, with an enemy about
+  and a friend up within 20 m, a fighter asks and names the enemy. It rides
+  on whatever else it chose.
+- **Give Cover:** a friend in earshot asks and it has rounds: it fires at
+  where that enemy is. Not held back by Take Turns, so one waiting its turn
+  covers a friend who reloads. Not into a wall.
+- **Give Rounds:** a friend with the same weapon is out and it carries two
+  clips or more: it goes over and hands it half (`Intent.give`, the event
+  `gave`).
+- **All off in every skill set,** the yard's own included; listed on the
+  yard's console, and with the director on taught from wave three.
+- **Checked:** the full gate passed, 1,230 of 1,230 tests in 129 files; five
+  new tests. In a turn-taking squad of three, someone was firing cover for
+  16% of the time anyone was reloading, against none without the skill. The
+  gate's first run caught a miss (two new callout lines not in the list the
+  voice makes ahead; that list now takes every kind of callout). Not
+  measured for winning. Not checked: in the page; the owner's judgment in
+  play. Two who empty together still reload together. On
+  `agents/playground`, not merged.
+- *For agents:* asking and answering go through what a fighter keeps for
+  friends in earshot to read. That is the shape a request should take for
+  agents that talk: a need said by whoever has learned to say it, heard by
+  whoever has learned to answer.
+
 ## With no one to fight: Hunt, Guard and Patrol (D191, 2026-12-01; free)
 
 - **The owner,** asked how to continue: "Skills backlog first".
