@@ -616,6 +616,11 @@ In your Brave, at https://arcade.bitblocks.network, at a desk:
    isn't reloaded.
 
 - Say: which of the three did as said, and what happened instead.
+- Once the next portal release is live (not yet): the same through the portal. At
+  https://portal.bitblocks.network, go through a door into the Arcade, press the
+  portal's own Full screen, click once into the world, then press Ctrl+W. The tab
+  should stay. Nobody can script this either: it is the browser's own shortcut,
+  pressed with a world's frame in focus.
 - Known: the Arcade doesn't use crouch, so Ctrl isn't crouch there. Crouch
   on Ctrl is seen in a world that uses it, and no live world does yet.
 - Known: in Firefox and Safari nothing can hold Ctrl+W; there the kit says
