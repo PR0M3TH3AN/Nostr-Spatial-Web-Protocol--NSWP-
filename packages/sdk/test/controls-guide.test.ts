@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { meaningSaid, type Meaning, type PlayingWay } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openRange } from "../../../docs/examples/controls-in-every-mode.js";
+import { MEANT_THINGS_MOST } from "../src/means.js";
 import { OFFER_WAITS_MS, OFFER_WORDS } from "../src/offer.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -50,6 +51,7 @@ describe("docs/controls-in-every-mode.md", () => {
 
   it("names the kit's own words for an offer", () => {
     for (const words of Object.values(OFFER_WORDS)) expect(text).toContain(`"${words}"`);
+    expect(text).toContain(`at most ${MEANT_THINGS_MOST} things`);
   });
 
   it("its worked example runs against the kit: keys, a press on the ball, an agent, the offer, and leaving", async () => {

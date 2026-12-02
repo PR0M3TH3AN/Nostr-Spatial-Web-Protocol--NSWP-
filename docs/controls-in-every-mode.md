@@ -115,6 +115,9 @@ controls.means([{ meaning: "take", says: "Take the ball", things: [ball] }]).on(
   controls, and a hand.
 - Only the meanings a click gives take things (`CLICKED_MEANINGS`): `use`,
   `interact`, `take`, `let-go`, `fire`, `strike` and `choose`.
+- A meaning takes at most 200 things (`MEANT_THINGS_MOST`). Past it, the rest
+  give nothing, and the console says so once. Name a big place's things a
+  room at a time, with a `means` for each.
 - **Not built:** at an intense desk, F on the thing in the middle of the view.
   F gives `take`, `use` and `interact`, with no thing.
 
@@ -157,15 +160,19 @@ offered.onAnswer((taken) => …);
 offered.done();   // as the place is left
 ```
 
-- **Your line is said once a visit.** Every other word is the kit's own:
-  "Show them" or "Play the intense way" in the Moving tab, with "Not now"
-  beside it. In the kit's own menu the first also leads the bar.
+- **Your line is said once a visit.** Every other word is the kit's own: in
+  the Moving tab, "Show game controls" or "Play the intense way", with
+  "Not now" beside it. In the kit's own menu the first also leads the bar,
+  where the stick and buttons are "Controls".
 - **Taken at a casual desk,** the visitor moves the intense way, by the same
   switch as their own row in Moving.
 - **Taken on a phone,** you are told it was taken. The kit's own stick and
   buttons are not built yet (step 6), so until then your world draws its own.
-- **Turned down,** you are told `false`. It isn't put to them again that
-  visit, and its row stays in Moving for them to ask for it.
+- **Turned down,** you are told `false`, and that kind is turned down for the
+  visit: a later offer of the same kind, whatever its words, comes up already
+  turned down. Its row is in Moving only, nothing is on the bar or said, and
+  you are told `false` at once. The row stays for them to ask for it, and
+  asking takes it.
 - **In a headset there is no offer:** you are told `false` at once.
 - **One offer at a time,** always after the kit's own questions (how they
   move, BitLogin's asks).

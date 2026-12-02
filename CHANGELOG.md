@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Three guides for strangers: controls in every way of playing, making an item, a game with items** (`docs/controls-in-every-mode.md`, `docs/making-an-item.md`, `docs/a-game-with-items.md`, each from `docs/start.md`). Each is written from the kit as it is, names the backlog entry wherever the kit stops, and has a worked example the gate checks, so it can't go stale silently:
+  - the controls guide has a range in a world (`docs/examples/controls-in-every-mode.ts`), run against the kit's controls; its table is checked against the kit's table, cell by cell;
+  - the item guide has the kit's own dart blaster: its words, script and file hashes checked against `items.json`, built and read back by the core; its limits checked against the core's;
+  - the game guide has a round of target practice (`docs/examples/a-round.ts`), run against the kit's controls; the words it says go to the room are checked against the room's.
+  - Two backlog entries for what the guides found missing: `items-made-by-strangers` and `play-from-a-worlds-code`.
+
 - **An offer turned down stays turned down for the visit, by kind; the pad's words; a most for `things`; the click hover looked for every third frame** (SDK `offer.ts` (`OFFER_WORDS.pad` "Show game controls", `padShort` "Controls"), `means.ts` (`MEANT_THINGS_MOST`), `sites/shared/world.ts`; `trials/place-offer.mjs`).
   - After a "Not now", a later offer of the same kind in that visit, whatever its words, comes up already turned down: its row in Moving only, nothing on the bar, nothing said, and the world told `taken: false` at once. Asked for from its row, it is taken, and the kind is the visitor's again.
   - The pad's offer is "Show game controls" in Moving and "Controls" on the bar.
