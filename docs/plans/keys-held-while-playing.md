@@ -1,7 +1,8 @@
 # Crouch on Ctrl, and a game that a slip of the fingers can't close
 
 A plan for `docs/backlog/keys-held-while-playing.md`, planned next after kit 0.111.0 by the owner's answer
-(2026-12-02, "I agree to all. Yes"). No code until the orchestrator answers it.
+(2026-12-02, "I agree to all. Yes"). Answered by the orchestrator, 2026-12-02 (below, "Answered"): built in the
+order written.
 
 ## What the owner asked
 
@@ -43,14 +44,17 @@ A plan for `docs/backlog/keys-held-while-playing.md`, planned next after kit 0.1
   the visitor through one of them, so leaving by a door the visitor chose is never questioned.
 - **The playground asks from the first step, anywhere.** I recommend "while a world says it is being played", as the
   orchestrator's brief had it. A world that is a game says so with `setPlaying` for the length of a round.
-  *Question 1: is that the line, or should the kit ask whenever crouch is meant too?*
+  *Answered: only while a world is being played.*
 
 ## 3. In full screen, hold the game's keys
 
 - **When:** whenever the kit's own page is full screen at a desk, out of a headset, and the browser has the Keyboard
-  Lock API (Chromium's: Chrome, Edge, Brave; not Firefox or Safari). Not only while playing: crouch is on Ctrl
+  Lock API (Chromium's: Chrome, Edge, Brave; not Firefox or Safari).
+- **Typing still works with the keys held:** a chat row, a search, the kit's keyboard. Holding the keys keeps them
+  from the browser's shortcuts, not from the page, and a box being typed in gets every key as before. A trial holds
+  it: text typed into a row with the keys held arrives whole. Not only while playing: crouch is on Ctrl
   whenever a world means it, so Ctrl+W is one slip away whenever the visitor is walking.
-  *Question 2: always in full screen, as above, or only while a world is being played?*
+  *Answered: always in the kit's own full screen at a desk.*
 - **Which keys:** the walking keys and every key of the table at a desk that a browser would act on with Ctrl: W, A,
   S, D, Q, E, R, F, C, G, T, N and Tab (`GAME_KEYS`). Never Escape (the browser keeps it as the way out of full
   screen, and the kit's intense way already gives it the menu), and never M (the menu's key).
@@ -69,7 +73,7 @@ playground's D195. Ctrl+W, Ctrl+T and Ctrl+N a page is not allowed to refuse: on
 - **The world already says when it is being played** (`MenuWorld.playing`, the menu protocol). The shell, whose page
   is the top one and holds the screen (`clientHoldsScreen`), runs 2, 3 and 4 while the world below says so, and holds
   the keys in its own full screen.
-- **One implementation:** the kit gives `keepOpen(o)` (the name is the playground's; *question 3*) from
+- **One implementation:** the kit gives `keepOpen(o)` (the name is the playground's, given) from
   `nswp-sdk/keep-open`, and both the kit's world page and BitPortal's shell use it. Nothing is added to a world
   frame's `allow`, and no new permission is given to a world.
 - **The keys reach the world below as now:** the shell holds them from the browser, and passes them on as it passes
@@ -83,7 +87,7 @@ playground's D195. Ctrl+W, Ctrl+T and Ctrl+N a page is not allowed to refuse: on
   where the visitor crouches with their own body.
 - **Walking while crouched is slower** (`CROUCH_PACE`, 0.5 of a walk), as in the playground.
 - A world hears crouch as now and may do more with it. The kit's part is only the view and the pace.
-  *Question 4: the drop and the pace as above, or a world's to set?*
+  *Answered: the kit's, the same in every world.*
 
 ## The template
 
@@ -104,11 +108,18 @@ name anything the template's page misses.
 4. **The template:** the same, from main, after the release that vendors 1 to 3.
 5. **BitPortal:** the shell runs `keepOpen` on a world's `playing` word (the BitPortal session).
 
-## Questions for the orchestrator
+## Answered (the orchestrator, 2026-12-02)
 
-1. Ask before leaving only while a world is being played (recommended), or also whenever crouch is meant?
-2. Hold the keys whenever the page is full screen at a desk (recommended, since crouch is on Ctrl everywhere), or
-   only while playing?
-3. Names: `keepOpen`, `GAME_KEYS`, `CROUCH_DROP`, `CROUCH_PACE`, `MeaningBinding.also`, the entry
+1. **Ask before leaving: only while a world is being played.** Crouch is only heard where a world means it, and a
+   world that means crouch is one that says it is being played. A question on every visit to a quiet world would
+   teach people to click past it. The kit's own ways out never ask.
+2. **Hold the keys whenever the kit's own full screen is on at a desk,** so Ctrl is crouch and never Ctrl+W there.
+   Escape stays the browser's. Typing (a chat row, a search) still works with the keys held, and is tested (3, above).
+3. **Names given:** `keepOpen`, `GAME_KEYS`, `CROUCH_DROP`, `CROUCH_PACE`, `MeaningBinding.also`, the entry
    `nswp-sdk/keep-open`.
-4. The view's drop (0.45 m) and the crouched pace (0.5 of a walk): the kit's, as proposed, or a world's to set?
+4. **The drop and the pace are the kit's,** the same in every world (the owner's standing word: the kit is
+   consistent for everyone). No world sets them now; if a game asks later, it comes to the orchestrator.
+
+**How it goes:** built in the order above. The core table, the hub and the vectors come to the orchestrator as a
+pull request. The shell's part goes to the BitPortal session through the orchestrator once the kit's part is
+merged.
