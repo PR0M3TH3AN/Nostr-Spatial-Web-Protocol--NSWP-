@@ -136,3 +136,18 @@ throw and a real phone are untried. Not in the kit.
   fountain, and whether to go on with the plan's steps 4 and later now or
   after his Quest checks.
 
+## 2026-12-01: a ball to throw in the Grove (the owner)
+
+- A headset's throw (the hand's own speed, plan step 3) is live since kit
+  0.108.0 and nothing in a live world used it. The builder suggested a small
+  ball by the Grove's fountain that goes back to its stand once it has
+  rested, so the owner can try the throw on his Quest. Asked "Add a small
+  ball to throw by the Grove's fountain, so you can try the VR throw?", he
+  said: "Yes, add the ball". Briefed to the builder the same day: the
+  Grove's own thing, made in code, back on its stand 10 s after it rests.
+- **Live since kit 0.109.0:** a headset's second press on the holding
+  hand's B or Y (his "B or Y").
+- **Still his to answer:** whether to go on with the plan's steps 4 and
+  later (a strike and a block in a headset, a place's offer, the phone's
+  pad) now or after his Quest checks.
+
