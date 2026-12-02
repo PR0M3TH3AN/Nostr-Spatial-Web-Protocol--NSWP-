@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.109.1
+
 - **A ball to throw in the Grove** (the owner, 2026-12-01: "Yes, add the ball"; `sites/grove/src/main.ts`; `trials/grove-ball.mjs`). A small ball on a low stand in front of the hearth, made in code. In a headset it is taken with the grip and thrown with the hand's own speed and way (`release: "throw"`); it rests on the floor, and is back on its stand 10 s after it came to rest, or at once if it is ever off the Grove's ground (15 m from the hearth) or below it. At a desk and on a phone it is a ball on a stand. It is each visitor's own: nobody else sees it thrown.
 - **A headset's throw timed by the clock** (SDK `input.ts`): the hand's samples were timed by the world's steps, each no more than a tenth of a second however long a frame took, so on a page that stalled mid-swing a throw read too fast. Found by the ball's trial, on a page drawing four frames a second.
 
