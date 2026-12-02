@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## With no one to fight: Hunt, Guard and Patrol (D191, 2026-12-01; free)
+
+- **The owner,** asked how to continue: "Skills backlog first".
+- **Guard:** keeps a post (given, or where it stood when taught) and goes
+  no further from it than its leash, whatever else it does.
+- **Patrol:** with nothing to do, walks its route, pausing at each place;
+  breaks off at a sight or a shot and resumes after.
+- **Hunt:** the wave yard's "go looking" wrapper, now a skill; on in the
+  yard, so it plays as before, and the wrapper is gone.
+- **All three ride on whatever else was chosen,** so no other skill knows
+  of them and a director can teach or take any of them. Off in every skill
+  set measured before.
+- **A new event, `spotted`** (a hostile's first sight of the player): the
+  yard's rules use it, and now teach the last one of a wave to guard where
+  it stands.
+- **Checked:** the full gate passed, 1,225 of 1,225 tests in 128 files,
+  the build and the dist check: the first full gate since D183's, covering
+  D184 to D191. Seven new tests; in the page the yard plays with the
+  director off and on, no page error, and the event reached the director.
+  Not checked: how the hostiles look to a person; Patrol has no level using
+  it yet. On `agents/playground`, not merged.
+- *For agents:* what an agent does with nothing to do is three skills, not
+  game code; a world's maker picks sentries, walkers or hunters for each
+  agent, and a director can change it mid-game.
+- *For worlds, nothing proposed:* a post and a route are two fields on a
+  body; a world's declarations could carry them as they carry seats.
+
 ## The yard's waves sent by its director's rules (D190, 2026-12-01; free)
 
 - **The owner,** asked what the director should take over next: "Waves as
