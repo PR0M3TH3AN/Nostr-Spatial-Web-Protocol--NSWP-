@@ -157,16 +157,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "import.helpWords",
-      "reason": "The kit's words on how to move, after the world's own sentence in Help. The template's Help says the world's summary only. Not yet brought across: not briefed (the-template-keeps-up-with-our-worlds).",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.ripplePortal",
-      "reason": "A doorway's water ripples where someone went through it, or where the visitor touches it. Not yet brought across: not briefed (the-template-keeps-up-with-our-worlds).",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "import.keepOpen",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
       "accepted": "2026-12-02"
