@@ -190,5 +190,28 @@ urgent (a live fault), it goes first.
 | [bitgate](bitgate.md) | BitGate deciding who may sell, be paid, and be shown | BitGate | briefed |
 | [private-worlds-by-invitation](private-worlds-by-invitation.md) | A world by invitation: its owner's own list of who may come in, and who may not | NSWP builder (kit); BitGate (the list's shape); BitPortal (client) | building (block list and by-invitation live since kit 0.78.1; the owner's screen merged, NSWP 319, tried against BitLogin's real signer; the sealed kind and BitPortal hiding doors left) |
 | [worlds-open-in-their-home-client](worlds-open-in-their-home-client.md) | Our worlds open inside the portal at load, so signing in is BitLogin's panel, never a popup, on desktop and phone; a world names its home client, and one that names none keeps BitLogin's window; no remote kit script | NSWP builder (kit); BitPortal (its shell); the template | asked; agreed by the owner 2026-11-25, after `family` |
+| [agents-playground-world](agents-playground-world.md) | An agents playground world: each demo as an area to walk around in | the agents session; the kit and BitPortal for a hosted world | the local world is built; a hosted world with a door is the owner's to start |
+| [branching-conversations](branching-conversations.md) | Branching conversations with agents, at every tier | the agents session | first piece built in the playground |
+| [docent-as-the-player](docent-as-the-player.md) | The Docent as the player's body | the 3D artist; NSWP builder (kit) | phase 2 live (kit 0.107.0); not tried on a real headset |
+| [hats](hats.md) | Hats: head toppings for the Docent, as items | the 3D artist; the kit; BitPortal | built by the artist; publishing them is the owner's step |
+| [how-things-are-held](how-things-are-held.md) | Things say where they are held from | NSWP builder (kit) | live (kit 0.106.0); signing the six starter items again is the owner's step |
+| [item-pictures-fast](item-pictures-fast.md) | An item's picture in the menu at once | NSWP builder (kit); BitPortal | live (kit 0.103.0 to 0.104.0) |
+| [items-quick-and-for-guests](items-quick-and-for-guests.md) | Items: quick to take and hold, for guests too, kept through a door | NSWP builder (kit); BitPortal | live faults fixed; one left (a bag not looked for again) |
+| [portal-water](portal-water.md) | Portals with a water surface, and a ripple where someone walks through | NSWP builder (kit) | live (kit 0.100.0) |
+| [twelve-games](twelve-games.md) | Twelve games: from the playground to real game-like situations | the orchestrator (plan); the agents session | planned (`docs/plans/twelve-games.md`); the wave yard built in the playground |
+| [intent-in-every-mode](intent-in-every-mode.md) | What a player means, the same in every way of playing | NSWP builder (kit) | building: steps 1 to 5 merged; step 6 (the phone's pad) waits for the owner's choice of bar |
+| [keys-held-while-playing](keys-held-while-playing.md) | The browser's close shortcuts don't end a game; crouch on Ctrl | the agents session (playground); then the kit and BitPortal | built in the playground; the kit's half waits for the owner |
+| [kit-plugin-on-tessera](kit-plugin-on-tessera.md) | A plugin on Tessera that teaches an agent to build on the kit | the orchestrator (the bundle); NSWP builder (guides) | building: first cut merged (`plugins/bitportal-kit/`); not published |
+| [guides-for-items-and-games](guides-for-items-and-games.md) | Guides a builder can follow: items, games, controls | NSWP builder | merged (PR 844) |
+| [agents-for-world-builders](agents-for-world-builders.md) | Agents a world's builder can use: out of the playground, into the kit | a design first (agents session, orchestrator, NSWP builder) | asked |
+| [a-look-for-agents](a-look-for-agents.md) | A look for agents: a body a world gives a non-player | NSWP builder (kit); the 3D artist | asked |
+| [a-worlds-hud](a-worlds-hud.md) | A world's own HUD, drawn like the kit's | NSWP builder (kit) | asked |
+| [items-shared-on-tessera](items-shared-on-tessera.md) | Items stay signed notes; Tessera carries the how-to | the owner | answered: nothing to build |
+| [levels-in-one-world](levels-in-one-world.md) | Many levels in one world | a design first; then the kit, the template, BitPortal | asked |
+| [kit-plugin-cut-with-each-release](kit-plugin-cut-with-each-release.md) | The kit's plugin, cut again at each release | NSWP builder (`scripts/`) | asked |
+| [kit-plugin-fresh-agent-trial](kit-plugin-fresh-agent-trial.md) | Proof the kit's plugin works: a fresh agent builds a world from it | the orchestrator | asked |
+| [a-feed-of-doors](a-feed-of-doors.md) | A place whose doors load like a social feed | the owner's four choices first; then the kit and BitPortal | asked; waiting on the owner |
+| [rules-carried-by-update](rules-carried-by-update.md) | The kit's rules reach a world that updates | NSWP builder (the template) | asked; a way is chosen |
+| [serve-your-own-world-locally](serve-your-own-world-locally.md) | A builder's own world, on their phone and headset, before it is online | NSWP builder (`serve-local.mjs`) | asked; a way is chosen |
 | [items-made-by-strangers](items-made-by-strangers.md) | Someone making their first item can't try it, check it, or find its address | NSWP builder | asked |
-| [play-from-a-worlds-code](play-from-a-worlds-code.md) | A world's own code can't reach items in play, and the template's can't keep score | NSWP builder (kit); the template | asked |
+| [play-from-a-worlds-code](play-from-a-worlds-code.md) | A world's own code can't reach items in play, and the template's can't keep score | NSWP builder (kit); the template | briefed (a proposal first) |
