@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An offer turned down stays turned down for the visit, by kind; the pad's words; a most for `things`; the click hover looked for every third frame** (SDK `offer.ts` (`OFFER_WORDS.pad` "Show game controls", `padShort` "Controls"), `means.ts` (`MEANT_THINGS_MOST`), `sites/shared/world.ts`; `trials/place-offer.mjs`).
+  - After a "Not now", a later offer of the same kind in that visit, whatever its words, comes up already turned down: its row in Moving only, nothing on the bar, nothing said, and the world told `taken: false` at once. Asked for from its row, it is taken, and the kind is the visitor's again.
+  - The pad's offer is "Show game controls" in Moving and "Controls" on the bar.
+  - A meaning is taken on at most 200 things: past it, the rest give nothing, and the console says so once.
+  - At a desk, the thing under the pointer is looked for every third frame, as the floor's ring is.
+
 - **A place offers more than walking about, and the visitor takes it or not** (intent in every mode, step 5; SDK `offer.ts` (`PlaceOffer`, `PlaceOffered`, `OFFER_WORDS`, `OFFER_ROW`, `OFFER_WAITS_MS`, `OFFER_AFTER_TABS`), `ui/model.ts` (`controls.offer`), `menu-above.ts`; `trials/place-offer.mjs`). `controls.offer({ pad, intense, says })`: a stick and buttons on a touch screen, the intense way at a casual desk.
   - The world's one line is said once a visit. The rows are the kit's own words: "Show them" or "Play the intense way", with "Not now" beside it, in Moving. In the kit's own menu the first also leads the bar. Under a client only the rows go up, never the bar's.
   - Taken at a casual desk, it is the visitor's own intense switch. On a phone the world is told taken; the kit's own stick and buttons come with step 6.

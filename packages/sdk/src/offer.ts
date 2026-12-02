@@ -10,7 +10,10 @@
  *
  * And the order: the kit's own questions first (how they move, BitLogin's asks): an offer waits while one is up or
  * due, and is never drawn over one. One offer at a time: the next waits for the first to be taken, turned down or put
- * away. Turned down, it isn't put to them again in that visit, but its row stays in Moving, for them to ask for it.
+ * away. Turned down, it is turned down for the visit, by its kind and not by the offer: a later offer of the same
+ * kind in that visit (whatever its words) comes up already turned down: its row in Moving only, nothing on the bar,
+ * nothing said, and the world told `taken: false` at once. The row is there for the visitor to ask for it; asked for,
+ * it is taken, and that kind is no longer turned down.
  *
  *   const offered = controls.offer({ pad: true, intense: true, says: "This room is played with a stick and buttons." });
  *   offered.onAnswer((taken) => …);   // taken: true, or false (Not now, a headset, or put away)
@@ -37,7 +40,9 @@ export interface PlaceOffered {
 }
 
 /** The kit's own words for an offer's rows: never a world's. */
-export const OFFER_WORDS = { pad: "Show them", intense: "Play the intense way", notNow: "Not now" } as const;
+export const OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" } as const;
+/** The words for an offer of a kind, in a row and on the bar. */
+const wordsOf = (kind: "pad" | "intense") => (kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense });
 /** Every row an offer adds has an id that starts so: whoever describes a world upward knows them by it. */
 export const OFFER_ROW = "offer-";
 /** How long after the page is up an offer waits at the least: the kit's own question comes a moment after (1.2 s). */
@@ -73,6 +78,8 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
   const queue: Entry[] = [];
   /** Lines said this visit, by kind and words: an offer is said once a visit. */
   const said = new Set<string>();
+  /** The kinds turned down this visit: a later offer of one comes up already turned down. */
+  const declined = new Set<"pad" | "intense">();
   let next = 1;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopWatching: (() => void) | null = null;
@@ -94,14 +101,18 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
     const id = ids(e);
     host.remove(id.show);
     host.remove(id.notNow);
+    // Asked for: that kind is theirs again for the visit.
+    if (e.kind) declined.delete(e.kind);
     answer(e, true);
     settle(e);
   };
+  /** Its row in Moving only, plain: for them to ask for it. */
+  const askRow = (e: Entry) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
   /** Turned down: told no, and its row stays in Moving, plain, for them to ask for it again. */
   const decline = (e: Entry) => {
-    const id = ids(e);
-    host.remove(id.notNow);
-    host.add({ id: id.show, section: "moving", icon: "play", label: OFFER_WORDS[e.kind ?? "pad"], act: () => take(e) });
+    host.remove(ids(e).notNow);
+    askRow(e);
+    if (e.kind) declined.add(e.kind);
     answer(e, false);
     settle(e);
   };
@@ -114,10 +125,10 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
   const show = (e: Entry) => {
     e.up = true;
     const id = ids(e);
-    const words = OFFER_WORDS[e.kind!];
+    const words = wordsOf(e.kind!);
     host.add(
       // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
-      { id: id.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words, short: words, act: () => take(e) },
+      { id: id.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words.label, short: words.short, act: () => take(e) },
       { id: id.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) },
     );
     const key = `${e.kind}\n${e.o.says}`;
@@ -173,6 +184,13 @@ export function createOffers(host: OfferHost, now: () => number = () => Date.now
       const taken = way === "intense" && !!o?.intense;
       queueMicrotask(() => !e.gone && answer(e, taken));
       e.taken = taken;
+      return made;
+    }
+    if (declined.has(e.kind)) {
+      // Turned down already this visit: its row in Moving only, nothing on the bar, nothing said, told no at once.
+      askRow(e);
+      e.taken = false;
+      queueMicrotask(() => !e.gone && answer(e, false));
       return made;
     }
     queue.push(e);

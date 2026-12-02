@@ -1,6 +1,7 @@
 // What a player means, said by a world and heard from the one table (`controls.means`;
 // docs/plans/intent-in-every-mode.md, step 2). The page's key events are stand-ins.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MEANT_THINGS_MOST } from "../src/means.js";
 import { createControls } from "../src/ui/model.js";
 
 const handlers = new Map<string, Set<(e: unknown) => void>>();
@@ -140,5 +141,27 @@ describe("a world's meanings, heard from the table", () => {
     expect(controls.meantThings()).toEqual([]);
     controls.meanOn("take", ball);
     expect(heard).toHaveLength(3);
+  });
+
+  it("takes at most MEANT_THINGS_MOST things for a meaning: the rest give nothing, and the console says so once", () => {
+    const controls = createControls({ title: "The Hall" });
+    const warned: unknown[] = [];
+    const was = console.warn;
+    console.warn = (...a: unknown[]) => void warned.push(a[0]);
+    try {
+      const many = Array.from({ length: MEANT_THINGS_MOST + 5 }, (_, i) => ({ i }));
+      const means = controls.means([{ meaning: "take", things: many }]);
+      controls.means([{ meaning: "use", things: many }]);
+      const heard: unknown[] = [];
+      means.on("take", (_v, thing) => void heard.push(thing));
+      expect(controls.meantThings()).toHaveLength(MEANT_THINGS_MOST);
+      controls.meanOn("take", many[MEANT_THINGS_MOST - 1]);
+      controls.meanOn("take", many[MEANT_THINGS_MOST]);
+      expect(heard).toEqual([many[MEANT_THINGS_MOST - 1]]);
+      expect(warned).toHaveLength(1);
+      expect(String(warned[0])).toMatch(/first 200 are taken/);
+    } finally {
+      console.warn = was;
+    }
   });
 });

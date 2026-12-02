@@ -30,6 +30,7 @@ export interface MeaningSaid {
   /**
    * The things in the world it is meant on, where a click or a tap is how it is given (a casual desk, a phone): a
    * press on one of them means it, and its listener is told which. A world's own objects; the kit only compares them.
+   * At most `MEANT_THINGS_MOST` for each meaning said: past it, the rest give nothing, and the console says so once.
    */
   things?: readonly unknown[];
 }
@@ -43,6 +44,12 @@ export const CLICKED_MEANINGS: readonly Meaning[] = ["use", "interact", "take", 
  * anything in view.
  */
 export const MEAN_REACH = 2;
+
+/**
+ * The most things one meaning may be said of (`MeaningSaid.things`). Every pointer move over the place looks at each
+ * of them: a few hundred is a lot, and a world with more names them a room at a time, with a `means` for each.
+ */
+export const MEANT_THINGS_MOST = 200;
 
 /** A thing a click or a tap means something on, now: the first meaning said for it, in the world's order. */
 export interface MeantThing {
@@ -154,6 +161,16 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     }
   };
 
+  /** A meaning's things, the first `MEANT_THINGS_MOST` of them; past it, said once in the console. */
+  let saidTooMany = false;
+  const thingsOf = (m: MeaningSaid): unknown[] => {
+    const all = [...(m.things ?? [])];
+    if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+      saidTooMany = true;
+      console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+    }
+    return all.slice(0, MEANT_THINGS_MOST);
+  };
   return {
     meant,
     things() {
@@ -189,7 +206,7 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     means(list) {
       const said = (Array.isArray(list) ? list : [])
         .filter((m) => m && isMeaning(m.meaning))
-        .map((m) => ({ meaning: m.meaning, ...(typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}), ...(Array.isArray(m.things) && m.things.length ? { things: [...m.things] } : {}) }));
+        .map((m) => ({ meaning: m.meaning, ...(typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}), ...(Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {}) }));
       const set = { said, fns: new Map<Meaning, Set<(v: MeantValue, thing?: unknown) => void>>(), held: new Map<Meaning, MeantValue>() };
       sets.add(set);
       tend();
