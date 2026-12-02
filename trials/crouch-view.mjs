@@ -2,7 +2,7 @@
 // checkout's Grove under its built rules, in Chrome, with a world that means crouch:
 //   - the intense way: Ctrl held, the eye goes down 0.45 m and comes back up on release; walking crouched goes about
 //     at half the pace of walking standing; Shift doesn't make a crouched walk a run;
-//   - the casual way: C held, the same drop and the same slower walk.
+//   - the casual way: C held, the same drop and the same slower walk; and a walk a tap begins, slower crouched too.
 // (The phone pad's Crouch button is held in trials/phone-pad.mjs.)
 //
 // What is real: the Grove as built, its rules, the kit in it, every key press. A stand-in: the world's code saying it
@@ -88,6 +88,37 @@ try {
     await page.waitForTimeout(150);
     return got.t > 0.2 ? Math.round((got.d / got.t) * 100) / 100 : null;
   };
+  /**
+   * A tap on the floor ahead, at a casual desk: the walk it begins, its pace measured as the world steps it, from the
+   * frames in which they moved (a tap's walk ends where it reaches).
+   */
+  const tapWalk = async (ms) => {
+    await ev(() => {
+      window.__pace = { d: 0, t: 0, on: true };
+      let last = null;
+      const step = (now) => {
+        if (!window.__pace.on) return;
+        const [x, z] = window.__nswpTest.where();
+        if (last) {
+          const dt = (now - last.now) / 1000;
+          const d = Math.hypot(x - last.x, z - last.z);
+          if (dt > 0 && d > 0) {
+            window.__pace.d += d;
+            window.__pace.t += Math.min(dt, 0.1);
+          }
+        }
+        last = { now, x, z };
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    // The floor a little ahead, above the bottom of the view, where the kit's own lines and bar are drawn.
+    await page.mouse.click(550, 500);
+    await page.waitForTimeout(ms);
+    const got = await ev(() => { window.__pace.on = false; return window.__pace; });
+    await page.waitForTimeout(150);
+    return got.t > 0.2 ? Math.round((got.d / got.t) * 100) / 100 : null;
+  };
   for (const way of ["intense", "casual"]) {
     const crouchKey = way === "intense" ? "Control" : "c";
     await ev((on) => window.__nswpTest.fps.setEnabled(on), way === "intense");
@@ -111,6 +142,15 @@ try {
     check(`${way}: ${crouchKey === "c" ? "C" : "Ctrl"} held, the eye goes down 0.45 m; let go, back up`, held.down && Math.abs(standing - crouched - 0.45) < 0.01 && Math.abs(up - standing) < 0.01, { standing, crouched, up, held });
     check(`${way}: crouched, the walking pace is half a standing walk's, and Shift doesn't run`, !!quick && !!slow && !!slowRun && Math.abs(slow / quick - 0.5) < 0.08 && Math.abs(slowRun / quick - 0.5) < 0.08, { slow, slowRun, quick, ratio: quick ? Math.round((slow / quick) * 100) / 100 : null });
   }
+  // ---- A walk a tap begins, at the casual desk: crouched (C held), half a walk's pace; standing, a walk. A tap's walk
+  // ends with a short last step where it arrives, which reads a standing walk a little low: within 0.1 of a half.
+  await page.keyboard.down("c");
+  await until(() => ev(() => window.__nswpTest.crouch().drop === 0.45), 5000);
+  const tapCrouched = await tapWalk(1500);
+  await page.keyboard.up("c");
+  await until(() => ev(() => window.__nswpTest.crouch().drop === 0), 5000);
+  const tapStanding = await tapWalk(1500);
+  check("casual: a walk a tap begins goes at half a walk's pace crouched", !!tapCrouched && !!tapStanding && Math.abs(tapCrouched / tapStanding - 0.5) < 0.1, { tapCrouched, tapStanding, ratio: tapStanding ? Math.round((tapCrouched / tapStanding) * 100) / 100 : null });
   await ev(() => window.__means.done());
   check("no page errors", errors.length === 0, errors);
   await ctx.close();

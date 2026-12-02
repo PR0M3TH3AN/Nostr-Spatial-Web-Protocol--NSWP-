@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A walk a tap begins slows while crouched** (SDK `stroll.ts`, `crouched`). Crouched at a desk or on a phone, a walk a tap began goes at `CROUCH_PACE` of a walk, and a run stops, as the keys' walk already does (keys plan, step 3; the orchestrator, 2026-12-02).
+
 - **A box to type in lets the view's pointer go** (SDK `fps.ts`; `trials/pointer-for-typing.mjs`). A kit panel opened while the view holds the pointer (the Note, from a bar key or a world's code) used to leave the pointer held, so a click meant for its box went to the view. Found in Firefox, which takes the pointer again at any key press. Now, when a box to type in takes the focus while the view holds the pointer, the pointer is let go, as for the menu.
 
 - **The view goes down with crouch at a desk** (keys held while playing, step 3; SDK `crouch.ts` (`createCrouch`, `Crouch`, `CROUCH_DROP`, `CROUCH_PACE`, `CROUCH_EASE_S`), `fps.ts` (`crouched`), `means.ts` (the hub's `held`), `ui/model.ts` (`heldMeaning`); `trials/crouch-view.mjs`). Where a world means crouch and it is held (Ctrl or C, the phone pad's Crouch button, or a world's own code), the eye goes down 0.45 m, eased over 0.15 s, and back up on release. Walking is half a walk's pace, with no run. At a casual and an intense desk and on a phone; never in a headset. The same in every world. A walk a tap began keeps its own pace.

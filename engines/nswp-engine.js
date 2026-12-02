@@ -15044,38 +15044,6 @@ postMessage({ t: "started" });
     }
   }
 
-  // packages/sdk/src/stroll.ts
-  var WALK_SPEED = 2.4;
-  var RUN = 1.75;
-  var TOP_SPEED = WALK_SPEED * RUN;
-  var DOUBLE_TAP = 400;
-  var TAP_REACH = 6;
-  var PATH_MOST = 12;
-  var FACE_RATE = 2.8;
-  var DRAG_LOOK = 5e-3;
-  var TILT_LIMIT = 60 * Math.PI / 180;
-  var LEVEL_RATE = 1.6;
-  function createStepPace(o = {}) {
-    const speed = o.speed && o.speed > 0 ? o.speed : TOP_SPEED;
-    const now = o.now ?? (() => performance.now());
-    let readyAt = -Infinity;
-    return {
-      take(metres) {
-        const t = now();
-        if (t < readyAt) return false;
-        const far = Number.isFinite(metres) ? Math.max(0, metres) : 0;
-        readyAt = t + far / speed * 1e3;
-        return true;
-      },
-      get ready() {
-        return now() >= readyAt;
-      },
-      get wait() {
-        return Math.max(0, (readyAt - now()) / 1e3);
-      }
-    };
-  }
-
   // packages/sdk/src/offer.ts
   var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
   var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
@@ -15916,6 +15884,38 @@ ${e.o.says}`;
     );
     hubs.set(controls2, meansHub);
     return controls2;
+  }
+
+  // packages/sdk/src/stroll.ts
+  var WALK_SPEED = 2.4;
+  var RUN = 1.75;
+  var TOP_SPEED = WALK_SPEED * RUN;
+  var DOUBLE_TAP = 400;
+  var TAP_REACH = 6;
+  var PATH_MOST = 12;
+  var FACE_RATE = 2.8;
+  var DRAG_LOOK = 5e-3;
+  var TILT_LIMIT = 60 * Math.PI / 180;
+  var LEVEL_RATE = 1.6;
+  function createStepPace(o = {}) {
+    const speed = o.speed && o.speed > 0 ? o.speed : TOP_SPEED;
+    const now = o.now ?? (() => performance.now());
+    let readyAt = -Infinity;
+    return {
+      take(metres) {
+        const t = now();
+        if (t < readyAt) return false;
+        const far = Number.isFinite(metres) ? Math.max(0, metres) : 0;
+        readyAt = t + far / speed * 1e3;
+        return true;
+      },
+      get ready() {
+        return now() >= readyAt;
+      },
+      get wait() {
+        return Math.max(0, (readyAt - now()) / 1e3);
+      }
+    };
   }
 
   // packages/sdk/src/fps.ts
