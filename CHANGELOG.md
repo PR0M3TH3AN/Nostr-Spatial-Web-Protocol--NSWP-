@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A doorway can be taken away for good, and drawn as lit edges** (SDK `home.ts`: `PortalGate.dispose()`, `PortalGateOptions.frame` `"wire"`, `wireFrameGeometry`; the hall of doors, step 1). `dispose()` takes a doorway out of whatever holds it and gives back everything it made: its sign, veil, glow, offers, frame material, and the window and picture `showThrough` was handed. The shapes every doorway shares are kept. `frame: "wire"` draws the arch's edges as thin lit tubes of the doorway's colour, unlit and not tone-mapped, for a neon place (Cyberspace). One shape is shared by every wire doorway, so its frame is one draw. The polished frame stays the default.
+
 - **`npm run template:parity` no longer writes down the bag's adding** (`scripts/template-parity.json`): the template's page has `worldBagAdd`, `offerItemFor` and `ctx.offerItem` now (template PR 175, on the vendored kit 0.113.0).
 
 ## 0.113.0
