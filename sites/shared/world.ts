@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen } from "nswp-sdk/keep-open";
 import { checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, padMeanings, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, padMeanings, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -276,6 +276,8 @@ type TestHooks = {
   menuAbove?: () => boolean;
   /** Whether this page keeps itself open while played (nswp-sdk/keep-open), and asks for the game's keys now. */
   keepOpen?: () => { holding: boolean } | null;
+  /** The kit's crouch now: down, and how far the eye is down in metres. */
+  crouch?: () => { down: boolean; drop: number };
   /** Whether this page is drawing the chat's pane by itself, its client having the rest of the menu. */
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
@@ -486,6 +488,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     : null;
   if (kept) controls.onMoving(() => kept.check());
   hooks.keepOpen = () => (kept ? { holding: kept.holding } : null);
+  /** The kit's crouch: the view down and a slower walk while a world means crouch and it is held. */
+  const crouch = createCrouch(controls);
+  hooks.crouch = () => ({ down: crouch.down, drop: crouch.drop });
   hooks.chatPane = () => hud.chatPane;
   // The gate of a paid world, where this world is one. None here is: `on` is false in every world.json's reading,
   // so no gate is made and nothing of this runs. What it is entered by is read from the world's own manifest.
@@ -979,7 +984,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // Moving the intense way, a door is gone through by walking into it and no other way.
   };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
-  fps = createFps({ mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive });
+  fps = createFps({ mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
   hooks.fps = fps;
   /**
    * A thing a world said a meaning of (`controls.means`, `things`) under the pointer: the meaning, the world's words
@@ -1211,8 +1216,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const pushed = !!stick && (stick.x !== 0 || stick.y !== 0);
     if (!forward && !strafe && !pushed) return;
     stroll.stop(); // the keys take over from a walk a tap began
-    // Shift runs, moving the casual way as it does the intense way.
-    const pace = 2.4 * (keys.has("ShiftLeft") || keys.has("ShiftRight") || (pushed && stick!.run) ? RUN : 1);
+    // Shift runs, moving the casual way as it does the intense way. Crouched, a slower walk and no run (crouch.ts).
+    const pace = 2.4 * (crouch.down ? CROUCH_PACE : keys.has("ShiftLeft") || keys.has("ShiftRight") || (pushed && stick!.run) ? RUN : 1);
     if (forward || strafe) stride.set(strafe, 0, -forward).normalize();
     else stride.set(stick!.x, 0, -stick!.y).clampLength(0, 1);
     stride.multiplyScalar(pace * dt).applyAxisAngle(yawAxis, rig.rotation.y);
@@ -1626,7 +1631,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // And not while they are in the air.
       if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
       movedFrom.copy(rig.position);
-      rig.position.y = floorY + jump.update(dt);
+      // Crouched at a desk or on a phone, the eye goes down (crouch.ts); in a headset their own body does it.
+      rig.position.y = floorY + jump.update(dt) - crouch.update(dt, !renderer.xr.isPresenting);
     });
     guard("people", () => {
       // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
