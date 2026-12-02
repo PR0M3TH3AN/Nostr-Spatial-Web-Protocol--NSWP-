@@ -438,6 +438,19 @@ this one is yours.
   us how long this was so.
 - Do this one before checks 16 to 21: they all look at a Docent on another device.
 
+## 23. The Foundry's console in a headset (two minutes; live since kit 0.108.0)
+
+**Why:** the Foundry (the world made with Godot) most likely showed a blank console in a headset from
+2026-11-23: its add-on took the console's picture in a way the Foundry's own content rules refuse. Found
+2026-12-01 by running the trials under each site's rules; mended without loosening a rule (kit PR 794). Not seen
+on the live Foundry in a headset.
+
+1. Open the Foundry on the Quest and go into VR.
+2. Open the console (B or Y). It shows its rows, not an empty sheet.
+3. Point at a row: it lights. Press one.
+
+- Say: whether the console showed its rows, and whether it had been blank for you before.
+
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
 Live since kit 0.88.0 (deployed 2026-11-24). On a desk, in BitPortal's room

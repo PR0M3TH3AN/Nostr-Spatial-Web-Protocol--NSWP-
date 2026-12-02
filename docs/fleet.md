@@ -195,6 +195,13 @@ the same way. The orchestrator says what is live.
     orchestrator. And what only shows with two visitors in a room is said
     plainly as not seen live, with the owner's own check for it, since no
     session puts two visitors in a live room.
+    The same day's second lesson: **errors after the tests end are
+    failures.** A change that adds a timer, or touches what the kept menu
+    or the controls do later, runs the whole SDK test folder and reads the
+    output for an "Errors" or "Unhandled" line, not only the changed
+    files' tests: kit 0.108.0's first preparation stopped at the gate on
+    four such errors from a timer (`own.cover is not a function`), with
+    every test passing and the narrow check clean.
 
 ## What a bigger fleet taught us
 
