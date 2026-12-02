@@ -23,28 +23,32 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 1. **28. Ctrl+W can't close a game** (five minutes; live since kit 0.112.0).
 2. **29. A guest's Bag still works in BitPortal** (two minutes; live on
    bitlogin.network since 2026-12-02).
-3. **Full screen and BitLogin's panel** (five minutes; live since kit
+3. **30. The dart blaster, one press into your bag** (three minutes; live
+   since kit 0.113.0).
+4. **Full screen and BitLogin's panel** (five minutes; live since kit
    0.88.0; the section near the end).
 
 **B. In your Quest 3S**
 
-4. **22. Someone else's Docent has a body**: first, since nobody can see
+5. **22. Someone else's Docent has a body**: first, since nobody can see
    it but you (two devices in the Grove).
-5. **27** and **26**: what the kit says, seen in VR, and a menu row's words
+6. **27** and **26**: what the kit says, seen in VR, and a menu row's words
    changing while you point at it (four minutes together).
-6. **24** and **25**: Reload on the holding hand, and the Grove's ball.
-7. **21** and **23**: your own held thing in VR, and the Foundry's console.
-8. **16 to 20**: your Docent's size, hands, sitting and what it holds (with
+7. **24** and **25**: Reload on the holding hand, and the Grove's ball.
+8. **21** and **23**: your own held thing in VR, and the Foundry's console.
+9. **16 to 20**: your Docent's size, hands, sitting and what it holds (with
    a laptop in the same Grove room; about twenty minutes together).
-9. **9 to 15**: older ones, still open: the artist's hands, BitBrowser's
+10. **9 to 15**: older ones, still open: the artist's hands, BitBrowser's
    window, signing in by phone, the flat menu in VR, BitLogin inside VR
    (twice), the water on the doors.
-10. **2 to 8**: the oldest. Skip any you have already answered, and say
+11. **2 to 8**: the oldest. Skip any you have already answered, and say
     which, so they come off.
 
 **C. Your own steps, with your keys**
 
-11. **Sign the six starter items again.** Their live descriptions don't
+12. **Sign the six starter items again.** (I can run this for you: tell me
+    the path to your publisher key file, and whether to publish right after or
+    show you the signed items first.) Their live descriptions don't
     have the grips, or the blaster's rounds and newer script. From the NSWP
     main folder, with your publisher key file (never shown or pasted to
     anyone):
@@ -62,18 +66,17 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
     (and the same for `brass-lantern`, `lantern-seedling`, `old-book`,
     `paper-pinwheel` and `tin-mug`). Tell me when it's done, so I can
     commit the newly signed files.
-12. **The twelve hats: not ready for you yet.** The artist's models exist,
+13. **The twelve hats: not ready for you yet.** The artist's models exist,
     but their item descriptions and where their files are served from come
     first. That is the builder's to prepare; I'll tell you when they're
     ready to sign.
-13. **BitBrowser's install on your Quest**, whenever you next have it on:
+14. **BitBrowser's install on your Quest**, whenever you next have it on:
     ask the BitBrowser session for its current steps.
 
-**D. A decision waiting**
+**D. Decisions**: none waiting.
 
-14. **Which world offers the dart blaster**, one press into your bag, once
-    the kit's side of that is built (after kit 0.112.0)? The Arcade is my
-    suggestion, as the games world; or another; or none yet.
+15. Answered 2026-12-02: the dart blaster is offered in every world ("Ok
+    yes for dart gun everywhere"), live since kit 0.113.0. See check 30.
 
 ## The laptop's certificate, for every page served from it
 
@@ -616,7 +619,7 @@ In your Brave, at https://arcade.bitblocks.network, at a desk:
    isn't reloaded.
 
 - Say: which of the three did as said, and what happened instead.
-- Once the next portal release is live (not yet): the same through the portal. At
+- Live since kit 0.113.0: the same through the portal. At
   https://portal.bitblocks.network, go through a door into the Arcade, press the
   portal's own Full screen, click once into the world, then press Ctrl+W. The tab
   should stay. Nobody can script this either: it is the browser's own shortcut,
@@ -641,6 +644,27 @@ expects it; but nobody has tried a fresh guest on the live site since.
    in hand.
 
 - Say: whether the Bag filled, and whether the blaster came to your hand.
+
+## 30. The dart blaster, one press into your bag (three minutes; live since kit 0.113.0; your own Brave)
+
+**Why:** every world now offers the dart blaster (your word, 2026-12-02). In
+a world opened on its own address (not through the portal), pressing its tile
+in the Bag holds it and puts it in your bag in one press, through BitLogin's
+`bagAdd` (live on bitlogin.network). It has been tried only with BitLogin
+stood in, never the real one.
+
+1. Signed in with your own account, open https://arcade.bitblocks.network on
+   its own. Open the menu, then the Bag tab: the dart blaster shows as offered
+   here.
+2. Press it. The first time, BitLogin asks once whether this world may put
+   things it offers in your bag; allow it. It should be in your hand, and in
+   your bag.
+3. Open the portal's room: the blaster should be in your Bag there too.
+4. In a private window (a new guest), do 1 and 2 at the Arcade again: no
+   question this time, and it goes in the guest's bag.
+
+- Say: whether you were asked once and only once, whether it reached your bag
+  (step 3), and anything that read oddly.
 
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 
