@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A place offers more than walking about, and the visitor takes it or not** (intent in every mode, step 5; SDK `offer.ts` (`PlaceOffer`, `PlaceOffered`, `OFFER_WORDS`, `OFFER_ROW`, `OFFER_WAITS_MS`, `OFFER_AFTER_TABS`), `ui/model.ts` (`controls.offer`), `menu-above.ts`; `trials/place-offer.mjs`). `controls.offer({ pad, intense, says })`: a stick and buttons on a touch screen, the intense way at a casual desk.
+  - The world's one line is said once a visit. The rows are the kit's own words: "Show them" or "Play the intense way", with "Not now" beside it, in Moving. In the kit's own menu the first also leads the bar. Under a client only the rows go up, never the bar's.
+  - Taken at a casual desk, it is the visitor's own intense switch. On a phone the world is told taken; the kit's own stick and buttons come with step 6.
+  - Turned down, the world is told no, and it is not put to them again that visit. Its row stays in Moving, for them to ask for it.
+  - In a headset nothing is shown or said, and the world is told no at once.
+  - One offer at a time, behind the kit's own questions (how they move, BitLogin's asks), and never sooner than 2 s after the page is up.
+  - Nothing live offers yet.
+
 - **A click or a tap on a thing means what the world said of it** (intent in every mode, step 5's second half; SDK `means.ts` (`MeaningSaid.things`, `MeantThing`, `CLICKED_MEANINGS`, `MEAN_REACH`; a listener is told the thing), `ui/model.ts` (`controls.meantThings`, `controls.meanOn`), `sites/shared/world.ts`; `trials/clicks-by-meaning.mjs`). A world names the things a meaning is meant on (`controls.means([{ meaning: "take", says: "Take the ball", things: [ball] }])`). At a casual desk and on a phone, a click or a tap on one tells the world that meaning, with that thing. Further than 2 m along the floor, the visitor walks there first, stopping just inside the reach, clear of the bar at the foot of the view, and it is meant if they got there. `fire` reaches anything in view. A hold such as `fire` is given and let go at once. The pointer over such a thing shows the world's words beside the controls, and a hand. It is given by a click for `use`, `interact`, `take`, `let-go`, `fire`, `strike` and `choose`. Nothing live says any things yet.
 
 ## 0.110.0

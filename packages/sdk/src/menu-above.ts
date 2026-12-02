@@ -19,6 +19,7 @@ import { loadPicture } from "./picture.js";
 import { changeSettings, currentSettings } from "./settings.js";
 import { KIT_QUESTION_TABS, type Controls, type UiCard, type UiItemView, type UiView } from "./ui/model.js";
 import { visitorsOwnRow } from "./visitor-switches.js";
+import { OFFER_ROW } from "./offer.js";
 
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
@@ -219,7 +220,7 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
         // Not the way home, and not a switch that changes one of the visitor's travelling settings: those are the
         // client's own rows, which it draws itself inside this tab.
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
-        rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id))),
+        rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW))),
       }))
       .filter((s) => s.rows.length > 0 || s.card || (s.id === "help" && about)),
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -227,7 +228,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
     // draws them under the thumb.
     ...(() => {
-      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button").slice(0, MENU_LIMITS.hand);
+      // A place's offer leads the bar only in the kit's own menu: above a world it is a row in Moving and nothing more.
+      const hand = view.hotbar.filter((i) => i.lead && i.kind === "button" && !i.id.startsWith(OFFER_ROW)).slice(0, MENU_LIMITS.hand);
       return hand.length ? { hand: hand.map((i) => rowOf(i, false)) } : {};
     })(),
   };

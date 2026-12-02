@@ -34,6 +34,7 @@ export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOpti
 // A world's controls, here too: a world that takes them from this entry and its menu from `nswp-sdk/menu` keeps the
 // menu's code in a file of its own (`nswp-sdk/ui` carries the menu with it, for a page that wants both at once).
 export { CLICKED_MEANINGS, MEAN_REACH, type Means, type MeaningSaid, type MeantThing, type MeantValue } from "./means.js";
+export { OFFER_WORDS, type PlaceOffer, type PlaceOffered } from "./offer.js";
 export { createControls, type Controls, type ControlsCover, type ControlsMoving, type ControlsOptions } from "./ui/model.js";
 
 export interface CaptureOptions {
