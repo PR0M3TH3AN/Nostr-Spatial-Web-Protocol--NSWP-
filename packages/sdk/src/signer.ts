@@ -652,7 +652,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       kept.delete(reply.id);
       clearTimeout(question.timer);
       if (reply.t === "refused") heard(reply.words);
-      return question.answer(reply.t === "refused" ? null : reply);
+      // A refusal that says why (bagAdd's) goes to the question, to be said; any other is no answer.
+      return question.answer(reply.t === "refused" && !reply.why ? null : reply);
     }
     const waiting = pending.get(reply.id);
     if (!waiting) return;
