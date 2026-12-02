@@ -1952,6 +1952,35 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## The yard's waves sent by its director's rules (D190, 2026-12-01; free)
+
+- **The owner,** asked what the director should take over next: "Waves as
+  rules".
+- **`WaveGame`:** "the next wave" split into three things a world can be
+  asked to do: `newWave` (only between waves), `sendSquad(size, gate)`,
+  `sendUsual` (the yard's own pattern). A new option `directed`: the yard
+  then sends no one by itself and says when it is stepped into. Undirected
+  it calls the three itself and plays as before.
+- **The yard's rules file:** the first wave on stepping in; the next four
+  seconds after one is cleared; who comes written out for waves one to
+  three, the yard's pattern from the fourth; and, new to the game, two
+  reinforcements from a side gate when one hostile is left, once a wave
+  from the third. "Director: on" at the yard's console now sends the waves
+  as well as teaching them; off, the default, is the game's own.
+- **Checked:** type check clean; 85 related tests, the directed yard run
+  through four waves with its director, the old wave tests untouched; in
+  the page, director off, wave one at once as ever; on, waves two to four
+  came 4.2 s apart with three, four and five hostiles in the squads
+  written, five darts each, and two more came when the fourth was down to
+  one. The full gate was not run. Not checked: a whole directed game fought
+  by hand; the console's switch by a real press (the hostiles were put down
+  by the script, not by darts). On `agents/playground`, not merged.
+- *For worlds:* what a game has to offer a director is small: begin, send,
+  give. Its pacing can then be rewritten without its code.
+- *For the protocol, nothing proposed:* a rules file now holds a level (who
+  comes, when, what they know); that is what a world's maker would publish
+  or swap.
+
 ## A world's director: rules as data that give and take skills, raise events and call on the world (D189, 2026-12-01; free)
 
 - **The owner** asked whether the director still needs work so it can load

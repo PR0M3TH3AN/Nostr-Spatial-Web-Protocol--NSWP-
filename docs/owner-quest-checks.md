@@ -452,11 +452,11 @@ on the live Foundry in a headset.
 
 - Say: whether the console showed its rows, and whether it had been blank for you before.
 
-## 24. Reload on the hand that holds it (three minutes; once the kit with it is live)
+## 24. Reload on the hand that holds it (three minutes; live since kit 0.109.0)
 
 **Why:** in a headset an item's second press (Reload) had no button; it was only on the console. Asked which
 button, you said "B or Y". B and Y are also your menu button, so while you hold something that reloads, the
-holding hand's B or Y reloads and the other hand's is the menu (kit PR 810, merged 2026-12-01, not released).
+holding hand's B or Y reloads and the other hand's is the menu (kit PR 810, live since kit 0.109.0).
 Tried only in a made-up headset.
 
 In any world (the Grove, say), in VR, take the dart blaster in hand from the Bag:
