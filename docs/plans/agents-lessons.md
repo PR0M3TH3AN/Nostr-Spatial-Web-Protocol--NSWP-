@@ -1952,6 +1952,33 @@ want to do with the browser game".
 - A world may now declare up to 500 things and 500 walls (a guard, not a
   size); larger worlds come in areas.
 
+## A fallen body as thick as the model (D185, 2026-12-01; free)
+
+- **The owner confirmed D184's reading:** "they should be rigid so when
+  they fall the legs dont like cross over and through the other leg and
+  arms dont fall into the legs and chest."
+- **What was wrong with D184's:** it kept joints and limb middles apart by
+  guessed sizes (chest 0.16 m, limb 0.08). Measured from the model's skin,
+  the trunk is a ball 0.25 m in radius, the head 0.23, thigh 0.10, shin
+  0.11, upper arm 0.08, forearm 0.07. A forearm could lie 9 cm in the belly
+  and pass D184's own check.
+- **Now** each limb bone is a rod that thick along its whole length, the
+  trunk, pelvis and head are balls, and no solid of one part comes nearer
+  another than the two are thick, nearest place to nearest place. D184's
+  joint and midpoint rules are replaced; its bend limits stay.
+- **Checked:** type check clean; 52 related tests; a new test of 78 falls
+  (0 to 6 m/s, eight directions, with and without head and chest darts):
+  worst overlap 6% of thickness on the way down, 1% at rest, all came to
+  rest; in the page three falls each ended with nothing inside anything,
+  pictures looked at. The full gate was not run. Not checked: the owner's
+  eye in play. A knee can still bend forward; bodies still pass through one
+  another. On `agents/playground`, not merged.
+- *For agents and bodies:* a check written from guessed sizes passes what
+  the eye rejects; measure the body, then test against the measure.
+- *For the artist and the kit, not asked:* a body's file could carry a
+  radius for each bone, as an item carries its grips, so any body falls as
+  thick as it is.
+
 ## Bodies that don't fold into themselves; health on the face's ring; HUD panes like the kit's (D184, 2026-12-01; free)
 
 - **The owner,** after playing D183: "the agent body should be ridged so it
