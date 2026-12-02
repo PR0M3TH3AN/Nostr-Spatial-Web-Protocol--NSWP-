@@ -87,6 +87,8 @@ try {
     // The world's lines: what it means here, and the pad offered.
     await ev(() => {
       const c = window.__nswpTest.controls;
+      window.__said = [];
+      c.onSay((t) => window.__said.push(t));
       window.__heard = [];
       window.__means = c.means([{ meaning: "fire", says: "Fire" }, { meaning: "reload", says: "Reload" }, { meaning: "crouch", says: "Crouch" }]);
       for (const m of ["fire", "reload", "crouch"]) window.__means.on(m, (v) => window.__heard.push([m, v]));
@@ -100,6 +102,9 @@ try {
     await page.waitForTimeout(800);
     const barShown = await ev(() => [...(document.querySelector("nswp-hud")?.shadowRoot?.querySelectorAll(".bar") ?? [])].some((b) => b.getBoundingClientRect().height > 0 && getComputedStyle(b).display !== "none"));
     const thumbs = await ev(() => { const h = document.querySelector('[data-nswp="thumb-presses"]'); return !!h && h.style.display !== "none"; });
+    // The held item's hint, said again as the pad comes up: the stick walks, not a tap.
+    const hintUp = await until(() => ev(() => window.__said.some((t) => /The stick walks; drag to look round\./.test(t))), 4000);
+    check(`${way}: with the pad up, the held item's hint says the stick walks`, !!hintUp, await ev(() => window.__said));
     check(`${way}: Controls tapped, the pad comes up with Fire, Reload and Crouch; the bar steps aside; the thumb buttons give way`, !!padInfo && ["stick", "fire", "reload", "crouch"].every((p) => padInfo.parts.some((x) => x.part === p)) && !barShown && !thumbs, { padInfo, barShown, thumbs });
     // Clear of every part of the pad.
     await page.waitForTimeout(800);
@@ -150,6 +155,8 @@ try {
     await page.waitForTimeout(500);
     const barBack = await ev(() => [...(document.querySelector("nswp-hud")?.shadowRoot?.querySelectorAll(".bar") ?? [])].some((b) => b.getBoundingClientRect().height > 0 && getComputedStyle(b).display !== "none"));
     check(`${way}: the place left: the pad goes and the bar is back`, !!gone && barBack, { gone, barBack });
+    const hintBack = await until(() => ev(() => window.__said.slice(-3).some((t) => /Tap to walk; drag to look round\./.test(t))), 4000);
+    check(`${way}: the pad put away, the hint says a tap walks again`, !!hintBack, await ev(() => window.__said.slice(-3)));
     check(`${way}: no page errors`, errors.length === 0, errors);
     await ctx.close();
   }

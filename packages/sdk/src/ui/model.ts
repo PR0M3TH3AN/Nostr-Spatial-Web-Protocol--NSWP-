@@ -423,10 +423,6 @@ export interface Controls {
   meantThings(): MeantThing[];
   /** A click or a tap on a thing a world said a meaning of: the world is told it, with the thing. */
   meanOn(meaning: Meaning, thing: unknown): void;
-  /** Every meaning some world's `means` says now: for which of a touch pad's buttons there is anything to do with. */
-  meant(): Meaning[];
-  /** A meaning given by a way of playing's own input that isn't a key (a touch pad's button), as a key gives it. */
-  mean(meaning: Meaning, value: boolean | number): void;
   /** What the people in the room write to each other (ui/chat.ts). The room fills it; every renderer draws it. */
   readonly chat: UiChat;
   /** The visitor's own public posts (ui/feed.ts). The room fills it once something signs for them; every renderer draws it. */
@@ -562,6 +558,18 @@ export function cleanLoading(state: { fraction?: unknown; words?: unknown } | nu
   const f = state.fraction;
   const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
   return { fraction, words };
+}
+
+/** Each controls' keeper of meanings, for the kit's own touch pad (`padMeanings`): not a world's to reach. */
+const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] }>();
+
+/**
+ * For the kit's own touch pad, which the page makes (touch-pad.ts): which meanings some world means now, for which
+ * buttons to show, and a button's meaning given as a key gives it. Not on `Controls`: a world has `means.mean` and its
+ * own list, and nothing else needs these.
+ */
+export function padMeanings(controls: Controls): { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] } {
+  return hubs.get(controls) ?? { give: () => {}, meant: () => [] };
 }
 
 export function createControls(opts: ControlsOptions): Controls {
@@ -838,12 +846,6 @@ export function createControls(opts: ControlsOptions): Controls {
     meantThings() {
       return meansHub.things();
     },
-    meant() {
-      return meansHub.meant();
-    },
-    mean(meaning, value) {
-      meansHub.give(meaning, value);
-    },
     setPad(on) {
       if (on === padUp) return;
       padUp = on;
@@ -930,6 +932,7 @@ export function createControls(opts: ControlsOptions): Controls {
         theme = resolveTheme(opts.theme, visitor);
       } },
   );
+  hubs.set(controls, meansHub);
   return controls;
 }
 

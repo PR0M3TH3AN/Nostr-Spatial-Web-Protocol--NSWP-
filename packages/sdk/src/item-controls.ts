@@ -69,12 +69,25 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const does = () => o.play()?.does ?? null;
   const touch = () => currentForm() === "touch";
   const thumbs = createThumbPresses({ use: () => o.play()?.use(), second: () => o.play()?.second() });
+  /**
+   * How what is held is pressed on a touch screen: under the thumb, and how they walk. With the kit's own stick and
+   * buttons up (touch-pad.ts), Fire is on the pad's right and the stick walks; without, a tap walks.
+   */
+  const touchHint = (use: string) =>
+    controls.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
+  /** Whether the pad was up when the hint was last said: said again, in its other words, when that changes. */
+  let padSaid = controls.pad;
   const refresh = () => {
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
     // the kit's own stick and buttons are up, whose Fire and Reload are these (touch-pad.ts).
     thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls.pad ? now : null, thumbSide(), controls.theme);
+    // The pad comes up or goes while something is held: how it is pressed now, said again.
+    if (controls.pad !== padSaid) {
+      padSaid = controls.pad;
+      if (now?.use && onTouch && !o.presenting?.()) controls.say(touchHint(now.use));
+    }
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
     const taken = !shown.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown;
@@ -88,7 +101,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
     // Said once each time something that does something is taken up: how it is pressed.
     if (now.use && taken) {
-      if (onTouch) controls.say(`${now.use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`);
+      if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
   };

@@ -59526,6 +59526,7 @@ ${e.o.says}`;
     const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
     return { fraction, words: words2 };
   }
+  var hubs = /* @__PURE__ */ new WeakMap();
   function createControls(opts) {
     const sections = STANDARD.map((s) => ({ ...s }));
     for (const s of opts.sections ?? []) addSection(s);
@@ -59780,12 +59781,6 @@ ${e.o.says}`;
       meantThings() {
         return meansHub.things();
       },
-      meant() {
-        return meansHub.meant();
-      },
-      mean(meaning, value) {
-        meansHub.give(meaning, value);
-      },
       setPad(on3) {
         if (on3 === padUp) return;
         padUp = on3;
@@ -59868,6 +59863,7 @@ ${e.o.says}`;
         theme = resolveTheme(opts.theme, visitor);
       } }
     );
+    hubs.set(controls2, meansHub);
     return controls2;
   }
 
@@ -65205,10 +65201,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const does = () => o.play()?.does ?? null;
     const touch = () => currentForm() === "touch";
     const thumbs = createThumbPresses({ use: () => o.play()?.use(), second: () => o.play()?.second() });
+    const touchHint = (use) => controls2.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
+    let padSaid = controls2.pad;
     const refresh = () => {
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
+      if (controls2.pad !== padSaid) {
+        padSaid = controls2.pad;
+        if (now?.use && onTouch && !o.presenting?.()) controls2.say(touchHint(now.use));
+      }
       const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
       if (key === shown4) return;
       const taken = !shown4.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown4;
@@ -65219,7 +65221,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
       if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
       if (now.use && taken) {
-        if (onTouch) controls2.say(`${now.use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`);
+        if (onTouch) controls2.say(touchHint(now.use));
         else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }
     };

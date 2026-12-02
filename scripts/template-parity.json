@@ -110,16 +110,6 @@
       "name": "kit.note",
       "reason": "A trial's hook: a note for tests.",
       "accepted": "2026-12-02"
-    },
-    {
-      "name": "controls.mean",
-      "reason": "The kit's touch pad (touch-pad.ts, step 6): its buttons give meanings. The template's page takes the pad with its games half, after the release that vendors it.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "controls.meant",
-      "reason": "The kit's touch pad (touch-pad.ts, step 6): its buttons give meanings. The template's page takes the pad with its games half, after the release that vendors it.",
-      "accepted": "2026-12-02"
     }
   ]
 }

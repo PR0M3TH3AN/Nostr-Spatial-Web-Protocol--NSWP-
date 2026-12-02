@@ -175,7 +175,9 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     }
     return upright;
   };
-  addEventListener("resize", () => void (shown && layOut()));
+  // The page makes one pad and keeps it; its listener goes with it all the same (`dispose`).
+  const onResize = () => void (shown && layOut());
+  addEventListener("resize", onResize);
 
   let shown = false;
   let attached = false;
@@ -228,6 +230,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
       };
     },
     dispose() {
+      removeEventListener("resize", onResize);
       host.remove();
       attached = false;
       shown = false;
