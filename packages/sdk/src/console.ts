@@ -33,6 +33,7 @@ import * as THREE from "three";
 import { createSheetMenu } from "./console-sheet.js";
 import type { Controls } from "./ui/model.js";
 import { MARK, paintMark } from "./ui/mark.js";
+import { createSaidLine } from "./said-line.js";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -45,6 +46,8 @@ export interface XrConsole {
   press(hit: string): void;
   /** Call every frame. `presenting` is whether a headset session is running. */
   update(dt: number, camera: THREE.Camera, presenting: boolean): void;
+  /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
+  readonly saying: string;
   /** What it shows right now, in words. For tests. */
   describe(): { showing: boolean; open: boolean; mount: "wrist" | "floating"; section: string; sections: string[]; buttons: string[]; lines: string[]; linesPage: { page: number; pages: number }; note: string; card: string };
   /** Press the thing with these words: a button, a section, "Menu" or "Close". For tests. */
@@ -90,6 +93,23 @@ export function createConsole(
   const opener = new THREE.Mesh(new THREE.PlaneGeometry(0.15, (0.15 * 300) / 256), new THREE.MeshBasicMaterial({ map: openerTexture, transparent: true, depthTest: false }));
   opener.renderOrder = MENU_ORDER;
   group.add(opener);
+  // What the kit says, low in view for a few seconds, whether or not the menu is open: in a headset the flat
+  // controls' strip isn't drawn (said-line.ts).
+  const said = createSaidLine(controls);
+  group.add(said.object);
+  const menuBox = new THREE.Box3();
+  const beside = { at: new THREE.Vector3(), up: false };
+  /** Where the said line goes while the menu is open: under its bar floating, over it on the wrist (said-line.ts). */
+  const besideMenu = () => {
+    if (!open || !said.showing) return null;
+    menuBox.setFromObject(sm.root);
+    if (menuBox.isEmpty()) return null;
+    beside.up = mount === "wrist";
+    // At the menu's own distance, a little nearer, so it is drawn in front of nothing of it.
+    beside.at.set(group.position.x, beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02, group.position.z).lerp(head, 0.03);
+    beside.at.y = beside.up ? menuBox.max.y + 0.02 : menuBox.min.y - 0.02;
+    return beside;
+  };
 
   let open = false;
   let mount: "wrist" | "floating" = "floating";
@@ -170,6 +190,9 @@ export function createConsole(
     get open() {
       return open;
     },
+    get saying() {
+      return said.showing;
+    },
     get scrolling() {
       return open && sm.holding;
     },
@@ -200,6 +223,7 @@ export function createConsole(
     },
     update(dt, camera, presenting) {
       if (!presenting) {
+        said.update(dt, head, facing, group, false);
         if (group.visible) {
           group.visible = false;
           setOpen(false);
@@ -259,6 +283,7 @@ export function createConsole(
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
       group.visible = true;
+      said.update(dt, head, facing, group, true, besideMenu());
 
       if (open) {
         // It unfolds upward as it opens, then scrolls and brings things forward.
