@@ -193,6 +193,7 @@ urgent (a live fault), it goes first.
 | [agents-playground-world](agents-playground-world.md) | An agents playground world: each demo as an area to walk around in | the agents session; the kit and BitPortal for a hosted world | the local world is built; a hosted world with a door is the owner's to start |
 | [branching-conversations](branching-conversations.md) | Branching conversations with agents, at every tier | the agents session | first piece built in the playground |
 | [docent-as-the-player](docent-as-the-player.md) | The Docent as the player's body; "Your look" in the game with a live 3D preview, faces and chests from profile pictures or emoji, colours, hats; the old figure removed | the 3D artist; NSWP builder (kit); BitPortal | phase 2 live; phase 3 reshaped 2026-12-03, plan briefed |
+| [your-look-over-a-world-in-a-headset](your-look-over-a-world-in-a-headset.md) | "Your look" over a world in a headset, without leaving it | NSWP builder; BitPortal; BitLogin | asked; way 1's kit half merged (962) |
 | [hats](hats.md) | Hats: head toppings for the Docent, as items | the 3D artist; the kit; BitPortal | built by the artist; publishing them is the owner's step |
 | [how-things-are-held](how-things-are-held.md) | Things say where they are held from | NSWP builder (kit) | live (kit 0.106.0); signing the six starter items again is the owner's step |
 | [item-pictures-fast](item-pictures-fast.md) | An item's picture in the menu at once | NSWP builder (kit); BitPortal | live (kit 0.103.0 to 0.104.0) |
