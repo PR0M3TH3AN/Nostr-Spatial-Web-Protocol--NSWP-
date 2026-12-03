@@ -11,10 +11,10 @@
  * everyone in the room sees a light on the recorder's figure (spec §9).
  */
 import * as THREE from "three";
-import type { Look, PlayerSize } from "@nswp/core";
+import { docentScreens, type Look, type PlayerSize } from "@nswp/core";
 import { createFigure } from "./figure.js";
 import { createDocent, docentFile } from "./docent.js";
-import { emojiDots } from "./docent-screens.js";
+import { CHEST_DOTS, emojiDots } from "./docent-screens.js";
 import { loadPictureDots } from "./picture.js";
 import type { Controls } from "./ui/model.js";
 import { making, savesWait, sent } from "./client-frame.js";
@@ -141,9 +141,16 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     if (hat) docent.wear(hat, { still: () => true });
     if (me.size) docent.setSize(me.size);
     for (let i = 0; i < 3; i++) docent.step(1 / 60, 0);
-    const [face, banner] = await Promise.all([me.picture ? loadPictureDots(me.picture, 24, 24) : null, me.banner ? loadPictureDots(me.banner, 36, 24) : null]);
-    docent.setFace((me.face ? emojiDots(me.face) : null) ?? face);
-    docent.setChest(banner);
+    // Their eye and chest as the others see them (`docentScreens`): their look's choices, and the emoji on their face.
+    const chosen = typeof look === "string" ? { eye: "picture", chest: "banner" } : look;
+    const { eye, chest } = docentScreens(chosen, { picture: me.picture, banner: me.banner, face: me.face }, Date.now());
+    const [face, banner, chestPicture] = await Promise.all([
+      eye.shows === "picture" && me.picture ? loadPictureDots(me.picture, 24, 24) : null,
+      chest.shows === "banner" && me.banner ? loadPictureDots(me.banner, 36, 24) : null,
+      chest.shows === "picture" && me.picture ? loadPictureDots(me.picture, 36, 24) : null,
+    ]);
+    docent.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : face);
+    docent.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : (banner ?? chestPicture));
     figure = docent;
   } else {
     const simple = createFigure(look);
