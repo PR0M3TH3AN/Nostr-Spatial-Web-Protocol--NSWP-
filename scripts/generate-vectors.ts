@@ -2014,6 +2014,15 @@ const files: Record<string, unknown> = {
     { name: "taking_is_not_stocking", description: "A world's list of the items it takes is not what it stocks: nothing is stocked.", world: { items_only: [HAT] }, things: [HAT] },
     { name: "a_malformed_entry", description: "A malformed entry is skipped and counted, never read as everything.", world: { stock: ["a-hat", "37303:not-a-key:a-hat", MAKER] }, things: [HAT, STRANGERS_HAT] },
   ].map((v) => ({ ...v, read: cleanStock(v.world), expect: Object.fromEntries(v.things.map((t) => [t, stocks(v.world, t)])) }));
+  // The same, from a world's own signed announcement (kind 37300), as a selling service reads it ahead of a sale: the
+  // `stock` tags beside its lists, read by a reader that requires the signature, and only then asked of.
+  const shop = sign(buildWorldEvent({ d: "a-shop", title: "A shop", url: "https://shop.example/", previews: [{ url: "https://shop.example/p.webp", type: "pano", sha256: "c".repeat(64) }], items_refused: [OTHER_HAT], stock: [HAT, MAKER], createdAt: T0 }));
+  const shopRead = parseWorldEvent(shop, { requireSigned: true });
+  if (!shopRead.ok) throw new Error(`the shop's announcement doesn't read: ${JSON.stringify(shopRead.errors)}`);
+  const announced = { name: "from_a_signed_announcement", description: "A world's own signed announcement (kind 37300) stocking a hat and a whole maker, and refusing one of that maker's items: read as any reader reads it, then asked of. The announcement's key is the one the place is paid at.", event: shop, world: shopRead.value, things: [HAT, OTHER_HAT, STRANGERS_HAT, LATER] };
+  stocking.push({ ...announced, read: cleanStock(announced.world), expect: Object.fromEntries(announced.things.map((t) => [t, stocks(announced.world, t)])) } as never);
+  expectEqual("shares/stocking/from_a_signed_announcement", stocking.at(-1)!.expect, { [HAT]: true, [OTHER_HAT]: false, [STRANGERS_HAT]: false, [LATER]: true });
+  expectEqual("shares/stocking/from_a_signed_announcement/tags", shop.tags.filter((t) => t[0] === "stock"), [["stock", HAT], ["stock", MAKER]]);
   expectEqual("shares/stocking/one_thing", stocking[0]!.expect, { [HAT]: true, [OTHER_HAT]: false, [STRANGERS_HAT]: false });
   expectEqual("shares/stocking/stocked_and_refused", stocking[2]!.expect, { [HAT]: false, [OTHER_HAT]: true });
   expectEqual("shares/stocking/no_items_here", stocking[3]!.expect, { [HAT]: false, [LATER]: true });

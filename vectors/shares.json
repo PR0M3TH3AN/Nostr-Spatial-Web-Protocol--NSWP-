@@ -1652,6 +1652,105 @@
         "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat": true,
         "37303:23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f:a-hat": false
       }
+    },
+    {
+      "name": "from_a_signed_announcement",
+      "description": "A world's own signed announcement (kind 37300) stocking a hat and a whole maker, and refusing one of that maker's items: read as any reader reads it, then asked of. The announcement's key is the one the place is paid at.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "a-shop"
+          ],
+          [
+            "title",
+            "A shop"
+          ],
+          [
+            "r",
+            "https://shop.example/"
+          ],
+          [
+            "preview",
+            "https://shop.example/p.webp",
+            "pano",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          [
+            "items-refused",
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:another-hat"
+          ],
+          [
+            "stock",
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat"
+          ],
+          [
+            "stock",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          [
+            "alt",
+            "Spatial world listing: A shop"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "11c8b83a6c5ac5117944d0e70fc6e94544dcd8cf520226df6d8f3aec012f3982",
+        "sig": "d5e02880fb4359355930571609cd1782c47af39ff1035975295bc593a385f48e230770e552787003e3d546819603d1be2345b4e450026096c57eb1f4f6567a5e"
+      },
+      "world": {
+        "d": "a-shop",
+        "title": "A shop",
+        "url": "https://shop.example/",
+        "description": "",
+        "previews": [
+          {
+            "url": "https://shop.example/p.webp",
+            "type": "pano",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "modes": [],
+        "capabilities": [],
+        "comfort": {},
+        "inputs": [],
+        "topics": [],
+        "languages": [],
+        "status": "live",
+        "coCreators": [],
+        "createdAt": 1794430800,
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "coordinate": "37300:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:a-shop",
+        "items_refused": [
+          "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:another-hat"
+        ],
+        "stock": [
+          "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ]
+      },
+      "things": [
+        "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat",
+        "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:another-hat",
+        "37303:23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f:a-hat",
+        "31337:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-thing-of-a-kind-to-come"
+      ],
+      "read": {
+        "stock": [
+          "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ],
+        "skipped": 0,
+        "over": 0
+      },
+      "expect": {
+        "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-hat": true,
+        "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:another-hat": false,
+        "37303:23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f:a-hat": false,
+        "31337:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:a-thing-of-a-kind-to-come": true
+      }
     }
   ],
   "fromBitUnlock": [
