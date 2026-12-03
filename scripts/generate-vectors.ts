@@ -80,6 +80,7 @@ import {
   struck,
   changeBag,
   buildItem,
+  itemProblems,
   parseItem,
   howHeld,
   achievementForWorld,
@@ -110,6 +111,7 @@ import {
   ROOM_RELAYS,
   roomTopic,
   type EventTemplate,
+  type ItemInput,
   type NostrEvent,
 } from "../packages/core/src/index.js";
 
@@ -1743,9 +1745,33 @@ const files: Record<string, unknown> = {
     itemLists.worlds.map((w) => w.expect.words),
     [null, "No items here", "Items are part of play here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", null, "Items are part of play here"],
   );
+  // What a maker is told of their description before it is signed (`itemProblems`), and that `buildItem` is null
+  // exactly where it finds an error.
+  const pathCode = (xs: { path: string; code: string }[]) => xs.map((x) => [x.path, x.code]);
+  const good = { d: "tin-mug", title: "Tin mug", model: lantern.model, size: [0.1, 0.1, 0.1] as [number, number, number] };
+  const checkingCases: { name: string; why: string; input: unknown; errors: string[][]; warnings: string[][] }[] = [
+    { name: "a_plain_item", why: "The least an item may say: a name, a title, a model at an https address with its hash, and a size.", input: good, errors: [], warnings: [] },
+    { name: "the_lantern", why: "Everything the lantern says is usable.", input: lantern, errors: [], warnings: [] },
+    { name: "not_an_item", why: "Not an object at all.", input: ["tin-mug"], errors: [["item", "not-an-item"]], warnings: [] },
+    { name: "every_least_word_wrong", why: "Each of the four words an item needs, wrong, each said by itself.", input: { d: "Tin Mug", title: "  ", model: { url: "http://items.example/m.glb", sha256: "a".repeat(64) }, size: [0.1, 5, 0.1] }, errors: [["d", "name"], ["title", "title"], ["model", "file"], ["size", "size"]], warnings: [] },
+    { name: "a_model_with_no_hash", why: "A model must be named by its hash.", input: { ...good, model: { url: "https://items.example/m.glb" } }, errors: [["model", "file"]], warnings: [] },
+    { name: "words_left_out", why: "What a reader would leave out alone is a warning, and the item is still signed: an unknown behaviour and fit, a moment that isn't one, a title cut to fit.", input: { ...good, title: "A tin mug ".repeat(8), behaviors: ["holdable", "throwable"], fits: ["pocket"], clips: { dance: "Dance" } }, errors: [], warnings: [["title", "cut"], ["clips.dance", "unknown"], ["behaviors[1]", "unknown"], ["fits[0]", "unknown"]] },
+    { name: "sounds_and_sends", why: "A sound named by no plain word, a thing sent with no size, and a moment's sound that isn't one of its own.", input: { ...good, sounds: { Fire: lantern.model }, sends: [{ name: "dart", model: lantern.model }], plays: { use: "bang" } }, errors: [["sounds.Fire", "plain-name"], ["sends[0].size", "size"], ["plays.use", "sound"]], warnings: [] },
+    { name: "rounds_for_nothing_sent", why: "Rounds are for a thing it sends, once each.", input: { ...good, sends: [{ name: "dart", model: lantern.model, size: [0.01, 0.01, 0.05] }], rounds: [{ of: "ball", count: 5 }, { of: "dart", count: 0 }] }, errors: [["rounds[0].of", "rounds-of"], ["rounds[1]", "range"]], warnings: [] },
+    { name: "held_out_of_its_box", why: "A grip far outside its box, a carry that isn't one, and a muzzle on an item that sends nothing.", input: { ...good, grips: [{ at: [0, 2, 0], palm: [1, 0, 0], fingers: [0, 0, 1], close: "wrap" }], carry: "pocket", muzzle: [0, 0.05, 0] }, errors: [["grips[0]", "grip"], ["carry", "carry"], ["muzzle", "muzzle"]], warnings: [] },
+    { name: "lists_that_arent", why: "A list given as anything else is said, not thrown on.", input: { ...good, colliders: "box", sends: {}, tints: 3 }, errors: [["colliders", "not-a-list"], ["sends", "not-a-list"], ["tints", "not-a-list"]], warnings: [] },
+  ];
+  const checking = checkingCases.map((c) => {
+    const got = itemProblems(c.input);
+    expectEqual(`items/checking ${c.name} errors`, pathCode(got.errors), c.errors);
+    expectEqual(`items/checking ${c.name} warnings`, pathCode(got.warnings), c.warnings);
+    const built = !!(c.input && typeof c.input === "object" && !Array.isArray(c.input) && buildItem({ ...(c.input as ItemInput), now: T0 }));
+    expectEqual(`items/checking ${c.name} built`, built, c.errors.length === 0);
+    return { name: c.name, why: c.why, input: c.input, expect: got, built };
+  });
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder.",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker.",
     testKeys,
     reading,
     held,
@@ -1754,6 +1780,7 @@ const files: Record<string, unknown> = {
     bag: { reading: bagReading, changing },
     play,
     itemLists,
+    checking,
   };
 }
 

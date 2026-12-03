@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder.",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -4366,5 +4366,447 @@
         }
       }
     ]
-  }
+  },
+  "checking": [
+    {
+      "name": "a_plain_item",
+      "why": "The least an item may say: a name, a title, a model at an https address with its hash, and a size.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "expect": {
+        "errors": [],
+        "warnings": []
+      },
+      "built": true
+    },
+    {
+      "name": "the_lantern",
+      "why": "Everything the lantern says is usable.",
+      "input": {
+        "d": "brass-lantern",
+        "title": "Brass lantern",
+        "summary": "A lantern that swings as you walk.",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "thumb": {
+          "url": "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "size": [
+          0.18,
+          0.42,
+          0.18
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.21,
+              0
+            ],
+            "size": [
+              0.18,
+              0.42,
+              0.18
+            ]
+          }
+        ],
+        "clips": {
+          "idle": "Swing",
+          "use": "Flare"
+        },
+        "behaviors": [
+          "holdable"
+        ],
+        "fits": [
+          "place",
+          "hand-left",
+          "hand-right"
+        ],
+        "script": {
+          "url": "https://items.example/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.js",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "license": "CC-BY-4.0"
+      },
+      "expect": {
+        "errors": [],
+        "warnings": []
+      },
+      "built": true
+    },
+    {
+      "name": "not_an_item",
+      "why": "Not an object at all.",
+      "input": [
+        "tin-mug"
+      ],
+      "expect": {
+        "errors": [
+          {
+            "code": "not-an-item",
+            "path": "item",
+            "message": "item must be an object: { d, title, model, size, \u2026 }"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "every_least_word_wrong",
+      "why": "Each of the four words an item needs, wrong, each said by itself.",
+      "input": {
+        "d": "Tin Mug",
+        "title": "  ",
+        "model": {
+          "url": "http://items.example/m.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          5,
+          0.1
+        ]
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "name",
+            "path": "d",
+            "message": "d is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit"
+          },
+          {
+            "code": "title",
+            "path": "title",
+            "message": "title is what it is called, and it has none"
+          },
+          {
+            "code": "file",
+            "path": "model",
+            "message": "model must be at an https address, so that any world can fetch it"
+          },
+          {
+            "code": "size",
+            "path": "size",
+            "message": "size is its box: three numbers, width, height and depth in metres, each more than 0 and at most 4"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "a_model_with_no_hash",
+      "why": "A model must be named by its hash.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/m.glb"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "file",
+            "path": "model",
+            "message": "model needs its sha256: 64 lower-case hex characters, the hash of the file's bytes"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "words_left_out",
+      "why": "What a reader would leave out alone is a warning, and the item is still signed: an unknown behaviour and fit, a moment that isn't one, a title cut to fit.",
+      "input": {
+        "d": "tin-mug",
+        "title": "A tin mug A tin mug A tin mug A tin mug A tin mug A tin mug A tin mug A tin mug ",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "behaviors": [
+          "holdable",
+          "throwable"
+        ],
+        "fits": [
+          "pocket"
+        ],
+        "clips": {
+          "dance": "Dance"
+        }
+      },
+      "expect": {
+        "errors": [],
+        "warnings": [
+          {
+            "code": "cut",
+            "path": "title",
+            "message": "title is cut to 60 characters, one line, nothing unseen"
+          },
+          {
+            "code": "unknown",
+            "path": "clips.dance",
+            "message": "clips.dance isn't a moment (idle, touch, held, move, use, reload, reloaded, empty, away, rounds), and is left out"
+          },
+          {
+            "code": "unknown",
+            "path": "behaviors[1]",
+            "message": "behaviors[1] \"throwable\" isn't one a reader knows (holdable, sittable, touchable, readable, wearable), and is left out"
+          },
+          {
+            "code": "unknown",
+            "path": "fits[0]",
+            "message": "fits[0] \"pocket\" isn't one a reader knows (place, head, back, hand-left, hand-right, side), and is left out"
+          }
+        ]
+      },
+      "built": true
+    },
+    {
+      "name": "sounds_and_sends",
+      "why": "A sound named by no plain word, a thing sent with no size, and a moment's sound that isn't one of its own.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sounds": {
+          "Fire": {
+            "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "sends": [
+          {
+            "name": "dart",
+            "model": {
+              "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "plays": {
+          "use": "bang"
+        }
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "plain-name",
+            "path": "sounds.Fire",
+            "message": "sounds.Fire is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24"
+          },
+          {
+            "code": "size",
+            "path": "sends[0].size",
+            "message": "sends[0].size is its box: three numbers, width, height and depth in metres, each more than 0 and at most 4"
+          },
+          {
+            "code": "sound",
+            "path": "plays.use",
+            "message": "plays.use names one of its own sounds (sounds) by its plain word"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "rounds_for_nothing_sent",
+      "why": "Rounds are for a thing it sends, once each.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sends": [
+          {
+            "name": "dart",
+            "model": {
+              "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "size": [
+              0.01,
+              0.01,
+              0.05
+            ]
+          }
+        ],
+        "rounds": [
+          {
+            "of": "ball",
+            "count": 5
+          },
+          {
+            "of": "dart",
+            "count": 0
+          }
+        ]
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "rounds-of",
+            "path": "rounds[0].of",
+            "message": "rounds[0].of names one of the things it sends (sends[].name)"
+          },
+          {
+            "code": "range",
+            "path": "rounds[1]",
+            "message": "rounds[1] holds 1 to 99, with a reload of 0.1 to 10 s and at least 0.05 to 5 s between two"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "held_out_of_its_box",
+      "why": "A grip far outside its box, a carry that isn't one, and a muzzle on an item that sends nothing.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "grips": [
+          {
+            "at": [
+              0,
+              2,
+              0
+            ],
+            "palm": [
+              1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              0,
+              1
+            ],
+            "close": "wrap"
+          }
+        ],
+        "carry": "pocket",
+        "muzzle": [
+          0,
+          0.05,
+          0
+        ]
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "grip",
+            "path": "grips[0]",
+            "message": "grips[0] is { at, palm, fingers, close: wrap | pinch | flat }, at most 0.1 m outside its box, its palm and fingers at least 30° apart"
+          },
+          {
+            "code": "carry",
+            "path": "carry",
+            "message": "carry is one of side, level, front, aimed, shoulder"
+          },
+          {
+            "code": "muzzle",
+            "path": "muzzle",
+            "message": "muzzle is a point at most 0.1 m outside its box, on an item that sends something"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    },
+    {
+      "name": "lists_that_arent",
+      "why": "A list given as anything else is said, not thrown on.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "colliders": "box",
+        "sends": {},
+        "tints": 3
+      },
+      "expect": {
+        "errors": [
+          {
+            "code": "not-a-list",
+            "path": "colliders",
+            "message": "colliders must be a list"
+          },
+          {
+            "code": "not-a-list",
+            "path": "sends",
+            "message": "sends must be a list"
+          },
+          {
+            "code": "not-a-list",
+            "path": "tints",
+            "message": "tints must be a list"
+          }
+        ],
+        "warnings": []
+      },
+      "built": false
+    }
+  ]
 }
