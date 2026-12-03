@@ -1,0 +1,68 @@
+# Allow and block lists for items: the operator's (BitGate) and each world's
+
+- **Asked:** 2026-12-02, by the owner: "and our bitgate needs a way to
+  filter and black list or white list items as well. And worlds should be
+  able to allow all items, block all items, or have a black list or
+  whitelist as well per world. Dont you think?"
+- **Who:** BitGate (the operator's lists); BitFeed (reading them); the NSWP
+  builder (NSWP-17 and the kit, which enforces); BitPortal (its Bag, its
+  shell); the template.
+- **State:** proposed by the orchestrator; waits for the owner's yes. No
+  names given yet.
+
+## What exists today
+
+- **A world's rule for items** is one of three words in its announcement
+  (NSWP-17): `none` (block all), `allowed` or nothing said (allow all), and
+  `play`. A world also chooses whether items' scripts run there at all.
+- **A visitor** may mute one person's items, and has a switch for all items.
+- **BitGate's lists** already take any address (`a` entries of the form
+  `<kind>:<key>:<d>`), and an item is an address (`37303:<maker>:<d>`).
+  BitUnlock's named lists (`listings-allowed`, `listings-blocked`) show the
+  pattern: one namespace per kind of thing. Nothing names items yet, and
+  nothing reads such a list for items.
+- **Nothing** lets a world allow or refuse particular items or makers.
+
+## The orchestrator's recommendation
+
+1. **The operator's lists, in BitGate:** two named lists for items, the
+   same shape as BitUnlock's listings:
+   - items blocked (by item, `a`, or by maker, `p`);
+   - items allowed (read only where the operator says items are curated).
+
+   `bitgate lists show|add|remove` handles them like the other lists.
+   BitFeed's `resolveAccess` reads them, as it reads the world lists.
+   BitPortal applies them where it is the operator: its Bag's offers, what
+   its room and Cyberspace draw, and what its shell lets through a door.
+   They don't bind a world BitPortal doesn't run; that world's own rule
+   below does.
+2. **Each world's rule grows two optional lists**, in its signed
+   announcement so a door can say so before anyone crosses:
+   - allow all: `allowed`, as now;
+   - block all: `none`, as now;
+   - **allow all except** a block list (items or makers);
+   - **allow only** an allow list (items or makers).
+
+   The kit enforces it, never the item:
+   - an item the world refuses is not drawn and its script doesn't run;
+   - its holder is told "Not allowed here" on that item;
+   - it stays in their bag, which is theirs.
+
+   The door's words come from the core, the same everywhere, like
+   `itemsWords` today: for example "Only some items here".
+3. **One rule across all three layers:** a block beats an allow.
+   - The operator's block applies on top of a world's allow, where the
+     operator runs the page.
+   - A world's block applies on top of a visitor's own choice.
+   - A visitor's mute still hides more for them alone.
+4. **Unreadable lists fail the way BitFeed's do:**
+   - an allow-only list that can't be read allows nothing;
+   - a block list that can't be read blocks nothing;
+   - a world's list is in its own announcement, so it is always read with
+     it.
+
+## Open, for the owner
+
+- Whether worlds may also point to a BitGate list signed by their own key,
+  so a long list can change without announcing the world again. The
+  recommendation is: not at first; lists in the announcement.
