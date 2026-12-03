@@ -132,7 +132,7 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.asked.some((l) => l.startsWith("git worktree add"))).toBe(false);
     expect(r.asked.some((l) => l.startsWith("npm ci"))).toBe(false);
     expect(r.left).toEqual([]);
-  });
+  }, 90_000); // it spawns the script, as its neighbours do: 5 s timed out at load 11 and stopped kit 0.115.0's deploy
 
   it("merges nothing when GitHub shows another commit, a conflict, or never shows it mergeable", () => {
     for (const env of [{ HEAD_SEEN: "b".repeat(40) }, { MERGEABLE: "CONFLICTING" }, { MERGEABLE: "UNKNOWN" }]) {
