@@ -26,6 +26,7 @@ import { getTags, hasEventShape, isHex64, nowSeconds, type EventTemplate } from 
 import { coordinate } from "./nip19.js";
 import { ACCESS_MOST } from "./listing.js";
 import { cleanItemLists, ITEMS_LISTED_MOST } from "./item-lists.js";
+import { cleanStock, STOCK_TAG } from "./stock.js";
 import { cleanListing, listingSeller } from "./receipt.js";
 import { Collector, type Result } from "./result.js";
 
@@ -73,6 +74,11 @@ export interface WorldInput {
   items_only?: string[];
   /** Every item works here but these: each an item's coordinate or a maker's key. At most `ITEMS_LISTED_MOST`. */
   items_refused?: string[];
+  /**
+   * The paid things it sells as a shop (stock.ts): each a thing's coordinate or a maker's key. At most
+   * `ITEMS_LISTED_MOST`. Its own list, apart from `items_only`.
+   */
+  stock?: string[];
   status?: string;
   /** Only when the manifest is not at the well-known path (it then can't verify). */
   manifest?: string;
@@ -120,6 +126,8 @@ export interface World {
   items_only?: string[];
   /** Every item works there but these (`["items-refused", …]`). Left out where it named none. */
   items_refused?: string[];
+  /** The paid things it sells as a shop (`["stock", …]`, stock.ts). Left out where it named none. */
+  stock?: string[];
   status: string;
   manifest?: string;
   coCreators: string[];
@@ -185,6 +193,8 @@ export function buildWorldEvent(w: WorldInput): EventTemplate {
   // Its own lists, one tag for each entry, as written: `nswp sign-world` refuses one that is too long or malformed.
   for (const e of w.items_only ?? []) tags.push(["items-only", e]);
   for (const e of w.items_refused ?? []) tags.push(["items-refused", e]);
+  // What it stocks as a shop (stock.ts), one tag for each entry, as written: `nswp sign-world` refuses a malformed one.
+  for (const e of w.stock ?? []) tags.push([STOCK_TAG, e]);
   if (w.status) tags.push(["status", w.status]);
   if (w.manifest) tags.push(["manifest", w.manifest]);
   for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
@@ -381,6 +391,11 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   const itemLists = cleanItemLists(listed);
   if (itemLists.skipped) c.warn("items_list_entry_skipped", "tags.items-only", `${itemLists.skipped} entr${itemLists.skipped === 1 ? "y" : "ies"} in its lists of items ${itemLists.skipped === 1 ? "isn't" : "aren't"} an item's coordinate or a maker's key; skipped.`);
   if (itemLists.over) c.warn("items_list_too_long", "tags.items-only", `Its lists of items name more than ${ITEMS_LISTED_MOST} each; the ${itemLists.over} past that are left out.`);
+  // What it stocks as a shop (stock.ts): read the same way, malformed entries skipped and counted.
+  const stockSaid = getTags({ tags }, STOCK_TAG);
+  const stocked = stockSaid.length ? cleanStock({ stock: stockSaid.map((t) => t[1] ?? "") }) : { skipped: 0, over: 0 };
+  if (stocked.skipped) c.warn("stock_entry_skipped", "tags.stock", `${stocked.skipped} entr${stocked.skipped === 1 ? "y" : "ies"} in what it stocks ${stocked.skipped === 1 ? "isn't" : "aren't"} a thing's coordinate or a maker's key; skipped.`);
+  if (stocked.over) c.warn("stock_too_long", "tags.stock", `It stocks more than ${ITEMS_LISTED_MOST}; the ${stocked.over} past that are left out.`);
   if (audience === "adult" && contentWarning === undefined) c.warn("adult_without_warning", "tags.audience", "An adult world should also carry a content-warning, which other clients read.");
   if (audience === "kids" && contentWarning !== undefined) c.warn("kids_with_warning", "tags.audience", "A world for kids carries a content warning. One of the two is wrong.");
 
@@ -446,6 +461,7 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   if (items) world.items = items;
   if (itemLists.lists.items_only) world.items_only = itemLists.lists.items_only;
   if (itemLists.lists.items_refused) world.items_refused = itemLists.lists.items_refused;
+  if (stocked.stock?.length) world.stock = stocked.stock;
   if (manifest) world.manifest = manifest;
   if (access.length) world.access = access;
   if (invitation.length) world.byInvitation = true;

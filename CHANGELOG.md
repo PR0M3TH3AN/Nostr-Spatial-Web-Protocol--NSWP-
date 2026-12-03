@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Shares under a platform, in NSWP-10** (docs/plans/selling-in-its-final-form.md, section 13; BitUnlock's `docs/PLATFORM_SELLING_SHAPES.md` at 0564df8; names settled by the orchestrator). Still written down and not in force: nothing pays a share.
+  - `nswp:platform <key>` on a maker's own note names a platform that may sell it (`readPlatforms`). Under a platform, the platform is the seller and the maker the note's author.
+  - A new share word, `place`: the world the buyer stood in. It is paid only where the platform's terms let it be a shop (`br:shops`), it stocks the thing, and it is none of the buyer, the seller and the author.
+  - The words a kit writes: `platform`, `maker`, `shop` (`SHARE_WORDS`).
+  - `splitPrice` takes the note's `author` (and `place`, `buyer`). An unpaid `client` or `place` share is the author's, and the author keeps what rounding leaves over, so everyone else, the seller too, is paid exactly their parts rounded down. Where the author is the seller, every listing today, nothing changes: no existing vector changed.
+  - What a world stocks as a shop: `stock` in its world.json, one `["stock", …]` tag per entry in its signed announcement, beside its item lists and apart from `items_only` (`stock.ts`: `cleanStock`, `stocks`, `stockIssue`). `nswp sign-world` refuses a malformed stock, or one that stocks what the world refuses. protocol/17-items.md, "What a world stocks".
+  - `vectors/shares.json` gains 3 reading cases, 11 splitting cases, `platforms` and `stocking`, all made by the generator.
+
 - **WebAssembly, on per world by one line** (docs/backlog/webassembly-per-world.md; the owner, 2026-12-03). In a template world, `"webassembly": true` in `world.json`, beside `world`, adds `'wasm-unsafe-eval'` to the page's `script-src`, and nothing else; off unless it is `true` (template PR 190).
   - `docs/other-engines.md` and `docs/controls-kit.md` say so where they describe a page's rules.
   - The `start-a-world` skill says it is the owner's choice, never to be set for them or written into the rules by hand.

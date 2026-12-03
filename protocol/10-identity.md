@@ -1188,45 +1188,85 @@ application-wide list, which has no examples yet), and the sealed kind.
 
 **Status: written down, and not in force.** Nothing pays a share: a
 listing is paid to its seller whole, as it always was. The rule is in
-the core (`readShares`, `splitPrice`) with examples every implementation
-is checked against (`vectors/shares.json`), so that the service that
-sells, the sign-in address that pays and anything that shows a price
-agree before any of them acts on it. It comes into force when the owner
-says, and not before. The plan is `docs/plans/paying-for-things.md`,
-section 8.
+the core (`readShares`, `readPlatforms`, `splitPrice`, and `stocks` for
+what a world stocks) with examples every implementation is checked against
+(`vectors/shares.json`), so that the service that sells, the sign-in address
+that pays and anything that shows a price agree before any of them acts on
+it. It comes into force when the owner says, and not before. The plans are
+`docs/plans/paying-for-things.md`, section 8, and
+`docs/plans/selling-in-its-final-form.md`, section 13.
 
-**What a seller writes.** One tag on the listing for each person its
-price is divided between, the seller included:
+**What a listing carries.** One tag for each person its price is divided
+between, the seller included:
 
 ```
 ["nswp:share", <who>, <parts>, <a word for what it is for>]
 ```
 
-- **who**: a key (64 hex characters), or the word `client`: whichever
-  client brought the buyer.
+- **who**: a key (64 hex characters), or one of two words, each standing
+  for someone the listing can't know when it is signed:
+  - `client`: whichever client brought the buyer;
+  - `place`: the world the buyer stood in when they bought (a shop's
+    share).
 - **parts**: how many parts in ten thousand of the price, in digits, from
   1 to 10000, with no leading zero and no fraction.
 - **a word**: at most 32 characters, on one line, with nothing unseen in
-  it. Left out, the share is called `seller`, `client` or `share`.
+  it. Left out, the share is called `seller`, `client`, `place` or `share`.
+  Under a platform (below), a kit writes `platform`, `maker` and `shop`.
+  The rule never depends on a share's word: it is only shown to the buyer.
 
 A listing with no such tag has no shares. One with any must have them
-all right: at most four; nobody twice; the seller among them; adding up to
-exactly 10000. Otherwise it can't be sold with shares at all. Nothing is
-dropped, guessed or made to fit.
+all right: at most four; nobody twice (`client` and `place` once each); the
+seller among them; adding up to exactly 10000. Otherwise it can't be sold
+with shares at all. Nothing is dropped, guessed or made to fit.
 
-**What a price comes to.** Each person but the seller is paid their
-parts of the price, rounded down to a whole sat. The seller is paid what
-is left. The selling service's own charge comes out of the seller's part
-and nobody else's. Every payment is at least 10 sats, or the listing
-can't be sold this way. They are paid smallest first and the seller
-last (two of one size in the order of their keys), so that a payment cut
-short leaves as little astray as it can, and nothing is handed over
-until every one is paid.
+**A maker's own note as the listing.** A maker may let a platform (a
+client such as BitPortal, with an account at the selling service) sell
+what they made. Their own signed note for the thing (an item's, a skin's,
+a world's) is then the listing, and names each platform that may sell it:
+
+```
+["nswp:platform", <the platform's key>]
+```
+
+One tag for each platform. A note with none is sold by nobody but its
+maker. Under a platform, the platform is the **seller**, and the maker is
+the note's **author**. The platform's own share is the rate its terms
+say, exactly, and the maker has a share of their own. The selling service
+checks both (BitUnlock's platform terms note, `br:platform-rate`). A
+1,000-sat hat with a share for shops:
+
+```
+["nswp:share", <the platform's key>, "800", "platform"]
+["nswp:share", <the maker's key>, "8200", "maker"]
+["nswp:share", "place", "1000", "shop"]
+```
+
+**What a price comes to.** Everyone but the note's author is paid their
+parts of the price, rounded down to a whole sat, the seller among them. The
+author is paid what is left: their own parts, any share that isn't paid
+(below), and what rounding down left over. The selling service's own
+charge comes out of the seller's part and nobody else's. On a listing sold
+by its own author (every listing until a platform sells one), the author is
+the seller, so the seller is paid what is left, as it always was. Under a
+platform, the platform is paid exactly its rate of the price, rounded down,
+less the charge, and the maker what is left. The hat above, bought in a
+world that stocks it, comes to 100 for the shop, 820 for the maker, and 80
+for the platform, from which the service takes its charge.
+
+Every payment is at least 10 sats, or the listing can't be sold this way.
+They are paid smallest first and the seller last (two of one size in the
+order of their keys), so that a payment cut short leaves as little astray
+as it can, and nothing is handed over until every one is paid. The seller
+is still the one paid last, and the one whose part bears the charge. The
+four-share most and the 10-sat least are Lightning's reasons, one payment
+for each share. They are to change by the way a sale is paid (none for
+ecash), and that change is not made here.
 
 **The client's share** names no key. It goes to the client that brought
-the buyer, where one did and can be paid, and to the seller where none
-did (a world opened by its own address). A seller offers it by writing it
-into the listing they sign, so nothing is taken that wasn't offered, and
+the buyer, where one did and can be paid, and to the note's author where
+none did (a world opened by its own address). A seller offers it by writing
+it into the listing they sign, so nothing is taken that wasn't offered, and
 any client may be the one it goes to. Who the client is, is not the
 world's to say: a world would name itself. The sign-in address knows
 which page is showing its panel, and reads that client's key from the
@@ -1234,14 +1274,30 @@ client's own `/.well-known/nswp.json` (`share`), at the client's own
 address. A client who is also named in the listing is one person, paid
 once.
 
+**The place's share** names no key either. It goes to the world the buyer
+stood in when they bought, and only where all of these hold:
+
+- the platform's terms let that world be a shop (`br:shops` in its terms
+  note: the operator's list, to begin);
+- the world stocks the thing (`stock`, [NSWP-17](17-items.md), "What a world
+  stocks");
+- it is not the buyer, the seller or the author. So a buyer can't name a
+  world of their own and take the share back, and nobody is paid twice;
+- it can be paid, as any share must be (below).
+
+Otherwise the place's share is the author's. Who the place is, is not the
+world's to say either. The sign-in address knows the world from that
+world's own signer frame, by the browser's word, and reads the key it is
+paid at from the world's own site.
+
 **Nobody is sent money they didn't agree to take.** The selling service
 pays only a key that has told it, signed by that key, where to be paid.
 A listing naming anyone else can't be sold with shares. The same holds
-for a client: where the service can't pay the client named, that share
-is the seller's. So for one listing and one client there are two right
-plans, one with the client paid and one without, and the service's plan
-says which. A sign-in address that checks the plan against the listing
-takes either, and nothing else.
+for a client and a place: where the service can't pay one, that share is
+the author's. So for one listing there are several right plans, with and
+without the client and the place paid, and the service's plan says which.
+A sign-in address that checks the plan against the listing takes any of
+those, and nothing else.
 
 **The buyer sees every share,** by its word and by who it is for, before
 paying.
