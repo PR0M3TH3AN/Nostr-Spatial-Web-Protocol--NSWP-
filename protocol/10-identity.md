@@ -609,8 +609,8 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `file-pick` | `asking` at once; then, under the same `id`, `file` with `name`, `type`, `bytes`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
-| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, and `delivery` where something is released; or `refused` ("Tips, buying, and receipts", below) |
-| `have`, with `listing` | At once, and with no question put to anyone: `receipt` with the visitor's receipt, or `none` ("Tips, buying, and receipts", below) |
+| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); or `refused` ("Tips, buying, and receipts", below) |
+| `have`, with `listing` | At once, and with no question put to anyone: `receipt` with the visitor's receipt and its `proof` where there is one, or `none` ("Tips, buying, and receipts", below) |
 | `follow`, with `list` and `add` or `remove` | `signed`, with the visitor's new follow list; or `refused` ([NSWP-14](14-people-and-messages.md)) |
 | `seal`, with `to` and `text` | `sealed`, with the message as written and its two seals; or `refused` ([NSWP-14](14-people-and-messages.md)) |
 | `unwrap`, with `event`: a wrapped message a relay gave it | `message`, with what was inside; or `refused` |
@@ -969,8 +969,9 @@ the signed note itself, to anyone, cached five minutes.
 - **Past `validUntil` with no newer copy,** a reader draws nothing paid on
   others.
 
-**A paid thing held or worn shows its proof** (settled 2026-12-03; not
-built; `docs/plans/selling-a-paid-item-and-skin.md` and
+**A paid thing held or worn shows its proof** (settled 2026-12-03; built
+in the kit, closed by `SELLING_OPEN`: `proof:` in a room, [NSWP-06](06-rooms.md);
+`createPaidShown`; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
 and a room needs none of that. Instead the service signs, with each receipt,
@@ -1005,7 +1006,18 @@ vectors in `vectors/proofs.json`, BitUnlock's own among them):
   word; verify the signature against each believed service key (a failure
   is another holder or another thing); refuse one at or past its end;
   refuse one whose mark is on that service's cancelled list in date, and
-  refuse where no list in date is held. Otherwise it is held. Everyone who draws the thing on the holder checks the proof first (the
+  refuse where no list in date is held. Otherwise it is held.
+- **Drawing one on someone:** a thing is paid where its own signed note
+  sells it, read by the kit that draws it, never on the holder's word. A
+  paid thing is drawn on a member only beside a proof that is held, checked
+  when the thing is about to be drawn; otherwise they are seen holding or
+  wearing nothing, nobody is told, and nothing is asked again until they show
+  a new proof. A guest can't show one. A kit looks again within the hour of
+  drawing one, so a receipt taken back is put away within the hour while the
+  service answers. An engine is told only whether to draw the thing.
+- **Showing what you bought, turned off** (decision 14): a person's kit then
+  says neither the paid thing they hold or wear nor its proof, so nobody sees
+  it on them; they still see it. Kept on their device. Everyone who draws the thing on the holder checks the proof first (the
 thing from `hold:` or `wear:`, the holder from their checked pass, and the
 cancelled list), and draws nothing without it. The holder's own kit still
 checks the whole receipt. The receipt comes to the holder's own kit only

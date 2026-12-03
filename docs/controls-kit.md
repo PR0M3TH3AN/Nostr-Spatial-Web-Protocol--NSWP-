@@ -914,8 +914,31 @@ addBagControls(controls, {
   copy in hand until its `validUntil`. Once the service splits its list (its
   route answers 409 `cancelled_list_split`), it reads the part for each mark
   it is asked about (`GET /v1/cancelled/<0-f>`). `take(note)` takes
-  a copy from anywhere else, since its signature is what counts. Nothing in
-  the kit calls it yet: the proof beside a held or worn thing will.
+  a copy from anywhere else, since its signature is what counts. The proof
+  check beside a held or worn thing (below) asks it.
+- **Paid things on other people** (`createPaidShown`;
+  [NSWP-10, "A paid thing held or worn shows its proof"](../protocol/10-identity.md)).
+  Hand it to `createPresence` as `paid`, with the item store's `note` and a
+  `createCancelled`. A thing whose own note sells it is drawn on someone only
+  beside a proof that checks out (the room word `proof:`): signed for that
+  thing and the key their checked pass names, not run out, and not on a
+  cancelled list in date. Otherwise they are seen holding or wearing nothing.
+  The proof is checked when the thing is about to be drawn, and looked at
+  again within the hour. Your own paid things go out the same way: hand
+  presence `ownPaid` (`selling.own`, which gives the proof that came with the
+  receipt) and `showsBought`, and call `presence.retellPaid()` when either
+  changes. Then a paid thing is said to the room only with its proof, and not
+  at all where the visitor turned "Show what I bought" off (the Bag's row,
+  `setShowsBought`). Closed, like all selling, while `SELLING_OPEN` is false:
+  the kit's own worlds make neither.
+
+  ```ts
+  const cancelled = createCancelled();
+  const paid = createPaidShown({ note: (thing) => items.note(thing), cancelled });
+  const presence = createPresence({ /* … */ paid, ownPaid: (item) => selling.own(item), showsBought });
+  selling.onChange(() => presence.retellPaid());
+  onBoughtChange(() => presence.retellPaid());
+  ```
 - **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):
   hand the same `itemLists: () => ({ items_only, items_refused })` to
   `createPresence` and `addBagControls`, as your announcement says them.

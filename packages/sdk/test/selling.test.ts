@@ -54,6 +54,20 @@ const signerWith = (have: NostrEvent | null, buy: NostrEvent | null = null) => {
 const settle = () => new Promise((ok) => setTimeout(ok, 0));
 
 describe("a paid thing, to a visitor", () => {
+  it("hands on the proof that came with their receipt, for the room, and nothing for a thing not theirs or free", async () => {
+    const proof = `never.${"1".repeat(32)}.${"2".repeat(128)}`;
+    const signer: SellingSigner = { have: async () => ({ event: receiptFor(ME), proof }) as Receipt & { event: NostrEvent; proof: string }, buy: async () => null };
+    const selling = createSelling({ open: true, note: () => hatNote(true), signer: () => signer, me: () => ME, issuers, now: () => T + 10 });
+    expect(selling.own(HAT)).toEqual({ proof: null });
+    await settle();
+    expect(selling.own(HAT)).toEqual({ proof });
+    expect(selling.answer(HAT)).toMatchObject({ is: "yours", proof });
+    const free = createSelling({ open: true, note: () => hatNote(false), signer: () => signer, me: () => ME, issuers });
+    expect(free.own(HAT)).toBeNull();
+    const closed = createSelling({ note: () => hatNote(true), signer: () => signer, me: () => ME, issuers });
+    expect(closed.own(HAT)).toBeNull();
+  });
+
   it("is free where its note doesn't sell it, and nothing is asked", async () => {
     const s = signerWith(null);
     const selling = createSelling({ open: true, note: () => hatNote(false), signer: () => s.signer, me: () => ME, issuers, now: () => T + 10 });

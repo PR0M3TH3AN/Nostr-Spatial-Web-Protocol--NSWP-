@@ -174,9 +174,15 @@ section 5.6).
     service answers, and a day of no service is what it takes before paid things stop being drawn.
 - **Until a kit reads that list,** others draw a cancelled receipt shown by a page that lies. That is accepted for
   stage 2's pretend sats only, and not for real sats.
+- **Built in the kit (closed by `SELLING_OPEN`):** the room word `proof:` (`RoomSession.setProofs`,
+  `member.proofs`), the check before drawing (`createPaidShown`, handed to presence as `paid`), the proof carried
+  beside a receipt from the sign-in address (`proof` on `bought` and `receipt`; `selling.own`), and "Show what I
+  bought" (`showsBought`, a Bag row). The engine script makes the same check in its own presence, so an engine and
+  Godot are told a thing on someone, or nothing. Tried end to end against the sandbox in
+  `trials/proof-in-a-world.mjs`: bought, seen beside its proof, this run's own receipt cancelled, and put away.
 - A person may turn showing their proofs off for themselves (decided in 7.3). Then their kit sends neither the
   `proof:` nor the `hold:` or `wear:` of a paid thing, and nobody sees them holding or wearing it; they still see it
-  on themselves. The Bag and "Your look" say so where it is off.
+  on themselves. The Bag's row "Show what I bought" says so where it is off ("Your look" doesn't yet).
 - A proof names the holder's key and the thing, and nothing else of what they own. Others already see what they
   hold, so this tells a room nothing it can't see.
 
