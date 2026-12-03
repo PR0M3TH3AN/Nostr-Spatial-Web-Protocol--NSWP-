@@ -182,8 +182,12 @@ claims about the kit.
   that folder, so what is published is the reviewed archive's files, file for file:
 
   ```sh
-  rm -rf /tmp/bitportal-kit-<v> && mkdir /tmp/bitportal-kit-<v> && tar -xzf release/plugin/bitportal-kit-<v>.tar.gz -C /tmp/bitportal-kit-<v> && tessera release /tmp/bitportal-kit-<v> --version <v>
+  rm -rf /tmp/bitportal-kit-<v> && mkdir /tmp/bitportal-kit-<v> && tar -xzf release/plugin/bitportal-kit-<v>.tar.gz -C /tmp/bitportal-kit-<v> && node scripts/sign-as.mjs npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat tessera-release /tmp/bitportal-kit-<v> --version <v>
   ```
+
+  Published by the official key (docs/backlog/kit-plugin-on-tessera.md, 2026-12-03): `sign-as … tessera-release` runs
+  `tessera release` with that checked key in Tessera's own `TESSERA_SEC`, so Tessera's configured identity on this
+  machine is never used.
 
   `plugins/bitportal-kit/.tesseraignore` leaves `names-not-kit.json` out of anything Tessera packs from the folder
   itself. For the same bytes end to end, Tessera would need to take a ready archive (`tessera release --archive

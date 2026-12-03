@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`sign-as … tessera-release`: the kit's plugin published by the official key** (docs/backlog/kit-plugin-on-tessera.md; `scripts/sign-as.mjs`, `scripts/release-all.mjs`).
+  - `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]` runs `tessera release` with the checked key in Tessera's own `TESSERA_SEC`. Tessera reads that before its configured identity, which is never read or written. A `TESSERA_SEC` or `NOSTR_SECRET_KEY` it was run with is not passed on.
+  - It has the same key checks as signing. It takes only `--version` (which must be the folder's `plugin.json`'s) and `--changelog`.
+  - It publishes: it is run only at the owner's word.
+  - `release:all --go` prints it with the official npub, in place of a bare `tessera release`.
+  - Docs: README, `docs/plans/kit-plugin-cut.md`.
+
 - **The kit plugin's skills read `RULES.md`, then `AGENTS.md`** (docs/backlog/rules-carried-by-update.md; template PR 185: the kit's rules moved into the template's `RULES.md`, replaced by every `npm run update`, and `AGENTS.md` is the owner's).
   - The entry skill's "Which file wins" says what each file is, that `RULES.md` wins, and what an older world has. Every skill's "where they differ" line names both.
   - The section pointers ("Writing a scene", "Where things are", "Honesty in `world.json`" and others) name `RULES.md`, and `keep-up-with-the-kit` says what an update does with each.

@@ -215,6 +215,13 @@ BitGate's dry run, and nothing is signed or sent. **With `--yes` BitGate signs t
 is passed only at the owner's word, each time. `--new`, with `add` only, starts a list that has no copy on the relays
 yet (an operator's first list); BitGate refuses it where a copy exists.
 
+And Tessera's own release command, for the kit's plugin, published by the official key:
+`node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]`. It takes no other
+flag, and refuses a `--version` that isn't the folder's `plugin.json`'s. It runs the `tessera` on PATH with the checked
+key in Tessera's own `TESSERA_SEC`, which Tessera reads before its configured identity, so that identity is never used.
+**It publishes, and a version can't be replaced:** it is run only at the owner's word, each time. `release:all --go`
+prints the command.
+
 To save a key there from its nsec, he runs this himself in
 his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a
 pipe, an argument or the environment):

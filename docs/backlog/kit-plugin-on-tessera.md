@@ -109,3 +109,8 @@ published by the official key (546f…, npub123he77…), through `sign-as` once 
 key. Tessera's configured identity on this machine is the Archive notifier's (npub16svf…), and is never used for
 BitBlocks things. The same word covers BitPortal's starter list, which npub1f0uz… signs today: it moves to the official
 key in a later BitPortal step.
+
+Built: `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]`. It checks
+the key as for signing, refuses any other flag and a version that isn't the folder's plugin.json's, and runs the
+`tessera` on PATH with the key in `TESSERA_SEC` alone. Tessera reads that before its identity file, which is never read
+or written. `release:all --go` prints it with the official npub.
