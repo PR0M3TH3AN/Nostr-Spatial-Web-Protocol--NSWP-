@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run template:parity` no longer writes down `decodePanorama`** (`scripts/template-parity.json`): the template's doors decode their pictures with it too (template PR 182, on kit 0.116.0).
+
 ## 0.116.0
 
 - **The kit's plugin, cut for kit 0.116.0** (`plugins/bitportal-kit/`, version 0.116.0): changed since kit 0.115.0: its README, add-the-kit-to-an-existing-site, keep-up-with-the-kit, make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
