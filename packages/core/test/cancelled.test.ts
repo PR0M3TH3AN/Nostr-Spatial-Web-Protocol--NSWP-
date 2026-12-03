@@ -12,7 +12,7 @@ const v = JSON.parse(readFileSync(join(root, "vectors/cancelled.json"), "utf8"))
   marks: { fulfillment: string; mark: string }[];
   reading: { name: string; event: NostrEvent; expect: unknown }[];
   asking: { name: string; list: string; mark: string; now: number; expect: string }[];
-  fromBitUnlock: { marks: { fulfillmentId: string; mark: string }[]; event: NostrEvent; expect: unknown; asking: { mark: string; now: number; expect: string }[] };
+  fromBitUnlock: { issuer: ReceiptIssuer; marks: { fulfillmentId: string; mark: string }[]; event: NostrEvent; expect: unknown; asking: { mark: string; now: number; expect: string }[] };
 };
 const issuers = [{ name: v.issuer.name, service: v.issuer.service, pubkey: v.issuer.pubkey }];
 const shown = (r: CancelledRead) => (r.ok ? { ok: true, part: r.list.part, signedAt: r.list.signedAt, issuedAt: r.list.issuedAt, validUntil: r.list.validUntil, marks: [...r.list.marks].map(([m, e]) => (e === null ? [m] : [m, e])) } : r);
@@ -33,10 +33,12 @@ describe("the list of cancelled receipts", () => {
     expect(cancelledAnswer(read.ok ? read.list : null, mark, now)).toBe(want);
   });
 
-  it("reads BitUnlock's own example as BitUnlock means it: its marks, its list, and what it says of each", () => {
+  it("reads BitUnlock's own signed note as BitUnlock means it: its marks, its list, and what it says of each", () => {
     const b = v.fromBitUnlock;
     for (const m of b.marks) expect(cancelledMark(m.fulfillmentId)).toBe(m.mark);
-    const read = readCancelled(b.event, { issuers });
+    // Signed by BitUnlock's own public test key, as its route serves it: believed only where that key is.
+    expect(readCancelled(b.event, { issuers })).toEqual({ ok: false, why: "unknown-issuer" });
+    const read = readCancelled(b.event, { issuers: [b.issuer] });
     expect(shown(read)).toEqual(b.expect);
     for (const a of b.asking) expect(cancelledAnswer(read.ok ? read.list : null, a.mark, a.now)).toBe(a.expect);
     expect(b.asking.map((a) => a.expect)).toEqual(["cancelled", "cancelled", "clear"]);

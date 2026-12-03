@@ -911,7 +911,9 @@ addBagControls(controls, {
   service's list when asked with no copy in date, and again once the copy in
   hand is an hour old (`CANCELLED_FRESH_SECONDS`), never more than once in
   five minutes (`CANCELLED_RETRY_SEC`). Where a fetch fails it keeps using the
-  copy in hand until its `validUntil`. `take(note)` takes
+  copy in hand until its `validUntil`. Once the service splits its list (its
+  route answers 409 `cancelled_list_split`), it reads the part for each mark
+  it is asked about (`GET /v1/cancelled/<0-f>`). `take(note)` takes
   a copy from anywhere else, since its signature is what counts. Nothing in
   the kit calls it yet: the proof beside a held or worn thing will.
 - **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):

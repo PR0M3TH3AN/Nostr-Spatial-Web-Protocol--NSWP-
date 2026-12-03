@@ -13,17 +13,25 @@
  * is how long the service can be away before paid things stop being drawn on others. A copy handed in from anywhere else
  * (a relay, a test) is taken the same way, since its signature is what counts.
  *
+ * Past about a thousand entries the service splits its list into sixteen parts, by a mark's first hex digit. Then its
+ * route answers 409 `cancelled_list_split`, and this reads the part for the mark it is asked about instead, from then
+ * on. A copy of the whole list already kept still answers until its `validUntil`. Anything else that can't be read is
+ * no copy at all, never "nothing cancelled".
+ *
  * Its answer for a mark is `cancelled`, `clear`, or `unknown`; only `clear` lets a paid thing be drawn on someone else.
  */
-import { CANCELLED_ROUTE, cancelledAnswer, cleanMark, readCancelled, RECEIPT_ISSUERS, type CancelledList, type ReceiptIssuer } from "@nswp/core";
+import { CANCELLED_ROUTE, CANCELLED_SPLIT_CODE, cancelledAnswer, cleanMark, readCancelled, RECEIPT_ISSUERS, type CancelledList, type ReceiptIssuer } from "@nswp/core";
 
-/** Where copies of a service's list come from: one note, a few (the parts of a split list), or nothing. */
-export type CancelledSource = (issuer: ReceiptIssuer) => Promise<unknown>;
+/**
+ * Where copies of a service's list come from. Asked for the whole list (`part` null) or one part (`"0"`…`"f"`), it
+ * answers with one note, a few, or nothing; or, asked for the whole list once it is split, `CANCELLED_SPLIT_CODE`.
+ */
+export type CancelledSource = (issuer: ReceiptIssuer, part: string | null) => Promise<unknown>;
 
 export interface CancelledOptions {
   /** The services believed. Left out, the kit's own. */
   issuers?: readonly ReceiptIssuer[];
-  /** Where a copy is fetched from. Left out, the service's own route (`GET <service>/v1/cancelled`). */
+  /** Where a copy is fetched from. Left out, the service's own routes (`GET <service>/v1/cancelled[/<0-f>]`). */
   source?: CancelledSource;
   /** Now, in seconds. */
   now?: () => number;
@@ -34,8 +42,11 @@ export interface CancelledKeeper {
   answer(mark: string, issuer: string): "cancelled" | "clear" | "unknown";
   /** Take a copy from anywhere: kept where it is believed, signed, and newer than the one kept. Says whether it was. */
   take(event: unknown): boolean;
-  /** Fetch now, where the last try isn't too recent. Resolves when it is done. */
-  refresh(issuer: string): Promise<void>;
+  /**
+   * Fetch now, where the last try isn't too recent: the whole list, or, once the service has split it, the part for
+   * `mark`. Resolves when it is done.
+   */
+  refresh(issuer: string, mark?: string): Promise<void>;
   /** Told whenever a kept copy changes. */
   onChange(fn: () => void): () => void;
 }
@@ -48,13 +59,22 @@ export const CANCELLED_RETRY_SEC = 300;
  */
 export const CANCELLED_FRESH_SECONDS = 3600;
 
-/** The service's own route, asked as anyone. Its answer is the signed note itself. */
-export async function fetchCancelled(issuer: ReceiptIssuer): Promise<unknown> {
+/**
+ * The service's own routes, asked as anyone: the whole list, or one part. Its answer is the signed note itself. A 409
+ * whose code is `cancelled_list_split` says the list is split, and is answered as `CANCELLED_SPLIT_CODE`; any other
+ * answer that isn't a note is nothing.
+ */
+export async function fetchCancelled(issuer: ReceiptIssuer, part: string | null = null): Promise<unknown> {
   if (typeof fetch !== "function") return null;
+  if (part !== null && !/^[0-9a-f]$/.test(part)) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 6000);
   try {
-    const res = await fetch(`${issuer.service}${CANCELLED_ROUTE}`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal });
+    const res = await fetch(`${issuer.service}${CANCELLED_ROUTE}${part === null ? "" : `/${part}`}`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal });
+    if (res.status === 409 && part === null) {
+      const said = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+      return said?.error?.code === CANCELLED_SPLIT_CODE ? CANCELLED_SPLIT_CODE : null;
+    }
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -69,9 +89,14 @@ export function createCancelled(o: CancelledOptions = {}): CancelledKeeper {
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
   /** The newest copy for each service and part: `<key> *` for a whole list, `<key> <digit>` for one part. */
   const kept = new Map<string, CancelledList>();
-  /** For each service, when a fetch may next be tried, and the one under way. */
+  /**
+   * For each service and part asked for (keyed as `kept` is), when a fetch may next be tried, and the one under way.
+   * Five minutes apart for each: at most sixteen parts and the whole list per service, whatever the size of the room.
+   */
   const nextTry = new Map<string, number>();
-  const fetching = new Map<string, Promise<void>>();
+  const fetching = new Map<string, Promise<"split" | void>>();
+  /** The services whose route said their list is split: asked for parts from then on. */
+  const split = new Set<string>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of [...listeners]) {
@@ -103,26 +128,41 @@ export function createCancelled(o: CancelledOptions = {}): CancelledKeeper {
     kept.set(k, read.list);
     return true;
   };
-  const refresh = (key: string): Promise<void> => {
-    const issuer = issuers.find((i) => i.pubkey === key);
-    if (!issuer) return Promise.resolve();
+  /** Ask the source once for one list or part, where its last try isn't too recent. Says whether the list is split. */
+  const fetchOne = (issuer: ReceiptIssuer, part: string | null): Promise<"split" | void> => {
+    const key = `${issuer.pubkey} ${part ?? "*"}`;
     const under = fetching.get(key);
     if (under) return under;
     if (now() < (nextTry.get(key) ?? 0)) return Promise.resolve();
     nextTry.set(key, now() + CANCELLED_RETRY_SEC);
-    const going = (async () => {
+    const going = (async (): Promise<"split" | void> => {
       let got: unknown = null;
       try {
-        got = await source(issuer);
+        got = await source(issuer, part);
       } catch {
         got = null;
       }
+      if (part === null && got === CANCELLED_SPLIT_CODE) return "split";
       let any = false;
       for (const copy of Array.isArray(got) ? got.slice(0, 16) : [got]) any = take(copy) || any;
+      // A part that answers nothing readable may mean the service has joined its list again: the whole list is asked
+      // for next time. Either way nothing is taken from it, so nothing is "clear" for it.
+      if (part !== null && !any) split.delete(issuer.pubkey);
       if (any) changed();
     })().finally(() => fetching.delete(key));
     fetching.set(key, going);
     return going;
+  };
+  const refresh = async (key: string, mark?: string): Promise<void> => {
+    const issuer = issuers.find((i) => i.pubkey === key);
+    if (!issuer) return;
+    const m = mark === undefined ? "" : cleanMark(mark);
+    if (!split.has(key)) {
+      if ((await fetchOne(issuer, null)) !== "split") return;
+      split.add(key);
+    }
+    // Split: the part for the mark asked about, and only where one was.
+    if (m) await fetchOne(issuer, m[0]!);
   };
   return {
     answer(mark, issuer) {
@@ -132,7 +172,7 @@ export function createCancelled(o: CancelledOptions = {}): CancelledKeeper {
       const known = said(m, issuer, at);
       // Fetched when there is none, when what is kept is out of date or doesn't cover the mark, or is more than an hour
       // old. A cancellation once seen is never un-seen, so it needs no newer copy.
-      if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer);
+      if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer, m);
       return known.said;
     },
     take(event) {
