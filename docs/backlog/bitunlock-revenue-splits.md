@@ -56,3 +56,37 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
 - A paid skin: a look or model sold, worn only on a receipt, under the same rule as a paid item.
 - The `sealed` gate (what is behind it encrypted, the key coming with the purchase).
 - The mark on a paid door's plate and "You have this" in BitPortal.
+
+## 2026-12-03: should makers deal only with BitPortal? (the owner)
+
+- **The owner:** "bitunlock requires a fee i believe. And its not the same as a bitportal platform split". Then: "do you
+  think there is a better structure? Where the worlds deal only with bitportal and not with bitunlock? And the playform
+  bitportal pays the fees?"
+- **What the code says today** (BitUnlock main 440fa0e, read 2026-12-03; nothing here is deployed):
+  - A world never talks to BitUnlock while running: BitLogin's panel does. A maker meets BitUnlock only to become a
+    seller (invited, a wallet connected, terms, the portal) and for the fee.
+  - BitUnlock collects its fee two ways (`src/protocol/fees.ts`). In `direct-split` the fee is its own payment leg at
+    the sale, and nobody is billed. In `single-recipient` the whole price goes to the seller and the fee accrues to
+    their ledger, paid at the portal. Only the second makes a bill.
+  - Being paid is already not being a seller: `POST /v1/payees`, a key's own signature naming one lightning address
+    (behind `LISTING_SHARES`, off).
+  - BitGate already answers may-sell, may-be-paid and may-sell-listing beside BitUnlock's own (`BITGATE_SHADOW`, off).
+  - `WORLD_LISTING_RULES` refuses a world listing under 500 sats.
+- **The orchestrator's answer: yes, BitPortal as the one seller account and makers as payees**, on these conditions:
+  1. The maker's own signed event (the item, the world's announcement) says the price and where they are paid.
+     BitPortal's listing must match it, and the buy screen checks both, so a maker needn't trust BitPortal on the terms.
+  2. Money never pools: the buyer's wallet pays the maker, BitPortal and BitUnlock's fee leg directly, at the sale.
+  3. One rate for a maker. BitUnlock's fee comes out of BitPortal's part.
+  4. Who may sell is the operator's BitGate lists.
+  5. Selling straight through BitUnlock stays possible, and "platform account" is a role any client can take.
+- **How a listing gets registered without a BitPortal server or a hot key:** BitUnlock learns a platform account. The
+  maker signs the request with their own key; BitUnlock takes it under BitPortal's account where the maker is on the
+  operator's list and the terms match BitPortal's published rate. Until that is built, the orchestrator signs each by
+  hand, which fits "by invitation" (the plan's decision 12).
+- **What it changes from the plan:**
+  - BitPortal is paid on every sale of a thing it lists, not only when it brought the buyer. Decision 6 had the
+    client's share as the seller's choice, 5% suggested.
+  - BitPortal becomes the seller of record without ever holding the maker's money, so it can't give a refund itself
+    (decision 13).
+  - The first is the owner's to confirm. The second goes to the lawyer with decisions 16 and 37.
+- **State:** put to the owner.
