@@ -1,0 +1,29 @@
+# "Your look" over a world, in a headset, without leaving it
+
+- **Asked:** the owner's standing want (`vr-is-the-point`, `stay-in-the-3d-world`): every function in VR, without
+  leaving the 3D world. Changing your look is one. Written down 2026-12-03 from BitPortal's slice 8 report.
+- **Who:** the NSWP builder (the kit, the template); BitPortal; BitLogin for way 2.
+- **State:** asked. Way 1's kit half is merged (NSWP 962, "Your look"'s preview travels as the card's picture, 5 a
+  second while the tab shows).
+
+## Today (BitPortal 328, 2026-12-03)
+
+- In BitPortal's room, "Your look" is the kit's editor with BitPortal's store. In a headset the body stands beside the
+  menu.
+- Over any other world the menu is the shell's, which doesn't carry the editor: that would load the renderer into the
+  shell's page. So a world's "Change how you look" leads to BitPortal's room by the crossing, which in a headset means
+  leaving the world.
+- Over the room at a desk and on a phone, the shell's sheet shows the rows and keeps the look. The preview picture
+  comes once BitPortal takes the kit with NSWP 962.
+
+## Ways
+
+1. **The preview travels as the card's picture** (NSWP 962, merged): the world below draws, and the shell shows the
+   picture. In a headset over a world, the world still has to stand the body beside its own console.
+2. **A look signed once** (`a-look-signed-once`, kind 37301, BitLogin's design approved): any world's own menu can
+   offer the editor and keep the look as a signed note, with no client above.
+
+## Done when
+
+In a made-up Quest 3 over a world opened from BitPortal, "Your look" opens without leaving the world, the body stands
+beside the menu, a colour chosen shows at once, and "Keep this look" keeps it where BitPortal keeps a look.
