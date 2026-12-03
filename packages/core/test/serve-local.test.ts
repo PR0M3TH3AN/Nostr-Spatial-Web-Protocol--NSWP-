@@ -1,0 +1,111 @@
+// A builder's own world served by the kit's local server (scripts/served-sites.mjs, scripts/serve-local.mjs;
+// docs/backlog/serve-your-own-world-locally.md): which sites are served and why one is refused, and the server itself
+// on 127.0.0.1 over plain http, never --lan or --https, so that no certificate is made and nothing leaves this machine.
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+// @ts-expect-error: a script of the repository's, in plain JavaScript.
+import { realOrigin, servedSites, worldTitle } from "../../../scripts/served-sites.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const work = mkdtempSync(join(tmpdir(), "serve-local-test-"));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+/** A built world as the template lays one out: `dist/` with what is given in it, and `world.json` beside it. */
+const world = (name: string, o: { settings?: unknown; page?: boolean; rules?: boolean } = {}) => {
+  const dir = join(work, name);
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  if (o.settings !== undefined) writeFileSync(join(dir, "world.json"), JSON.stringify(o.settings));
+  if (o.page !== false) writeFileSync(join(dir, "dist", "index.html"), "<!doctype html><title>Mine</title><p>My world</p>\n");
+  if (o.rules !== false) writeFileSync(join(dir, "dist", "vercel.json"), JSON.stringify({ headers: [{ source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: "default-src 'self'" }, { key: "X-Trial", value: "its-own-rules" }] }] }));
+  return join(dir, "dist");
+};
+
+describe("which sites the local server serves", () => {
+  it("serves a builder's own world alone, by its title and its real address, from either shape of world.json", () => {
+    const mine = world("mine", { settings: { world: { d: "mine", title: "My world", url: "https://mine.world/" } } });
+    const site = world("site", { settings: { title: "A site", url: "https://a-site.world/path" } });
+    const { sites, refused } = servedSites(["--lan", "--site", mine, `--site=${site}`], root);
+    expect(refused).toEqual([]);
+    expect(sites).toEqual([
+      ["My world", mine, "yours", "https://mine.world"],
+      ["A site", site, "yours", "https://a-site.world"],
+    ]);
+    // With --all, ours after theirs; with none, ours alone, as before.
+    const all = servedSites(["--site", mine, "--all"], root).sites;
+    expect(all[0]).toEqual(["My world", mine, "yours", "https://mine.world"]);
+    expect(all.map((s: unknown[]) => s[0])).toContain("The Grove");
+    const ours = servedSites([], root).sites;
+    expect(ours[0]![0]).toBe("BitPortal");
+    expect(ours.map((s: unknown[]) => s[0])).not.toContain("My world");
+  });
+
+  it("refuses a folder with no page, no content rules of its own, or nothing at all, and says why", () => {
+    const noPage = world("no-page", { page: false });
+    const noRules = world("no-rules", { rules: false });
+    const { refused } = servedSites(["--site", noPage, "--site", noRules, "--site", join(work, "nowhere"), "--site"], root);
+    expect(refused).toHaveLength(4);
+    expect(refused[0]).toMatch(/no index.html in it/);
+    expect(refused[1]).toMatch(/no vercel.json in it, so no content rules of its own/);
+    expect(refused[2]).toMatch(/no such folder/);
+    expect(refused[3]).toMatch(/--site needs a folder after it/);
+  });
+
+  it("reads a world's address and title, and follows none that is an example or not https", () => {
+    const at = (settings: unknown) => {
+      const file = join(work, `w-${Math.random().toString(36).slice(2)}.json`);
+      writeFileSync(file, JSON.stringify(settings));
+      return file;
+    };
+    expect(realOrigin(at({ world: { url: "https://example.com/" } }))).toBe("");
+    expect(realOrigin(at({ url: "http://plain.world/" }))).toBe("");
+    expect(realOrigin(join(work, "missing.json"))).toBe("");
+    expect(worldTitle(at({ world: { title: "  Hers  " } }), "x")).toBe("Hers");
+    expect(worldTitle(join(work, "missing.json"), "the folder")).toBe("the folder");
+  });
+});
+
+describe("the local server, serving a builder's own world (this machine only, plain http)", () => {
+  it("serves its page under its own build's rules, maps its real address here, and stops nothing it shouldn't", async () => {
+    const mine = world("served", { settings: { world: { title: "My world", url: "https://mine.world/" } } });
+    const port = 47_000 + Math.floor(Math.random() * 1500);
+    const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", mine], { env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    child.stdout.on("data", (b) => (said += String(b)));
+    child.stderr.on("data", (b) => (said += String(b)));
+    try {
+      for (let i = 0; i < 100 && !said.includes("Serving to this machine only"); i++) await new Promise((ok) => setTimeout(ok, 100));
+      expect(said).toContain(`My world`);
+      expect(said).toContain(`http://localhost:${port}/`);
+      // Only theirs: none of ours.
+      expect(said).not.toContain("The Grove");
+      const page = await fetch(`http://127.0.0.1:${port}/`);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("My world");
+      // Its own build's rules, as its host would send them.
+      expect(page.headers.get("x-trial")).toBe("its-own-rules");
+      expect(page.headers.get("content-security-policy")).toContain("default-src 'self'");
+      // Its real address leads here.
+      const map = await (await fetch(`http://127.0.0.1:${port}/.well-known/nswp-local.json`)).json();
+      expect(map).toEqual({ "https://mine.world": `http://127.0.0.1:${port}` });
+      expect((await fetch(`http://127.0.0.1:${port}/not-here.js`)).status).toBe(404);
+      // world.json beside the folder is not in it, and isn't served.
+      expect((await fetch(`http://127.0.0.1:${port}/world.json`)).status).toBe(404);
+    } finally {
+      child.kill();
+    }
+  }, 30_000);
+
+  it("starts nothing where a world can't be served as its own build says", async () => {
+    const noRules = world("refused", { rules: false });
+    const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", noRules], { env: { ...process.env, PORT: "47999" }, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    child.stderr.on("data", (b) => (said += String(b)));
+    const code = await new Promise((ok) => child.on("exit", ok));
+    expect(code).toBe(1);
+    expect(said).toContain("Nothing was started");
+    expect(said).toContain("no vercel.json in it");
+  }, 30_000);
+});
