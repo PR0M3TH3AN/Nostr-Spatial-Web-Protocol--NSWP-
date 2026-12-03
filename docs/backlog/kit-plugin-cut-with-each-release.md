@@ -4,7 +4,9 @@
   ("ok lets document each gap in the back log").
 - **Who:** the NSWP builder (`scripts/`, beside `release-prepare` and
   `release-all`). After the plugin's first cut exists.
-- **State:** asked.
+- **State:** planned, 2026-12-03 ([docs/plans/kit-plugin-cut.md](../plans/kit-plugin-cut.md)). The orchestrator's
+  brief: a gate check of every name a skill uses, `release:prepare` packing the plugin and stamping its kit, and
+  publishing at the owner's word only, after the sites are live.
 
 ## The gap
 
