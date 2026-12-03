@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Our worlds' own doors decode their pictures off the page's thread** (`sites/shared/world.ts`, with the kit's `decodePanorama` from the hall fix; `trials/portal-water.mjs` checks the window's picture is a bitmap uploaded as it is). Before, each door's `<img>` was decoded again on the main thread at upload, once per door as the world opened. The template's page takes it once kit 0.115.1 is vendored there (`scripts/template-parity.json` says so till then). `import.createFigure` is out of the parity list: our page no longer uses it since the Docent became the only body.
+
 - **"Your look" in a headset: your whole body beside the menu** (the Docent's phase 3, slice 5; SDK `look-editor.ts`, `console.ts`; `trials/look-editor.mjs`). While "Your look" is the section open in a headset, the visitor's own body stands half a metre past the menu's left edge (`LOOK_BESIDE_GAP`), away from the chat panel, on the floor, facing them. It is the one place they see themselves.
   - It's the Docent in the look being changed, at their size where a headset read it (`LookEditorOptions.size`), or their own model where this world draws one. A colour chosen shows on it at once.
   - The card draws no small view as well. It is gone when another tab is up or the menu is put away.
