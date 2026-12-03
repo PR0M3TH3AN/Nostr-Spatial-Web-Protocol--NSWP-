@@ -70,9 +70,14 @@ means a PR from this session. **BitPortal** means its session, on the orchestrat
    key is then kept **unencrypted** on this machine, in `~/.config/bitblocks/keys/<npub>.key` (mode 600, in a
    folder only his user can open), and named in `~/.config/bitblocks/keys.json`. No session writes either file. A
    key kept under a passphrase (NIP-49's `ncryptsec`) could come later.
-3. **Builder:** `sites/sites.json` gains `former` beside `publisher`. `publisher` becomes the BitPortal key and
-   `former` the old one, so every manifest names both keys. The kit counts ratings under both coordinates (a test
-   holds the tally). Nothing is signed yet. A trial runs on the built manifests.
+3. **Builder** (PR 897): `sites/sites.json` gains `next`, the BitPortal key, named before anything is announced
+   under it. Every manifest names `publisher` and then `next`, so the new announcements will verify the moment they
+   are out. Our worlds' coordinates, doors and boards stay the old key's for now, so a release before step 7 sends
+   nobody to a world not yet announced. The kit counts ratings under both coordinates (a test holds the tally). Nothing
+   is signed yet. `trials/manifest-keys.mjs` checks the built manifests.
+
+   The first version of this plan made the BitPortal key `publisher` here. That would have pointed our doors at the
+   new coordinates as soon as any release went out, before the new announcements existed.
 4. **Owner** (or the orchestrator for him, with sign-as, at his word): signs everything again with the BitPortal key,
    each from its unchanged input with the same `d`:
    - the nine announcements;
@@ -81,10 +86,13 @@ means a PR from this session. **BitPortal** means its session, on the orchestrat
 
    This replaces the earlier step of signing the six items again with the old key: they are signed once, under the
    BitPortal key.
-5. **Builder:** commits those signed files, moves `items_offered` and `itemsOffered` to the new item coordinate in the
-   seven worlds and template-demo, and runs the gate.
-6. **Owner:** a release, so the live manifests name both keys before any new announcement is out.
-7. **Owner:** `nswp publish` of the new announcements and items to the four relays in `sites/sites.json`, on his word.
+5. **Builder:** commits those signed files. `publisher` becomes the BitPortal key and `former` the old one, with
+   `next` gone, so our coordinates, doors and boards are the new key's. `items_offered` and `itemsOffered` move to the
+   new item coordinate in the seven worlds and template-demo, and the gate runs.
+6. **Owner:** a release that carries step 3 (any release after it will do), so the live manifests name both keys
+   before any new announcement is out.
+7. **Owner:** `nswp publish` of the new announcements and items to the four relays in `sites/sites.json`, on his
+   word. **Then** a release of step 5, so our doors lead to the new coordinates only once those are announced.
 8. **BitPortal:** `INSTANCE.operators` becomes the BitPortal key. `starter-set.json`, `items.json` and `checked.json`
    move to the new coordinates, and the starter list is signed again by the BitPortal key (the owner signs). BitPortal
    then makes its release.
@@ -93,6 +101,8 @@ means a PR from this session. **BitPortal** means its session, on the orchestrat
 10. After the new announcements have spread (`nswp worlds --verify` finds each on at least three of the four relays):
     **builder**, a PR dropping `former` from `sites.json`, so manifests name only the BitPortal key and ratings count
     the new coordinate alone; then **owner**, a release.
+11. **The template's half** (with step 9): the Starter Home's and template-demo's manifests come from the template's
+    build. They need the same `next`/`former` naming before the new announcements for those two are published.
 
 ## At the end
 
