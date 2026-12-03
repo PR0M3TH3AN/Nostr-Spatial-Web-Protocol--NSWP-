@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run template:parity` no longer writes down the hall** (`scripts/template-parity.json`): the template's page has `createDoorHall`, `followHall` and `ctx.useHall` now, with `ctx.dropPortals` (template PR 177, on the vendored kit 0.114.0).
+
 ## 0.114.0
 
 - **`controls.setTitle(title, sub?)`: a place inside a page says which it is** (SDK `ui/model.ts`; asked by BitPortal). A page with more than one place (Cyberspace, a scene of /walk/) renames itself in the menu's title card and in a client's description of the world. `sub` is the line under the name, the address given at the start until then; left out, it stays. The page used to change the options object the title is read from; it still can.
