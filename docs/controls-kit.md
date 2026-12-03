@@ -908,8 +908,10 @@ addBagControls(controls, {
   believes, never an older copy. `answer(mark, service)` says `cancelled`,
   `clear` or `unknown`: only `clear` lets a paid thing be drawn on someone
   else, and a list past its `validUntil` answers `unknown`. It fetches the
-  service's list only when asked with no copy in date, within the hour before
-  its copy ends, and never more than once in five minutes. `take(note)` takes
+  service's list when asked with no copy in date, and again once the copy in
+  hand is an hour old (`CANCELLED_FRESH_SECONDS`), never more than once in
+  five minutes (`CANCELLED_RETRY_SEC`). Where a fetch fails it keeps using the
+  copy in hand until its `validUntil`. `take(note)` takes
   a copy from anywhere else, since its signature is what counts. Nothing in
   the kit calls it yet: the proof beside a held or worn thing will.
 - **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):

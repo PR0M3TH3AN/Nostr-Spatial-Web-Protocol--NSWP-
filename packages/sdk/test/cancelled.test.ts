@@ -6,7 +6,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import { cancelledMark, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
-import { CANCELLED_EARLY_SEC, CANCELLED_RETRY_SEC, createCancelled } from "../src/cancelled.js";
+import { CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, createCancelled } from "../src/cancelled.js";
 
 const KEY = sha256(utf8ToBytes("nswp cancelled test service"));
 const SERVICE = getPublicKey(KEY);
@@ -96,13 +96,40 @@ describe("the cancelled list, kept for a visit", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("fetches a newer copy as the one kept nears its end, and keeps answering from it meanwhile", async () => {
-    const { k, asked, at } = keeper([list([A], T + 80_000)]);
+  it("fetches again once the copy in hand is an hour old, so a cancel is seen within the hour", async () => {
+    const { k, asked, at } = keeper([list([A], T + CANCELLED_FRESH_SECONDS)]);
     k.take(list([]));
-    at(T + 86_400 - CANCELLED_EARLY_SEC + 1);
+    // Under an hour old: answered from it, and nothing fetched.
+    at(T + CANCELLED_FRESH_SECONDS - 1);
+    expect(k.answer(A, SERVICE)).toBe("clear");
+    await settle();
+    expect(asked).toHaveLength(0);
+    // An hour old: still answered from it, and a newer one fetched, which says what changed.
+    at(T + CANCELLED_FRESH_SECONDS);
     expect(k.answer(A, SERVICE)).toBe("clear");
     await settle();
     expect(asked).toHaveLength(1);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+  });
+
+  it("keeps using the copy in hand where a fetch fails, until its validUntil, then answers unknown", async () => {
+    const { k, asked, at } = keeper([null]);
+    k.take(list([A]));
+    at(T + 2 * CANCELLED_FRESH_SECONDS);
+    expect(k.answer(B, SERVICE)).toBe("clear");
+    await settle();
+    expect(asked).toHaveLength(1);
+    // The fetch failed: the copy in hand still answers, and the next try waits five minutes.
+    expect(k.answer(B, SERVICE)).toBe("clear");
+    await settle();
+    expect(asked).toHaveLength(1);
+    at(T + 86_400 - 1);
+    expect(k.answer(B, SERVICE)).toBe("clear");
+    await settle();
+    expect(asked).toHaveLength(2);
+    // A day with no newer copy: whether it was taken back can't be told, and nothing paid is drawn on others.
+    at(T + 86_400);
+    expect(k.answer(B, SERVICE)).toBe("unknown");
     expect(k.answer(A, SERVICE)).toBe("cancelled");
   });
 
