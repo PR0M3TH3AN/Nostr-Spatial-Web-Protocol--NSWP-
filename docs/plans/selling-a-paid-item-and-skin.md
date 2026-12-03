@@ -153,8 +153,11 @@ section 5.6).
     So a visitor sees their own cancelled thing put away even where the list hasn't caught up.
   - **Read by the kit** (`readCancelled` in the core, kept for a visit by `createCancelled` in the SDK; vectors in
     `vectors/cancelled.json`, BitUnlock's own examples from its main 2b8b186 among them). BitUnlock serves it at
-    `GET /v1/cancelled` as the signed note itself. Parts (`bitunlock:cancelled:v1:<0-f>`) are read too; how a part is
-    asked for is BitUnlock's to say. A copy with one entry the kit can't read is refused whole. Nothing calls it yet:
+    `GET /v1/cancelled` as the signed note itself. Parts (`bitunlock:cancelled:v1:<0-f>`, settled at BitUnlock main
+    1621471 and not built on its side, needed only past about 1,000 entries) are at `GET /v1/cancelled/<0-f>`; once the
+    list is split the unsplit route answers 409 `cancelled_list_split`, and the kit then reads the part for the mark it
+    holds. A copy with one entry the kit can't read is refused whole, and BitUnlock refuses the same, and merges a
+    repeated mark the same way. Read against the sandbox in `trials/cancelled-sandbox.ts`. Nothing calls it yet:
     the proof check (step 3.2) will.
   - **How fresh, apart from how long (decided, the orchestrator, 2026-12-03).** `validUntil` is how long a copy may be
     used when a newer one can't be had: a day. It is not how often to look. The kit fetches when a paid thing on

@@ -1972,9 +1972,9 @@ const files: Record<string, unknown> = {
     { name: "another_part", description: "A part answers only for marks that begin with its digit.", list: "a_part", mark: m2[0] === "0" ? "1".repeat(32) : "0".repeat(32), now: ISSUED + 600 },
     { name: "its_own_part", description: "A part answers for its own marks: this one is on it.", list: "a_part", mark: m2, now: ISSUED + 600 },
   ].map((v) => ({ ...v, expect: cancelledAnswer(listOf(v.list), v.mark, v.now) }));
-  // BitUnlock's own examples, copied as they are from its main 2b8b186 (`test-vectors/cancelled-list-v1.json`): its
-  // marks, and the content of its list as of `issuedAt`, the receipt that has run out left off. Signed here by the
-  // test service, since BitUnlock's file is the content alone.
+  // BitUnlock's own examples, copied as they are from its main 1621471 (`test-vectors/cancelled-list-v1.json`): its
+  // marks, the content of its list as of `issuedAt` (the receipt that has run out left off), and that list as its
+  // route serves it, the signed note itself, signed by BitUnlock's public test service key (secret key 11).
   const BITUNLOCK = {
     "marks": [
       {
@@ -2016,14 +2016,32 @@ const files: Record<string, unknown> = {
           1798892000
         ]
       ]
+    },
+    "servicePubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+    "signedNote": {
+      "kind": 30078,
+      "created_at": 1796300000,
+      "tags": [
+        [
+          "d",
+          "bitunlock:cancelled:v1"
+        ]
+      ],
+      "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"0bbe37e302896ea99744bed2dd61ed6c\"],[\"3760f8d8412363ba07ced9b7c6e35d26\",1798892000]]}",
+      "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "id": "bd290f1851dbfa3ff7ebca15310a42d26fce39f2c0611db2ccb6d51f38e26862",
+      "sig": "4753c18fd256f73fd8bf8023469b0fed19673c120118a10fc0c53059f352d0ae5b3b7b832dfa919f0ef5f58dc833b5d8651b6f26d6b34963f044a34cd51d6fc1"
     }
   } as const;
   for (const m of BITUNLOCK.marks) expectEqual(`cancelled/bitunlock_mark_${m.fulfillmentId}`, cancelledMark(m.fulfillmentId), m.mark);
-  const theirs = note(BITUNLOCK.list, { at: BITUNLOCK.list.issuedAt });
-  const theirsRead = readCancelled(theirs, { issuers: [issuer] });
+  const theirIssuer: ReceiptIssuer = { name: "BitUnlock's public test service (secret key 11)", service: "https://unlock.test", pubkey: BITUNLOCK.servicePubkey };
+  const theirs = BITUNLOCK.signedNote as unknown as NostrEvent;
+  expectEqual("cancelled/bitunlock_note_is_its_list", JSON.parse(theirs.content), BITUNLOCK.list);
+  const theirsRead = readCancelled(theirs, { issuers: [theirIssuer] });
   if (!theirsRead.ok) throw new Error("cancelled/bitunlock_list should read");
   const fromBitUnlock = {
-    source: "BitUnlock main 2b8b186, test-vectors/cancelled-list-v1.json",
+    source: "BitUnlock main 1621471, test-vectors/cancelled-list-v1.json",
+    issuer: theirIssuer,
     marks: BITUNLOCK.marks,
     cancelled: BITUNLOCK.cancelled,
     event: theirs,
@@ -2039,7 +2057,7 @@ const files: Record<string, unknown> = {
   expectEqual("cancelled/answers", asking.map((v) => v.expect), ["cancelled", "clear", "clear", "unknown", "cancelled", "unknown", "cancelled"]);
   files["cancelled.json"] = {
     description:
-      "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples are `fromBitUnlock` (its main 2b8b186, test-vectors/cancelled-list-v1.json: its marks, and its list's content signed here by the test service; the receipt that had run out is left off it, so it answers `clear`). `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
+      "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples are `fromBitUnlock` (its main 1621471, test-vectors/cancelled-list-v1.json: its marks, and its list as its route serves it, the signed note itself, signed by BitUnlock's public test service key, `fromBitUnlock.issuer`; the receipt that had run out is left off it, so it answers `clear`). `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
     issuer: { ...issuer, secretKey: bytesToHex(ISSUER_KEY), label: "nswp test vector receipt service" },
     marks,
     reading,

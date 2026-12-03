@@ -1,5 +1,5 @@
 {
-  "description": "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples are `fromBitUnlock` (its main 2b8b186, test-vectors/cancelled-list-v1.json: its marks, and its list's content signed here by the test service; the receipt that had run out is left off it, so it answers `clear`). `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
+  "description": "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples are `fromBitUnlock` (its main 1621471, test-vectors/cancelled-list-v1.json: its marks, and its list as its route serves it, the signed note itself, signed by BitUnlock's public test service key, `fromBitUnlock.issuer`; the receipt that had run out is left off it, so it answers `clear`). `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
   "issuer": {
     "name": "A test service",
     "service": "https://unlock.test",
@@ -426,7 +426,12 @@
     }
   ],
   "fromBitUnlock": {
-    "source": "BitUnlock main 2b8b186, test-vectors/cancelled-list-v1.json",
+    "source": "BitUnlock main 1621471, test-vectors/cancelled-list-v1.json",
+    "issuer": {
+      "name": "BitUnlock's public test service (secret key 11)",
+      "service": "https://unlock.test",
+      "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+    },
     "marks": [
       {
         "fulfillmentId": "fulfillment_0123456789abcdef0123456789abcdef",
@@ -464,9 +469,9 @@
         ]
       ],
       "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"0bbe37e302896ea99744bed2dd61ed6c\"],[\"3760f8d8412363ba07ced9b7c6e35d26\",1798892000]]}",
-      "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-      "id": "e0e5d2d4e7f6f9b0ac7859e76f090760d8b393d987977c34d506ac7a462cff20",
-      "sig": "23608bddbcaa05f6318cda55e8b729dfb9da01c6df0862a31f64be083240b148d0324aed697cac0f3428fa2bb762aa58edb016ef5ba37d7dff89141fb1ca296f"
+      "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "id": "bd290f1851dbfa3ff7ebca15310a42d26fce39f2c0611db2ccb6d51f38e26862",
+      "sig": "4753c18fd256f73fd8bf8023469b0fed19673c120118a10fc0c53059f352d0ae5b3b7b832dfa919f0ef5f58dc833b5d8651b6f26d6b34963f044a34cd51d6fc1"
     },
     "expect": {
       "ok": true,

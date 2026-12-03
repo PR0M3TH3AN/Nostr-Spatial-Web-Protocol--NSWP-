@@ -4,9 +4,9 @@
 // from anywhere: the source is a stand-in.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it } from "vitest";
-import { cancelledMark, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
-import { CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, createCancelled } from "../src/cancelled.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CANCELLED_SPLIT_CODE, cancelledMark, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
+import { CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, createCancelled, fetchCancelled } from "../src/cancelled.js";
 
 const KEY = sha256(utf8ToBytes("nswp cancelled test service"));
 const SERVICE = getPublicKey(KEY);
@@ -143,5 +143,105 @@ describe("the cancelled list, kept for a visit", () => {
     expect(k.answer(B, SERVICE)).toBe("clear");
     const other = [..."0123456789abcdef"].find((c) => c !== A[0] && c !== B[0])!;
     expect(k.answer(other.repeat(32), SERVICE)).toBe("unknown");
+  });
+
+  it("once the route says the list is split (409), reads the part for the mark asked about, and parts only from then on", async () => {
+    const asked: (string | null)[] = [];
+    const parts = new Map([[A[0]!, list([A], T, { d: `bitunlock:cancelled:v1:${A[0]}` })], [B[0]!, list([], T, { d: `bitunlock:cancelled:v1:${B[0]}` })]]);
+    const k = createCancelled({
+      issuers,
+      now: () => T + 60,
+      source: async (_issuer, part) => {
+        asked.push(part);
+        return part === null ? CANCELLED_SPLIT_CODE : (parts.get(part) ?? null);
+      },
+    });
+    expect(k.answer(A, SERVICE)).toBe("unknown");
+    await settle();
+    await settle();
+    expect(asked).toEqual([null, A[0]]);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+    // Another mark, on another part: that part is asked for, and the whole list never again.
+    expect(k.answer(B, SERVICE)).toBe("unknown");
+    await settle();
+    expect(asked).toEqual([null, A[0], B[0]]);
+    expect(k.answer(B, SERVICE)).toBe("clear");
+  });
+
+  it("keeps answering from its last copy of the whole list after the split, until that copy's validUntil", async () => {
+    const asked: (string | null)[] = [];
+    let now = T + 60;
+    const k = createCancelled({
+      issuers,
+      now: () => now,
+      source: async (_issuer, part) => {
+        asked.push(part);
+        return part === null ? CANCELLED_SPLIT_CODE : null;
+      },
+    });
+    k.take(list([A]));
+    now = T + CANCELLED_FRESH_SECONDS;
+    expect(k.answer(B, SERVICE)).toBe("clear");
+    await settle();
+    await settle();
+    // Split, and its part couldn't be had: the whole copy still answers, and nothing is taken as "clear" from a part.
+    expect(asked).toEqual([null, B[0]]);
+    expect(k.answer(B, SERVICE)).toBe("clear");
+    now = T + 86_400;
+    expect(k.answer(B, SERVICE)).toBe("unknown");
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+  });
+
+  it("takes anything else it can't read as no copy, never as nothing cancelled", async () => {
+    for (const answer of [null, "", {}, [], { error: { code: "service_unavailable" } }, "cancelled_list_split_not", list([A], T, { d: "bitunlock:cancelled:v2" })]) {
+      const { k } = keeper([answer]);
+      k.answer(A, SERVICE);
+      await settle();
+      expect(k.answer(A, SERVICE)).toBe("unknown");
+      expect(k.answer(B, SERVICE)).toBe("unknown");
+    }
+  });
+});
+
+describe("the service's own routes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const service = issuers[0]!;
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("asks the whole list at /v1/cancelled and a part at /v1/cancelled/<digit>, as anyone, and hands on the note itself", async () => {
+    const urls: string[] = [];
+    const inits: RequestInit[] = [];
+    const note = list([A]);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      urls.push(url);
+      inits.push(init);
+      return reply(200, note);
+    });
+    expect(await fetchCancelled(service)).toEqual(note);
+    expect(await fetchCancelled(service, "3")).toEqual(note);
+    expect(urls).toEqual(["https://unlock.test/v1/cancelled", "https://unlock.test/v1/cancelled/3"]);
+    expect(inits.every((i) => i.credentials === "omit" && i.referrerPolicy === "no-referrer")).toBe(true);
+    // Never a part that isn't one hex digit.
+    expect(await fetchCancelled(service, "../x")).toBeNull();
+    expect(urls).toHaveLength(2);
+  });
+
+  it("says the list is split only on a 409 whose code says so", async () => {
+    vi.stubGlobal("fetch", async () => reply(409, { error: { code: "cancelled_list_split", message: "split" } }));
+    expect(await fetchCancelled(service)).toBe(CANCELLED_SPLIT_CODE);
+    // From a part's route it means nothing.
+    expect(await fetchCancelled(service, "a")).toBeNull();
+    vi.stubGlobal("fetch", async () => reply(409, { error: { code: "idempotency_conflict", message: "no" } }));
+    expect(await fetchCancelled(service)).toBeNull();
+    vi.stubGlobal("fetch", async () => new Response("not json", { status: 409 }));
+    expect(await fetchCancelled(service)).toBeNull();
+    for (const status of [404, 503]) {
+      vi.stubGlobal("fetch", async () => reply(status, { error: { code: "service_unavailable", message: "later" } }));
+      expect(await fetchCancelled(service)).toBeNull();
+    }
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("offline");
+    });
+    expect(await fetchCancelled(service)).toBeNull();
   });
 });

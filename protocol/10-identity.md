@@ -922,7 +922,8 @@ signed. Only the service that signed it knows, and it answers anyone at
 kit's gate asks ("The front room").
 
 **The receipts taken back, for everyone at once** (settled 2026-12-03 with
-BitUnlock; served by BitUnlock from its main 2b8b186; the kit reads it,
+BitUnlock; served by BitUnlock from its main 2b8b186, parts settled at
+1621471; the kit reads it,
 `readCancelled` and `createCancelled`; vectors in `vectors/cancelled.json`,
 BitUnlock's own examples among them). A
 person asks the status route only of their own
@@ -938,9 +939,15 @@ the signed note itself, to anyone, cached five minutes.
   sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
   receipt without saying whose, or what for.
 - **Parts:** past about a thousand entries the list splits into sixteen notes,
-  `d` `bitunlock:cancelled:v1:<0-f>`, by the mark's first hex digit, and a
-  reader reads only the part for the mark it holds. Every mark on a part
-  begins with its digit.
+  `d` `bitunlock:cancelled:v1:<0-f>`, by the mark's first hex digit, each at
+  `GET /v1/cancelled/<0-f>` and on relays under its own `d`. A reader reads
+  only the part for the mark it holds. Every mark on a part begins with its
+  digit.
+- **Once it is split,** `GET /v1/cancelled` answers 409 with the error code
+  `cancelled_list_split`, never an empty list a reader could take for "nothing
+  cancelled". That 409 means: read the part. Anything else a reader can't read
+  is no copy at all, never "clear". A reader's last copy of the whole list
+  stays good until its `validUntil`.
 - **A copy is read whole or not at all.** One entry a reader can't read (a mark
   that isn't 32 lowercase hex, an end that isn't whole seconds, a mark on the
   wrong part) refuses the copy: one understood in part could leave out the

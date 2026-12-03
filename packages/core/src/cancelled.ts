@@ -14,7 +14,8 @@
  *   that never runs out).
  * - **The mark:** the first 16 bytes (32 hex) of sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id).
  * - **Parts:** past about a thousand entries the list splits into sixteen notes by the mark's first hex digit
- *   (`bitunlock:cancelled:v1:<0-f>`), and a kit reads only the part for the mark it holds.
+ *   (`bitunlock:cancelled:v1:<0-f>`, served at `GET /v1/cancelled/<0-f>`), and a kit reads only the part for the mark
+ *   it holds. The unsplit route then answers 409 `cancelled_list_split`.
  * - **Keeping it:** the newest copy whose signature was checked, by `created_at`, never an older one (so an old list
  *   can't be replayed to un-cancel something), until its `validUntil`. Past that, with no newer copy, a kit can't tell
  *   whether a receipt was taken back, and draws nothing paid on anyone else.
@@ -31,8 +32,14 @@ import { RECEIPT_ISSUERS, type ReceiptIssuer } from "./receipt.js";
 export const CANCELLED_KIND = 30078;
 /** The list's own name, and the start of each part's (`<name>:<0-f>`) and of every mark's hashed words. */
 export const CANCELLED_NAME = "bitunlock:cancelled:v1";
-/** Where the service serves it, under its own address. */
+/**
+ * Where the service serves it, under its own address: the signed note itself, to anyone. Once the list is split, each
+ * part is at `<route>/<0-f>`, and the route itself answers 409 with the code `CANCELLED_SPLIT_CODE`, never an empty
+ * list a reader could take for "nothing cancelled" (BitUnlock main 1621471).
+ */
 export const CANCELLED_ROUTE = "/v1/cancelled";
+/** The code of the service's 409 at `CANCELLED_ROUTE` once its list is split: read the part for the mark instead. */
+export const CANCELLED_SPLIT_CODE = "cancelled_list_split";
 /**
  * How much of a list is read. One entry is about 45 characters and the service splits past about a thousand, so these
  * leave room many times over and still bound what a copy from a stranger can cost.
