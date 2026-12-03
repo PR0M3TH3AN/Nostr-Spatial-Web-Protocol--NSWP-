@@ -960,7 +960,10 @@ nobody signs with, on these conditions:
   172.16/12) as the kit's local serving uses for a headset on the same
   network. Nowhere else, and never on a public host.
 - **Checked as any item is,** under the same budget, its files by their
-  hashes, its script in the same box.
+  hashes, its script in the same box. A file it names on the page's own
+  host is asked of the page itself, at that file's path, whatever the
+  page's scheme and port: the description must name an `https` address,
+  and a builder's page may be served over plain http.
 - **Seen only by its builder.** It is never said to a room: holding one is
   holding nothing to everyone else. And a reader takes a coordinate of that
   maker from nobody else, so `hold:37303:000…` from another person is

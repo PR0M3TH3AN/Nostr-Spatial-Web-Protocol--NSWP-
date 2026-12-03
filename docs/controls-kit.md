@@ -903,8 +903,9 @@ addBagControls(controls, {
   127.0.0.1, ::1, `*.localhost`, `*.test`, or a private network address) and
   never anywhere else. The Bag shows each as "Try: …", saying it is seen only
   by you (`TRYING_WORDS`), and one press holds it. It is never put in a bag,
-  never said to the room, and its files are fetched from the page's own host
-  and checked by hash ([NSWP-17, "Trying an item before it is published"](../protocol/17-items.md#trying-an-item-before-it-is-published)).
+  never said to the room. A file it names on the page's own host is fetched
+  from the page itself, at that file's path, so a page served over plain http
+  (the template's `npm run dev`) works too; every file is checked by hash ([NSWP-17, "Trying an item before it is published"](../protocol/17-items.md#trying-an-item-before-it-is-published)).
 - Each person fetches what another holds for themselves, checks it against
   its hash, and counts it (`ITEM_BUDGET`). Where it fails, a plain marker of
   its size is drawn.
