@@ -4,6 +4,20 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Trying an unsigned item on your own machine** (docs/backlog/items-made-by-strangers.md, slice 3; protocol/17-items.md, "Trying an item before it is published").
+  - New in core: `isTryingHost` and `TRYING_MAKER` (64 zeros). Also `isTryingItem` and `tryingItem`.
+    - `isTryingHost` takes exactly localhost, 127.0.0.1, ::1, `*.localhost`, `*.test` and a private network address (192.168/16, 10/8, 172.16/12), as `serve-local --lan` uses. The list is pinned in a test.
+    - `isLocalHost` is unchanged: the local door maps still use it.
+  - `createItems({ trying })` / `createItemStore({ trying })` take unsigned descriptions only on such a host.
+    - A tried coordinate is answered from that list alone: never a relay, never the keep.
+    - Its files come from the page's own host, checked by hash (`fetchAtByHash`).
+    - New: `ItemStore.trying()`.
+  - The Bag shows each as "Try: …" (`TRYING_WORDS`: "Not published: seen only by you, on this machine."). One press holds it, and it is never put in a bag.
+  - The room never says one (`setHolding` says nothing; its tints and what it does are not told), and takes none from anyone else (`hold:` of that maker is nothing).
+  - Our sites take a trial's `__nswpTrial.trying` on this machine.
+  - Trial: `trials/item-trying.mjs`.
+  - Docs: protocol/17-items.md, `docs/controls-kit.md`, `docs/making-an-item.md`, the make-an-item skill.
+
 - **A stranger's first item: checked word by word, and its address said** (docs/backlog/items-made-by-strangers.md, slice 2; `packages/core/src/item.ts`, `packages/cli/src/index.ts`).
   - New in core: `itemProblems(input)` → `{ errors, warnings }`. Each is an `Issue` (`code`, `path`, a `message` for the maker): every word that stops a description being signed, and every word a reader would leave out alone. `buildItem` is null exactly where it finds an error, and it no longer throws on a malformed list.
   - `nswp validate` takes an item's description, or its signed note. With `--model <file.glb>` it also checks the model: its hash, within the budget, and the size it measures.

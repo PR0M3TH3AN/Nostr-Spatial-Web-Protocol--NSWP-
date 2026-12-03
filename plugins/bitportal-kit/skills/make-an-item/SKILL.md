@@ -15,7 +15,7 @@ Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has 
 
 Say these to the owner before you start. Do not work round them.
 
-- **No way to try an item before it is signed and published.** No command does it.
+- **No way to try an item before it is signed and published, from a world made from the template.** The kit on main can hold an unsigned item on the builder's own machine (`createItems({ trying })`), but the template has no command that hands it one yet. Do not wire it by hand.
 - **Checking, the word refused, and the address are on the kit's main and not released.** They are newer than kit 0.116.0: `validate` takes an item (with `--model`, its model too), `sign-item` says each word it refuses and, once signed, the coordinate and address, and `address` says them for a signed item. Check the world's kit before you use them:
 
   ```sh
