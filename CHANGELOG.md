@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`scripts/sign-as.mjs`: signing as one of the owner's keys, named by its npub** (the owner, 2026-12-02: the official operator key is to sign all our real worlds). It reads the owner's own `~/.config/bitblocks/keys.json`, which he writes himself. It refuses a keys.json others can change, a key file that isn't the runner's own or that group or others can read, and a key that doesn't derive to the npub asked for. It hands the key file only to the kit's own `sign-world`, `sign-list` or `sign-item`, never prints, copies or moves the key, checks that what it wrote is signed as that npub, and never publishes. Tested with throwaway keys in temporary folders.
+
 - **`npm run template:parity` no longer writes down the hall** (`scripts/template-parity.json`): the template's page has `createDoorHall`, `followHall` and `ctx.useHall` now, with `ctx.dropPortals` (template PR 177, on the vendored kit 0.114.0).
 
 ## 0.114.0
