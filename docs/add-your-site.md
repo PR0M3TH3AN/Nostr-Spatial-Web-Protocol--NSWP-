@@ -199,28 +199,33 @@ colours they chose, or that their key generates (spec §4.2). It is data, not a
 ```js
 import { decodeLook } from "@nswp/core";
 import { arrival } from "nswp-sdk";
-import { createFigure } from "nswp-sdk/three";
+import { createDocent } from "nswp-sdk/three";
 
 const arrived = arrival.look();                       // what this visitor chose to wear here, or undefined if they came plain
 const read = arrived ? decodeLook(arrived) : null;    // never trust it unread
-const figure = createFigure(read?.ok ? read.value.look : theirKey); // a key or any seed generates a look of its own
+const figure = createDocent(read?.ok ? read.value.look : theirKey); // a key or any seed generates a look of its own
+await figure.ready;                                    // its body is drawn once the Docent's one file has come
 ```
 
-You choose how much of it to keep:
+The standard body is the **Docent** (NSWP-05), drawn from the look's colours, finish, accessory, eye and chest. You
+choose how much of it to keep:
 
-- **As it is:** `createFigure(look)` draws the standard figure.
-- **Re-dressed:** `createFigure(look, { material, palette, omit })` keeps the
-  shapes and uses your material and your colours.
-- **Your own thing:** read the look's fields (`color`, `build`, `head` and the
-  rest) and draw whatever fits your world. A game might paint a vehicle in
-  the visitor's `color`.
+- **As it is:** the Docent, in the visitor's own colours.
+- **Re-dressed:** the Docent in your palette (`figureStyle: { palette }`), each colour the nearest of yours.
+- **Your own thing:** read the look's fields (`color`, `accent`, `light` and the rest) and draw whatever fits your
+  world. A game might paint a vehicle in the visitor's `color`.
+
+The old figure of parts (`createFigure`, and `figureStyle`'s `material` and `omit`) is no longer drawn for anyone: a
+world made with another engine still gets its shapes until its engine draws the Docent. A visitor wearing a model of
+their own is drawn as it, where your world allows that (NSWP-05, "A model of your own").
 
 Whatever you do, try to keep the **mark** visible: a five-by-five pattern from
 the visitor's key (`markGrid(look.mark)` in `@nswp/core`). It is the one thing
 that follows a person from world to world and that someone else can't copy.
 
 The SDK's room code does all of this for you:
-`createPresence({ look: () => arrival.look(), identity: () => arrival.identity(), figureStyle })`.
+`createPresence({ look: () => arrival.look(), identity: () => arrival.identity(), figureStyle })`. While the Docent's
+file is on its way, or where it can't be had, a plain stand-in holds each person's place: never the old figure.
 
 ### Who your visitors are
 

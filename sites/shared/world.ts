@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -341,8 +341,6 @@ type TestHooks = {
   where?: () => number[];
   /** What the last frame cost to draw. */
   drawn?: () => { calls: number; triangles: number };
-  /** Stand a visitor's figure somewhere, to see how one looks. */
-  figure?: (x: number, z: number, yaw?: number, seed?: string, skin?: string) => unknown;
   device?: unknown;
   controls?: Controls;
   console?: XrConsole;
@@ -1572,7 +1570,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
 
   // ------------------------------------------------------------- for tests
-  const figures: Figure[] = [];
   hooks.teleport = (x, z) => {
     rig.position.x = x - camera.position.x;
     rig.position.z = z - camera.position.z;
@@ -1627,21 +1624,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     box.position.copy(camera.getWorldPosition(new THREE.Vector3())).add(ahead).setY(1.1);
     scene.add(box);
     return kit.offerItem(box, item);
-  };
-  // Stand a figure somewhere, to see how one looks: from a seed, as it is or re-dressed in one of three ways.
-  const skins: Record<string, FigureStyle> = {
-    plastic: { material: () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.55, metalness: 0.1 }) },
-    drab: { palette: [0x4b5320, 0x6b6f4a, 0x2f3524, 0xc2b280, 0xff7a1a], material: () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }) },
-    wire: { material: (light) => new THREE.MeshBasicMaterial({ color: light, wireframe: true }) },
-    plain: { omit: ["accessory", "shoulders"], palette: [0x1c2530, 0x8fa3b8, 0x4cc9f0] },
-  };
-  hooks.figure = (x, z, yaw = 0, seed = "visitor", skin) => {
-    const figure = createFigure(seed, skin ? skins[skin] : undefined);
-    figure.group.position.set(x, 1.6, z);
-    figure.group.rotation.y = THREE.MathUtils.degToRad(yaw);
-    scene.add(figure.group);
-    figures.push(figure);
-    return figure.look;
   };
   // A world's own body for a trial, run by this page as a game's code would run one: stood, holding, stepped each frame.
   const docents: DocentFigure[] = [];
@@ -1801,7 +1783,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("the place", () => {
       environment.update(t);
       for (const a of alloys) a.tick(t);
-      for (const f of figures) f.tick(t);
       for (const docent of docents) docent.step(dt);
     });
     guard("the world's own update", () => {

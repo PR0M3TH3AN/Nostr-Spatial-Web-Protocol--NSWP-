@@ -120,18 +120,18 @@ describe("taking a picture", () => {
 });
 
 describe("taking a selfie", () => {
-  it("stands the visitor's own figure in the world for the one drawing, and not while the file is made", async () => {
+  it("where the Docent's file can't be had, takes the picture without them: never the old figure, and nothing left in the world", async () => {
+    // The test's page has no Docent's file to fetch: the picture is of the world alone (docs/plans/docent-figure.md,
+    // phase 3: the Docent is the only standard body). trials/docent.mjs takes one with their Docent in it.
     const r = renderer();
     const w = world();
     const before = count(w.scene);
     const taking = takeSelfie(r as unknown as THREE.WebGLRenderer, w.scene, w.camera, "a look", { hide: [w.hands] });
-    // In the picture: more than the world alone, without the hands.
+    for (let i = 0; i < 10 && r.drawn.length === 0; i++) await new Promise((ok) => setTimeout(ok, 0));
     expect(r.drawn).toHaveLength(1);
-    expect(r.drawn[0]!.things).toBeGreaterThan(before);
-    // And gone again, with the file not made yet: it is in none of the world's own frames.
-    await Promise.resolve();
-    expect(waiting).toHaveLength(1);
-    expect([count(w.scene), r.target, w.hands.visible]).toEqual([before, null, true]);
+    // The world alone, less the hands it was asked to leave out; and the hands back after.
+    expect(r.drawn[0]!.things).toBe(before - 1);
+    expect(w.hands.visible).toBe(true);
     make();
     expect((await taking).type).toBe("image/jpeg");
     expect(count(w.scene)).toBe(before);

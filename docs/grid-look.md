@@ -18,7 +18,7 @@ scene is its own; nothing here is part of the protocol.
 | The parts | A doorway frame, a wall, furniture, sculptures, a tree: each a function that adds itself to a builder | `addWall`, `addBench`, `addTree`, `addKnot` … |
 | The doorway | An arch standing on the floor, with its sign above, a field of light inside and a glow round it | `createPortalGate()` |
 | A home | The place, a room of walls, and the built-in furniture | `createHome(layout)` |
-| A visitor | A head, a body and a point of light for each hand, drawn from their look (spec §4.2): six heads, six faces, four bodies and more, in their own three colours, with a mark that comes from their key. A world can re-dress it in its own material and palette | `createFigure(look, style)` in `nswp-sdk/three` |
+| A visitor | The Docent (`docs/plans/docent-figure.md`), in their look's colours, finish, accessory, eye and chest, with a mark that comes from their key; a plain stand-in while its file is coming. A world can re-dress it in its own palette | `createDocent(look)`, and `createPresence` draws everyone in a room |
 
 Everything but the last is in `nswp-sdk/home`.
 
@@ -116,7 +116,7 @@ grove) are worked examples.
 | How surfaces catch light | `alloy.ts` |
 | The doorway's frame, the furniture, the sculptures, the tree | `models.ts` |
 | What fills a doorway with no picture, and its glow | `veilMaterial` and `gateGlow` in `home.ts` |
-| A visitor's figure, and how a world re-dresses it | `figure.ts`; the lists of parts are `LOOK_PARTS` in `packages/core/src/avatar.ts` |
+| A visitor's body, and how a world re-dresses it | `docent.ts`, `docent-paint.ts` (`inPalette`) and `stand-in.ts`; the look's fields are in `packages/core/src/avatar.ts`. `figure.ts`, the old figure of parts, is drawn only for an engine's world now |
 
 `packages/sdk/test/mesh.test.ts` checks that what the kit builds is sound:
 faces the right way out, nothing inside the doorway's opening.

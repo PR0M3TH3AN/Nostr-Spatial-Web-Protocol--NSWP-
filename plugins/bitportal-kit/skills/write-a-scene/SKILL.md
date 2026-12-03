@@ -63,7 +63,7 @@ What `ctx` gives you (`src/plumbing/types.ts`):
 - `ctx.addPortal()`, `ctx.usePortals()`: the only ways out. See `doors-and-announcing`.
 - `ctx.controls`: everything a visitor can press. `ctx.sounds`: the world's sounds. `ctx.grabbable()`: something to pick up in a headset.
 
-The handle may also return `figureStyle` (how other people are drawn) and `stepping`.
+The handle may also return `figureStyle` (how other people are drawn) and `stepping`. From the kit release after 0.115.0, other people are always the Docent: `figureStyle.palette` re-colours it, and `material` and `omit` (the old figure's) are ignored.
 
 ## Things a first scene gets wrong
 

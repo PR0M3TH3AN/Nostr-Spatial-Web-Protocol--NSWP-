@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent is the only standard body** (the Docent's phase 3, slice 3; SDK `presence.ts`, `camera.ts`, new `stand-in.ts`; `trials/docent-stand-in.mjs`). Other people are the Docent in every Three.js world.
+  - A world's `figureStyle.material` and `.omit` (the old figure's) are read and ignored, with one console line; its `palette` still re-colours the Docent. A world that dresses everyone its own way (`dress: "own"`) gets the Docent in its palette.
+  - While the Docent's file is coming, or where it can't be had, a plain stand-in holds each person's place: a dim capsule in their colour under their name, one draw. Never the old figure.
+  - The selfie draws the Docent, or nobody if its file can't be had.
+  - People's own models still draw where a world allows them.
+  - Only a world made with another engine still asks for the old figure's shapes (`figure: "simple"`), until its engine draws the Docent (slice 7).
+  - Our page's `figure` trial hook is gone.
+  - Docs: `docs/add-your-site.md`, `docs/grid-look.md`, and the kit plugin's `write-a-scene` skill.
+
 - **`npm run template:parity` no longer writes down the item lists** (`scripts/template-parity.json`): the template's page hands its world's own lists to the presence and the Bag now (template PR 180, on the vendored kit 0.115.0).
 
 - **The twelve hats as our own items, ready to sign** (docs/backlog/hats.md; the Docent's phase 3, slice 6; `sites/items/hats.json`, `scripts/make-items.mjs`; `trials/hat-items.mjs`). The 3D artist's twelve (bitportal-art 552b432) are `horns`, `aerial`, `bubbles`, `party`, `propeller`, `sprout`, `crown`, `ears`, `bulb`, `dish`, `flame` and `unihorn`. Their files are in `sites/items/models/` by hash and served from the Grove's `/items/`.
