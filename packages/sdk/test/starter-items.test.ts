@@ -1,4 +1,6 @@
-// The starter items in sites/items (protocol/17-items.md): what is signed there must be what is served.
+// The items in sites/items (protocol/17-items.md): what is signed there must be what is served. Two lists, each signed
+// note held to its own: the six starter items made here (items.json, by make-items.mjs) and the twelve hats, the 3D
+// artist's own files (hats.json, measured by make-items.mjs).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildItem, howHeld, parseItem, parseWorldEvent, verifyEvent, type ItemInput, type NostrEvent } from "@nswp/core";
@@ -11,14 +13,20 @@ import { createItems, ITEM_BUDGET } from "../src/items.js";
 const sites = join(__dirname, "..", "..", "..", "sites");
 const config = JSON.parse(readFileSync(join(sites, "sites.json"), "utf8")) as { publisher: string; keepsItems: string; worlds: Record<string, { url: string; items?: string }> };
 const inputs = JSON.parse(readFileSync(join(sites, "items", "items.json"), "utf8")) as { d: string; model: { url: string; sha256: string } }[];
+const hats = JSON.parse(readFileSync(join(sites, "items", "hats.json"), "utf8")) as { d: string; model: { url: string; sha256: string }; size: [number, number, number]; tints: { slot: string }[] }[];
+/** Every signed note in sites/items, starter items and hats alike. */
 const signed = readdirSync(join(sites, "items"))
   .filter((f) => f.endsWith(".event.json"))
   .map((f) => JSON.parse(readFileSync(join(sites, "items", f), "utf8")) as NostrEvent);
+const isHat = (event: NostrEvent) => hats.some((h) => h.d === parseItem(event)?.d);
+const starters = signed.filter((e) => !isHat(e));
+const signedHats = signed.filter(isHat);
 
 describe("the starter items", () => {
   it("are each really signed by the reference publisher, and are what make-items.mjs last wrote", () => {
-    expect(signed.length).toBe(inputs.length);
-    for (const event of signed) {
+    // Each signed note is a starter item or a hat, and each of the two lists is signed whole.
+    expect(starters.map((e) => parseItem(e)!.d).sort()).toEqual(inputs.map((i) => i.d).sort());
+    for (const event of starters) {
       expect(verifyEvent(event)).toBe(true);
       expect(event.pubkey).toBe(config.publisher);
       const item = parseItem(event)!;
@@ -27,6 +35,22 @@ describe("the starter items", () => {
       expect(item.use).toBe("anyone");
       // Only the blaster does anything of its own. The rest are shapes, and nothing of theirs runs.
       expect(item.script === null).toBe(item.d !== "dart-blaster");
+    }
+  });
+
+  it("and the hats are each signed by the reference publisher, as make-items.mjs measured them: worn on the head, in the file's own tints", () => {
+    expect(signedHats.map((e) => parseItem(e)!.d).sort()).toEqual(hats.map((h) => h.d).sort());
+    for (const event of signedHats) {
+      expect(verifyEvent(event)).toBe(true);
+      expect(event.pubkey).toBe(config.publisher);
+      const item = parseItem(event)!;
+      const hat = hats.find((h) => h.d === item.d)!;
+      expect(item.model, item.d).toEqual(hat.model);
+      expect(item.size, item.d).toEqual(hat.size);
+      expect(item.behaviors, item.d).toContain("wearable");
+      expect(item.fits, item.d).toEqual(["head"]);
+      expect(item.tints.map((t) => t.slot), item.d).toEqual(hat.tints.map((t) => t.slot));
+      expect(item.script, item.d).toBeNull();
     }
   });
 
@@ -146,6 +170,7 @@ describe("the starter items", () => {
 
   it("are each drawn as themselves by the kit, not as a marker", async () => {
     for (const event of signed) {
+      const hat = isHat(event);
       const item = parseItem(event)!;
       const items = createItems({ relays: [], fetchBytes: async () => new Uint8Array(readFileSync(join(sites, "items", "models", `${item.model.sha256}.glb`))) });
       const model = await items.model(item);
@@ -154,9 +179,20 @@ describe("the starter items", () => {
       model.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));
       expect(meshes.length, item.d).toBeGreaterThan(1);
       expect(meshes.some((m) => (m.material as THREE.MeshBasicMaterial).wireframe), item.d).toBe(false);
-      // And it fills the box its description gives, to the millimetre.
       const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-      expect(Math.max(Math.abs(size.x - item.size[0]), Math.abs(size.y - item.size[1]), Math.abs(size.z - item.size[2])), item.d).toBeLessThan(0.002);
+      const drawn = [size.x, size.y, size.z];
+      if (!hat) {
+        // A starter item, made here: it fills the box its description gives, to the millimetre.
+        expect(Math.max(...drawn.map((v, i) => Math.abs(v - item.size[i]!))), item.d).toBeLessThan(0.002);
+        continue;
+      }
+      // A hat, the artist's own file: its box is measured from each part's own box, turned as its node turns it
+      // (core measureGlb), so a turned part's box is a little looser than the part. It holds the hat whole, and is
+      // never more than 3 mm larger on a side (the cat ears' is 2.3 mm, the loosest).
+      for (const [i, v] of drawn.entries()) {
+        expect(v, `${item.d} ${"xyz"[i]}`).toBeLessThanOrEqual(item.size[i]! + 0.0005);
+        expect(item.size[i]! - v, `${item.d} ${"xyz"[i]}`).toBeLessThan(0.003);
+      }
     }
   });
 
