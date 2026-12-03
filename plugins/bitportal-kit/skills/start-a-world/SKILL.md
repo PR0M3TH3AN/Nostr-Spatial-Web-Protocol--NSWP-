@@ -78,6 +78,7 @@ The other fields under `"world"` are claims shown to visitors before they arrive
 
 - `audience` (`kids`, `general`, `adult`) is the owner's word. Ask them. Do not guess.
 - `owner`, beside `"world"`, is only ever a public key (`npub1...`). Never a secret key.
+- `items` (`none`, `allowed`, `play`), and from the kit release after 0.114.0 `items_only` and `items_refused` (which items or makers it takes or refuses), are the owner's. Leave them as they are. See `make-an-item` and `a-game-with-items`.
 
 ## 5. Check it
 
