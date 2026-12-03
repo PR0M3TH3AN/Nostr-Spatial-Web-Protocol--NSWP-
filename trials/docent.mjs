@@ -217,7 +217,34 @@ try {
   // nothing else is asked for, and nothing of the Docent's comes from anywhere but the world.
   check("nothing of the Docent's is fetched from anywhere else", [...elsewhere].every((o) => o === "https://bitlogin.network" || o === "https://client.example" || /^https:\/\/bitblocks-ice\./.test(o)), [...elsewhere]);
   check("no page errors and no shader errors in the room", ada.errors.length + ben.errors.length === 0, [...ada.errors, ...ben.errors]);
+  // A look that chooses its own eye and chest (phase 3, slice 2; protocol/05-looks.md "The eye and the chest"). Ada
+  // leaves; Cy comes by name with a look whose eye is 🦊 and whose chest is her picture. Ben turns pictures on again.
   await ada.page.context().close();
+  await ben.ev(() => window.__nswpTest.controls.run("people-pictures"));
+  const cyKey = crypto.getRandomValues(new Uint8Array(32));
+  const cySession = crypto.getRandomValues(new Uint8Array(32));
+  const cyPub = core.getPublicKey(cyKey);
+  const cyLook = core.encodeLook({ ...core.generatedLook(cyPub), eye: "🦊", chest: "picture" }, cyPub);
+  const cyPass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(cySession), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Cy", picture: `${WORLD}/trial/face.png`, banner: `${WORLD}/trial/banner.webp` }), cyKey);
+  const cy = await visitor("Cy", { airlock: "https://client.example/airlock/", pass: cyPass, sessionKey: hex(cySession), look: cyLook });
+  await cy.ev(() => window.__nswpTest.controls.run("room-join"));
+  const cyAs = async () => (await ben.info()).find((p) => p.name === "Cy") ?? null;
+  const onlyCy = (people) => people.find((p) => p.name === "Cy");
+  check("Ben sees Cy's chosen eye, 🦊, with nothing written, and her picture on her chest", !!(await until(ben, (people) => onlyCy(people)?.faceEmoji === "🦊" && onlyCy(people)?.chestShows === "picture", 30000)), await cyAs());
+  await cy.ev(() => window.__nswpTest.face(180));
+  await cy.ev(([x, z]) => window.__nswpTest.teleport(x, z), [ax, az + 1.2]);
+  await ben.page.waitForTimeout(2500);
+  await ben.page.screenshot({ path: join(shots, "room-ben-sees-cy-fox-eye-picture-chest.png") });
+  await cy.ev(() => window.__nswpTest.controls.chat.send("/face 😎"));
+  check("/face 😎 beats her look's eye", !!(await until(ben, (people) => onlyCy(people)?.faceEmoji === "😎", 8000)), await cyAs());
+  // A face change is taken from each member at most every two seconds (room.ts), as with Ada's above.
+  await ben.page.waitForTimeout(2500);
+  await cy.ev(() => window.__nswpTest.controls.chat.send("/face"));
+  check("/face alone: her look's 🦊 again, not her picture", !!(await until(ben, (people) => onlyCy(people)?.faceEmoji === "🦊", 8000)), await cyAs());
+  await ben.ev(() => window.__nswpTest.controls.run("people-pictures"));
+  check("with Ben's pictures off: her eye still 🦊 (an emoji isn't a picture), her chest her mark", !!(await until(ben, (people) => onlyCy(people)?.faceEmoji === "🦊" && onlyCy(people)?.chestShows === "mark", 10000)), await cyAs());
+  check("no page errors with Cy in the room", cy.errors.length + ben.errors.length === 0, [...cy.errors, ...ben.errors]);
+  await cy.page.context().close();
   await ben.page.context().close();
 
   // ------------------------------------------------------------------ the crowd

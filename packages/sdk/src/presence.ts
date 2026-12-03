@@ -8,7 +8,7 @@
  */
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import * as THREE from "three";
-import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
@@ -146,8 +146,9 @@ export interface PresenceOptions {
   figure?: "docent" | "simple";
   /**
    * Whether people's pictures are shown on the Docents' faces and chests here: their profile picture on the eye, their
-   * banner on the chest. Left out, they are, for a visitor who sees pictures at all; false, every face is the one
-   * their mark chooses and every chest their mark, for everyone here. The visitor's own switch still turns pictures off
+   * banner (or picture) on the chest, as each one's look chooses (`eye`, `chest`). Left out, they are, for a visitor
+   * who sees pictures at all; false, a face or a chest that would show a picture shows what their mark gives instead,
+   * for everyone here (an emoji their look chose still shows). The visitor's own switch still turns pictures off
    * for them anywhere.
    */
   pictures?: boolean;
@@ -190,8 +191,10 @@ export interface AvatarInfo {
   stance: ReturnType<typeof docentStance>;
   /** What their Docent's screens show now (`DocentFigure.showing`): for tests. Null for the simple figure. */
   screens: { face: "picture" | "set"; chest: "banner" | "mark" | "designation" } | null;
-  /** The emoji their Docent's eye shows now (written alone in the room, or set with `/face`), or "": for tests. */
+  /** The emoji their Docent's eye shows now (written alone in the room, set with `/face`, or their look's `eye`), or "": for tests. */
   faceEmoji: string;
+  /** What their Docent's chest shows now (`docentScreens`): an emoji, or `banner`, `picture` or `mark`; "" before it is painted. For tests. */
+  chestShows: string;
   /** True until their pass has checked out. */
   guest: boolean;
   /** The identity key behind them, if proven. */
@@ -480,6 +483,14 @@ interface Avatar {
   model?: THREE.Object3D;
   /** Their picture in the dots of the Docent's eye, while there is one to show, and an emoji they wrote, until when. */
   facePicture?: HTMLCanvasElement | null;
+  /** Their banner, and their picture, as the chest's dots, once fetched; null where there is none to show. */
+  chestBanner?: HTMLCanvasElement | null;
+  chestPicture?: HTMLCanvasElement | null;
+  /** What their chest shows now, for tests: an emoji, or `banner`, `picture` or `mark`. */
+  chestShown?: string;
+  /** What the chest was last drawn from, and on which figure: so it is drawn again only when either changes. */
+  chestFrom?: HTMLCanvasElement | string | null;
+  chestOn?: Figure;
   faceWritten?: { emoji: string; until: number };
   faceTimer?: ReturnType<typeof setTimeout>;
   /** The emoji their Docent's eye shows now, or "". */
@@ -1137,19 +1148,29 @@ export function createPresence(d: PresenceOptions): Presence {
     // What people show on their faces from the chat is the chat's: off with it, and back with it.
     for (const a of avatars.values()) paintFace(a);
   });
+  /** Whether this world and this visitor show people's pictures on Docents at all. */
+  const picturesOnDocents = () => d.pictures !== false && showsPictures();
   /**
-   * What a Docent's eye shows, first that applies: an emoji they wrote alone in the room just now (`FACE_EMOJI_MS`);
-   * the emoji they set on their face (`/face`, the room word `face`); their picture; the face their mark chooses. An
-   * emoji only where this visitor shows the chat at all; each drawn by this visitor's own emoji font.
+   * What a Docent's eye and chest show (`docentScreens`, protocol/05-looks.md "The eye and the chest"): the eye, an
+   * emoji they wrote alone in the room just now (`FACE_EMOJI_MS`), then the emoji they set on their face (`/face`, the
+   * room word `face`), then their look's `eye`, then the face their mark chooses; the chest, their look's `chest`, then
+   * their mark. Pictures where they are shown; an emoji only where this visitor shows the chat, each drawn by this
+   * visitor's own emoji font.
    */
   const paintFace = (a: Avatar) => {
     const f = a.figure;
     if (!isDocent(f)) return;
-    const now = Date.now();
-    const written = a.faceWritten && a.faceWritten.until > now ? a.faceWritten.emoji : "";
-    const emoji = showsChat() ? written || (a.member.face ?? "") : "";
-    a.faceShown = emoji;
-    f.setFace((emoji ? emojiDots(emoji) : null) ?? a.facePicture ?? null);
+    const { eye, chest } = docentScreens(a.member.look, { picture: a.member.picture, banner: a.member.banner, guest: a.member.guest, face: a.member.face, written: a.faceWritten }, Date.now(), { pictures: picturesOnDocents(), chat: showsChat() });
+    a.faceShown = eye.shows === "emoji" ? eye.emoji : "";
+    f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? (a.facePicture ?? null) : null);
+    // The chest changes far less often than the eye: drawn again only when what it shows does.
+    const from = chest.shows === "emoji" ? chest.emoji : chest.shows === "banner" ? (a.chestBanner ?? null) : chest.shows === "picture" ? (a.chestPicture ?? null) : null;
+    const shown = chest.shows === "emoji" ? chest.emoji : chest.shows;
+    if (a.chestShown === shown && a.chestFrom === from && a.chestOn === f) return;
+    a.chestShown = shown;
+    a.chestFrom = from;
+    a.chestOn = f;
+    f.setChest(typeof from === "string" ? emojiDots(from, CHEST_DOTS) : from);
   };
   /** An emoji written alone in the room, on the writer's face for a few seconds. */
   const faceFromChat = (a: Avatar, text: string) => {
@@ -1170,7 +1191,7 @@ export function createPresence(d: PresenceOptions): Presence {
   const showDocentScreens = (a: Avatar) => {
     const f = a.figure;
     if (!isDocent(f)) return;
-    const may = d.pictures !== false && showsPictures() && !a.member.guest;
+    const may = picturesOnDocents() && !a.member.guest;
     const show = (address: string | undefined, dots: readonly [number, number], set: (c: HTMLCanvasElement | null) => void) => {
       if (!may || !address) return set(null);
       void loadPictureDots(address, dots[0], dots[1]).then((c) => {
@@ -1182,7 +1203,16 @@ export function createPresence(d: PresenceOptions): Presence {
       a.facePicture = c;
       paintFace(a);
     });
-    show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
+    show(a.member.banner, CHEST_DOTS, (c) => {
+      a.chestBanner = c;
+      paintFace(a);
+    });
+    // Their picture on the chest too, where their look says so: drawn to the chest's own dots.
+    show(a.member.look.chest === "picture" ? a.member.picture : undefined, CHEST_DOTS, (c) => {
+      a.chestPicture = c;
+      paintFace(a);
+    });
+    paintFace(a);
   };
 
   /** Take a member's picture off them, and let go of what it was drawn with. */
@@ -2279,6 +2309,7 @@ export function createPresence(d: PresenceOptions): Presence {
           stance: isDocent(a.figure) ? docentStance(a.figure) : null,
           screens: isDocent(a.figure) ? a.figure.showing : null,
           faceEmoji: a.faceShown ?? "",
+          chestShows: a.chestShown ?? "",
           guest: a.member.guest,
           identity: a.member.identity ?? null,
         };

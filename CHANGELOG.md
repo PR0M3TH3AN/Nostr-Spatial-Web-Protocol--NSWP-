@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent's eye and chest show what each person's look chooses** (the Docent's phase 3, slice 2; SDK `presence.ts`, `camera.ts`, `docent-screens.ts`; `trials/docent.mjs`). Presence paints both screens through core's `docentScreens`:
+  - the eye: an emoji written just now, then `/face`, then the look's `eye` (picture, mark or an emoji), then the mark's face;
+  - the chest: the look's `chest` (banner, picture, mark or an emoji), then the mark.
+  
+  A chest that shows their picture fetches it at the chest's own dots, and a chest emoji fills the chest (`emojiDots(emoji, CHEST_DOTS)`). The chest is drawn again only when what it shows changes. The selfie shows the same. A look that chose nothing shows as before.
+
 - **A look's `eye` and `chest`: what the Docent's screens show** (the Docent's phase 3, slice 1; protocol/05-looks.md, "The eye and the chest"; core `LOOK_EYES`, `LOOK_CHESTS`, `cleanEye`, `cleanChest`, `docentScreens`, and `Look.eye`/`.chest`). The eye is `picture`, `mark` or one emoji, and the chest `banner`, `picture`, `mark` or one emoji. Each is chosen like any part, written as a `simple` tag or inline, and until chosen they are `picture` and `banner`, so every look ever kept shows as today.
   - `docentScreens` works out what each screen shows, the same everywhere. The eye: an emoji written just now, then `/face`, then the look's `eye`, then the mark's face. The chest: the look's `chest`, then the mark. A picture or banner shows only where pictures are shown and the person isn't a guest; an emoji only where the chat is shown.
   - NSWP-05 now says the standard body is the Docent: the old parts are still read and never refused, and the Docent draws colours, finish, accessory, eye and chest.

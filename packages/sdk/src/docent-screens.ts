@@ -181,20 +181,21 @@ export function resetFaceAtlases(): void {
 }
 
 /**
- * An emoji as the eye's dots: drawn by this viewer's own emoji font, filling 24 by 24, on the dark of the lens.
- * Nothing is fetched for it. Null where there is no page to draw on.
+ * An emoji as a screen's dots: drawn by this viewer's own emoji font, as tall as the screen, in its middle, on the dark
+ * of the lens. The eye's 24 by 24 unless `dots` says the chest's (`CHEST_DOTS`). Nothing is fetched for it. Null where
+ * there is no page to draw on.
  */
-export function emojiDots(emoji: string): HTMLCanvasElement | null {
+export function emojiDots(emoji: string, dots: readonly [number, number] = EYE_DOTS): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = EYE_DOTS;
+  [canvas.width, canvas.height] = dots;
   const g = canvas.getContext("2d");
   if (!g) return null;
   g.fillStyle = "#0a0f15";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  g.font = `${Math.round(dots[1] * (20 / 24))}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
   g.fillText(emoji, canvas.width / 2, canvas.height / 2 + 1);
   return canvas;
 }
