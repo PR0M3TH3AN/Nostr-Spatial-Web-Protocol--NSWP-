@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { itemsOffered, offeredCoordinate, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -104,6 +104,13 @@ export interface WorldKit {
    * leaves a room whose things it offered).
    */
   offerItem(thing: THREE.Object3D, item: string): boolean;
+  /**
+   * A hall of doors this world stands (`createDoorHall`): the page follows it (`followHall`). Its doorways are walked
+   * into, aimed at and listed in a menu section of their own (`section`, "Doors here" unless named), as this world's
+   * own doors are; the visitor may walk along it however far it runs; and the page steps it each frame. The world
+   * places it (`hall.group`) and adds it to its scene.
+   */
+  useHall(hall: DoorHall, opts?: { section?: string }): void;
 }
 
 export interface WorldHandle {
@@ -296,6 +303,10 @@ type TestHooks = {
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
+  /** Stand a hall of doors (`kit.useHall`) at a spot, fed these pages. */
+  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string }) => boolean;
+  /** The hall stood, and its standing doorways. */
+  hall?: () => unknown;
   /** Set a thing ahead of the visitor that this world offers (`kit.offerItem`), named "offered-thing". */
   offerThing?: (item: string) => boolean;
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
@@ -571,6 +582,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Hands in a headset are set up further down, once there is something to point with.
   let input: XrInput | null = null;
   const toHold: [THREE.Object3D, GrabOptions | undefined][] = [];
+  /** The halls of doors this world stands (`kit.useHall`), followed once the page can point at doors. */
+  const halls: { hall: DoorHall; section?: string }[] = [];
+  /** Once the page can point at doors: follows a hall stood after that. */
+  let followLater: ((h: { hall: DoorHall; section?: string }) => unknown) | null = null;
   let panels: Panels | null = null;
   const toHang: [PanelContent, Partial<PanelPlace> | undefined][] = [];
   // Scores, for a world that names boards (protocol/15-scores.md). The world's own code records what a visitor
@@ -665,6 +680,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       else toHang.push([content, place]);
     },
     offerItem: (thing, item) => offerItem(thing, item),
+    useHall: (hall, opts = {}) => {
+      const h = { hall, ...(opts.section ? { section: opts.section } : {}) };
+      halls.push(h);
+      followLater?.(h);
+    },
   };
   const handle = cfg.build(kit) ?? {};
   scene.add(builder.build(alloy()));
@@ -747,6 +767,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * of at the other end is the same.
    */
   const go = async (i: number, how: "chosen" | "walked" = "chosen") => {
+    if (i >= gates.length) return goHall(hallGates[i - gates.length], how);
     const g = gates[i];
     if (!g || state.leaving) return;
     state.leaving = true;
@@ -761,6 +782,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
     await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
+  };
+  /** Through a hall's doorway: as through one of this world's own, named as its sign names it. */
+  const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen") => {
+    const door = gate ? hallOfGate.get(gate)?.doorOf(gate) : null;
+    if (!gate || !door || state.leaving) return;
+    state.leaving = true;
+    state.left = how;
+    stroll.stop();
+    sounds.play("cross");
+    const left = bagging.leftBehind();
+    if (left) controls.say(left);
+    if (how === "chosen") await crossing.leave({ title: door.label, address: door.destination.url ? host(door.destination.url) : "a world on Nostr" });
+    document.body.classList.add("leaving");
+    await portal.go(gate.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
   };
   const goHome = async () => {
     const back = arrival.returnAirlock();
@@ -818,7 +853,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const crossing = createCrossing({ scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group] });
   hooks.crossing = () => crossing.state;
   // Past a shut gate nobody may stand: everything before it is free.
-  const canStand = (x: number, z: number) => crossing.allows(x, z) && Math.hypot(x - midX, z - midZ) <= reach && !pastGate(x, z) && (handle.canStand?.(x, z) ?? true);
+  // Within reach of the place, where the world lets them; or along a hall of doors it stands, however far it runs.
+  const canStand = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((Math.hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
   const headAt = new THREE.Vector3();
   /** Move the visitor's head towards (x, z) in a straight line, stopping at the first place they may not stand. */
   const moveTowards = (x: number, z: number) => {
@@ -956,24 +992,36 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
 
   // ------------------------------------------------------------- input
-  const targets = gates.map((g) => g.gate.target);
+  // Every door here, by its place in one list: this world's own first, then a hall's doorways as they stand (followed
+  // below). A door's number is good for the frame it was found in: a hall's come and go.
+  const hallGates: PortalGate[] = [];
+  /** Which hall a standing doorway is in, and so what it is. */
+  const hallOfGate = new Map<PortalGate, DoorHall>();
+  const allGates = (): PortalGate[] => [...gates.map((g) => g.gate), ...hallGates];
+  let targets: THREE.Object3D[] = [];
   // The tiles beside each door that say what its world offers: pointed at, never pressed.
-  const offerTiles = gates.flatMap((g) => g.gate.offers.targets);
+  let offerTiles: THREE.Object3D[] = [];
+  const retarget = () => {
+    targets = allGates().map((gt) => gt.target);
+    offerTiles = allGates().flatMap((gt) => gt.offers.targets);
+  };
+  retarget();
   /** The tile the ray is on, and whose door it is beside. The ray is wherever the last aim left it. */
   const offerAt = (): { door: number; offer: Offer } | null => {
     const tile = raycaster.intersectObjects(offerTiles, false)[0]?.object;
     if (!tile) return null;
-    const door = gates.findIndex((g) => g.gate.offers.targets.includes(tile as THREE.Mesh));
-    const offer = door >= 0 ? gates[door]!.gate.offers.offerOf(tile) : null;
+    const all = allGates();
+    const door = all.findIndex((gt) => gt.offers.targets.includes(tile as THREE.Mesh));
+    const offer = door >= 0 ? all[door]!.offers.offerOf(tile) : null;
     return offer ? { door, offer } : null;
   };
   /** Which door a pointed-at thing is, whether or not it is near enough to choose. */
-  const anyDoorAt = (object: THREE.Object3D | undefined) => gates.findIndex((g) => g.gate.target === object);
+  const anyDoorAt = (object: THREE.Object3D | undefined) => allGates().findIndex((gt) => gt.target === object);
   const gateAt = new THREE.Vector3();
   /** How far the visitor is from a door, over the floor. */
   const doorFar = (i: number) => {
     camera.getWorldPosition(headAt);
-    gates[i]!.gate.group.getWorldPosition(gateAt);
+    allGates()[i]!.group.getWorldPosition(gateAt);
     return Math.hypot(gateAt.x - headAt.x, gateAt.z - headAt.z);
   };
   /**
@@ -1216,8 +1264,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Walking into a doorway also goes through it.
   const local = new THREE.Vector3();
   const walkedInto = (): number => {
-    for (let i = 0; i < gates.length; i++) {
-      gates[i]!.gate.group.worldToLocal(local.copy(head));
+    const all = allGates();
+    for (let i = 0; i < all.length; i++) {
+      all[i]!.group.worldToLocal(local.copy(head));
       if (Math.abs(local.x) < PORTAL_WIDTH / 2 - 0.15 && local.y > 0 && local.y < PORTAL_HEIGHT && Math.abs(local.z) < 0.25) return i;
     }
     return -1;
@@ -1352,6 +1401,31 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     state.rated = Object.fromEntries(gates.map((g) => [g.door.to, doorRatings.mark(coordinateOf(g.place))]));
   };
   doorRatings.onChange(paintRatings);
+  // The halls of doors this world stands (`kit.useHall`): followed, their doorways walked into, aimed at and listed
+  // as this world's own are, with what is said of each place only what the kit checked (follow-hall.ts).
+  const follow = (h: { hall: DoorHall; section?: string }) =>
+    followHall(h.hall, {
+      add: (gt) => {
+        hallGates.push(gt);
+        hallOfGate.set(gt, h.hall);
+        retarget();
+      },
+      drop: (gt) => {
+        const k = hallGates.indexOf(gt);
+        if (k >= 0) hallGates.splice(k, 1);
+        hallOfGate.delete(gt);
+        retarget();
+      },
+      travel: (gt) => void goHall(gt),
+      controls,
+      ...(h.section ? { section: h.section } : {}),
+      ratings: {
+        me: () => (signedInHere() ? worldSigner().pubkey : null),
+        counted: () => (signedInHere() && worldSigner().more.includes("follows") ? worldPeople().follows() : null),
+      },
+    });
+  for (const h of halls) follow(h);
+  followLater = follow;
   if (signerNamed()) {
     const look = () => {
       // Who they follow is looked for once they have let this world see it, and the signs follow.
@@ -1507,6 +1581,29 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  // A hall of doors stood where a trial says, fed the pages it gives, as a world's code would stand one (`kit.useHall`).
+  hooks.standHall = (o) => {
+    const pages = o.pages;
+    const hall = createDoorHall({
+      feed: async (cursor) => pages[Number(cursor ?? 0)] ?? { doors: [], next: null },
+      device: () => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk"),
+      ...(o.look ? { look: o.look } : {}),
+      motion: () => controls.theme.motion,
+    });
+    hall.group.position.set(o.at[0], 0, o.at[1]);
+    hall.group.rotation.y = o.heading ?? 0;
+    scene.add(hall.group);
+    kit.useHall(hall, o.section ? { section: o.section } : {});
+    hooks.hall = () => ({
+      ...hall.info(),
+      standing: hall.gates().map((gt) => {
+        const at = gt.group.getWorldPosition(new THREE.Vector3());
+        const mid = gt.target.getWorldPosition(new THREE.Vector3()).project(camera);
+        return { label: hall.doorOf(gt)?.label ?? "", at: at.toArray().map((n) => Math.round(n * 100) / 100), screen: mid.z > 1 ? null : [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+      }),
+    });
+    return true;
+  };
   // A thing a scene offers, set a couple of metres ahead of the visitor as a world's code would (`kit.offerItem`).
   hooks.offerThing = (item) => {
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0xd8a24a }));
@@ -1812,23 +1909,35 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];
+      // A hall's doorway, pointed at: as its sign says it.
+      const hallAt = aimed >= gates.length ? hallGates[aimed - gates.length] : undefined;
+      const hallDoor = hallAt ? hallOfGate.get(hallAt)?.doorOf(hallAt) : null;
       const rated = at ? doorRatings.words(coordinateOf(at.place)) : "";
       // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
-      const beside = tile ? gates[tile.door]! : null;
-      if (tile && beside) controls.setTarget(`${tile.offer.name}: ${beside.door.label}`, [tile.offer.words]);
+      const tileGate = tile ? allGates()[tile.door] : undefined;
+      const besideLabel = !tile ? null : tile.door < gates.length ? gates[tile.door]!.door.label : tileGate ? (hallOfGate.get(tileGate)?.doorOf(tileGate)?.label ?? null) : null;
+      if (tile && besideLabel) controls.setTarget(`${tile.offer.name}: ${besideLabel}`, [tile.offer.words]);
+      else if (hallDoor) controls.setTarget(`${hallDoor.label}${hallDoor.destination.url ? `, at ${host(hallDoor.destination.url)}` : ""}`, hallDoor.why ? [hallDoor.why] : []);
       // A thing the world said a meaning of: its words ("Take the ball"), or the meaning's own.
       else if (thingAimed) controls.setTarget(thingAimed.says ?? meaningWord(thingAimed.meaning), []);
       // Pointed at the shut gate: what it is and why it is shut, beside the controls like anything pointed at.
       else if (!at && !panelAimed && gate && gateAimed()) controls.setTarget("The way in", [gate.why]);
       else controls.setTarget(at ? `${at.door.label}, at ${host(at.place.url)}` : "", rated ? [rated] : []);
     });
-    guard("the doors", () =>
+    guard("the doors", () => {
       gates.forEach((g, i) => {
         g.gate.offers.point(tile && tile.door === i ? tile.offer : null, renderer.xr.isPresenting);
         g.gate.aimed = i === aimed ? 1 : 0;
         g.gate.update(t, dt);
-      }),
-    );
+      });
+      // A hall's doorways: pointed at and lit as these are; each hall steps its own, by where the visitor is.
+      hallGates.forEach((gt, k) => {
+        gt.offers.point(tile && tile.door === gates.length + k ? tile.offer : null, renderer.xr.isPresenting);
+        gt.aimed = gates.length + k === aimed ? 1 : 0;
+      });
+      camera.getWorldPosition(head);
+      for (const h of halls) h.hall.update(dt, head);
+    });
     guard("drawing", () => {
       renderer.render(scene, camera);
       drawn++;

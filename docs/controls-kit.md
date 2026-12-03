@@ -365,6 +365,12 @@ scene.add(hall.group);
   never taken from a feeder: its card says "Not checked", with "Check
   this site" at the visitor's own press; and what people thought is the
   kit's own tally, asked once for each page of doors.
+- In our worlds' page, `kit.useHall(hall)` does all of that: the hall's
+  doorways are the world's own for walking into, pointing at and the
+  menu, the visitor may stand in its corridor past where the world itself
+  ends, `hall.update` runs each frame from the visitor's head, and a door
+  taken goes by their Airlock as any other door does. The template's
+  `ctx.useHall` comes with the release that carries the hall.
 
 ## Leaving and arriving
 
