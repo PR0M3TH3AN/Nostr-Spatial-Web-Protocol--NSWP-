@@ -190,11 +190,6 @@
       "name": "import.addLookEditor",
       "reason": "\"Your look\" (the Docent's phase 3) is offered by a client's page, BitPortal's, never a world's own: a world's own page keeps \"Change how you look\" (NSWP-05, \"Changing a look\"; the plan's question 1, answered (a)). Our page offers it only to a trial on this machine (__nswpTrial.lookEditor). Not one for the template to bring across.",
       "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.decodePanorama",
-      "reason": "Our doors decode their pictures off the page's thread with the kit's decodePanorama (new in kit 0.115.1). The template's vendored kit is 0.115.0 and has none: the template's boot.ts takes it in its own PR once 0.115.1 is vendored there. Take this out then.",
-      "accepted": "2026-12-03"
     }
   ]
 }
