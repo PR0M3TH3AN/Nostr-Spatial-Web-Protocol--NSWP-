@@ -162,6 +162,9 @@ nothing switched on for real money without the owner's word.
 
 ## 8. The owner's to decide
 
+**Decided, 2026-12-03.** The owner, to the recommendations below as they then stood: "I accept your recommendations".
+Section 13 says each as decided. What follows is kept as it was put to him.
+
 1. The platform's rate (recommended 8%), on every sale.
 2. Shops: a share a maker may offer the world it sold in (recommended: yes, 10% suggested, the maker's choice).
 3. Try-first in place of refunds.
@@ -469,3 +472,37 @@ Nothing fills a first-time buyer's wallet at a mint they didn't pick: that part 
 withdrawn. Minibits is BitPortal's own. The orchestrator's recommendation within that: where the wallet shows its
 options while someone is about to buy, it says which of them the thing is paid at ("no crossing"), so the choice stays
 theirs and the cost of it is plain.
+
+## 13. What the owner decided (2026-12-03)
+
+"I accept your recommendations", to section 8 as it stood after sections 9 to 12. With his own words where he gave
+them. Decided is not built: nothing here is built yet.
+
+1. **The platform's rate:** 8%, on every sale of a thing BitPortal lists.
+2. **Shops:** a maker may offer a share to the world a thing was sold in; 10% suggested, the maker's choice, and it
+   may be nothing. Paid only where the item is on that world's own list of what it takes.
+3. **Refunds:** try first, in their place. No refund from the platform.
+4. **Ecash by default.** "If we can make ecash payments the default then we won't need to fiddle with lightning and
+   the entire thing can be more seamless and Nostr based. With bitlogin and Nostr nip-60." No real sats are split over
+   Lightning first. A maker's earnings wait at a mint until taken out, and that is accepted.
+5. **BitUnlock's fee on the platform's account:** a plain 1%, one sat at least, as a rate for that account alone, to
+   be built. The policy every other seller has is not changed.
+5a. **Mints:** "Yes for the bitportals own payments it should name its mint. I'd recommend minibits". And: "Let's
+   users name their own mints with options given like I think bitlogin already does. We will use minibits." Never a
+   mint of our own.
+6. **Buying with no press on the sign-in address's panel:** only in a world the visitor has themselves allowed, up to
+   an amount they set. Off to begin.
+7. **What a world may learn of what someone has bought:** only what it sells or stocks, and what they wear or hold
+   in it.
+8. **A way for someone with no bitcoin to get some:** left until real sats have run for a while (the road's stage 4).
+9. **Still his, each at its time:** switching on real money; the lawyer's answer on shares and on being seller of
+   record ("Not yet but do it anyway", of building before it comes); each deploy of BitUnlock's; BitLogin's main; a
+   few real sats to try Minibits with.
+
+**BitPortal as the one seller, makers as payees, and BitUnlock as the one thing that says "has this"** were his own
+proposals: "Where the worlds deal only with bitportal and not with bitunlock? And the playform bitportal pays the
+fees?", and "Bitunlock will be a foundational system we use for access control."
+
+**The road** is section 11 as section 12 changed it: measure; the shape with pretend sats; ecash with pretend sats;
+real sats, small, in ecash; the rest. Stages 1 and 2 are briefed the same day.
+
