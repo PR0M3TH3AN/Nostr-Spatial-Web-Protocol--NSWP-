@@ -1,0 +1,67 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "bubbles"
+    ],
+    [
+      "title",
+      "Bubbles"
+    ],
+    [
+      "summary",
+      "A diver's air hose from a valve, with glowing bubbles that rise from it and fade."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/5069be02e1b66a260fc85726ec4abcf837f8364e3fa7056f7d22698295a610cc.glb",
+      "glb",
+      "5069be02e1b66a260fc85726ec4abcf837f8364e3fa7056f7d22698295a610cc"
+    ],
+    [
+      "size",
+      "0.085 0.219 0.201"
+    ],
+    [
+      "clip",
+      "idle",
+      "idle"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "valve",
+      "Valve",
+      "#d9a53a"
+    ],
+    [
+      "tint",
+      "hose",
+      "Hose",
+      "#1c2532"
+    ],
+    [
+      "tint",
+      "bubbles",
+      "Bubbles",
+      "#8fe3ff"
+    ],
+    [
+      "alt",
+      "Item: Bubbles"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "10ecc854cb0f722b3e407dae7b759b32c5f8549e7566ac01976477dbe8a632dd",
+  "sig": "ea1551e627d54c7aa91a93b17de5fb06f1624c95667b8070d27c72d27e89ff3568e25104c1b0088e7c7d02de152373bedf99513cd77334a1d40fdb101ac2c251"
+}

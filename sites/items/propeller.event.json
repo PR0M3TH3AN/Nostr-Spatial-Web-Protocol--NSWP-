@@ -1,0 +1,67 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "propeller"
+    ],
+    [
+      "title",
+      "Propeller cap"
+    ],
+    [
+      "summary",
+      "A cap with a propeller on a glowing hub, turning slowly."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/4a981b8906154964f4df04f9b427e0378341d254777b80f1dd415d640b704b86.glb",
+      "glb",
+      "4a981b8906154964f4df04f9b427e0378341d254777b80f1dd415d640b704b86"
+    ],
+    [
+      "size",
+      "0.313 0.101 0.097"
+    ],
+    [
+      "clip",
+      "idle",
+      "idle"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "cap",
+      "Cap",
+      "#2b6bff"
+    ],
+    [
+      "tint",
+      "blades",
+      "Blades",
+      "#ffd23f"
+    ],
+    [
+      "tint",
+      "hub",
+      "Hub",
+      "#78ebaf"
+    ],
+    [
+      "alt",
+      "Item: Propeller cap"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "0380fce67f6d6329d57cbf649143775168a04dbaa3a88bc2691cde928c1f7a69",
+  "sig": "675e57a4587d8f11bbf6b9fba2e8ac7ee33bdb097727a8f3bbfb5c9b92779f1ce017b1557941b3fe149030432b234c639cac6f37882f32cc65562c896aa0fb33"
+}

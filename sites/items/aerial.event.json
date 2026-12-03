@@ -1,0 +1,62 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "aerial"
+    ],
+    [
+      "title",
+      "TV aerial"
+    ],
+    [
+      "summary",
+      "Two wires in a V on a small base, with a glowing bead on each tip."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/d5988d1735e4c26e821cd7c554e2fc96336027f88a672aa2e84d0f49ba90b892.glb",
+      "glb",
+      "d5988d1735e4c26e821cd7c554e2fc96336027f88a672aa2e84d0f49ba90b892"
+    ],
+    [
+      "size",
+      "0.23 0.211 0.078"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "base",
+      "Base",
+      "#1c2532"
+    ],
+    [
+      "tint",
+      "wires",
+      "Wires",
+      "#c9d2e0"
+    ],
+    [
+      "tint",
+      "beads",
+      "Beads",
+      "#ff4d4d"
+    ],
+    [
+      "alt",
+      "Item: TV aerial"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "76a5210f585d8b16dbc70fd232c222049d074a2995076f7bd0bab06b3ec3460e",
+  "sig": "50b2c68a4af1929999bde0dc5df5c76d316627d3d70c46a79465a8520ca879d30b25e4e18349f3a3fa47220bfd832dcd3e6ecb25a091bed2125f8de08da6c040"
+}

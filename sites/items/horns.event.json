@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "horns"
+    ],
+    [
+      "title",
+      "Horns"
+    ],
+    [
+      "summary",
+      "Two curved horns, each with a collar at its base."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/fb51ead4d93e148c64edc24c73394ff9c9067480d5069f5a9d2674ad27b463de.glb",
+      "glb",
+      "fb51ead4d93e148c64edc24c73394ff9c9067480d5069f5a9d2674ad27b463de"
+    ],
+    [
+      "size",
+      "0.32 0.174 0.074"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "horns",
+      "Horns",
+      "#c0262e"
+    ],
+    [
+      "tint",
+      "collars",
+      "Collars",
+      "#1c2532"
+    ],
+    [
+      "alt",
+      "Item: Horns"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "fd6e1aa87de2f7d95bf72d50230c209c1a05986e48935ffe0827da70b03e3e15",
+  "sig": "1c11918c74f0622cbb791c26fc32097b3f3c4d9012f361a32ea16e3758807330bd311a0222c93aa62a574692d255eba4355aa67ec35df50d7b0a2b3acf1e06f6"
+}

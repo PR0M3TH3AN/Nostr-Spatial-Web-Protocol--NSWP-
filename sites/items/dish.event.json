@@ -1,0 +1,62 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "dish"
+    ],
+    [
+      "title",
+      "Satellite dish"
+    ],
+    [
+      "summary",
+      "A small dish on a stalk, with a glowing tip."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/7378b0adbc3c48674ff3ad0beb4d509f0833996d08cedadfc1a21c534ea12859.glb",
+      "glb",
+      "7378b0adbc3c48674ff3ad0beb4d509f0833996d08cedadfc1a21c534ea12859"
+    ],
+    [
+      "size",
+      "0.128 0.143 0.095"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "dish",
+      "Dish",
+      "#e8edf2"
+    ],
+    [
+      "tint",
+      "stalk",
+      "Stalk",
+      "#1c2532"
+    ],
+    [
+      "tint",
+      "tip",
+      "Tip",
+      "#ff4d4d"
+    ],
+    [
+      "alt",
+      "Item: Satellite dish"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "7e6740cf99faf3adee9ab23a57989190f029fc1455c23110299b501113b8e915",
+  "sig": "805fd3318a9461c6769c75b063846daaba3f4687053926da68256bfdda6b5f5b5c191cfb582e90fa68793f1ef1bd1e57b37634e2cef536fe21aef6158a6e9737"
+}
