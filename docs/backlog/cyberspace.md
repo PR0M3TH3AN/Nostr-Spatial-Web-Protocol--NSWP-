@@ -59,3 +59,32 @@ Where it lives:
 Send what anyone searches for, looks at or walks past to anyone (the
 ranking and the search run on their device, as the feed's do); show a
 stranger's door as vouched for; or open a world without the Airlock.
+
+## 2026-12-02: built and live; the owner's later answers
+
+- **Live since kit 0.114.0** (BitPortal PRs 303 to 306): a place of
+  BitPortal's (a second scene of /walk/), its doorway in the room, the
+  search panel (search on the device, nothing typed sent), the Feed arm
+  (Hash tags, Friends saves as public signals, User rating; BitFeed
+  recipes), Saved Doors. Its doors are still the room's own; the kit's
+  halls (`createDoorHall`, `followHall`, live in 0.114.0) are BitPortal's
+  step 4.
+- **Strangers:** the owner, shown that this copy shows only the operator's
+  listed worlds: "yes go with your recommendations". Cyberspace's
+  "Include worlds from strangers" switch, off by default, adds announced
+  worlds whose own site vouches for them, none marked for adults, pictures
+  held. Everything outside the switch keeps `allowListOnly`. Built on a
+  branch, held until the operator's block list applies through BitFeed.
+- **BitFeed:** the owner, asked about admin lists: "as an admin, i should
+  be able to maintain a list that bitfeed looks at for allowance", "I want
+  to keep it a vendored tool like we do bitlogin", and "i want bitfeed to
+  be its own feed alog and access control system that any app can use
+  including bitportal and update it and bitportal so that bitfeed is as
+  good as it can be and bitportal takes advantage of its features and
+  benefits from bitfeeds advancemetns." A BitFeed session was started the
+  same day; its plan is approved (versioned releases like BitLogin's, an
+  `enforce` stage no recipe can remove, `@bitfeed/access` reading BitGate's
+  signed lists, BitPortal's scorers moved into BitFeed as shared
+  providers). PRs go to BitFeed's `next` branch; merging to its main
+  deploys feed.bitblocks.network and is the owner's word.
+
