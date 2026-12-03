@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The twelve hats as our own items, ready to sign** (docs/backlog/hats.md; the Docent's phase 3, slice 6; `sites/items/hats.json`, `scripts/make-items.mjs`; `trials/hat-items.mjs`). The 3D artist's twelve (bitportal-art 552b432) are `horns`, `aerial`, `bubbles`, `party`, `propeller`, `sprout`, `crown`, `ears`, `bulb`, `dish`, `flame` and `unihorn`. Their files are in `sites/items/models/` by hash and served from the Grove's `/items/`.
+  - `make-items` writes each one's words (`wearable`, fitting the `head`, its `tint:<part>` colours, an `idle` clip for the two that move, a short description) after checking its hash, the hat's limits, its tints and its clip.
+  - Offered in no world. Signing them (`sign-as`) and publishing them are the owner's word.
+  - Docs: "A hat" in `docs/making-an-item.md`, and the plugin's `make-an-item` skill.
+
+## 0.115.0
+
 - **The Docent's eye and chest show what each person's look chooses** (the Docent's phase 3, slice 2; SDK `presence.ts`, `camera.ts`, `docent-screens.ts`; `trials/docent.mjs`). Presence paints both screens through core's `docentScreens`:
   - the eye: an emoji written just now, then `/face`, then the look's `eye` (picture, mark or an emoji), then the mark's face;
   - the chest: the look's `chest` (banner, picture, mark or an emoji), then the mark.

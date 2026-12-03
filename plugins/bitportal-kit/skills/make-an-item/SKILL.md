@@ -69,7 +69,7 @@ Add anything more to the description by hand. The kit refuses a description that
 
 And:
 
-- `behaviors`: `holdable`, `sittable`, `touchable`, `readable`, `wearable`.
+- `behaviors`: `holdable`, `sittable`, `touchable`, `readable`, `wearable`. A hat is `wearable` and fits the `head`. Its file must be within the hat's limits (100 KB, 800 triangles, no picture, no skeleton), with its origin at the middle of its base, and its recolourable parts as materials named `tint:<part>` (see "A hat" in `docs/making-an-item.md`).
 - `fits`: `place`, `head`, `back`, `hand-left`, `hand-right`, `side`.
 - `plays`: which of its sounds goes with which moment. The moments include `held`, `away`, `use`, `reload`, `reloaded`, `empty`.
 - `effects`: what a thing sent out does to a person it reaches. For now, it takes from their health.

@@ -1,0 +1,417 @@
+[
+  {
+    "d": "horns",
+    "title": "Horns",
+    "summary": "Two curved horns, each with a collar at its base.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/fb51ead4d93e148c64edc24c73394ff9c9067480d5069f5a9d2674ad27b463de.glb",
+      "sha256": "fb51ead4d93e148c64edc24c73394ff9c9067480d5069f5a9d2674ad27b463de"
+    },
+    "size": [
+      0.32,
+      0.174,
+      0.074
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "horns",
+        "label": "Horns",
+        "color": "#c0262e"
+      },
+      {
+        "slot": "collars",
+        "label": "Collars",
+        "color": "#1c2532"
+      }
+    ]
+  },
+  {
+    "d": "aerial",
+    "title": "TV aerial",
+    "summary": "Two wires in a V on a small base, with a glowing bead on each tip.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/d5988d1735e4c26e821cd7c554e2fc96336027f88a672aa2e84d0f49ba90b892.glb",
+      "sha256": "d5988d1735e4c26e821cd7c554e2fc96336027f88a672aa2e84d0f49ba90b892"
+    },
+    "size": [
+      0.23,
+      0.211,
+      0.078
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "base",
+        "label": "Base",
+        "color": "#1c2532"
+      },
+      {
+        "slot": "wires",
+        "label": "Wires",
+        "color": "#c9d2e0"
+      },
+      {
+        "slot": "beads",
+        "label": "Beads",
+        "color": "#ff4d4d"
+      }
+    ]
+  },
+  {
+    "d": "bubbles",
+    "title": "Bubbles",
+    "summary": "A diver's air hose from a valve, with glowing bubbles that rise from it and fade.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/5069be02e1b66a260fc85726ec4abcf837f8364e3fa7056f7d22698295a610cc.glb",
+      "sha256": "5069be02e1b66a260fc85726ec4abcf837f8364e3fa7056f7d22698295a610cc"
+    },
+    "size": [
+      0.085,
+      0.219,
+      0.201
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "clips": {
+      "idle": "idle"
+    },
+    "tints": [
+      {
+        "slot": "valve",
+        "label": "Valve",
+        "color": "#d9a53a"
+      },
+      {
+        "slot": "hose",
+        "label": "Hose",
+        "color": "#1c2532"
+      },
+      {
+        "slot": "bubbles",
+        "label": "Bubbles",
+        "color": "#8fe3ff"
+      }
+    ]
+  },
+  {
+    "d": "party",
+    "title": "Party hat",
+    "summary": "A striped cone with a glowing pom on top.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/ecb5b3568bbcf1aa52b02e3a08faca16c4585073993c288ac9c8e3b4ccc0d994.glb",
+      "sha256": "ecb5b3568bbcf1aa52b02e3a08faca16c4585073993c288ac9c8e3b4ccc0d994"
+    },
+    "size": [
+      0.139,
+      0.209,
+      0.13
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "cone",
+        "label": "Cone",
+        "color": "#ff5fa2"
+      },
+      {
+        "slot": "stripes",
+        "label": "Stripes",
+        "color": "#ffffff"
+      },
+      {
+        "slot": "pom",
+        "label": "Pom",
+        "color": "#ffe14d"
+      }
+    ]
+  },
+  {
+    "d": "propeller",
+    "title": "Propeller cap",
+    "summary": "A cap with a propeller on a glowing hub, turning slowly.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/4a981b8906154964f4df04f9b427e0378341d254777b80f1dd415d640b704b86.glb",
+      "sha256": "4a981b8906154964f4df04f9b427e0378341d254777b80f1dd415d640b704b86"
+    },
+    "size": [
+      0.313,
+      0.101,
+      0.097
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "clips": {
+      "idle": "idle"
+    },
+    "tints": [
+      {
+        "slot": "cap",
+        "label": "Cap",
+        "color": "#2b6bff"
+      },
+      {
+        "slot": "blades",
+        "label": "Blades",
+        "color": "#ffd23f"
+      },
+      {
+        "slot": "hub",
+        "label": "Hub",
+        "color": "#78ebaf"
+      }
+    ]
+  },
+  {
+    "d": "sprout",
+    "title": "Sprout",
+    "summary": "A short stem with two leaves, growing from the top of the head.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/11eb2004228dee13aab9e46d58e8952b25f6a008654814a19f4f9998029170d6.glb",
+      "sha256": "11eb2004228dee13aab9e46d58e8952b25f6a008654814a19f4f9998029170d6"
+    },
+    "size": [
+      0.166,
+      0.118,
+      0.042
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "stem",
+        "label": "Stem",
+        "color": "#3c8c3c"
+      },
+      {
+        "slot": "leaves",
+        "label": "Leaves",
+        "color": "#6fdc6f"
+      }
+    ]
+  },
+  {
+    "d": "crown",
+    "title": "Crown",
+    "summary": "A small crown set with glowing gems.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/0396100ac71925262e327810a6bb85c1566503d8662f378de5f8ab03ef4d7694.glb",
+      "sha256": "0396100ac71925262e327810a6bb85c1566503d8662f378de5f8ab03ef4d7694"
+    },
+    "size": [
+      0.195,
+      0.112,
+      0.194
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "crown",
+        "label": "Crown",
+        "color": "#ffc53b"
+      },
+      {
+        "slot": "gems",
+        "label": "Gems",
+        "color": "#ff4d9a"
+      }
+    ]
+  },
+  {
+    "d": "ears",
+    "title": "Cat ears",
+    "summary": "Two pointed ears, glowing inside.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/047c29f489ac06f95395668f41120260fab01bf6a250dc322edfc7c62f8acfef.glb",
+      "sha256": "047c29f489ac06f95395668f41120260fab01bf6a250dc322edfc7c62f8acfef"
+    },
+    "size": [
+      0.243,
+      0.109,
+      0.046
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "ears",
+        "label": "Ears",
+        "color": "#2a2a32"
+      },
+      {
+        "slot": "inner",
+        "label": "Inside",
+        "color": "#ff8fb8"
+      }
+    ]
+  },
+  {
+    "d": "bulb",
+    "title": "Light bulb",
+    "summary": "A bulb on a small base, its glass glowing.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/b88199262d79a7887fc4defeff58e3be52d92ad15fddc3605e6723dd14746f64.glb",
+      "sha256": "b88199262d79a7887fc4defeff58e3be52d92ad15fddc3605e6723dd14746f64"
+    },
+    "size": [
+      0.082,
+      0.146,
+      0.084
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "base",
+        "label": "Base",
+        "color": "#9aa3b0"
+      },
+      {
+        "slot": "glass",
+        "label": "Glass",
+        "color": "#ffe58a"
+      }
+    ]
+  },
+  {
+    "d": "dish",
+    "title": "Satellite dish",
+    "summary": "A small dish on a stalk, with a glowing tip.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/7378b0adbc3c48674ff3ad0beb4d509f0833996d08cedadfc1a21c534ea12859.glb",
+      "sha256": "7378b0adbc3c48674ff3ad0beb4d509f0833996d08cedadfc1a21c534ea12859"
+    },
+    "size": [
+      0.128,
+      0.143,
+      0.095
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "dish",
+        "label": "Dish",
+        "color": "#e8edf2"
+      },
+      {
+        "slot": "stalk",
+        "label": "Stalk",
+        "color": "#1c2532"
+      },
+      {
+        "slot": "tip",
+        "label": "Tip",
+        "color": "#ff4d4d"
+      }
+    ]
+  },
+  {
+    "d": "flame",
+    "title": "Pilot flame",
+    "summary": "A small burner with a glowing flame on it.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/73f74a7f8b5ea6e0ae083a014c1dde9b7921f0bc6568a00fa8a1719c4f50f077.glb",
+      "sha256": "73f74a7f8b5ea6e0ae083a014c1dde9b7921f0bc6568a00fa8a1719c4f50f077"
+    },
+    "size": [
+      0.068,
+      0.154,
+      0.068
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "burner",
+        "label": "Burner",
+        "color": "#1c2532"
+      },
+      {
+        "slot": "flame",
+        "label": "Flame",
+        "color": "#ff8a3d"
+      }
+    ]
+  },
+  {
+    "d": "unihorn",
+    "title": "Unihorn",
+    "summary": "One glowing horn, with a collar at its base.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/701d1cd882ef88e4a610ec21eb082d538a4a85b1010dcf03d3e055359d0b27cd.glb",
+      "sha256": "701d1cd882ef88e4a610ec21eb082d538a4a85b1010dcf03d3e055359d0b27cd"
+    },
+    "size": [
+      0.064,
+      0.179,
+      0.07
+    ],
+    "behaviors": [
+      "wearable"
+    ],
+    "fits": [
+      "head"
+    ],
+    "tints": [
+      {
+        "slot": "horn",
+        "label": "Horn",
+        "color": "#c9a0ff"
+      },
+      {
+        "slot": "collar",
+        "label": "Collar",
+        "color": "#e8e2d8"
+      }
+    ]
+  }
+]

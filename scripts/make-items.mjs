@@ -446,6 +446,61 @@ if (ready) {
 }
 writeFileSync(join(out, "drafts.json"), `${JSON.stringify(ready ? [] : drafts, null, 2)}\n`);
 for (const d of drafts) console.log(`${ready ? "ready to sign" : "draft"} ${d.d}: ${d.size.join(" × ")} m, model ${d.model.sha256.slice(0, 12)}…, script ${d.script.sha256.slice(0, 12)}…, sounds: ${Object.keys(d.sounds ?? {}).join(", ") || "none picked yet"}`);
+// ---------------------------------------------------------------- the hats
+// The twelve hats (docs/backlog/hats.md), worn on the Docent's head (protocol/17-items.md, "Worn things"). Unlike
+// everything above, each is the 3D artist's own file, not made here: bitportal-art 552b432,
+// `assets/robot/docent/hats/<name>.glb`, copied into models/ under its SHA-256. This only reads each file and writes
+// what describes it, in sites/items/hats.json, ready for `sign-as … sign-item`. It is offered in no world (the owner:
+// only the dart blaster is); a hat reaches a bag through "Your look" (docs/plans/docent-figure.md, phase 3). Its
+// tints are the file's own `tint:<part>` materials, each with the colour the artist gave it.
+const core = await import(join(root, "packages", "core", "dist", "index.js"));
+const HATS = [
+  { d: "horns", title: "Horns", summary: "Two curved horns, each with a collar at its base.", sha256: "fb51ead4d93e148c64edc24c73394ff9c9067480d5069f5a9d2674ad27b463de", tints: { horns: "Horns", collars: "Collars" } },
+  { d: "aerial", title: "TV aerial", summary: "Two wires in a V on a small base, with a glowing bead on each tip.", sha256: "d5988d1735e4c26e821cd7c554e2fc96336027f88a672aa2e84d0f49ba90b892", tints: { base: "Base", wires: "Wires", beads: "Beads" } },
+  { d: "bubbles", title: "Bubbles", summary: "A diver's air hose from a valve, with glowing bubbles that rise from it and fade.", sha256: "5069be02e1b66a260fc85726ec4abcf837f8364e3fa7056f7d22698295a610cc", tints: { valve: "Valve", hose: "Hose", bubbles: "Bubbles" }, moves: true },
+  { d: "party", title: "Party hat", summary: "A striped cone with a glowing pom on top.", sha256: "ecb5b3568bbcf1aa52b02e3a08faca16c4585073993c288ac9c8e3b4ccc0d994", tints: { cone: "Cone", stripes: "Stripes", pom: "Pom" } },
+  { d: "propeller", title: "Propeller cap", summary: "A cap with a propeller on a glowing hub, turning slowly.", sha256: "4a981b8906154964f4df04f9b427e0378341d254777b80f1dd415d640b704b86", tints: { cap: "Cap", blades: "Blades", hub: "Hub" }, moves: true },
+  { d: "sprout", title: "Sprout", summary: "A short stem with two leaves, growing from the top of the head.", sha256: "11eb2004228dee13aab9e46d58e8952b25f6a008654814a19f4f9998029170d6", tints: { stem: "Stem", leaves: "Leaves" } },
+  { d: "crown", title: "Crown", summary: "A small crown set with glowing gems.", sha256: "0396100ac71925262e327810a6bb85c1566503d8662f378de5f8ab03ef4d7694", tints: { crown: "Crown", gems: "Gems" } },
+  { d: "ears", title: "Cat ears", summary: "Two pointed ears, glowing inside.", sha256: "047c29f489ac06f95395668f41120260fab01bf6a250dc322edfc7c62f8acfef", tints: { ears: "Ears", inner: "Inside" } },
+  { d: "bulb", title: "Light bulb", summary: "A bulb on a small base, its glass glowing.", sha256: "b88199262d79a7887fc4defeff58e3be52d92ad15fddc3605e6723dd14746f64", tints: { base: "Base", glass: "Glass" } },
+  { d: "dish", title: "Satellite dish", summary: "A small dish on a stalk, with a glowing tip.", sha256: "7378b0adbc3c48674ff3ad0beb4d509f0833996d08cedadfc1a21c534ea12859", tints: { dish: "Dish", stalk: "Stalk", tip: "Tip" } },
+  { d: "flame", title: "Pilot flame", summary: "A small burner with a glowing flame on it.", sha256: "73f74a7f8b5ea6e0ae083a014c1dde9b7921f0bc6568a00fa8a1719c4f50f077", tints: { burner: "Burner", flame: "Flame" } },
+  { d: "unihorn", title: "Unihorn", summary: "One glowing horn, with a collar at its base.", sha256: "701d1cd882ef88e4a610ec21eb082d538a4a85b1010dcf03d3e055359d0b27cd", tints: { horn: "Horn", collar: "Collar" } },
+];
+const hats = HATS.map((h) => {
+  const file = join(out, "models", `${h.sha256}.glb`);
+  if (!existsSync(file)) throw new Error(`${h.d}: its file isn't in sites/items/models/ (${h.sha256}.glb): copy it from bitportal-art 552b432.`);
+  const bytes = new Uint8Array(readFileSync(file));
+  if (createHash("sha256").update(bytes).digest("hex") !== h.sha256) throw new Error(`${h.d}: ${h.sha256}.glb isn't the file its name says.`);
+  // Within a hat's limits, as every wearer's kit holds it (HAT_BUDGET): what a crowd of wearers can afford.
+  const read = core.readGlb(bytes, core.HAT_BUDGET);
+  if (!read.ok) throw new Error(`${h.d}: over a hat's limits (${read.why}).`);
+  const measured = core.measureGlb(bytes);
+  // Its tints are the file's own, each named here for the menu: none missing, none made up.
+  const inFile = measured.tints.map((t) => t.slot).sort();
+  if (JSON.stringify(inFile) !== JSON.stringify(Object.keys(h.tints).sort())) throw new Error(`${h.d}: its file's tints are ${inFile.join(", ")}, and this names ${Object.keys(h.tints).join(", ")}.`);
+  if (h.moves && !read.count.animations.includes("idle")) throw new Error(`${h.d}: it should move by a clip named idle, and its file has none.`);
+  made.add(`${h.sha256}.glb`);
+  const input = {
+    d: h.d,
+    title: h.title,
+    summary: h.summary,
+    model: { url: `${HOST}${h.sha256}.glb`, sha256: h.sha256 },
+    size: measured.size,
+    behaviors: ["wearable"],
+    fits: ["head"],
+    ...(h.moves ? { clips: { idle: "idle" } } : {}),
+    tints: measured.tints.map((t) => ({ slot: t.slot, label: h.tints[t.slot], color: t.color })),
+  };
+  // As the core takes it: an item, worn on the head.
+  const made1 = core.buildItem({ ...input, now: 1_800_000_000 });
+  if (!made1 || !core.canBeWorn(core.parseItem({ ...made1, id: "0".repeat(64), pubkey: "1".repeat(64), sig: "2".repeat(128) }) ?? { behaviors: [], fits: [] })) throw new Error(`${h.d}: not a hat as the core reads one.`);
+  console.log(`hat ${h.d}: ${read.count.triangles} triangles, ${(bytes.length / 1000).toFixed(1)} KB, ${measured.size.join(" × ")} m, tints ${input.tints.map((t) => t.slot).join(", ")}${h.moves ? ", moves" : ""}`);
+  return input;
+});
+writeFileSync(join(out, "hats.json"), `${JSON.stringify(hats, null, 2)}\n`);
+
 // A model no item names any more is still named by the bags that hold the older one: it is kept, and said.
 const older = readdirSync(join(out, "models")).filter((f) => !made.has(f));
 if (older.length) console.log(`kept, and named by no item now: ${older.join(", ")}`);
