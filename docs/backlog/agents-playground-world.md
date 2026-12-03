@@ -133,3 +133,16 @@ owner's alone until it does.
 - **Not yet:** BitPortal's shell framing it (briefed); anyone seeing it on a real phone or headset, or hearing its
   voice live; two visitors there at once.
 - **Step 3** (into the kit) is not started. What it would move is in nswp-agents `docs/INTO-THE-KIT.md`.
+
+## 2026-12-03: in the starter set, with a door in the hub
+
+- BitPortal found that an operator's own announced world is not "ours" in the portal without the starter set: it
+  shows only among strangers' worlds after "Check their sites", the shell frames only what the set sends people to,
+  and its picture isn't mirrored. The orchestrator had told the owner it would show by itself, which was wrong.
+- **The owner:** "Playground can join starter set."
+- The orchestrator signed the list again with the official key: 14 worlds, the playground after the Starter Home and
+  before the four outside sites. BitPortal PR 333: the shell may frame its origin, its picture is mirrored, and its
+  probe says phone, desk and headset work (a script's word, not a person's). Deployed, the picture checked by hash,
+  the list published to 4 of 4 relays. A read-only look at the live lobby shows it among ours.
+- **Not yet:** its door walked through inside the live shell (asked of BitPortal); a real phone or headset.
+

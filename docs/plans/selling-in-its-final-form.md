@@ -414,8 +414,14 @@ Read against its code and the wallet library's own definitions (cashu-ts 4.13.1)
    for two orders, or one made for a tip shown for a sale. The buyer's wallet writes the order into the token's lock,
    and BitUnlock keeps each token it has taken and refuses it again. With that, BitLogin's session holds that
    BitUnlock needn't ask a mint whether a token is unspent (once made it is the recipient's, and "spent" only means
-   collected), which would also take away "no sale where a mint can't be reached" (section 12.1, 6). **For BitUnlock's
-   session to confirm or refuse.**
+   collected), which would also take away "no sale where a mint can't be reached" (section 12.1, 6). **Confirmed by
+   BitUnlock's session the same day,** where all of these hold, each a refusal if not: the mint's proof it signed the
+   token is there (without the mint's word at the time it is the only evidence); the lock is exactly one key, the
+   recipient's ecash-profile key, with nothing that lets the buyer spend it back; what is written into the lock is a
+   value BitUnlock gave at the quote, one for each share and not the order's own id (or a mint holding several shares
+   of one sale could tell they were one buyer's); and taking the token and checking that value are one step in the
+   order's record. Asking a mint whether a token was collected stays, for reporting only. Each mint BitPortal names
+   must be tried with test sats first: one that refuses or strips the extra value can't be used.
 5. **The sealed note:** NIP-61's own note for a payment, wrapped and sealed to the recipient (NIP-59). Nothing
    standard carries it yet and no other wallet collects it today, so it is ours to write down as an addition to
    NIP-61 and send to its authors. It goes to the recipient directly, and the same tokens to BitUnlock to check, as
