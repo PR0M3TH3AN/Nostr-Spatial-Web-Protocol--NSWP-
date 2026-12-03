@@ -109,4 +109,8 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
   cross mints and go out. It takes the stage of real sats over Lightning out of the road. What it costs is said there.
 - **The owner, on how people come to share a mint (2026-12-03):** "Yes for the bitportals own payments it should name
   its mint. I'd recommend minibits". The plan's section 12.3, with what that mint says of itself that day.
+- **The owner, to the plan's section 8 (2026-12-03):** "I accept your recommendations". The plan's section 13 says each
+  as decided.
+- **State:** decided. The road's stages 1 (measure) and 2 (the shape, with pretend sats) are briefed to BitLogin's,
+  BitUnlock's and the kit's sessions. Nothing is built, and nothing with real money is switched on.
 
