@@ -357,3 +357,38 @@ purchase, which would say who bought what. A tip can be the public kind, where t
 **To be checked by both sessions before the road is briefed:** that a buyer's wallet can carry a share into a mint it
 has never used and lock it there to another's key, so that BitUnlock sees only locked tokens; and what a sealed note
 carrying a share should be, so that a wallet other than BitLogin's could collect it too.
+
+### 12.1 What BitUnlock's session said of it (2026-12-03)
+
+Read against its code where it says so; the rest from the Cashu and Nostr specifications, and nothing run.
+
+**Confirmed.** None of the receipt's second form, a listing's author apart from its account, stop and cancel, or
+things given needs Lightning. The platform's account then needs no wallet secret, no lightning address and no probe.
+A recipient is "ready" where BitUnlock has read their ecash profile (kind 10019) beforehand.
+
+**Corrected:**
+
+1. **Ecash is a new way through BitUnlock beside today's, not a switch.** Every payment record carries a Lightning
+   payment hash that can't be empty (migrations 0002, 0026, 0050), the quote makes invoices, and settling looks
+   invoices up: 21 source files. It is BitUnlock's largest piece, and comes after the receipt's second form.
+2. **"Locked to the recipient's key" means the key in their ecash profile,** not the key they sign in with. NIP-61
+   recommends a key apart, and the plan should say so wherever it says "their key".
+3. **BitUnlock takes its own fee as a locked token, to a key kept off its server** and collected from now and then. A
+   spending key on the server would undo "no key on a server". What waits is as good as its mint.
+4. **A plain 1%, one sat at least, is fine in ecash, but the fee is one signed policy for every seller today,**
+   Satisfied included. Either the owner lowers it for everyone (a new policy version, a change to production
+   settings), or a rate for one account is built, which doesn't exist. His decision 5 must say which. A one-sat token
+   can cost about what it is worth in the mint's own fee unless collected many at a time. And a share that falls back
+   to Lightning brings the 10-sat least back for that payment, which the panel must say before the buyer pays.
+5. **Who carries a share: the wallet, and BitUnlock a second copy.** A token locked to someone else is no use to
+   whoever carries it, so carrying isn't holding money. But were BitUnlock the only carrier, a token it failed to pass
+   on would reach nobody, with no way back: holding in practice, and one place that can stop every payment. So the
+   buyer's wallet sends each token to its recipient sealed, and shows BitUnlock the same token to check; once all
+   pass, BitUnlock sends each recipient a copy too. Whichever arrives first is collected, and the other is then
+   simply spent.
+6. **What makes a sale final:** every share's token passes the six checks (section 9, 6) and is written into the
+   order's record in one step, so it can't pay for a second sale. From then the buyer can't take it back. Where a mint
+   can't be reached to say a token is unspent, there is no sale: never "probably fine".
+7. **What the receipt says:** paid in ecash, with one mark for each share made from its tokens, and no mint, amount or
+   token in it. Those stay in BitUnlock's own record.
+
