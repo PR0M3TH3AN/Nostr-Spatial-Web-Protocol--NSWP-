@@ -8,8 +8,18 @@
 - **Who:** BitGate (the operator's lists); BitFeed (reading them); the NSWP
   builder (NSWP-17 and the kit, which enforces); BitPortal (its Bag, its
   shell); the template.
-- **State:** proposed by the orchestrator; waits for the owner's yes. No
-  names given yet.
+- **State:** briefed, items first (the owner, 2026-12-02: "Yes, items
+  first"). The NSWP builder has each world's rule; BitGate has the
+  operator's lists. BitPortal applies them after both. Skills follow.
+- **Names given:**
+  - a world's rule: `items_only` and `items_refused` (world.json), the
+    tags `items-only` and `items-refused`, `itemAllowed` in core,
+    `ITEMS_LISTED_MOST`, and the words "Only some items here" and "Not
+    allowed here";
+  - BitGate: the list words `items-allowed`, `items-blocked`,
+    `item-makers-allowed` and `item-makers-blocked`, in namespace
+    `bitportal.items` (address-allow, address-deny, user-allow,
+    user-deny). `people-blocked` also blocks that person's items.
 
 ## What exists today
 
