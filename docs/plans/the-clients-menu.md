@@ -322,6 +322,7 @@ Notes on the words, not for the protocol:
 | Leave its name or tabs standing over the next place | The client drops a description at every load of the frame, and shows an address only from the origin of the last `here` |
 | Read what the visitor copied | The frame is never allowed it (`clipboard-read` is not in the frame's `allow`, and is not to be added). What a visitor wants a world to have, they paste into a `field` row, and see it go |
 | Have the client type or paste for it | A `field` row is filled only by the visitor, and sent only at their press |
+| Have a visitor show a receipt they didn't mean to | A Hold or Wear row naming a paid thing (`sold`, its coordinate) is drawn by the client, not the world: its words are the thing's own title (from its note) and the client's own verb, with the client's mark that pressing it shows the room they have it. A `sold` the client can't read a note for is nothing to press. Only then does the client carry the receipt down with the press (`receipt`; `docs/plans/selling-what-a-world-learns.md`). A world's label never stands on such a row, so a "Wave" row can't collect purchases |
 | Carry off what is in hand when the client takes the visitor home | It can't, and neither can the client: if the world didn't go itself within a second, what was in hand is left behind, and the client says so |
 
 **Imitation that is left, said plainly:** a world can still draw, inside its own frame,
