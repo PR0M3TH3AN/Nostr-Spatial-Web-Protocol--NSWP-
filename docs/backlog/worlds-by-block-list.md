@@ -6,8 +6,7 @@
 - **Who:** BitPortal (what the portal shows); the NSWP builder (the test
   world, and a way for the owner to make a test key); the owner (keys,
   signing, hosting, publishing, the block).
-- **State:** BitPortal building it (block-list based); the test plan
-  approved ("Yes go with recommendations", 2026-12-02) and briefed.
+- **State:** **live since kit 0.115.0** (2026-12-03), and the block test passed live (below).
 
 ## What changes
 
@@ -115,3 +114,15 @@ word.
 
    It is then seen gone. `bitgate-list remove … --yes` undoes it (`--new`
    goes only with `add`; once the list exists it isn't needed).
+
+## The test, done live (2026-12-03)
+
+- **Before:** a read-only look at https://portal.bitblocks.network/doors/ (relay reads only; nothing the page would
+  publish was sent) showed "1 new world from people you don't follow, not checked yet". After "Check their sites" it
+  showed "Block-list test world … Verified".
+- **The block:** at the owner's word ("ok run the block command too when your ready"), the orchestrator ran
+  `sign-as … bitgate-list add worlds-blocked 37300:262d6c5a…:block-list-test-world --new --yes`, signed by the official
+  key (546f…). It made event 513708a7…, and nos.lol, relay.primal.net and nostr.mom accepted it; relay.snort.social
+  timed out. `bitgate lists show` reads it back.
+- **After:** the same look shows no count line and no test world.
+- `remove` undoes it, as a dry run first.

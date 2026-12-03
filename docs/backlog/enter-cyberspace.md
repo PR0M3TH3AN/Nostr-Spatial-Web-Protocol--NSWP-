@@ -8,8 +8,10 @@
   world as one more entry if its the users first time. Then at the end of
   the tutorial have a door that leads them into cyberspace."
 - **Who:** BitPortal (the landing page, the shell, Cyberspace's address).
-- **State:** asked; "when we are ready": after Cyberspace's step 4 (the
-  kit's neon halls). Not briefed.
+- **State:** **live since kit 0.115.0** (2026-12-03): the landing's "Enter Cyberspace" leads to
+  `/walk/cyberspace/` (BitPortal 309). Two live fixes were needed at the release: Vercel refused a regex rewrite
+  source (BitPortal 318), and the host's trailingSlash and cleanUrls left `/walk/cyberspace/` a 404 until the rewrite
+  went to `/walk/` (BitPortal 320, tried on a preview first). The tutorial world is still to come.
 
 ## Wanted
 
