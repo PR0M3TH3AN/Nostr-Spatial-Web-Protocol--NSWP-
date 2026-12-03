@@ -1,9 +1,10 @@
-# Allow and block lists for items: the operator's (BitGate) and each world's
+# Allow and block lists for items and agent skills: the operator's (BitGate) and each world's
 
 - **Asked:** 2026-12-02, by the owner: "and our bitgate needs a way to
   filter and black list or white list items as well. And worlds should be
   able to allow all items, block all items, or have a black list or
-  whitelist as well per world. Dont you think?"
+  whitelist as well per world. Dont you think?" Then: "probably same goes
+  for agent skills too. What do you think?"
 - **Who:** BitGate (the operator's lists); BitFeed (reading them); the NSWP
   builder (NSWP-17 and the kit, which enforces); BitPortal (its Bag, its
   shell); the template.
@@ -60,6 +61,23 @@
    - a block list that can't be read blocks nothing;
    - a world's list is in its own announcement, so it is always read with
      it.
+
+## Agent skills, the same way
+
+Agent skills are to be published by anyone, through Tessera
+(`agent-skills-published`, `agent-skills-one-system`). The playground
+already has three gates for a skill: the agent's (what it has learned),
+the world's (what it allows) and what is there. The recommendation is one
+shape for both items and skills:
+
+- the operator's two named lists per kind of thing (skills blocked, skills
+  allowed), by skill or by publisher;
+- each world's four-way rule: allow all, none, all except, allow only.
+
+A skill blocked in a world isn't offered to any agent's decider there; an
+agent keeps what it has learned. This half waits until skills have
+addresses (a Tessera listing's signed coordinate), so it follows the items
+half.
 
 ## Open, for the owner
 
