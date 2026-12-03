@@ -568,3 +568,23 @@ while the payment settles behind it" is what makes it feel at once.
 **Also settled that day (rule 11):** a world's key to be paid as the place of a sale is the manifest's `share`, the
 field a client already uses: one field for "the key this site is paid a share at".
 
+## 16. Stage 2 as it stands (2026-12-03, evening)
+
+All with pretend sats, behind switches that are off. Nothing deployed.
+
+- **The kit (NSWP PR 1005, merged):** NSWP-10's shares under a platform, with vectors. Settled in it:
+  - **The maker keeps what rounding leaves.** Everyone else, BitPortal included, is paid exactly their parts rounded
+    down, with BitUnlock's charge out of BitPortal's part. A 999-sat hat in a shop: 99 to the shop, 821 to the maker,
+    79 to BitPortal of which BitUnlock's 10.
+  - **A world says what it stocks in its own announcement:** `stock` in `world.json`, one `["stock", …]` tag for each
+    entry, a thing or a maker (everything that maker sells), 64 at most, never what the world refuses. A list of its
+    own, so a world that takes every item can be a shop for some without refusing the rest.
+  - `placeWorld` on a quote, beside `placePubkey`: a key can publish several worlds, so the world is named.
+- **The kit's three plans (PRs 1002 to 1004, 1006):** a paid item and a paid skin; try-first (`TRY_ITEM_SECONDS` 60,
+  `TRY_ITEM_A_DAY` 3); what a world may learn, by the thing and not by the seller. Others' kits refuse a cancelled
+  receipt from one signed list BitUnlock publishes, read now and then, never by asking about each receipt.
+- **BitUnlock (its PR 36, merged in its repository):** the receipt's second form, with its published examples. Nothing
+  issues it yet. Next: a maker's note as a listing under a platform's terms.
+- **BitLogin:** a purchase measured (section 15); the place of a sale built and off on a branch; the wallet's road as
+  a design (its PR 79). The owner's word ("Yes, fix it") for one thing on its main: the wallet's opening made cheap.
+
