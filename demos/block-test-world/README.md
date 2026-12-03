@@ -18,8 +18,8 @@ This folder keeps only what was changed in a fresh copy of the template, as `sit
 **The test key** is `npub1yckkcknsfsdk55a0wm0yzqv424ld92x2mj8cf3uqx80qetrvnd9sa22xnz` (hex `262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b`), which the owner made with `save-key --new` (step 1, done). A template
 world has no `publisher` field: its site names whichever key signed `signed/world.event.json`, and that is this key.
 
-One placeholder stays until the owner's step gives it: the address. `url` in `world.json` is the template's
-`https://example.com/` until step 3.
+**The address** is `https://block-list-test-world.vercel.app/`, a Vercel project of its own, made and deployed at the
+owner's word ("Yes, deploy it", 2026-12-03).
 
 ## Making it
 
@@ -106,3 +106,15 @@ On 2026-12-03, steps 2 to 4 were walked in a scratch copy at 689b287, with a thr
 made-up `.vercel.app` address. Nothing was deployed or published. `npm run preview` took the picture. `sign-as` signed
 the world. The template's `npm run check` exited 0 ("All checks passed.", the manifest vouching for the announcement),
 and `npm run build` wrote a manifest naming only the throwaway key.
+
+**For real, 2026-12-03,** by the orchestrator at the owner's word:
+
+- steps 2 to 4 were walked in a fresh copy at 689b287 with this folder's files. `npm run preview` took
+  `previews/2be0a07a….webp`. `sign-as` signed the world with the test key (pubkey `262d6c5a…`). The template's
+  `npm run check` and `npm run build` both exited 0;
+- step 5: the built `dist/` was deployed to the new Vercel project `block-list-test-world`. Its page, manifest and
+  item box answer 200. The live manifest is byte-identical to the built one and names only the test key, and the
+  page shows no errors;
+- step 7: `world.json`, `signed/world.event.json` and `previews/` were copied back here.
+
+Step 6, publishing the announcement, is the owner's.
