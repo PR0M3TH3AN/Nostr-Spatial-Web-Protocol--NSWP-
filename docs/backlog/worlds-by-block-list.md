@@ -60,10 +60,28 @@ word.
    npub for step 4.
 3. **The world:** `demos/block-test-world/` in NSWP, made with the
    template's own create step, titled "Block-list test world". It is never
-   in our sites.json, starter set or lists.
+   in our sites.json, starter set or lists
+   (`packages/core/test/demos-kept-out.test.ts` holds sites.json to that).
+   The folder keeps only what changed in a fresh copy of the template at
+   689b287 (`world.json`, `home.json`), as `sites/template-demo/` does, and
+   its README gives every step.
 4. **Signed** by the orchestrator through `sign-as` with the test npub, at
    the owner's word; **served** on a new Vercel project at a `.vercel.app`
-   address, at the owner's word; **published** by the owner.
+   address, at the owner's word; **published** by the owner. In order
+   (`demos/block-test-world/README.md`, "Making it"):
+   1. a fresh clone of the template at 689b287, with the folder's two files
+      put in;
+   2. the owner's `.vercel.app` address set as `url`, then `npm run preview`;
+   3. `sign-as <test npub> sign-world` on the copy's world, then the
+      template's own `npm run check` (its exit said) and `npm run build`;
+   4. the owner deploys `dist/` and publishes with `nswp publish`;
+   5. `world.json`, `signed/` and `previews/` copied back.
+
+   Only the announcement is signed: the home layout is left unsigned on
+   purpose, since the listing and the block read only the announcement. That
+   is not how a real world is made. Walked in a scratch copy on 2026-12-03
+   with a throwaway key: the template's check exited 0 and its manifest named
+   only that key.
 5. **After the release** carrying the block-list portal, it is seen in the
    portal. It is then blocked with `bitgate lists add worlds-blocked
    37300:<test key>:<d> --key-file <official key file> --yes` (BitGate's
