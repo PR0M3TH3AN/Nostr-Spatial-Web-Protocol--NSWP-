@@ -4,6 +4,20 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A hall of doors no longer stutters as the visitor walks it** (docs/backlog/cyberspace-stutters-over-time.md; SDK `door-hall.ts`, `door-offers.ts`, `home.ts`, `three.ts`). BitPortal's soak trial found the kit's halls the biggest cause of Cyberspace stuttering after a couple of minutes at a desk.
+  - A door's picture is decoded off the page's thread (`decodePanorama`, new: `createImageBitmap`, already the right way up, so three.js uploads it as it is), at `HALL_PICTURE_SIZE` (1024x512, new) whatever size its file is, and checked with the browser's own hashing.
+  - Pictures are kept by their hash (`HALL_PICTURES_KEPT`, new: 8 that no doorway shows, besides those shown), shared by every hall on the page. A picture walked past again is not fetched, checked, decoded or uploaded again. `HALL_PICTURES_MOST` is as it was.
+  - The last `HALL_GATES_KEPT` (new: 8) doorways taken away are kept to stand again as they were, not built afresh.
+  - A door's tiles share their pictures with every door showing the same (`OFFER_TILES_KEPT`, new: 64 kept that none shows), and telling a door the offers it already shows draws nothing.
+  - A doorway's sign is drawn once for a kind, an items rule and a rating set together, at the end of what the page is doing.
+  - `PortalGate.showThrough(pano, { keepPicture: true })` (new): the picture stays the caller's when the doorway goes.
+  - A door the visitor pressed to see where it leads shows its picture first, however many cleared doors stand nearer. Before, it was let go at the next step where eight stood nearer (found by the hall trial's new check).
+  - Measured with BitPortal's `trials/cyberspace-soak.mjs`, 3 minutes at a desk, minutes 1, 2 and 3:
+    - panorama uploads went from 23, 10 and 9 a minute (1,897, 1,303 and 904 ms of the main thread; worst 425 ms) to none after arriving;
+    - new canvases went from 794, 210 and 210 a minute to 90, 0 and 0;
+    - both soak checks pass now (no upload over 16 ms after minute 1; no picture uploaded again after minute 2): 10 of 10, from 8.
+  - `trials/door-hall.mjs` checks each picture is an ImageBitmap uploaded at 1024x512 in under a frame (worst 2.4 ms at a desk, 4.9 on a phone, 4.1 in a headset, in software WebGL), and each fetched once however many doors show it.
+
 - **"Your look" in the menu, with your own body live** (the Docent's phase 3, slice 4; SDK `look-editor.ts`: `addLookEditor`, `createLookPreview`, `LookEditorOptions`, `LookPreview`; `trials/look-editor.mjs`). A section that draws the visitor's own Docent turning in its card, or their own model where the world draws one.
   - It changes the shell, trim and glow (a dozen named colours each), the finish, what is on top, and what the eye and the chest show (picture, banner, mark, or one emoji, picked or typed).
   - A change shows at once on the preview. "Keep this look" saves it through the page's own store, and "Back" puts it as it was.

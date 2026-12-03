@@ -1,6 +1,7 @@
 // The kit's hall of doors (packages/sdk/src/door-hall.ts) walked 200 m, at a desk, on a phone's size and in a made-up
 // headset (iwer): what it costs stays flat however far they walk, a slow or failed page never leaves a blank wall, and
 // a door whose picture isn't cleared to load (`pictureNow` false) is never fetched until that door's own press.
+// Every picture is decoded off the page's thread and uploaded at 1024x512 in under a frame, and each fetched once.
 //
 // The page (trials/door-hall/page.ts) is bundled here when the trial runs: the hall in the kit's environment, fed a page
 // at a time by this script, the visitor walked along it at a brisk pace. The feed: pages of 20 doors, two in three
@@ -55,6 +56,22 @@ try {
     try {
       const viewport = device === "phone" ? { width: 390, height: 844 } : { width: 1100, height: 700 };
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
+      // Every picture's upload: from what, at what size, and how long it stopped the page's thread (BitPortal's soak
+      // trial found 60 to 350 ms each, for an <img> three.js flipped and colour-converted at upload).
+      await ctx.addInitScript(() => {
+        const ups = (window.__uploads = []);
+        for (const GL of [window.WebGLRenderingContext, window.WebGL2RenderingContext].filter(Boolean))
+          for (const name of ["texImage2D", "texSubImage2D"]) {
+            const real = GL.prototype[name];
+            GL.prototype[name] = function (...a) {
+              const t0 = performance.now();
+              const out = real.apply(this, a);
+              const src = a.find((x) => x instanceof ImageBitmap || x instanceof HTMLImageElement);
+              if (src) ups.push({ kind: src.constructor.name, w: src.width, h: src.height, ms: Math.round((performance.now() - t0) * 10) / 10 });
+              return out;
+            };
+          }
+      });
       if (device === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
       const asked = new Map();
       let lateOnce = true;
@@ -131,13 +148,20 @@ try {
       seen[n("held at the end while the late page came")] = blocked;
       check(n("never a blank wall: where they caught up with the doors, the hall said more are coming"), !!blocked && blocked.hall.says === "More doors are on their way" || blocked.hall.says === "Couldn't load more. Trying again.", blocked);
       // ---- Pictures: only doors cleared to load were asked for, until a held one's own press.
+      const uploads = await ev(() => window.__uploads);
+      seen[n("picture uploads")] = { count: uploads.length, kinds: [...new Set(uploads.map((u) => `${u.kind} ${u.w}x${u.h}`))], worstMs: Math.max(0, ...uploads.map((u) => u.ms)) };
+      check(n("every picture is decoded off the page's thread and uploaded at 1024x512, none over 16 ms"), uploads.length > 0 && uploads.every((u) => u.kind === "ImageBitmap" && u.w === 1024 && u.h === 512 && u.ms <= 16), seen[n("picture uploads")]);
+      // Ten pictures in all, by their hashes: each fetched at most once, however many doors show it.
+      check(n("each picture fetched once, however many doors show it"), [...asked.values()].every((t) => t === 1) && asked.size <= PREVIEWS.length, { asked: asked.size, pictures: PREVIEWS.length });
       const heldAsked = [...asked.entries()].filter(([i]) => i % 3 === 0).map(([i]) => i);
       check(n("no held picture fetched while walking"), heldAsked.length === 0 && asked.size > 0, { heldAsked, asked: asked.size });
+      // A held door's own press shows where it leads: fetched once, or with nothing fetched where its picture (the same
+      // hash as one shown already) is kept.
       const url = await ev(() => window.__seeFirstHeld());
       const i = url ? Number(new URL(url).searchParams.get("door")) : null;
-      await until(() => i !== null && asked.get(i) === 1, 8000);
+      const shows = await until(() => ev(() => window.__pressedShows()), 8000);
       await page.waitForTimeout(500);
-      check(n("a held door's own press fetches its picture, once"), i !== null && i % 3 === 0 && asked.get(i) === 1 && [...asked.keys()].filter((k) => k % 3 === 0).length === 1, { i, times: i === null ? null : asked.get(i) });
+      check(n("a held door's own press shows its picture, fetched at most once"), i !== null && i % 3 === 0 && !!shows && (asked.get(i) ?? 0) <= 1 && [...asked.keys()].filter((k) => k % 3 === 0 && k !== i).length === 0, { i, shows, times: i === null ? null : (asked.get(i) ?? 0) });
       check(n("no page errors"), errors.length === 0, errors);
       await ctx.close();
     } finally {

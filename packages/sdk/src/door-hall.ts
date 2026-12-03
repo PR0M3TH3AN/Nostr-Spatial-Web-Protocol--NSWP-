@@ -471,11 +471,12 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           moved = true;
         }
     drawEnd();
-    // Pictures: on the nearest doorways whose picture may load now, or was asked for.
+    // Pictures: on the nearest doorways whose picture may load now, or was asked for. A door the visitor asked to see
+    // shows first, however many cleared ones stand nearer, for as long as it stands.
     const most = HALL_PICTURES_MOST[device()];
     const near = [...standing.entries()]
       .filter(([index]) => !!doors[index]!.picture && (doors[index]!.pictureNow || asked.has(index)))
-      .map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(new THREE.Vector3()).distanceTo(head) }))
+      .map(([index, gate]) => ({ index, far: (asked.has(index) ? -1e6 : 0) + gate.group.getWorldPosition(new THREE.Vector3()).distanceTo(head) }))
       .sort((a, b) => a.far - b.far)
       .slice(0, most)
       .map((n) => n.index);
