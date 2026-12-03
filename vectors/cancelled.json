@@ -1,5 +1,5 @@
 {
-  "description": "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples join these when it serves the list. `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
+  "description": "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples are `fromBitUnlock` (its main 2b8b186, test-vectors/cancelled-list-v1.json: its marks, and its list's content signed here by the test service; the receipt that had run out is left off it, so it answers `clear`). `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
   "issuer": {
     "name": "A test service",
     "service": "https://unlock.test",
@@ -424,5 +424,85 @@
       "now": 1796300600,
       "expect": "cancelled"
     }
-  ]
+  ],
+  "fromBitUnlock": {
+    "source": "BitUnlock main 2b8b186, test-vectors/cancelled-list-v1.json",
+    "marks": [
+      {
+        "fulfillmentId": "fulfillment_0123456789abcdef0123456789abcdef",
+        "mark": "0bbe37e302896ea99744bed2dd61ed6c"
+      },
+      {
+        "fulfillmentId": "fulfillment_platform_lightning_0001",
+        "mark": "3760f8d8412363ba07ced9b7c6e35d26"
+      },
+      {
+        "fulfillmentId": "fulfillment_ecash_gift_000001",
+        "mark": "573ac5e916f4ba0d57789372e5decd0a"
+      }
+    ],
+    "cancelled": [
+      {
+        "fulfillmentId": "fulfillment_0123456789abcdef0123456789abcdef"
+      },
+      {
+        "fulfillmentId": "fulfillment_platform_lightning_0001",
+        "expiresAt": 1798892000
+      },
+      {
+        "fulfillmentId": "fulfillment_ecash_gift_000001",
+        "expiresAt": 1796200000
+      }
+    ],
+    "event": {
+      "kind": 30078,
+      "created_at": 1796300000,
+      "tags": [
+        [
+          "d",
+          "bitunlock:cancelled:v1"
+        ]
+      ],
+      "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"0bbe37e302896ea99744bed2dd61ed6c\"],[\"3760f8d8412363ba07ced9b7c6e35d26\",1798892000]]}",
+      "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+      "id": "e0e5d2d4e7f6f9b0ac7859e76f090760d8b393d987977c34d506ac7a462cff20",
+      "sig": "23608bddbcaa05f6318cda55e8b729dfb9da01c6df0862a31f64be083240b148d0324aed697cac0f3428fa2bb762aa58edb016ef5ba37d7dff89141fb1ca296f"
+    },
+    "expect": {
+      "ok": true,
+      "part": null,
+      "signedAt": 1796300000,
+      "issuedAt": 1796300000,
+      "validUntil": 1796386400,
+      "marks": [
+        [
+          "0bbe37e302896ea99744bed2dd61ed6c"
+        ],
+        [
+          "3760f8d8412363ba07ced9b7c6e35d26",
+          1798892000
+        ]
+      ]
+    },
+    "asking": [
+      {
+        "fulfillmentId": "fulfillment_0123456789abcdef0123456789abcdef",
+        "mark": "0bbe37e302896ea99744bed2dd61ed6c",
+        "now": 1796300000,
+        "expect": "cancelled"
+      },
+      {
+        "fulfillmentId": "fulfillment_platform_lightning_0001",
+        "mark": "3760f8d8412363ba07ced9b7c6e35d26",
+        "now": 1796300000,
+        "expect": "cancelled"
+      },
+      {
+        "fulfillmentId": "fulfillment_ecash_gift_000001",
+        "mark": "573ac5e916f4ba0d57789372e5decd0a",
+        "now": 1796300000,
+        "expect": "clear"
+      }
+    ]
+  }
 }

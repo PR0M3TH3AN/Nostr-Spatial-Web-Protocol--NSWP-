@@ -922,15 +922,18 @@ signed. Only the service that signed it knows, and it answers anyone at
 kit's gate asks ("The front room").
 
 **The receipts taken back, for everyone at once** (settled 2026-12-03 with
-BitUnlock; the kit reads it, `readCancelled` and `createCancelled`, against a
-stand-in until BitUnlock serves it; vectors in `vectors/cancelled.json`). A
+BitUnlock; served by BitUnlock from its main 2b8b186; the kit reads it,
+`readCancelled` and `createCancelled`; vectors in `vectors/cancelled.json`,
+BitUnlock's own examples among them). A
 person asks the status route only of their own
 receipts: asked of everyone's, it would tell the service who stands in a
 room with whom. For others, the service publishes **one signed list**: a
 replaceable note signed by its service key, kind 30078, `d`
-`bitunlock:cancelled:v1`, also at `GET /v1/cancelled`.
+`bitunlock:cancelled:v1`, also at `GET /v1/cancelled`, which answers with
+the signed note itself, to anyone, cached five minutes.
 - **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
-  `[mark, expiresAt]` or `[mark]`.
+  `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is
+  `issuedAt` plus 24 hours. A receipt that has run out is left off.
 - **A mark:** the first 16 bytes (32 lowercase hex) of
   sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
   receipt without saying whose, or what for.
@@ -946,9 +949,16 @@ replaceable note signed by its service key, kind 30078, `d`
 - **A reader keeps it:** the newest copy whose signature it checked, by
   `created_at`, never an older one, until its `validUntil` (24 hours). It
   refuses any receipt on it. A cancellation it has seen stays known past
-  `validUntil`. The kit fetches a copy only when a paid thing on someone else
-  is about to be drawn and it has none in date, again within the hour before
-  its copy's end, and never more than once in five minutes per service.
+  `validUntil`.
+- **How fresh, apart from how long.** `validUntil` is how long a copy may be
+  used when a newer one can't be had, not how often to look. The kit fetches
+  a copy when a paid thing on someone else is about to be drawn and it has
+  none in date, and again whenever the copy in hand is more than an hour old
+  by its `issuedAt` (`CANCELLED_FRESH_SECONDS`, 3600), never more than once in
+  five minutes per service. Where a fetch fails it keeps using the copy in
+  hand until that copy's `validUntil`. So a cancel is seen by others within
+  about an hour while the service answers, and only a day with no service
+  stops paid things being drawn on others.
 - **Past `validUntil` with no newer copy,** a reader draws nothing paid on
   others.
 

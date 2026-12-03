@@ -6,8 +6,11 @@
  * answer comes from one signed list per service, never from a question about that one receipt, so nothing here tells
  * the service who is seen with what. This keeps, for each service, the newest copy whose signature it checked (never
  * an older one, so an old copy can't be replayed to un-cancel something), and fetches a newer one only when it needs
- * one: the first time a paid thing on someone is about to be drawn, and again as its copy nears its `validUntil`. One
- * fetch per service every five minutes at most, whatever the size of the room. A copy handed in from anywhere else
+ * one: the first time a paid thing on someone is about to be drawn, and again whenever the copy in hand is more than
+ * an hour old (`CANCELLED_FRESH_SECONDS`). One fetch per service every five minutes at most, whatever the size of the
+ * room. Two times, then, and apart: how fresh a copy is (an hour), which is how soon a cancel is seen by others while
+ * the service answers; and how long it may still be used when no newer one can be had (its `validUntil`, a day), which
+ * is how long the service can be away before paid things stop being drawn on others. A copy handed in from anywhere else
  * (a relay, a test) is taken the same way, since its signature is what counts.
  *
  * Its answer for a mark is `cancelled`, `clear`, or `unknown`; only `clear` lets a paid thing be drawn on someone else.
@@ -39,8 +42,11 @@ export interface CancelledKeeper {
 
 /** How long after one fetch the next may be tried, in seconds: the service caches its answer for five minutes. */
 export const CANCELLED_RETRY_SEC = 300;
-/** How long before a copy's `validUntil` a newer one is fetched, in seconds. */
-export const CANCELLED_EARLY_SEC = 3600;
+/**
+ * How old a copy may be before a newer one is fetched, in seconds, by its `issuedAt`. Not how long it may be used: a
+ * copy is still used, where a newer one can't be had, until its own `validUntil`.
+ */
+export const CANCELLED_FRESH_SECONDS = 3600;
 
 /** The service's own route, asked as anyone. Its answer is the signed note itself. */
 export async function fetchCancelled(issuer: ReceiptIssuer): Promise<unknown> {
@@ -79,13 +85,13 @@ export function createCancelled(o: CancelledOptions = {}): CancelledKeeper {
   /**
    * What the copies kept for a service say of a mark: its whole list and the part for that mark, either of which may
    * be the newer once the service splits or joins its list. A cancellation on either counts; otherwise either one
-   * in date that covers the mark makes it clear. Also the soonest either one runs out, to fetch ahead of it.
+   * in date that covers the mark makes it clear. Also when the newer of them was issued, to tell how fresh it is.
    */
-  const said = (mark: string, issuer: string, at: number): { said: "cancelled" | "clear" | "unknown"; ends: number | null } => {
+  const said = (mark: string, issuer: string, at: number): { said: "cancelled" | "clear" | "unknown"; issued: number | null } => {
     const copies = [kept.get(`${issuer} *`), kept.get(`${issuer} ${mark[0]}`)].filter((c): c is CancelledList => !!c);
     const answers = copies.map((c) => cancelledAnswer(c, mark, at));
-    const ends = copies.length ? Math.max(...copies.map((c) => c.validUntil)) : null;
-    return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", ends };
+    const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
+    return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
   };
   const take = (event: unknown): boolean => {
     const read = readCancelled(event, { issuers });
@@ -124,8 +130,9 @@ export function createCancelled(o: CancelledOptions = {}): CancelledKeeper {
       if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
       const at = now();
       const known = said(m, issuer, at);
-      // Fetched when there is none, when what is kept is out of date or doesn't cover the mark, or as it nears its end.
-      if (known.said !== "cancelled" && (known.said === "unknown" || known.ends === null || known.ends - at < CANCELLED_EARLY_SEC)) void refresh(issuer);
+      // Fetched when there is none, when what is kept is out of date or doesn't cover the mark, or is more than an hour
+      // old. A cancellation once seen is never un-seen, so it needs no newer copy.
+      if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer);
       return known.said;
     },
     take(event) {

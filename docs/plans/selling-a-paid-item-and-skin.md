@@ -152,11 +152,16 @@ section 5.6).
   - **The holder's own things** are still checked by their own kit, through the status route, as the front room does.
     So a visitor sees their own cancelled thing put away even where the list hasn't caught up.
   - **Read by the kit** (`readCancelled` in the core, kept for a visit by `createCancelled` in the SDK; vectors in
-    `vectors/cancelled.json`). Built to this shape against a stand-in, before BitUnlock serves it; BitUnlock's own
-    examples join the vectors when they land. Parts (`bitunlock:cancelled:v1:<0-f>`) are read too. A copy with one
-    entry the kit can't read is refused whole. The kit fetches only when a paid thing on someone else is about to be
-    drawn and it has no copy in date, again within the hour before its copy ends, and never more than once in five
-    minutes per service. Nothing calls it yet: the proof check (step 3.2) will.
+    `vectors/cancelled.json`, BitUnlock's own examples from its main 2b8b186 among them). BitUnlock serves it at
+    `GET /v1/cancelled` as the signed note itself. Parts (`bitunlock:cancelled:v1:<0-f>`) are read too; how a part is
+    asked for is BitUnlock's to say. A copy with one entry the kit can't read is refused whole. Nothing calls it yet:
+    the proof check (step 3.2) will.
+  - **How fresh, apart from how long (decided, the orchestrator, 2026-12-03).** `validUntil` is how long a copy may be
+    used when a newer one can't be had: a day. It is not how often to look. The kit fetches when a paid thing on
+    someone else is about to be drawn and it has no copy in date, and again whenever the copy in hand is more than an
+    hour old (`CANCELLED_FRESH_SECONDS`, 3600), still at most once in five minutes per service, and keeps using the
+    copy in hand until `validUntil` where a fetch fails. So a cancel is seen by others within about an hour while the
+    service answers, and a day of no service is what it takes before paid things stop being drawn.
 - **Until a kit reads that list,** others draw a cancelled receipt shown by a page that lies. That is accepted for
   stage 2's pretend sats only, and not for real sats.
 - A person may turn showing their proofs off for themselves (decided in 7.3). Then their kit sends neither the
