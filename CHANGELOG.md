@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.116.0
+
+- **The kit's plugin, cut for kit 0.116.0** (`plugins/bitportal-kit/`, version 0.116.0): changed since kit 0.115.0: its README, add-the-kit-to-an-existing-site, keep-up-with-the-kit, make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Each release cuts the kit's plugin for its kit** (docs/plans/kit-plugin-cut.md, PR 3; `scripts/release-prepare.mjs`, `scripts/release-all.mjs`).
   - `release:prepare` writes, first under the new heading, what changed in the plugin since the last kit. It stamps its version with the kit's number and "Cut for kit <version>" in `plugin.json`, its README and its first skill, and packs it in NSWP's main folder after the merge.
   - `release:all --go`, once every site is on the kit, prints the owner's command to publish it on Tessera and runs nothing.
