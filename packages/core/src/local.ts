@@ -50,6 +50,26 @@ export function isLocalHost(hostname: string): boolean {
 }
 
 /**
+ * Whether a page's host is one the kit's own local serving uses, and nothing more: where something only for the
+ * builder may happen, such as an unsigned item tried before it is published (`TRYING_MAKER`;
+ * docs/backlog/items-made-by-strangers.md). Exactly `localhost`, `127.0.0.1`, `::1`, a name under `.localhost` or
+ * `.test` (both reserved, never a public site), and a private network address of the kinds
+ * `scripts/serve-local.mjs --lan --https` serves on (scripts/lan-address.mjs: 192.168/16, 10/8, 172.16/12), so a
+ * headset on the same network can try it against a build there. Not the rest of 127/8 or a link-local address, as
+ * `isLocalHost` takes them, and never a public name or address.
+ */
+export function isTryingHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h === "127.0.0.1" || h === "::1") return true;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(localhost|test)$/.test(h)) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!m) return false;
+  const [a, b, c, d] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  if ([a, b, c, d].some((n) => n > 255) || m.slice(1).some((p) => p.length > 1 && p.startsWith("0"))) return false;
+  return (a === 192 && b === 168) || a === 10 || (a === 172 && b >= 16 && b <= 31);
+}
+
+/**
  * An address, or null if it isn't one. `most` is how long it may be: a map's own entries are short, and an address
  * being followed may be as long as an arrival makes it.
  */

@@ -13,7 +13,7 @@
  * the third row of a list, under two rows of housekeeping, and on a phone it was out of sight. Where a thing
  * can't be held, the tab says so in that button's place and says why. Housekeeping is last.
  */
-import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, itemAllowed, itemCoordinate, ITEM_REFUSED_WORDS, PINNED_ITEMS_MOST, type ItemLists, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
+import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, isTryingItem, itemAllowed, itemCoordinate, ITEM_REFUSED_WORDS, PINNED_ITEMS_MOST, type ItemLists, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
@@ -32,7 +32,7 @@ export interface BaggingOptions {
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
    */
-  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb">> & Partial<Pick<Items, "model" | "elsewhere">>;
+  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying">> & Partial<Pick<Items, "model" | "elsewhere">>;
   /**
    * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
    * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -174,6 +174,9 @@ export interface Bagging {
 }
 
 const PAGE = 24;
+
+/** What a tried item says of itself in the Bag (`createItems({ trying })`): plainly, that nobody else sees it. */
+export const TRYING_WORDS = "Not published: seen only by you, on this machine.";
 
 /** An item in what someone typed or pasted: its coordinate, or its `naddr`. "" for anything else. */
 export function itemIn(text: unknown): string {
@@ -322,7 +325,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
     if (opts.wear && !items.known(item)) await items.describe(item);
-    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+    // An unsigned item tried here is never put in their bag: a bag is signed, and anyone can read it.
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : bagIt(item, me)]);
     say(bagged ? `${done.said} ${bagged}` : done.said);
     refresh();
   };
@@ -505,9 +509,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : isTryingItem(item.id) ? "Trying" : "Offered here",
           proven: false,
-          sub: `Made by ${item.maker.slice(0, 8)}…`,
+          sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}…`,
           copy: item.id,
           // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
           text: items.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
@@ -522,6 +526,26 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         };
       },
     });
+    /**
+     * The unsigned items tried on this machine (`createItems({ trying })`, only on a host of the kit's own local
+     * serving), as tiles: one press holds one. Never put in their bag, never said to the room, and said so on each.
+     */
+    const tryTiles = (): void => {
+      add(
+        ...(items.trying?.() ?? []).map(
+          (item): UiAction => ({
+            id: `bag-try-${item.d}`.slice(0, 60),
+            kind: "tile",
+            icon: "save",
+            picture: still(item.id),
+            on: () => chosen === item.id,
+            label: () => `Try: ${item.title}${opts.holding() === item.id ? ", in your hand" : ""}. ${TRYING_WORDS}`,
+            short: () => `Try: ${item.title}`,
+            act: pressThing(item.id),
+          }),
+        ),
+      );
+    };
     /** The things offered here, as tiles: one press holds one (`pressThing`). */
     const offerTiles = (offered: string[]): void => {
       for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
@@ -547,6 +571,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (!me) {
       cardActs = [];
       offerTiles(offers());
+      tryTiles();
       return;
     }
     /** The way back to items, first and plain, while they are off. */
@@ -712,6 +737,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         },
       });
       if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change(item, false) });
+    } else if (chosen && isTryingItem(chosen) && holding === chosen) {
+      add(away());
     } else if (chosen && offers().includes(chosen)) {
       const item = chosen;
       if (holding === item) add(away());
@@ -743,8 +770,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         }),
       ),
     );
-    // What is offered here, after what they have.
+    // What is offered here, after what they have; and what they are trying on this machine, last.
     offerTiles(offers());
+    tryTiles();
     if (has.length > listed.length) {
       add({
         id: "bag-more",

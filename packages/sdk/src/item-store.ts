@@ -16,10 +16,10 @@
  * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { DEFAULT_RELAYS, ITEM_KIND, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, verifyEvent, type GlbCount, type Item, type NostrEvent } from "@nswp/core";
+import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";
 import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
+import { fetchAtByHash, fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
 import { createItemKeep, noteFor, type ItemKeep } from "./item-keep.js";
 import { arrival } from "./index.js";
 import { askWell } from "./relay-book.js";
@@ -116,6 +116,15 @@ export interface ItemStoreOptions {
    * again for a newer one. Left out, the page's own; null keeps nothing.
    */
   keep?: ItemKeep | null;
+  /**
+   * Unsigned descriptions to try on the builder's own machine (docs/backlog/items-made-by-strangers.md): each an
+   * item under `TRYING_MAKER`, its files fetched and checked by hash like any other's. Taken only where the page's
+   * host is one `isTryingHost` takes (the kit's own local serving), and ignored anywhere else; one with an error
+   * (`itemProblems`) is left out. Never asked of a relay, never kept, and never said to a room.
+   */
+  trying?: readonly ItemInput[];
+  /** The page's host, for `trying`. For tests; left out, the page's own. */
+  host?: () => string;
 }
 
 /** A model file and its box: an item's own, or one of the things it sends out. */
@@ -153,6 +162,8 @@ export interface ItemStore {
    * it. Returns how to stop.
    */
   onChange(fn: (coordinate: string) => void): () => void;
+  /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
+  trying(): Item[];
 }
 
 /** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
@@ -185,6 +196,30 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   const described = new Map<string, Promise<Item | null>>();
   const settled = new Map<string, Item | null>();
   const keep = opts.keep === undefined ? pageItemKeep() : opts.keep;
+  /** The unsigned items tried here, by coordinate: only on a host of the kit's own local serving. */
+  const host = opts.host ?? (() => (typeof location === "undefined" ? "" : location.hostname));
+  const tried = new Map<string, Item>();
+  if (opts.trying?.length && isTryingHost(host())) {
+    for (const input of opts.trying) {
+      const item = tryingItem(input);
+      if (item && !tried.has(item.id)) tried.set(item.id, item);
+    }
+  }
+  /**
+   * The files the tried items name on this page's own host: fetched from there and nowhere else, checked by hash as
+   * any file is. They are on no file host of anyone's, so the visitor's list would never ask for them.
+   */
+  const ownFiles = new Set<string>();
+  for (const item of tried.values()) {
+    const named = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
+    for (const f of named) {
+      try {
+        if (f && new URL(f.url).hostname === host()) ownFiles.add(`${f.sha256} ${f.url}`);
+      } catch {
+        /* not an address */
+      }
+    }
+  }
   /** The newest note taken for each item: never an older one over it. */
   const newest = new Map<string, NostrEvent>();
   const changes = new Set<(coordinate: string) => void>();
@@ -232,7 +267,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   const file = (named: { url: string; sha256: string }, most: number): Promise<Uint8Array | null> => {
     let got = files.get(named.sha256);
     if (!got) {
-      const asking: Promise<Uint8Array | null> = fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...(opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {}) })
+      const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
+      const asking: Promise<Uint8Array | null> = (ownFiles.has(`${named.sha256} ${named.url}`) ? fetchAtByHash(named.sha256, named.url, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes }))
         .then(({ bytes, wrong }) => {
           // Nothing came: it is asked for again another time. Something came that is too big, or isn't what the
           // description promised: that is kept as refused, since asking again would get the same file. One kept
@@ -276,6 +312,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     describe(coordinateIn) {
       const coordinate = itemCoordinate(coordinateIn);
       if (!coordinate) return Promise.resolve(null);
+      // An unsigned item tried here is this page's own, or nothing: never asked of anyone, never kept.
+      if (isTryingItem(coordinate)) return Promise.resolve(tried.get(coordinate) ?? null);
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
@@ -334,7 +372,11 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       }
       return found;
     },
-    known: (coordinate) => settled.get(itemCoordinate(coordinate)) ?? null,
+    known: (coordinateIn) => {
+      const coordinate = itemCoordinate(coordinateIn);
+      return isTryingItem(coordinate) ? (tried.get(coordinate) ?? null) : (settled.get(coordinate) ?? null);
+    },
+    trying: () => [...tried.values()],
     onChange(fn) {
       changes.add(fn);
       return () => void changes.delete(fn);

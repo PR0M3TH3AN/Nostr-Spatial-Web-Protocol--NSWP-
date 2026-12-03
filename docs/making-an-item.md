@@ -233,9 +233,11 @@ in.
 
 ## Where the kit stops
 
-- **Trying an item before it is signed and published:** no command does it
-  yet. It is planned, in [items-made-by-strangers](backlog/items-made-by-strangers.md):
+- **Trying an item before it is signed and published:** the kit does it
+  (`createItems({ trying })`, [NSWP-17](../protocol/17-items.md#trying-an-item-before-it-is-published)):
   an unsigned item held in a world on your own machine, seen only by you.
+  No command hands it one yet: the template's `npm run try-item` is planned,
+  in [items-made-by-strangers](backlog/items-made-by-strangers.md).
 
 - **Script asks NSWP-17 names that aren't built:** glowing, changing its own
   state, saying what happened to the world. They are in the same entry.

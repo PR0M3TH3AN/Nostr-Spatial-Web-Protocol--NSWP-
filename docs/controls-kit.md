@@ -897,6 +897,14 @@ addBagControls(controls, {
   world's Bag, so a thing looks the same wherever it is drawn. It needs the
   renderer, so it is in this entry and not in `nswp-sdk/bag`, which hands
   on only its type.
+- **Trying an item before it is published:** `createItems({ trying: [words] })`
+  takes unsigned descriptions, each as an item under `TRYING_MAKER`, but only
+  where the page's host is the builder's own (`isTryingHost`: localhost,
+  127.0.0.1, ::1, `*.localhost`, `*.test`, or a private network address) and
+  never anywhere else. The Bag shows each as "Try: …", saying it is seen only
+  by you (`TRYING_WORDS`), and one press holds it. It is never put in a bag,
+  never said to the room, and its files are fetched from the page's own host
+  and checked by hash ([NSWP-17, "Trying an item before it is published"](../protocol/17-items.md#trying-an-item-before-it-is-published)).
 - Each person fetches what another holds for themselves, checks it against
   its hash, and counts it (`ITEM_BUDGET`). Where it fails, a plain marker of
   its size is drawn.

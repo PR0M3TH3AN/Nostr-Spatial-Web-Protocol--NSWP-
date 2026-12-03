@@ -942,6 +942,26 @@ anyone's is fetched, drawn or run for them. It is one of the settings that
 travel ([NSWP-11](11-the-visitors-console.md)), so it is off in the next
 world too.
 
+## Trying an item before it is published
+
+A maker may try an item they haven't signed, in a world on their own
+machine, before they publish it. A reader may take such an unsigned
+description as an item under the maker `0` × 64 (`TRYING_MAKER`), a key
+nobody signs with, on these conditions:
+
+- **Only from its own page,** handed it there, and only where the page's
+  host is the builder's own: `localhost`, `127.0.0.1`, `::1`, a name under
+  `.localhost` or `.test`, or a private network address (192.168/16, 10/8,
+  172.16/12) as the kit's local serving uses for a headset on the same
+  network. Nowhere else, and never on a public host.
+- **Checked as any item is,** under the same budget, its files by their
+  hashes, its script in the same box.
+- **Seen only by its builder.** It is never said to a room: holding one is
+  holding nothing to everyone else. And a reader takes a coordinate of that
+  maker from nobody else, so `hold:37303:000…` from another person is
+  holding nothing.
+- **Never in a bag:** a bag is signed, and anyone can read it.
+
 ## What is not here
 
 - **Scarcity.** Nostr can prove who made a thing and who it was given to.

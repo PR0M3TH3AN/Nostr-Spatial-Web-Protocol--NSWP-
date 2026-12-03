@@ -451,6 +451,27 @@ function readSend(t: string[]): ItemSend | null {
   return send;
 }
 
+/**
+ * The maker an unsigned item is tried under on the builder's own machine (docs/backlog/items-made-by-strangers.md):
+ * no key's public half, so nothing signed by anyone is ever this one's. A reader takes an item under it only from
+ * its own page's list (`createItems({ trying })`, on a host `isTryingHost` takes), never from a relay or another
+ * person, and never says it to a room.
+ */
+export const TRYING_MAKER = "0".repeat(64);
+
+/** Whether a coordinate is an item tried unsigned (`TRYING_MAKER`'s): something only its builder sees. */
+export const isTryingItem = (coordinate: string): boolean => coordinate.startsWith(`${ITEM_KIND}:${TRYING_MAKER}:`);
+
+/**
+ * An unsigned description as a reader takes it, under `TRYING_MAKER`: for trying it on the builder's own machine.
+ * Null where `itemProblems` finds an error. It is no signed item, and nothing here makes it one.
+ */
+export function tryingItem(input: unknown): Item | null {
+  if (itemProblems(input).errors.length) return null;
+  const made = buildItem({ ...(input as ItemInput), now: 0 });
+  return made ? parseItem({ ...made, pubkey: TRYING_MAKER, id: "0".repeat(64), sig: "0".repeat(128) }) : null;
+}
+
 /** Why a file an item names can't be used, in words for its maker, or null where it can. */
 function fileProblem(file: unknown): string | null {
   if (!file || typeof file !== "object") return "must be { url, sha256 }: where the file is, and its SHA-256";
