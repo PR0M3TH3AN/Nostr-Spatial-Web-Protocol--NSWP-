@@ -697,3 +697,168 @@ new is said to a room or signed: what a visitor holds is still its coordinate al
   carry it at the right side as before; hats.
 - **Piece B,** the item saying it (`grip`, `carry`, `muzzle`), is a plan for the orchestrator's answer:
   docs/plans/held-things.md.
+
+# Phase 3: your look, in the game
+
+From the NSWP builder, 2026-12-03, for the orchestrator. A plan, not code: nothing is built until it is answered. Read
+against `docs/backlog/docent-as-the-player.md`, "2026-12-03: the owner's next word, phase 3 reshaped", and main at
+f344c75. The owner: "we need to set up our new docent model as the user model and remove the current user model
+system… the face to be nostr profile images… or emojis, and we need customize colors and glow accents. and hats as
+well. And the UI in the menu should render a 3d model in the menu for you to see how you look… on mobile, desktop and
+VR."
+
+## Two facts first, which change the brief
+
+1. **A look is not signed today.** NSWP-05 says so ("the reference editor keeps looks on the device only"). BitPortal's
+   `src/shared/look.ts` keeps it in the browser, and it reaches a world only inline, through the Airlock, when the
+   visitor chose to go as themselves. No avatar event (kind 37301) is published from any client of ours, and BitLogin
+   has no method that signs one. "Signed through BitLogin, as today" would be new.
+2. **NSWP-05 says a world never edits a look.** "A world never edits a look and never sends one back… changed in one
+   place: their client." That is because a look a world could write would be a mark it could follow a visitor by. Today
+   a world's "Change how you look" leaves for the client (`who=look`). An editor in **every world's own menu**, where no
+   client is above it, breaks that rule unless what it saves is checked by something that isn't the world.
+
+So the plan below:
+- puts the editor (and its live Docent) in the kit, for every page that draws the kit's menu;
+- has it save only through a store the page hands it: BitPortal's own (its room, and its shell over every world) keeps
+  the look exactly where it is kept today;
+- in a world's own page with no client, keeps "Change how you look" as it is, until question 1 below is answered.
+
+Since BitPortal's shell draws the menu over every world opened from it, the owner's "only in game, on every screen"
+holds for everyone who comes in through BitPortal.
+
+## 1. The Docent, the only standard body
+
+Where the old figure (`createFigure`, figure.ts, and a look's old parts) is still drawn, and how each goes:
+
+| Where | Today | Phase 3 |
+|---|---|---|
+| `presence` | The Docent, unless `figure: "simple"`, a `figureStyle.material`, `dress: "own"` in the world's manifest, or the Docent's file couldn't be had | Always the Docent. `figure` is read and ignored. `figureStyle.palette` keeps working (it already does). `material` and `omit` are read and ignored, with one console line. A world that says `dress: "own"` gets the Docent in its palette (NSWP-05's "Re-dressed"). While the file is coming, or if it can't be had: a plain stand-in (a dim upright capsule at their height, their name and mark over it), never the old figure |
+| `camera.ts` (the selfie) | The old figure where the Docent isn't ready | The Docent, after waiting for its file; nothing drawn if it can't be had |
+| `sites/shared/world.ts` | The trial hook `figure` with its four skins | Removed |
+| The template | `SceneHandle.figureStyle`, passed to presence | Kept, as the palette. Its docs say `material` and `omit` are ignored now |
+| Engine worlds (`engine-presence`, `engine-people`) | Three shapes of the simple figure, which the engine draws | Kept until a Docent in Godot (slice 7). figure.ts stays only for this |
+| BitPortal `src/look/` (`/look/`) | The flat editor, with the old figure | Retires once the in-game editor is live (the owner: "only in game") |
+| BitPortal `walk/main.ts` | The room's mirror, `createFigure` | The Docent |
+| BitPortal `walk/you.ts`, `shared/look.ts` | The room's menu: every old part, stepped through | The kit's editor (below), with BitPortal's store. The old parts' rows go. `LOOK_TITLES` keeps only colours, finish and the accessory |
+| BitPortal's landing "Your look" | A button to `/look/` | Removed now (BitPortal's step, already asked) |
+
+**NSWP-05's old parts** (`build`, `head`, `face`, `body`, `shoulders`, `pattern`): still in the lists, still
+generated and read, and never refused, so every look ever kept or sent still works. The Docent ignores them, and the
+spec says so. `accessory` stays meaningful: the Docent's file has the six, drawn on `headTop`, and a hat replaces
+it. The generated look doesn't change, so a key's colours stay the same. People's own models (`avatars-own-models`)
+are out of this.
+
+## 2. Face and chest, each chosen
+
+Two new look fields, each one word or one emoji:
+
+| Field | Values | Left out (and a generated look) |
+|---|---|---|
+| `eye` | `picture` (the profile picture, as lit dots), `mark` (the face their mark chooses), or one emoji | `picture` |
+| `chest` | `banner`, `picture`, `mark`, or one emoji | `banner` |
+
+- **Written** as the other parts are: `["simple", "eye", "😀"]` on an avatar event, and `"eye": "😀"` inline. An emoji
+  is one grapheme that the chat's `emojiOnly` takes, at most 16 bytes. Anything else is read as left out, so an old
+  reader and a bad value both fall back to today's face.
+- **A guest, or anyone whose picture isn't shown** (this world's `pictures: false`, the viewer's switch, no picture),
+  falls from `picture`/`banner` to `mark`. An emoji isn't a picture, so it shows wherever the chat shows.
+- **What the eye shows, first that applies** (one core function, `docentScreens`, the same everywhere):
+  1. an emoji they wrote alone in the room just now (`FACE_EMOJI_MS`);
+  2. the emoji they set with `/face` (the room word `face`), until they clear it;
+  3. the look's `eye`;
+  4. the face their mark chooses.
+  
+  The chest has no chat word: the look's `chest`, then the mark.
+
+## 3. Colours
+
+Shell, trim, glow and finish are the look's existing `color`, `accent`, `light` and `finish` (docent-paint.ts already
+paints the Docent from them). The editor's rows:
+- each colour as a strip of swatches (the menu's `swatch` rows), a dozen to a list, plus "More", which opens the
+  colour picker on a desk and a phone, or steps through 36 hues and four lightnesses in a headset;
+- the finish as `matte`, `gloss`, `sheen`;
+- the accessory as its six.
+
+## 4. Hats
+
+The kit draws a worn hat on `headTop` already (NSWP-17, "Worn things"; `mayWear`; the Bag's Wear and Take off). In
+"Your look" there is a **Hat** row: the hats in their bag, one press to wear, one to take off, and nothing new in the
+look (a hat is worn, not part of the look). Before any hat can be worn:
+- **the artist:** each of the twelve hats as an item's file (bitportal-art 552b432 has them built) within the worn
+  budget, with its tint slots;
+- **the builder:** their notes in `sites/items/items.json` through `make-items.mjs`, and the six starter items' path for
+  offering them;
+- **the owner:** signing (through `sign-as`) and publishing them. That is his word, as for every item.
+
+## 5. "Your look" in the menu, with your own Docent live
+
+- **At a desk and on a phone:** the section's card draws a small turning Docent (`createLookPreview`), the same way the
+  Bag's card draws a thing (`card.draw`), in the one small view the item pictures use: about 240×320 at desk, and the
+  card's width on a phone. A drag turns it. It faces you when a row is pressed.
+- **In a headset:** a full-size Docent stands half a metre to the side of the console, facing the visitor, only while
+  the section is open. It is the visitor's own, in their look and their hat, so they see their body only here, never in
+  the world.
+- **Changes show at once,** on the preview, and on the visitor as others see them once saved. **Saving is one press,**
+  "Keep this look". "Back" puts it as it was.
+- **Where it is kept:** the store the page hands the editor (`save(look)`). BitPortal's is its device store, as today,
+  so a world receives it inline through the Airlock or the shell. A guest's is the same. Nothing is published.
+- **The cost:** one more Docent, drawn only while the section is open (desk and phone: its own small view, about
+  256×320, drawn while the card shows; headset: one Docent at level 0). None while it is closed; the view's renderer is
+  the one the item pictures share. A trial reads draw calls with it open and closed.
+
+## 6. Whose menu
+
+The kit's: `addLookEditor(controls, { look, save, … })` makes the section, its rows, its card and the headset Docent.
+- BitPortal's room and its shell use it, with BitPortal's store. The shell draws it over every world as it draws the
+  rest of the menu.
+- A world's own page, with no client, and the template: "Change how you look" stays as it is (it leaves for the client)
+  until question 1 is answered.
+- Engines get it through the engine script's menu when slice 7 brings them the Docent.
+
+## Names proposed
+
+- **NSWP-05:** the look's `eye` and `chest`, with their values as above.
+- **Core:**
+  - `LOOK_EYES` = `["picture", "mark"]`, `LOOK_CHESTS` = `["banner", "picture", "mark"]`;
+  - `cleanEye` and `cleanChest` (an emoji, or one of those words, or "" for left out);
+  - `docentScreens(look, member, now)`: what the eye and the chest show, by the order above.
+- **Kit:**
+  - `addLookEditor`, its section `your-look` labelled "Your look";
+  - `createLookPreview`;
+  - `LookEditorOptions` (`look()`, `save(look)`, `hats()`);
+  - the press words "Keep this look" and "Back".
+- **Removed or ignored:** presence's `figure` option; `FigureStyle.material` and `.omit`; the trial hook `figure`.
+  `createFigure` stays exported for engines until slice 7, marked as on its way out.
+
+## Questions for the owner, through the orchestrator
+
+1. **A world's own menu, with no client above it.** Should "Your look" be there too? It would need a look kept somewhere
+   that isn't the world's:
+   - (a) **Recommended for now:** no. It stays "Change how you look", leading to BitPortal, which keeps NSWP-05's rule.
+     Nearly everyone comes in through BitPortal, where the shell draws the editor over the world.
+   - (b) **Later:** a signed look note (kind 37301), signed in BitLogin's own window at the visitor's press, which shows
+     the colours and choices in words. Then any world's menu can offer the editor, and a signed-in person's look
+     follows them without BitPortal. That needs BitLogin's half (a `look` signing method) and NSWP-05's text.
+2. **`dress: "own"` worlds** (a world that dresses everyone its own way) get the Docent in their palette: agreed?
+3. **Engines keep the simple figure** until a Docent in Godot: agreed?
+
+## Slices, each its own PR under rule 16
+
+1. **NSWP-05 and core:** `eye`, `chest`, `docentScreens`, with vectors from the generator. The spec text on the old
+   parts (read, ignored by the Docent, never refused).
+2. **The kit draws them:** presence paints the eye and the chest by `docentScreens`. A trial with two visitors' looks at
+   a desk.
+3. **The Docent only:** presence's `figure` and `material` are ignored, the stand-in replaces the fallback, the selfie
+   draws the Docent, and our page's trial hook goes. Draw calls at the stand-in. Desk, phone and the made-up headset.
+4. **The editor, at a desk and on a phone:** `addLookEditor` and `createLookPreview`, with a stand-in store. Trials:
+   desk and phone, changes shown at once, the preview's cost with the card open and closed.
+5. **In a headset:** the Docent beside the console. A made-up headset trial, with pictures for the owner's Quest
+   checks.
+6. **Hats in "Your look":** the Hat row (the artist's files and the owner's publishing first).
+7. **Engines:** the Docent in Godot (a plan of its own).
+8. **The template and BitPortal:** the template's docs; BitPortal's room and shell on `addLookEditor`, `/look/`
+   retired, and the mirror as the Docent. BitPortal's session does its half, on the orchestrator's brief.
+
+Every slice keeps the docs current: NSWP-05, `docs/controls-kit.md`, the template's AGENTS.md (its `figureStyle`), and
+the kit plugin's skills that name a look or `figureStyle`.
