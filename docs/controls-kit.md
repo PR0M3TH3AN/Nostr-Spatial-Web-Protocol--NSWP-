@@ -880,6 +880,22 @@ addBagControls(controls, {
 
 - A guest has no Bag tab. Someone signed in looks through theirs and holds
   one thing; everyone in the room sees it.
+- **Things for sale** (`createSelling`, as `selling` to `addBagControls`;
+  [NSWP-10, "A maker's own note as the listing"](../protocol/10-identity.md)).
+  A thing whose own note sells it through a platform (`readThingForSale`) is,
+  to each visitor, free, not known yet, for sale, or theirs. Whether it is
+  theirs is asked of their own sign-in address once per visit (`have`), and
+  believed only on a receipt the kit checks itself (`readReceipt`). The Bag
+  shows one that isn't theirs with its price and "Buy" where Hold or Wear
+  would be, and nothing holds or wears it from any press. "Buy" is their
+  sign-in address's own panel (`buy`), and once it is theirs the Bag says "You
+  have this". Selling is in stage 2, pretend sats: no sign-in address sells a
+  maker's own-kind note for real yet.
+
+  ```ts
+  const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
+  addBagControls(controls, { bag, items, selling, me, rule: () => "allowed", holding, hold });
+  ```
 - **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):
   hand the same `itemLists: () => ({ items_only, items_refused })` to
   `createPresence` and `addBagControls`, as your announcement says them.

@@ -16,7 +16,7 @@
  * is the client's own page, which this page can't read.
  */
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
-import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
+import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 
@@ -946,7 +946,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return putToThem({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) }, (reply) => (reply.t === "paid" ? true : null)).then((paid) => paid === true);
     },
     buy(listing) {
-      const asked = cleanListing(listing);
+      const asked = cleanListing(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
       return putToThem({ t: "buy", id: `b${++n}`, listing: asked }, (reply) => {
         if (reply.t !== "bought") return null;
@@ -956,7 +956,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       });
     },
     have(listing) {
-      const asked = cleanListing(listing);
+      const asked = cleanListing(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
       return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
         if (reply.t !== "receipt") return null;

@@ -26,7 +26,7 @@ import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
 import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
 import { cleanFileBytes, cleanFileName, cleanFileType, cleanFileUrl } from "./files.js";
-import { cleanListing, cleanTip } from "./receipt.js";
+import { cleanListing, cleanThingSold, cleanTip } from "./receipt.js";
 
 export const SIGNER_PROTOCOL = "nswp-signer";
 export const SIGNER_VERSION = 1;
@@ -433,7 +433,10 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "pay" && cleanInvoice(d.invoice)) return { t: "pay", id: d.id, invoice: cleanInvoice(d.invoice) };
   if (d.t === "file-pick") return { t: "file-pick", id: d.id };
   if (d.t === "tip" && cleanTip(d.sats) !== null && (d.to === undefined || isHex64(d.to))) return { t: "tip", id: d.id, sats: cleanTip(d.sats)!, ...(isHex64(d.to) ? { to: d.to } : {}) };
-  if ((d.t === "buy" || d.t === "have") && cleanListing(d.listing)) return { t: d.t, id: d.id, listing: cleanListing(d.listing) };
+  // A listing: a seller's own (30078), or a thing's own note sold through a platform (its own kind; protocol/10, "A
+  // maker's own note as the listing").
+  const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
+  if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes)!, private: d.private !== false };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list as NostrEvent | null, ...(isHex64(d.add) ? { add: d.add } : { remove: d.remove as string }) };

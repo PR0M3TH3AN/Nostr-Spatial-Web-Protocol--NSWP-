@@ -192,7 +192,10 @@ section 5.6).
    `test-vectors/entitlement-v2.json`). Its `d` is `bitunlock:entitlement:v2:<fulfillmentId>`, and the holder is
    `holderPubkey`. A platform sale names `makerPubkey` and `platformTerms`, with the maker's own note as its
    coordinate. Nothing issues one yet.
-1. The four answers, in the Bag, for items, with `have` and `buy`, against the sandbox.
+1. The four answers, in the Bag, for items, with `have` and `buy`, against the sandbox. **Built (2026-12-03):** core
+   `readThingForSale`, sdk `createSelling` and the Bag; `buy` and `have` take a thing's own coordinate. Tried against
+   BitUnlock's sandbox (`trials/selling-sandbox.ts`) and in the Grove (`trials/selling-in-a-world.mjs`). For real,
+   BitLogin's listing check must take a maker's own-kind note, and its `have` answer by that coordinate.
 2. The same for hats, in "Your look".
 3. The receipt beside a held or worn thing, and every kit's check, in the Three.js kit.
 4. The same through the engine script, and Godot with it.

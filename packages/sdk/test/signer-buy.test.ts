@@ -129,7 +129,9 @@ describe("buying a listing, and asking what is held", () => {
   });
 
   it("asks for nothing that isn't a listing, or while nobody is signed in here", async () => {
-    for (const not of ["", "a lantern", `37300:${seller}:a-world`]) {
+    // A thing's own coordinate is a listing when a platform sells it (a hat's 37303, a world's 37300); one of no
+    // addressable kind (1, 20000) never is.
+    for (const not of ["", "a lantern", `1:${seller}:a-note`, `20000:${seller}:a-thing`]) {
       expect(await signer.buy(not)).toBeNull();
       expect(await signer.have(not)).toBeNull();
     }
