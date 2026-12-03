@@ -6,6 +6,9 @@ import { measureGlb, MODEL_BUDGET, readGlb, tintSlot } from "../src/index.js";
 
 const models = join(__dirname, "..", "..", "..", "sites", "items", "models");
 const files = readdirSync(models).filter((f) => f.endsWith(".glb"));
+// The twelve hats (sites/items/hats.json) share the folder; theirs is a hat's own check (make-items, HAT_BUDGET), and a
+// hat's one clip, `idle`, is not a blaster's.
+const hatFiles = new Set((JSON.parse(readFileSync(join(models, "..", "hats.json"), "utf8")) as { model: { sha256: string } }[]).map((h) => `${h.model.sha256}.glb`));
 
 /** A binary glTF from its JSON part and whatever binary goes with it. */
 const glb = (json: unknown, bin = new Uint8Array(0)): Uint8Array => {
@@ -41,7 +44,7 @@ describe("a model file, read before anything draws it", () => {
       if (!read.ok) continue;
       expect(read.count.triangles).toBeGreaterThan(0);
       expect(read.count.triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles);
-      if (read.count.animations.length) {
+      if (read.count.animations.length && !hatFiles.has(f)) {
         animated++;
         // Every blaster there has been has these two; the one with a magazine that empties has its poses too,
         // and no more than the eight a model may bring.
