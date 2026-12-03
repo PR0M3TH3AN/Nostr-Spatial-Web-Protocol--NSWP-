@@ -1,6 +1,6 @@
 {
   "kind": 37303,
-  "created_at": 1795195780,
+  "created_at": 1796266668,
   "tags": [
     [
       "d",
@@ -41,12 +41,24 @@
       "hand-right"
     ],
     [
+      "grip",
+      "0 0.417 -0.025",
+      "0 0 1",
+      "0 -1 0",
+      "wrap",
+      "closed=0.8"
+    ],
+    [
+      "carry",
+      "side"
+    ],
+    [
       "alt",
       "Item: Brass lantern"
     ]
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "92484ed931092823542db76e3631022ec8219f7f3fd01b3fa0756bd9a5c91353",
-  "sig": "dd48abbd882c42b0dd42dbf49545cd24dc86610e9c5e4795dc39bbf863c1dab6d9ab49196dbd2c1f02dd400f306d513070d49346fb48228a76e625aae8b36ab8"
+  "id": "7c87925cff586fd9acd70f159a8a20d3bc12d5b6c8a952154f90a5c00aa98a07",
+  "sig": "3b30cbcd9612c7a494131613ac50a696fd8a64b315ff3442d6b844f5c2318015b2fe845d609d731443a4f5551b4a72d648c30b1ab83bb8157f6b4eb0104c7974"
 }

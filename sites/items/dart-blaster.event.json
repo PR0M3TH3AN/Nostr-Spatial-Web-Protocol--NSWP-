@@ -1,6 +1,6 @@
 {
   "kind": 37303,
-  "created_at": 1795234465,
+  "created_at": 1796266668,
   "tags": [
     [
       "d",
@@ -25,6 +25,16 @@
       "0.075 0.24 0.306"
     ],
     [
+      "clip",
+      "reload",
+      "reload"
+    ],
+    [
+      "clip",
+      "rounds",
+      "pose#"
+    ],
+    [
       "behavior",
       "holdable"
     ],
@@ -35,8 +45,8 @@
     ],
     [
       "script",
-      "https://grove.bitblocks.network/items/665b06840668a25803caacfa80de39c9b06f7bec9e6b8526f24be0576a7c414e.js",
-      "665b06840668a25803caacfa80de39c9b06f7bec9e6b8526f24be0576a7c414e"
+      "https://grove.bitblocks.network/items/214aba9d880773469224f82b45b77fe00a23ca2de75e6ff311f5a7dc84c1a3b5.js",
+      "214aba9d880773469224f82b45b77fe00a23ca2de75e6ff311f5a7dc84c1a3b5"
     ],
     [
       "sound",
@@ -103,7 +113,36 @@
       "drops=fall",
       "strikes=hit",
       "tells=tick",
-      "trail=0.22"
+      "trail=0.22",
+      "speed=40",
+      "stick=3",
+      "spread=0.015"
+    ],
+    [
+      "rounds",
+      "dart",
+      "5",
+      "reload=1.4"
+    ],
+    [
+      "plays",
+      "held",
+      "equip"
+    ],
+    [
+      "plays",
+      "use",
+      "fire"
+    ],
+    [
+      "plays",
+      "reload",
+      "reload"
+    ],
+    [
+      "plays",
+      "away",
+      "unequip"
     ],
     [
       "effect",
@@ -139,12 +178,36 @@
       "#35f0e0"
     ],
     [
+      "grip",
+      "0.023 0.059 0.11",
+      "-1 0 0",
+      "0 -0.25 -1",
+      "wrap",
+      "trigger=0 0.095 0.053"
+    ],
+    [
+      "grip",
+      "0 -0.021 0.116",
+      "0 1 0",
+      "1 0.25 0",
+      "flat",
+      "closed=0.5"
+    ],
+    [
+      "carry",
+      "aimed"
+    ],
+    [
+      "muzzle",
+      "0 0.144 -0.153"
+    ],
+    [
       "alt",
       "Item: Dart blaster"
     ]
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "64d22e95b7cf0841a65fffbb763279e8272260af3c62641775b7fe90fc4f10fa",
-  "sig": "414b9288dc1c1aaab5994bafcba451fc18baa163879f34cc9224fc60d0d7834ab7c0e3beaa913fb7d95fc56e402ff986508147da833be2c64dbd83d5c5b05e02"
+  "id": "ff5f1b052fcf9872555b00cee7e9a3168dd947c64b6d460007ab2fa1b5ae86e7",
+  "sig": "77f9a09fbf6ae4059a980f0e8db3c5ec4b253a48c479dcf67945e622caceb86d9aed5ab2c8558eeb7e3a90d77fbe2a50e11cce83b3678e0f8229252b21446b60"
 }
