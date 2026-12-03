@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Paid items, step 2: a paid hat in "Your look"** (docs/plans/selling-a-paid-item-and-skin.md; stage 2, closed by `SELLING_OPEN`).
+  - The Bag's `hats()` and `hatsOffered()` give a hat for sale that isn't theirs its `price`, and the Bag gains `buy`.
+  - "Your look" shows the price on the Hat row. One press tries the hat on the preview: on their own body, worn for nobody, taken off at a second press, "Done" or the menu closing. "Buy" under it buys on the sign-in address's own panel, and then it is worn through the Bag's `wear`, which wears no paid hat that isn't theirs. `LookHats` gains `price`, `buy` and `modelOf`.
+  - Tried in the Grove against BitUnlock's own sandbox (`trials/selling-a-hat.mjs`): the Crown, one of our hats' words, signed with the sandbox's public test maker key and registered there. It was tried on, then bought from the sandbox, the plan holding to the note read (`listingEventId`), the legs as the kit splits them, and worn.
+  - The Grove's trial look editor can take the Bag's own hats (`__nswpTrial.lookEditor.fromBag`) and name its stand-in visitor (`__nswpTrial.me`), on a local host only, and has a `wearing` hook.
+
 - **Selling closed until the owner says: `SELLING_OPEN`** (a kit constant, false). While it is false, `createSelling` treats every thing as free: nothing is asked of a sign-in address and nothing bought. A thing whose note says it is for sale is shown, held and worn as any thing is, with no price and no "Buy". The kit's own worlds hand their Bag no selling at all. Only a trial on a local host opens it (`open: true`, `__nswpTrial.selling`). The engine script and Godot never wire selling. Tested closed in `selling.test.ts`. The plan names what must be settled first, the platform a world sells through among them.
 
 - **Paid items, step 1: a thing for sale, in the Bag** (docs/plans/selling-a-paid-item-and-skin.md; stage 2, pretend sats).

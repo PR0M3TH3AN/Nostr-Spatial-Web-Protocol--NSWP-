@@ -168,6 +168,73 @@ describe("Your look", () => {
     expect(t.editor.preview.info().drawn).toBe(0);
   });
 
+  it("tries a hat for sale on the preview, wears nothing until it is bought, and wears it once it is", async () => {
+    // docs/plans/selling-a-paid-item-and-skin.md, step 2: a paid hat in "Your look". Its price on its row; a press tries it
+    // on their own preview only; "Buy" is their sign-in address's panel; bought, it is worn through the page's own wear.
+    const controls = createControls({ title: "A world" });
+    const kept: Look = generatedLook("paid hat test");
+    let wearing = "";
+    let theirs = false;
+    let buyWorks = false;
+    const worn: string[] = [];
+    const bought: string[] = [];
+    const CROWN = `37303:${"a".repeat(64)}:crown`;
+    const said: string[] = [];
+    controls.onSay((t) => void said.push(t));
+    const editor = addLookEditor(controls, {
+      look: () => kept,
+      save: () => {},
+      hats: () => ({
+        list: [{ item: CROWN, title: "Crown", ...(theirs ? {} : { price: "1,000 sats" }) }],
+        wearing,
+        // As the Bag's wear does: a paid hat that isn't theirs is refused.
+        wear: async (item) => (item && !theirs ? { ok: false, said: "Buy it first." } : (worn.push(item), (wearing = item), { ok: true, said: "On." })),
+        buy: async (item) => (bought.push(item), buyWorks ? ((theirs = true), { ok: true, said: "Crown is yours, in every world." }) : { ok: false, said: "Not bought: nothing was charged for Crown." }),
+        modelOf: async () => null,
+      }),
+    });
+    const labels = () => controls.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label);
+    const press = async (id: string) => {
+      expect(controls.run(id), id).toBe(true);
+      for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0));
+    };
+    await press("your-look-part-hat");
+    expect(labels()).toContain("Crown · 1,000 sats");
+    expect(labels()).not.toContain("Buy Crown · 1,000 sats");
+    // Tried on: on their preview only. Nothing is worn, and "Buy" is offered.
+    await press("your-look-hat-0");
+    expect(worn).toEqual([]);
+    expect(said.at(-1)).toBe("Trying Crown on: only you see it. Buy it to wear it, 1,000 sats.");
+    expect(labels()).toContain("Buy Crown · 1,000 sats");
+    expect(editor.preview.info().hat).toBe("");
+    // A purchase that fails wears nothing.
+    await press("your-look-hat-buy");
+    expect([bought, worn, said.at(-1)]).toEqual([[CROWN], [], "Not bought: nothing was charged for Crown."]);
+    // Bought: worn, and the row is the hat's plain name.
+    buyWorks = true;
+    await press("your-look-hat-buy");
+    expect([worn, wearing, said.at(-1)]).toEqual([[CROWN], CROWN, "Crown is yours, in every world. You're wearing it."]);
+    expect(labels()).toContain("Crown");
+    expect(labels()).not.toContain("Buy Crown · 1,000 sats");
+  });
+
+  it("takes a tried hat off the preview when its choices are left, and shows it in the Hat row while it is on", async () => {
+    const controls = createControls({ title: "A world" });
+    const CROWN = `37303:${"a".repeat(64)}:crown`;
+    addLookEditor(controls, { look: () => generatedLook("try off"), save: () => {}, hats: () => ({ list: [{ item: CROWN, title: "Crown", price: "1,000 sats" }], wearing: "", wear: async () => ({ ok: false, said: "" }), buy: async () => ({ ok: false, said: "" }) }) });
+    const labels = () => controls.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label);
+    const run = async (id: string) => (controls.run(id), await new Promise((ok) => setTimeout(ok, 0)));
+    await run("your-look-part-hat");
+    await run("your-look-hat-0");
+    await run("your-look-done");
+    expect(labels()).toContain("Hat: None");
+    await run("your-look-part-hat");
+    await run("your-look-hat-0");
+    controls.signal("menuClose");
+    await run("your-look-done");
+    expect(labels()).toContain("Hat: None");
+  });
+
   it("lists their hats in a Hat row after On top: one press wears one, another takes it off, and nothing is kept in the look", async () => {
     const controls = createControls({ title: "A world" });
     const kept: Look = generatedLook("hat test");

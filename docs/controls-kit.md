@@ -1257,6 +1257,11 @@ in its card, and what they can choose of it:
   here, the line says so plainly, and the hat is still worn for the visit. The Bag tab never offers them. A hat is worn, not part of the look: it goes on at the press, through the
   page's own wearing (the Bag's), with nothing to keep. It shows on the preview, and on the body beside the menu in a
   headset.
+- a hat for sale that isn't theirs (the Bag's `hats()` gives its `price`, where selling is open): its row says the price.
+  One press tries it on the preview, on their own body for them alone, worn for nobody (a second press, "Done" or
+  closing the menu takes it off). "Buy" under it is their sign-in address's own panel (`LookHats.buy`, the Bag's `buy`).
+  Once bought it is worn, through the Bag's own `wear`, which wears no paid hat that isn't theirs. `modelOf` gives a
+  copy of any hat for the preview.
 
 A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. Both
 appear once something has changed, after every other row: a row never goes in above the others, where it would move
