@@ -33,7 +33,7 @@ A world can be anything: a game, an app, a gallery, a place to meet.
 
 | You have | Start from | Then read |
 |---|---|---|
-| Nothing yet, and you like JavaScript | **The world template** (Three.js): everything above is done, you change a scene | Its [README](https://github.com/PR0M3TH3AN/nswp-world-template#readme) and [AGENTS.md](https://github.com/PR0M3TH3AN/nswp-world-template/blob/main/AGENTS.md) |
+| Nothing yet, and you like JavaScript | **The world template** (Three.js): everything above is done, you change a scene | Its [README](https://github.com/PR0M3TH3AN/nswp-world-template#readme) and [RULES.md](https://github.com/PR0M3TH3AN/nswp-world-template/blob/main/RULES.md) |
 | A Godot 4 project | **The Godot addon**: `engines/godot/addons/nswp/` in the protocol's repository, [Nostr-Spatial-Web-Protocol--NSWP-](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-) | [docs/other-engines.md, "Godot"](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/other-engines.md#godot) |
 | A site already, in any engine | **The protocol**, and the engine script `engines/nswp-engine.js` in the same repository | [docs/add-your-site.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/add-your-site.md), then [docs/other-engines.md](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/blob/main/docs/other-engines.md) |
 

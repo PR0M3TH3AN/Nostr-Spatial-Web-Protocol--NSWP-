@@ -5,7 +5,7 @@ description: Use when there is no world yet, or a fresh copy of the world templa
 
 # Start a world
 
-Read the `bitportal-kit` skill first. Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+Read the `bitportal-kit` skill first. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 You need Node.js 22 or newer, and git.
 
@@ -23,7 +23,7 @@ cd my-world
 npm install
 ```
 
-Then read `AGENTS.md` in that folder, whole. Read the kit version as the `bitportal-kit` skill says.
+Then read `RULES.md` in that folder, whole, then `AGENTS.md`. Read the kit version as the `bitportal-kit` skill says.
 
 ## 2. Run it
 
@@ -53,7 +53,7 @@ Three places hold everything that is the owner's:
 | `src/scene.ts` and `src/scenes/` | The scene itself, in Three.js |
 | `world.json` | The facts about the world |
 
-Everything else is the template's. The table under "Where things are" in `AGENTS.md` says what you may do with each path. The `write-a-scene` skill covers the scene and the home.
+Everything else is the template's. The table under "Where things are" in `RULES.md` says what you may do with each path. The `write-a-scene` skill covers the scene and the home.
 
 Change only the lines you mean to in `world.json` and `home.json`. A tool that rewrites a file whole changes every line.
 
@@ -74,7 +74,7 @@ Set `d` before the owner makes the key. The template names the key file after `d
 
 Until the owner gives an address, leave the placeholder. `npm run check` only warns about it. `npm run preview` and `npm run sign` stop on it.
 
-The other fields under `"world"` are claims shown to visitors before they arrive. Keep them true. The values a lobby understands are in the table under "Honesty in `world.json`" in `AGENTS.md`. Two to take care with:
+The other fields under `"world"` are claims shown to visitors before they arrive. Keep them true. The values a lobby understands are in the table under "Honesty in `world.json`" in `RULES.md`. Two to take care with:
 
 - `audience` (`kids`, `general`, `adult`) is the owner's word. Ask them. Do not guess.
 - `owner`, beside `"world"`, is only ever a public key (`npub1...`). Never a secret key.

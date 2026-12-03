@@ -9,7 +9,7 @@ A world carries its own copy of the kit: the console and its controls, how a vis
 
 An old world is behind. It is not broken. What it misses is whatever was added since. Signing in, a visitor's look and the Airlock are never in a world, so those are always current.
 
-Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 ## Which kit a world has
 
@@ -57,7 +57,7 @@ In `package.json` it brings only the versions of the tools the template needs up
 
 What it never touches: `world.json`, `home.json`, `src/main.ts`, `src/scenes/`, `pictures/`, `sounds/`, the README.
 
-It does not replace `AGENTS.md`. After an update, the world's `AGENTS.md` may describe an older kit than the one in `vendor/`.
+It replaces `RULES.md`, the kit's rules, with the newest, so they never fall behind the kit in `vendor/`. It never touches `AGENTS.md`, the owner's. A world from before `RULES.md` gets it added, and the update says once that `RULES.md` now wins over the rules its `AGENTS.md` still holds. Its `CLAUDE.md` is replaced only while it is still the template's own; where the owner changed it, the update says to add `Read RULES.md first.`
 
 It changes files in the folder. It commits nothing, builds nothing, uploads nothing and announces nothing.
 

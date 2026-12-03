@@ -5,7 +5,7 @@ description: Use before calling a world done, or when asked how it behaves on a 
 
 # Check a world in every mode
 
-A visitor can be at a desk, on a phone's touch screen, or in a headset. A world must work in all three. Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+A visitor can be at a desk, on a phone's touch screen, or in a headset. A world must work in all three. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 Be exact about what you checked and how. An emulated headset is not a headset. If nobody has seen the result on a real device, say so plainly.
 
@@ -40,7 +40,7 @@ Open the address it prints, such as `http://127.0.0.1:5173/`. Add `?xr=emulate` 
 - `controls.view()` lists everything a visitor can press. `controls.run("turn")` presses one by its id.
 - `console.describe()` says what the headset console shows. `console.pressLabelled("View")` presses something on it by its words.
 
-These are listed under "How to work" in `AGENTS.md`.
+These are listed under "How to work" in `RULES.md`.
 
 **5. The live site,** once the owner has put it online. This only reads:
 

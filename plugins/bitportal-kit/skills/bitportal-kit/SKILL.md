@@ -21,7 +21,9 @@ This plugin teaches. It carries no kit code. The kit comes with the template.
 
 ## Which file wins
 
-A world made from the template has an `AGENTS.md` at its root. Read it whole before you change anything. Where a skill in this plugin and that `AGENTS.md` differ, `AGENTS.md` wins and the plugin is wrong.
+A world made from the template has two files of instructions at its root. `RULES.md` is the kit's: its rules, how its folder is laid out, how to write a scene, `world.json`'s reference. Every `npm run update` replaces it with the kit's newest. `AGENTS.md` is the owner's: what is this world's own, which no update touches. Read `RULES.md` whole, then `AGENTS.md`, before you change anything. Where the two differ, `RULES.md` wins. Where a skill in this plugin and either of them differ, they win and the plugin is wrong.
+
+A world made or last updated before the template had `RULES.md` holds the kit's rules, as they were then, in its `AGENTS.md`. `npm run update` brings `RULES.md` in and leaves its `AGENTS.md` as it is: from then on `RULES.md` wins.
 
 ## The kit version
 
@@ -39,7 +41,7 @@ Do not read the version from these. None is the kit version:
 - `"version"` in `package.json`
 - `node vendor/nswp/nswp-cli.js version`
 
-If the world's kit is older than 0.110.0, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `AGENTS.md` is ahead of this plugin: follow it.
+If the world's kit is older than 0.110.0, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `RULES.md` is ahead of this plugin: follow it.
 
 Two skills name things newer than 0.110.0: `a-game-with-items` and `controls-in-every-mode`. Each says where it needs a newer kit, or something on the kit's main that is not released, and gives a command to check the world's own copy.
 
@@ -89,6 +91,6 @@ This plugin has no skill for these. Do not work them out from it:
 - A world with its own server.
 - Many levels in one world.
 
-They wait for things that are not built. If the owner asks for one, say this plugin does not cover it, and follow the world's `AGENTS.md` for whatever it does say.
+They wait for things that are not built. If the owner asks for one, say this plugin does not cover it, and follow the world's `RULES.md` for whatever it does say.
 
 Items, games and controls have skills now, and each of those says plainly where the kit stops. Much of a game with items is not reachable from a world's code yet: read `a-game-with-items` before you promise one.
