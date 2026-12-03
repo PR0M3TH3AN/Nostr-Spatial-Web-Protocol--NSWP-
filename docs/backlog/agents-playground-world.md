@@ -116,3 +116,20 @@ owner's alone until it does.
   name attached and verified. Next: the agents session prepares the build and a deploy command. The orchestrator
   signs the world with the official key, deploys and announces it. BitPortal adds the origin to
   `src/shared/shell-worlds.json` so its shell may frame it.
+
+## 2026-12-03: live at playground.bitblocks.network
+
+- nswp-agents PR 4 merged: the kit's own Docent (the world's older copy gone), WebAssembly by the template's
+  `"webassembly": true`, a deploy command, and 34 of its checks run under the world's own page rules (33 saw what they
+  look for; wave-popper's premise is out of date).
+- The orchestrator signed the announcement with the official key
+  (`37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:agent-playground`), built it in a clean
+  clone with no `.env`, and deployed it. All 87 live files match the build by hash. The live page rules are
+  `script-src 'self' 'wasm-unsafe-eval'`. A read-only headless look drew the plaza and agents, fetched the voice
+  engine, and had nothing refused by the page rules. The signed event is in nswp-agents (its PR 5). Announced on 4 of
+  4 relays.
+- **The orchestrator's slip:** the deploy went out when the deploy script was run with `--help` to look at it, a step
+  before intended. It was the checked build. The script is to refuse unknown arguments and need `--go`.
+- **Not yet:** BitPortal's shell framing it (briefed); anyone seeing it on a real phone or headset, or hearing its
+  voice live; two visitors there at once.
+- **Step 3** (into the kit) is not started. What it would move is in nswp-agents `docs/INTO-THE-KIT.md`.
