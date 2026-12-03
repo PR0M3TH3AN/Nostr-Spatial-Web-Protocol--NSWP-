@@ -3,8 +3,13 @@
 - **Asked:** found by the orchestrator on 2026-11-21, a day when another
   session's long compile kept the machine's load near 30.
 - **Who:** the NSWP builder.
-- **State:** building (the NSWP builder, 2026-12-03). The two that stopped 0.115.0's deploy are fixed (below). The
-  rest of "Done looks like" is not yet done.
+- **State:** done (merged as NSWP 978, 2026-12-03; the orchestrator's word, the same day).
+  - **The fixed tests:** the two that stopped 0.115.0's deploy (below) pass 10 runs of 10 beside sixteen busy
+    processes, at a load of 13 to 22. The bridge and relay-book tests named here pass 5 of 5 under the same load.
+  - **The ten full gates were not run.** The orchestrator dropped that part of "Done looks like" on 2026-12-03:
+    rule 16 keeps full gates for releases. The runs under load are the evidence.
+  - **From now on:** each release's prepare gate is the standing check. A busy-machine failure that stops a
+    release goes to the NSWP builder with the test's name.
 
 With the machine busy, a gate failed on tests that had nothing to do with
 the change being merged, and passed when run again. Each such failure costs
