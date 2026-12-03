@@ -89,9 +89,14 @@ the note it read. So a changed note **can't be sold until it is registered again
   service): it says so plainly before signing. "This is for sale. Once you publish this, it can't be sold until it is
   registered again: use 'Sell this' in the game, or register it before you publish." It doesn't stop the signing: a
   maker may mean to take it off sale.
+- **A registration holds to one version of the note (settled with BitUnlock, its `PLATFORM_SELLING_SHAPES.md` at
+  8a20055, 3.1a).** The quote's plan carries `listingEventId`, the event id of the note that was registered, and the
+  sign-in address compares it with the note it read. So "changed" means exactly this: the note a kit read isn't the
+  one registered.
 - **What a buyer's kit shows meanwhile.** The kit can't see what was registered, so it shows the note's price as
-  usual. At "Buy", where the sign-in address answers that the thing isn't for sale as it stands, the row says "Not for
-  sale right now: its maker changed it", and stays so for the visit. Nobody is charged, and nothing is half bought.
+  usual. At "Buy", where the sign-in address answers that the note it read isn't the one registered, the row says
+  "Not for sale right now: its maker changed it", and stays so for the visit. Nobody is charged, and nothing is half
+  bought.
 - **What was bought stays bought.** A receipt names the thing by its coordinate, not one version of its note. A hat
   bought before its maker gave it a new model is still theirs, and is drawn with the new one.
 
@@ -108,13 +113,23 @@ section 5.6).
   nothing, as with an item a world refuses today.
 - **A receipt taken back (decided, the orchestrator, 2026-12-03).** Others' kits never ask BitUnlock about one
   receipt: a call for each would tell BitUnlock who stands in a room with whom. And many receipts never run out, so
-  "until it runs out" could be for ever. Instead, every kit reads **one signed list of cancelled receipts** from
-  BitUnlock, keeps it for a while (about an hour), and refuses any receipt on it. Cancelling is rare, so the list is
-  short, and reading it says nothing about anyone. What identifies a receipt on it without exposing it (a hash of its
-  fulfillment id, say) is a shape for BitUnlock to propose, and the orchestrator asks for it. The holder's own kit
-  still asks about its own receipt, as the front room does, and puts the thing away where it was taken back.
-- **Until that list exists,** others draw a cancelled receipt shown by a page that lies. That is accepted for stage
-  2's pretend sats only, and not for real sats.
+  "until it runs out" could be for ever. Instead, every kit reads **one signed list of cancelled receipts** and
+  refuses any receipt on it. Cancelling is rare, so the list is short, and reading it says nothing about anyone.
+- **The list (settled with BitUnlock, its `PLATFORM_SELLING_SHAPES.md` at 8a20055, 6a):**
+  - **Where:** a replaceable note signed by BitUnlock's service key, kind 30078, `d` `bitunlock:cancelled:v1`. Read
+    from `GET /v1/cancelled`, or from relays.
+  - **What it says:** its content is `{ v, issuedAt, validUntil, cancelled }`. Each entry of `cancelled` is
+    `[mark, expiresAt]` or `[mark]`.
+  - **The mark:** the first 16 bytes of sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
+    receipt without saying whose, or what it was for.
+  - **Keeping it:** a kit keeps the newest copy whose signature it checked, never an older one, until its `validUntil`
+    (24 hours).
+  - **Past `validUntil` with no newer copy,** a kit draws nothing paid on others: it can't tell then whether a receipt
+    was taken back.
+  - **The holder's own things** are still checked by their own kit, through the status route, as the front room does.
+    So a visitor sees their own cancelled thing put away even where the list hasn't caught up.
+- **Until a kit reads that list,** others draw a cancelled receipt shown by a page that lies. That is accepted for
+  stage 2's pretend sats only, and not for real sats.
 - A person may turn showing receipts off for themselves (decided in 7.3). Then nobody sees them holding or wearing a
   paid thing. The Bag and "Your look" say so where it is off.
 - A receipt names the buyer's key and the listing, and nothing else of what they own. Others already see what they
@@ -160,6 +175,11 @@ section 5.6).
   stage 3. Noted, not built.
 - **The share for the world a thing was sold in** (`place`) is BitLogin's panel's to say, and BitUnlock's to check. The
   kit sends nothing for it.
+  - **Settled with BitUnlock (8a20055):** the quote carries `placeWorld`, the world's coordinate (`37300:<key>:<d>`),
+    and `placePubkey`, the key it is paid at.
+  - **Read beforehand:** BitUnlock reads each allowed shop's `stock` tags and its manifest's `share` ahead of time,
+    never during a sale.
+  - **Never stops a sale:** a place share that isn't paid falls to the maker.
 - **A gift, and a thing given with no price** wait for BitUnlock's ways for them (section 9.9).
 
 ## Order, once the shapes are settled
