@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look": no row under the pointer, and the picture sooner** (BitPortal's live look at kit 0.117.0; docs/backlog/your-look-over-a-world-in-a-headset.md).
+  - "Keep this look" and "Back" now appear after every other row, never above the swatches. Before, the first pick put them above the swatches, and the next press, aimed at a swatch, kept the look.
+  - "Your own" is offered from the look they keep, so picking a listed colour no longer takes it away and moves every swatch after it.
+  - The Docent's file is asked for 3 s after the editor is made (`LOOK_DOCENT_EARLY_MS`), or at once when the menu comes up. Before, it was asked for only when the card first drew, so the card showed its letter until the file came (5 to 8 s live).
+  - Tested in `packages/sdk/test/look-editor.test.ts` (2 new tests, both failing on the old code). `docs/controls-kit.md` says so.
+
 - **A tried item's own files on a plain-http page** (docs/backlog/items-made-by-strangers.md, slice 4's kit part). `createItems({ trying })` now fetches a file named on the page's own host from the page itself, at that file's path, whatever the page's scheme and port. Before, it fetched the https address as written, which the world template's `npm run dev` (http://127.0.0.1:5173) doesn't serve, so a tried item there was drawn as a marker. Still checked by hash, and still only on a host `isTryingHost` takes. Tested in `packages/sdk/test/item-trying.test.ts`; protocol/17-items.md and docs/controls-kit.md say so.
 
 ## 0.117.0
