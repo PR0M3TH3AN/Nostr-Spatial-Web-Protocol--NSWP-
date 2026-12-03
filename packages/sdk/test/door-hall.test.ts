@@ -140,6 +140,25 @@ describe("a hall of doors", () => {
     again.dispose();
   });
 
+  it("says it's the end as soon as the feed has said so, however far from the end the visitor stands: 13 doors", async () => {
+    const { createDoorHall, HALL_WORDS } = await import("../src/door-hall.js");
+    for (const [size, pages] of [[13, 1], [10, 2], [5, 3]] as const) {
+      const f = feeder({ size, pages, doorOf: (i) => door(i, { pictureNow: false }) });
+      const hall = createDoorHall({ feed: f.feed });
+      const said = `${size}×${pages}`;
+      // Stepped while the pages come, then not again: a page that stands still until the visitor moves.
+      for (let k = 0; k < pages; k++) {
+        hall.update(0.016, head(0));
+        await flush();
+      }
+      expect(hall.info(), said).toMatchObject({ state: "done", doors: size * pages, says: HALL_WORDS.end });
+      // Its sign as drawn: the end's words, not "More doors are on their way".
+      const signs = (hall.group.getObjectByName("hall-beyond")?.children ?? []).filter((o) => (o as { isSprite?: boolean }).isSprite);
+      expect(signs.map((s) => s.userData.words), said).toEqual([HALL_WORDS.end]);
+      hall.dispose();
+    }
+  });
+
   it("fetches a picture whose pictureNow is false only at that door's own press: every request counted", async () => {
     const { createDoorHall, HALL_PICTURES_MOST, HALL_WORDS } = await import("../src/door-hall.js");
     const f = feeder({ doorOf: (i) => door(i, { pictureNow: i % 3 === 0 }) });
