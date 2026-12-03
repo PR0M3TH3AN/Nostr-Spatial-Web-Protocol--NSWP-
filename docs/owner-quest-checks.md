@@ -46,26 +46,21 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **C. Your own steps, with your keys**
 
-12. **Sign the six starter items again.** (I can run this for you: tell me
-    the path to your publisher key file, and whether to publish right after or
-    show you the signed items first.) Their live descriptions don't
-    have the grips, or the blaster's rounds and newer script. From the NSWP
-    main folder, with your publisher key file (never shown or pasted to
-    anyone):
+12. **Save your official key, then sign the six starter items again.** Your
+    official key is `npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`,
+    the one that already signs every world and item ("Lets just use that one",
+    2026-12-02), so nothing moves to another key. First, in your own terminal
+    in the NSWP main folder:
 
     ```bash
-    nswp sign-item sites/items/items.json --key-file <your publisher key> --out-dir sites/items
+    node scripts/save-key.mjs
     ```
 
-    then publish each signed item, which is public and for good:
-
-    ```bash
-    nswp publish sites/items/dart-blaster.event.json
-    ```
-
-    (and the same for `brass-lantern`, `lantern-seedling`, `old-book`,
-    `paper-pinwheel` and `tin-mug`). Tell me when it's done, so I can
-    commit the newly signed files.
+    Paste that key's nsec when it asks (nothing shows), and answer `y` only
+    if it shows `npub123he77…`. Then I can sign the six items for you through
+    `scripts/sign-as.mjs` when you say so. Their live descriptions don't have
+    the grips, or the blaster's rounds and newer script. Publishing them
+    afterwards is public and for good, and stays your word.
 13. **The twelve hats: not ready for you yet.** The artist's models exist,
     but their item descriptions and where their files are served from come
     first. That is the builder's to prepare; I'll tell you when they're
