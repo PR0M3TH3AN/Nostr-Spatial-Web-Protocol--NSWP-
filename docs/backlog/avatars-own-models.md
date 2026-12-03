@@ -117,3 +117,12 @@ kit should teach (`kit-plugin-on-tessera`). What a builder can do today:
 a scene's `figureStyle` (material, palette, what is left out). A visitor's
 own model is this entry, still parked; the plugin's second cut waits for
 it. A look for agents is `a-look-for-agents`.
+
+## 2026-12-03: kept, beside the Docent
+
+When the Docent became everyone's default body, the owner said of own
+models: "No people should be able to still upload and create their own
+model skins for their body, unless the world they are in overrides it.
+The docent should just be the default." "Your look" in the game's menu
+(`docent-as-the-player`, phase 3) keeps a place for choosing your own
+model, and its preview shows whichever body others will see.
