@@ -5470,6 +5470,21 @@ var NSWP = (() => {
     finish: ["matte", "gloss", "sheen"]
   };
   var LOOK_COLORS = ["color", "accent", "light"];
+  var LOOK_EYES = ["picture", "mark"];
+  var LOOK_CHESTS = ["banner", "picture", "mark"];
+  var SCREEN_EMOJI_BYTES = 32;
+  var oneEmoji = (value) => {
+    if (typeof value !== "string" || value !== value.trim())
+      return "";
+    const got = emojiOnly(value);
+    return got && got.length === 1 && got[0] === value && new TextEncoder().encode(value).length <= SCREEN_EMOJI_BYTES ? value : "";
+  };
+  function cleanEye(value) {
+    return typeof value === "string" && LOOK_EYES.includes(value) ? value : oneEmoji(value);
+  }
+  function cleanChest(value) {
+    return typeof value === "string" && LOOK_CHESTS.includes(value) ? value : oneEmoji(value);
+  }
   var HEX_COLOR = /^#[0-9a-f]{6}$/;
   var MARK = /^[0-7][0-9a-f]{3}$/;
   function hsl(h, s, l) {
@@ -5498,6 +5513,9 @@ var NSWP = (() => {
       shoulders: pick(LOOK_PARTS.shoulders, 13),
       pattern: pick(LOOK_PARTS.pattern, 14),
       finish: pick(LOOK_PARTS.finish, 15),
+      // Not drawn from the seed: what a person's own screens show, until they choose.
+      eye: LOOK_EYES[0],
+      chest: LOOK_CHESTS[0],
       mark: markFor(seed)
     };
   }
@@ -5518,7 +5536,13 @@ var NSWP = (() => {
     for (const [key, value] of Object.entries(choices)) {
       if (key === "mark")
         continue;
-      if (LOOK_COLORS.includes(key)) {
+      if (key === "eye" || key === "chest") {
+        const clean3 = key === "eye" ? cleanEye(value) : cleanChest(value);
+        if (clean3)
+          look[key] = clean3;
+        else
+          warnings.push(key);
+      } else if (LOOK_COLORS.includes(key)) {
         if (typeof value === "string" && HEX_COLOR.test(value.toLowerCase()))
           look[key] = value.toLowerCase();
         else
@@ -5533,6 +5557,7 @@ var NSWP = (() => {
     }
     return { look, warnings };
   }
+  var LOOK_FIELDS = [...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"];
   var LOOK_LIMITS = { chars: 600, seedChars: 64 };
   function decodeLook(text2) {
     const c = new Collector();
@@ -5556,6 +5581,27 @@ var NSWP = (() => {
     for (const w of warnings)
       c.warn("unknown_value", w, `Ignoring an unknown value for "${w}".`);
     return c.result({ look, seed });
+  }
+  function docentScreens(look, member, now, shown4 = {}) {
+    const pictures = shown4.pictures !== false && !member.guest;
+    const chat = shown4.chat !== false;
+    const mark = { shows: "mark" };
+    const screen = (said3, has2) => {
+      if (said3 === "picture")
+        return pictures && has2.picture ? { shows: "picture" } : mark;
+      if (said3 === "banner")
+        return pictures && has2.banner ? { shows: "banner" } : mark;
+      if (said3 === "mark")
+        return mark;
+      const emoji = oneEmoji(said3);
+      return emoji && chat ? { shows: "emoji", emoji } : mark;
+    };
+    const has = { picture: !!member.picture, banner: !!member.banner };
+    const said2 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
+    const written = member.written && member.written.until > now ? said2(member.written.emoji) : "";
+    const face = said2(member.face);
+    const eye = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
+    return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
   }
 
   // packages/core/dist/arrival.js
@@ -55360,17 +55406,17 @@ if (fuv.x <= 1.0) {
     }
     return got;
   }
-  function emojiDots(emoji) {
+  function emojiDots(emoji, dots = EYE_DOTS) {
     if (typeof document === "undefined") return null;
     const canvas = document.createElement("canvas");
-    [canvas.width, canvas.height] = EYE_DOTS;
+    [canvas.width, canvas.height] = dots;
     const g = canvas.getContext("2d");
     if (!g) return null;
     g.fillStyle = "#0a0f15";
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    g.font = `${Math.round(dots[1] * (20 / 24))}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     g.fillText(emoji, canvas.width / 2, canvas.height / 2 + 1);
     return canvas;
   }
@@ -58646,14 +58692,20 @@ if (fuv.x <= 1.0) {
       if (!showsChat()) for (const a of avatars.values()) dropBubble(a);
       for (const a of avatars.values()) paintFace(a);
     });
+    const picturesOnDocents = () => d.pictures !== false && showsPictures();
     const paintFace = (a) => {
       const f = a.figure;
       if (!isDocent(f)) return;
-      const now = Date.now();
-      const written = a.faceWritten && a.faceWritten.until > now ? a.faceWritten.emoji : "";
-      const emoji = showsChat() ? written || (a.member.face ?? "") : "";
-      a.faceShown = emoji;
-      f.setFace((emoji ? emojiDots(emoji) : null) ?? a.facePicture ?? null);
+      const { eye, chest } = docentScreens(a.member.look, { picture: a.member.picture, banner: a.member.banner, guest: a.member.guest, face: a.member.face, written: a.faceWritten }, Date.now(), { pictures: picturesOnDocents(), chat: showsChat() });
+      a.faceShown = eye.shows === "emoji" ? eye.emoji : "";
+      f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? a.facePicture ?? null : null);
+      const from = chest.shows === "emoji" ? chest.emoji : chest.shows === "banner" ? a.chestBanner ?? null : chest.shows === "picture" ? a.chestPicture ?? null : null;
+      const shown4 = chest.shows === "emoji" ? chest.emoji : chest.shows;
+      if (a.chestShown === shown4 && a.chestFrom === from && a.chestOn === f) return;
+      a.chestShown = shown4;
+      a.chestFrom = from;
+      a.chestOn = f;
+      f.setChest(typeof from === "string" ? emojiDots(from, CHEST_DOTS) : from);
     };
     const faceFromChat = (a, text2) => {
       const emoji = emojiOnly(text2)?.[0];
@@ -58666,7 +58718,7 @@ if (fuv.x <= 1.0) {
     const showDocentScreens = (a) => {
       const f = a.figure;
       if (!isDocent(f)) return;
-      const may = d.pictures !== false && showsPictures() && !a.member.guest;
+      const may = picturesOnDocents() && !a.member.guest;
       const show = (address, dots, set) => {
         if (!may || !address) return set(null);
         void loadPictureDots(address, dots[0], dots[1]).then((c) => {
@@ -58677,7 +58729,15 @@ if (fuv.x <= 1.0) {
         a.facePicture = c;
         paintFace(a);
       });
-      show(a.member.banner, CHEST_DOTS, (c) => f.setChest(c));
+      show(a.member.banner, CHEST_DOTS, (c) => {
+        a.chestBanner = c;
+        paintFace(a);
+      });
+      show(a.member.look.chest === "picture" ? a.member.picture : void 0, CHEST_DOTS, (c) => {
+        a.chestPicture = c;
+        paintFace(a);
+      });
+      paintFace(a);
     };
     const dropPicture = (a) => {
       if (!a.picture) return;
@@ -59672,6 +59732,7 @@ if (fuv.x <= 1.0) {
             stance: isDocent(a.figure) ? docentStance(a.figure) : null,
             screens: isDocent(a.figure) ? a.figure.showing : null,
             faceEmoji: a.faceShown ?? "",
+            chestShows: a.chestShown ?? "",
             guest: a.member.guest,
             identity: a.member.identity ?? null
           };

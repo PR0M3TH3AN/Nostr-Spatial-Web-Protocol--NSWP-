@@ -1,5 +1,5 @@
 {
-  "description": "Looks (protocol/05-looks.md). `generated`: the look and mark every implementation must work out from a seed; `grid` is the mark as five rows, # lit. `inline`: the short form that travels, with what a reader must make of it. `avatarEvents`: the same tags read under two keys. `budget` and `heightLimits`: what a look's own model is held to. `models`: what a look note's `model` names (`expect` null: no model may be worn). `heights`: how tall a model is drawn, from what was asked and a world's `avatar.height` (null: none given).",
+  "description": "Looks (protocol/05-looks.md). `generated`: the look and mark every implementation must work out from a seed; `grid` is the mark as five rows, # lit. `inline`: the short form that travels, with what a reader must make of it. `avatarEvents`: the same tags read under two keys. `budget` and `heightLimits`: what a look's own model is held to. `models`: what a look note's `model` names (`expect` null: no model may be worn). `heights`: how tall a model is drawn, from what was asked and a world's `avatar.height` (null: none given). `eyes` and `chests`: what a look's `eye` and `chest` may be besides one emoji, the first the default. `screens`: what a Docent's eye and chest show (`docentScreens`), from the look's two, the member (their picture and banner, a guest, `/face`, an emoji written alone in the room until a time) and what this viewer shows (`pictures`, `chat`), at `now`: the eye, an emoji written just now, then `/face`, then the look, then the mark; the chest, the look then the mark.",
   "generated": [
     {
       "seed": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
@@ -15,6 +15,8 @@
         "shoulders": "mantle",
         "pattern": "yoke",
         "finish": "matte",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "6187"
       },
       "grid": [
@@ -39,6 +41,8 @@
         "shoulders": "mantle",
         "pattern": "stripe",
         "finish": "gloss",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "0f55"
       },
       "grid": [
@@ -63,6 +67,8 @@
         "shoulders": "collar",
         "pattern": "yoke",
         "finish": "sheen",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "73ba"
       },
       "grid": [
@@ -87,6 +93,8 @@
         "shoulders": "mantle",
         "pattern": "stripe",
         "finish": "matte",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "76eb"
       },
       "grid": [
@@ -111,6 +119,8 @@
         "shoulders": "collar",
         "pattern": "yoke",
         "finish": "gloss",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "6e90"
       },
       "grid": [
@@ -135,6 +145,8 @@
         "shoulders": "collar",
         "pattern": "yoke",
         "finish": "gloss",
+        "eye": "picture",
+        "chest": "banner",
         "mark": "6e90"
       },
       "grid": [
@@ -164,6 +176,8 @@
           "shoulders": "collar",
           "pattern": "yoke",
           "finish": "sheen",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "73ba"
         },
         "warnings": []
@@ -186,6 +200,8 @@
           "shoulders": "collar",
           "pattern": "yoke",
           "finish": "sheen",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "73ba"
         },
         "warnings": []
@@ -208,6 +224,8 @@
           "shoulders": "collar",
           "pattern": "yoke",
           "finish": "sheen",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "73ba"
         },
         "warnings": [
@@ -233,9 +251,62 @@
           "shoulders": "collar",
           "pattern": "yoke",
           "finish": "sheen",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "73ba"
         },
         "warnings": []
+      }
+    },
+    {
+      "name": "eye_and_chest_chosen",
+      "text": "{\"s\":\"guest-7f3a91c2\",\"eye\":\"😀\",\"chest\":\"mark\"}",
+      "expect": {
+        "valid": true,
+        "look": {
+          "color": "#21634f",
+          "accent": "#a13656",
+          "light": "#f5477c",
+          "build": "broad",
+          "head": "wedge",
+          "face": "split",
+          "accessory": "halo",
+          "body": "cloak",
+          "shoulders": "collar",
+          "pattern": "yoke",
+          "finish": "sheen",
+          "eye": "😀",
+          "chest": "mark",
+          "mark": "73ba"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "eye_and_chest_not_on_the_lists",
+      "text": "{\"s\":\"guest-7f3a91c2\",\"eye\":\"😀😀\",\"chest\":\"a photo\"}",
+      "expect": {
+        "valid": true,
+        "look": {
+          "color": "#21634f",
+          "accent": "#a13656",
+          "light": "#f5477c",
+          "build": "broad",
+          "head": "wedge",
+          "face": "split",
+          "accessory": "halo",
+          "body": "cloak",
+          "shoulders": "collar",
+          "pattern": "yoke",
+          "finish": "sheen",
+          "eye": "picture",
+          "chest": "banner",
+          "mark": "73ba"
+        },
+        "warnings": [
+          "unknown_value",
+          "unknown_value"
+        ]
       }
     },
     {
@@ -342,6 +413,16 @@
             "matte"
           ],
           [
+            "simple",
+            "eye",
+            "picture"
+          ],
+          [
+            "simple",
+            "chest",
+            "banner"
+          ],
+          [
             "alt",
             "Avatar preference"
           ]
@@ -361,6 +442,8 @@
           "shoulders": "mantle",
           "pattern": "yoke",
           "finish": "matte",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "3417"
         }
       }
@@ -431,6 +514,16 @@
             "matte"
           ],
           [
+            "simple",
+            "eye",
+            "picture"
+          ],
+          [
+            "simple",
+            "chest",
+            "banner"
+          ],
+          [
             "alt",
             "Avatar preference"
           ]
@@ -450,6 +543,8 @@
           "shoulders": "mantle",
           "pattern": "yoke",
           "finish": "matte",
+          "eye": "picture",
+          "chest": "banner",
           "mark": "6187"
         }
       }
@@ -720,5 +815,263 @@
       ],
       "expect": 2.4
     }
+  ],
+  "screens": [
+    {
+      "name": "as_generated",
+      "look": {
+        "eye": "picture",
+        "chest": "banner"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "picture"
+        },
+        "chest": {
+          "shows": "banner"
+        }
+      }
+    },
+    {
+      "name": "nothing_to_show_falls_to_the_mark",
+      "look": {
+        "eye": "picture",
+        "chest": "banner"
+      },
+      "member": {},
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "mark"
+        },
+        "chest": {
+          "shows": "mark"
+        }
+      }
+    },
+    {
+      "name": "a_guest_shows_no_pictures",
+      "look": {
+        "eye": "picture",
+        "chest": "picture"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp",
+        "guest": true
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "mark"
+        },
+        "chest": {
+          "shows": "mark"
+        }
+      }
+    },
+    {
+      "name": "pictures_off_here",
+      "look": {
+        "eye": "picture",
+        "chest": "banner"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {
+        "pictures": false
+      },
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "mark"
+        },
+        "chest": {
+          "shows": "mark"
+        }
+      }
+    },
+    {
+      "name": "emoji_chosen",
+      "look": {
+        "eye": "🦊",
+        "chest": "⭐"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "emoji",
+          "emoji": "🦊"
+        },
+        "chest": {
+          "shows": "emoji",
+          "emoji": "⭐"
+        }
+      }
+    },
+    {
+      "name": "emoji_where_the_chat_is_off",
+      "look": {
+        "eye": "🦊",
+        "chest": "⭐"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {
+        "chat": false
+      },
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "mark"
+        },
+        "chest": {
+          "shows": "mark"
+        }
+      }
+    },
+    {
+      "name": "slash_face_beats_the_look",
+      "look": {
+        "eye": "🦊",
+        "chest": "mark"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp",
+        "face": "😎"
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "emoji",
+          "emoji": "😎"
+        },
+        "chest": {
+          "shows": "mark"
+        }
+      }
+    },
+    {
+      "name": "written_just_now_beats_slash_face",
+      "look": {
+        "eye": "picture",
+        "chest": "banner"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp",
+        "face": "😎",
+        "written": {
+          "emoji": "🎉",
+          "until": 1794430801000
+        }
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "emoji",
+          "emoji": "🎉"
+        },
+        "chest": {
+          "shows": "banner"
+        }
+      }
+    },
+    {
+      "name": "written_a_while_ago",
+      "look": {
+        "eye": "picture",
+        "chest": "banner"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp",
+        "written": {
+          "emoji": "🎉",
+          "until": 1794430799999
+        }
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "picture"
+        },
+        "chest": {
+          "shows": "banner"
+        }
+      }
+    },
+    {
+      "name": "the_chest_shows_their_picture",
+      "look": {
+        "eye": "mark",
+        "chest": "picture"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "mark"
+        },
+        "chest": {
+          "shows": "picture"
+        }
+      }
+    },
+    {
+      "name": "a_bad_value_is_as_left_out",
+      "look": {
+        "eye": "photo",
+        "chest": "🎉🎉"
+      },
+      "member": {
+        "picture": "https://pictures.example/a.webp",
+        "banner": "https://pictures.example/b.webp"
+      },
+      "shown": {},
+      "now": 1794430800000,
+      "expect": {
+        "eye": {
+          "shows": "picture"
+        },
+        "chest": {
+          "shows": "banner"
+        }
+      }
+    }
+  ],
+  "eyes": [
+    "picture",
+    "mark"
+  ],
+  "chests": [
+    "banner",
+    "picture",
+    "mark"
   ]
 }
