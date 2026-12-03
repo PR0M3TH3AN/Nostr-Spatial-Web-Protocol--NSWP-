@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Selling a thing of your own: `nswp make-item --price`** (docs/making-an-item.md, "Selling it"; protocol/10-identity.md, "Writing one"; closed by `SELLING_OPEN`).
+  - `make-item` takes `--price <sats>` (whole sats, 1 or more), `--days <n>`, `--shop <percent>` and `--terms <file>`, the platform's own signed terms note. The platform, its rate, the selling service and what the maker keeps are read from it, never fixed in the kit. The description gains `sale`; `sign-item` writes its tags with the maker's own share under the signing key.
+  - `validate` says the sale as a buyer's kit reads it: "for sale through d011…, 1,000 sats: you keep 82%, a shop that sells it 10%".
+  - A price under what the selling service can sell over Lightning today (138 sats at 8%) is said, not refused. A shop's share over the terms' `br:place-max` is refused.
+  - Refused while selling is closed, but for a sandbox's service (`--issuer` and `--service`), for trials.
+  - Core: `readPlatformTerms`, `saleFromTerms`, `thingForSaleTags`, `leastSalePrice`, `saleWords`; `ItemInput.sale`; `buildItem` takes `maker`. New `vectors/selling.json` holds terms read, sales made and notes read back as a buyer's kit reads them, the tags held to `readThingForSale` both ways.
+  - The make-an-item skill says what selling means before the owner signs.
+
 ## 0.120.0
 
 - **The kit's plugin, cut for kit 0.120.0** (`plugins/bitportal-kit/`, version 0.120.0): nothing in it changed since kit 0.119.0, so there is nothing new to publish.

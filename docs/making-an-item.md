@@ -248,6 +248,36 @@ its Hat row offers them beside the hats already in a bag, and one press puts one
 (`LookHats.offered`, the Bag's `hatsOffered`; docs/plans/docent-figure.md, phase 3, slice 6). The Bag tab doesn't offer
 them: it shows only the dart blaster (the owner's word).
 
+## Selling it
+
+To sell it, add its price to the description and sign it as you already do. BitPortal sells it, and pays you at
+each sale. You keep what the platform's terms leave you: 92% at its 8% today. Selling isn't open yet: until the owner
+opens it (the kit's `SELLING_OPEN`), `--price` is refused, but for a trial against a sandbox.
+
+```bash
+nswp make-item crown.glb --title "Crown" --host https://my-site.example/items/ --price 1000 --terms bitportal-terms.json --out crown.item.json
+```
+
+- `--price` is whole sats, 1 or more. Under what the selling service can sell over Lightning today (138 sats at 8%,
+  with its fee of 1%, one sat at least), it is said and not refused: the service may refuse a price that small until
+  ecash.
+- `--days <n>` sells it for a time; left out, it is bought for good.
+- `--shop <percent>` offers a shop that sells it a share (BitPortal suggests 10%). It is yours to offer or not, and
+  a shop is paid only where the world it was bought in is let be one and stocks it; otherwise that share is yours.
+  The platform's terms may say the most a shop can be offered.
+- `--terms <file>` is the platform's own signed terms note (`bitunlock:platform-terms:v1`). The platform, its rate,
+  the selling service and what you keep are all read from it, never fixed in the kit.
+- `validate` says the sale as a buyer's kit reads it: "for sale through d011…, 1,000 sats: you keep 82%, a shop that
+  sells it 10%".
+- `sign-item` signs it with the sale's tags, your own share under your key ([NSWP-10](../protocol/10-identity.md),
+  "A maker's own note as the listing").
+- **It isn't for sale until it is registered** with the selling service: that is "Sell this" on your sign-in
+  address, not a command here. Signing it again changes its note, and a sale holds to the note registered: register
+  it again after any change.
+- **Before you sell:** BitPortal is the seller of record; trying a thing first stands in for refunds; and what others
+  see on you is proved by the proof that comes with your receipt.
+- Shares for others who made it with you (`--share`) come later.
+
 ## Where it may not work
 
 A world decides which items it takes, never the item. Besides its rule (`none`,

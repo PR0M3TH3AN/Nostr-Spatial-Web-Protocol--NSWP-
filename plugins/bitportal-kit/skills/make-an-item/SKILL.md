@@ -188,6 +188,21 @@ node vendor/nswp/nswp-cli.js address lantern.event.json
 
 On kit 0.116.0 or older, a refusal does not say which word was wrong. Go back over the limits in step 3.
 
+## Selling it (kit 0.121.0 and later; not open yet)
+
+"To sell it, add its price to the description and sign it as you already do. BitPortal sells it, and pays you at each sale. You keep 92%." The figure is read from the platform's terms, never assumed.
+
+Selling isn't open yet: until the owner of the kit opens it, `make-item --price` is refused, and nothing is sold. When it is open:
+
+```sh
+node vendor/nswp/nswp-cli.js make-item crown.glb --title "Crown" --host https://my-site.example/items/ --price 1000 --terms <platform-terms.json> --out crown.item.json
+```
+
+- `--price` is whole sats. `--days <n>` sells it for a time. `--shop <percent>` offers a shop a share (BitPortal suggests 10%; it is the owner's to offer or not).
+- `--terms` is the platform's own signed terms note, which the owner is given. Never write one, and never guess its numbers.
+- **Tell the owner before they sign:** BitPortal is the seller of record; trying a thing first stands in for refunds; what others see on them is proved by the proof that comes with their receipt.
+- **Tell the owner after they sign:** it isn't for sale until they register it with "Sell this" on their own sign-in address. Signing it again changes its note, and it must be registered again.
+
 ## 9. HUMAN: publish
 
 Public relays, for good. It asks nothing first. Tell the owner so.

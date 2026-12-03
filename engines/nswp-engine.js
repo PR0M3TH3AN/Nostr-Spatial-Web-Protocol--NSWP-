@@ -4479,6 +4479,7 @@ var NSWP = (() => {
   var SHARE_TAG = "nswp:share";
   var SHARE_CLIENT = "client";
   var SHARE_PLACE = "place";
+  var SHARE_WORDS = { platform: "platform", maker: "maker", shop: "shop" };
   var PLATFORM_TAG = "nswp:platform";
   var SHARE_LIMITS = { most: 4, whole: 1e4, least: 10, label: 32 };
   function cleanShareLabel(input) {
@@ -7792,6 +7793,50 @@ ${roomName}`)));
     return null;
   }
 
+  // packages/core/dist/selling-terms.js
+  var DELIVERY2 = "seller-unlock-service-v1";
+  function saleProblem(sale) {
+    const s = sale;
+    if (!s || typeof s !== "object" || Array.isArray(s))
+      return "must be { sats, platform, rate, service, servicePubkey, policy }, as make-item --price writes it";
+    if (!Number.isSafeInteger(s.sats) || s.sats < 1)
+      return "sats must be a whole number of sats, 1 or more";
+    if (s.term !== void 0 && (!Number.isSafeInteger(s.term) || s.term < 1 || s.term > 9999999999))
+      return "term must be whole seconds";
+    if (!isHex64(s.platform) || !isHex64(s.servicePubkey))
+      return "platform and servicePubkey must be keys, 64 lowercase hex";
+    if (!Number.isSafeInteger(s.rate) || s.rate < 1)
+      return "rate must be the platform's parts in ten thousand";
+    if (s.shop !== void 0 && (!Number.isSafeInteger(s.shop) || s.shop < 1))
+      return "shop must be a shop's parts in ten thousand";
+    if (s.rate + (s.shop ?? 0) >= SHARE_LIMITS.whole)
+      return "leaves the maker nothing: the platform's and a shop's shares are the whole";
+    if (typeof s.service !== "string" || !/^https:\/\/[^\s]{1,300}$/.test(s.service))
+      return "service must be the selling service's https address";
+    if (typeof s.policy !== "string" || !s.policy || /[\r\n]/.test(s.policy) || s.policy.length > 400)
+      return "policy must be the service policy's coordinate";
+    return null;
+  }
+  function thingForSaleTags(sale, maker) {
+    if (saleProblem(sale) || !isHex64(maker))
+      return [];
+    return [
+      ["price", String(sale.sats), "SAT"],
+      ...sale.term !== void 0 ? [["nswp:term", String(sale.term)]] : [],
+      ["br:status", "active"],
+      ["br:delivery", DELIVERY2],
+      ["br:delivery-mode", "access"],
+      ["br:unlock-service", sale.service],
+      ["br:unlock-service-pubkey", sale.servicePubkey],
+      ["br:unlock-policy", sale.policy],
+      ["br:claim-epoch", "1"],
+      [PLATFORM_TAG, sale.platform],
+      [SHARE_TAG, sale.platform, String(sale.rate), SHARE_WORDS.platform],
+      ...sale.shop !== void 0 ? [[SHARE_TAG, SHARE_PLACE, String(sale.shop), SHARE_WORDS.shop]] : [],
+      [SHARE_TAG, maker, String(SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0)), SHARE_WORDS.maker]
+    ];
+  }
+
   // packages/core/dist/menu.js
   var MENU_VERSION = 1;
   var MENU_LIMITS = {
@@ -8588,6 +8633,11 @@ ${roomName}`)));
         bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
     }
     cut("license", o.license, 40);
+    if (o.sale !== void 0) {
+      const why = saleProblem(o.sale);
+      if (why)
+        bad("sale", "not-a-sale", why);
+    }
     return { errors, warnings };
   }
   function buildItem(o) {
@@ -8719,6 +8769,12 @@ ${roomName}`)));
     const license = cleanLine(o.license ?? "", 40);
     if (license)
       tags.push(["license", license]);
+    if (o.sale !== void 0) {
+      const sold = isHex64(o.maker) ? thingForSaleTags(o.sale, o.maker) : [];
+      if (!sold.length)
+        return null;
+      tags.push(...sold);
+    }
     tags.push(["alt", `Item: ${title}`]);
     return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
   }
