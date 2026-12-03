@@ -633,6 +633,32 @@ describe("the Bag tab, as it is laid out", () => {
     resetSettings();
   });
 
+  it("lists the hats in the bag for Your look, and puts one on or takes it off as Wear does (`hats`, `wear`)", async () => {
+    const HAT = `37303:${maker}:party`;
+    const party = { id: HAT, title: "Party hat", maker, behaviors: ["wearable"], fits: ["head"], tints: [{ slot: "cone", color: "#ff5fa2" }], clips: {}, summary: "", script: null };
+    const lantern = { id: LANTERN, title: "Lantern", maker, behaviors: [], fits: [], tints: [], clips: {}, summary: "", script: null };
+    const items = { known: (i: string) => (i === HAT ? party : i === LANTERN ? lantern : null), describe: async (i: string) => (i === HAT ? party : i === LANTERN ? lantern : null) } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    arriveWith({});
+    resetSettings();
+    let worn = "";
+    const { bag } = set({ had: bagEvent([LANTERN, HAT]), readOnly: true });
+    const m = menu();
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => worn, wear: async (item) => ((worn = item), { ok: true, said: item ? "Worn." : "Taken off." }) });
+    await bag.load();
+    // Only what fits the head: the lantern is held, not worn.
+    expect(bagging.hats()).toEqual([{ item: HAT, title: "Party hat" }]);
+    expect(await bagging.wear(HAT)).toEqual({ ok: true, said: "Worn." });
+    expect(worn).toBe(HAT);
+    expect(await bagging.wear("")).toEqual({ ok: true, said: "Taken off." });
+    expect(worn).toBe("");
+    // Where hats aren't worn (no `wear`), or for nobody signed in: none.
+    const plain = addBagControls(menu().controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }) });
+    expect(plain.hats()).toEqual([]);
+    const guest = addBagControls(menu().controls, { bag, items, me: () => null, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => worn, wear: async () => ({ ok: true, said: "" }) });
+    expect(guest.hats()).toEqual([]);
+    resetSettings();
+  });
+
   it("draws the things kept on the bar after the place's own keys, and not as rows of a tab", async () => {
     const { createControls } = await import("../src/ui/model.js");
     const c = createControls({ title: "A place" });

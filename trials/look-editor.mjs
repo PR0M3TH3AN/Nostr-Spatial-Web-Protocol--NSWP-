@@ -6,6 +6,11 @@
 //   - a colour chosen shows at once on the preview, and nothing is kept until "Keep this look"; then it is;
 //   - the preview draws only while the card is shown: closed, it stops, and its view is let go a few seconds after;
 //   - no page errors. Pictures of the menu go to SHOTS.
+// The Hat row (slice 6), with a stand-in bag of one hat: the party hat as sites/items/hats.json says it, signed here
+// with a throwaway key (never the publisher's: signing the hats is the owner's word) and kept by this script's
+// stand-in relay, its file this build's own (the Grove's /items/). At a desk and in the headset:
+//   - "Hat" lists it; one press puts it on, through the page's presence, and it shows on the preview (desk) or the
+//     body beside the menu (headset) at once; another press takes it off; nothing is kept in the look.
 // In a made-up Quest 3 (iwer; slice 5), the tab pointed at and pressed with the trigger, as a visitor does:
 //   - their whole body (the Docent, at their size) stands half a metre past the menu's left edge, on the floor,
 //     facing them, only while "Your look" is open there; the card draws no small view as well;
@@ -17,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { HOST, ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
 const WORLD = `https://${HOST}:4396`;
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -32,17 +38,51 @@ const check = (name, ok, got) => {
   if (!ok) (fail.push(name), console.error(`look-editor: failed: ${name}: ${JSON.stringify(got ?? null)}`));
 };
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+// ---- The stand-in bag: one hat, signed with a throwaway key, kept by a relay of this script's.
+const REAL = "https://grove.bitblocks.network";
+const party = JSON.parse(readFileSync(join(NSWP, "sites", "items", "hats.json"), "utf8")).find((h) => h.d === "party");
+if (!existsSync(join(DIST, "items", `${party.model.sha256}.glb`))) throw new Error("Build the sites after make-items first: node scripts/make-items.mjs && npm run build");
+const partyEvent = core.finalizeEvent(core.buildItem({ ...party, now: Math.floor(Date.now() / 1000) }), crypto.getRandomValues(new Uint8Array(32)));
+const HAT = `37303:${partyEvent.pubkey}:party`;
+const HATS = [{ item: HAT, title: party.title }];
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+/** A relay that answers with the hat's description, and keeps nothing else. */
+const relay = (ws) =>
+  ws.onMessage((raw) => {
+    let m;
+    try {
+      m = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    if (m[0] === "REQ") {
+      if (m.slice(2).some((f) => matches(f, partyEvent))) ws.send(JSON.stringify(["EVENT", m[1], partyEvent]));
+      ws.send(JSON.stringify(["EOSE", m[1]]));
+    } else if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
+  });
+/** The Hat row and its first choice, pressed as the menu does: what the row listed. */
+const pressHat = async (ev, page) => {
+  // Back to the list of parts first, where another part's choices are up.
+  await ev(() => window.__nswpTest.controls.run("your-look-done"));
+  await page.waitForTimeout(300);
+  await ev(() => window.__nswpTest.controls.run("your-look-part-hat"));
+  await page.waitForTimeout(400);
+  const listed = await ev(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "your-look").items.map((i) => i.label));
+  await ev(() => window.__nswpTest.controls.run("your-look-hat-0"));
+  return listed;
+};
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   for (const phone of [false, true]) {
     const where = phone ? "on a phone" : "at a desk";
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 700 } }) });
-    await ctx.addInitScript(() => (window.__nswpTrial = { gate: true, lookEditor: true }));
-    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+    await ctx.addInitScript((hats) => (window.__nswpTrial = { gate: true, lookEditor: { hats } }), HATS);
+    await ctx.routeWebSocket(/^wss?:\/\//, relay);
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-      if (url.origin !== WORLD) return route.abort();
+      // The kit's own file host for items is the Grove's /items/: answered from this build of it, under its rules.
+      if (url.origin !== WORLD && !(url.origin === REAL && url.pathname.startsWith("/items/"))) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -92,6 +132,19 @@ try {
     await page.waitForTimeout(400);
     await hud.locator("button", { hasText: /^Your look$/ }).first().click({ timeout: 10000 }).catch(() => null);
     check(`${where}: opened again, it draws again`, !!(await until(async () => (await info()).preview.drawn > stillClosed + 5, 15000)), await info());
+    if (!phone) {
+      // The Hat row: the party hat from the stand-in bag, on at one press and on the preview at once; off at another.
+      const listed = await pressHat(ev, page);
+      const on = await until(async () => ((await info()).preview.hat === HAT ? await info() : null), 30000);
+      check(`${where}: Hat lists the hat in the bag; one press puts it on, and the preview wears it`, listed.includes(party.title) && listed.includes("No hat") && !!on, { listed, preview: (await info()).preview });
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: join(shots, "desk-hat-on.png") });
+      await ev(() => window.__nswpTest.controls.run("your-look-hat-0"));
+      check(`${where}: pressed again, it comes off`, !!(await until(async () => (await info()).preview.hat === "", 10000)), (await info()).preview);
+      const keepShown = await ev(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "your-look").items.some((i) => i.label === "Keep this look"));
+      check(`${where}: a hat is worn, not kept in the look: nothing to keep`, (await info()).kept.color === "#1e6b6b" && !keepShown, { kept: (await info()).kept, keepShown });
+      await ev(() => window.__nswpTest.controls.run("your-look-done"));
+    }
     await ev(() => window.__nswpTest.hud.setOpen(false));
     results[`${where}: what the preview drew, all told`] = (await info()).preview.drawn;
     check(`${where}: no page errors`, errors.length === 0, errors);
@@ -101,13 +154,14 @@ try {
   {
     const where = "in a headset";
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-    await ctx.addInitScript(() => (window.__nswpTrial = { gate: true, lookEditor: true }));
+    await ctx.addInitScript((hats) => (window.__nswpTrial = { gate: true, lookEditor: { hats } }), HATS);
     await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
-    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+    await ctx.routeWebSocket(/^wss?:\/\//, relay);
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-      if (url.origin !== WORLD) return route.abort();
+      // The kit's own file host for items is the Grove's /items/: answered from this build of it, under its rules.
+      if (url.origin !== WORLD && !(url.origin === REAL && url.pathname.startsWith("/items/"))) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -209,6 +263,17 @@ try {
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(shots, "headset-teal-not-kept.png") });
     await ev(() => window.__nswpTest.controls.run("your-look-done"));
+    // The Hat row: on the body beside the menu at once.
+    await page.waitForTimeout(300);
+    const listed = await pressHat(ev, page);
+    const hatOn = await until(async () => ((await info()).beside.hat === HAT ? await info() : null), 30000);
+    check(`${where}: the hat put on from the Hat row shows on the body beside the menu`, listed.includes(party.title) && !!hatOn, { listed, beside: (await info()).beside });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: join(shots, "headset-hat-on.png") });
+    await ev(() => window.__nswpTest.controls.run("your-look-hat-0"));
+    check(`${where}: and comes off it at another press`, !!(await until(async () => (await info()).beside.hat === "" && (await info()).beside.standing, 10000)), (await info()).beside);
+    await ev(() => window.__nswpTest.controls.run("your-look-done"));
+
     // Another tab: gone. Back to Your look: there again. The menu put away: gone.
     await ev(() => window.__xr.quaternion.set(0, 0, 0, 1));
     await page.waitForTimeout(400);

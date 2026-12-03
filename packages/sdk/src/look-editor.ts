@@ -43,6 +43,24 @@ export interface LookEditorOptions {
   pictures?(): { picture?: string; banner?: string };
   /** Their size as read in a headset (`presence.sizeRead`), or null: the body beside the menu there is drawn to it. */
   size?(): PlayerSize | null;
+  /**
+   * Their hats (docs/plans/docent-figure.md, phase 3, "Hats"), or null where none are worn here: the "Hat" row lists
+   * them, one press to wear, one to take off. A hat is worn, not part of the look: it goes on at the press, through
+   * the page (the Bag's `wear`), with nothing to keep.
+   */
+  hats?(): LookHats | null;
+}
+
+/** The hats a visitor may put on from "Your look" (`LookEditorOptions.hats`). */
+export interface LookHats {
+  /** The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). */
+  list: readonly { item: string; title: string }[];
+  /** The one they wear now, by coordinate, or "". */
+  wearing: string;
+  /** Put one on, or take it off with "" (the Bag's `wear`): what to say. */
+  wear(item: string): Promise<{ ok: boolean; said: string }>;
+  /** A copy of the hat they wear now, drawn on the preview and on the body beside the menu, or null. */
+  model?(): THREE.Object3D | null;
 }
 
 /**
@@ -62,14 +80,14 @@ export interface LookBeside {
    * For tests and trials: whether it stands, which body, its shell colour where it is the Docent, where (in the scene),
    * and which way it faces (its turn about the up axis: its front, −Z, turned by that).
    */
-  info(): { standing: boolean; body: "docent" | "model" | null; shell: string | null; at: [number, number, number]; facing: number };
+  info(): { standing: boolean; body: "docent" | "model" | null; shell: string | null; hat: string; at: [number, number, number]; facing: number };
 }
 
 export interface LookPreview {
   /** The body others will see, turning, for a card to draw. Null while the Docent's file is coming, or with no view. */
-  turning(look: Look, o?: { model?: THREE.Object3D | null; picture?: string; banner?: string; moving?: boolean }): HTMLCanvasElement | null;
-  /** For tests and trials: how many times it has drawn, and whether its view is held now. */
-  info(): { drawn: number; held: boolean };
+  turning(look: Look, o?: { model?: THREE.Object3D | null; picture?: string; banner?: string; moving?: boolean; hat?: WornHat }): HTMLCanvasElement | null;
+  /** For tests and trials: how many times it has drawn, whether its view is held now, and the hat its Docent wears (or ""). */
+  info(): { drawn: number; held: boolean; hat: string };
   dispose(): void;
 }
 
@@ -90,6 +108,22 @@ const paintScreens = (f: DocentFigure, look: Look, o: { picture?: string; banner
   f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
   f.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : chest.shows === "banner" ? pictureDots(o.banner, CHEST_DOTS) : chest.shows === "picture" ? pictureDots(o.picture, CHEST_DOTS) : null);
 };
+/** The hat a Docent of theirs wears: which (its coordinate, or "" for none), and a copy of it, asked for once per Docent and hat. */
+export type WornHat = { item: string; model: () => THREE.Object3D | null };
+/** Put the hat on a Docent of theirs where it changed, a copy of its own: one hat can stand on one figure only. */
+const putHatOn = (f: DocentFigure, worn: { item: string } | null, hat: WornHat | undefined) => {
+  const want = hat?.item ?? "";
+  if ((worn?.item ?? "") === want) return worn;
+  if (!want) {
+    f.wear(null);
+    return { item: "" };
+  }
+  // Its file not drawn yet: asked again next time.
+  const copy = hat!.model();
+  if (!copy) return worn;
+  f.wear(copy);
+  return { item: want };
+};
 /** Which Docent a look needs: a new one only where its colours, finish or accessory change. */
 const docentKey = (look: Look) => JSON.stringify([look.color, look.accent, look.light, look.finish, look.accessory]);
 
@@ -101,7 +135,7 @@ const PREVIEW_LET_GO_MS = 4000;
 /** A turning picture of someone's body, in a small view of its own that is let go when it isn't being drawn. */
 export function createLookPreview(): LookPreview {
   let stage: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; pivot: THREE.Group } | null = null;
-  let docent: { key: string; figure: DocentFigure } | null = null;
+  let docent: { key: string; figure: DocentFigure; hat: { item: string } | null } | null = null;
   let out: HTMLCanvasElement | null = null;
   let drawn = 0;
   let lastAt = 0;
@@ -158,8 +192,9 @@ export function createLookPreview(): LookPreview {
           const figure = createDocent(look);
           figure.head.position.set(0, 1.6, 0);
           for (let i = 0; i < 3; i++) figure.step(1 / 60, 0);
-          docent = { key, figure };
+          docent = { key, figure, hat: null };
         }
+        docent.hat = putHatOn(docent.figure, docent.hat, o.hat);
         paintScreens(docent.figure, look, o);
         body = docent.figure.group;
       }
@@ -179,7 +214,7 @@ export function createLookPreview(): LookPreview {
       g.drawImage(s.renderer.domElement, 0, 0, out.width, out.height);
       return out;
     },
-    info: () => ({ drawn, held: !!stage }),
+    info: () => ({ drawn, held: !!stage, hat: docent?.hat?.item ?? "" }),
     dispose() {
       lastAt = 0;
       if (timer) clearTimeout(timer);
@@ -196,11 +231,11 @@ const MENU_HALF = 0.5;
 const BESIDE_LEAST = 1.2;
 
 /** Their whole body beside the headset's menu, while it shows `section` (`LookBeside`). */
-function createLookBeside(section: string, now: () => Look, opts: LookEditorOptions): LookBeside {
+function createLookBeside(section: string, now: () => Look, opts: LookEditorOptions, wornHat: () => WornHat | undefined): LookBeside {
   const group = new THREE.Group();
   group.name = "your-look-beside";
   group.visible = false;
-  let docent: { key: string; figure: DocentFigure } | null = null;
+  let docent: { key: string; figure: DocentFigure; hat: { item: string } | null } | null = null;
   /** Their own model, while it stands here in place of the Docent. */
   let model: THREE.Object3D | null = null;
   let standing = false;
@@ -275,10 +310,11 @@ function createLookBeside(section: string, now: () => Look, opts: LookEditorOpti
             group.remove(docent.figure.group);
             docent.figure.dispose();
           }
-          docent = { key, figure: createDocent(look) };
+          docent = { key, figure: createDocent(look), hat: null };
           group.add(docent.figure.group);
         }
         const f = docent.figure;
+        docent.hat = putHatOn(f, docent.hat, wornHat());
         const size = opts.size?.() ?? null;
         if (f.size !== size) f.setSize(size);
         f.head.position.set(0, size ? size.eye : DOCENT_STANDING_EYES, 0);
@@ -290,7 +326,7 @@ function createLookBeside(section: string, now: () => Look, opts: LookEditorOpti
       standing = true;
       group.visible = true;
     },
-    info: () => ({ standing, body: !standing ? null : model ? "model" : "docent", shell: standing && !model && docent ? (JSON.parse(docent.key) as string[])[0]! : null, at: [group.position.x, group.position.y, group.position.z], facing: group.rotation.y }),
+    info: () => ({ standing, body: !standing ? null : model ? "model" : "docent", shell: standing && !model && docent ? (JSON.parse(docent.key) as string[])[0]! : null, hat: standing && !model ? (docent?.hat?.item ?? "") : "", at: [group.position.x, group.position.y, group.position.z], facing: group.rotation.y }),
   };
 }
 
@@ -321,8 +357,8 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
   });
   /** The look being changed, until it is kept or put back; null while nothing has been changed. */
   let draft: Look | null = null;
-  /** Which part's choices are shown, or null for the list of parts. */
-  let choosing: Part | null = null;
+  /** Which part's choices are shown, the hats, or null for the list of parts. */
+  let choosing: Part | "hat" | null = null;
   let shown: string[] = [];
   const now = (): Look => draft ?? opts.look() ?? generatedLook("");
   const colourName = (list: [string, string][], hex: string) => list.find(([, h]) => h === hex)?.[0] ?? "your own";
@@ -333,6 +369,29 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     if (part === "accessory") return TOPS[look.accessory];
     const v = part === "eye" ? cleanEye(look.eye) || "picture" : cleanChest(look.chest) || "banner";
     return SCREEN_WORDS[v] ?? v;
+  };
+  /** The hat they wear now, for the preview and the body beside the menu: a copy of it asked for where it changes. */
+  const wornHat = (): WornHat | undefined => {
+    const h = opts.hats?.();
+    return h?.wearing ? { item: h.wearing, model: () => h.model?.() ?? null } : undefined;
+  };
+  const hatName = (h: LookHats) => (h.wearing ? (h.list.find((x) => x.item === h.wearing)?.title ?? "a hat") : "None");
+  /** Wear it, or take it off where it is the one worn: at the press, nothing to keep. */
+  const wearHat = async (item: string) => {
+    const h = opts.hats?.();
+    if (!h) return;
+    const done = await h.wear(h.wearing === item ? "" : item);
+    controls.say(done.said);
+    refresh();
+  };
+  const hatChoices = (): UiAction[] => {
+    const h = opts.hats?.();
+    const list = h?.list ?? [];
+    if (!list.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
+    return [
+      ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you" as const, label: x.title, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
+      { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !opts.hats?.()?.wearing, act: () => void wearHat("") },
+    ];
   };
   const change = (patch: Partial<Look>) => {
     draft = { ...now(), ...patch };
@@ -378,14 +437,20 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       { id: "your-look-back", icon: "turn", label: "Back", hidden: () => !changed(), act: () => ((draft = null), refresh()) },
     );
     if (choosing) {
-      add(...choices(choosing), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), refresh()) });
+      add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), refresh()) });
       return;
     }
+    const parts: UiAction[] = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) }));
+    // Their hats, after what is on top of the head, where hats are worn here: a hat is worn, not part of the look.
+    if (opts.hats?.()) parts.splice(PARTS.findIndex(([p]) => p === "accessory") + 1, 0, { id: "your-look-part-hat", icon: "you", label: () => {
+        const h = opts.hats?.();
+        return `Hat: ${h ? hatName(h) : "None"}`;
+      }, act: () => ((choosing = "hat"), refresh()) });
     add(
       // Which body others see: the Docent, or a model of their own where this world draws it. Choosing a model of
       // their own is the model tier's (avatars-own-models), and is to go in this row.
       { id: "your-look-body", kind: "line", icon: "you", label: () => `Body: ${opts.model?.() ? "Your own model" : "The Docent"}`, act: () => {} },
-      ...PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) })),
+      ...parts,
     );
   };
   const keep = async () => {
@@ -411,10 +476,10 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       color: "",
       now: [],
       // In a headset their whole body stands beside the menu instead (`beside`): no small view as well.
-      ...(controls.moving() === "headset" ? {} : { draw: () => (menuUp ? preview.turning(now(), { model: opts.model?.() ?? null, ...(opts.pictures?.() ?? {}) }) : null) }),
+      ...(controls.moving() === "headset" ? {} : { draw: () => (menuUp ? preview.turning(now(), { model: opts.model?.() ?? null, ...(opts.pictures?.() ?? {}), hat: wornHat() }) : null) }),
     }),
   });
   refresh();
-  const beside = createLookBeside(section, now, opts);
+  const beside = createLookBeside(section, now, opts, wornHat);
   return { refresh, preview, beside };
 }

@@ -31,7 +31,7 @@ describe("Your look", () => {
     expect(t.labels().map((l) => l.split(":")[0])).toEqual(["Body", "Shell", "Trim", "Glow", "Finish", "On top", "Eye", "Chest"]);
     expect(t.labels()).toEqual(expect.arrayContaining(["Body: The Docent", "Shell: Ink", "Eye: Your picture", "Chest: Your banner"]));
     expect(t.controls.view().sections.find((s) => s.id === "your-look")!.label).toBe("Your look");
-    expect(t.editor.preview.info()).toEqual({ drawn: 0, held: false });
+    expect(t.editor.preview.info()).toEqual({ drawn: 0, held: false, hat: "" });
   });
 
   it("shows a change at once and keeps nothing until Keep this look; Back puts it as it was", async () => {
@@ -123,6 +123,60 @@ describe("Your look", () => {
     const card = t.controls.view().sections.find((s) => s.id === "your-look")!.card!;
     expect(card.draw).toBeUndefined();
     expect(t.editor.preview.info().drawn).toBe(0);
+  });
+
+  it("lists their hats in a Hat row after On top: one press wears one, another takes it off, and nothing is kept in the look", async () => {
+    const controls = createControls({ title: "A world" });
+    const kept: Look = generatedLook("hat test");
+    const saved: Look[] = [];
+    let wearing = "";
+    const asked: string[] = [];
+    const list = [
+      { item: `37303:${"a".repeat(64)}:party`, title: "Party hat" },
+      { item: `37303:${"a".repeat(64)}:crown`, title: "Crown" },
+    ];
+    const said: string[] = [];
+    controls.onSay((t) => void said.push(t));
+    addLookEditor(controls, {
+      look: () => kept,
+      save: (look) => void saved.push(look),
+      hats: () => ({ list, wearing, wear: async (item) => (asked.push(item), (wearing = item), { ok: true, said: item ? "On." : "Off." }) }),
+    });
+    const labels = () => controls.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label);
+    const press = async (id: string) => {
+      expect(controls.run(id), id).toBe(true);
+      for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0));
+    };
+    const parts = labels().map((l) => l.split(":")[0]);
+    expect(parts.indexOf("Hat")).toBe(parts.indexOf("On top") + 1);
+    expect(labels()).toContain("Hat: None");
+    await press("your-look-part-hat");
+    expect(labels()).toEqual(expect.arrayContaining(["Party hat", "Crown", "No hat", "Done"]));
+    await press("your-look-hat-1");
+    expect([wearing, said.at(-1)]).toEqual([list[1]!.item, "On."]);
+    // The one worn, pressed again: off.
+    await press("your-look-hat-1");
+    expect(wearing).toBe("");
+    await press("your-look-hat-0");
+    await press("your-look-hat-none");
+    expect(asked).toEqual([list[1]!.item, "", list[0]!.item, ""]);
+    await press("your-look-hat-0");
+    await press("your-look-done");
+    expect(labels()).toContain("Hat: Party hat");
+    // A hat is worn, not part of the look: nothing to keep, nothing saved.
+    expect(labels()).not.toContain("Keep this look");
+    expect(saved).toEqual([]);
+  });
+
+  it("says so where no hat in their bag can be worn here, and has no Hat row where hats aren't worn at all", async () => {
+    const withNone = createControls({ title: "A world" });
+    addLookEditor(withNone, { look: () => generatedLook("x"), save: () => {}, hats: () => ({ list: [], wearing: "", wear: async () => ({ ok: true, said: "" }) }) });
+    expect(withNone.run("your-look-part-hat")).toBe(true);
+    for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0));
+    expect(withNone.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label)).toContain("No hat in your bag can be worn here.");
+    const without = createControls({ title: "A world" });
+    addLookEditor(without, { look: () => generatedLook("x"), save: () => {}, hats: () => null });
+    expect(without.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label).some((l) => l.startsWith("Hat:"))).toBe(false);
   });
 });
 

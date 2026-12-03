@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Hats in "Your look"** (the Docent's phase 3, slice 6; SDK `look-editor.ts`, `bagging.ts`; `trials/look-editor.mjs`). With `hats` (`LookHats`), "Your look" has a "Hat" row after "On top": the hats in their bag, one press to wear, another to take off, and "No hat".
+  - A hat is worn, not part of the look: nothing to keep. It shows on the preview, and on the body beside the headset's menu.
+  - The Bag gives a page what the row needs: `Bagging.hats()` (the hats in the bag that can be worn here) and `Bagging.wear(item)` (as Wear does).
+  - `preview.info()` and `beside.info()` say which hat their Docent wears.
+  - Trial: a stand-in bag of one throwaway-signed party hat, at a desk and in a made-up headset. Nothing is signed or published.
+  - Docs: `docs/controls-kit.md` ("Your look, in the game"), `docs/making-an-item.md` ("A hat"), `docs/backlog/hats.md`, and the plan's "slice 6, as built".
+
 - **Our worlds' own doors decode their pictures off the page's thread** (`sites/shared/world.ts`, with the kit's `decodePanorama` from the hall fix; `trials/portal-water.mjs` checks the window's picture is a bitmap uploaded as it is). Before, each door's `<img>` was decoded again on the main thread at upload, once per door as the world opened. The template's page takes it once kit 0.115.1 is vendored there (`scripts/template-parity.json` says so till then). `import.createFigure` is out of the parity list: our page no longer uses it since the Docent became the only body.
 
 - **"Your look" in a headset: your whole body beside the menu** (the Docent's phase 3, slice 5; SDK `look-editor.ts`, `console.ts`; `trials/look-editor.mjs`). While "Your look" is the section open in a headset, the visitor's own body stands half a metre past the menu's left edge (`LOOK_BESIDE_GAP`), away from the chat panel, on the floor, facing them. It is the one place they see themselves.
