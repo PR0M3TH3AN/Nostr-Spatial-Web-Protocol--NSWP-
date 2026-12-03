@@ -1225,8 +1225,26 @@ addLookEditor(controls, {
   save: (look) => keep(look),    // kept in the page's own store: a client's, never a world's
   model: () => theirModel(),     // optional: a model of their own this world draws, shown in the preview
   pictures: () => ({ picture, banner }), // optional: their profile picture and banner, for the eye and the chest
+  size: () => presence.sizeRead, // optional: their size as read in a headset, for their body beside the menu there
 });
 ```
+
+**In a headset** the card draws no small view. Instead their whole body stands beside the headset's menu, at their own
+size, while "Your look" is the section open there: half a metre past the menu's left edge (`LOOK_BESIDE_GAP`), on the
+side away from its chat panel, on the floor, facing them. It is the one place a visitor in a headset sees their own
+body. It's the Docent in the look being changed, or their own model where this world draws one. Add the editor's
+`beside.group` to the scene, and step it each frame with the console you draw and the height of the floor they stand
+on:
+
+```ts
+const editor = addLookEditor(controls, { look, save, size: () => presence.sizeRead });
+scene.add(editor.beside.group);
+// each frame, after xrConsole.update(dt, camera, presenting):
+editor.beside.update(dt, xrConsole, camera, rig.position.y);
+```
+
+The console says which section it has open (`xrConsole.section`, "" while it is put away). The body is let go four
+seconds after the section was last open there.
 
 **Whose page offers it.** A look is changed in the visitor's own client (NSWP-05, "Changing a look"): BitPortal's room
 and its shell, which draws the menu over every world opened from it. A world's own page, with no client above it, keeps
@@ -1235,7 +1253,9 @@ own.
 
 **What it costs.** The preview (`createLookPreview`) is one Docent in a small view of its own (240 by 320). It is drawn
 only while the menu is up and the card is shown, and its view is let go four seconds after it was last drawn. While the
-menu is closed it draws nothing at all. `preview.info()` says how often it has drawn and whether its view is held.
+menu is closed it draws nothing at all. `preview.info()` says how often it has drawn and whether its view is held. In a
+headset the cost is one Docent at full detail, standing only while the section is open; `beside.info()` says whether
+it stands, which body, and where.
 
 ## Updating it across worlds
 

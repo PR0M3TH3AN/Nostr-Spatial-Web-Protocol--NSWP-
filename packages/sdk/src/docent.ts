@@ -167,7 +167,7 @@ export interface DocentFigure extends Figure {
 }
 
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
-const DOCENT_STANDING_EYES = 1.6;
+export const DOCENT_STANDING_EYES = 1.6;
 /** How fast a Docent grows or shrinks to a size its visitor said, in metres a second: never at a jump. */
 const DOCENT_EASE = 0.02;
 /** The neck takes this share of a turn; the head the rest. */

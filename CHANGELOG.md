@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look" in a headset: your whole body beside the menu** (the Docent's phase 3, slice 5; SDK `look-editor.ts`, `console.ts`; `trials/look-editor.mjs`). While "Your look" is the section open in a headset, the visitor's own body stands half a metre past the menu's left edge (`LOOK_BESIDE_GAP`), away from the chat panel, on the floor, facing them. It is the one place they see themselves.
+  - It's the Docent in the look being changed, at their size where a headset read it (`LookEditorOptions.size`), or their own model where this world draws one. A colour chosen shows on it at once.
+  - The card draws no small view as well. It is gone when another tab is up or the menu is put away.
+  - A page adds `editor.beside.group` to the scene and steps it each frame with its console (`LookBeside`). `XrConsole.section` is new: the section the console has open.
+  - Docs: "Your look, in the game" in `docs/controls-kit.md`, and the plan's "slice 5, as built".
+
 - **A hall of doors no longer stutters as the visitor walks it** (docs/backlog/cyberspace-stutters-over-time.md; SDK `door-hall.ts`, `door-offers.ts`, `home.ts`, `three.ts`). BitPortal's soak trial found the kit's halls the biggest cause of Cyberspace stuttering after a couple of minutes at a desk.
   - A door's picture is decoded off the page's thread (`decodePanorama`, new: `createImageBitmap`, already the right way up, so three.js uploads it as it is), at `HALL_PICTURE_SIZE` (1024x512, new) whatever size its file is, and checked with the browser's own hashing.
   - Pictures are kept by their hash (`HALL_PICTURES_KEPT`, new: 8 that no doorway shows, besides those shown), shared by every hall on the page. A picture walked past again is not fetched, checked, decoded or uploaded again. `HALL_PICTURES_MOST` is as it was.

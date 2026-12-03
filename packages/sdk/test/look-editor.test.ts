@@ -4,6 +4,7 @@
 import { generatedLook, type Look } from "@nswp/core";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import type { XrConsole } from "../src/console.js";
 import { addLookEditor } from "../src/look-editor.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -76,4 +77,52 @@ describe("Your look", () => {
     const t = setUp({ model: new THREE.Group() });
     expect(t.labels()[0]).toBe("Body: Your own model");
   });
+
+  it("in a headset stands their body half a metre past the menu's left edge, facing them, only while Your look is open there", async () => {
+    const own = new THREE.Group();
+    const t = setUp({ model: own });
+    const { LOOK_BESIDE_GAP } = await import("../src/look-editor.js");
+    // The menu floating 1.05 m in front of eyes at 1.6 m, turned to them (+Z toward the eyes), as the console stands it.
+    const menu = { open: true, section: "your-look", group: new THREE.Group() };
+    menu.group.position.set(0, 1.42, -1.05);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 1.6, 0);
+    camera.updateMatrixWorld();
+    const step = () => t.editor.beside.update(1 / 60, menu as unknown as XrConsole, camera, 0);
+    step();
+    const at = t.editor.beside.info();
+    expect(at.standing).toBe(true);
+    expect(at.body).toBe("model");
+    expect(own.parent).toBe(t.editor.beside.group);
+    // To the visitor's left (away from the chat panel), on the floor, a little past the menu: 0.5 m beyond its edge.
+    expect(at.at[0]).toBeCloseTo(-(0.5 + LOOK_BESIDE_GAP), 5);
+    expect(at.at[1]).toBe(0);
+    expect(at.at[2]).toBeCloseTo(-1.2, 5);
+    // Facing them: its front, −Z, turned to their eyes.
+    const facing = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, at.facing, 0));
+    const toEyes = new THREE.Vector3(-at.at[0], 0, -at.at[2]).normalize();
+    expect(facing.dot(toEyes)).toBeGreaterThan(0.999);
+    // Another section, or the menu put away: gone.
+    menu.section = "travel";
+    step();
+    expect(t.editor.beside.info().standing).toBe(false);
+    expect(t.editor.beside.group.visible).toBe(false);
+    expect(own.parent).toBeNull();
+    menu.section = "your-look";
+    step();
+    expect(t.editor.beside.info().standing).toBe(true);
+    menu.open = false;
+    step();
+    expect(t.editor.beside.info().standing).toBe(false);
+  });
+
+  it("draws no small view on the card in a headset, where their whole body stands beside the menu instead", () => {
+    const t = setUp();
+    t.controls.signal("menuOpen");
+    t.controls.setMoving("headset");
+    const card = t.controls.view().sections.find((s) => s.id === "your-look")!.card!;
+    expect(card.draw).toBeUndefined();
+    expect(t.editor.preview.info().drawn).toBe(0);
+  });
 });
+
