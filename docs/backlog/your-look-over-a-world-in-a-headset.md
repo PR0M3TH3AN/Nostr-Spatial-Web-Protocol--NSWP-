@@ -16,6 +16,20 @@
 - Over the room at a desk and on a phone, the shell's sheet shows the rows and keeps the look. The preview picture
   comes once BitPortal takes the kit with NSWP 962.
 
+## Found on BitPortal's live look, kit 0.117.0 (the orchestrator, 2026-12-03)
+
+1. **A row went in under the pointer.** After the first colour was picked, "Keep this look" went in above the swatches
+   and pushed them down. The next press, aimed at "Your own", landed on it and kept Rust for that guest (undone at once
+   with "Stop wearing a look"). Asked: rows must not appear under the pointer, flat, phone and headset alike.
+2. **The letter "Y" for 5 to 8 s.** The first time "Your look" opens, the card shows its letter until the first picture.
+   Asked: a picture as soon as the body exists, then turn.
+
+Both are in the kit's look editor, on branch `look-editor-rows`, not yet a PR:
+- Keep and Back now come after every other row.
+- "Your own" now comes from the kept look.
+- The Docent's file is asked for early: the first picture followed the file by about 330 ms in a trial, and the file
+  was asked for only once the tab opened.
+
 ## Ways
 
 1. **The preview travels as the card's picture** (NSWP 962, merged): the world below draws, and the shell shows the

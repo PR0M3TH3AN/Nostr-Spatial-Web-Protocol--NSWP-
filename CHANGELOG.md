@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look": no row under the pointer, and the picture sooner** (BitPortal's live look at kit 0.117.0; docs/backlog/your-look-over-a-world-in-a-headset.md).
+  - "Keep this look" and "Back" now appear after every other row, never above the swatches. Before, the first pick put them above the swatches, and the next press, aimed at a swatch, kept the look.
+  - "Your own" is offered from the look they keep, so picking a listed colour no longer takes it away and moves every swatch after it.
+  - The Docent's file is asked for 3 s after the editor is made (`LOOK_DOCENT_EARLY_MS`), or at once when the menu comes up. Before, it was asked for only when the card first drew, so the card showed its letter until the file came (5 to 8 s live).
+  - Tested in `packages/sdk/test/look-editor.test.ts` (2 new tests, both failing on the old code). `docs/controls-kit.md` says so.
+
 ## 0.117.0
 
 - **The kit's plugin, cut for kit 0.117.0** (`plugins/bitportal-kit/`, version 0.117.0): changed since kit 0.116.0: a-game-with-items, bitportal-kit, check-in-every-mode, controls-in-every-mode, doors-and-announcing, keep-up-with-the-kit, make-an-item, start-a-world, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

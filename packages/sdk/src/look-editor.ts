@@ -134,6 +134,8 @@ const docentKey = (look: Look) => JSON.stringify([look.color, look.accent, look.
 
 /** The preview's size, in pixels: a figure standing, a little taller than wide. */
 const PREVIEW_SIZE: [number, number] = [240, 320];
+/** How long after the look editor is made the Docent's file is asked for, unless the menu comes up first, in milliseconds. */
+export const LOOK_DOCENT_EARLY_MS = 3000;
 /** How long after the card was last drawn its view is let go, in milliseconds. */
 const PREVIEW_LET_GO_MS = 4000;
 
@@ -356,8 +358,19 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
   // Drawn only while the menu is up: whatever draws the menu may ask for its card between frames, and nothing is
   // drawn that nobody sees.
   let menuUp = false;
+  // The Docent's file, asked for before the card first wants it: drawn without it, the card shows only its letter
+  // until the file comes (5 to 8 s on BitPortal's live look, kit 0.117.0; the first picture follows the file by a
+  // third of a second). Asked for a little after the page starts, so it doesn't stand in the way of the world's own
+  // first files, and at once if the menu comes up before that. The same one file everything here draws the Docent from.
+  let docentAsked = false;
+  const askDocent = () => {
+    if (docentAsked) return;
+    docentAsked = true;
+    void docentFile();
+  };
+  const early = setTimeout(askDocent, LOOK_DOCENT_EARLY_MS);
   controls.onSignal((name) => {
-    if (name === "menuOpen") menuUp = true;
+    if (name === "menuOpen") (menuUp = true), clearTimeout(early), askDocent();
     else if (name === "menuClose") menuUp = false;
   });
   /** The look being changed, until it is kept or put back; null while nothing has been changed. */
@@ -409,7 +422,11 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     const look = now();
     if (part === "color" || part === "accent" || part === "light") {
       const list = part === "light" ? GLOWS : SHELLS;
-      const theirs = list.some(([, h]) => h === look[part]) ? [] : ([["Your own", look[part]]] as [string, string][]);
+      // Their own colour, where it is none of the list's: from the look they keep, so it stays where it is whatever
+      // they pick. Worked out from the look being changed, it went as soon as a listed colour was picked, and every
+      // swatch after it moved under the pointer.
+      const kept = (opts.look() ?? generatedLook(""))[part];
+      const theirs = list.some(([, h]) => h === kept) ? [] : ([["Your own", kept]] as [string, string][]);
       return [...theirs, ...list].map(([name, hex]) => ({ id: `your-look-${part}-${hex.slice(1)}`, kind: "swatch" as const, color: hex, label: name, on: () => now()[part] === hex, act: () => change({ [part]: hex }) }));
     }
     if (part === "finish") return LOOK_PARTS.finish.map((f) => ({ id: `your-look-finish-${f}`, icon: "look" as const, label: FINISHES[f], on: () => now().finish === f, act: () => change({ finish: f }) }));
@@ -440,12 +457,16 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       controls.add(...actions.map((a) => ({ section, ...a })));
     };
     const changed = () => draft !== null && JSON.stringify(draft) !== JSON.stringify(opts.look());
-    add(
+    // "Keep this look" and "Back" come after everything else, appearing once something has changed: a row that
+    // appears never goes in above the others, where it would push them from under the pointer (BitPortal's live look,
+    // kit 0.117.0: the press after the first colour, aimed at the next swatch, kept the look instead). Flat, phone and
+    // headset alike, since all three draw these rows in this order.
+    const keepRows: UiAction[] = [
       { id: "your-look-keep", icon: "check", tone: "primary", label: "Keep this look", hidden: () => !changed(), act: () => void keep() },
       { id: "your-look-back", icon: "turn", label: "Back", hidden: () => !changed(), act: () => ((draft = null), refresh()) },
-    );
+    ];
     if (choosing) {
-      add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), refresh()) });
+      add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), refresh()) }, ...keepRows);
       return;
     }
     const parts: UiAction[] = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) }));
@@ -459,6 +480,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       // their own is the model tier's (avatars-own-models), and is to go in this row.
       { id: "your-look-body", kind: "line", icon: "you", label: () => `Body: ${opts.model?.() ? "Your own model" : "The Docent"}`, act: () => {} },
       ...parts,
+      ...keepRows,
     );
   };
   const keep = async () => {

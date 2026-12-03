@@ -1229,8 +1229,15 @@ in its card, and what they can choose of it:
   page's own wearing (the Bag's), with nothing to keep. It shows on the preview, and on the body beside the menu in a
   headset.
 
-A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. The
-first row, "Body", says which body others see: "The Docent", or "Your own model" where this world draws one of theirs.
+A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. Both
+appear once something has changed, after every other row: a row never goes in above the others, where it would move
+them from under the pointer. "Your own", a colour of theirs that is none of the list's, is offered from the look they
+keep, so it stays where it is whatever they pick. The first row, "Body", says which body others see: "The Docent", or
+"Your own model" where this world draws one of theirs.
+
+The Docent's file is asked for before the card first wants it: 3 s after the editor is made
+(`LOOK_DOCENT_EARLY_MS`), or at once when the menu comes up, whichever is first. Without it, the card shows its letter
+until the file comes.
 
 Where a client draws the menu over the world (BitPortal's shell), the preview goes up as the card's picture
 (`card:your-look`, as a bitmap), five times a second (`MENU_TURNING_HZ`), and only while the client says "Your look" is
