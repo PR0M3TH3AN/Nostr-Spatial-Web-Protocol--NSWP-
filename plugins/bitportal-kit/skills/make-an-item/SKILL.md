@@ -9,23 +9,31 @@ An item is a signed description that points at its files: a model, and optionall
 
 Items stay signed notes published to relays. They are not shared through Tessera.
 
-Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has `make-item` and `sign-item`. The kit's guide is `docs/making-an-item.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
+`make-item` and `sign-item` are in the template's `vendor/nswp/nswp-cli.js` from kit 0.110.0. What is newer says which kit it needs. The kit's guide is `docs/making-an-item.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
-## What cannot be done yet
+## Which world has what
 
-Say these to the owner before you start. Do not work round them.
+Check the world before you start, and say to the owner what it lacks. Do not work round it.
 
-- **No way to try an item before it is signed and published, from a world made from the template.** The kit on main can hold an unsigned item on the builder's own machine (`createItems({ trying })`), but the template has no command that hands it one yet. Do not wire it by hand.
-- **Checking, the word refused, and the address are on the kit's main and not released.** They are newer than kit 0.116.0: `validate` takes an item (with `--model`, its model too), `sign-item` says each word it refuses and, once signed, the coordinate and address, and `address` says them for a signed item. Check the world's kit before you use them:
+- **Checking, the word refused, and the address** are in the kit from 0.117.0: `validate` takes an item (with `--model`, its model too), `sign-item` says each word it refuses and, once signed, the coordinate and address, and `address` says them for a signed item.
 
   ```sh
   node vendor/nswp/nswp-cli.js | grep -c "nswp address"
   ```
 
   `1` means the world's kit has them. `0` means it does not: then a description can only be checked by signing it, `sign-item` does not say which word it refused, and nothing prints an item's address (`naddr1...`).
-- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
+- **Trying it before it is signed, and signing it with the world's own key,** are the template's `npm run try-item` and `npm run sign-item`, from kit 0.118.0.
 
-So you cannot see or test what you made. Say plainly that nobody has seen the item held.
+  ```sh
+  grep -c '"try-item"' package.json
+  ```
+
+  `1` means the world has them. `0` means its kit is older: the owner's `npm run update` brings them (it adds the template's new commands to `package.json`). Never write them by hand, and never hand the kit an unsigned item any other way.
+
+## What cannot be done yet
+
+- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
+- **Nobody but the owner sees a tried item.** Trying it shows it in their own world on their own machine, and nowhere else. Until it is signed and published, nobody else has seen it held. Where the world can't try it, nobody has seen it held at all: say so plainly.
 
 ## 1. HUMAN: a key
 
@@ -129,13 +137,42 @@ node vendor/nswp/nswp-cli.js validate lantern.item.json --model lantern.glb
 
 It says each word that stops it being signed (✖), and each a reader would leave out (!), by itself and why. Put each ✖ right. With `--model` it checks that the file's hash is the one named, that it is within the budget, and that it measures the size the description says.
 
-## 6. HUMAN: put its files online
+## 6. You, then HUMAN: try it
+
+Where the world has `npm run try-item` (above), try it before the owner signs it. It checks the description as `validate` does, copies the files it names into `try/` (each checked by its SHA-256), and hands it to `npm run dev`. It needs no network and no key, and is safe to run.
+
+```sh
+npm run try-item -- lantern.item.json --files public/items
+```
+
+`--files` is the folder its files are in, as `make-item --files` put them. Left out, it looks beside the description.
+
+Then the owner holds it: with `npm run dev` running, their world's Bag shows it as "Try: …", seen only by them, and one press holds it.
+- It works only on their own machine.
+- It is never put in a bag or shown to anyone else in the room.
+- `npm run build` leaves `try/` out.
+- `npm run try-item -- --clear` tries nothing.
+
+You can't see it held yourself. Ask the owner what they saw.
+
+## 7. HUMAN: put its files online
 
 The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
 
-## 7. HUMAN: sign
+## 8. HUMAN: sign
 
-`sign-item` needs no network and publishes nothing. The owner fills in their own key file's path.
+Signing needs no network and publishes nothing. Never run it for the owner: the key decides who made the item, everywhere.
+
+Where the world has `npm run sign-item` (above), it signs with the world's own key (the one `npm run sign` uses), or with another key of the owner's:
+
+```sh
+npm run sign-item -- lantern.item.json
+npm run sign-item -- lantern.item.json --key-file <key-file>
+```
+
+It writes `signed/items/<d>.event.json` and says the coordinate and address. Tell the owner, before they choose: **every item signed with one key reads as one maker's, in every world and every bag.** Signed with the world's key, it reads as made by that world, and a world that refuses that maker refuses all of its items. That can't be changed later.
+
+Elsewhere, the kit's command, with the owner's own key file's path:
 
 ```sh
 node vendor/nswp/nswp-cli.js sign-item lantern.item.json --key-file <key-file> --out lantern.event.json
@@ -151,7 +188,7 @@ node vendor/nswp/nswp-cli.js address lantern.event.json
 
 On kit 0.116.0 or older, a refusal does not say which word was wrong. Go back over the limits in step 3.
 
-## 8. HUMAN: publish
+## 9. HUMAN: publish
 
 Public relays, for good. It asks nothing first. Tell the owner so.
 
@@ -159,7 +196,7 @@ Public relays, for good. It asks nothing first. Tell the owner so.
 node vendor/nswp/nswp-cli.js publish lantern.event.json
 ```
 
-## 9. HUMAN: hold it
+## 10. HUMAN: hold it
 
 In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), and "Hold" puts it in the hand in any world whose items rule lets it. The address is what `sign-item` and `address` say, where the world's kit has them. On kit 0.116.0 or older nothing prints it: say so.
 
