@@ -46,21 +46,16 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **C. Your own steps, with your keys**
 
-12. **Save your official key, then sign the six starter items again.** Your
-    official key is `npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat`,
-    the one that already signs every world and item ("Lets just use that one",
-    2026-12-02), so nothing moves to another key. First, in your own terminal
-    in the NSWP main folder:
+12. **Publish the six starter items.** Your official key is saved, and the
+    six are signed again with it at your word ("Yes, sign them", 2026-12-02;
+    NSWP PR 903): same key, same addresses, now with the grips, the blaster's
+    rounds and its newer script. Every file they name is served live. Publishing
+    is public and for good. From the NSWP main folder, in your own terminal:
 
     ```bash
-    node scripts/save-key.mjs
+    for f in brass-lantern dart-blaster lantern-seedling old-book paper-pinwheel tin-mug; do nswp publish sites/items/$f.event.json; done
     ```
 
-    Paste that key's nsec when it asks (nothing shows), and answer `y` only
-    if it shows `npub123he77…`. Then I can sign the six items for you through
-    `scripts/sign-as.mjs` when you say so. Their live descriptions don't have
-    the grips, or the blaster's rounds and newer script. Publishing them
-    afterwards is public and for good, and stays your word.
 13. **The twelve hats: not ready for you yet.** The artist's models exist,
     but their item descriptions and where their files are served from come
     first. That is the builder's to prepare; I'll tell you when they're
