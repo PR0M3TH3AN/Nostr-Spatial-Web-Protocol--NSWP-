@@ -18,8 +18,18 @@ This folder keeps only what was changed in a fresh copy of the template, as `sit
 **The test key** is `npub1yckkcknsfsdk55a0wm0yzqv424ld92x2mj8cf3uqx80qetrvnd9sa22xnz` (hex `262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b`), which the owner made with `save-key --new` (step 1, done). A template
 world has no `publisher` field: its site names whichever key signed `signed/world.event.json`, and that is this key.
 
-One placeholder stays until the owner's step gives it: the address. `url` in `world.json` is the template's
-`https://example.com/` until step 3.
+**The address** is `https://block-list-test-world.vercel.app/` (step 3). This folder's `world.json` still has the
+template's `https://example.com/` until step 7 copies the signed one back.
+
+**Where it stands (2026-12-03):** steps 1 to 4 are done. The orchestrator walked steps 2 to 4 for real, at the owner's
+word:
+- the template at 689b287 with this folder's two files;
+- `npm run preview` took the picture (`previews/2be0a07a….webp`);
+- `sign-as` signed the world with the test npub (pubkey `262d6c5a…`);
+- the template's `npm run check` exited 0 ("All checks passed.");
+- `npm run build` exited 0.
+
+Steps 5 (deploy) and 6 (publish) wait for the owner's word. Step 7 follows them.
 
 ## Making it
 
@@ -45,8 +55,8 @@ publishes.
    ```
 
    Change the paths to where this repository is. Nothing else in the copy changes.
-3. **The owner** names its address: a new Vercel project, served at its `.vercel.app` address (for example
-   `https://block-list-test-world.vercel.app/`). Set `url` in the copy's `world.json` to it. Then, in the copy (it needs
+3. **The owner** names its address: a new Vercel project, served at its `.vercel.app` address,
+   `https://block-list-test-world.vercel.app/`. Set `url` in the copy's `world.json` to it. Then, in the copy (it needs
    Google Chrome):
 
    ```bash
