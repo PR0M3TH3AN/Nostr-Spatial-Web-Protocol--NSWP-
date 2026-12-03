@@ -1,5 +1,5 @@
 {
-  "description": "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main 60b05ed (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
+  "description": "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main a19763e (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
   "issuer": {
     "name": "A test service",
     "service": "https://unlock.test",
@@ -52,7 +52,7 @@
     },
     {
       "name": "a_platform_sale_over_lightning",
-      "description": "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the maker's own note.",
+      "description": "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the hat's own (37303) under the maker's key, since the thing's own note is the listing.",
       "event": {
         "kind": 30078,
         "created_at": 1796300000,
@@ -62,10 +62,10 @@
             "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "068b525d1d816744465f5338ad2b57b3d1c0856dbfea64115c1f892ee68c426f",
-        "sig": "58f0cf755b5b2a5c576996656d4b0da93716fcfca49e192779ae054fb407f560c8a5bcb108f592f47eecbb434388aa3b0fc96b1c13a421839e6198c29207fcef"
+        "id": "f6725a4dcee6ccba9b8bb2a7af0c0524ddfc38e1eadebac3c2cff43324e6f41e",
+        "sig": "4509046f14f5527737f0b2b49170db8ba2bb371e6f6cda043f74a203aac9694ed625637f02c16fa5fa3d86d8453b0c17721f50c8ab54aa83fa09e0b4867ecdd5"
       },
       "now": 1796400000,
       "expect": {
@@ -76,7 +76,7 @@
             "service": "https://unlock.test",
             "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
           },
-          "listing": "30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
+          "listing": "37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
           "buyer": "3333333333333333333333333333333333333333333333333333333333333333",
           "seller": "2222222222222222222222222222222222222222222222222222222222222222",
           "issuedAt": 1796300000,
@@ -104,10 +104,10 @@
             "bitunlock:entitlement:v2:fulfillment_ecash_gift_000001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":{\"kind\":\"term-v1\",\"expiresAt\":1798892000},\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"ecash\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"giftFrom\":\"5555555555555555555555555555555555555555555555555555555555555555\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:skin-001\",\"orderId\":\"order_test_000000003\",\"fulfillmentId\":\"fulfillment_ecash_gift_000001\",\"claimEpoch\":202612,\"shareMarks\":[\"9331afca867c5e60df9b8b8758e0ef15453ae7a01cdb1d6b25bcc0114be2cf31\",\"fa0f59d2a12beed94b3526544cd87b3510b5f1ecc80bd5d6795efe0efea8625f\",\"2ed17a48d136751c48338942937e7b76c984de21cdd09d8d8d66f129cd5cb20c\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":{\"kind\":\"term-v1\",\"expiresAt\":1798892000},\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"ecash\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"giftFrom\":\"5555555555555555555555555555555555555555555555555555555555555555\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:skin-001\",\"orderId\":\"order_test_000000003\",\"fulfillmentId\":\"fulfillment_ecash_gift_000001\",\"claimEpoch\":202612,\"shareMarks\":[\"9331afca867c5e60df9b8b8758e0ef15453ae7a01cdb1d6b25bcc0114be2cf31\",\"fa0f59d2a12beed94b3526544cd87b3510b5f1ecc80bd5d6795efe0efea8625f\",\"2ed17a48d136751c48338942937e7b76c984de21cdd09d8d8d66f129cd5cb20c\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "00c3e91d4681031e73fbffbde620527c64ff1ca1e63c84cd4edb9963900b2073",
-        "sig": "e39f57bc952f539c60c3d989bd04a3cb42ace68d4e2d13064bb1536f73b487bd0f4363d579b69acfaec0a0a2164cbc4cfa475bef3fc03fa842ff24eeb44990ca"
+        "id": "65bf763e1ed565be087c90e337ed7c8ee848cd6efa88c49963d0420527576ff6",
+        "sig": "c9392fc87c668056d6e42a2d4732ff8996328a37cd570699e8daa73ae742bcaf8c1f68d76c7fecaff8810167da4d8e1b2400e8b35ffbc6c1ff21dcc17f80fa91"
       },
       "now": 1796400000,
       "expect": {
@@ -118,7 +118,7 @@
             "service": "https://unlock.test",
             "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
           },
-          "listing": "30078:4444444444444444444444444444444444444444444444444444444444444444:skin-001",
+          "listing": "37303:4444444444444444444444444444444444444444444444444444444444444444:skin-001",
           "buyer": "3333333333333333333333333333333333333333333333333333333333333333",
           "seller": "2222222222222222222222222222222222222222222222222222222222222222",
           "issuedAt": 1796300000,
@@ -188,10 +188,10 @@
             "bitunlock:entitlement:v2:fulfillment_ecash_gift_000001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":{\"kind\":\"term-v1\",\"expiresAt\":1798892000},\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"ecash\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"giftFrom\":\"5555555555555555555555555555555555555555555555555555555555555555\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:skin-001\",\"orderId\":\"order_test_000000003\",\"fulfillmentId\":\"fulfillment_ecash_gift_000001\",\"claimEpoch\":202612,\"shareMarks\":[\"9331afca867c5e60df9b8b8758e0ef15453ae7a01cdb1d6b25bcc0114be2cf31\",\"fa0f59d2a12beed94b3526544cd87b3510b5f1ecc80bd5d6795efe0efea8625f\",\"2ed17a48d136751c48338942937e7b76c984de21cdd09d8d8d66f129cd5cb20c\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":{\"kind\":\"term-v1\",\"expiresAt\":1798892000},\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"ecash\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"giftFrom\":\"5555555555555555555555555555555555555555555555555555555555555555\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:skin-001\",\"orderId\":\"order_test_000000003\",\"fulfillmentId\":\"fulfillment_ecash_gift_000001\",\"claimEpoch\":202612,\"shareMarks\":[\"9331afca867c5e60df9b8b8758e0ef15453ae7a01cdb1d6b25bcc0114be2cf31\",\"fa0f59d2a12beed94b3526544cd87b3510b5f1ecc80bd5d6795efe0efea8625f\",\"2ed17a48d136751c48338942937e7b76c984de21cdd09d8d8d66f129cd5cb20c\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "00c3e91d4681031e73fbffbde620527c64ff1ca1e63c84cd4edb9963900b2073",
-        "sig": "e39f57bc952f539c60c3d989bd04a3cb42ace68d4e2d13064bb1536f73b487bd0f4363d579b69acfaec0a0a2164cbc4cfa475bef3fc03fa842ff24eeb44990ca"
+        "id": "65bf763e1ed565be087c90e337ed7c8ee848cd6efa88c49963d0420527576ff6",
+        "sig": "c9392fc87c668056d6e42a2d4732ff8996328a37cd570699e8daa73ae742bcaf8c1f68d76c7fecaff8810167da4d8e1b2400e8b35ffbc6c1ff21dcc17f80fa91"
       },
       "now": 1798892000,
       "expect": {
@@ -211,10 +211,10 @@
             "bitunlock:entitlement:v1:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "1ebe7a95049b7addb77811a3a81cc4b9a0388eb8f52f439cff0d60c955f57cf8",
-        "sig": "7345091634b40709bac2c2e3dfb5563b05190ad25d67e2df7ecdf33de3d2ed9713179fcc18502ca36a5ca5f423fb5d0eb3e2d4d47aeb9f5b0ddd2da05c9bf8e5"
+        "id": "d45b66d08f8a8fc0a815d9115f6ecac56e4d1509e6ff0c72cf2c548ce56b0f69",
+        "sig": "187274e9dd0905f11ed3169d0b0d240a84a3b722e2b3beae4409c8861c6c982633c9c0630fb084898a8c8d8995208af42b65350bd36ba635cd23dfd61a9e0ac5"
       },
       "now": 1796400000,
       "expect": {
@@ -257,10 +257,10 @@
             "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "8f7454f6d0306d5106ec8fc80c170c36ba68b0480d8f0c5bb4ad965da747f6c0",
-        "sig": "fd2a50036533d18a5c2d1e7285fa06e8e0173fe1ebae4164a653253cc308b9c3119d5bf6ef12d1446c1d561859df7cbeb8f28725b5afdb3d3523fed61226a306"
+        "id": "070de37d2b39c0a1767196864795e9feeed795a16cd61fa5fd7027d91cb46e99",
+        "sig": "72143c7f850a3aaead73e0c39bd21ff596d04b368aa37a16d4f1013ad8cdbe918a48d186dbfb4d8e1c40cce39e707950b31b4828807ef656506cecff5643dcae"
       },
       "now": 1796400000,
       "expect": {
@@ -280,10 +280,10 @@
             "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "a30001735cac3250d25b216ef5633f5d969e4017ba2aca3fab8f87dd1f7e2767",
-        "sig": "ca7694f0525fabbf7dc636b2ebb19a7f6869a1d44c6afc18074f0850264df627904409b9c5c4bab7dab80d47983ddb55cf5f4be5fceef19706c6f6f33a5caa91"
+        "id": "1bc54405eb80cdde489c395f0e0128a82ce592b8282f36cc4f64d1869d29b3bb",
+        "sig": "e58655f335bd316b643dc5024868188426417278ed47e757a4365cc1ef774f9a34a6c87ebf2e71f85e97581a7b56f567092f96a60791835adeb51dc5059e29e1"
       },
       "now": 1796400000,
       "expect": {
@@ -303,10 +303,10 @@
             "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "8c45591548524cd0dcee0e11aee4334c838080e0019dd654de1816796f16d07e",
-        "sig": "45df0e444bbfdc6e6e08adbc6b80c6cb0757c1ecf9d9d2debc8f946c402879bf83ac4185574439b40df1b90e166c09ff70eb5a745cccbee625d9cc57e8f1ed68"
+        "id": "0a7d1f208af7125c7a085424a417765afbce2ad49448872645bbce713e718104",
+        "sig": "dfe8601e04160dc2634054af098daec584b9fcd21abc36eb46ea216872f82fab19ad6d08489d2847fd587e1dd6afa2c8fb00de6c262740ba9d7410838521c231"
       },
       "now": 1796400000,
       "expect": {
@@ -372,57 +372,15 @@
             "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
           ]
         ],
-        "content": "{\"schemaVersion\":3,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
+        "content": "{\"schemaVersion\":3,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
         "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "974645d9ae65f45f11e06d25c092251a2b7b376cd5eaddfe9d94f74a0093f355",
-        "sig": "0e0460f37ef284621c9cf24fbde6b52e0a93b5351ab6105e31765433de64ffcd501a0277cfbd3b154a434d0369713671c73fd4aa132460cc17dcfb45d897b1f1"
+        "id": "b304b027efe153eb1ce3df33806ae50edebef0cce2ae5442a43e0a1bdc65a95c",
+        "sig": "a5146ddbaa85a1941edd47d088869b49e0867469c47424383289321eb63dc5b7723c9a6fb2f08768c80b741b3e9e16a74e40691a4c08b55417c78b83e33aa3ee"
       },
       "now": 1796400000,
       "expect": {
         "ok": false,
         "why": "not-a-receipt"
-      }
-    },
-    {
-      "name": "a_hat_sold_through_a_platform",
-      "description": "Through a platform the receipt names the thing itself, by its own kind: a hat, 37303 under the maker's key.",
-      "event": {
-        "kind": 30078,
-        "created_at": 1796300000,
-        "tags": [
-          [
-            "d",
-            "bitunlock:entitlement:v2:fulfillment_platform_lightning_0001"
-          ]
-        ],
-        "content": "{\"schemaVersion\":2,\"protocolVersion\":\"seller-unlock-service-v1\",\"accessPolicy\":\"perpetual-v1\",\"status\":\"active\",\"acquired\":\"bought\",\"paidBy\":\"lightning\",\"holderPubkey\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"tenantId\":\"tenant_vector_000001\",\"sellerPubkey\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"makerPubkey\":\"4444444444444444444444444444444444444444444444444444444444444444\",\"platformTerms\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"productCoordinate\":\"37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001\",\"orderId\":\"order_test_000000002\",\"fulfillmentId\":\"fulfillment_platform_lightning_0001\",\"claimEpoch\":202612,\"paymentHashes\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"shareMarks\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"feeRate\":{\"feeBps\":100,\"minimumSats\":1,\"maximumSats\":5000},\"issuedAt\":1796300000}",
-        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-        "id": "f6725a4dcee6ccba9b8bb2a7af0c0524ddfc38e1eadebac3c2cff43324e6f41e",
-        "sig": "4509046f14f5527737f0b2b49170db8ba2bb371e6f6cda043f74a203aac9694ed625637f02c16fa5fa3d86d8453b0c17721f50c8ab54aa83fa09e0b4867ecdd5"
-      },
-      "now": 1796400000,
-      "expect": {
-        "ok": true,
-        "receipt": {
-          "issuer": {
-            "name": "A test service",
-            "service": "https://unlock.test",
-            "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
-          },
-          "listing": "37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
-          "buyer": "3333333333333333333333333333333333333333333333333333333333333333",
-          "seller": "2222222222222222222222222222222222222222222222222222222222222222",
-          "issuedAt": 1796300000,
-          "expiresAt": null,
-          "fulfillment": "fulfillment_platform_lightning_0001",
-          "form": 2,
-          "acquired": "bought",
-          "paidBy": "lightning",
-          "maker": "4444444444444444444444444444444444444444444444444444444444444444",
-          "platformTerms": "7777777777777777777777777777777777777777777777777777777777777777",
-          "giftFrom": null,
-          "grantedBy": null
-        }
       }
     },
     {

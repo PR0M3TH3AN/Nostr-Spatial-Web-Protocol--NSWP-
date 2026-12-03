@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitUnlock's examples under (A), as vectors** (BitUnlock main a19763e). `vectors/receipts.json` takes its changed second-form examples verbatim: the hat and the gift's skin are now named by their own coordinates (`37303:<maker>:…`), so the kit's stand-in hat case is gone. `vectors/shares.json` gains `fromBitUnlock` (BitUnlock main bfd3ae2): BitUnlock's own signed maker's note for a hat sold through a platform (with `br:status active` and a co-maker's share) and the split BitUnlock makes of it. The kit's `readPlatforms`, `readShares` and `splitPrice` (the maker as author) give the same split: the artist 200, the maker 720, the platform 70 after a 10-sat fee. And `stocking` gains a case from a world's own signed announcement (kind 37300), read with its signature required, as a selling service reads a shop ahead of a sale.
+
 ## 0.119.0
 
 - **The kit's plugin, cut for kit 0.119.0** (`plugins/bitportal-kit/`, version 0.119.0): changed since kit 0.118.0: start-a-world. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
