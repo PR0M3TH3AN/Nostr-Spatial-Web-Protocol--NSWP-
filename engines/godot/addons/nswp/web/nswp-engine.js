@@ -61821,7 +61821,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const g = canvas.getContext("2d");
         let had = false;
         const tick2 = () => {
-          if (had && (!canvas.isConnected || sheet.hidden)) return;
+          if (had && (!canvas.isConnected || sheet.hidden || !open3)) return;
           const now2 = paint2();
           if (now2 && g) {
             g.clearRect(0, 0, 256, 256);

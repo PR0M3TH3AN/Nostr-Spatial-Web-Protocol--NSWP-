@@ -929,8 +929,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const g = canvas.getContext("2d");
       let had = false;
       const tick = (): void => {
-        // Left alone once it is off the page, or the menu is put away: nothing is drawn that nobody sees.
-        if (had && (!canvas.isConnected || sheet.hidden)) return;
+        // Left alone once it is off the page, or the menu is put away: nothing is drawn that nobody sees. At a desk the
+        // sheet can still be on the page, unhidden, for a moment after it is put away: `open` says so at once (the
+        // Bag's turning pictures and "Your look"'s preview were drawn on behind a closed menu).
+        if (had && (!canvas.isConnected || sheet.hidden || !open)) return;
         const now = paint();
         if (now && g) {
           g.clearRect(0, 0, 256, 256);

@@ -885,3 +885,21 @@ The kit's: `addLookEditor(controls, { look, save, … })` makes the section, its
 
 Every slice keeps the docs current: NSWP-05, `docs/controls-kit.md`, the template's AGENTS.md (its `figureStyle`), and
 the kit plugin's skills that name a look or `figureStyle`.
+
+## Phase 3, slice 4, as built (2026-12-03): "Your look" at a desk and on a phone
+
+- `addLookEditor(controls, LookEditorOptions)`, the section `your-look` ("Your look"). The rows are:
+  - "Body" (`your-look-body`);
+  - Shell, Trim, Glow, Finish, On top, Eye and Chest, each opening its choices with "Done";
+  - "Keep this look" and "Back", shown only while something is changed.
+  
+  The options are `look`, `save`, `model` and `pictures`. `hats` comes with slice 6. `pictures` is new, for the
+  preview's eye and chest.
+- `createLookPreview()`: one Docent in its own 240×320 view, turning, drawn only while the menu is up (the controls'
+  `menuOpen`/`menuClose`) and the card asks, and let go 4 s after it was last drawn.
+- Found on the way: the menu's card loop (`hud.ts`) drew on behind a menu just put away at a desk. The sheet stayed
+  on the page, unhidden, for a moment. It now stops when the menu isn't open, so the Bag's turning pictures stop too.
+- Our page offers it only to a trial (`__nswpTrial.lookEditor`), with a store in memory: a world's own page keeps
+  "Change how you look". BitPortal's room and shell take it in slice 8.
+- `trials/look-editor.mjs`, at a desk and on a phone: 14 of 14 three runs running.
+
