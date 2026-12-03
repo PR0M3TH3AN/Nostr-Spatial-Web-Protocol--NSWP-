@@ -111,20 +111,27 @@ section 5.6).
   hand out megabytes of receipts on arrival. So the service signs, with each receipt, a short **proof**: only "this
   key has this thing until then", bound to the thing and the holder so it can't be paired with another, carrying the
   receipt's mark on the cancelled list. A reader rebuilds the thing (from `hold:` or `wear:`) and the holder (from
-  their checked pass), so the word carries only what it can't rebuild: when it ends, the mark, and the signature. A
-  couple of hundred characters.
+  their checked pass), so the word carries only what it can't rebuild: when it ends, the mark, and the signature: 167
+  characters for one held for good, 172 with an end.
 - **Names (rule 11):** the room's word is **`proof:`**; what the service signs is the receipt's **proof**
   (`bitunlock:proof:v1`); it travels beside the receipt as the field **`proof`** wherever the holder's own kit is
   handed a receipt (the unlock answer, BitLogin's `have` and `show` answers, the client's press beside `receipt`).
-  The holder's own kit still checks the whole receipt; others check only the proof. BitUnlock proposes the proof's
-  exact form (what is signed, in what order, how a reader checks it, its size); the kit builds on it when it lands.
+  The holder's own kit still checks the whole receipt; others check only the proof.
+- **Its form (settled, BitUnlock's `PLATFORM_SELLING_SHAPES.md` 6b at e82ccd4; NSWP-10, "A proof's form").** A
+  BIP-340 signature by the service key over SHA-256 of `bitunlock:proof:v1`, the thing, the holder, the end
+  (seconds or `never`) and the mark, five lines joined by a line feed; `<end>.<mark>.<signature>` on the wire; every
+  part in its one exact form, never mended. The kit reads it with `readProof` (core), against BitUnlock's own
+  examples and the kit's refusals of inexact forms (`vectors/proofs.json`). BitUnlock issues it on the unlock answer
+  and at `GET /v1/entitlements/:fulfillmentId/proof` for the holder; neither is built yet, so the kit's trials make
+  proofs with the sandbox's test service key (`signProof`, for stand-ins only) until the sandbox issues them.
 - **How it travels (settled from the kit's proposal):**
   - said with a person's other words as they arrive, on the room's schedule (four times, 1.5 s apart, on the one
     channel that may lose a word), and again to everyone when the thing they hold or wear becomes a paid one; never
     otherwise. Once per person per thing.
-  - A proof may come before its `hold:` or `wear:`: it is kept against the member until that word comes. At most two
-    per member, one held and one worn; a newer one for the same thing replaces the older.
-  - Capped to the proof's size, once its form is known. The same words again cost a comparison.
+  - A proof may come before its `hold:` or `wear:`: it is kept against the member until that word comes. The word
+    doesn't name its thing, so a reader keeps a member's two newest proofs (one held and one worn) and tries a thing
+    against each: two signature checks at most.
+  - Capped at 180 characters (`PROOF_LIMITS`). The same words again cost a comparison.
 - **Checked when it is about to be drawn, not on arrival.** A member's proof is checked when their thing is about to
   be drawn, so the work follows who is seen and not how many are in the room.
 - **What makes a thing paid** is the thing's own note, read by the kit that draws it (the note that gives its model),

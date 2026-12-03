@@ -17,6 +17,7 @@ import { readPlatforms, readShares, splitPrice, type Share } from "../packages/c
 import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
 import { cancelledAnswer, cancelledMark, readCancelled, type CancelledRead } from "../packages/core/src/cancelled.js";
+import { proofMessage, readProof, signProof, type ProofCheck } from "../packages/core/src/proof.js";
 import { LEAST_PRICE_SATS, readListing, readThingForSale, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -2063,6 +2064,167 @@ const files: Record<string, unknown> = {
     reading,
     asking,
     fromBitUnlock,
+  };
+}
+
+// ---- A receipt's proof (BitUnlock's PLATFORM_SELLING_SHAPES.md, 6b; `readProof`): what a room is shown beside a paid
+// thing held or worn. BitUnlock's own examples, copied as they are from its main e82ccd4 (`test-vectors/proof-v1.json`),
+// signed by its public test service key (secret key 11); and the kit's own refusals of forms that aren't exact, signed
+// by the test receipt service where a signature is needed.
+{
+  const BITUNLOCK = {
+    "description": "A receipt's proof (docs/PLATFORM_SELLING_SHAPES.md section 6b): BIP-340 Schnorr, by the service key, over sha256 of the UTF-8 message `bitunlock:proof:v1` LF thing's coordinate LF holder's key LF end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, with no trailing newline. The word a room carries is `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing and the holder it already knows. Signed by the public test service key (secret key 11), `servicePubkey`. `refused` are cases a reader must turn away, with why.",
+    "servicePubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+    "proofs": [
+      {
+        "name": "a_hat_for_good",
+        "description": "A hat bought through a platform, held for good.",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "ends": "never",
+        "fulfillmentId": "fulfillment_platform_lightning_0001",
+        "mark": "3760f8d8412363ba07ced9b7c6e35d26",
+        "message": "bitunlock:proof:v1\n37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown\n3333333333333333333333333333333333333333333333333333333333333333\nnever\n3760f8d8412363ba07ced9b7c6e35d26",
+        "messageSha256": "3c6c2fbb6afc7a11c3df5b65ca2bdf2bff5ddb99f6ee831c91983eff85a6fa65",
+        "signature": "998f48d058df04df27f0d6772275f1e1c054de0da5750ac93dd1b434ab3bef1517d5cc2d66cb03f176e1dd743fdb0d4c43b19ae2f66cd8bb5fdb6fdb89b84479",
+        "word": "never.3760f8d8412363ba07ced9b7c6e35d26.998f48d058df04df27f0d6772275f1e1c054de0da5750ac93dd1b434ab3bef1517d5cc2d66cb03f176e1dd743fdb0d4c43b19ae2f66cd8bb5fdb6fdb89b84479",
+        "wordLength": 167
+      },
+      {
+        "name": "time_in_a_world",
+        "description": "Time in a world, held until it runs out.",
+        "thing": "37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "ends": "1798892000",
+        "fulfillmentId": "fulfillment_0123456789abcdef0123456789abcdef",
+        "mark": "0bbe37e302896ea99744bed2dd61ed6c",
+        "message": "bitunlock:proof:v1\n37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world\n3333333333333333333333333333333333333333333333333333333333333333\n1798892000\n0bbe37e302896ea99744bed2dd61ed6c",
+        "messageSha256": "f633f7d64f5f0d77e395528f51f357030610e4e4de28ef3597ca09f5ccbd2af6",
+        "signature": "013df82b2edf620daf410e8e59dbba3beab3011d5a5b8221b4c96892c56837a3279ffaf47709ab75015f73c1fb02e8105aa22c6ced775976390ca7190e98068d",
+        "word": "1798892000.0bbe37e302896ea99744bed2dd61ed6c.013df82b2edf620daf410e8e59dbba3beab3011d5a5b8221b4c96892c56837a3279ffaf47709ab75015f73c1fb02e8105aa22c6ced775976390ca7190e98068d",
+        "wordLength": 172
+      },
+      {
+        "name": "a_gift",
+        "description": "A skin given: the proof names only who has it, never who paid.",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:skin-001",
+        "holder": "5555555555555555555555555555555555555555555555555555555555555555",
+        "ends": "never",
+        "fulfillmentId": "fulfillment_ecash_gift_000001",
+        "mark": "573ac5e916f4ba0d57789372e5decd0a",
+        "message": "bitunlock:proof:v1\n37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:skin-001\n5555555555555555555555555555555555555555555555555555555555555555\nnever\n573ac5e916f4ba0d57789372e5decd0a",
+        "messageSha256": "40294e49d2627ad9d1834ae2de721213b06d784bb7504ee5f1754e17ab26cd98",
+        "signature": "54b30778570e879951a9b72fc736c9ddaebe8e8cceafd35c4e79a16905d3fe5cca2dca6391dfa52080eee27177ea664897469dd6356c48a87b7e2563cc6132c4",
+        "word": "never.573ac5e916f4ba0d57789372e5decd0a.54b30778570e879951a9b72fc736c9ddaebe8e8cceafd35c4e79a16905d3fe5cca2dca6391dfa52080eee27177ea664897469dd6356c48a87b7e2563cc6132c4",
+        "wordLength": 167
+      }
+    ],
+    "refused": [
+      {
+        "name": "another_holder",
+        "description": "The same proof shown by someone else: the reader rebuilds the message with the holder it checked.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "4444444444444444444444444444444444444444444444444444444444444444",
+        "now": 1796300000,
+        "expect": "not-signed"
+      },
+      {
+        "name": "another_thing",
+        "description": "The same proof shown beside another thing.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:another-hat",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "expect": "not-signed"
+      },
+      {
+        "name": "run_out",
+        "description": "A proof shown after its end.",
+        "proof": "time_in_a_world",
+        "thing": "37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1798892000,
+        "expect": "run-out"
+      },
+      {
+        "name": "end_changed",
+        "description": "A proof whose end was moved later: the signature no longer holds.",
+        "proof": "time_in_a_world",
+        "thing": "37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "1898892000.0bbe37e302896ea99744bed2dd61ed6c.013df82b2edf620daf410e8e59dbba3beab3011d5a5b8221b4c96892c56837a3279ffaf47709ab75015f73c1fb02e8105aa22c6ced775976390ca7190e98068d",
+        "expect": "not-signed"
+      },
+      {
+        "name": "cancelled",
+        "description": "A proof whose mark is on the current cancelled list: refused, though signed and not run out.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "cancelledMarks": [
+          "3760f8d8412363ba07ced9b7c6e35d26"
+        ],
+        "expect": "cancelled"
+      }
+    ]
+  } as const;
+  const theirIssuer: ReceiptIssuer = { name: "BitUnlock's public test service (secret key 11)", service: "https://unlock.test", pubkey: BITUNLOCK.servicePubkey };
+  const ISSUER_KEY = sha256(utf8ToBytes("nswp test vector receipt service"));
+  const ours: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(ISSUER_KEY) };
+  /** What a cancelled list in date says, from the marks on it; or no list at all. */
+  const listOf = (marks: readonly string[] | null) => (mark: string) => (marks === null ? "unknown" : marks.includes(mark) ? "cancelled" : "clear") as "cancelled" | "clear" | "unknown";
+  const shown = (r: ProofCheck) => (r.ok ? { ok: true, ends: r.proof.ends, mark: r.proof.mark, issuer: r.proof.issuer.pubkey } : r);
+  const proofs = BITUNLOCK.proofs.map((p) => {
+    expectEqual(`proofs/${p.name} message`, proofMessage(p.thing, p.holder, p.ends === "never" ? null : Number(p.ends), p.mark), p.message);
+    expectEqual(`proofs/${p.name} sha256`, bytesToHex(sha256(utf8ToBytes(p.message))), p.messageSha256);
+    expectEqual(`proofs/${p.name} mark`, cancelledMark(p.fulfillmentId), p.mark);
+    expectEqual(`proofs/${p.name} word`, p.word, `${p.ends}.${p.mark}.${p.signature}`);
+    expectEqual(`proofs/${p.name} length`, p.word.length, p.wordLength);
+    const now = 1796300000;
+    return { ...p, now, expect: shown(readProof(p.word, { thing: p.thing, holder: p.holder, now, cancelled: listOf([]), issuers: [theirIssuer] })) };
+  });
+  const wordOf = (name: string) => BITUNLOCK.proofs.find((p) => p.name === name)!.word;
+  const theirRefusals = BITUNLOCK.refused.map((r) => {
+    const word = "word" in r ? r.word : wordOf(r.proof);
+    const marks = "cancelledMarks" in r ? r.cancelledMarks : [];
+    return { ...r, word, cancelledMarks: marks, expect: readProof(word, { thing: r.thing, holder: r.holder, now: r.now, cancelled: listOf(marks), issuers: [theirIssuer] }) };
+  });
+  // Each refused for the very reason BitUnlock gives.
+  for (const r of theirRefusals) expectEqual(`proofs/bitunlock_${r.name}`, r.expect, { ok: false, why: BITUNLOCK.refused.find((x) => x.name === r.name)!.expect });
+  // The kit's own: forms that aren't exact are refused, never mended.
+  const hat = BITUNLOCK.proofs.find((p) => p.name === "a_hat_for_good")!;
+  const world = BITUNLOCK.proofs.find((p) => p.name === "time_in_a_world")!;
+  const ourWord = signProof({ thing: hat.thing, holder: hat.holder, ends: null, mark: hat.mark, secretKey: ISSUER_KEY, auxRand: AUX });
+  const upper = (w: string, from: number) => w.slice(0, from) + w.slice(from).toUpperCase();
+  const kits = [
+    { name: "an_end_with_a_leading_zero", description: "An end with a leading zero: the same seconds, not the same words.", word: `0${world.word}`, thing: world.thing, holder: world.holder },
+    { name: "an_end_with_a_sign", description: "An end with a sign.", word: `+${world.word}`, thing: world.thing, holder: world.holder },
+    { name: "an_end_with_a_fraction", description: "An end with a fraction: split on its first two dots, the rest is no mark.", word: world.word.replace(`${world.ends}.`, `${world.ends}.5.`), thing: world.thing, holder: world.holder },
+    { name: "never_in_capitals", description: "The end is exactly `never`.", word: `Never${hat.word.slice(5)}`, thing: hat.thing, holder: hat.holder },
+    { name: "a_mark_in_capitals", description: "A mark in capitals.", word: hat.word.replace(hat.mark, hat.mark.toUpperCase()), thing: hat.thing, holder: hat.holder },
+    { name: "a_signature_in_capitals", description: "A signature in capitals.", word: upper(hat.word, hat.word.lastIndexOf(".") + 1), thing: hat.thing, holder: hat.holder },
+    { name: "a_signature_one_short", description: "A signature of 127 hex.", word: hat.word.slice(0, -1), thing: hat.thing, holder: hat.holder },
+    { name: "a_third_dot", description: "A dot after the signature makes the signature not one.", word: `${hat.word}.`, thing: hat.thing, holder: hat.holder },
+    { name: "a_thing_with_its_key_in_capitals", description: "The thing's coordinate with its key in capitals: not the coordinate as named.", word: hat.word, thing: hat.thing.replace(/:([0-9a-f]{64}):/, (_m, k: string) => `:${k.toUpperCase()}:`), holder: hat.holder },
+    { name: "a_thing_with_a_carriage_return", description: "A thing's coordinate with a carriage return in it can't be one line of the message.", word: hat.word, thing: `${hat.thing}\r`, holder: hat.holder },
+    { name: "too_long", description: "Longer than any proof.", word: `${"9".repeat(20)}.${hat.mark}.${hat.signature}`, thing: hat.thing, holder: hat.holder },
+    { name: "a_service_not_believed", description: "A proof signed by a service the reader doesn't believe.", word: ourWord, thing: hat.thing, holder: hat.holder },
+    { name: "no_list_in_date", description: "Good in every way, but no cancelled list in date is held: whether it was taken back can't be told.", word: hat.word, thing: hat.thing, holder: hat.holder, noList: true },
+  ].map((v) => ({ ...v, now: 1796300000, expect: readProof(v.word, { thing: v.thing, holder: v.holder, now: 1796300000, cancelled: listOf("noList" in v ? null : []), issuers: [theirIssuer] }) }));
+  expectEqual("proofs/kits", kits.map((v) => (v.expect.ok ? "ok" : v.expect.why)), [...Array(11).fill("not-a-proof"), "not-signed", "no-list"]);
+  expectEqual("proofs/ours_reads_where_believed", readProof(ourWord, { thing: hat.thing, holder: hat.holder, now: 1796300000, cancelled: listOf([]), issuers: [ours] }).ok, true);
+  expectEqual("proofs/bitunlock_reads", proofs.map((p) => p.expect.ok), [true, true, true]);
+  files["proofs.json"] = {
+    description:
+      "A receipt's proof (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6b; `readProof`, `proofMessage`, `parseProofWord`): a BIP-340 Schnorr signature by the service key over the SHA-256 of the UTF-8 message `bitunlock:proof:v1` LF the thing's coordinate LF the holder's key LF the end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, no trailing newline. A room carries `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing (`hold:` or `wear:`) and the holder (their checked pass). `fromBitUnlock` is BitUnlock's own file, copied as it is from its main e82ccd4 (test-vectors/proof-v1.json), signed by its public test service key (`issuer`); `proofs` and `refused` are read here with only that key believed and, unless a case names `cancelledMarks`, a cancelled list in date that doesn't name the mark. `kits` are the kit's own refusals of forms that aren't exact, which are never mended. Nothing here can sign as BitUnlock.",
+    issuer: theirIssuer,
+    fromBitUnlock: BITUNLOCK,
+    proofs: proofs.map(({ name, thing, holder, word, now, expect }) => ({ name, thing, holder, word, now, expect })),
+    refused: theirRefusals.map(({ name, description, thing, holder, word, now, cancelledMarks, expect }) => ({ name, description, thing, holder, word, now, cancelledMarks, expect })),
+    kits: kits.map(({ name, description, thing, holder, word, now, expect, ...rest }) => ({ name, description, thing, holder, word, now, list: "noList" in rest ? "none" : "clear", expect })),
   };
 }
 
