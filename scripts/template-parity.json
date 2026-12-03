@@ -190,46 +190,6 @@
       "name": "import.addLookEditor",
       "reason": "\"Your look\" (the Docent's phase 3) is offered by a client's page, BitPortal's, never a world's own: a world's own page keeps \"Change how you look\" (NSWP-05, \"Changing a look\"; the plan's question 1, answered (a)). Our page offers it only to a trial on this machine (__nswpTrial.lookEditor). Not one for the template to bring across.",
       "accepted": "2026-12-03"
-    },
-    {
-      "name": "createPresence.ownPaid",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "createPresence.paid",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "createPresence.showsBought",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.createCancelled",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.createPaidShown",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.createSelling",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.onBoughtChange",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
-    },
-    {
-      "name": "import.showsBought",
-      "reason": "Selling (docs/plans/selling-a-paid-item-and-skin.md, steps 1 to 3), closed by SELLING_OPEN: our page wires what a thing for sale is to a visitor (createSelling), paid things drawn on others only beside a proof (createPaidShown, createCancelled; createPresence's paid and ownPaid), and \"Show what I bought\" (showsBought, onBoughtChange), and hands them only to a trial on this machine while selling is closed. The template takes them with its own selling side (make-item --price and its plumbing), after the release that vendors them.",
-      "accepted": "2026-12-03"
     }
   ]
 }
