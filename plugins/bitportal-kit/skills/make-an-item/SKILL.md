@@ -146,5 +146,6 @@ In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), 
 ## In a world from the template
 
 - A world draws what visitors hold unless `world.json` says `"items": "none"`. Do not set `"items"` for the owner: it changes what their world announces.
+- From the kit release after 0.114.0, a world may also name items or whole makers it takes or refuses (`items_only`, `items_refused`; NSWP-17, "A world's lists"). In a world that refuses an item, it isn't drawn and does nothing, and its holder sees "Not allowed here" on it. It stays in their bag. Tell the owner that a world can refuse their item. Never write those lists into someone's world for them: they change what it announces.
 - Never run an item's script yourself, and never draw an item any other way. The plumbing does it all. See "Things people carry" and "Items that do something" in `AGENTS.md`.
 - For what a world's code can do with items in play, see `a-game-with-items`.

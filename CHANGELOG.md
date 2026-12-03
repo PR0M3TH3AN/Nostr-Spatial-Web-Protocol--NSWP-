@@ -12,6 +12,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - A door says "Only some items here" for a world with either list. A `play` world keeps "Items are part of play here".
   - A world can't offer what it refuses, and its lists are signed only as a reader takes them. `nswp sign-world` refuses a list over the most, a malformed entry, or an offered item its own rule or lists refuse. The builds (our sites and the Foundry) refuse the same.
   - The template's half (`ctx`, its world.json docs, `npm run doors`) follows on the release that carries this. `createPresence.itemLists` is written down in `scripts/template-parity.json` until then.
+  - Kept current (the owner's standing rule, `docs/backlog/docs-kept-current-everywhere.md`): NSWP-17; `docs/making-an-item.md`, `docs/a-game-with-items.md` and `docs/controls-kit.md`; and the kit plugin's `make-an-item`, `a-game-with-items` and `doors-and-announcing` skills, each saying the lists come with the release after 0.114.0.
 
 - **A hall's end says it is the end as soon as the feed has said so** (SDK `door-hall.ts`; BitPortal's finding). With a 13-door hall the state was "done" while the sign at its end still said "More doors are on their way", until the hall was next stepped. That happens only when the visitor moves, on a page that steps its hall only then. The end (and "Couldn't load more. Trying again.") is now drawn the moment a page comes or fails, as well as at each step.
 
