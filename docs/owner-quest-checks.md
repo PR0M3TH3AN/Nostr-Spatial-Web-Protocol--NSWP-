@@ -30,11 +30,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
-- **31. Other people are the Docent in the Foundry**: once it is live (the kit release carrying PRs 947 and
-  948, with the Foundry rebuilt), with a laptop in the same room. Not live yet.
+- **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
+  rebuilt with it), with a laptop in the same room.
 
 5. **22. Someone else's Docent has a body**: first, since nobody can see
-   it but you (two devices in the Grove).
+   it but you (two devices in the Grove). Since kit 0.117.0 the Starter
+   Home (starter.bitblocks.network) draws other visitors as Docents too,
+   not plain capsules: if you have time, look there as well.
 6. **27** and **26**: what the kit says, seen in VR, and a menu row's words
    changing while you point at it (four minutes together).
 7. **24** and **25**: Reload on the holding hand, and the Grove's ball.
@@ -49,25 +51,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **C. Your own steps, with your keys**
 
-12. **Publish the dart blaster.** Your official key is saved, and the six
-    starter items are signed again with it at your word ("Yes, sign them",
-    2026-12-02; NSWP PR 903). Only the dart blaster is to be offered for now
-    ("only show the dart gun"), so publish only that one: its newer copy has
-    the grips, the 5 rounds with a reload, and its newer script, and every
-    file it names is served live. Publishing is public and for good. From the
-    NSWP main folder, in your own terminal:
-
-    ```bash
-    nswp publish sites/items/dart-blaster.event.json
-    ```
-
-    The other five stay signed in `sites/items/`, unpublished in their newer
-    form, in case they come back.
-
-13. **The twelve hats: not ready for you yet.** The artist's models exist,
-    but their item descriptions and where their files are served from come
-    first. That is the builder's to prepare; I'll tell you when they're
-    ready to sign.
+12. **Done: the dart blaster is published.** Its newer copy, signed by
+    your official key, went to 3 of 4 relays at your "Yes to both"
+    (2026-12-03). The other five starter items stay signed in
+    `sites/items/`, unpublished in their newer form, in case they come back.
+13. **Done: the twelve hats are signed and published** with your official
+    key (3 of 4 relays), at your "Yes do that and do it yourself next time
+    without asking" (2026-12-03).
 14. **BitBrowser's install on your Quest**, whenever you next have it on:
     ask the BitBrowser session for its current steps.
 
