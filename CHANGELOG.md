@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Two tests that failed only on a busy machine, fixed by their waiting, not their limits** (docs/backlog/tests-that-depend-on-the-clock.md). Both had stopped 0.115.0's deploy.
+  - `release-prepare.test.ts`: its stand-ins for `git`, `gh` and `npm` are a shell script, not a Node process started for each of a release's seventy asks. Its slowest test went from 4.7 s of its 5 s to 0.53 s.
+  - `door-hall.test.ts`: it waits until the hall has nothing on its way, not six turns of the page, and loads the hall's module before its tests, not inside the first. `hallPicturesInfo()` now also says `coming`, the pictures being fetched, checked and decoded. Its long walk went from 2 s idle to 0.14 s.
+
 ## 0.118.0
 
 - **The kit's plugin, cut for kit 0.118.0** (`plugins/bitportal-kit/`, version 0.118.0): changed since kit 0.117.0: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
