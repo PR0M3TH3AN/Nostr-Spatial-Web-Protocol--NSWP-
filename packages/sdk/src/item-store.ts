@@ -206,15 +206,19 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     }
   }
   /**
-   * The files the tried items name on this page's own host: fetched from there and nowhere else, checked by hash as
-   * any file is. They are on no file host of anyone's, so the visitor's list would never ask for them.
+   * The files the tried items name on this page's own host, each with the path it is fetched at: on this page's own
+   * address and nowhere else, checked by hash as any file is. They are on no file host of anyone's, so the visitor's
+   * list would never ask for them. Only the path is taken from the url, so a page served over plain http (the world
+   * template's `npm run dev`, at http://127.0.0.1:5173) is asked for the file it serves: a description must name an
+   * https address, and that page has none.
    */
-  const ownFiles = new Set<string>();
+  const ownFiles = new Map<string, string>();
   for (const item of tried.values()) {
     const named = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
     for (const f of named) {
       try {
-        if (f && new URL(f.url).hostname === host()) ownFiles.add(`${f.sha256} ${f.url}`);
+        const u = f && new URL(f.url);
+        if (f && u && u.hostname === host()) ownFiles.set(`${f.sha256} ${f.url}`, `${u.pathname}${u.search}`);
       } catch {
         /* not an address */
       }
@@ -268,7 +272,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     let got = files.get(named.sha256);
     if (!got) {
       const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
-      const asking: Promise<Uint8Array | null> = (ownFiles.has(`${named.sha256} ${named.url}`) ? fetchAtByHash(named.sha256, named.url, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes }))
+      const ownAt = ownFiles.get(`${named.sha256} ${named.url}`);
+      const asking: Promise<Uint8Array | null> = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes }))
         .then(({ bytes, wrong }) => {
           // Nothing came: it is asked for again another time. Something came that is too big, or isn't what the
           // description promised: that is kept as refused, since asking again would get the same file. One kept

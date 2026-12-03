@@ -54515,12 +54515,13 @@ void main() {
         if (item && !tried.has(item.id)) tried.set(item.id, item);
       }
     }
-    const ownFiles = /* @__PURE__ */ new Set();
+    const ownFiles = /* @__PURE__ */ new Map();
     for (const item of tried.values()) {
       const named2 = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
       for (const f of named2) {
         try {
-          if (f && new URL(f.url).hostname === host()) ownFiles.add(`${f.sha256} ${f.url}`);
+          const u = f && new URL(f.url);
+          if (f && u && u.hostname === host()) ownFiles.set(`${f.sha256} ${f.url}`, `${u.pathname}${u.search}`);
         } catch {
         }
       }
@@ -54564,7 +54565,8 @@ void main() {
       let got = files2.get(named2.sha256);
       if (!got) {
         const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
-        const asking = (ownFiles.has(`${named2.sha256} ${named2.url}`) ? fetchAtByHash(named2.sha256, named2.url, { most, ...fetchBytes }) : fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...fetchBytes })).then(({ bytes, wrong }) => {
+        const ownAt = ownFiles.get(`${named2.sha256} ${named2.url}`);
+        const asking = (ownAt ? fetchAtByHash(named2.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...fetchBytes })).then(({ bytes, wrong }) => {
           if (bytes) refused.delete(named2.sha256);
           else if (keptElsewhere(named2.url)) refused.add(named2.sha256);
           else if (!wrong) forgetSoon(files2, named2.sha256, asking);

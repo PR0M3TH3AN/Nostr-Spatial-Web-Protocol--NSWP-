@@ -41,13 +41,24 @@ describe("createItemStore({ trying })", () => {
     const mugFile = new Uint8Array(readFileSync(join(__dirname, "..", "..", "..", "sites", "items", "models", `${starterMug.model.sha256}.glb`)));
     const own = { ...mug, model: { url: `https://192.168.68.84:4396/try/${starterMug.model.sha256}.glb`, sha256: starterMug.model.sha256 } };
     const asked: string[] = [];
-    const s = createItemStore({ trying: [own], host: () => "192.168.68.84", keep: null, fetchBytes: async (url) => (asked.push(url), url.includes("192.168.68.84") ? mugFile : null), query: (async () => ({ events: [], eose: [] })) as never });
+    const s = createItemStore({ trying: [own], host: () => "192.168.68.84", keep: null, fetchBytes: async (url) => (asked.push(url), url.startsWith("/try/") ? mugFile : null), query: (async () => ({ events: [], eose: [] })) as never });
     const got = await s.modelBytes(s.trying()[0]!);
     expect(got?.bytes.length).toBe(mugFile.length);
-    expect(asked).toEqual([own.model.url]);
+    // At its path on this page's own address: whatever its scheme and port, the page serves it.
+    expect(asked).toEqual([`/try/${starterMug.model.sha256}.glb`]);
     // A file that isn't the one its hash names is refused, as any is.
     const lied = createItemStore({ trying: [own], host: () => "192.168.68.84", keep: null, fetchBytes: async () => new Uint8Array([1, 2, 3]), query: (async () => ({ events: [], eose: [] })) as never });
     expect(await lied.modelBytes(lied.trying()[0]!)).toBeNull();
+  });
+
+  it("fetches it at its path on a page served over plain http, as the world template's `npm run dev` is", async () => {
+    const mugFile = new Uint8Array(readFileSync(join(__dirname, "..", "..", "..", "sites", "items", "models", `${starterMug.model.sha256}.glb`)));
+    // The description names an https address on the page's host (it must name https); the page is http://127.0.0.1:5173.
+    const own = { ...mug, model: { url: `https://127.0.0.1/try/${starterMug.model.sha256}.glb`, sha256: starterMug.model.sha256 } };
+    const asked: string[] = [];
+    const s = createItemStore({ trying: [own], host: () => "127.0.0.1", keep: null, fetchBytes: async (url) => (asked.push(url), url.startsWith("/try/") ? mugFile : null), query: (async () => ({ events: [], eose: [] })) as never });
+    expect((await s.modelBytes(s.trying()[0]!))?.bytes.length).toBe(mugFile.length);
+    expect(asked).toEqual([`/try/${starterMug.model.sha256}.glb`]);
   });
 
   it("ignores them anywhere else, and still never asks a relay for a tried item's coordinate", async () => {

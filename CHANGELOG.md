@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A tried item's own files on a plain-http page** (docs/backlog/items-made-by-strangers.md, slice 4's kit part). `createItems({ trying })` now fetches a file named on the page's own host from the page itself, at that file's path, whatever the page's scheme and port. Before, it fetched the https address as written, which the world template's `npm run dev` (http://127.0.0.1:5173) doesn't serve, so a tried item there was drawn as a marker. Still checked by hash, and still only on a host `isTryingHost` takes. Tested in `packages/sdk/test/item-trying.test.ts`; protocol/17-items.md and docs/controls-kit.md say so.
+
 ## 0.117.0
 
 - **The kit's plugin, cut for kit 0.117.0** (`plugins/bitportal-kit/`, version 0.117.0): changed since kit 0.116.0: a-game-with-items, bitportal-kit, check-in-every-mode, controls-in-every-mode, doors-and-announcing, keep-up-with-the-kit, make-an-item, start-a-world, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
