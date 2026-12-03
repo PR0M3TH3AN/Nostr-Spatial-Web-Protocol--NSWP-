@@ -10,6 +10,21 @@
 - **When:** after the work in progress settles (the agents playground's door, the WebAssembly setting's release). Then
   this, then AdZap (`ads-on-billboards`).
 - **State:** asked. Not briefed.
+- **The owner, the same day, asked whether the lawyer had answered:** "Not yet but do it anyway." Read by the
+  orchestrator, and said back to him: build all of it, splits included, tested end to end with test payments in
+  BitUnlock's sandbox. Switching shares on so real sats are split stays a step of its own, at his word.
+- **And:** "bitunlock has a developer login dashboard where they can go and pay thier fees". From BitUnlock's own
+  README and `docs/TENANT_PORTAL_PLAN.md` (read 2026-12-03, BitUnlock main 440fa0e):
+  - the seller portal is at `https://bitunlock.network/portal`, with sign-in by BitLogin, NIP-07 or a key held in
+    memory;
+  - it shows a seller's orders and totals and manages their connections and secrets;
+  - fees for small sales accrue per paid order (1%, 10 sats at least) in a ledger, `GET /v1/fee-ledger`, and are
+    settled as one batched Lightning invoice the seller pays. An overdue bill stops new quotes only, never a buyer's
+    unlock.
+
+  So every maker who sells (a world, an item, a skin) is a BitUnlock seller who signs up and pays fees there. The brief
+  must say how a maker gets from the kit to that portal, inside the game where it can be
+  (`stay-in-the-3d-world`; the plan's section 11.6, BitUnlock's own pages inside the game).
 
 ## What already exists (from `docs/plans/paying-for-things.md`, 2026-11-21)
 
