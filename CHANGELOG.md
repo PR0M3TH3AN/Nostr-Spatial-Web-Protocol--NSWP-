@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The items' test holds each signed note to its own list** (`packages/sdk/test/starter-items.test.ts`). The six starter items are held to `items.json`, and they fill their box to the millimetre. The twelve hats signed since PR 957 are held to `hats.json`: worn on the head, in the file's own tints, and drawn within their box and at most 3 mm short of it. A hat's box is measured from each part's own box turned as its node turns it, so it is a little loose; the cat ears' is the loosest, at 2.3 mm. Until this, the test counted 18 notes against the six, and held the hats to the starter items' millimetre.
+
 - **"Your look"'s preview comes through a client's menu** (protocol/02-doors.md, "Pictures"; `packages/core/src/menu.ts`, `packages/sdk/src/menu-above.ts`, `ui/port-below.ts`, `ui/hud.ts`). In BitPortal's shell the editor's card showed a letter "Y": the preview was drawn only into the world's own menu.
   - New: `MENU_TURNING_HZ` (5); a described card's `turning: true`; `tab` on the client's `{ open: true, tab }` word; `Hud.tab` and the `menuTab` signal.
   - A card with a `draw` is described as `turning`. Its picture goes up alone as `card:<tab>`, five times a second, only while the client says that tab is shown. It stops the moment the visitor changes tab or puts the menu away. In a headset nothing is sent.
