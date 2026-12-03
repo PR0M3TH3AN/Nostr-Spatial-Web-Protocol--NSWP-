@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A builder's own world on their phone and headset, before it is online** (docs/backlog/serve-your-own-world-locally.md; `scripts/serve-local.mjs`, new `scripts/served-sites.mjs`, `npm run serve:local`). `serve-local.mjs --site <folder>` serves a world's built `dist/`, with its `world.json` beside it: by its title, its real address mapped to the copy, under its own build's content rules.
+  - A folder with no page or no rules of its own is refused, and nothing starts.
+  - With `--site`, only those are served (`--all` for ours too). The template's entry now reads its nested `world.url`.
+  - Running it with `--lan --https` stays the owner's: its first run makes the certificate.
+  - Docs: `docs/local-server.md` ("Your own world, on your phone and headset"), the kit plugin's `check-in-every-mode` skill.
+
 ## 0.116.0
 
 - **The kit's plugin, cut for kit 0.116.0** (`plugins/bitportal-kit/`, version 0.116.0): changed since kit 0.115.0: its README, add-the-kit-to-an-existing-site, keep-up-with-the-kit, make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

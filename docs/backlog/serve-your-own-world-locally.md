@@ -6,7 +6,8 @@
 - **Who:** the NSWP builder (`scripts/serve-local.mjs`,
   `docs/local-server.md`); then the plugin's checking skill (the
   orchestrator).
-- **State:** planned, 2026-12-03 ("A plan", below), briefed by the orchestrator to the NSWP builder.
+- **State:** built in NSWP, 2026-12-03 (`serve-local.mjs --site`, `npm run serve:local`, `docs/local-server.md`);
+  the template's README pointer is to come, in its own PR.
 
 ## The gap
 

@@ -3,6 +3,13 @@
 //   node scripts/build-sites.mjs && node scripts/serve-local.mjs          this machine only
 //   node scripts/serve-local.mjs --lan                                    other devices on the same network too
 //   node scripts/serve-local.mjs --lan --https                            at ONE address each: https, on this network
+//   npm run serve:local -- --lan --https --site ../my-world/dist          a builder's own world (or several), alone
+//   ... --site ../my-world/dist --all                                     theirs and ours together
+//
+// With --site, a builder's own world is served: a built dist/ with its world.json beside it, under the content rules
+// its own build wrote (refused where there are none), on the next port. With any --site, only those are served,
+// unless --all (docs/backlog/serve-your-own-world-locally.md). Running it with --lan --https stays the owner's own
+// step: its first run makes a certificate and its key on their machine.
 //
 // BitPortal and the world template are served from their own repositories beside this one, if they are built.
 // The Godot example is served if it has been exported (node scripts/build-godot-example.mjs, which needs Godot).
@@ -32,6 +39,7 @@
 import { execFileSync } from "node:child_process";
 import { waitForLanAddress } from "./lan-address.mjs";
 import { headersOf, withLocal } from "./site-headers.mjs";
+import { servedSites } from "./served-sites.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
@@ -47,26 +55,13 @@ const lan = process.argv.includes("--lan");
 const wantHttps = process.argv.includes("--https");
 const first = Number(process.env.PORT ?? 4300);
 const trialPages = join(root, "trials", "pages");
-/** A world's real address, as its own settings give it, or "" if it has none worth following. */
-function realOrigin(file) {
-  try {
-    const u = new URL(JSON.parse(readFileSync(file, "utf8")).url);
-    return u.protocol === "https:" && !/(^|\.)example(\.|$)/.test(u.hostname) ? u.origin : "";
-  } catch {
-    return "";
-  }
+// What is served (scripts/served-sites.mjs): ours, or with --site a builder's own built worlds. A folder that can't be
+// served as its own build says is refused, and nothing starts.
+const { sites, refused } = servedSites(process.argv.slice(2), root);
+if (refused.length) {
+  console.error(`Nothing was started:\n${refused.map((r) => `  - ${r}`).join("\n")}`);
+  process.exit(1);
 }
-// Each: its name, what is served, a note, and the real address it is a copy of.
-const sites = [
-  ["BitPortal", join(root, "..", "bitportal", "dist"), "/walk/ is the room, / the list", "https://portal.bitblocks.network"],
-  ...["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library"].map((name) => [`The ${name[0].toUpperCase()}${name.slice(1)}`, join(root, "sites", name, "dist"), "", realOrigin(join(root, "sites", name, "world.json"))]),
-  ["The world template", join(root, "..", "nswp-world-template", "dist"), "", realOrigin(join(root, "..", "nswp-world-template", "world.json"))],
-  ["The Foundry (made in Godot)", join(root, "engines", "godot", "dist"), "about 40 MB to load", "https://foundry.bitblocks.network"],
-  // Not a world: a plain website that signs in by the window, to try what that is like (docs/plans/signin-demo).
-  ["Notebook, a flat demo of signing in", join(root, "docs", "plans", "signin-demo", "dist"), "needs https; build it with node docs/plans/signin-demo/build.mjs", ""],
-  // BitLogin's own site: the sign-in address Notebook asks. Its headers are written beside its packages, not in its build.
-  ["BitLogin's own site", join(root, "..", "bitlogin", "packages", "demo", "dist"), "the sign-in address; build it with npm run build:demo in bitlogin", "https://bitlogin.network", join(root, "..", "bitlogin", "vercel.json")],
-];
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",

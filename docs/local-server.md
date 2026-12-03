@@ -132,6 +132,33 @@ Links between the sites lead to the `https` copies.
 Never use this certificate, or this server, for anything but your own
 network.
 
+### Your own world, on your phone and headset
+
+A world made from the template answers `npm run dev` on `127.0.0.1` over
+plain http: no other device can reach it, and none could sign in, use the
+microphone or enter VR there. To try it on your own phone or headset before
+it is online, build it, then serve its built folder with this server, from a
+checkout of this repository:
+
+```bash
+npm run serve:local -- --lan --https --site ../my-world/dist
+```
+
+- **`--site <folder>`** is a world's built `dist/`, with its `world.json`
+  beside it, as the template lays one out. Give it once for each world. It is
+  named by its title, and its real address (its `url`) leads to the copy
+  served here, so doors between your worlds stay here.
+- **Only those are served,** from port 4300 up, and none of this repository's
+  own sites. Add `--all` for both.
+- **It is served under its own build's content rules** (its `dist/vercel.json`,
+  as its host will send them). A folder with none, or with no page, is refused
+  and nothing starts: build it again (`npm run build`). A world is never served
+  under looser rules than its own.
+- **Everything about https above holds:** one address a site, your machine's own
+  certificate (made on the first run, in `~/.config/nswp/dev-https/`), its
+  fingerprint to check on each device, and each port let through a firewall.
+  Running it is yours: no agent runs it for you.
+
 ### A page for a real device to try
 
 A few pages are for a person to open on a real device, a headset's browser
