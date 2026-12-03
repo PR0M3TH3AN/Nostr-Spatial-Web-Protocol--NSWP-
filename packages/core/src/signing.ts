@@ -27,6 +27,7 @@ import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
 import { cleanFileBytes, cleanFileName, cleanFileType, cleanFileUrl } from "./files.js";
 import { cleanListing, cleanThingSold, cleanTip } from "./receipt.js";
+import { parseProofWord } from "./proof.js";
 
 export const SIGNER_PROTOCOL = "nswp-signer";
 export const SIGNER_VERSION = 1;
@@ -370,11 +371,13 @@ export type SignerReply =
   | { t: "file"; id: string; name: string; type: string; bytes: Uint8Array; url?: string }
   /**
    * Answers `buy`, once it is bought: the receipt, whole and as the selling service signed it, and what the
-   * purchase released where the listing releases something (a key for a sealed world), as text.
+   * purchase released where the listing releases something (a key for a sealed world), as text. And the receipt's
+   * `proof`, where the service signed one (`<end>.<mark>.<signature>`, protocol/10-identity.md, "A proof's form"):
+   * what others are shown beside the thing, never the receipt.
    */
-  | { t: "bought"; id: string; receipt: NostrEvent; delivery?: string }
-  /** Answers `have`: the visitor's receipt for that listing. */
-  | { t: "receipt"; id: string; receipt: NostrEvent }
+  | { t: "bought"; id: string; receipt: NostrEvent; delivery?: string; proof?: string }
+  /** Answers `have`: the visitor's receipt for that listing, and its `proof` where there is one. */
+  | { t: "receipt"; id: string; receipt: NostrEvent; proof?: string }
   /** Answers `have`: they hold none that this world may be told of. */
   | { t: "none"; id: string }
   /**
@@ -507,7 +510,9 @@ export function readSignerReply(data: unknown): SignerReply | null {
   // A receipt is taken as a signed note and nothing more here: whoever asked checks it (`readReceipt`).
   if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
     const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : undefined;
-    return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt as NostrEvent, ...(delivery !== undefined ? { delivery } : {}) } : { t: "receipt", id: d.id, receipt: d.receipt as NostrEvent };
+    // A proof is taken only in its one exact form; whoever shows it, everyone who draws the thing checks it.
+    const proof = parseProofWord(d.proof) ? { proof: d.proof as string } : {};
+    return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt as NostrEvent, ...(delivery !== undefined ? { delivery } : {}), ...proof } : { t: "receipt", id: d.id, receipt: d.receipt as NostrEvent, ...proof };
   }
   if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
     // Private unless it says otherwise, and an address only for a public one.

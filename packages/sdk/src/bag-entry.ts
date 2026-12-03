@@ -22,6 +22,8 @@ export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type B
 export { addBagControls, itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
 export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";
+export { createPaidShown, type PaidShown, type PaidShownOptions, type Shower } from "./paid-shown.js";
+export { showsBought, setShowsBought, onBoughtChange } from "./shows-bought.js";
 export { allowScript, mayHold, mayWear, scriptAllowed } from "./hold.js";
 export { createItemKeep, ITEM_KEEP_LIMITS, type ItemKeep, type ItemKeepOptions } from "./item-keep.js";
 export { createItemStore, pageItemKeep, type ItemStore, type ItemStoreOptions } from "./item-store.js";

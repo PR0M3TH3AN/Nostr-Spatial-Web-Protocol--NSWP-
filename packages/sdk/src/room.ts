@@ -51,6 +51,7 @@ import {
   buildTints,
   buildWear,
   parseWear,
+  parseProofWord,
   buildSize,
   parseSize,
   buildHands,
@@ -113,6 +114,13 @@ export interface Member {
    * `wear`, protocol/17-items.md, "Worn things"). Left out when they wear none.
    */
   wearing?: { item: string; tints: Record<string, string> };
+  /**
+   * The proofs they show beside a paid thing held or worn (the room word `proof`; protocol/10-identity.md, "A proof's
+   * form"), as said: `<end>.<mark>.<signature>`, the newest two (one held, one worn). Only their form is checked here:
+   * whoever draws the thing checks each against the thing, their checked pass and the cancelled list, or draws nothing.
+   * Left out where they have shown none.
+   */
+  proofs?: readonly string[];
   /**
    * Their size as their headset read it (the room word `size`, docs/plans/docent-figure.md, phase 2): their standing
    * eye height and reach in metres, and whether they are seated. Left out for none: a flat screen, or "Drawn at my own
@@ -228,6 +236,8 @@ interface Events {
   hands: (member: Member, hands: HandsClosed) => void;
   /** A member set the emoji on their face (`face`), or cleared it: the emoji, or "". */
   face: (member: Member, emoji: string) => void;
+  /** A member showed a proof beside a paid thing (`proof`): their newest two, as `member.proofs`. */
+  proofs: (member: Member, proofs: readonly string[]) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
   play: (member: Member, said: string) => void;
   audio: (member: Member, stream: MediaStream) => void;
@@ -288,6 +298,8 @@ interface Peer {
   avatarAt?: number;
   /** When their face's emoji last changed here: a new one is taken no oftener than every two seconds. */
   faceAt?: number;
+  /** How many new proofs may still be taken from them: two at once (one held, one worn), then one every two seconds. */
+  proofsLeft?: { left: number; at: number };
   /** When their size was last taken. */
   sizeAt?: number;
   /** When how closed their hands are was last taken. */
@@ -397,6 +409,11 @@ const hexToBytes = (hex: string): Uint8Array => {
 export const AVATAR_EVERY_MS = 3000;
 /** The least time between two changes of one member's face (`face`) that are taken: the rest are dropped. */
 const FACE_EVERY_MS = 2000;
+/**
+ * Proofs taken from one member (the room word `proof`): the newest two are kept (one held, one worn), two new ones are
+ * taken at once, as a person arrives holding one paid thing and wearing another, then one every two seconds.
+ */
+export const PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2000 } as const;
 /** A change of a member's size is taken no oftener than this. */
 const SIZE_EVERY_MS = 1000;
 /**
@@ -476,6 +493,7 @@ export class RoomSession {
     size: new Set(),
     hands: new Set(),
     face: new Set(),
+    proofs: new Set(),
     play: new Set(),
     screen: new Set(),
     video: new Set(),
@@ -511,6 +529,8 @@ export class RoomSession {
   private face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
   private worn = "";
+  /** The proofs this visitor shows beside paid things held or worn, as said ("proof:…"): two at most. */
+  private proofs: readonly string[] = [];
   /** This visitor's size, as it is said ("size:…"), or "" for nothing said yet. */
   private sized = "";
   /** How closed this visitor's hands are: as last said ("hands:…", or "" for nothing yet), as wanted, and when. */
@@ -966,6 +986,24 @@ export class RoomSession {
             else delete peer.member.wearing;
             this.emit("wearing", peer.member, worn);
           }
+        } else if (e.data.startsWith("proof:")) {
+          // A proof beside a paid thing: only its form is read here, and nothing is checked or drawn by it. The newest
+          // two are kept; the same one again costs a comparison; a new one is taken two at once, then one each 2 s.
+          const word = e.data.slice(6);
+          const had = peer.member.proofs ?? [];
+          if (!had.includes(word) && parseProofWord(word)) {
+            const now = Date.now();
+            const gate = (peer.proofsLeft ??= { left: PROOFS_SAID.burst, at: now });
+            const steps = Math.floor((now - gate.at) / PROOFS_SAID.everyMs);
+            gate.left = Math.min(PROOFS_SAID.burst, gate.left + steps);
+            // Time not yet worth a whole proof is kept; a full gate starts counting afresh.
+            gate.at = gate.left === PROOFS_SAID.burst ? now : gate.at + steps * PROOFS_SAID.everyMs;
+            if (gate.left > 0) {
+              gate.left--;
+              peer.member.proofs = [word, ...had].slice(0, PROOFS_SAID.kept);
+              this.emit("proofs", peer.member, peer.member.proofs);
+            }
+          }
         } else if (e.data.startsWith("hold:")) {
           // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing". So is an
           // unsigned item tried on someone's own machine (`TRYING_MAKER`): only its builder ever sees it, and a
@@ -1183,7 +1221,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid) return;
+    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1201,6 +1239,8 @@ export class RoomSession {
         if (this.face) ch.send(`face:${this.face}`);
         // The hat on their head, with its colours.
         if (this.worn && this.worn !== "wear:") ch.send(this.worn);
+        // The proofs beside a paid thing held or worn: after the thing, so they are read beside it.
+        for (const proof of this.proofs) ch.send(`proof:${proof}`);
         // Their size, so their figure is their size from the first moment.
         if (this.sized && this.sized !== "size:") ch.send(this.sized);
         // And their hands, where either is closed.
@@ -1556,6 +1596,30 @@ export class RoomSession {
     const say = () => {
       if (this.closed || this.worn !== next) return;
       this.tellAll(next);
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Show the proofs beside the paid things this visitor holds or wears, or none (protocol/10-identity.md, "A proof's
+   * form"): `<end>.<mark>.<signature>` each, as the service signed it; two at most, one held and one worn. The others
+   * are told nothing more: each checks a proof against the thing, the pass and the cancelled list, or draws the thing
+   * on nobody. Said a few times when one is new, and to anyone who comes in later; never otherwise. Anything not in a
+   * proof's form is never said.
+   */
+  setProofs(proofs: readonly string[]): void {
+    const next = [...new Set(proofs.filter((p) => parseProofWord(p)))].slice(0, PROOFS_SAID.kept);
+    const fresh = next.filter((p) => !this.proofs.includes(p));
+    if (!fresh.length && next.length === this.proofs.length) return;
+    this.proofs = next;
+    if (next.length) this.self.proofs = next;
+    else delete this.self.proofs;
+    if (!fresh.length) return;
+    let left = 3;
+    const say = () => {
+      if (this.closed) return;
+      for (const proof of fresh) if (this.proofs.includes(proof)) this.tellAll(`proof:${proof}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

@@ -17,15 +17,15 @@ import { readReceipt, readThingForSale, SELLING_OPEN, type NostrEvent, type Rece
 
 /** What a visitor's sign-in address answers about purchases: the kit's own signer's `have` and `buy`. */
 export interface SellingSigner {
-  have(listing: string): Promise<(Receipt & { event: NostrEvent }) | null>;
-  buy(listing: string): Promise<(Receipt & { event: NostrEvent }) | null>;
+  have(listing: string): Promise<(Receipt & { event: NostrEvent; proof?: string | null }) | null>;
+  buy(listing: string): Promise<(Receipt & { event: NostrEvent; proof?: string | null }) | null>;
 }
 
 export type SaleAnswer =
   | { readonly is: "free" }
   | { readonly is: "not-known"; readonly thing: ThingForSale }
   | { readonly is: "for-sale"; readonly thing: ThingForSale }
-  | { readonly is: "yours"; readonly thing: ThingForSale; readonly until: number | null; readonly receipt: NostrEvent };
+  | { readonly is: "yours"; readonly thing: ThingForSale; readonly until: number | null; readonly receipt: NostrEvent; readonly proof: string | null };
 
 export interface SellingOptions {
   /** A thing's signed note, the newest known (the item store's `note`). */
@@ -54,6 +54,11 @@ export interface Selling {
   buy(thing: string): Promise<{ ok: boolean; said: string }>;
   /** Told whenever an answer changes. */
   onChange(fn: () => void): () => void;
+  /**
+   * This visitor's own thing, as the room is told of it: null where it is free here; else the proof they show beside
+   * it, or null where they have none (not theirs, not known yet, or no proof came with the receipt).
+   */
+  own(thing: string): { proof: string | null } | null;
 }
 
 /** A price in words: "1,000 sats", and how long it lasts where it has a term. */
@@ -67,8 +72,8 @@ export function salePrice(thing: Pick<ThingForSale, "sats" | "term">): string {
 export function createSelling(o: SellingOptions): Selling {
   const open = o.open ?? SELLING_OPEN;
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
-  /** Their receipt for each thing, as checked; null where they were answered "none". Asked once per visit, per key. */
-  const answered = new Map<string, NostrEvent | null>();
+  /** Their receipt for each thing, as checked, and its proof; null where they were answered "none". Asked once per visit, per key. */
+  const answered = new Map<string, { event: NostrEvent; proof: string | null } | null>();
   const asking = new Set<string>();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -103,7 +108,7 @@ export function createSelling(o: SellingOptions): Selling {
     asking.add(k);
     void signer
       .have(thing)
-      .then((r) => answered.set(k, r?.event ?? null), () => answered.set(k, null))
+      .then((r) => answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => answered.set(k, null))
       .finally(() => {
         asking.delete(k);
         changed();
@@ -118,9 +123,14 @@ export function createSelling(o: SellingOptions): Selling {
         ask(thing);
         return { is: "not-known", thing: sale };
       }
-      const receipt = answered.get(k) ?? null;
-      const held = check(thing, receipt);
-      return held && receipt ? { is: "yours", thing: sale, until: held.until, receipt } : { is: "for-sale", thing: sale };
+      const got = answered.get(k) ?? null;
+      const held = check(thing, got?.event ?? null);
+      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+    },
+    own(thing) {
+      const a = this.answer(thing);
+      if (a.is === "free") return null;
+      return { proof: a.is === "yours" ? a.proof : null };
     },
     async buy(thing) {
       const sale = forSale(thing);
@@ -130,7 +140,7 @@ export function createSelling(o: SellingOptions): Selling {
       const got = await signer.buy(thing).catch(() => null);
       const held = check(thing, got?.event ?? null);
       if (!got || !held) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
-      answered.set(key(thing), got.event);
+      answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
       changed();
       return { ok: true, said: `${sale.name} is yours, in every world.` };
     },

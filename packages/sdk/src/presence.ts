@@ -36,6 +36,7 @@ import { devicesOut } from "./devices-out.js";
 import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
+import type { PaidShown } from "./paid-shown.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -92,6 +93,20 @@ export interface PresenceOptions {
    * does nothing, and its holder is told "Not allowed here" on it. Left out, every item its rule allows.
    */
   itemLists?: () => ItemLists;
+  /**
+   * Paid things others hold or wear (`createPaidShown`; protocol/10-identity.md, "A paid thing held or worn shows its
+   * proof"): one is drawn on a member only beside a proof that checks out, and they are seen holding or wearing
+   * nothing otherwise. Left out, every thing is drawn as always, as while selling is closed.
+   */
+  paid?: PaidShown;
+  /**
+   * This visitor's own paid things: for a thing, null where it is free, or the proof they show beside it (null where
+   * none has come yet). A paid thing is said to the room only with its proof, and only where they show what they
+   * bought (`showsBought`). Left out, every thing is said as always.
+   */
+  ownPaid?: (item: string) => { proof: string | null } | null;
+  /** Whether this visitor shows others what they bought (decision 14). Asked each time; left out, they do. */
+  showsBought?: () => boolean;
   /**
    * Whether an item's own logic runs in this world, in its locked box (item-box.ts), and where the box's page is
    * served. Left out, items are shapes here and do nothing of their own.
@@ -279,6 +294,11 @@ export interface Presence {
    * why, where the world has no items, the thing isn't a hat, or its file is over a hat's limits.
    */
   setWearing(item: string, tints?: Record<string, string>): Promise<{ ok: boolean; said: string }>;
+  /**
+   * Say again what this visitor holds and wears, and the proofs beside paid things: when a proof comes, or they turn
+   * showing what they bought on or off (`ownPaid`, `showsBought`).
+   */
+  retellPaid(): void;
   /**
    * Items in play (play.ts): what the item in hand does on a press, the things sent out, and how this visitor is.
    * Null in a world that draws no items.
@@ -741,6 +761,24 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The hat this visitor wears, its colours and what is drawn for it; and the last put on asked for, so the next waits its turn. */
   let myHat: { item: string; tints: Record<string, string>; model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string; title: string } | null = null;
   let wearTurn: Promise<unknown> = Promise.resolve();
+  /**
+   * What the room is told of a thing this visitor holds or wears: the thing itself where it is free; a paid thing only
+   * with its proof and only where they show what they bought, and otherwise nothing, so nobody sees it on them.
+   */
+  const told = (item: string): string => {
+    const paid = item ? d.ownPaid?.(item) : null;
+    if (!paid) return item;
+    return paid.proof && d.showsBought?.() !== false ? item : "";
+  };
+  /** The proofs beside what this visitor shows: one held, one worn, where each is paid and shown. */
+  const sayProofs = (): void => {
+    const proofs: string[] = [];
+    for (const item of [mine, myHat?.item ?? ""]) {
+      const paid = item ? d.ownPaid?.(item) : null;
+      if (paid?.proof && told(item)) proofs.push(paid.proof);
+    }
+    session?.setProofs(proofs);
+  };
   /** Someone said the colours of what they hold: it is recoloured, and what they send out next is too. */
   const heardTints = (a: Avatar | undefined, said: string): void => {
     const described = a?.heldItem ? d.items?.known(a.heldItem) : null;
@@ -987,6 +1025,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
+    // A paid thing, beside no proof that checks out: drawn on nobody, as a refused item isn't.
+    if (d.paid && !d.paid.shows(a.member, item)) return;
     // A guest account's item, where this world or its maker keeps guests from it: not drawn, as nobody here may use it.
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const model = await d.items.model(described, a.tints);
@@ -1049,6 +1089,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn(described) || described.use === "granted") return;
+    // A paid hat, beside no proof that checks out: on nobody's head.
+    if (d.paid && !d.paid.shows(a.member, item)) return;
     // A guest account's hat, where this world or its maker keeps guests from it: not drawn.
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const got = await d.items.worn(described, cleanTints(described, said!.tints));
@@ -1057,6 +1099,20 @@ export function createPresence(d: PresenceOptions): Presence {
     putOnHat(a);
     changed();
   };
+
+  /**
+   * Look again at a member's paid things, where an answer may have changed (a proof came, their pass checked out, a
+   * newer cancelled list, a proof ran out): drawn where they now may be, put away where they now may not.
+   */
+  const regatePaid = (a: Avatar | undefined) => {
+    if (!a || !d.paid) return;
+    if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+    const worn = a.wornSaid;
+    if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+  };
+  d.paid?.onChange(() => {
+    for (const a of avatars.values()) regatePaid(a);
+  });
 
   /** Put a member's figure together from how they look, in place of any they had. */
   const dress = (a: Avatar, look: Member["look"]) => {
@@ -1677,14 +1733,16 @@ export function createPresence(d: PresenceOptions): Presence {
       void showHeld(avatars.get(m.pubkey), item);
       changed();
     });
-    // What this visitor already holds is said to the room they have just joined.
-    if (mine) s.setHolding(mine);
+    // What this visitor already holds is said to the room they have just joined, with the proofs beside paid things.
+    if (mine) s.setHolding(told(mine));
+    sayProofs();
     s.on("wearing", (m, worn) => {
       void showWorn(avatars.get(m.pubkey), worn.item ? worn : undefined);
       changed();
     });
     // And what they wear.
-    if (myHat) s.setWearing(myHat.item, myHat.tints);
+    if (myHat) s.setWearing(told(myHat.item), myHat.tints);
+    sayProofs();
     // Others' sizes: their Docents grow or shrink to them, eased.
     s.on("size", (m, size) => {
       const a = avatars.get(m.pubkey);
@@ -1697,6 +1755,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (sizeToldRoom) s.setSize(sizeToldRoom);
     // Others' hands: their Docents' close as theirs do.
     s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
+    // A proof shown beside a paid thing: what they hold or wear is looked at again.
+    s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
     s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
     s.on("look", (m, look) => {
@@ -1717,6 +1777,8 @@ export function createPresence(d: PresenceOptions): Presence {
         a.label = label;
         dress(a, m.look);
         showPicture(a);
+        // Whose proofs they hold is who their pass now says they are.
+        regatePaid(a);
       }
       changed();
     });
@@ -1884,6 +1946,7 @@ export function createPresence(d: PresenceOptions): Presence {
         endSight();
         void play?.held(null, null);
         session?.setHolding("");
+        sayProofs();
       };
       if (!item) {
         const had = !!mine;
@@ -1903,7 +1966,8 @@ export function createPresence(d: PresenceOptions): Presence {
       mine = item;
       mineModel = model;
       placeMine();
-      session?.setHolding(item);
+      session?.setHolding(told(item));
+      sayProofs();
       sayTints();
       await play?.held(described, model);
       return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
@@ -1922,6 +1986,7 @@ export function createPresence(d: PresenceOptions): Presence {
           const had = myHat;
           myHat = null;
           session?.setWearing("");
+          sayProofs();
           return { ok: true, said: had ? `${had.title} is off.` : "You are wearing nothing on your head." };
         }
         if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
@@ -1934,19 +1999,25 @@ export function createPresence(d: PresenceOptions): Presence {
         if (myHat?.item === item) {
           myHat.tints = chosen;
           applyTints(myHat.model, described, chosen);
-          session?.setWearing(item, chosen);
+          session?.setWearing(told(item), chosen);
           return { ok: true, said: `${described.title}: its colours are changed.` };
         }
         const got = await d.items.worn(described, chosen);
         if (!got.ok) return got;
         myHat = { item, tints: chosen, model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle", title: described.title };
-        session?.setWearing(item, chosen);
+        session?.setWearing(told(item), chosen);
+        sayProofs();
         // Said plainly where this world draws nobody's hat.
         return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
       };
       const result = wearTurn.then(turn, turn);
       wearTurn = result.then(() => changed(), () => changed());
       return result;
+    },
+    retellPaid() {
+      session?.setHolding(told(mine));
+      if (myHat) session?.setWearing(told(myHat.item), myHat.tints);
+      sayProofs();
     },
     get play() {
       return play;
@@ -2303,6 +2374,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
+          // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
+          proofs: a.member.proofs?.length ?? 0,
+          wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
