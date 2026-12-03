@@ -195,3 +195,42 @@ proposed.
   three levels; 57 joints.
 - **A change to its look, said by the artist:** as built, a short length
   of each piston now shows at rest.
+
+## 2026-12-03: the owner's next word, phase 3 reshaped
+
+The owner, 2026-12-03: "Lets also remove the "Your Look" button from the
+landing. That should be something the user can only do in game. And we
+need to set up our new docent model as the user model and remove the
+current user model system. We will be using docent and all its features.
+Id like for the face to be nostr profile images (pixelated with the dots
+we have. same for the chest screen) or emojis, and we need customize
+colors and glow accents. and hats as well. And the UI in the menu should
+render a 3d model in the menu for you to see how you look in the UI. this
+should work on mobile, desktop and VR."
+
+What it means, against what is built:
+
+- **Built already** (phases 1 and 2, live since kit 0.103.0 to 0.107.0):
+  - others drawn as the Docent in their look's colours, finish and glow;
+  - the face from the profile picture as lit dots;
+  - the chest from the banner;
+  - an emoji from chat and `/face`.
+- **New or changed:**
+  1. **No "Your look" on the landing page.** The look is changed only in
+     the game. The flat page `/look/` retires once the in-game editor
+     exists.
+  2. **The Docent is the only standard body.** The old figure
+     (`createFigure` and its parts) is removed wherever a person is drawn.
+  3. **Face and chest each choose:** the profile picture as dots, or an
+     emoji picked in the menu. The chest may also show the banner. Each
+     is chosen separately.
+  4. **Colours:** shell, trim, glow and finish, chosen in the game.
+  5. **Hats** (the artist's twelve, as items: `hats`), worn from the bag
+     on the head's one socket.
+  6. **"Your look" in the menu, with your own Docent drawn live in 3D**
+     beside the choices, on a phone, at a desk and in a headset. The
+     visitor never sees their own body in the world; they see it here.
+- **Order:** a plan first (the NSWP builder: the editor and the preview in
+  the kit's menu, the look's new fields in NSWP-05, the old figure's
+  removal). Then the kit's slices, the template, and BitPortal (the
+  landing button now, `/look/` after).
