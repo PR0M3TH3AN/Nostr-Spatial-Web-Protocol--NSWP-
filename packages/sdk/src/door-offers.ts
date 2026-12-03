@@ -63,6 +63,45 @@ export interface DoorOffers {
 
 const tileGeo = new THREE.PlaneGeometry(OFFER_TILE, OFFER_TILE);
 
+/**
+ * How many tile pictures no door shows any more are kept, to be shown again without drawing them again. A tile's
+ * picture is one of a few (its icon, lit or dark, pointed at or not, in a door's colour), so every door of a colour
+ * shares the same ones: a hall of doors stood up and taken away as the visitor walks draws each only once
+ * (BitPortal's soak trial, 2026-12-03: 140 to 1,160 new canvases a minute before).
+ */
+export const OFFER_TILES_KEPT = 64;
+
+/** The tile pictures drawn, by what they show: how many doors show each, and those none does, oldest first. */
+const tiles = new Map<string, { texture: THREE.CanvasTexture; users: number }>();
+const tileKey = (icon: IconName, on: boolean, color: THREE.Color, pointed: boolean) => `${icon}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
+function takeTile(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): { key: string; texture: THREE.CanvasTexture } {
+  const key = tileKey(icon, on, color, pointed);
+  let tile = tiles.get(key);
+  if (tile) tiles.delete(key); // to the end: the most recently used
+  else tile = { texture: tileTexture(icon, on, color, pointed), users: 0 };
+  tile.users++;
+  tiles.set(key, tile);
+  return { key, texture: tile.texture };
+}
+function giveTile(key: string | undefined): void {
+  const tile = key ? tiles.get(key) : undefined;
+  if (!tile) return;
+  tile.users = Math.max(0, tile.users - 1);
+  let idle = 0;
+  for (const t of tiles.values()) if (t.users === 0) idle++;
+  for (const [k, t] of tiles) {
+    if (idle <= OFFER_TILES_KEPT) break;
+    if (t.users > 0) continue;
+    tiles.delete(k);
+    t.texture.dispose();
+    idle--;
+  }
+}
+/** How many tile pictures are drawn, and how many no door shows: for tests. */
+export function offerTilesInfo(): { drawn: number; idle: number } {
+  return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
+}
+
 /** A tile's picture: a square with the line drawing in it. Lit, it is the door's own colour; dark, a dim outline. */
 function tileTexture(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): THREE.CanvasTexture {
   const size = 128;
@@ -108,10 +147,16 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
   let labelled = "";
 
   const material = (mesh: THREE.Mesh) => mesh.material as THREE.MeshBasicMaterial;
+  // A tile's picture is shared with every door showing the same (`takeTile`): given back, never disposed here.
   const paint = (mesh: THREE.Mesh, offer: Offer) => {
-    material(mesh).map?.dispose();
-    material(mesh).map = tileTexture(OFFER_ICONS[offer.id as keyof typeof OFFER_ICONS], offer.on, color, offer.id === pointed);
-    material(mesh).needsUpdate = true;
+    const was = mesh.userData.tile as string | undefined;
+    const { key, texture } = takeTile(OFFER_ICONS[offer.id as keyof typeof OFFER_ICONS], offer.on, color, offer.id === pointed);
+    giveTile(was);
+    mesh.userData.tile = key;
+    if (material(mesh).map !== texture) {
+      material(mesh).map = texture;
+      material(mesh).needsUpdate = true;
+    }
   };
   const dropLabel = () => {
     if (!label) return;
@@ -152,10 +197,16 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
     },
     set(next) {
       const door = new Set<string>(DOOR_OFFERS);
-      shown = next.filter((o) => door.has(o.id));
+      const lines = next.filter((o) => door.has(o.id));
+      // The same tiles, lit the same: nothing drawn again (a page tells a door its offers each time it looks at it).
+      if (lines.length === shown.length && lines.every((o, i) => o.id === shown[i]!.id && o.on === shown[i]!.on)) {
+        shown = lines;
+        return;
+      }
+      shown = lines;
       for (const mesh of targets.splice(0)) {
         group.remove(mesh);
-        material(mesh).map?.dispose();
+        giveTile(mesh.userData.tile as string | undefined);
         material(mesh).dispose();
       }
       pointed = null;

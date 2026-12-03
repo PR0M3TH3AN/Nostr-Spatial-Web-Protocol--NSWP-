@@ -95,6 +95,40 @@ export async function capturePanorama(renderer: THREE.WebGLRenderer, scene: THRE
   }
 }
 
+/**
+ * A panorama's file made ready for a portal window, decoded off the page's own thread where the browser can
+ * (`createImageBitmap`), and at `size` where given (a hall's windows take `HALL_PICTURE_SIZE`). Handing three.js a
+ * plain `<img>` instead has it flipped and colour-converted at upload, which decodes the whole picture again on the
+ * main thread: 60 to 350 ms for a 2048x1024 panorama (BitPortal's soak trial, 2026-12-03). The bitmap is already the
+ * right way up, so the texture is uploaded as it is, and closed when the texture is disposed.
+ *
+ * Where there is no `createImageBitmap`, an `<img>` as before.
+ */
+export async function decodePanorama(file: Blob | Uint8Array, size?: { width: number; height: number }): Promise<THREE.Texture> {
+  const blob = file instanceof Blob ? file : new Blob([file as Uint8Array<ArrayBuffer>], { type: "image/webp" });
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(blob, {
+      imageOrientation: "flipY",
+      premultiplyAlpha: "none",
+      colorSpaceConversion: "none",
+      ...(size ? { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" as const } : {}),
+    });
+    const texture = panoramaTexture(bitmap);
+    texture.flipY = false;
+    texture.addEventListener("dispose", () => bitmap.close());
+    return texture;
+  }
+  const image = new Image();
+  const address = URL.createObjectURL(blob);
+  try {
+    image.src = address;
+    await image.decode();
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+  return panoramaTexture(image);
+}
+
 /** Prepare a loaded panorama image for use in a portal window. */
 export function panoramaTexture(image: TexImageSource): THREE.Texture {
   const texture = new THREE.Texture(image as HTMLImageElement);
@@ -490,7 +524,7 @@ export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type
 export { HELD_HOLD, HELD_HOLD_TOUCH, type HeldCover, type ViewHold } from "./held-view.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
 export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } from "./crouch.js";
-export { createDoorHall, HALL_DOORS_MOST, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
+export { createDoorHall, hallPicturesInfo, HALL_DOORS_MOST, HALL_GATES_KEPT, HALL_PICTURE_SIZE, HALL_PICTURES_KEPT, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
 export { checkHallDoor, followHall, HALL_SECTION, SITE_CHECK_KEPT_MS, type FollowedHall, type HallChecked, type HallPageHooks } from "./follow-hall.js";
 export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
