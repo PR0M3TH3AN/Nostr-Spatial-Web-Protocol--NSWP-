@@ -190,21 +190,6 @@
       "name": "import.refuseShortcuts",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys (BitPortal's finding). The template takes it with keepOpen at the plan's step 4.",
       "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.createDoorHall",
-      "reason": "The hall of doors (kit.useHall, step 3). Waiting for the release that carries the hall: the template's ctx.useHall follows on that vendored kit. Take this line out then.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.followHall",
-      "reason": "The hall of doors (kit.useHall, step 3). Waiting for the release that carries the hall: the template's ctx.useHall follows on that vendored kit. Take this line out then.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "kit.useHall",
-      "reason": "The hall of doors (kit.useHall, step 3). Waiting for the release that carries the hall: the template's ctx.useHall follows on that vendored kit. Take this line out then.",
-      "accepted": "2026-12-02"
     }
   ]
 }
