@@ -104,3 +104,15 @@ owner's alone until it does.
      kit and the template (`agents-for-world-builders`, then `agents-1` and `agents-2` for agents others see), released
      with the kit like everything else. The playground then becomes a world built on the kit, not beside it.
 - **State:** asked; the plan put to the owner.
+
+## 2026-12-03: step 1 done, step 2 started (the owner)
+
+- **Step 1 done:** nswp-agents PR 1 (the contracts) and PR 2 (the playground, 248 commits, D198) are merged to its
+  main. The world is `worlds/playground` in that repository, on kit 0.118.0, built from a clean clone by
+  `npm run world:build`. Its voice runs under the world's own page rules (`'wasm-unsafe-eval'` for that world only).
+  What step 3 would move into the kit, and the licences, are in its `docs/INTO-THE-KIT.md`.
+- **Step 2, the door:** the owner picked the address, "playground.bitblocks", meaning
+  `https://playground.bitblocks.network/`. Its Vercel project `bitblocks-playground` was made in his team, with the
+  name attached and verified. Next: the agents session prepares the build and a deploy command. The orchestrator
+  signs the world with the official key, deploys and announces it. BitPortal adds the origin to
+  `src/shared/shell-worlds.json` so its shell may frame it.
