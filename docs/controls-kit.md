@@ -916,6 +916,12 @@ addBagControls(controls, {
   `blob:` addresses, and in Chromium it fetches them. Without it, no model's
   pictures load: a model is drawn without them. The Docent (people's
   figure) is still drawn in its paint, a plain picture in place of its own.
+- **WebAssembly isn't in a page's rules unless the world needs it.** A world
+  whose engine is shipped as WebAssembly (Godot, a voice or a physics engine)
+  needs `'wasm-unsafe-eval'` in `script-src`. No other world does: it lets a
+  page compile code at runtime from bytes it fetched. In a world made from the
+  template it is one line in `world.json`, beside `world`: `"webassembly": true`,
+  the owner's choice. `'unsafe-eval'` is never needed.
 - **Try a page under the rules it goes out with.** The local server
   (`scripts/serve-local.mjs`) and the kit's own trials (`siteRules` in
   `trials/lib.mjs`) send each build's own headers, read from what the build

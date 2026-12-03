@@ -79,6 +79,7 @@ The other fields under `"world"` are claims shown to visitors before they arrive
 - `audience` (`kids`, `general`, `adult`) is the owner's word. Ask them. Do not guess.
 - `owner`, beside `"world"`, is only ever a public key (`npub1...`). Never a secret key.
 - `items` (`none`, `allowed`, `play`), and from the kit release after 0.114.0 `items_only` and `items_refused` (which items or makers it takes or refuses), are the owner's. Leave them as they are. See `make-an-item` and `a-game-with-items`.
+- `webassembly`, beside `"world"` (the template from the kit release after 0.118.0): `true` lets the world's page run WebAssembly (`'wasm-unsafe-eval'` in its rules), for an engine shipped as WebAssembly, such as Godot, a voice engine or a physics engine. Off unless it is `true`, as one more layer of defence: most worlds never need code compiled at runtime. It is the owner's choice. Never set it for them: if the work needs it, say so and ask. Never put `'wasm-unsafe-eval'`, `'unsafe-eval'` or anything else into the page's rules by hand. `npm run check` says which way it is, and fails if the built rules don't match.
 
 ## 5. Check it
 

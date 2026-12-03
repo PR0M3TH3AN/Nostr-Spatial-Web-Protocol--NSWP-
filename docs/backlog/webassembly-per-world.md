@@ -13,4 +13,13 @@
   into a visitor's machine. But it lets a page compile code at runtime from bytes it fetched, beyond the files it
   shipped and the kit checks by hash. If something were ever injected, it would gain a fast engine that's hard to read.
   Most worlds don't need it. Godot (the Foundry), an agent's voice engine or a physics engine do.
-- **State:** briefed to the builder.
+- **State:** built, 2026-12-03, not merged.
+  - **The template:** template PR 190, which says which way the setting is in `npm run check` and refuses a value
+    that isn't `true` or `false`. With the line absent, the build is byte-identical to before.
+  - **The kit's docs and the plugin's skill:** the NSWP PR that goes with it (`docs/other-engines.md`,
+    `docs/controls-kit.md`, `start-a-world`).
+  - **The Starter Home doesn't set it,** so nothing live changes.
+- **For later: the Foundry reading the same name.** `scripts/build-godot-example.mjs` writes the Foundry's rules
+  itself, with `'wasm-unsafe-eval'` always, since Godot needs it. Its `engines/godot/world.json` holds the
+  announcement's own fields, with no `world` to sit beside, so the setting has no place there that isn't among what
+  is signed. That needs the file split first, which isn't small. Until then its rules say it in code, with the reason.

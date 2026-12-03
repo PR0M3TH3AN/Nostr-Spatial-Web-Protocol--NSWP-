@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **WebAssembly, on per world by one line** (docs/backlog/webassembly-per-world.md; the owner, 2026-12-03). In a template world, `"webassembly": true` in `world.json`, beside `world`, adds `'wasm-unsafe-eval'` to the page's `script-src`, and nothing else; off unless it is `true` (template PR 190).
+  - `docs/other-engines.md` and `docs/controls-kit.md` say so where they describe a page's rules.
+  - The `start-a-world` skill says it is the owner's choice, never to be set for them or written into the rules by hand.
+  - The Foundry still writes its own rules, with WebAssembly always: reading the same name there is for later (the backlog entry says why).
+
 - **Two tests that failed only on a busy machine, fixed by their waiting, not their limits** (docs/backlog/tests-that-depend-on-the-clock.md). Both had stopped 0.115.0's deploy.
   - `release-prepare.test.ts`: its stand-ins for `git`, `gh` and `npm` are a shell script, not a Node process started for each of a release's seventy asks. Its slowest test went from 4.7 s of its 5 s to 0.53 s.
   - `door-hall.test.ts`: it waits until the hall has nothing on its way, not six turns of the page, and loads the hall's module before its tests, not inside the first. `hallPicturesInfo()` now also says `coming`, the pictures being fetched, checked and decoded. Its long walk went from 2 s idle to 0.14 s.

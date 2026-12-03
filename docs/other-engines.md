@@ -591,7 +591,11 @@ A Godot export is large (about 40 MB, nearly all the engine), which is what
 the line of light in the crossing's room is for. The page the addon exports
 with runs nothing written into it, so it can be served under a policy with
 no inline script; the engine itself is WebAssembly and needs
-`'wasm-unsafe-eval'` in `script-src`.
+`'wasm-unsafe-eval'` in `script-src`. In a world made from the
+[template](https://github.com/PR0M3TH3AN/nswp-world-template), that is one
+line in its `world.json`, beside `world`: `"webassembly": true`. The build
+writes it into the page's rules, and nothing else changes. Off unless it is
+`true`. `'unsafe-eval'` is never needed and never allowed.
 
 ## Others
 
