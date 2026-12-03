@@ -151,9 +151,12 @@ const PAGE_MOST = 60;
  */
 const kept = new Map<string, { texture: THREE.Texture; users: number }>();
 const coming = new Map<string, Promise<THREE.Texture | null>>();
-/** How the hall's pictures stand, for tests and trials: drawn and kept, and the hashes asked for (fetched) so far. */
-export function hallPicturesInfo(): { kept: number; idle: number } {
-  return { kept: kept.size, idle: [...kept.values()].filter((k) => k.users === 0).length };
+/**
+ * How the hall's pictures stand, for tests and trials: kept, kept with no doorway showing them (`idle`), and on their
+ * way now (`coming`: being fetched, checked and decoded), so that a test can wait for them rather than for a while.
+ */
+export function hallPicturesInfo(): { kept: number; idle: number; coming: number } {
+  return { kept: kept.size, idle: [...kept.values()].filter((k) => k.users === 0).length, coming: coming.size };
 }
 const takePicture = (sha: string): THREE.Texture | null => {
   const k = kept.get(sha);

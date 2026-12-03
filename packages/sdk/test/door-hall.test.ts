@@ -4,15 +4,15 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import * as THREE from "three";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HallDoor, HallPage } from "../src/door-hall.js";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { DoorHall, HallDoor, HallPage } from "../src/door-hall.js";
 
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
 const g = globalThis as Record<string, unknown>;
 /** Each test's own pictures: the hall keeps pictures by their hash for the whole page, so no test sees another's. */
 let salt = 0;
-beforeEach(() => {
-  salt++;
+/** The page's canvas and pictures, as stand-ins. */
+const standIns = () => {
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
   g.Image = class {
     src = "";
@@ -23,6 +23,16 @@ beforeEach(() => {
   g.__urls = URL.createObjectURL;
   URL.createObjectURL = () => "blob:stand-in";
   URL.revokeObjectURL = () => {};
+};
+// The hall's module, and three.js with it, loaded once before the tests, under the same stand-ins: loading it took over
+// a second on a busy machine, and was counted against the first test's five.
+beforeAll(async () => {
+  standIns();
+  await import("../src/door-hall.js");
+});
+beforeEach(() => {
+  salt++;
+  standIns();
 });
 afterEach(() => {
   delete g.document;
@@ -33,8 +43,18 @@ afterEach(() => {
 const bytesOf = (url: string) => new TextEncoder().encode(`${url}#${salt}`);
 const pictureAt = (i: number) => `https://pictures.example/${i}.webp`;
 const door = (i: number, o: Partial<HallDoor> = {}): HallDoor => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, picture: { url: pictureAt(i), sha256: bytesToHex(sha256(bytesOf(pictureAt(i)))) }, pictureNow: true, ...o });
-const flush = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((ok) => setTimeout(ok, 0));
+/**
+ * Until the hall has nothing on its way: no page being asked (beside one a test is holding back), and no picture being
+ * fetched, checked and decoded. Waited for, not counted in turns. It was six turns of the page, which a busy machine
+ * didn't finish a picture's hash in (it is checked off the page's thread). The walk went on before pictures came, so
+ * they came with no doorway, and one was fetched again. And 201 steps of six turns each ran past a test's 5 s.
+ */
+const settled = async (hall: DoorHall, f?: { holding(): number }) => {
+  const { hallPicturesInfo } = await import("../src/door-hall.js");
+  const onItsWay = () => hallPicturesInfo().coming > 0 || (hall.info().asking && !(f && f.holding() > 0));
+  // A page asked for, or a picture started, is on its way from the moment `update` returns: where nothing is, nothing
+  // is waited for. Where something is, the page's own turn, which no timer's least delay holds back.
+  while (onItsWay()) await new Promise((ok) => setImmediate(ok));
 };
 /** A feeder in pages of `size`, `pages` of them; its answers held until let go where `hold` is set. */
 const feeder = (o: { size?: number; pages?: number; doorOf?: (i: number) => HallDoor; fail?: number; hold?: boolean } = {}) => {
@@ -52,7 +72,7 @@ const feeder = (o: { size?: number; pages?: number; doorOf?: (i: number) => Hall
     if (o.hold) return new Promise((ok) => void held.push(() => ok(page())));
     return Promise.resolve(page());
   };
-  return { feed, asked, letGo: () => held.splice(0).forEach((f) => f()) };
+  return { feed, asked, letGo: () => held.splice(0).forEach((f) => f()), holding: () => held.length };
 };
 const counting = () => {
   const urls: string[] = [];
@@ -70,11 +90,11 @@ describe("a hall of doors", () => {
     let told = 0;
     hall.onGates(() => void told++);
     hall.update(0.016, head(0));
-    await flush();
+    await settled(hall);
     let most = 0;
     for (let along = 0; along <= 200; along += 1) {
       hall.update(0.016, head(along));
-      await flush();
+      await settled(hall);
       most = Math.max(most, hall.info().gates);
       expect(hall.group.children.length).toBeLessThan(HALL_DOORS_MOST.desk + 4);
     }
@@ -96,7 +116,7 @@ describe("a hall of doors", () => {
     const slow = feeder({ hold: true, size: 4, pages: 2 });
     const hall = createDoorHall({ feed: slow.feed, now: () => clock });
     hall.update(0.016, head(0));
-    await flush();
+    await settled(hall, slow);
     expect(hall.info().says).toBe(HALL_WORDS.coming);
     expect(hall.gates()).toHaveLength(0);
     // The corridor goes on as far as its arches still to come, and no further.
@@ -104,11 +124,11 @@ describe("a hall of doors", () => {
     expect(hall.canStand(0, -20)).toBe(false);
     expect(hall.canStand(3, -3)).toBe(false);
     slow.letGo();
-    await flush();
+    await settled(hall, slow);
     hall.update(0.016, head(0));
-    await flush();
+    await settled(hall, slow);
     slow.letGo();
-    await flush();
+    await settled(hall, slow);
     hall.update(0.016, head(0));
     expect(hall.info()).toMatchObject({ doors: 8, state: "done", says: HALL_WORDS.end });
     // At the end, every door there is still stands, behind the visitor.
@@ -123,21 +143,21 @@ describe("a hall of doors", () => {
     const failing = feeder({ fail: 2, size: 4, pages: 1 });
     const again = createDoorHall({ feed: failing.feed, now: () => clock });
     again.update(0.016, head(0));
-    await flush();
+    await settled(again);
     again.update(0.016, head(0));
     expect(again.info().says).toBe(HALL_WORDS.retrying);
     expect(failing.asked).toHaveLength(1);
     clock += 1000;
     again.update(0.016, head(0));
-    await flush();
+    await settled(again);
     expect(failing.asked).toHaveLength(2);
     clock += 1500;
     again.update(0.016, head(0));
-    await flush();
+    await settled(again);
     expect(failing.asked).toHaveLength(2);
     clock += 600;
     again.update(0.016, head(0));
-    await flush();
+    await settled(again);
     again.update(0.016, head(0));
     expect(failing.asked).toHaveLength(3);
     expect(again.info()).toMatchObject({ doors: 4, state: "done", says: HALL_WORDS.end });
@@ -153,7 +173,7 @@ describe("a hall of doors", () => {
       // Stepped while the pages come, then not again: a page that stands still until the visitor moves.
       for (let k = 0; k < pages; k++) {
         hall.update(0.016, head(0));
-        await flush();
+        await settled(hall);
       }
       expect(hall.info(), said).toMatchObject({ state: "done", doors: size * pages, says: HALL_WORDS.end });
       // Its sign as drawn: the end's words, not "More doors are on their way".
@@ -170,7 +190,7 @@ describe("a hall of doors", () => {
     const hall = createDoorHall({ feed: f.feed, fetch: fetchFn });
     for (let along = 0; along <= 60; along += 1) {
       hall.update(0.016, head(along));
-      await flush();
+      await settled(hall);
       expect(hall.info().pictures).toBeLessThanOrEqual(HALL_PICTURES_MOST.desk);
     }
     // Only the doors cleared to load (every third) were ever asked for.
@@ -181,9 +201,9 @@ describe("a hall of doors", () => {
     const index = Number(/world-(\d+)/.exec(hall.doorOf(held)!.destination.url!)![1]);
     const before = urls.length;
     hall.seeWhereItLeads(held);
-    await flush();
+    await settled(hall);
     hall.seeWhereItLeads(held);
-    await flush();
+    await settled(hall);
     const its = urls.slice(before).filter((u) => u.endsWith(`/${index}.webp`));
     expect(its).toHaveLength(1);
     expect(HALL_WORDS).toEqual({ see: "See where it leads", coming: "More doors are on their way", retrying: "Couldn't load more. Trying again.", end: "That's all for now" });
@@ -195,7 +215,7 @@ describe("a hall of doors", () => {
     const odd = feeder({ size: 3, pages: 1, doorOf: (i) => ({ ...door(i), label: `  World\n${i}  ${"x".repeat(100)}`, why: "Here because you follow them" }) });
     const hall = createDoorHall({ feed: odd.feed });
     hall.update(0.016, head(0));
-    await flush();
+    await settled(hall);
     hall.update(0.016, head(0));
     const d = hall.doorOf(hall.gates()[0]!)!;
     expect(d.label).toHaveLength(60);
@@ -213,7 +233,7 @@ describe("a hall of doors", () => {
     const walk = async (from: number, to: number) => {
       for (let along = from; from < to ? along <= to : along >= to; along += from < to ? 1 : -1) {
         hall.update(0.016, head(along));
-        await flush();
+        await settled(hall);
         hall.update(0.016, head(along));
         for (const gate of hall.gates()) built.add(gate);
       }

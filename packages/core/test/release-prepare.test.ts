@@ -32,45 +32,53 @@ function place(name: string, withPlugin = false) {
     writeFileSync(join(nswp, "plugins", "bitportal-kit", "plugin.json"), "{}");
   }
   // One stand-in for all three: it writes down what it was asked, fails where it is told to, and otherwise answers.
+  // A shell script, not a Node one: a release asks some seventy of these, and a Node stand-in cost 50 ms or more to start
+  // each time, so a whole release took up to 4.7 s of a test's 5 s while it was measuring nothing about time, and failed
+  // at a load near 10 (it stopped 0.115.0's deploy). Started by the shell, each is gone in a millisecond or two.
+  // An environment variable that is unset takes the default; one set to "" says "".
   writeFileSync(
-    join(bin, "stand.mjs"),
-    `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-const [cmd, ...a] = process.argv.slice(2);
-const asked = [cmd, ...a].join(" ");
-appendFileSync(${JSON.stringify(log)}, asked + "\\n");
-if (process.env.FAIL_AT && asked.startsWith(process.env.FAIL_AT)) { console.error("stand-in: told to fail at " + process.env.FAIL_AT); process.exit(1); }
-const out = (s) => process.stdout.write(s + "\\n");
-if (cmd === "git") {
-  if (a[0] === "worktree" && a[1] === "list") out("worktree ${nswp}\\nHEAD ${SHA}\\nbranch refs/heads/main");
-  else if (a[0] === "branch" && a[1] === "--show-current") out(process.env.ON_BRANCH ?? "main");
-  else if (a[0] === "status") out(process.env.DIRTY ?? "");
-  else if (a[0] === "show" && a[1].endsWith("scripts/sdk-entries.mjs")) out(process.env.PORTAL_ENTRIES ?? "export function sdkEntries(e) { return Object.values(e ?? {}); }");
-  else if (a[0] === "show" && a[1].endsWith("packages/sdk/package.json")) out(process.env.KIT_PACKAGE ?? JSON.stringify({ exports: { ".": "./src/index.ts", "./three": "./src/three.ts" } }));
-  else if (a[0] === "show") out('export const KIT_VERSION = "0.83.0";');
-  else if (a[0] === "rev-parse") out(a.includes("--short") ? "${SHA.slice(0, 7)}" : "${SHA}");
-  else if (a[0] === "log") out("${SHA}");
-  else if (a[0] === "diff") out(process.env.PLUGIN_CHANGED ?? "");
-  else if (a[0] === "worktree" && a[1] === "add") {
-    // A checkout, as far as the script reads one: a changelog with something under Next, and the kit's number.
-    const at = a[4];
-    mkdirSync(join(at, "packages", "core", "src"), { recursive: true });
-    writeFileSync(join(at, "CHANGELOG.md"), "# What changed\\n\\n## Next\\n\\n- Something new.\\n\\n## 0.83.0\\n\\n- Something older.\\n");
-    writeFileSync(join(at, "packages", "core", "src", "constants.ts"), 'export const KIT_VERSION = "0.83.0";\\n');
-    if (process.env.PLUGIN) {
-      mkdirSync(join(at, "plugins", "bitportal-kit", "skills", "bitportal-kit"), { recursive: true });
-      writeFileSync(join(at, "plugins", "bitportal-kit", "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.2.0", description: "Teaches. Written for kit 0.110.0." }));
-      writeFileSync(join(at, "plugins", "bitportal-kit", "skills", "bitportal-kit", "SKILL.md"), "This plugin was written for kit **0.110.0**.\\n");
-    }
-  }
-} else if (cmd === "gh") {
-  if (a[0] === "pr" && a[1] === "create") out("https://github.example/pull/1");
-  else if (a[0] === "pr" && a[1] === "view") out(a.includes("state,mergeCommit") ? JSON.stringify({ state: "MERGED", mergeCommit: { oid: "${SHA}" } }) : JSON.stringify({ mergeable: process.env.MERGEABLE ?? "MERGEABLE", headRefOid: process.env.HEAD_SEEN ?? "${SHA}", state: "OPEN" }));
-} else if (cmd === "npm" && a.join(" ") === "run check") out(process.env.CHECK_SAYS ?? "check: all as the template has it");
+    join(bin, "stand.sh"),
+    `cmd="$1"; shift
+asked="$cmd $*"
+printf '%s\\n' "$asked" >> '${log}'
+if [ -n "\${FAIL_AT-}" ]; then case "$asked" in "$FAIL_AT"*) echo "stand-in: told to fail at $FAIL_AT" >&2; exit 1 ;; esac; fi
+say() { printf '%s\\n' "$1"; }
+has() { want="$1"; shift; for x in "$@"; do [ "$x" = "$want" ] && return 0; done; return 1; }
+if [ "$cmd" = git ]; then
+  case "$1 \${2-}" in
+    "worktree list") printf 'worktree %s\\nHEAD %s\\nbranch refs/heads/main\\n' '${nswp}' '${SHA}' ;;
+    "branch --show-current") if [ -n "\${ON_BRANCH+x}" ]; then say "$ON_BRANCH"; else say main; fi ;;
+    status*) say "\${DIRTY-}" ;;
+    show*scripts/sdk-entries.mjs) if [ -n "\${PORTAL_ENTRIES+x}" ]; then say "$PORTAL_ENTRIES"; else say 'export function sdkEntries(e) { return Object.values(e ?? {}); }'; fi ;;
+    show*packages/sdk/package.json) if [ -n "\${KIT_PACKAGE+x}" ]; then say "$KIT_PACKAGE"; else say '{"exports":{".":"./src/index.ts","./three":"./src/three.ts"}}'; fi ;;
+    show*) say 'export const KIT_VERSION = "0.83.0";' ;;
+    rev-parse*) if has --short "$@"; then say '${SHA.slice(0, 7)}'; else say '${SHA}'; fi ;;
+    log*) say '${SHA}' ;;
+    diff*) say "\${PLUGIN_CHANGED-}" ;;
+    "worktree add")
+      # A checkout, as far as the script reads one: a changelog with something under Next, and the kit's number.
+      at="$5"
+      mkdir -p "$at/packages/core/src"
+      printf '# What changed\\n\\n## Next\\n\\n- Something new.\\n\\n## 0.83.0\\n\\n- Something older.\\n' > "$at/CHANGELOG.md"
+      printf 'export const KIT_VERSION = "0.83.0";\\n' > "$at/packages/core/src/constants.ts"
+      if [ -n "\${PLUGIN-}" ]; then
+        mkdir -p "$at/plugins/bitportal-kit/skills/bitportal-kit"
+        printf '%s' '{"name":"bitportal-kit","version":"0.2.0","description":"Teaches. Written for kit 0.110.0."}' > "$at/plugins/bitportal-kit/plugin.json"
+        printf 'This plugin was written for kit **0.110.0**.\\n' > "$at/plugins/bitportal-kit/skills/bitportal-kit/SKILL.md"
+      fi ;;
+  esac
+elif [ "$cmd" = gh ]; then
+  case "$1 \${2-}" in
+    "pr create") say 'https://github.example/pull/1' ;;
+    "pr view") if has state,mergeCommit "$@"; then say '{"state":"MERGED","mergeCommit":{"oid":"${SHA}"}}'; else printf '{"mergeable":"%s","headRefOid":"%s","state":"OPEN"}\\n' "\${MERGEABLE-MERGEABLE}" "\${HEAD_SEEN-${SHA}}"; fi ;;
+  esac
+elif [ "$cmd" = npm ] && [ "$*" = "run check" ]; then
+  if [ -n "\${CHECK_SAYS+x}" ]; then say "$CHECK_SAYS"; else say 'check: all as the template has it'; fi
+fi
 `,
   );
   for (const cmd of ["git", "gh", "npm", "vercel"]) {
-    writeFileSync(join(bin, cmd), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "stand.mjs")}" ${cmd} "$@"\n`);
+    writeFileSync(join(bin, cmd), `#!/bin/sh\nexec /bin/sh "${join(bin, "stand.sh")}" ${cmd} "$@"\n`);
     chmodSync(join(bin, cmd), 0o755);
   }
   const go = (args: string[], env: Record<string, string> = {}) => {
