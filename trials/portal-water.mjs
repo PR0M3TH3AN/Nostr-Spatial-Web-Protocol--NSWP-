@@ -6,7 +6,7 @@
 //   - with the visitor's Motion off, the surface is still, and a ripple is a brightening near its point that fades;
 //   - what it costs: how often the world drew a frame over a few seconds with the door filling most of the view,
 //     water against glass, twice each way.
-// Pictures of it (water, a ripple) go to SHOTS, for the report: never committed.
+// Its picture is decoded off the page's thread (`decodePanorama`). Pictures of it (water, a ripple) go to SHOTS, for the report: never committed.
 //
 // What is real: this checkout's build of the Grove and its kit, a real Chrome. Made up: where the visitor stands (the
 // trial puts them in front of the door), and the ripple's moment (the world's test hook, as a crossing makes it).
@@ -64,6 +64,9 @@ try {
   const which = await until(() => page.evaluate(() => { const w = window.__nswpTest.windows?.() ?? []; const i = w.findIndex(Boolean); return i >= 0 ? i + 1 : 0; }), 30000);
   check("a door shows its preview through a window", which > 0, await page.evaluate(() => (window.__nswpTest.windows?.() ?? []).map(Boolean)));
   const door = which - 1;
+  // Its picture was decoded off the page's thread (`decodePanorama`): a bitmap the right way up, uploaded as it is.
+  const picture = await page.evaluate((i) => { const t = window.__nswpTest.windows()[i].material.uniforms.pano.value; return { kind: t.image?.constructor?.name ?? null, flipY: t.flipY, w: t.image?.width, h: t.image?.height }; }, door);
+  check("its picture was decoded off the page's thread: a bitmap, uploaded as it is", picture.kind === "ImageBitmap" && picture.flipY === false, picture);
 
   // Stand 1.6 m in front of that door, facing it, the menu put away.
   await page.evaluate((i) => {

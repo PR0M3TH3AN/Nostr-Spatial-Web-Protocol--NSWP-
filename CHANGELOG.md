@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Our worlds' own doors decode their pictures off the page's thread** (`sites/shared/world.ts`, with the kit's `decodePanorama` from the hall fix; `trials/portal-water.mjs` checks the window's picture is a bitmap uploaded as it is). Before, each door's `<img>` was decoded again on the main thread at upload, once per door as the world opened. The template's page takes it once kit 0.115.1 is vendored there (`scripts/template-parity.json` says so till then). `import.createFigure` is out of the parity list: our page no longer uses it since the Docent became the only body.
+
 - **A hall of doors no longer stutters as the visitor walks it** (docs/backlog/cyberspace-stutters-over-time.md; SDK `door-hall.ts`, `door-offers.ts`, `home.ts`, `three.ts`). BitPortal's soak trial found the kit's halls the biggest cause of Cyberspace stuttering after a couple of minutes at a desk.
   - A door's picture is decoded off the page's thread (`decodePanorama`, new: `createImageBitmap`, already the right way up, so three.js uploads it as it is), at `HALL_PICTURE_SIZE` (1024x512, new) whatever size its file is, and checked with the browser's own hashing.
   - Pictures are kept by their hash (`HALL_PICTURES_KEPT`, new: 8 that no doorway shows, besides those shown), shared by every hall on the page. A picture walked past again is not fetched, checked, decoded or uploaded again. `HALL_PICTURES_MOST` is as it was.
