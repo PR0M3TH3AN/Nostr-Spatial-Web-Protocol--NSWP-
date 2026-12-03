@@ -90,3 +90,15 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
     (decision 13).
   - The first is the owner's to confirm. The second goes to the lawyer with decisions 16 and 37.
 - **State:** put to the owner.
+
+## 2026-12-03: the final form (the owner)
+
+- **The owner:** "so what is your recommendataion for the best possible user experience? Not just what is easy to do
+  first. Lets build what its final form should look like."
+- **The orchestrator's answer** is `docs/plans/selling-in-its-final-form.md`: the experience for the visitor who buys
+  and the maker who sells, BitPortal as the seller account with makers as payees, one rule for access (BitUnlock says
+  yes, BitGate says no), what has to be true underneath, what it gives up, and the four decisions of
+  `paying-for-things.md` it changes.
+- **State:** put to the owner. Its section 8 is his to decide. BitUnlock's and BitLogin's sessions are then to read
+  it against their code before anything is briefed.
+
