@@ -1,0 +1,133 @@
+{
+  "kind": 37300,
+  "created_at": 1796268979,
+  "tags": [
+    [
+      "d",
+      "block-list-test-world"
+    ],
+    [
+      "title",
+      "Block-list test world"
+    ],
+    [
+      "summary",
+      "Here only to try a portal's block list. Safe to ignore."
+    ],
+    [
+      "r",
+      "https://block-list-test-world.vercel.app/"
+    ],
+    [
+      "preview",
+      "https://block-list-test-world.vercel.app/previews/2be0a07aee1d9ca77c313e134b05bbebc1d0e4bd018f3df85531521e2a5634d3.webp",
+      "pano",
+      "2be0a07aee1d9ca77c313e134b05bbebc1d0e4bd018f3df85531521e2a5634d3",
+      "2048x1024"
+    ],
+    [
+      "mode",
+      "immersive-vr"
+    ],
+    [
+      "mode",
+      "inline-3d"
+    ],
+    [
+      "capability",
+      "webxr"
+    ],
+    [
+      "capability",
+      "spatial-portals"
+    ],
+    [
+      "capability",
+      "rooms"
+    ],
+    [
+      "capability",
+      "home"
+    ],
+    [
+      "capability",
+      "voice"
+    ],
+    [
+      "capability",
+      "avatars"
+    ],
+    [
+      "comfort",
+      "locomotion",
+      "teleport"
+    ],
+    [
+      "comfort",
+      "intensity",
+      "low"
+    ],
+    [
+      "comfort",
+      "seated",
+      "supported"
+    ],
+    [
+      "input",
+      "controllers"
+    ],
+    [
+      "input",
+      "hands"
+    ],
+    [
+      "input",
+      "gaze"
+    ],
+    [
+      "input",
+      "keyboard-mouse"
+    ],
+    [
+      "input",
+      "touch"
+    ],
+    [
+      "perf",
+      "mobile"
+    ],
+    [
+      "L",
+      "ISO-639-1"
+    ],
+    [
+      "l",
+      "en",
+      "ISO-639-1"
+    ],
+    [
+      "audience",
+      "general"
+    ],
+    [
+      "category",
+      "experience"
+    ],
+    [
+      "items",
+      "allowed"
+    ],
+    [
+      "status",
+      "beta"
+    ],
+    [
+      "alt",
+      "Spatial world listing: Block-list test world"
+    ]
+  ],
+  "content": "A plain room made from the NSWP world template, signed with a test key, so that a portal's operator can block it and see it gone. Nothing here is real, and nothing here asks anything of you.",
+  "pubkey": "262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b",
+  "id": "c8e5f4ce7bc1e910f877b3204282d1cdbeb2e7d43a0115e46c66ae6eccdede4f",
+  "sig": "200f56c1068c0053893a9d8ef551d4b55e709abacbdf2e97c7791ca559ec0096c740c515432c7e58f9a43659923afa23737ee78598f8e02281ad953b7dc0f4a5"
+}
