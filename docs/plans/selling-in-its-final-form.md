@@ -4,7 +4,8 @@ From the orchestrator, 2026-12-03, for the owner. A design, not code: nothing he
 "exists". It is written from the experience backwards, not from what is easiest to build first. It builds on
 `docs/plans/paying-for-things.md` (2026-11-21) and changes four of its decisions, listed in section 7. BitUnlock's
 session read it against its code on 2026-12-03 and corrected it: section 9, with the body changed where it was wrong.
-BitLogin's session has not answered yet, and must before anything is briefed.
+BitLogin's session did the same against its own: section 10. Both read, and ran nothing. Section 11 is the road from
+what exists to this, in the order the two sessions would build.
 
 The owner, 2026-12-03: "so what is your recommendataion for the best possible user experience? Not just what is easy to
 do first. Lets build what its final form should look like." Before it: "do you think there is a better structure?
@@ -26,18 +27,28 @@ everything paid, gifted or invited, and BitGate stays the one thing that says "n
    agent can learn. One number, in sats, with their own currency beside it. No fee lines.
 2. **Try first, always.** Everything paid can be tried free before it is bought: a skin on their own body in the
    look's preview, an item held for a short while, a world's front room. This stands in for refunds (section 6).
-3. **One press, in the world.** Press and hold on the thing. Under their own spending limit nothing else is asked.
-   Above it, one confirmation in the in-game panel. Flat, phone and headset alike. Never a page, a window or a tab
-   (`stay-in-the-3d-world`).
-4. **Theirs at once.** The door opens, the item is in their hand, the skin is on them, in under a second.
-5. **Theirs everywhere.** A purchase belongs to who they are, not to the device or the world. Every world's kit knows
-   it without asking them anything (`bitportal-is-one-place`). There is no "restore purchases". The thing says "You
-   have this" wherever it is shown.
+3. **Two presses, in the world.** One on the thing, which brings up the sign-in address's own panel beside the world
+   with the price, and one on its "Buy". The second press is on something the world can't draw or press for them, which
+   is what keeps a world from spending their money. One press, with no panel, only in a world they have themselves
+   allowed to charge them up to an amount they set (off to begin). Flat, phone and headset alike. Inside BitPortal this
+   is never a page, a window or a tab (`stay-in-the-3d-world`); a world opened by its own address gets the sign-in
+   address's window, as it does for signing in.
+4. **Theirs at once.** The door opens, the item is in their hand, the skin is on them, while the payment settles
+   behind it: a second or two in ecash, several seconds over Lightning. Where it doesn't settle, the thing is taken
+   back and they are told. Nobody has measured a purchase on a real mint yet, and that comes first (section 11).
+5. **Theirs everywhere.** A purchase belongs to who they are, not to the device or the world. The thing works in every
+   world that takes it, with no "restore purchases", and says "You have this" wherever it is shown
+   (`bitportal-is-one-place`). A world is told only of what it sells or stocks, and of what the visitor is wearing or
+   holding in it. No world is ever handed the list of what someone has bought.
 6. **One place to see it all.** "Yours" in the menu: what they own, what runs out and when, what they are subscribed
-   to, what they have spent. Renewing is one press. Renewing by itself is theirs to switch on, up to a monthly amount
-   they set; nothing is ever taken that they didn't set.
-7. **A guest can buy.** Guests are made automatically. At a guest's first purchase the panel asks once to keep the
-   account (a passkey), because what they buy follows the account.
+   to, what they have spent. Renewing is one press, offered at their next visit once a thing is near its end. Nothing
+   renews while they are away: the sign-in address moves money only while one of its pages is open, and only at a
+   press.
+7. **A guest's first purchase is three steps, and they are the least there can be.** Keep the account (a passkey, one
+   press), because what is bought follows the account and a guest's key lives only in that browser. Pay one invoice
+   from any wallet, for exactly the price (a code to scan, in a headset too). The thing is theirs. Putting money in
+   and buying are one step, not two. Someone with no bitcoin at all can't buy: a way to get some is not designed here
+   and is the owner's to decide (section 8).
 8. **Who is paid is one press away, never in the way.** "Who gets what" on the buy panel shows every share by name.
 9. **A gift** is the same press with a person chosen: the thing is theirs, not the buyer's.
 
@@ -49,9 +60,10 @@ everything paid, gifted or invited, and BitGate stays the one thing that says "n
 2. **The maker's own signed note is the listing.** Its price and shares are what they signed. The platform sells from
    it and can't change it. They name which platforms may sell it (BitPortal by default), so the thing stays theirs to
    take elsewhere.
-3. **Paid to themselves, with nothing to set up.** By default each sale is paid to their own account, the same one
-   they sign in with. A lightning address of their own is the advanced choice. One payout setting serves sales, tips
-   and, later, ads (`ads-on-billboards`).
+3. **Paid to themselves, with nothing to set up.** In the end each sale is paid to their own account, the same one
+   they sign in with, and what arrives is collected whenever they next open it. Until the wallet can do that (section
+   10), a maker gives a lightning address, once. One payout setting serves sales, tips and, later, ads
+   (`ads-on-billboards`).
 4. **Paid at the sale.** Their part goes from the buyer to them when the thing is bought. Nobody holds it in between.
 5. **One rate, said before they publish.** "You keep 92%." No other fee, no bill, nothing to pay anywhere, ever.
 6. **Sharing with others is a list.** Co-makers by name and percentage (an artist, a scripter).
@@ -93,13 +105,16 @@ pays 1,000 once. The maker is paid 820, the world 100, BitPortal 80, and BitUnlo
 
 ## 5. What has to be true underneath
 
-1. **Money that is instant and can be cut small.** Each share is an ecash token locked to its recipient's key, all
-   made in one step by the buyer's wallet (the plan's section 9, NIP-61). It is instant, has no least amount, needs no
-   recipient to be reachable, and takes any number of shares. Lightning, one payment to each, stays as the fallback
-   where a recipient's mints and the buyer's don't meet. Lightning alone can't give this experience: each share is a
-   separate payment, none under 10 sats, four people at most, and one address being down stops the sale.
-2. **BitLogin's wallet out of "Experimental"**, able to send and receive locked tokens. It has never held real sats.
-   This is the largest piece.
+1. **Money that is quick and can be cut small.** Each share is an ecash token locked to its recipient's key, made by
+   the buyer's wallet once BitUnlock has quoted the split (the plan's section 9, NIP-61). It has no least amount,
+   needs no recipient to be reachable, and takes any number of shares. The tokens go privately, through BitUnlock or
+   sealed to each recipient, never as public notes: sent the public way, every purchase would say who paid whom. Where
+   the buyer holds none of a recipient's mints, which will be common, that share crosses over Lightning into the
+   recipient's mint and is locked there: slower, and still nothing for the recipient to set up. Lightning alone can't
+   give this experience: each share is a separate payment made one after another, none under 10 sats, four people at
+   most, and one address being down stops the sale.
+2. **BitLogin's wallet out of "Experimental"**, able to send and receive locked tokens. It has never held real sats,
+   and it can do neither today: this is new work from end to end, and the largest piece (section 10).
 3. **A platform account in BitUnlock.** A maker's signed note, naming BitPortal as a platform that may sell it, is
    taken as a listing under BitPortal's account where the maker is allowed by the operator's lists and the shares
    carry the platform's published rate. No server of BitPortal's and no key of BitPortal's on a server: BitPortal's
@@ -149,10 +164,17 @@ nothing switched on for real money without the owner's word.
 1. The platform's rate (recommended 8%), on every sale.
 2. Shops: a share a maker may offer the world it sold in (recommended: yes, 10% suggested, the maker's choice).
 3. Try-first in place of refunds.
-4. Makers paid to their own account by default, which waits on BitLogin's wallet.
+4. Makers paid to their own account in the end, a lightning address until BitLogin's wallet can do it.
 5. BitUnlock's fee on the platform's account: 1% with 10 sats at least, as for every seller, or a plain 1% (asked by
    BitUnlock's session; it sets the lowest price a thing can have).
-6. Still his, as before: switching on real money, and the lawyer's answer on shares and on being seller of record.
+6. Buying with no press on the sign-in address's panel: never, or only in a world the visitor has allowed up to an
+   amount they set (recommended: the second, off to begin). Today no purchase is ever made without that press.
+7. What a world may learn of what someone has bought: only what it sells or stocks, and what they wear or hold in it
+   (recommended). With BitPortal as the one seller this must be said outright, or every world would be told of every
+   purchase by the back door (section 10).
+8. A way for someone with no bitcoin to get some. Not designed. Without it, only people who already have a Lightning
+   wallet can buy.
+9. Still his, as before: switching on real money, and the lawyer's answer on shares and on being seller of record.
 
 ## 9. What BitUnlock's session corrected (2026-12-03)
 
@@ -208,3 +230,68 @@ platform's terms, still over Lightning; the operator's stop and cancel; the plac
 things given and gifts; then checking locked tokens and the kit's limits by rail, which waits on BitLogin's wallet. The
 first three need no decision about money, but each is a change to its database and a deploy, so each is the owner's
 word when it comes.
+
+## 10. What BitLogin's session corrected (2026-12-03)
+
+Read against BitLogin main d086234. Read, not run, and nothing measured. Its own words: "This is the plan's weakest
+point", of the wallet.
+
+1. **The wallet can't send ecash at all today, locked or plain** (`packages/widget/src/ecash/wallet.ts`). It can be
+   filled over Lightning, take a plain token at a mint the person added, and pay one Lightning invoice at a time. It
+   can't lock a token to a key, can't collect one locked to its own, and publishes nowhere which mints an account
+   takes (NIP-61's kind 10019). The library it uses has the pieces. So this is new work from end to end, not something
+   switched on.
+2. **What worries it about real sats:** the wallet has never held any; getting back from a failed payment has been
+   tried only against a pretend mint; two devices on one wallet, and restoring from the seed on a real mint, are
+   untried. Locked tokens add: a lost wallet key makes everything not yet collected uncollectable, and every maker
+   trusts the mints they name with money that arrives while they are away.
+3. **A token nobody collects.** BitLogin's session would give a locked token a time after which it can go back to the
+   buyer, or the sats stay at the mint for good. BitUnlock's would refuse any token with a way back (section 9, 6),
+   or a sale isn't final. **Not settled between them.** The orchestrator's lean: no way back, and the maker's wallet
+   collects by itself whenever it is open, since money a buyer can take back later isn't a sale.
+4. **Sent the public way, every purchase would be public** (who paid whom, how much). Tokens must go privately
+   (section 5.1, corrected).
+5. **Buyers and makers will often share no mint,** so crossing over Lightning will be common, not rare (section 5.1,
+   corrected).
+6. **No purchase is made without a press on BitLogin's own page today,** and the 1,000-sat limit is for bare payments
+   and tips only. Buying under a limit with no press is a new decision (section 8, 6). In a headset the world's kit
+   draws the confirmation, which is exactly why a limit there is a risk.
+7. **Under a second can't be reached over Lightning.** A purchase today is, in order: receipts read, the service's
+   policy and the listing fetched and checked, a quote, then each part paid one after another with the service asked
+   each second whether it has settled, then the unlock and the receipt kept. At least two parts in every sale. With
+   locked tokens it guesses one to two seconds at best. Under a second only where the thing opens on the buyer's
+   signed word and settles behind it, which is BitUnlock's and the kit's to build (section 1.4, corrected). Nobody has
+   measured today's on a real mint: "that is the first thing to do."
+8. **The place of a sale: the premise was wrong, and the truth is better.** A world never frames the panel. BitPortal's
+   shell frames the world and the panel beside it, and the panel knows the world from that world's own signer frame,
+   by the browser's word, not the shell's or the world's. So the panel can name both the client and the world, and
+   read the world's key to be paid from the world's own site. "Small and near."
+9. **A guest can't buy today:** no wallet until the account is kept. The friction the design missed is not the passkey
+   but the empty wallet after it (section 1.7, corrected).
+10. **"Every world knows what you have" goes against what is built.** A site is told only of receipts for its own
+    listings, and the owner kept the switch that would show more closed. With BitPortal as the one seller every
+    receipt would become "the site's own" everywhere (section 8, 7).
+11. **A maker's note sold under BitPortal's account changes BitLogin too:** it checks that a listing is signed by the
+    seller its address names (`pay/listing.ts`). And NSWP-10.
+12. **"Your sales" is almost all BitUnlock's.** BitLogin signs only the note that lets a maker see their own.
+13. **Renewing by itself is far:** BitLogin never moves money without a press and has nothing running in the
+    background. Renewing at the next visit, with a press, is near (section 1.6, corrected). **A gift is near** once
+    BitUnlock's quote takes who it is for. **A price in their own currency is near,** shown as "about", with the rate
+    best said in BitUnlock's signed policy, not fetched by BitLogin from somewhere new.
+14. **"Never a window" holds only inside BitPortal's shell.** Elsewhere the sign-in address is a window, on purpose.
+
+## 11. The road from here
+
+The end is sections 1 to 5. Both sessions gave the order they would build in, and they agree. Each stage leaves
+something that works.
+
+1. **Measure.** One purchase as built, timed step by step, against a test mint and BitUnlock's sandbox. No money.
+2. **The shape, with pretend sats.** The receipt's second form. A maker's own note as the listing under the
+   platform's account, with the platform's terms (BitUnlock, BitLogin's listing check, NSWP-10). The place of a sale,
+   named by the panel. The operator's stop and cancel. In the kit: a paid item, a paid skin, try-first, "You have
+   this". All against the sandbox. No decision about money, though each of BitUnlock's is a deploy and so his word.
+3. **Real sats, small, over Lightning.** Shares switched on, BitPortal's own things first, then makers he approves.
+   **His word,** and where the lawyer's answer matters most.
+4. **Ecash.** The wallet collects locked tokens, then sends them; BitUnlock checks them; the kit's limits change by
+   rail. The wallet comes out of "Experimental" only after stage 3 has run on real sats for a while.
+5. **The rest.** Things given and gifts, a price in their own currency, renewing at a visit, a world's allowance.
