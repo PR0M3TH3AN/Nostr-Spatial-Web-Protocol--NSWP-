@@ -6,8 +6,8 @@
 - **Who:** BitPortal (what the portal shows); the NSWP builder (the test
   world, and a way for the owner to make a test key); the owner (keys,
   signing, hosting, publishing, the block).
-- **State:** BitPortal briefed (block-list based); the test world's plan is
-  put to the owner.
+- **State:** BitPortal building it (block-list based); the test plan
+  approved ("Yes go with recommendations", 2026-12-02) and briefed.
 
 ## What changes
 
@@ -45,3 +45,21 @@ Now:
 
 The keys, the host and every signing and publishing step are the owner's
 word.
+
+### As approved (2026-12-02)
+
+1. **BitPortal's operator becomes the official key** (`546f…`, npub123he77…)
+   in place of the personal key. The block is signed by it.
+2. **The test key:** `node scripts/save-key.mjs --new`, run by the owner
+   himself. It makes and saves a fresh key and shows only its npub.
+3. **The world:** `demos/block-test-world/` in NSWP, made with the
+   template's own create step, titled "Block-list test world". It is never
+   in our sites.json, starter set or lists.
+4. **Signed** by the orchestrator through `sign-as` with the test npub, at
+   the owner's word; **served** on a new Vercel project at a `.vercel.app`
+   address, at the owner's word; **published** by the owner.
+5. **After the release** carrying the block-list portal, it is seen in the
+   portal. It is then blocked with `bitgate lists add worlds-blocked
+   37300:<test key>:<d> --key-file <official key file> --yes` (BitGate's
+   docs/operator-lists.md, "Trying it on a test world"), and seen gone.
+   `remove` undoes it.
