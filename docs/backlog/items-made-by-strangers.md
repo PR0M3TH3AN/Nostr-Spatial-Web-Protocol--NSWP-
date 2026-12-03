@@ -3,7 +3,7 @@
 - **Found:** 2026-12-01, by the NSWP builder, writing `docs/making-an-item.md`
   (`guides-for-items-and-games`). Not asked by the owner: found.
 - **Who:** the NSWP builder (the kit's command-line tool and the kit).
-- **State:** asked
+- **State:** planned (approved by the orchestrator, 2026-12-03)
 
 ## What a stranger meets today
 
@@ -28,9 +28,26 @@
 - `nswp validate` takes an item, and says each word it refuses, and why.
 - `sign-item` prints the address once it has signed.
 - NSWP-17 and `ITEM_ASKS` agree: either the asks are built, or the document
-  says they aren't yet.
+  says they aren't yet. **Done 2026-12-03:** NSWP-17 lists what is built and
+  says glowing, its own state and its own words to the world are not asks
+  yet. Building them stays asked.
 
 ## It must not
 
 Read, print or send a key; publish anything; or make a world trust an unsigned
 item outside the builder's own machine.
+
+## The plan (approved 2026-12-03)
+
+1. **Docs:** NSWP-17's list of what a script may ask agrees with `ITEM_ASKS`. Done.
+2. **Kit, core and CLI:**
+   - `itemProblems(input)` in core: every word refused, and why. `buildItem` is null exactly where it finds an error.
+   - `nswp validate` takes an item's words or its signed note, and with `--model <file.glb>` checks the model too.
+   - `sign-item` says each word it refused, and once signed prints the coordinate and the `naddr1…`.
+   - `nswp address <item.event.json>` prints the same two for an item signed already.
+3. **Kit, sdk:** `createItems({ trying })` takes unsigned descriptions on the builder's own machine only. They sit under the maker `TRYING_MAKER` (64 zeros).
+   - Allowed hosts, and no other: localhost, 127.0.0.1, [::1], `*.localhost`, `*.test`, and the private network address `serve-local --lan --https` serves on, so it works on a headset against a LAN build. The list is pinned in a test.
+   - A trying item gets the same checks and the same box for its script. The Bag says it is seen only by you, and it is never said to the room.
+4. **Template:**
+   - `npm run try-item` serves an unsigned item to the dev server.
+   - `npm run sign-item` signs with the world's own key by default, or `--key-file` for a separate items key, and prints the coordinate and naddr. The README says that items under one key read as one maker everywhere.

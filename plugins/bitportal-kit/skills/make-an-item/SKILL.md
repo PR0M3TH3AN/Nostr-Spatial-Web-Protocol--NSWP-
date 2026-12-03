@@ -23,7 +23,7 @@ Say these to the owner before you start. Do not work round them.
   ```
 
   `1` means the world's kit has them. `0` means it does not: then a description can only be checked by signing it, `sign-item` does not say which word it refused, and nothing prints an item's address (`naddr1...`).
-- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world. Do not write a script that asks for them.
+- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
 
 So you cannot see or test what you made. Say plainly that nobody has seen the item held.
 

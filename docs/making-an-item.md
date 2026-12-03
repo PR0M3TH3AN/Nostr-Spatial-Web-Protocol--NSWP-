@@ -239,8 +239,9 @@ in.
   No command hands it one yet: the template's `npm run try-item` is planned,
   in [items-made-by-strangers](backlog/items-made-by-strangers.md).
 
-- **Script asks NSWP-17 names that aren't built:** glowing, changing its own
-  state, saying what happened to the world. They are in the same entry.
+- **Script asks that aren't built yet:** glowing, changing its own state, and
+  saying what happened to the world in its own words. NSWP-17 says so, and
+  lists what a script may ask (`ITEM_ASKS`). Building them is in the same entry.
 - **The six starter items' signed copies** (`sites/items/*.event.json`) were
   signed again from their words in `items.json` on 2026-12-02 (PR 903).
   Publishing them is the owner's step.
