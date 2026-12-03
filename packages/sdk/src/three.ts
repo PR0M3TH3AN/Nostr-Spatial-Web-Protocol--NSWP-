@@ -490,6 +490,7 @@ export { HELD_HOLD, HELD_HOLD_TOUCH, type HeldCover, type ViewHold } from "./hel
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
 export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } from "./crouch.js";
 export { createDoorHall, HALL_DOORS_MOST, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
+export { checkHallDoor, followHall, HALL_SECTION, SITE_CHECK_KEPT_MS, type FollowedHall, type HallChecked, type HallPageHooks } from "./follow-hall.js";
 export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";

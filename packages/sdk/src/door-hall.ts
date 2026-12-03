@@ -19,7 +19,7 @@
  * in a lit arch, facing back the way they came.
  */
 import * as THREE from "three";
-import { checkPreviewBytes, type PortalDestination } from "@nswp/core";
+import { checkPreviewBytes, hasEventShape, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
@@ -40,6 +40,14 @@ export interface HallDoor {
    * address): then it loads only at the visitor's own press on that door (`seeWhereItLeads`).
    */
   pictureNow: boolean;
+  /**
+   * The place's own signed announcement, where the feeder has it. The kit checks it (signed, and naming where the door
+   * leads) before it draws anything from it: the tiles beside the door, what kind of place it is. Nothing else a
+   * feeder says about another world is drawn as the kit's.
+   */
+  announcement?: NostrEvent;
+  /** A signed list of worlds that names this door's place, where the feeder has one: "Listed by …", once checked. */
+  listedBy?: NostrEvent;
 }
 
 /** A page of doors, and how to ask for the next: its cursor, or null where there are no more. */
@@ -91,8 +99,13 @@ export interface DoorHall {
   update(dt: number, head: THREE.Vector3): void;
   /** The doorways standing now. */
   gates(): PortalGate[];
-  /** Be told when doorways come or go. Returns how to stop. */
+  /**
+   * Be told when doorways come or go: told before one that goes is disposed, so a page drops it first. Returns how to
+   * stop.
+   */
   onGates(fn: () => void): () => void;
+  /** Be told of each page of doors as it comes, as the feeder gave it (cleaned): for one question about all of them. */
+  onPage(fn: (doors: readonly HallDoor[]) => void): () => void;
   /** What a doorway is: the door its feeder gave. */
   doorOf(gate: PortalGate): HallDoor | null;
   /** The visitor's own press on a door whose picture was held: it loads, for that door. */
@@ -144,6 +157,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   /** Each standing doorway's picture: loading, or its window. */
   const pictures = new Map<number, { window: THREE.Mesh | null; texture: THREE.Texture | null; loading: boolean }>();
   const watchers = new Set<() => void>();
+  const pageWatchers = new Set<(doors: readonly HallDoor[]) => void>();
   const changed = () => {
     for (const fn of [...watchers]) fn();
   };
@@ -202,6 +216,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           asking = false;
           if (disposed) return;
           failures = 0;
+          const before = doors.length;
           for (const d of (Array.isArray(page?.doors) ? page.doors : []).slice(0, PAGE_MOST)) {
             const destination = d?.destination;
             if (!destination || (typeof destination.url !== "string" && typeof destination.naddr !== "string")) continue;
@@ -211,8 +226,12 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
               ...(clean(d.why, 80) ? { why: clean(d.why, 80) } : {}),
               ...(d.picture && typeof d.picture.url === "string" && typeof d.picture.sha256 === "string" ? { picture: { url: d.picture.url, sha256: d.picture.sha256 } } : {}),
               pictureNow: d.pictureNow === true,
+              ...(hasEventShape(d.announcement) ? { announcement: d.announcement } : {}),
+              ...(hasEventShape(d.listedBy) ? { listedBy: d.listedBy } : {}),
             });
           }
+          const came = doors.slice(before);
+          if (came.length) for (const fn of [...pageWatchers]) fn(came);
           const next = typeof page?.next === "string" && page.next ? page.next : null;
           cursor = next;
           if (next === null) done = true;
@@ -281,13 +300,15 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     standing.set(index, gate);
     doorAt.set(gate, index);
   };
+  /** Doorways taken away this step: disposed once the page has been told, so it drops them first. */
+  const goneNow: PortalGate[] = [];
   const takeAway = (index: number) => {
     const gate = standing.get(index);
     if (!gate) return;
     dropPicture(index);
     standing.delete(index);
     doorAt.delete(gate);
-    gate.dispose();
+    goneNow.push(gate);
   };
 
   let t = 0;
@@ -345,6 +366,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       }
     for (const gate of standing.values()) gate.update(t, dt);
     if (moved) changed();
+    for (const gate of goneNow.splice(0)) gate.dispose();
   };
 
   return {
@@ -362,6 +384,10 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     onGates(fn) {
       watchers.add(fn);
       return () => void watchers.delete(fn);
+    },
+    onPage(fn) {
+      pageWatchers.add(fn);
+      return () => void pageWatchers.delete(fn);
     },
     doorOf: (gate) => {
       const index = doorAt.get(gate);
@@ -391,11 +417,14 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       if (disposed) return;
       disposed = true;
       for (const index of [...standing.keys()]) takeAway(index);
+      changed();
+      for (const gate of goneNow.splice(0)) gate.dispose();
       clearBeyond();
       dim.dispose();
       lit.dispose();
       group.removeFromParent();
       watchers.clear();
+      pageWatchers.clear();
     },
   };
 }
