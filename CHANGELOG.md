@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Paid items, step 3: the list of cancelled receipts, read** (protocol/10-identity.md, "The receipts taken back"; BitUnlock's `docs/PLATFORM_SELLING_SHAPES.md`, 6a; stage 2, closed by `SELLING_OPEN`).
+  - Core `readCancelled`: a copy of BitUnlock's signed list (kind 30078, `bitunlock:cancelled:v1`, or one part `:<0-f>`), read whole or not at all. `cancelledMark` makes a receipt's mark from its fulfillment id. `cancelledAnswer` says `cancelled`, `clear` or `unknown` of one mark: only `clear` lets a paid thing be drawn on someone else, and a list past its `validUntil` answers `unknown`.
+  - Sdk `createCancelled`: keeps the newest copy whose signature it checked for each service, never an older one. It fetches from the service's `GET /v1/cancelled` only when a paid thing on someone else is about to be drawn and it has no copy in date, again within the hour before its copy ends, and never more than once in five minutes per service. A copy from anywhere else is taken the same way.
+  - Built to the settled shape against a stand-in, before BitUnlock serves it. New `vectors/cancelled.json`, made by the generator: marks, four copies read, ten refused, and seven answers. BitUnlock's own examples join them when they land. Nothing calls it yet: the proof check beside a held or worn thing will.
+  - NSWP-10 and the plan say how a paid thing is shown to others now that it is decided: a short signed **proof** (`proof:` in a room, `bitunlock:proof:v1`, the field `proof`), never the receipt. Its form is BitUnlock's to propose.
+
 - **Paid items, step 2: a paid hat in "Your look"** (docs/plans/selling-a-paid-item-and-skin.md; stage 2, closed by `SELLING_OPEN`).
   - The Bag's `hats()` and `hatsOffered()` give a hat for sale that isn't theirs its `price`, and the Bag gains `buy`.
   - "Your look" shows the price on the Hat row. One press tries the hat on the preview: on their own body, worn for nobody, taken off at a second press, "Done" or the menu closing. "Buy" under it buys on the sign-in address's own panel, and then it is worn through the Bag's `wear`, which wears no paid hat that isn't theirs. `LookHats` gains `price`, `buy` and `modelOf`.

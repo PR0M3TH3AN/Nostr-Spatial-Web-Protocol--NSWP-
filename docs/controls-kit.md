@@ -902,6 +902,16 @@ addBagControls(controls, {
   const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
   addBagControls(controls, { bag, items, selling, me, rule: () => "allowed", holding, hold });
   ```
+- **Receipts taken back** (`createCancelled`; `readCancelled` in the core;
+  [NSWP-10, "The receipts taken back"](../protocol/10-identity.md)). The kit
+  keeps the newest signed list of cancelled receipts for each service it
+  believes, never an older copy. `answer(mark, service)` says `cancelled`,
+  `clear` or `unknown`: only `clear` lets a paid thing be drawn on someone
+  else, and a list past its `validUntil` answers `unknown`. It fetches the
+  service's list only when asked with no copy in date, within the hour before
+  its copy ends, and never more than once in five minutes. `take(note)` takes
+  a copy from anywhere else, since its signature is what counts. Nothing in
+  the kit calls it yet: the proof beside a held or worn thing will.
 - **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):
   hand the same `itemLists: () => ({ items_only, items_refused })` to
   `createPresence` and `addBagControls`, as your announcement says them.
