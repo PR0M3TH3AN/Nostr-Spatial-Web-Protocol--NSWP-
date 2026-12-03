@@ -41,7 +41,11 @@ The kit works out, for each item, one of four answers, and every place that show
 - **not known yet:** the signer hasn't answered, or isn't there (a guest with no wallet, a page with no signer). Shown
   as for sale, with nothing to press until the answer comes.
 
-The price comes from the item's own note (the maker's note is the listing, so how an item says its price is a shape).
+The price comes from the item's own note: the maker's note is the listing (the orchestrator's "(A)": a hat's receipt
+names `37303:<maker>:<d>`). A thing is for sale only where its note carries, beside its own tags, BitUnlock's binding
+tags. These are a `price`, `["br:status", "active"]` (settled: BitUnlock's own word, so it never meets a world's own
+`status`), its other `br:` tags, and `nswp:platform` naming the platform. A note with any of these missing, or another
+`br:status`, is not for sale, and the kit shows it as free or not at all, never with a price it can't sell at.
 "Yours" comes from `have`, asked once per item and kept for the visit, and from `buy`. The kit checks the receipt
 itself (`readReceipt`: BitUnlock's signature, this listing, this buyer, not run out). It never takes the signer's word
 alone, as the front room doesn't.
@@ -70,6 +74,26 @@ alone, as the front room doesn't.
 - On the receipt, the kit checks it, and the item is in their hand, or on their head, at once.
 - Where the payment doesn't settle (stage 3 onwards), the thing is taken back and they are told. How the kit hears that
   is BitUnlock's and BitLogin's to say. Until then, the kit shows a thing as theirs only on a checked receipt.
+
+### When the maker signs the thing again
+
+A thing's note is replaceable. Its maker signs it again for any reason: a new model, a new description, a new price.
+The selling service registered one version of it, and the sign-in address refuses a purchase whose plan differs from
+the note it read. So a changed note **can't be sold until it is registered again**.
+
+- **Registering is part of signing.** "Sell this", and every re-sign of a thing for sale, signs the note and registers
+  it in the same press: the maker's two signatures (the note, and the request that registers it) on BitLogin's panel,
+  one after the other, with nothing between them for the maker to forget. No tool of ours re-signs a thing for sale
+  without registering it in the same step.
+- **Where something signs it without registering** (the kit's `nswp sign-item`, which publishes nothing and reaches no
+  service): it says so plainly before signing. "This is for sale. Once you publish this, it can't be sold until it is
+  registered again: use 'Sell this' in the game, or register it before you publish." It doesn't stop the signing: a
+  maker may mean to take it off sale.
+- **What a buyer's kit shows meanwhile.** The kit can't see what was registered, so it shows the note's price as
+  usual. At "Buy", where the sign-in address answers that the thing isn't for sale as it stands, the row says "Not for
+  sale right now: its maker changed it", and stays so for the visit. Nobody is charged, and nothing is half bought.
+- **What was bought stays bought.** A receipt names the thing by its coordinate, not one version of its note. A hat
+  bought before its maker gave it a new model is still theirs, and is drawn with the new one.
 
 ### Shown to others: the receipt beside a held or worn thing
 
