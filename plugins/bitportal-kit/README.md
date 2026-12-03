@@ -31,7 +31,8 @@ It is not published anywhere. Saving it to Tessera, even as a private draft, is 
 word.
 
 The gate holds every name a skill uses to the kit and the template (`npm run plugin:check`; a name used on purpose
-though the kit hasn't it is written down in `names-not-kit.json`, with why). Not yet done: the plugin cut and stamped
-at each release (`docs/plans/kit-plugin-cut.md`), and a trial where an agent with only this plugin builds a world
+though the kit hasn't it is written down in `names-not-kit.json`, with why). `npm run plugin:pack` writes it as
+the one file a Tessera release carries (`release/plugin/bitportal-kit-<version>.tar.gz`, the same bytes from the same
+files). Not yet done: the plugin stamped and packed at each release (`docs/plans/kit-plugin-cut.md`), and a trial where an agent with only this plugin builds a world
 (`docs/backlog/kit-plugin-fresh-agent-trial.md`). The check holds names, not meaning: a skill that names only real
 things can still teach them wrongly.

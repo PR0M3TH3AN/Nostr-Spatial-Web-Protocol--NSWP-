@@ -138,3 +138,26 @@ claims about the kit.
 - `packages/core/test/plugin-check.test.ts`: each shape found and said, prose left alone, a skill's blocks, and the
   exports and members read from sources.
 
+## PR 2, as built (2026-12-03): `plugin:pack`
+
+- `scripts/plugin-pack.mjs`, `npm run plugin:pack`: `release/plugin/bitportal-kit-<version>.tar.gz` and its
+  `.sha256` (`release/` is ignored by git). The version is read from `plugin.json`, which PR 3 stamps at each
+  release.
+- **The same bytes from the same files, on any machine:**
+  - a plain ustar written by the script itself, in sorted order, folders before their files;
+  - every time and owner 0 and no owner names; modes 0644 and 0755;
+  - padded to tar's usual 10,240-byte record;
+  - gzip at level 9, with no file name, no time, and its maker byte set to "unknown" (255), which would otherwise
+    name the system that made it.
+  
+  A path longer than 100 bytes is split into ustar's prefix.
+- **In it:** `plugin.json`, `README.md` and every skill's files. Not `names-not-kit.json`.
+- **Today's plugin (0.2.0):** 12 files, 29,070 bytes. GNU tar lists and extracts it, and the files extracted are
+  the plugin's.
+- `packages/core/test/plugin-pack.test.ts`, 3 tests:
+  - the same bytes again and from another folder, whatever the files' times, and a changed word changes them;
+  - gzip's header names no file, time or system;
+  - read back whole by `tar`: `plugin.json` at the root, sorted, owner 0/0, the gate's list left out, a long path
+    whole, whole records;
+  - not a plugin, or a version that isn't a number, refused.
+

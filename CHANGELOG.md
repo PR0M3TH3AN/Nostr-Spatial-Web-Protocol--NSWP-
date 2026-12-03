@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit's plugin packed as a Tessera release carries it** (docs/plans/kit-plugin-cut.md, PR 2; `scripts/plugin-pack.mjs`, `npm run plugin:pack`). It writes `release/plugin/bitportal-kit-<version>.tar.gz` and its sha256, the same bytes from the same files on any machine: sorted, no times, owners or system named. `plugin.json` is at its root, and the gate's own `names-not-kit.json` stays out. Nothing is published: that is the owner's word, after the sites are live.
+
 - **The gate holds the kit's plugin to the kit** (docs/plans/kit-plugin-cut.md, PR 1; `scripts/plugin-check.mjs`, `npm run plugin:check`, a step of the gate). Every name a skill in `plugins/bitportal-kit/` uses is held to the kit and the template, read from their own sources each time:
   - `nswp` commands, `npm run` scripts and `ctx.` members;
   - `NSWP.` and `Nswp.` names, the kit's exports and entries;
