@@ -506,3 +506,33 @@ fees?", and "Bitunlock will be a foundational system we use for access control."
 **The road** is section 11 as section 12 changed it: measure; the shape with pretend sats; ecash with pretend sats;
 real sats, small, in ecash; the rest. Stages 1 and 2 are briefed the same day.
 
+## 14. The names, settled (2026-12-03, rule 11)
+
+BitUnlock's session drafted the shapes of stage 2 as its own `docs/PLATFORM_SELLING_SHAPES.md` (its main 0564df8):
+who signs what, each check, and a name for every new piece. The orchestrator settled the names the same day.
+
+**The kit's (NSWP-10), for the builder to write in with vectors:**
+
+- `nswp:platform <key>` on a maker's own note: a platform that may sell it.
+- `place`, a share's recipient word beside `client`: the world the buyer stood in.
+- `platform`, `maker`, `shop`: the label words a kit writes on shares.
+- An unpaid `client` or `place` share falls to the note's author, not the seller. Nothing changes for any listing that
+  exists, where they are the same.
+- Still the builder's to propose: where a world says what it stocks (asked: in what a world already signs or serves,
+  not a new kind of list), and who keeps what is left after rounding (the orchestrator's lean: the maker).
+
+**BitUnlock's own, as it proposed:** the receipt's second form (`bitunlock:entitlement:v2`: `acquired`, `paidBy`,
+`holderPubkey`, `giftFrom`, `grantedBy`, `makerPubkey`, `platformTerms`, `shareMarks`, `feeRate`); the platform's
+terms note (`bitunlock:platform-terms:v1`: `br:platform-rate`, `br:makers`, `br:place-max`, and the two it has today);
+the delivery mode `access`, where the receipt is the thing; `placePubkey` and `lockTag` on a quote; its error codes
+and its switches, all off.
+
+**Added by the orchestrator: `br:shops`.** A world's own stock list doesn't stop a buyer naming a world of their own,
+since the list is signed by the key that profits, and what it takes is the maker's. So the platform's terms also say
+which worlds may be shops: the operator's list to begin (as makers are approved to begin), or open. A place is paid
+only where the world is let be a shop, stocks the item, and isn't the buyer, the seller or the maker. Otherwise that
+share is the maker's, and the sale goes through.
+
+**Who may sell, for building:** BitGate's lists decide for platform listings, against the sandbox. Switching that on
+anywhere live would be BitGate deciding something for the first time, and is the owner's word then.
+
