@@ -99,6 +99,8 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
   and the maker who sells, BitPortal as the seller account with makers as payees, one rule for access (BitUnlock says
   yes, BitGate says no), what has to be true underneath, what it gives up, and the four decisions of
   `paying-for-things.md` it changes.
-- **State:** put to the owner. Its section 8 is his to decide. BitUnlock's and BitLogin's sessions are then to read
-  it against their code before anything is briefed.
+- **The owner, of having it checked:** "Yes, check it". BitUnlock's session (its section 9) and BitLogin's (section 10)
+  each read it against their code the same day and corrected it; the body is changed where it was wrong, and section 11
+  is the road from what exists to the end.
+- **State:** corrected, and back with the owner. Its section 8 has nine things for him to decide. Nothing is briefed.
 
