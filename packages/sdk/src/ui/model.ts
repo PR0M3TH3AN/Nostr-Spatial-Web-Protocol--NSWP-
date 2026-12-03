@@ -356,6 +356,12 @@ export interface Controls {
   readonly pad: boolean;
   /** Which corner the quiet mark sits in. */
   setCorner(corner: Corner): void;
+  /**
+   * Which place this is, for a page with more than one: the name in the menu's title card and in a client's
+   * description of the world, and `sub` the line under it (the address given at the start, until this). Left out,
+   * `sub` stays as it was.
+   */
+  setTitle(title: string, sub?: string): void;
   /** Which keys the HUD answers to. */
   setKeys(keys: Partial<UiKeys>): void;
   /** The tabs the visitor keeps on their bar, by id, in order. They go with them to the next world (settings.ts). */
@@ -730,6 +736,14 @@ export function createControls(opts: ControlsOptions): Controls {
     setCorner(next) {
       if (!CORNERS.includes(next) || next === corner) return;
       corner = next;
+      changed();
+    },
+    setTitle(title, sub) {
+      if (typeof title !== "string" || (sub !== undefined && typeof sub !== "string")) return;
+      if (title === opts.title && (sub === undefined || sub === (opts.address ?? ""))) return;
+      // Read from where it was given, as before: a page that changed those options itself still reads the same.
+      opts.title = title;
+      if (sub !== undefined) opts.address = sub;
       changed();
     },
     setKeys(next) {
