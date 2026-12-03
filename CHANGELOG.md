@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.119.0
+
+- **The kit's plugin, cut for kit 0.119.0** (`plugins/bitportal-kit/`, version 0.119.0): changed since kit 0.118.0: start-a-world. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A receipt in its second form, read** (protocol/10-identity.md, "Two forms of receipt"; BitUnlock main 60b05ed, `schemas/entitlement-v2.schema.json`). `readReceipt` takes both forms. The second (`bitunlock:entitlement:v2:`) says how a thing was come by (bought or granted), who has it (`holderPubkey`), what paid, a gift's giver and a grant's granter, and, through a platform, the maker and the terms it sold under, its coordinate then the thing's own, of its own kind (a hat's `37303:<maker>:<d>`; `cleanThingSold`), under the maker's key. `Receipt` gains `form`, `acquired`, `paidBy`, `maker`, `platformTerms`, `giftFrom` and `grantedBy`; `buyer` is who has it in either form. New `vectors/receipts.json`, made by the generator, holds BitUnlock's own three examples beside a hat sold through a platform under its own kind, a first-form receipt, and eleven refusals. Nothing issues a second-form receipt yet.
 
 - **Shares under a platform, in NSWP-10** (docs/plans/selling-in-its-final-form.md, section 13; BitUnlock's `docs/PLATFORM_SELLING_SHAPES.md` at 0564df8; names settled by the orchestrator). Still written down and not in force: nothing pays a share.
