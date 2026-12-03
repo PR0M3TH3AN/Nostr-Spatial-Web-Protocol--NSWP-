@@ -82,10 +82,15 @@ section 5.6).
 - Every kit that draws the item checks the receipt first: BitUnlock's signature, this item's listing, the holder's key
   as the buyer, not run out. No receipt, or one that fails: the item isn't drawn on them, and they are seen holding
   nothing, as with an item a world refuses today.
-- Others' kits don't ask BitUnlock whether each receipt was taken back. That is a call for every receipt seen, for
-  every person in the room. The holder's own kit asks, as the front room does, and puts the thing away if it was. A
-  cancelled receipt shown by a page that lies is still drawn by others until it runs out. **For the orchestrator:**
-  accept that, or have others' kits ask too, rarely and kept for a while.
+- **A receipt taken back (decided, the orchestrator, 2026-12-03).** Others' kits never ask BitUnlock about one
+  receipt: a call for each would tell BitUnlock who stands in a room with whom. And many receipts never run out, so
+  "until it runs out" could be for ever. Instead, every kit reads **one signed list of cancelled receipts** from
+  BitUnlock, keeps it for a while (about an hour), and refuses any receipt on it. Cancelling is rare, so the list is
+  short, and reading it says nothing about anyone. What identifies a receipt on it without exposing it (a hash of its
+  fulfillment id, say) is a shape for BitUnlock to propose, and the orchestrator asks for it. The holder's own kit
+  still asks about its own receipt, as the front room does, and puts the thing away where it was taken back.
+- **Until that list exists,** others draw a cancelled receipt shown by a page that lies. That is accepted for stage
+  2's pretend sats only, and not for real sats.
 - A person may turn showing receipts off for themselves (decided in 7.3). Then nobody sees them holding or wearing a
   paid thing. The Bag and "Your look" say so where it is off.
 - A receipt names the buyer's key and the listing, and nothing else of what they own. Others already see what they
@@ -135,6 +140,11 @@ section 5.6).
 
 ## Order, once the shapes are settled
 
+0. The kit's `readReceipt` reads both forms of BitUnlock's receipt, with BitUnlock's own examples as vectors. The
+   second form is built and published to read against (BitUnlock main 60b05ed: `schemas/entitlement-v2.schema.json`,
+   `test-vectors/entitlement-v2.json`). Its `d` is `bitunlock:entitlement:v2:<fulfillmentId>`, and the holder is
+   `holderPubkey`. A platform sale names `makerPubkey` and `platformTerms`, with the maker's own note as its
+   coordinate. Nothing issues one yet.
 1. The four answers, in the Bag, for items, with `have` and `buy`, against the sandbox.
 2. The same for hats, in "Your look".
 3. The receipt beside a held or worn thing, and every kit's check, in the Three.js kit.
