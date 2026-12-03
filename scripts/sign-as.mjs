@@ -5,12 +5,14 @@
 //   node scripts/sign-as.mjs <npub> sign-world <world-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-list <list-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-item <item-input.json> [--out <file> | --out-dir <dir>]
-//   node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--namespace <ns>] [--relays <urls>] [--yes]
+//   node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]
 //
 // `bitgate-list` runs BitGate's own `bitgate lists add|remove` (its packages/cli/src/bin.js), in the BitGate checkout
 // named by `BITGATE_CHECKOUT` (left out, ~/Documents/GitHub/bitgate-lists), handed the same checked key file. Without
 // `--yes` it is BitGate's dry run: it shows what would change, and nothing is signed or sent. **With `--yes`, BitGate
-// signs the change and publishes it to the relays.** Pass `--yes` only at the owner's word, each time.
+// signs the change and publishes it to the relays.** Pass `--yes` only at the owner's word, each time. `--new`, with
+// `add` only, starts a list nobody has yet (BitGate's answer where no copy of it is found); BitGate refuses it where
+// one exists.
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
@@ -24,7 +26,8 @@
 //     write (chmod 600 it);
 //   - a key that doesn't derive to the npub asked for;
 //   - any command but those four, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
-//     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--namespace` and `--relays`.
+//     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--new` (with add), `--namespace` and
+//     `--relays`.
 // The key is read here only to check what it derives to. It is never printed, copied, moved or written anywhere: its
 // file's path goes to the kit's command (or BitGate's), which reads it itself. The kit's three commands publish
 // nothing: that is `nswp publish`, on the owner's word each time. Only `bitgate-list … --yes` publishes.
@@ -125,7 +128,13 @@ export function bitgateArgs(args) {
       if (!flags.includes("--yes")) flags.push("--yes");
       continue;
     }
-    if (!BITGATE_FLAGS.includes(flag)) return { refused: `bitgate-list here takes only --yes, --namespace and --relays${flag === "--key-file" ? ": the key file is the one keys.json names" : ""}.` };
+    // Start the list: only in adding to it, and BitGate itself refuses where a copy of it exists already.
+    if (flag === "--new") {
+      if (op !== "add") return { refused: "--new starts a list, so it goes only with add." };
+      if (!flags.includes("--new")) flags.push("--new");
+      continue;
+    }
+    if (!BITGATE_FLAGS.includes(flag)) return { refused: `bitgate-list here takes only --yes, --new (with add), --namespace and --relays${flag === "--key-file" ? ": the key file is the one keys.json names" : ""}.` };
     const value = rest[++i];
     if (!value || value.startsWith("--")) return { refused: `${flag} needs a value.` };
     flags.push(flag, value);
@@ -148,9 +157,10 @@ async function main(argv) {
   const [npub, ...rest] = argv;
   if (!npub || npub === "--help") {
     console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item> <input.json> [--out <file> | --out-dir <dir>]");
-    console.log("       node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--namespace <ns>] [--relays <urls>] [--yes]");
+    console.log("       node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]");
     console.log("bitgate-list runs BitGate's own `bitgate lists` in BITGATE_CHECKOUT (left out, ~/Documents/GitHub/bitgate-lists).");
     console.log("Without --yes it is a dry run. With --yes BitGate signs the change and PUBLISHES it: pass --yes only at the owner's word.");
+    console.log("--new (with add only) starts a list that has no copy yet; BitGate refuses it where one exists.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
     console.log("To make a fresh one and save it (shown only by its npub): node scripts/save-key.mjs --new");
     console.log("The key is then kept unencrypted on this machine, readable only by your user.");

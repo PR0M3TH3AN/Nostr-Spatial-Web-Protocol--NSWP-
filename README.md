@@ -209,10 +209,11 @@ writes himself), refuses a file others can read or a key that isn't that npub's,
 own signing command, and publishes nothing.
 
 It also runs BitGate's own list command for an operator's lists, with the same checks:
-`node scripts/sign-as.mjs <npub> bitgate-list add|remove <list> <entry> [--namespace <ns>] [--relays <urls>] [--yes]`,
+`node scripts/sign-as.mjs <npub> bitgate-list add|remove <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]`,
 in the BitGate checkout `BITGATE_CHECKOUT` names (left out, `~/Documents/GitHub/bitgate-lists`). Without `--yes` it is
 BitGate's dry run, and nothing is signed or sent. **With `--yes` BitGate signs the change and publishes it**, so `--yes`
-is passed only at the owner's word, each time.
+is passed only at the owner's word, each time. `--new`, with `add` only, starts a list that has no copy on the relays
+yet (an operator's first list); BitGate refuses it where a copy exists.
 
 To save a key there from its nsec, he runs this himself in
 his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a
