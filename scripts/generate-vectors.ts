@@ -16,7 +16,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { readPlatforms, readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
 import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
-import { LEAST_PRICE_SATS, readListing, termWords } from "../packages/core/src/listing.js";
+import { LEAST_PRICE_SATS, readListing, readThingForSale, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
 import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
@@ -2196,14 +2196,119 @@ const files: Record<string, unknown> = {
   expectEqual("listings/as shipped", readListing(day, DAY), { ok: false, why: "unknown-service" });
   const words = [null, 60, 3600, 5400, 86400, 2_592_000, 45].map((term) => ({ term, expect: termWords(term) }));
   expectEqual("listings/words", words.map((w) => w.expect), ["once", "for 1 minute", "for 1 hour", "for 90 minutes", "for 1 day", "for 30 days", "for 45 seconds"]);
+  // A thing for sale through a platform: the maker's own note is the listing (protocol/10-identity.md, "A maker's own
+  // note as the listing"). BitUnlock's own signed example (its main 13cdb11, test-vectors/platform-selling-v1.json),
+  // copied as it is, read believing its example service; and the refusals, from the same tags re-signed by a test key.
+  const BU_SALE = {
+    "serviceEndpoint": "https://api.bitunlock.example",
+    "keys": {
+      "service": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "platform": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+      "maker": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "coMaker": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+      "bitgateRoot": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    "makerNote": {
+      "kind": 37303,
+      "created_at": 1796300100,
+      "content": "{\"title\":\"A hat\"}",
+      "tags": [
+        [
+          "d",
+          "hat-001"
+        ],
+        [
+          "price",
+          "1000",
+          "SAT"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://api.bitunlock.example"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+        ],
+        [
+          "nswp:share",
+          "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+          "7200",
+          "maker"
+        ],
+        [
+          "nswp:share",
+          "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+          "2000",
+          "artist"
+        ]
+      ],
+      "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+      "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+    }
+  } as const;
+  const buIssuer = { name: "BitUnlock's example service", service: BU_SALE.serviceEndpoint, pubkey: BU_SALE.keys.service };
+  const HAT_AT = `37303:${BU_SALE.keys.maker}:hat-001`;
+  const saleTags = BU_SALE.makerNote.tags as unknown as string[][];
+  /** The example's tags, changed, under a test maker's key: PK1's `37303:<PK1>:hat-001`. */
+  const remade = (change: (tags: string[][]) => string[][]) => sign({ kind: 37303, created_at: T0, tags: change(saleTags.map((t) => (t[0] === "nswp:share" && t[1] === BU_SALE.keys.maker ? ["nswp:share", PK1, t[2]!, t[3]!] : [...t]))), content: BU_SALE.makerNote.content });
+  const MINE = `37303:${PK1}:hat-001`;
+  const thingsForSale = [
+    { name: "bitunlock_hat", description: "BitUnlock's own example: a hat sold through a platform, 1,000 sats, the platform's 8%, the maker's 72% and a co-maker's 20%.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: [buIssuer] },
+    { name: "a_service_the_kit_doesnt_believe", description: "The same, read by a kit that believes only the services it ships with.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: undefined },
+    { name: "another_platform_asked_for", description: "Asked for a platform its note doesn't name.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: [buIssuer], platform: PK2 },
+    { name: "another_name", description: "Asked for a coordinate it isn't.", event: BU_SALE.makerNote, coordinate: `37303:${BU_SALE.keys.maker}:hat-002`, issuers: [buIssuer] },
+    { name: "the_things_own_status_is_not_for_sale", description: "A thing's own `status` is never BitUnlock's word: without br:status active it isn't for sale.", event: remade((t) => t.map((x) => (x[0] === "br:status" ? ["status", "active"] : x))), coordinate: MINE, issuers: [buIssuer] },
+    { name: "br_status_withdrawn", description: "br:status other than active: not for sale.", event: remade((t) => t.map((x) => (x[0] === "br:status" ? ["br:status", "withdrawn"] : x))), coordinate: MINE, issuers: [buIssuer] },
+    { name: "no_platform_named", description: "A note that names no platform is sold by nobody but its maker: not through a platform.", event: remade((t) => t.filter((x) => x[0] !== "nswp:platform")), coordinate: MINE, issuers: [buIssuer] },
+    { name: "the_maker_has_no_share", description: "The maker must have a share of their own.", event: remade((t) => t.map((x) => (x[0] === "nswp:share" && x[1] === PK1 ? ["nswp:share", PK3, x[2]!, "someone"] : x))), coordinate: MINE, issuers: [buIssuer] },
+    { name: "for_a_time", description: "A thing for a time says how long, in seconds.", event: remade((t) => [...t, ["nswp:term", "2592000"]]), coordinate: MINE, issuers: [buIssuer] },
+  ].map((v) => ({ ...v, expect: readThingForSale(v.event, v.coordinate, { ...(v.issuers ? { issuers: v.issuers } : {}), ...(v.platform ? { platform: v.platform } : {}) }) }));
+  const thingBy = (name: string) => thingsForSale.find((v) => v.name === name)!.expect;
+  const hatRead = thingBy("bitunlock_hat") as { ok: true; thing: { sats: number; platform: string; maker: string; name: string; shares: unknown[]; eventId: string } };
+  expectEqual("listings/things/bitunlock_hat", [hatRead.ok, hatRead.thing?.sats, hatRead.thing?.platform, hatRead.thing?.maker, hatRead.thing?.name, hatRead.thing?.shares.length, hatRead.thing?.eventId], [true, 1000, BU_SALE.keys.platform, BU_SALE.keys.maker, "A hat", 3, BU_SALE.makerNote.id]);
+  for (const [name, why] of [["a_service_the_kit_doesnt_believe", "unknown-service"], ["another_platform_asked_for", "no-platform"], ["another_name", "other-listing"], ["the_things_own_status_is_not_for_sale", "not-for-sale"], ["br_status_withdrawn", "not-for-sale"], ["no_platform_named", "no-platform"], ["the_maker_has_no_share", "shares"]] as const) expectEqual(`listings/things/${name}`, thingBy(name), { ok: false, why });
+  expectEqual("listings/things/for_a_time", (thingBy("for_a_time") as { thing?: { term: number } }).thing?.term, 2592000);
   files["listings.json"] = {
     description:
-      "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good.",
+      "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good. `thingsForSale`: what `readThingForSale` makes of a maker's own note sold through a platform (the thing's own note is its listing), asked for `coordinate`, believing `issuers` (left out, the kit's own) and, where given, for `platform`: the thing for sale, or the first reason it isn't. The first is BitUnlock's own signed example (its main 13cdb11); the refusals are its tags changed and re-signed by a test key.",
     testKeys,
     issuers,
     least: LEAST_PRICE_SATS,
     reading,
     words,
+    thingsForSale,
   };
 }
 
