@@ -46,15 +46,20 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **C. Your own steps, with your keys**
 
-12. **Publish the six starter items.** Your official key is saved, and the
-    six are signed again with it at your word ("Yes, sign them", 2026-12-02;
-    NSWP PR 903): same key, same addresses, now with the grips, the blaster's
-    rounds and its newer script. Every file they name is served live. Publishing
-    is public and for good. From the NSWP main folder, in your own terminal:
+12. **Publish the dart blaster.** Your official key is saved, and the six
+    starter items are signed again with it at your word ("Yes, sign them",
+    2026-12-02; NSWP PR 903). Only the dart blaster is to be offered for now
+    ("only show the dart gun"), so publish only that one: its newer copy has
+    the grips, the 5 rounds with a reload, and its newer script, and every
+    file it names is served live. Publishing is public and for good. From the
+    NSWP main folder, in your own terminal:
 
     ```bash
-    for f in brass-lantern dart-blaster lantern-seedling old-book paper-pinwheel tin-mug; do nswp publish sites/items/$f.event.json; done
+    nswp publish sites/items/dart-blaster.event.json
     ```
+
+    The other five stay signed in `sites/items/`, unpublished in their newer
+    form, in case they come back.
 
 13. **The twelve hats: not ready for you yet.** The artist's models exist,
     but their item descriptions and where their files are served from come

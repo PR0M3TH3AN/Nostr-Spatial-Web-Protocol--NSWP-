@@ -217,5 +217,6 @@ urgent (a live fault), it goes first.
 | [cyberspace](cyberspace.md) | Cyberspace: a world just for search, a crossroads of doors, neon wireframe | BitPortal (the plan) and the NSWP builder (the hall of doors) | briefed, first |
 | [enter-cyberspace](enter-cyberspace.md) | "Enter Cyberspace": the front door leads to Cyberspace, a place of its own; a tutorial later | BitPortal | asked (after Cyberspace step 4) |
 | [moving-to-a-new-key](moving-to-a-new-key.md) | Moving to a new key when one is compromised, for us and for any visitor; the called-off move is the start | NSWP builder; BitLogin; BitPortal; BitFeed and BitGate | asked (not needed now) |
+| [only-the-dart-blaster-for-now](only-the-dart-blaster-for-now.md) | Only the dart blaster offered in the bag, for now; the other five starter items not shown | BitPortal | briefed |
 | [items-made-by-strangers](items-made-by-strangers.md) | Someone making their first item can't try it, check it, or find its address | NSWP builder | asked |
 | [play-from-a-worlds-code](play-from-a-worlds-code.md) | A world's own code can't reach items in play, and the template's can't keep score | NSWP builder (kit); the template | merged (kit, NSWP 848); the template's half after the release |
