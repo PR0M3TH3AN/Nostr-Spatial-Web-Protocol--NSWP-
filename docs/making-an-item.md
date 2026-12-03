@@ -180,6 +180,26 @@ script only says that a press fires. The gate checks this example
 - `buildItem` takes it and `parseItem` reads it back;
 - the limits in the table are the core's.
 
+## A hat
+
+A hat is an item worn on the Docent's head ([NSWP-17, "Worn things"](../protocol/17-items.md#worn-things)), one at a
+time, beside whatever is held:
+
+- **Its words:** `behaviors: ["wearable"]` and `fits: ["head"]`. `clips: { idle: "idle" }` if it moves.
+- **Its file:** within a hat's limits (`HAT_BUDGET`: 100 KB, 800 triangles, 8 parts, no picture and no skeleton), well
+  under an item's. Every wearer in a crowd draws it. Its origin is the middle of its base, with -Z forward and +Y up: it
+  sits on the Docent's `headTop` as it is, in place of the look's accessory, and stays within 0.22 m of it.
+- **Its colours:** the materials named `tint:<part>`, each with a `tints` entry (`slot` the part, a label, the colour
+  the file gives it). A part that glows, glows in its wearer's colour.
+- **Far away** (a Docent drawn at its lowest detail), no hat is drawn.
+
+**Our own twelve** are the 3D artist's (bitportal-art 552b432): `horns`, `aerial`, `bubbles`, `party`, `propeller`,
+`sprout`, `crown`, `ears`, `bulb`, `dish`, `flame` and `unihorn`. Their files are in `sites/items/models/` by hash, and
+their words in `sites/items/hats.json`. `node scripts/make-items.mjs` writes those words, after checking each file
+against its hash, the hat's limits, its tints and its clip. They are signed with the project's key through
+`scripts/sign-as.mjs`, and published, both only at the owner's word. No world offers them: a hat reaches a bag through
+"Your look" (docs/plans/docent-figure.md, phase 3).
+
 ## Where it may not work
 
 A world decides which items it takes, never the item. Besides its rule (`none`,
