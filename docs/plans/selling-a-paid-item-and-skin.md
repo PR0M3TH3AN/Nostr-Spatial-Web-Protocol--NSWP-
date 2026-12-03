@@ -169,6 +169,18 @@ section 5.6).
 - **Before they sign:** the skill and the panel say what selling means: BitPortal is the seller of record, try-first
   stands in for refunds, and what others see is proved by the receipt.
 
+## Closed until the owner says: `SELLING_OPEN`
+
+The kit's switch (`SELLING_OPEN`, false, added right after step 1) keeps every thing as it always was until selling opens, in every
+engine. Only a trial on a local host opens it, against a sandbox. Before it is ever true:
+
+- **The platform a world sells through.** Today `createSelling` sells through the platform its caller names, or, with
+  none named, the first platform the thing's note lists. A world must sell only through a platform its client names
+  (BitPortal, inside BitPortal), never whichever a maker's note lists first. So a world will take the platform from its
+  client, and sell nothing where its client names none. To settle, with the client's half (`menus-are-the-clients`).
+- BitLogin's listing check taking a maker's own-kind note, its `have` by that coordinate, and its `listingEventId` check.
+- The rest of this plan's order, through the template and the skills.
+
 ## Not here
 
 - **The share limits by rail** (four shares and ten sats over Lightning, none in ecash) are a kit change that comes with

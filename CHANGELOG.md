@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Selling closed until the owner says: `SELLING_OPEN`** (a kit constant, false). While it is false, `createSelling` treats every thing as free: nothing is asked of a sign-in address and nothing bought. A thing whose note says it is for sale is shown, held and worn as any thing is, with no price and no "Buy". The kit's own worlds hand their Bag no selling at all. Only a trial on a local host opens it (`open: true`, `__nswpTrial.selling`). The engine script and Godot never wire selling. Tested closed in `selling.test.ts`. The plan names what must be settled first, the platform a world sells through among them.
+
 - **Paid items, step 1: a thing for sale, in the Bag** (docs/plans/selling-a-paid-item-and-skin.md; stage 2, pretend sats).
   - Core `readThingForSale`: a maker's own note read as its listing, sold through a platform. It needs the coordinate's own kind, the maker's signature, `br:status active`, a believed service, `nswp:platform`, and shares with the platform as seller and a maker's share. It gives price, term, name, shares and event id. Vectors in `listings.json`: BitUnlock's own signed hat and eight refusals.
   - Sdk `createSelling`: what a thing is to a visitor (free, not known yet, for sale, theirs until), asked of their sign-in address once per visit and believed only on a receipt the kit checks. `buy` is on the sign-in address's own panel.

@@ -88,6 +88,15 @@ export type Audience = (typeof AUDIENCES)[number];
  * saying `none`.
  */
 export const ITEM_RULES = ["none", "allowed", "play"] as const;
+
+/**
+ * Whether things are sold in worlds (docs/plans/selling-a-paid-item-and-skin.md; stage 2 of
+ * docs/plans/selling-in-its-final-form.md, pretend sats). While false, nothing is: a thing whose own note says it is for
+ * sale is shown, held and worn as any thing is, with no price and no "Buy", in the Three.js kit, the engine script and
+ * Godot alike. Only a trial on this machine's own address may hand a world selling, against a sandbox. Turned on only at
+ * the owner's word, and not before a world sells only through a platform its client names (the plan says so).
+ */
+export const SELLING_OPEN = false;
 export type ItemsRule = (typeof ITEM_RULES)[number];
 /**
  * A world's rule for items, as it may be used. Nothing said is `allowed`. A word that isn't on the list is `none`:
