@@ -223,3 +223,4 @@ urgent (a live fault), it goes first.
 | [worlds-by-block-list](worlds-by-block-list.md) | The portal shows every world unless blocked (not an allow list, for now); a demo "bad" world to try the block list | BitPortal; NSWP builder; the owner | building; the test plan approved and briefed |
 | [items-made-by-strangers](items-made-by-strangers.md) | Someone making their first item can't try it, check it, or find its address | NSWP builder | asked |
 | [play-from-a-worlds-code](play-from-a-worlds-code.md) | A world's own code can't reach items in play, and the template's can't keep score | NSWP builder (kit); the template | merged (kit, NSWP 848); the template's half after the release |
+| [a-look-signed-once](a-look-signed-once.md) | A look signed once in BitLogin's window, known in every world | BitLogin; NSWP-05; NSWP builder (kit); BitPortal | asked; needs the owner's word |
