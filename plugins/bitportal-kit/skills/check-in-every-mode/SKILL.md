@@ -115,14 +115,14 @@ npm run build && node scripts/serve-local.mjs --lan --https
 
 What to tell the owner about it:
 
-- It serves the world template from a folder named `nswp-world-template` beside the kit's checkout, if that folder is built, on port 4308. BitPortal is on 4300 and the reference worlds on 4301 to 4307.
+- For the owner's own world, it takes the world's built folder: `npm run serve:local -- --lan --https --site <path to the world's dist/>`, run in the kit's checkout, after `npm run build` in the world. Only that world is served, on port 4300, under its own build's content rules; a folder without them is refused. `--site` may be given for several worlds.
 - Each device warns about the certificate the first time. The server prints the certificate's fingerprint. The person holding the device checks the one shown is the same, and accepts. That choice is theirs.
 - After that the page is a secure one: signing in, the microphone and VR all work. Passkeys do not.
 - A firewall must let each port through.
 - Never use this certificate, or this server, for anything but their own network.
 - Links between sites served there lead to the copies served there. A site that is not served locally still leads to the real one. What a door says and what an Airlock checks are still the real address.
 
-The sources give no command that serves a world from a folder of another name to other devices. If the owner's world is not served that way, say so, and check on real devices once the owner has put the site online.
+If the owner has no checkout of the kit's repository, there is no such command yet: say so, and check on real devices once the owner has put the site online.
 
 ## Trying a world the way a lister would
 

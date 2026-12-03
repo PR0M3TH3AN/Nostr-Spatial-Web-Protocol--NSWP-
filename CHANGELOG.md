@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A builder's own world on their phone and headset, before it is online** (docs/backlog/serve-your-own-world-locally.md; `scripts/serve-local.mjs`, new `scripts/served-sites.mjs`, `npm run serve:local`). `serve-local.mjs --site <folder>` serves a world's built `dist/`, with its `world.json` beside it: by its title, its real address mapped to the copy, under its own build's content rules.
+  - A folder with no page or no rules of its own is refused, and nothing starts.
+  - With `--site`, only those are served (`--all` for ours too). The template's entry now reads its nested `world.url`.
+  - Running it with `--lan --https` stays the owner's: its first run makes the certificate.
+  - Docs: `docs/local-server.md` ("Your own world, on your phone and headset"), the kit plugin's `check-in-every-mode` skill.
+
+## 0.116.0
+
 - **`npm run template:parity` no longer writes down `decodePanorama`** (`scripts/template-parity.json`): the template's doors decode their pictures with it too (template PR 182, on kit 0.116.0).
 
 ## 0.116.0

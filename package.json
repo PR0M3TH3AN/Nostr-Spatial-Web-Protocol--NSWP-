@@ -23,6 +23,7 @@
     "build:engine": "node scripts/build-engine.mjs",
     "template:parity": "node scripts/template-parity.mjs",
     "plugin:check": "node scripts/plugin-check.mjs",
+    "serve:local": "node scripts/serve-local.mjs",
     "plugin:pack": "node scripts/plugin-pack.mjs",
     "engine:check": "node scripts/build-engine.mjs --check",
     "build:godot": "node scripts/build-godot-example.mjs",
