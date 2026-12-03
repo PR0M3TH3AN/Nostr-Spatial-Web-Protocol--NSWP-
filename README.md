@@ -206,7 +206,15 @@ To sign for the owner with one of his keys, at his word, name it by its npub:
 `node scripts/sign-as.mjs <npub> sign-world|sign-list|sign-item <input.json> --out <file>`.
 It finds the key file in his own `~/.config/bitblocks/keys.json` (`{ "npub1…": "/path/to/its.key" }`, which he
 writes himself), refuses a file others can read or a key that isn't that npub's, hands the file only to the kit's
-own signing command, and publishes nothing. To save a key there from its nsec, he runs this himself in
+own signing command, and publishes nothing.
+
+It also runs BitGate's own list command for an operator's lists, with the same checks:
+`node scripts/sign-as.mjs <npub> bitgate-list add|remove <list> <entry> [--namespace <ns>] [--relays <urls>] [--yes]`,
+in the BitGate checkout `BITGATE_CHECKOUT` names (left out, `~/Documents/GitHub/bitgate-lists`). Without `--yes` it is
+BitGate's dry run, and nothing is signed or sent. **With `--yes` BitGate signs the change and publishes it**, so `--yes`
+is passed only at the owner's word, each time.
+
+To save a key there from its nsec, he runs this himself in
 his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a
 pipe, an argument or the environment):
 
