@@ -14,7 +14,7 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
-import { itemsOffered, offeredCoordinate, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec } from "@nswp/core";
+import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
 import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
@@ -151,6 +151,13 @@ export interface WorldConfig {
    * things offered here, and a scene may name a thing in the world as one of them (`kit.offerItem`).
    */
   itemsOffered?: string[];
+  /**
+   * This world's own lists of the items it takes (`items_only` and `items_refused` in its world.json, which its
+   * announcement says too): each an item's coordinate or a maker's key. An item they refuse isn't drawn on anyone,
+   * does nothing here, and says "Not allowed here" in its holder's Bag. Left out, every item its rule allows. It must
+   * be what the world's announcement says.
+   */
+  itemLists?: ItemLists;
   /**
    * What this world draws of people's own models (protocol/05-looks.md, "A model of your own"), as its manifest's
    * `avatar` says it. Left out, everyone is drawn as their simple look, as in every world here for now.
@@ -372,6 +379,8 @@ declare global {
        * every world here for now), as its manifest would say (trials/bag-add.mjs).
        */
       itemsOffered?: string[];
+      /** For a trial on this machine only: this world's own lists of the items it takes, in place of its own (trials/item-lists.mjs). */
+      itemLists?: ItemLists;
     };
   }
 }
@@ -629,6 +638,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // link could put someone in a place where items work with no warning on any door.
   const onMyNetwork = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
   const itemsRule = cleanItemsRule((onMyNetwork ? new URLSearchParams(location.search).get("items") : null) ?? cfg.items);
+  // Its own lists of the items it takes (protocol/17-items.md, "A world's lists"), as its announcement says them; on
+  // this machine, a trial's in their place.
+  const trialLists = isLocalHost(location.hostname) && window.__nswpTrial?.itemLists ? window.__nswpTrial.itemLists : null;
+  const itemLists = (): ItemLists => trialLists ?? cfg.itemLists ?? {};
   const items = createItems();
   // Items in play, for the world's own code (world-play.ts): made before the presence that runs them, so a world can
   // listen from its first line; each call asks for the play as it is then, and what comes to rest is handed on.
@@ -637,7 +650,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let meNow: () => string | null = () => null;
   // What this world offers to put in a bag (its world.json's `items_offered`), and a scene's way to name a thing as one.
   const trialOffered = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.itemsOffered) ? window.__nswpTrial.itemsOffered : null;
-  const itemsHere = itemsOffered({ items_offered: trialOffered ?? cfg.itemsOffered ?? [] });
+  // Never what it refuses itself (the build refuses a world.json that offers one; a trial's offer is held to it too).
+  const itemsHere = itemsOffered({ items_offered: trialOffered ?? cfg.itemsOffered ?? [] }).filter((e) => itemAllowed({ items: itemsRule, ...itemLists() }, offeredCoordinate(e)));
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
@@ -1336,7 +1350,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   ];
   /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
   let trialHold: ViewHold | null = null;
-  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold ?? (touchPad?.up && innerHeight >= innerWidth ? HELD_HOLD_TOUCH : null), onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  const presence = createPresence({ scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => arrival.identity(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldClearOf, heldHold: () => trialHold ?? (touchPad?.up && innerHeight >= innerWidth ? HELD_HOLD_TOUCH : null), onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
   playNow = presence.play;
   // The kit's own stick and buttons on a touch screen, while a place's pad is taken (controls.offer({ pad })): each
   // button its meaning, and the held item's own press where something is held.
@@ -1461,6 +1475,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     items,
     me: visitor,
     rule: () => itemsRule,
+    itemLists,
     place: () => cfg.title,
     holding: () => presence.holding,
     hold: async (item, tints) => {

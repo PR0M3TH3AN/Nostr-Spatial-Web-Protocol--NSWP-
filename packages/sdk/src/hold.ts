@@ -5,7 +5,7 @@
  * It is a file of its own, with no renderer in it, so that a client's page can run the kit's Bag (`nswp-sdk/bag`)
  * without loading one. Moved out of play.ts word for word; play.ts still hands these on.
  */
-import { canBeWorn, cleanItemsRule, type Item } from "@nswp/core";
+import { canBeWorn, cleanItemsRule, itemAllowed, ITEM_REFUSED_WORDS, type Item, type ItemLists } from "@nswp/core";
 import { showsItems } from "./item-store.js";
 
 const SCRIPT_KEPT = "nswp:item-scripts";
@@ -33,10 +33,12 @@ export function allowScript(sha256: string): void {
  * words whatever draws the world. `asked` remembers the script the visitor was last told about, so that a second
  * press on the same item is their yes to it.
  */
-export function mayHold(described: Item | null, o: { rule: string; scripts: boolean; asked: { sha: string }; guest?: boolean; guestItems?: boolean }): { ok: true } | { ok: false; said: string } {
+export function mayHold(described: Item | null, o: { rule: string; lists?: ItemLists; scripts: boolean; asked: { sha: string }; guest?: boolean; guestItems?: boolean }): { ok: true } | { ok: false; said: string } {
   if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or works in this place." };
   if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to hold one." };
   if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  // This world's own lists (protocol/17-items.md, "A world's lists"): the world decides, never the item.
+  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
   if (!(described.behaviors.includes("holdable") || described.fits.includes("hand-right") || described.fits.includes("hand-left"))) return { ok: false, said: `${described.title} isn't something to hold.` };
   // A guest account (protocol/17-items.md, "Guests"): where this world or the item's maker keeps guests from it.
   if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
@@ -60,10 +62,11 @@ export function mayHold(described: Item | null, o: { rule: string; scripts: bool
  * may not: a world that draws no items draws no hats, and a guest wears one only where the world and the hat's maker
  * let guests. A hat runs nothing of its own, so there is nothing to ask about.
  */
-export function mayWear(described: Item | null, o: { rule: string; guest?: boolean; guestItems?: boolean }): { ok: true } | { ok: false; said: string } {
+export function mayWear(described: Item | null, o: { rule: string; lists?: ItemLists; guest?: boolean; guestItems?: boolean }): { ok: true } | { ok: false; said: string } {
   if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
   if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
   if (!described) return { ok: false, said: "That item's description couldn't be found." };
+  if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
   if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
   if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
   if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };

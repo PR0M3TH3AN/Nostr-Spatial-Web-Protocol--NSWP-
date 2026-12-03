@@ -150,7 +150,8 @@ export function followHall(hall: DoorHall, page: HallPageHooks): FollowedHall {
     const c = checkOf(door);
     if (c.offers) gate.setOffers(c.offers);
     if (c.world?.category) gate.setCategory(c.world.category);
-    if (c.world?.items) gate.setItems(c.world.items);
+    // Its rule and its own lists, from the announcement the kit checked: "Only some items here" where it has lists.
+    if (c.world) gate.setItems(c.world);
     const ratings = ratingsOf.get(door);
     if (ratings && c.coordinate) gate.setRating(ratings.mark(c.coordinate));
   };

@@ -8,7 +8,7 @@
  */
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import * as THREE from "three";
-import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { bubbleSeconds, canBeWorn, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
@@ -85,6 +85,12 @@ export interface PresenceOptions {
    * that says nothing is. With no `items` to fetch them with, it is always none: nothing could be drawn.
    */
   itemsRule?: () => string;
+  /**
+   * This world's own lists of the items it takes (protocol/17-items.md, "A world's lists": `items_only`,
+   * `items_refused`), from its world.json or announcement. Asked each time. An item they refuse isn't drawn on anyone,
+   * does nothing, and its holder is told "Not allowed here" on it. Left out, every item its rule allows.
+   */
+  itemLists?: () => ItemLists;
   /**
    * Whether an item's own logic runs in this world, in its locked box (item-box.ts), and where the box's page is
    * served. Left out, items are shapes here and do nothing of their own.
@@ -703,6 +709,8 @@ export function createPresence(d: PresenceOptions): Presence {
   // them fetches the description and the model for themselves, checks both, and draws it or draws nothing.
   // A place with nothing to fetch items with has none, whatever it says or leaves unsaid.
   const itemsRule = () => (d.items ? cleanItemsRule(d.itemsRule?.()) : "none");
+  /** Whether this world takes an item, by its rule and its own lists: the world decides, never the item. */
+  const allows = (item: string) => itemAllowed({ items: itemsRule(), ...d.itemLists?.() }, item);
   const canBeHeld = (item: Item) => item.behaviors.includes("holdable") || item.fits.includes("hand-right") || item.fits.includes("hand-left");
   let mine = "";
   /** The last hold asked for, so the next waits its turn. */
@@ -884,6 +892,7 @@ export function createPresence(d: PresenceOptions): Presence {
         items: d.items,
         sounds: d.sounds ?? null,
         rule: () => itemsRule(),
+        itemLists: () => d.itemLists?.() ?? {},
         // Asked each time it matters: an engine's world says whether items' own logic runs after this is made.
         get scripts() {
           return d.itemScripts ?? false;
@@ -952,7 +961,7 @@ export function createPresence(d: PresenceOptions): Presence {
     delete a.held;
     if (isDocent(a.figure)) a.figure.hold(null);
     // Nothing of anyone's is fetched or drawn where the world has no items, or the visitor has turned them off.
-    if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+    if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
     // A guest account's item, where this world or its maker keeps guests from it: not drawn, as nobody here may use it.
@@ -1014,7 +1023,7 @@ export function createPresence(d: PresenceOptions): Presence {
     takeOffHat(a);
     const item = said?.item ?? "";
     // A world that draws no items draws no hats, and a visitor who turned items off is shown none.
-    if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+    if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn(described) || described.use === "granted") return;
     // A guest account's hat, where this world or its maker keeps guests from it: not drawn.
@@ -1841,7 +1850,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
       // A guest account, by its pass or its signer: held to what this world and the item's maker let guests use.
       const guest = session?.self.guestAccount === true || (signerNamed() && worldSigner().guest === true);
-      const may = mayHold(described, { rule: itemsRule(), scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
+      const may = mayHold(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
       if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
       mineTints = cleanTints(described, tints ?? {});
       const model = await d.items.model(described, mineTints);
@@ -1873,7 +1882,7 @@ export function createPresence(d: PresenceOptions): Presence {
         if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
         const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
         const guest = session?.self.guestAccount === true || (signerNamed() && worldSigner().guest === true);
-        const may = mayWear(described, { rule: itemsRule(), guest, guestItems: rulesNow().guestItems !== false });
+        const may = mayWear(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, guest, guestItems: rulesNow().guestItems !== false });
         if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
         const chosen = cleanTints(described, tints ?? {});
         // The same hat again: only its colours change.

@@ -19,6 +19,7 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  itemListsIssue,
   buildItem,
   howHeld,
   decodeNpub,
@@ -400,6 +401,13 @@ function signWorld(inputPath: string): number {
         ? `${BAD} ${input.d} has no 360° picture for doors to show ("previews", type "pano"), and a world must have one. Take it from where a visitor arrives (capturePanorama in nswp-sdk/three, or NSWP.capturePreview in another engine), then sign.`
         : `${BAD} ${input.d} has no picture for doors to show ("previews"), and a world must have one: for a place that is only a web page, an ordinary picture (type "flat") will do.`,
     );
+    return 1;
+  }
+  // Its own lists of the items it takes (protocol/17-items.md, "A world's lists"): signed only as a reader will take
+  // them, every entry an item or a maker and none past the most, and never refusing what it offers itself.
+  const listed = itemListsIssue(input);
+  if (listed) {
+    console.log(`${BAD} ${input.d}: ${listed}`);
     return 1;
   }
   const event = finalizeEvent(buildWorldEvent(input), readKey(keyFile));

@@ -51,6 +51,68 @@ turned them off says "No items here", for whoever is carrying something. A
 place that only allows them says nothing: it is what a visitor expects.
 The words are the core's (`itemsWords`), so they are the same everywhere.
 
+### A world's lists
+
+Beside its rule, a world may say which items it takes, with two lists in
+its world.json, `items_only` and `items_refused`. Its announcement carries
+them as one tag for each entry:
+
+```
+["items-only", "37303:<maker>:<name>"]
+["items-refused", "<maker's key>"]
+```
+
+An entry is one of two things:
+
+- an item's coordinate (`37303:<64 lowercase hex>:<name>`);
+- a maker's key (64 lowercase hex), which names every item that maker makes.
+
+The rules:
+
+- `none` refuses every item, whatever the lists say.
+- **`items-only`:** only the items and makers it names work there.
+- **`items-refused`:** every item works there except those it names.
+- **Both:** a refusal beats an allowing. A world can allow a maker and
+  refuse one of their items.
+
+**A malformed entry is skipped and counted, never read as every item.**
+
+- **An `items-only` list that is present but has nothing usable in it lets
+  no item in.** No item works in that world, as with an allow list that
+  can't be read.
+- An `items-refused` list with nothing usable in it refuses nothing.
+
+`nswp sign-world` won't sign a list with a malformed entry, so a maker can't
+shut every item out by mistake.
+
+Each list names at most 64 entries (`ITEMS_LISTED_MOST`). Each entry is at
+most about 140 bytes, so two full lists are about 18 KB. That keeps the
+announcement well inside what relays take for one event, and every door and
+lobby fetches it. A maker's key names all of their items in one entry.
+`nswp sign-world` won't sign a list that is longer. A reader ignores
+whatever comes past the 64th.
+
+**The world decides, never the item.** Whether a world takes an item is the
+core's `itemAllowed(world, item)`, the same everywhere. An item a world
+refuses:
+
+- isn't drawn on anyone there, in a hand or on a head;
+- doesn't run its script;
+- has nothing it sends out, sounds or plays taken from anyone;
+- shows its holder "Not allowed here" on it, in their Bag
+  (`ITEM_REFUSED_WORDS`);
+- stays in their bag. A bag is the visitor's own, and nothing takes from it.
+
+**A door says so.** A door to a world with either list says "Only some items
+here" on its sign, and so does the visitor's Airlock, for whoever is carrying
+something, as "No items here" works. A world whose items are part of play
+says "Items are part of play here" whatever its lists: that is the larger
+thing to know before going in.
+
+**A world can't offer what it refuses.** Its `items_offered` (["A world
+putting one thing it offers in the bag"](#a-world-putting-one-thing-it-offers-in-the-bag))
+is checked against its own rule and lists when it is built and signed.
+
 ## An item's description
 
 What a thing is, is said once by its maker, in an addressable note

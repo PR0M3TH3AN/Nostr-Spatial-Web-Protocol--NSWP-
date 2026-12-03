@@ -25,6 +25,7 @@ import { isHttpsUrl, normalizeUrl } from "./destination.js";
 import { getTags, hasEventShape, isHex64, nowSeconds, type EventTemplate } from "./event.js";
 import { coordinate } from "./nip19.js";
 import { ACCESS_MOST } from "./listing.js";
+import { cleanItemLists, ITEMS_LISTED_MOST } from "./item-lists.js";
 import { cleanListing, listingSeller } from "./receipt.js";
 import { Collector, type Result } from "./result.js";
 
@@ -68,6 +69,10 @@ export interface WorldInput {
   category?: Category;
   /** What it does with the things visitors carry: one of `ITEM_RULES`. Left out, they work there (`allowed`); `none` turns them off. */
   items?: ItemsRule;
+  /** Only these items work here: each an item's coordinate or a maker's key (item-lists.ts). At most `ITEMS_LISTED_MOST`. */
+  items_only?: string[];
+  /** Every item works here but these: each an item's coordinate or a maker's key. At most `ITEMS_LISTED_MOST`. */
+  items_refused?: string[];
   status?: string;
   /** Only when the manifest is not at the well-known path (it then can't verify). */
   manifest?: string;
@@ -108,6 +113,13 @@ export interface World {
   category?: Category;
   /** What its maker says it does with the things visitors carry. Left out when they didn't say: then it is `allowed`. A word nobody knows is `none`. */
   items?: ItemsRule;
+  /**
+   * Only these items work there (`["items-only", …]`), each an item's coordinate or a maker's key: left out where it
+   * named none. Present and empty where every entry was malformed, and then no item works there.
+   */
+  items_only?: string[];
+  /** Every item works there but these (`["items-refused", …]`). Left out where it named none. */
+  items_refused?: string[];
   status: string;
   manifest?: string;
   coCreators: string[];
@@ -170,6 +182,9 @@ export function buildWorldEvent(w: WorldInput): EventTemplate {
   // Whatever the world said, as it said it. One that says nothing has items (`allowed`), so turning them off
   // is something an announcement has to say.
   if (w.items) tags.push(["items", w.items]);
+  // Its own lists, one tag for each entry, as written: `nswp sign-world` refuses one that is too long or malformed.
+  for (const e of w.items_only ?? []) tags.push(["items-only", e]);
+  for (const e of w.items_refused ?? []) tags.push(["items-refused", e]);
   if (w.status) tags.push(["status", w.status]);
   if (w.manifest) tags.push(["manifest", w.manifest]);
   for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
@@ -356,6 +371,16 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
       c.warn("unknown_items_rule", "tags.items", `Unknown rule for items "${carried}"; treated as none.`);
     }
   }
+  // Its own lists of the items it takes (item-lists.ts). A malformed entry is skipped and counted, never read as
+  // "every item"; past ITEMS_LISTED_MOST the rest are left out.
+  const listed: Record<string, string[]> = {};
+  for (const [tag, key] of [["items-only", "items_only"], ["items-refused", "items_refused"]] as const) {
+    const said = getTags({ tags }, tag);
+    if (said.length) listed[key] = said.map((t) => t[1] ?? "");
+  }
+  const itemLists = cleanItemLists(listed);
+  if (itemLists.skipped) c.warn("items_list_entry_skipped", "tags.items-only", `${itemLists.skipped} entr${itemLists.skipped === 1 ? "y" : "ies"} in its lists of items ${itemLists.skipped === 1 ? "isn't" : "aren't"} an item's coordinate or a maker's key; skipped.`);
+  if (itemLists.over) c.warn("items_list_too_long", "tags.items-only", `Its lists of items name more than ${ITEMS_LISTED_MOST} each; the ${itemLists.over} past that are left out.`);
   if (audience === "adult" && contentWarning === undefined) c.warn("adult_without_warning", "tags.audience", "An adult world should also carry a content-warning, which other clients read.");
   if (audience === "kids" && contentWarning !== undefined) c.warn("kids_with_warning", "tags.audience", "A world for kids carries a content warning. One of the two is wrong.");
 
@@ -419,6 +444,8 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   if (audience) world.audience = audience;
   if (category) world.category = category;
   if (items) world.items = items;
+  if (itemLists.lists.items_only) world.items_only = itemLists.lists.items_only;
+  if (itemLists.lists.items_refused) world.items_refused = itemLists.lists.items_refused;
   if (manifest) world.manifest = manifest;
   if (access.length) world.access = access;
   if (invitation.length) world.byInvitation = true;

@@ -8,6 +8,19 @@ by itself in a place where items are in play, what a world's own code can do
 today, and where the kit stops. It is written from the kit as it is, and
 names the backlog entry wherever the kit stops.
 
+## Which items
+
+A world can also say which items it takes: `"items_only"` (only the items or
+makers it names) or `"items_refused"` (every item but those), in its
+world.json and its announcement ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)).
+Each entry is an item's coordinate, or a maker's key for all of their items.
+A refusal beats an allowing, and `none` still refuses everything.
+
+An item the world refuses isn't drawn on anyone, does nothing, and nothing it
+sends out is taken. Its holder sees "Not allowed here" on it, and it stays
+in their bag. Its door says "Only some items here". A world can't offer
+(`items_offered`) what it refuses: the build and `nswp sign-world` stop.
+
 ## Items in play: what the kit does by itself
 
 A world says `"items": "play"` in its configuration, and the same in its
