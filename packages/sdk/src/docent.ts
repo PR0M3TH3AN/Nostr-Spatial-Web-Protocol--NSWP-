@@ -178,7 +178,7 @@ const DOCENT_TURN_AT = (45 * Math.PI) / 180;
  * The small seat a seated Docent sits on (`seatUnder`): its radius, and how far its top is below the hips, in metres
  * at the Docent's own size. Where its feet go from the hips: forward by this share of the thigh.
  */
-const DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
+export const DOCENT_SEAT = { radius: 0.17, belowHips: 0.06, feetForward: 0.9 };
 /**
  * Where a thing carried `aimed` or `level` is held at a desk: the right palm this share of the shoulder's way out
  * from the middle, this share of the upper arm below the shoulders, and this far before the belly's front (model

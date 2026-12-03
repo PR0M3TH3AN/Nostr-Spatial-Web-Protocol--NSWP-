@@ -458,6 +458,10 @@ export interface PersonDrawn {
   holding: string;
   tints: Record<string, string>;
   held: THREE.Object3D | null;
+  /** The hat they say they wear, by its coordinate, or "": the colours they chose for it, and what is drawn for it. */
+  wearing: string;
+  wornTints: Record<string, string>;
+  worn: THREE.Object3D | null;
 }
 
 /** A size said this long after someone appears is grown or shrunk to slowly; sooner, it is theirs at once. */
@@ -2272,6 +2276,9 @@ export function createPresence(d: PresenceOptions): Presence {
           holding: a.heldItem ?? "",
           tints: a.tints ?? {},
           held: a.held ?? null,
+          wearing: a.worn ? (a.wornSaid?.item ?? "") : "",
+          wornTints: a.wornSaid?.tints ?? {},
+          worn: a.worn?.model ?? null,
         }));
     },
     info() {

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Docent for another engine: the kit's half** (docs/plans/godot-docent.md, slice 1; SDK `engine-people.ts`, `engine-presence.ts`, `presence.ts`; `engines/nswp-engine.js`). An add-on that draws the Docent asks with `NSWP.people('{"docent":true}')` and takes its file once with `NSWP.docent()`, from the world's own site. Each frame then hands a Docent person's `root`, `pose` (each bone's turn, the hips, the fitted bones; only where it changed), `paint`, `screens`, `level` and `hat`. The kit poses it; the engine only draws it. An add-on that doesn't ask keeps the simple figure, so no world changes until Godot's add-on asks (slice 2). Also: a hat said by someone in an engine world no longer throws on the page. Docs: `docs/other-engines.md`, the plan.
+
 - **"Your look" offers hats given to everyone** (the follow-up to slice 6; SDK `look-editor.ts`, `bagging.ts`). With `LookHats.offered` (the Bag's new `hatsOffered(coordinates)`), the Hat row lists them after the hats in the bag. One press wears one and puts it in the bag (`Bagging.wear` now adds a hat not yet in it, adding only). Where the bag can't be changed from here, the line says so plainly. The Bag tab doesn't offer them. BitPortal hands the row our twelve once they are published. Docs: `docs/controls-kit.md`, `docs/making-an-item.md`, `docs/backlog/hats.md`, the plan.
 
 - **Hats in "Your look"** (the Docent's phase 3, slice 6; SDK `look-editor.ts`, `bagging.ts`; `trials/look-editor.mjs`). With `hats` (`LookHats`), "Your look" has a "Hat" row after "On top": the hats in their bag, one press to wear, another to take off, and "No hat".

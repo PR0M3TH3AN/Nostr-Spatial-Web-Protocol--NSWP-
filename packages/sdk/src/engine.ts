@@ -39,7 +39,7 @@ export { hands } from "./engine-hands.js";
 export { engineConsole as console, consolePixels } from "./engine-console.js";
 export { entryPlace } from "./engine-presence.js";
 export { items, itemSecond, itemsInfo, itemTap, itemUse, model } from "./engine-items.js";
-export { board, figure, people, peopleInfo } from "./engine-people.js";
+export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 import { travellingNow } from "./engine-people.js";
 
