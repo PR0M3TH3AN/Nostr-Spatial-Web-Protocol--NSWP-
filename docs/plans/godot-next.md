@@ -18,6 +18,9 @@ All of that is for **one visitor by themself.** A Godot world has no rooms.
 
 ### 1. Other people (rooms): done in 0.55.0
 
+**Drawn as the Docent since 2026-12-03** (docs/plans/godot-docent.md; kit PRs 947 and 948): the kit poses it and
+`NswpDocent` draws it. The simple figure stays only for an add-on that doesn't ask (`docent = false`).
+
 How it was done, since the rest should be done the same way: the kit's own
 people code (`presence.ts`) runs unchanged on a scene with nothing in it to
 draw (`engine-world.ts`), and says what it is drawing (`drawn()`); the

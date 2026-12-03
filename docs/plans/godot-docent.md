@@ -189,3 +189,31 @@
   
   Pictures, Three.js beside Godot: `side-by-side-matte.png`, `-gloss.png` and `-sheen.png`.
 
+## Slices 3 and 4, as built (2026-12-03): far people, the cost, and the docs
+
+- **Far people** need nothing more in Godot. The kit already poses a far Docent five times a second and hands no
+  pose between (slice 2's trial: 14 poses in 152 frames at 14 m), and the add-on draws the level the kit says (LOD0
+  to LOD2).
+- **The cost in Godot,** measured by `trials/godot-docent.mjs` with a test crowd (`NswpPeople.crowd(n)`: copies of a
+  Docent, each handed its whole pose every frame, through the same reading of a frame and the same drawing, from
+  2 m to 12 m round the visitor), on this laptop with its GPU:
+
+  | Docents in view | Frame (median / 95th) | Godot's own work for the copies, a frame |
+  |---|---|---|
+  | 1 | 16.7 / 33.3 ms | none |
+  | 8 | 16.7 / 33.4 ms | 1.16 ms mean, 1.40 ms 95th |
+  | 16 | 16.7 / 33.4 ms | 2.39 ms mean, 3.00 ms 95th |
+
+  So about 0.16 ms a Docent a frame for reading its pose and setting its 57 bones, which grows straight with the
+  count, and no change to the frame rate here. A Quest's processor is slower: say three to four times, about 8 to
+  10 ms for 16 near Docents, which is why the kit's cap (`rigs`, 16 posed fully) and the 5 Hz far poses matter.
+  How it feels is check 31 in `docs/owner-quest-checks.md`. The kit's own posing on the page is the same as in a
+  Three.js world (`trials/docent.mjs` measures it).
+- **Docs:**
+  - `docs/other-engines.md` ("Other people", "Godot");
+  - the add-on's README;
+  - `docs/plans/godot-next.md`;
+  - the kit plugin's skills `add-the-kit-to-an-existing-site` (Godot's add-on parts, and copying `web/` beside the
+    export) and `keep-up-with-the-kit` (copying `web/` again);
+  - the owner's Quest check 31.
+

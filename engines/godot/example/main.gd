@@ -314,9 +314,15 @@ func _report() -> void:
 		if typeof(at) == TYPE_DICTIONARY:
 			_visitor.global_position = Vector3(float(at.get("x", 0.0)), _visitor.global_position.y, float(at.get("z", 0.0)))
 			_visitor.rotation.y = float(at.get("yaw", 0.0))
+	# How many more Docents a test draws, to measure what they cost: `window.nswpDocentCrowd`, a number.
+	var crowd := str(window.nswpDocentCrowd)
+	if crowd != _crowded:
+		_crowded = crowd
+		_people.crowd(int(crowd) if crowd.is_valid_int() else 0)
 	_measure_pixels(window)
 
 
+var _crowded := "null"
 var _stood := "null"
 var _pretended := "null"
 var _measured := "null"
