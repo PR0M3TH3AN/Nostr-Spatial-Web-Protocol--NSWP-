@@ -25,7 +25,7 @@ A world made from the template has an `AGENTS.md` at its root. Read it whole bef
 
 ## The kit version
 
-This plugin was written for kit **0.110.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+This plugin was cut for kit **0.116.0**. Before you start, read the world's own kit version and compare. In the world's folder:
 
 ```sh
 grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
