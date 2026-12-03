@@ -105,3 +105,49 @@ describe("nswp sign-item and nswp address", () => {
     expect(v.stdout).toMatch(/signature INVALID/);
   });
 });
+
+describe("nswp make-item --price: selling a thing through a platform", () => {
+  // A test platform's terms and a test selling service (vectors/selling.json): passed as a sandbox's, as a trial does.
+  const sell = JSON.parse(readFileSync(join(root, "vectors", "selling.json"), "utf8")) as { keys: { service: { pubkey: string; service: string }; platform: { pubkey: string } }; terms: { name: string; event: unknown }[] };
+  const sandbox = ["--issuer", sell.keys.service.pubkey, "--service", sell.keys.service.service];
+  const terms = (name: string) => (writeFileSync(join(dir, `${name}.json`), JSON.stringify(sell.terms.find((t) => t.name === name)!.event)), `${name}.json`);
+  const make = (...more: string[]) => nswp("make-item", "mug.glb", "--title", "My mug", "--host", "https://me.example/items/", "--out", "sold.json", ...more);
+
+  it("is closed while selling is: refused with words, and nothing written; a service the kit believes is never a sandbox", () => {
+    const closed = make("--price", "1000", "--terms", terms("terms"));
+    expect(closed.status).toBe(1);
+    expect(closed.stdout).toMatch(/Selling isn't open yet/);
+    const believed = make("--price", "1000", "--terms", terms("terms"), "--issuer", "66be61cf5b8d286391f7b1a72ffa7c799ec2dc49eff0830c40df1cc964e6787d", "--service", "https://api.bitunlock.network");
+    expect(believed.status).toBe(1);
+    expect(believed.stdout).toMatch(/never one the kit believes/);
+    expect(make("--days", "30").stdout).toMatch(/--days goes with --price/);
+  });
+
+  it("writes the sale from the platform's terms, says it, and what is still to do; sign-item signs it, and validate reads it", () => {
+    const r = make("--price", "1000", "--shop", "10", "--terms", terms("terms"), ...sandbox);
+    expect(r.status, said(r)).toBe(0);
+    expect(r.stdout).toContain(`for sale through ${sell.keys.platform.pubkey.slice(0, 4)}…, 1,000 sats: you keep 82%, a shop that sells it 10%`);
+    expect(r.stdout).toMatch(/isn't for sale until it is registered/);
+    expect(r.stdout).toMatch(/Signing it again changes its note/);
+    expect(JSON.parse(readFileSync(join(dir, "sold.json"), "utf8")).sale).toMatchObject({ sats: 1000, shop: 1000, rate: 800, platform: sell.keys.platform.pubkey });
+    expect(nswp("validate", "sold.json").stdout).toMatch(/you keep 82%, a shop that sells it 10%/);
+    const signed = nswp("sign-item", "sold.json", "--key-file", "k.key", "--out", "sold.event.json");
+    expect(signed.status, said(signed)).toBe(0);
+    const event = JSON.parse(readFileSync(join(dir, "sold.event.json"), "utf8")) as { pubkey: string; tags: string[][] };
+    expect(event.tags.filter((t) => t[0] === "nswp:share").map((t) => t.slice(1))).toEqual([[sell.keys.platform.pubkey, "800", "platform"], ["place", "1000", "shop"], [event.pubkey, "8200", "maker"]]);
+    expect(nswp("validate", "sold.event.json", ...sandbox).stdout).toMatch(/for sale through .*1,000 sats: you keep 82%, a shop that sells it 10%/);
+    // Read through the services the kit itself believes, it has a price but isn't for sale: its service is a test one.
+    expect(nswp("validate", "sold.event.json").stdout).toMatch(/has a price, but a buyer's kit doesn't read it as for sale: unknown-service/);
+  });
+
+  it("says a price too small to sell over Lightning today, and refuses a shop over the terms and a price that isn't one", () => {
+    const small = make("--price", "1", "--terms", terms("terms"), ...sandbox);
+    expect(small.status, said(small)).toBe(0);
+    expect(small.stdout).toMatch(/may refuse a price this small until ecash: over Lightning today it sells at 138 sats or more/);
+    const over = make("--price", "1000", "--shop", "10", "--terms", terms("terms_with_a_shop_most"), ...sandbox);
+    expect(over.status).toBe(1);
+    expect(over.stdout).toMatch(/more than the platform's terms let a shop be offered \(5%\)/);
+    expect(make("--price", "0", "--terms", terms("terms"), ...sandbox).stdout).toMatch(/whole number of sats, 1 or more/);
+    expect(make("--price", "1000", "--terms", terms("withdrawn"), ...sandbox).stdout).toMatch(/withdrawn by its platform/);
+  });
+});

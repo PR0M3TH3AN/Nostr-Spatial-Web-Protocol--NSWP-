@@ -18,6 +18,7 @@ import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
 import { cancelledAnswer, cancelledMark, readCancelled, type CancelledRead } from "../packages/core/src/cancelled.js";
 import { proofMessage, readProof, signProof, type ProofCheck } from "../packages/core/src/proof.js";
+import { leastSalePrice, readPlatformTerms, saleFromTerms, saleWords, thingForSaleTags, type ItemSale } from "../packages/core/src/selling-terms.js";
 import { LEAST_PRICE_SATS, readListing, readThingForSale, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -2308,6 +2309,81 @@ const files: Record<string, unknown> = {
     proofs: proofs.map(({ name, thing, holder, word, now, expect }) => ({ name, thing, holder, word, now, expect })),
     refused: theirRefusals.map(({ name, description, thing, holder, word, now, cancelledMarks, expect }) => ({ name, description, thing, holder, word, now, cancelledMarks, expect })),
     kits: kits.map(({ name, description, thing, holder, word, now, expect, ...rest }) => ({ name, description, thing, holder, word, now, list: "noList" in rest ? "none" : "clear", expect })),
+  };
+}
+
+// ---- Selling a thing through a platform (selling-terms.ts; BitUnlock's PLATFORM_SELLING_SHAPES.md, 2 and 3.1): a
+// platform's terms note read, a sale made from it, and the tags a maker's note carries, held to `readThingForSale` both
+// ways: the tags written read back as that sale, and the sale read rebuilds the same tags. Signed by test keys: a test
+// platform, a test maker, and the test receipt service, passed in as believed.
+{
+  const SERVICE_KEY = sha256(utf8ToBytes("nswp test vector receipt service"));
+  const service: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(SERVICE_KEY) };
+  const PLATFORM_KEY = sha256(utf8ToBytes("nswp test vector platform"));
+  const MAKER_KEY = sha256(utf8ToBytes("nswp test vector maker"));
+  const PLATFORM = getPublicKey(PLATFORM_KEY);
+  const MAKER = getPublicKey(MAKER_KEY);
+  const POLICY = `30078:${service.pubkey}:bitunlock:service-policy:v1`;
+  const termsNote = (more: string[][] = [], key = PLATFORM_KEY) =>
+    finalizeEvent({ kind: 30078, created_at: 1796300000, content: "A test platform: sells makers' things at 8%.", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "800"], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY], ["br:makers", "open"], ...more] }, key, AUX);
+  const readTerms = [
+    { name: "terms", description: "A platform's terms: its rate, its service and the policy it accepted.", event: termsNote() },
+    { name: "terms_with_a_shop_most", description: "Terms that let a shop be offered 5% at most.", event: termsNote([["br:place-max", "500"]]) },
+    { name: "withdrawn", description: "Terms its platform withdrew: no new things.", event: termsNote([["status", "withdrawn"]]) },
+    { name: "a_rate_in_percent", description: "A rate is parts in ten thousand, digits only.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "8%"], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
+    { name: "a_service_not_believed", description: "Terms binding a service the reader doesn't believe.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "800"], ["br:unlock-service-pubkey", "9".repeat(64)], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
+  ].map((v) => {
+    const r = readPlatformTerms(v.event, { issuers: [service] });
+    return { ...v, expect: r.ok ? { ok: true, platform: r.terms.platform, rate: r.terms.rate, placeMax: r.terms.placeMax, service: r.terms.service.pubkey, policy: r.terms.policy } : r };
+  });
+  const terms = (name: string) => {
+    const r = readPlatformTerms(readTerms.find((v) => v.name === name)!.event, { issuers: [service] });
+    if (!r.ok) throw new Error(`selling/${name} should read`);
+    return r.terms;
+  };
+  const making = [
+    { name: "for_good", description: "1,000 sats, bought for good.", terms: "terms", ask: { sats: 1000 } },
+    { name: "for_thirty_days", description: "1,000 sats for 30 days.", terms: "terms", ask: { sats: 1000, days: 30 } },
+    { name: "with_a_shop", description: "A shop offered 10%: the maker keeps 82%.", terms: "terms", ask: { sats: 1000, shopPercent: 10 } },
+    { name: "a_price_of_one_sat", description: "One sat is a price: under what a service can sell over Lightning today, which is said and not refused.", terms: "terms", ask: { sats: 1 } },
+    { name: "no_price", description: "A price is a whole number of sats, 1 or more.", terms: "terms", ask: { sats: 0 } },
+    { name: "a_fraction_of_a_sat", description: "Nor a fraction.", terms: "terms", ask: { sats: 10.5 } },
+    { name: "a_shop_over_the_terms", description: "A shop's share over what the terms let it be.", terms: "terms_with_a_shop_most", ask: { sats: 1000, shopPercent: 10 } },
+    { name: "a_shop_within_the_terms", description: "A shop's share within them.", terms: "terms_with_a_shop_most", ask: { sats: 1000, shopPercent: 5 } },
+    { name: "nothing_left_for_the_maker", description: "A shop's share that would leave the maker nothing.", terms: "terms", ask: { sats: 1000, shopPercent: 92 } },
+  ].map((v) => {
+    const made = saleFromTerms(terms(v.terms), v.ask);
+    if (!made.ok) return { ...v, expect: made };
+    const tags = thingForSaleTags(made.sale, MAKER);
+    return { ...v, expect: { ok: true, sale: made.sale, tags, words: saleWords(made.sale), leastPrice: leastSalePrice(made.sale) } };
+  });
+  // Both ways: each sale's tags on a maker's signed note read back as that sale, and the sale read rebuilds the same tags.
+  const notes = making.flatMap((v) => {
+    if (!v.expect.ok) return [];
+    const words = buildItem({ d: `thing-${v.name.replace(/_/g, "-")}`, title: "A thing", model: { url: "https://files.example/a.glb", sha256: "a".repeat(64) }, size: [0.2, 0.2, 0.2], now: 1796300000 })!;
+    const sale = (v.expect as { sale: ItemSale }).sale;
+    const event = finalizeEvent({ ...words, tags: [...words.tags, ...thingForSaleTags(sale, MAKER)] }, MAKER_KEY, AUX);
+    const coordinate = `37303:${MAKER}:thing-${v.name.replace(/_/g, "-")}`;
+    const read = readThingForSale(event, coordinate, { issuers: [service] });
+    if (!read.ok) throw new Error(`selling/${v.name}: ${read.why}`);
+    const t = read.thing;
+    const parts = (to: string) => t.shares.find((x) => x.to === to)?.parts;
+    const back: ItemSale = { sats: t.sats, ...(t.term !== null ? { term: t.term } : {}), ...(parts("place") !== undefined ? { shop: parts("place")! } : {}), platform: t.platform, rate: parts(t.platform)!, service: t.issuer.service, servicePubkey: t.issuer.pubkey, policy: POLICY };
+    expectEqual(`selling/${v.name} reads back as the sale`, back, sale);
+    expectEqual(`selling/${v.name} rebuilds the same tags`, thingForSaleTags(back, MAKER), thingForSaleTags(sale, MAKER));
+    return [{ name: v.name, coordinate, event, expect: { sats: t.sats, term: t.term, platform: t.platform, maker: t.maker, shares: t.shares } }];
+  });
+  expectEqual("selling/terms", readTerms.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "withdrawn", "not-terms", "unknown-service"]);
+  expectEqual("selling/making", making.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "not-a-price", "not-a-price", "shop-over-terms", "ok", "no-maker-share"]);
+  expectEqual("selling/least_price_at_8_percent", leastSalePrice({ rate: 800, platform: PLATFORM }), 138);
+  expectEqual("selling/words_with_a_shop", (making.find((v) => v.name === "with_a_shop")!.expect as { words: string }).words, `for sale through ${PLATFORM.slice(0, 4)}…, 1,000 sats: you keep 82%, a shop that sells it 10%`);
+  files["selling.json"] = {
+    description:
+      "Selling a thing through a platform (selling-terms.ts; BitUnlock's PLATFORM_SELLING_SHAPES.md, sections 2 and 3.1; NSWP-10, \"A maker's own note as the listing\"). `terms`: a platform's terms note (kind 30078, `d` `bitunlock:platform-terms:v1`) read by `readPlatformTerms`. `making`: a sale made from terms by `saleFromTerms` (a price in whole sats, 1 or more; a term in days; a shop's percent), the tags `thingForSaleTags` writes for the maker, the sale in words, and the least price a service can sell it at over Lightning today (`leastSalePrice`: every payment at least 10 sats, the service's fee of 1%, one sat at least, out of the platform's part). `notes`: each sale's tags on a maker's signed note, read by `readThingForSale` as a buyer's kit reads it; the generator also checks that the sale read rebuilds the same tags. Signed by TEST keys (`keys`); the test receipt service is passed in as the one believed. Nothing here can sign as BitUnlock or BitPortal.",
+    keys: { platform: { label: "nswp test vector platform", secretKey: bytesToHex(PLATFORM_KEY), pubkey: PLATFORM }, maker: { label: "nswp test vector maker", secretKey: bytesToHex(MAKER_KEY), pubkey: MAKER }, service: { ...service, label: "nswp test vector receipt service", secretKey: bytesToHex(SERVICE_KEY) } },
+    terms: readTerms,
+    making,
+    notes,
   };
 }
 

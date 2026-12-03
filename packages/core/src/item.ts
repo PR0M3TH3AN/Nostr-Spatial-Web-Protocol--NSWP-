@@ -12,6 +12,7 @@ import { cleanLine } from "./chat.js";
 import { getTags, isHex64, type EventTemplate, type NostrEvent } from "./event.js";
 import { ITEM_KIND } from "./layout.js";
 import type { Issue } from "./result.js";
+import { saleProblem, thingForSaleTags, type ItemSale } from "./selling-terms.js";
 
 export const ITEM_LIMITS = {
   title: 60,
@@ -269,6 +270,12 @@ export interface ItemInput {
   /** Where what it sends leaves it: a point, only on an item that `sends` something. */
   muzzle?: [number, number, number];
   license?: string;
+  /**
+   * Sold through a platform (NSWP-10, "A maker's own note as the listing"): its price and the platform's terms, as
+   * `nswp make-item --price` writes them (`saleFromTerms`). Signed, the note carries the sale's tags, its maker's share
+   * under the signer's own key (`buildItem`'s `maker`). For sale only once it is registered with the service.
+   */
+  sale?: ItemSale;
 }
 
 export interface Item extends Required<Pick<ItemInput, "d" | "title" | "model" | "size">> {
@@ -632,6 +639,10 @@ export function itemProblems(input: unknown): { errors: Issue[]; warnings: Issue
     if (o.muzzle !== undefined && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0)) bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
   }
   cut("license", o.license, 40);
+  if (o.sale !== undefined) {
+    const why = saleProblem(o.sale);
+    if (why) bad("sale", "not-a-sale", why);
+  }
   return { errors, warnings };
 }
 
@@ -639,7 +650,7 @@ export function itemProblems(input: unknown): { errors: Issue[]; warnings: Issue
  * An item's description, ready to be signed by its maker. Null if anything in it couldn't be used: a name that
  * isn't one, no title, a file that isn't an `https` address with a hash, or a size out of bounds.
  */
-export function buildItem(o: ItemInput & { now: number }): EventTemplate | null {
+export function buildItem(o: ItemInput & { now: number; maker?: string }): EventTemplate | null {
   // Whatever stops it, said word by word by itemProblems: null exactly where that finds an error.
   if (itemProblems(o).errors.length) return null;
   const title = cleanLine(o.title, ITEM_LIMITS.title);
@@ -739,6 +750,12 @@ export function buildItem(o: ItemInput & { now: number }): EventTemplate | null 
   }
   const license = cleanLine(o.license ?? "", 40);
   if (license) tags.push(["license", license]);
+  // A thing for sale: its sale's tags, the maker's share under the key that signs it. Never signed without them.
+  if (o.sale !== undefined) {
+    const sold = isHex64(o.maker) ? thingForSaleTags(o.sale, o.maker) : [];
+    if (!sold.length) return null;
+    tags.push(...sold);
+  }
   tags.push(["alt", `Item: ${title}`]);
   return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
 }

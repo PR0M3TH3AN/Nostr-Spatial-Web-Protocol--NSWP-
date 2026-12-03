@@ -217,6 +217,16 @@ section 5.6).
 - **The template and the `make-an-item` skill:** "To sell it, add its price to the description and sign it as you
   already do. BitPortal sells it, and pays you at each sale. You keep 92%." The line's name is a shape. `make-item`
   would take `--price` (and `--days` for a term), and `validate` would say the price as a reader reads it.
+- **Built (settled 2026-12-03, rule 11):** `nswp make-item … --price <sats> --terms <file> [--days <n>] [--shop
+  <percent>]`. Everything is read from the platform's own signed terms note, never fixed in the kit (core
+  `readPlatformTerms`, `saleFromTerms`, `thingForSaleTags`, held to `readThingForSale` both ways in
+  `vectors/selling.json`). A price is whole sats, 1 or more: under what the service can sell over Lightning today (138
+  sats at 8%, its fee 1%, one sat at least, every payment 10 sats or more) it is said, not refused. A shop's share is
+  refused over the terms' `br:place-max`. `validate` and `sign-item` say the sale as a buyer's kit reads it. Closed
+  while `SELLING_OPEN` is false, but for a sandbox's service (`--issuer <key> --service <address>`). No platform key
+  is in the kit until the owner has signed BitPortal's own terms.
+- **Later:** shares for others who made a thing (`--share <npub>:<percent>:<word>`). The command doesn't yet say
+  everything a listing can.
 - **In the game:** "Sell this" on a thing they made, in the Bag, asks for a price and writes the same line through the
   sign-in address, which signs and publishes it. That press is BitLogin's panel, not the world's.
 - **Before they sign:** the skill and the panel say what selling means: BitPortal is the seller of record, try-first

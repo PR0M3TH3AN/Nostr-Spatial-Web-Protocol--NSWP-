@@ -1388,6 +1388,23 @@ checks both (BitUnlock's platform terms note, `br:platform-rate`). A
 ["nswp:share", "place", "1000", "shop"]
 ```
 
+**Writing one** (the kit's `thingForSaleTags`; `nswp make-item --price`,
+closed while the kit's `SELLING_OPEN` is false). Everything a maker's note
+carries for a sale is read from the platform's own terms note (kind 30078,
+`d` `bitunlock:platform-terms:v1`, signed by the platform: `br:platform-rate`
+in parts, `br:unlock-service-pubkey`, `br:unlock-policy`, and
+`br:place-max`, the most a shop's share may be, where it says one), never
+fixed in a kit: `price` (`<sats> SAT`, whole sats, 1 or more), `nswp:term`
+(seconds) where it is sold for a time, `br:status active`, `br:delivery
+seller-unlock-service-v1`, `br:delivery-mode access`, `br:unlock-service`
+and its key, `br:unlock-policy`, `br:claim-epoch 1`, the platform's
+`nswp:platform`, its share at its rate, a shop's share where the maker
+offers one, and the maker's own share, the rest, under the key that
+signs. The 500-sat least of a seller's own listing doesn't hold here: the
+rate sets the least, as every payment must be 10 sats or more (138 sats at
+8% with a charge of 1%, one sat at least, over Lightning today). A note so
+signed is for sale only once it is registered with the selling service.
+
 **What a price comes to.** Everyone but the note's author is paid their
 parts of the price, rounded down to a whole sat, the seller among them. The
 author is paid what is left: their own parts, any share that isn't paid
