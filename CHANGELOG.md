@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look"'s preview comes through a client's menu** (protocol/02-doors.md, "Pictures"; `packages/core/src/menu.ts`, `packages/sdk/src/menu-above.ts`, `ui/port-below.ts`, `ui/hud.ts`). In BitPortal's shell the editor's card showed a letter "Y": the preview was drawn only into the world's own menu.
+  - New: `MENU_TURNING_HZ` (5); a described card's `turning: true`; `tab` on the client's `{ open: true, tab }` word; `Hud.tab` and the `menuTab` signal.
+  - A card with a `draw` is described as `turning`. Its picture goes up alone as `card:<tab>`, five times a second, only while the client says that tab is shown. It stops the moment the visitor changes tab or puts the menu away. In a headset nothing is sent.
+  - The client says the tab its menu shows as it comes up, and whenever the visitor changes tab. It draws a turning card large, as a thing, from the newest picture each frame, without laying the menu out again.
+  - Vectors: `menu-words.json` (`turningHz`, a turning card, `open` with a tab).
+  - Trial: `trials/look-card-above.mjs` (the stand-in client over the Grove).
+  - Docs: `docs/controls-kit.md` ("Your look, in the game", "Coming and going").
+
 - **A builder's own world on their phone and headset, before it is online** (docs/backlog/serve-your-own-world-locally.md; `scripts/serve-local.mjs`, new `scripts/served-sites.mjs`, `npm run serve:local`). `serve-local.mjs --site <folder>` serves a world's built `dist/`, with its `world.json` beside it: by its title, its real address mapped to the copy, under its own build's content rules.
   - A folder with no page or no rules of its own is refused, and nothing starts.
   - With `--site`, only those are served (`--all` for ours too). The template's entry now reads its nested `world.url`.

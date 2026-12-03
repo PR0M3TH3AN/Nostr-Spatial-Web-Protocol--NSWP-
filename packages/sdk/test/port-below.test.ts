@@ -395,6 +395,23 @@ describe("the menu coming up and going, keys, and words for a moment", () => {
     expect([c.words(), c.focused()]).toEqual([[{ nswp: "menu", open: true }, { nswp: "menu", open: false }], 1]);
   });
 
+  it("says which tab is up as the menu comes up and whenever the visitor changes tab, so a turning card is sent only in sight", () => {
+    const c = make();
+    c.here();
+    let tab = "travel";
+    c.below.attach({ pressKey: () => {}, get tab() {
+      return tab;
+    } });
+    c.sent.length = 0;
+    c.below.port.signal("menuOpen");
+    tab = "your-look";
+    c.below.port.signal("menuTab");
+    c.below.port.signal("menuClose");
+    // A change of tab with the menu down says nothing.
+    c.below.port.signal("menuTab");
+    expect(c.words()).toEqual([{ nswp: "menu", open: true, tab: "travel" }, { nswp: "menu", open: true, tab: "your-look" }, { nswp: "menu", open: false }]);
+  });
+
   it("gives a forwarded key to the menu that was mounted", () => {
     const c = make();
     const keys: string[] = [];
@@ -478,6 +495,34 @@ describe("a world's pictures", () => {
     c.from(c.world(["other"], false));
     c.from(c.world(["print", "other"]));
     expect(c.drawn()).toEqual({ face: null, rows: { "world:print": null, "world:other": null } });
+  });
+
+  it("of a turning card are drawn as a thing, from the newest one, each frame: nothing laid out again for each", () => {
+    const controls = createControls({ title: "The client" });
+    const win = { postMessage: () => {} };
+    const frame = { contentWindow: win, addEventListener: () => {}, removeEventListener: () => {}, focus: () => {} } as unknown as HTMLIFrameElement;
+    let onMessage: (e: MessageEvent) => void = () => {};
+    const below = portBelow(frame, { controls, origin: CLIENT, picture, hear: { addEventListener: (_t, fn) => void (onMessage = fn), removeEventListener: () => {} } });
+    const from = (data: unknown) => onMessage({ data, origin: WORLD, source: win } as MessageEvent);
+    from({ nswp: "here", at: "/", menu: 1 });
+    from({ nswp: "menu", world: { title: "The Gallery", sections: [{ id: "your-look", label: "Your look", card: { title: "Your look", turning: true }, rows: [{ id: "look-keep", label: "Keep this look" }] }] } });
+    let laidOut = 0;
+    below.port.subscribe(() => laidOut++);
+    const card = () => below.port.view().sections.find((s) => s.id === "your-look")!.card!;
+    expect(card().draw?.()).toBeNull();
+    const closed: string[] = [];
+    const still = (n: string) => ({ n, close: () => void closed.push(n) });
+    const one = still("one");
+    const two = still("two");
+    from({ nswp: "menu", picture: one, id: "card:your-look" });
+    const drawing = card();
+    expect(drawing.draw?.()).toBe(one);
+    expect(drawing.face).toBeUndefined();
+    from({ nswp: "menu", picture: two, id: "card:your-look" });
+    // The card already on the page draws the newer one: the menu wasn't told anything changed.
+    expect(drawing.draw?.()).toBe(two);
+    expect(laidOut).toBe(0);
+    expect(closed).toEqual(["one"]);
   });
 
   it("are kept only for something the world described, and only where they pass the client's check", () => {

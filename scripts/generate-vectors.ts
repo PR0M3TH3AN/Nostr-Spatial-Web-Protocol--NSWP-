@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
 import { buildHands, parseHands } from "../packages/core/src/hands.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
-import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
+import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
 import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, itemsWords } from "../packages/core/src/item-lists.js";
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
@@ -2050,6 +2050,12 @@ const files: Record<string, unknown> = {
       expect: bare({ sections: [{ id: "people", rows: [kept("mute")], card: { title: "Ana", tag: "By name", sub: "npub1ana…", copy: "npub1ana", text: "Keeper of clocks.", color: "#336699", now: ["Recording"], acts: ["mute"] } }, { id: "room", rows: [] }] }),
     },
     {
+      name: "a_turning_card",
+      why: "A card about a thing that turns as it is looked at (\"Your look\"'s preview) says `turning`: its pictures follow alone as `card:<tab>`, `MENU_TURNING_HZ` a second while its tab is the one shown. Only `true` is kept.",
+      world: { sections: [{ id: "your-look", label: "Your look", card: { title: "Your look", turning: true }, rows: [] }, { id: "people", card: { title: "Ana", turning: "yes" }, rows: [] }] },
+      expect: bare({ sections: [{ id: "your-look", rows: [], label: "Your look", card: { title: "Your look", turning: true } }, { id: "people", rows: [], card: { title: "Ana" } }] }),
+    },
+    {
       name: "a_card_from_the_clients_own_page",
       why: "The proven mark is kept only from a page of the client's own origin, which checked the name itself.",
       opts: { own: true },
@@ -2137,6 +2143,9 @@ const files: Record<string, unknown> = {
     { name: "press_that_carries_something_to_save", word: { nswp: "menu", press: "camera-picture", save: "a picture" }, expect: null },
     { name: "open", word: { nswp: "menu", open: true }, expect: { what: "open", open: true } },
     { name: "closed", word: { nswp: "menu", open: false }, expect: { what: "open", open: false } },
+    { name: "open_on_a_tab", word: { nswp: "menu", open: true, tab: "your-look" }, expect: { what: "open", open: true, tab: "your-look" } },
+    { name: "open_on_a_tab_that_is_no_id", word: { nswp: "menu", open: true, tab: "your look" }, expect: { what: "open", open: true } },
+    { name: "closed_names_no_tab", word: { nswp: "menu", open: false, tab: "your-look" }, expect: { what: "open", open: false } },
     { name: "go_home", word: { nswp: "menu", go: "home" }, expect: { what: "go", go: "home" } },
     { name: "go_elsewhere", word: { nswp: "menu", go: "https://elsewhere.example/" }, expect: null },
     { name: "sign_out", word: { nswp: "menu", sign: "out" }, expect: { what: "sign", sign: "out" } },
@@ -2204,6 +2213,7 @@ const files: Record<string, unknown> = {
     { name: "show_that_is_not_words", word: { nswp: "menu", show: true }, expect: { what: "show" } },
     { name: "show_with_something_unseen_in_it", word: { nswp: "menu", show: "fig\u200bure" }, expect: { what: "show" } },
     { name: "a_show_with_open_in_it_is_a_clients", word: { nswp: "menu", show: "figure", open: true }, expect: null },
+    { name: "a_picture_with_a_tab_in_it_is_a_clients", word: { nswp: "menu", picture: "a picture", id: "card:your-look", tab: "your-look" }, expect: null },
     { name: "show_carries_nothing_but_the_id", word: { nswp: "menu", show: "figure", row: "big", again: 5, hold: true }, expect: { what: "show", show: "figure" } },
     { name: "show_is_not_the_summons", word: { nswp: "menu", key: "summon", show: "figure" }, expect: { what: "key", key: "summon" } },
     { name: "a_clients_word", word: { nswp: "menu", has: true, v: 1, settings: {} }, expect: null },
@@ -2222,7 +2232,7 @@ const files: Record<string, unknown> = {
 
   files["menu-words.json"] = {
     description:
-      "The client has the menu (protocol/02-doors.md, \"The client has the menu\"): the words between a world in a frame and the page above it that draws the visitor's console. `describing`: what a client keeps of each `world` a framed page sends as `{ nswp: \"menu\", world }` (`opts.own`: the page is of the client's own origin; `opts.also`: visitor's tabs this client still takes from a world), or null. `counting`: the limits on how much, with what was sent said in words and what was kept as counts. `down`: what a world makes of each word from the page above. `up`: what a client makes of each word from the page in its frame. `here`: the version spoken with a world, from its `here`: the lower of the two, or 0. The rules: a client's settings are cleaned as a link's are, so `filesAnywhere: true` is dropped from them (that switch is turned on only by the visitor's own press on the world's own row) and `false` is taken; one word says one thing, and a word with anything in it that only the other side says is not read; a client may tell a world to sign the visitor out (`sign: \"out\"`), which carries nothing and can only take away, and there is no word for signing in; `state.signIn` is one of `signIn`, a fact the client words its own row from; nothing is run and every word is text; what is unknown, over a limit or not the world's to say is left out, never cut to fit or mended; in a tab both fill (`tabs.world` has them all; Sound, Help and Moving among them) a client draws its own rows first and the world's below, under the world's name; a line has anything unseen made a space and its ends trimmed; text to copy and text typed are carried whole or not at all; characters are counted as code points, and bytes as the UTF-8 of the JSON without pictures. `hand` is what the thing in the visitor's hand does (its first and second press), as buttons that are rows of no tab, two at most: taken only while `state.holding` is set, and never with an icon or a word of the client's own keys (`MENU_HAND_REFUSED`). `cardPicture` is what comes before a tab's id where a picture is for the card at that tab's head, and no row's id may begin with it. No picture is in these examples: JSON has none, and a reader with no check for them keeps none. A press may carry a file the visitor chose (`file`), and a world may hand a picture or a clip up to be saved (`save`); a file is not something this page can hold, so only what is refused for not being one is here, and the rest is in the core's tests.",
+      "The client has the menu (protocol/02-doors.md, \"The client has the menu\"): the words between a world in a frame and the page above it that draws the visitor's console. `describing`: what a client keeps of each `world` a framed page sends as `{ nswp: \"menu\", world }` (`opts.own`: the page is of the client's own origin; `opts.also`: visitor's tabs this client still takes from a world), or null. `counting`: the limits on how much, with what was sent said in words and what was kept as counts. `down`: what a world makes of each word from the page above. `up`: what a client makes of each word from the page in its frame. `here`: the version spoken with a world, from its `here`: the lower of the two, or 0. The rules: a client's settings are cleaned as a link's are, so `filesAnywhere: true` is dropped from them (that switch is turned on only by the visitor's own press on the world's own row) and `false` is taken; one word says one thing, and a word with anything in it that only the other side says is not read; a client may tell a world to sign the visitor out (`sign: \"out\"`), which carries nothing and can only take away, and there is no word for signing in; `state.signIn` is one of `signIn`, a fact the client words its own row from; nothing is run and every word is text; what is unknown, over a limit or not the world's to say is left out, never cut to fit or mended; in a tab both fill (`tabs.world` has them all; Sound, Help and Moving among them) a client draws its own rows first and the world's below, under the world's name; a line has anything unseen made a space and its ends trimmed; text to copy and text typed are carried whole or not at all; characters are counted as code points, and bytes as the UTF-8 of the JSON without pictures. `hand` is what the thing in the visitor's hand does (its first and second press), as buttons that are rows of no tab, two at most: taken only while `state.holding` is set, and never with an icon or a word of the client's own keys (`MENU_HAND_REFUSED`). `cardPicture` is what comes before a tab's id where a picture is for the card at that tab's head, and no row's id may begin with it. A card that says `turning` has its pictures sent `turningHz` times a second, and only while the client's `{ open: true, tab }` names its tab; a `tab` is said only with the menu up. No picture is in these examples: JSON has none, and a reader with no check for them keeps none. A press may carry a file the visitor chose (`file`), and a world may hand a picture or a clip up to be saved (`save`); a file is not something this page can hold, so only what is refused for not being one is here, and the rest is in the core's tests.",
     version: MENU_VERSION,
     limits: MENU_LIMITS,
     waits: { MENU_WAIT_MS, LEAVE_MS, MENU_SAVE_MS, MENU_MAKING_MS, MENU_SHOW_KEEP_MS },
@@ -2231,6 +2241,7 @@ const files: Record<string, unknown> = {
     tabs: { visitor: MENU_VISITOR_TABS, world: MENU_WORLD_TABS },
     keys: MENU_KEYS,
     cardPicture: MENU_CARD_PICTURE,
+    turningHz: MENU_TURNING_HZ,
     signIn: MENU_SIGN_IN,
     reported: MENU_REPORTED,
     describing,

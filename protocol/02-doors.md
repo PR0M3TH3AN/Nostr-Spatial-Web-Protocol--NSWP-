@@ -487,7 +487,11 @@ pages, and a world takes them only from the page directly above it.
   lets go of the pointer if it holds it: the page above can't. While its
   menu is up the client keeps the keys, and a press anywhere outside the
   menu puts it away and reaches nothing in the world. As the menu goes the
-  client gives the world the keys, and leaves them there.
+  client gives the world the keys, and leaves them there. With the menu up
+  it may say which tab it shows, `{ nswp: "menu", open: true, tab }`, and
+  says it again whenever the visitor changes tab: so that a world sends a
+  turning card's pictures only while that card is in sight (below,
+  "Pictures"). A world told no tab sends none.
 - the client, as the visitor leaves by their own Home:
   `{ nswp: "menu", go: "home" }`. The world may go itself at once,
   carrying what the visitor carries. Whether it does or not, the client
@@ -820,6 +824,14 @@ A client keeps each until another comes for the same thing or the world
 stops describing that thing; it draws them only for what is in sight, and
 may drop any. A picture for something the world hasn't described is not
 kept.
+
+A card about a thing that turns or changes as it is looked at (the
+visitor's own body in "Your look") says `turning: true`. Its picture comes
+as `card:` and the tab's id, five a second (`MENU_TURNING_HZ`), and only
+while the client's last `{ open: true, tab }` named that tab: never with
+the menu down or on another tab. A client draws it large, as a thing and
+not a face, from the newest picture each frame, and need not lay its menu
+out again for each.
 
 Pictures cross as bitmaps the browser copies between the pages: a client
 never fetches an address a world names. Someone's picture on a card is

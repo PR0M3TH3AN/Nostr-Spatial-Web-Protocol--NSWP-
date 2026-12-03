@@ -7557,6 +7557,7 @@ ${roomName}`)));
   var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
   var MENU_KEYS = ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   var MENU_CARD_PICTURE = "card:";
+  var MENU_TURNING_HZ = 5;
   var MENU_ROW_KINDS = ["button", "swatch", "tile", "line", "copy", "field", "file", "save"];
   var MENU_FILE_KINDS = ["image", "video"];
   var MENU_SAVE_TYPES = ["image/jpeg", "image/png", "image/webp", "video/webm", "video/mp4"];
@@ -7702,6 +7703,8 @@ ${roomName}`)));
       if (acts.length)
         card.acts = acts;
     }
+    if (raw.turning === true)
+      card.turning = true;
     if (raw.picture !== void 0 && o.picture?.(raw.picture))
       card.picture = raw.picture;
     return card;
@@ -7892,8 +7895,10 @@ ${roomName}`)));
         return null;
       return { what: "press", press, field: data.field };
     }
-    if (typeof data.open === "boolean")
-      return { what: "open", open: data.open };
+    if (typeof data.open === "boolean") {
+      const tab = data.open && data.tab !== void 0 ? id(data.tab) : null;
+      return { what: "open", open: data.open, ...tab ? { tab } : {} };
+    }
     if (data.go === "home")
       return { what: "go", go: "home" };
     if (data.sign === "out")
@@ -60667,7 +60672,10 @@ if (fuv.x <= 1.0) {
     ...card.text ? { text: card.text.slice(0, MENU_LIMITS.note) } : {},
     ...COLOR2.test(card.color) ? { color: card.color } : {},
     ...card.now.length ? { now: card.now } : {},
-    ...card.acts?.length ? { acts: card.acts } : {}
+    ...card.acts?.length ? { acts: card.acts } : {},
+    // A card the world's own menu draws again and again ("Your look"'s preview): its pictures follow alone, several a
+    // second, while its tab is the one shown above (`MENU_TURNING_HZ`).
+    ...card.draw ? { turning: true } : {}
   });
   function leftOutAbove(own2) {
     return own2 ? CLIENTS.filter((id2) => !MENU_VISITOR_TABS.includes(id2)) : CLIENTS;
@@ -60824,6 +60832,8 @@ if (fuv.x <= 1.0) {
       has = next;
       last = "";
       open3 = false;
+      tabAbove = null;
+      turnStop();
       covers = null;
       if (has) describe();
       else {
@@ -60862,6 +60872,36 @@ if (fuv.x <= 1.0) {
         return true;
       }
     });
+    let tabAbove = null;
+    let turning = null;
+    let turnMaking = false;
+    const turnStop = () => {
+      if (turning) clearInterval(turning);
+      turning = null;
+    };
+    const turnOnce = () => {
+      if (!has || !open3 || !tabAbove || turnMaking) return;
+      if (leftOutAbove(opts.own === true).includes(tabAbove)) return;
+      const card = controls2.view().sections.find((s) => s.id === tabAbove)?.card;
+      const now = card?.draw?.();
+      if (!now) return;
+      const tab = tabAbove;
+      turnMaking = true;
+      void makePicture(now).then(
+        (picture2) => {
+          turnMaking = false;
+          if (!picture2 || !has || !open3 || tabAbove !== tab) return;
+          above2.say({ picture: picture2, id: `${MENU_CARD_PICTURE}${tab}` });
+          picture2.close?.();
+        },
+        () => turnMaking = false
+      );
+    };
+    const turnFor = () => {
+      if (!has || !open3 || !tabAbove) return turnStop();
+      if (!turning) turning = setInterval(turnOnce, Math.round(1e3 / MENU_TURNING_HZ));
+      turnOnce();
+    };
     let leaving2 = null;
     let open3 = false;
     let covers = null;
@@ -60888,11 +60928,13 @@ if (fuv.x <= 1.0) {
         return void controls2.run(word.press, word.field);
       }
       if (word.what === "open") {
-        if (word.open === open3) return;
+        tabAbove = word.open ? word.tab ?? null : null;
+        if (word.open === open3) return void turnFor();
         open3 = word.open;
         said2.clear();
         making.clear();
         controls2.signal(open3 ? "menuOpen" : "menuClose");
+        turnFor();
         if (open3) changed();
         return;
       }
@@ -60975,6 +61017,7 @@ if (fuv.x <= 1.0) {
         if (giveUp) clearTimeout(giveUp);
         if (waiting3) clearTimeout(waiting3);
         clearInterval(tick);
+        turnStop();
         if (leaving2) clearTimeout(leaving2);
         stopView();
         stopAsking();
@@ -61693,6 +61736,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
+    let toldTab = "";
     let chose = false;
     let drawn2 = "";
     const marks = /* @__PURE__ */ new WeakMap();
@@ -62365,6 +62409,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
       }
       if (!view2.sections.some((s) => s.id === section)) section = view2.sections[0]?.id ?? "";
+      if (open3 && section !== toldTab) {
+        toldTab = section;
+        controls2.signal("menuTab");
+      } else if (!open3) toldTab = "";
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
       const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured]);
@@ -62798,6 +62846,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     draw();
     const hud2 = {
       element: host,
+      get tab() {
+        return open3 ? section : "";
+      },
       get open() {
         return open3;
       },

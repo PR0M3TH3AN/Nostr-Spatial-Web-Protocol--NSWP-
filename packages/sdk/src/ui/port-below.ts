@@ -55,7 +55,7 @@ const itemOf = (row: MenuRow, sent?: unknown, from?: string): UiItemView => ({
   ...((sent ?? row.picture) !== undefined ? { picture: () => (sent ?? row.picture) as CanvasImageSource } : {}),
 });
 
-const cardOf = (card: MenuCard, sent?: unknown): UiCard => ({
+const cardOf = (card: MenuCard, sent?: unknown, latest?: () => unknown): UiCard => ({
   title: card.title,
   tag: card.tag ?? "",
   // Only ever so for a page of the client's own: the core's reader drops it from any other world.
@@ -67,7 +67,13 @@ const cardOf = (card: MenuCard, sent?: unknown): UiCard => ({
   picture: "",
   color: card.color ?? "",
   now: card.now ?? [],
-  ...((sent ?? card.picture) !== undefined ? { face: (sent ?? card.picture) as CanvasImageSource } : {}),
+  // A turning card is a thing, drawn large and again each frame from the newest picture the world sent of it (several
+  // a second, while its tab is shown): nothing in the menu is laid out again for each one.
+  ...(card.turning && latest
+    ? { draw: () => (latest() as CanvasImageSource | undefined) ?? null }
+    : (sent ?? card.picture) !== undefined
+      ? { face: (sent ?? card.picture) as CanvasImageSource }
+      : {}),
   ...(card.acts ? { acts: card.acts.map((id) => `${WORLDS}${id}`) } : {}),
 });
 
@@ -100,7 +106,8 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     const whose = world.title || from.address;
     const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined));
     for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]!);
-    const card = said.card ? cardOf(said.card, from.pictures?.get(`${MENU_CARD_PICTURE}${said.id}`)) : null;
+    const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
+    const card = said.card ? cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)) : null;
     const there = sections.find((s) => s.id === said.id);
     if (there) {
       there.items.push(...items);
@@ -258,7 +265,7 @@ export interface MenuBelow {
    * its view the menu covers (`covers`): worked out here from the menu's own `cover()`, where its sheet is, and
    * where the frame is in this page. Nothing for a client to say. A menu with no `cover()` says nothing of it.
    */
-  attach(menu: { pressKey(key: string): void; setOpen?(open: boolean, at?: string): void; cover?(): { top: number; bottom: number; left?: number; right?: number } } | null): void;
+  attach(menu: { pressKey(key: string): void; setOpen?(open: boolean, at?: string): void; cover?(): { top: number; bottom: number; left?: number; right?: number }; readonly tab?: string } | null): void;
   /** The visitor's own Home was pressed: the world is told, and they are taken home within `LEAVE_MS` whatever it does. */
   leave(): void;
   /**
@@ -341,8 +348,10 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   };
   /** The pictures a world sent, each alone, by the id of the row it is for, or `card:<tab>` for a tab's card. */
   const pictures = new Map<string, unknown>();
-  let menu: { pressKey(key: string): void; setOpen?(open: boolean, at?: string): void; cover?(): { top: number; bottom: number; left?: number; right?: number } } | null = null;
+  let menu: { pressKey(key: string): void; setOpen?(open: boolean, at?: string): void; cover?(): { top: number; bottom: number; left?: number; right?: number }; readonly tab?: string } | null = null;
   let open = false;
+  /** The tab the menu shows, for `{ open: true, tab }`: nothing while it is down or has said none. */
+  const tabNow = (): { tab?: string } => (open && menu?.tab ? { tab: menu.tab } : {});
   let saidSettings = "";
   let leaving: ReturnType<typeof setTimeout> | null = null;
 
@@ -529,7 +538,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);
         sayCovers();
-        if (open) say({ open: true });
+        if (open) say({ open: true, ...tabNow() });
         // Their own music, if it is playing as this world comes up: said once, after the rest.
         sayPlaying();
       }
@@ -612,7 +621,15 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     if (word.what === "picture" && world) {
       const there = world.sections.some((s) => (s.card && `${MENU_CARD_PICTURE}${s.id}` === word.id) || s.rows.some((r) => r.id === word.id));
       if (!there) return;
+      const before = pictures.get(word.id);
       pictures.set(word.id, word.picture);
+      // A turning card's picture is drawn from where it is kept, each frame (`cardOf`): the menu isn't laid out again
+      // five times a second for it. The one it replaces is let go at once.
+      const turning = world.sections.some((s) => s.card?.turning && `${MENU_CARD_PICTURE}${s.id}` === word.id);
+      if (turning) {
+        if (before && before !== word.picture) (before as { close?: () => void }).close?.();
+        return;
+      }
       changed();
     }
   };
@@ -696,10 +713,13 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     },
     signal(name) {
       controls.signal(name);
+      // The visitor changed tab with the menu up: the world is told which, so that it sends a turning card's pictures
+      // only while that card is in sight.
+      if (name === "menuTab") return void (open && say({ open: true, ...tabNow() }));
       if (name !== "menuOpen" && name !== "menuClose") return;
       open = name === "menuOpen";
       showKnows(open);
-      say({ open });
+      say(open ? { open, ...tabNow() } : { open });
       coversMayHaveChanged();
       // While the menu is up this page has the keys, so nothing typed in it reaches the world. As it goes, they go
       // back to the frame: a page above a frame hears no key the frame doesn't forward, and the frame none while this
