@@ -21,6 +21,7 @@ import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
 import { salePrice, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
+import { setShowsBought, showsBought } from "./shows-bought.js";
 import type { Items } from "./items.js";
 import type { Keyboard } from "./keyboard.js";
 import { allowScript, scriptAllowed } from "./hold.js";
@@ -633,6 +634,20 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           refresh();
         },
       });
+      // Where things are sold here: whether others see the paid things they hold or wear (decision 14).
+      if (opts.selling)
+        add({
+          id: "bag-shows-bought",
+          icon: "check",
+          on: () => showsBought(),
+          label: () => (showsBought() ? "Show what I bought: on. People see the paid things I hold or wear" : "Show what I bought: off. Nobody sees me holding or wearing a paid thing"),
+          short: "Show bought",
+          act: () => {
+            setShowsBought(!showsBought());
+            say(showsBought() ? "People here see the paid things you hold or wear." : "Nobody sees you holding or wearing a paid thing. You still see it.");
+            refresh();
+          },
+        });
     };
     if (has === null) {
       if (!showsItems()) itemsOn();

@@ -2068,12 +2068,12 @@ const files: Record<string, unknown> = {
 }
 
 // ---- A receipt's proof (BitUnlock's PLATFORM_SELLING_SHAPES.md, 6b; `readProof`): what a room is shown beside a paid
-// thing held or worn. BitUnlock's own examples, copied as they are from its main e82ccd4 (`test-vectors/proof-v1.json`),
+// thing held or worn. BitUnlock's own examples, copied as they are from its main e36db67 (`test-vectors/proof-v1.json`),
 // signed by its public test service key (secret key 11); and the kit's own refusals of forms that aren't exact, signed
 // by the test receipt service where a signature is needed.
 {
   const BITUNLOCK = {
-    "description": "A receipt's proof (docs/PLATFORM_SELLING_SHAPES.md section 6b): BIP-340 Schnorr, by the service key, over sha256 of the UTF-8 message `bitunlock:proof:v1` LF thing's coordinate LF holder's key LF end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, with no trailing newline. The word a room carries is `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing and the holder it already knows. Signed by the public test service key (secret key 11), `servicePubkey`. `refused` are cases a reader must turn away, with why.",
+    "description": "A receipt's proof (docs/PLATFORM_SELLING_SHAPES.md section 6b): BIP-340 Schnorr, by the service key, over sha256 of the UTF-8 message `bitunlock:proof:v1` LF thing's coordinate LF holder's key LF end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, with no trailing newline. The word a room carries is `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing and the holder it already knows. Signed by the public test service key (secret key 11), `servicePubkey`. `refused` are cases a reader must turn away, with why. Every field is signed only in its one canonical form: the coordinate with no line feed or carriage return, the holder and the mark in lowercase hex, the end as decimal seconds with no sign, leading zero or fraction, or the word never. The word splits on its first two dots only, with the signature exactly 128 lowercase hex. A reader refuses anything else (`malformed`) and never normalises it. `notSigned` are fields a signer must refuse to sign.",
     "servicePubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
     "proofs": [
       {
@@ -2168,6 +2168,84 @@ const files: Record<string, unknown> = {
           "3760f8d8412363ba07ced9b7c6e35d26"
         ],
         "expect": "cancelled"
+      },
+      {
+        "name": "end_with_a_leading_zero",
+        "description": "An end written 01798892000: not its one canonical form, so refused, never normalised.",
+        "proof": "time_in_a_world",
+        "thing": "37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "01798892000.0bbe37e302896ea99744bed2dd61ed6c.013df82b2edf620daf410e8e59dbba3beab3011d5a5b8221b4c96892c56837a3279ffaf47709ab75015f73c1fb02e8105aa22c6ced775976390ca7190e98068d",
+        "expect": "malformed"
+      },
+      {
+        "name": "end_in_exponent_form",
+        "description": "An end written 1e9.",
+        "proof": "time_in_a_world",
+        "thing": "37300:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:the-world",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "1e9.0bbe37e302896ea99744bed2dd61ed6c.013df82b2edf620daf410e8e59dbba3beab3011d5a5b8221b4c96892c56837a3279ffaf47709ab75015f73c1fb02e8105aa22c6ced775976390ca7190e98068d",
+        "expect": "malformed"
+      },
+      {
+        "name": "never_capitalised",
+        "description": "Never, not never.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "Never.3760f8d8412363ba07ced9b7c6e35d26.998f48d058df04df27f0d6772275f1e1c054de0da5750ac93dd1b434ab3bef1517d5cc2d66cb03f176e1dd743fdb0d4c43b19ae2f66cd8bb5fdb6fdb89b84479",
+        "expect": "malformed"
+      },
+      {
+        "name": "mark_in_capitals",
+        "description": "The mark in upper-case hex.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "never.3760F8D8412363BA07CED9B7C6E35D26.998f48d058df04df27f0d6772275f1e1c054de0da5750ac93dd1b434ab3bef1517d5cc2d66cb03f176e1dd743fdb0d4c43b19ae2f66cd8bb5fdb6fdb89b84479",
+        "expect": "malformed"
+      },
+      {
+        "name": "signature_in_capitals",
+        "description": "The signature in upper-case hex.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "never.3760f8d8412363ba07ced9b7c6e35d26.998F48D058DF04DF27F0D6772275F1E1C054DE0DA5750AC93DD1B434AB3BEF1517D5CC2D66CB03F176E1DD743FDB0D4C43B19AE2F66CD8BB5FDB6FDB89B84479",
+        "expect": "malformed"
+      },
+      {
+        "name": "a_fourth_part",
+        "description": "A word split on its first two dots only: anything after the signature makes the signature part more than 128 hex.",
+        "proof": "a_hat_for_good",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:sandbox-crown",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "now": 1796300000,
+        "word": "never.3760f8d8412363ba07ced9b7c6e35d26.998f48d058df04df27f0d6772275f1e1c054de0da5750ac93dd1b434ab3bef1517d5cc2d66cb03f176e1dd743fdb0d4c43b19ae2f66cd8bb5fdb6fdb89b84479.extra",
+        "expect": "malformed"
+      }
+    ],
+    "notSigned": [
+      {
+        "name": "a_line_feed_in_the_thing",
+        "description": "A coordinate holding a line feed is never signed: the message is lines, so it could make one signature mean two things. Issuing is refused.",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:a-hat\nx",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "ends": "never",
+        "mark": "3760f8d8412363ba07ced9b7c6e35d26"
+      },
+      {
+        "name": "a_carriage_return_in_the_thing",
+        "description": "Nor a carriage return.",
+        "thing": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:a-hat\rx",
+        "holder": "3333333333333333333333333333333333333333333333333333333333333333",
+        "ends": "never",
+        "mark": "3760f8d8412363ba07ced9b7c6e35d26"
       }
     ]
   } as const;
@@ -2192,8 +2270,13 @@ const files: Record<string, unknown> = {
     const marks = "cancelledMarks" in r ? r.cancelledMarks : [];
     return { ...r, word, cancelledMarks: marks, expect: readProof(word, { thing: r.thing, holder: r.holder, now: r.now, cancelled: listOf(marks), issuers: [theirIssuer] }) };
   });
-  // Each refused for the very reason BitUnlock gives.
-  for (const r of theirRefusals) expectEqual(`proofs/bitunlock_${r.name}`, r.expect, { ok: false, why: BITUNLOCK.refused.find((x) => x.name === r.name)!.expect });
+  // Each refused for the very reason BitUnlock gives. Its `malformed` is the kit's `not-a-proof`: a word not in its one
+  // exact form. Every other reason has the same name in both.
+  const kitsWord = (why: string) => (why === "malformed" ? "not-a-proof" : why);
+  for (const r of theirRefusals) expectEqual(`proofs/bitunlock_${r.name}`, r.expect, { ok: false, why: kitsWord(BITUNLOCK.refused.find((x) => x.name === r.name)!.expect) });
+  // What a signer must refuse to sign, the kit's stand-in signer refuses too: a thing with a line break in it.
+  const ISSUER_FOR_STANDINS = sha256(utf8ToBytes("nswp test vector receipt service"));
+  for (const n of BITUNLOCK.notSigned) expectEqual(`proofs/bitunlock_not_signed_${n.name}`, signProof({ thing: n.thing, holder: n.holder, ends: n.ends === "never" ? null : Number(n.ends), mark: n.mark, secretKey: ISSUER_FOR_STANDINS }), "");
   // The kit's own: forms that aren't exact are refused, never mended.
   const hat = BITUNLOCK.proofs.find((p) => p.name === "a_hat_for_good")!;
   const world = BITUNLOCK.proofs.find((p) => p.name === "time_in_a_world")!;
@@ -2219,7 +2302,7 @@ const files: Record<string, unknown> = {
   expectEqual("proofs/bitunlock_reads", proofs.map((p) => p.expect.ok), [true, true, true]);
   files["proofs.json"] = {
     description:
-      "A receipt's proof (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6b; `readProof`, `proofMessage`, `parseProofWord`): a BIP-340 Schnorr signature by the service key over the SHA-256 of the UTF-8 message `bitunlock:proof:v1` LF the thing's coordinate LF the holder's key LF the end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, no trailing newline. A room carries `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing (`hold:` or `wear:`) and the holder (their checked pass). `fromBitUnlock` is BitUnlock's own file, copied as it is from its main e82ccd4 (test-vectors/proof-v1.json), signed by its public test service key (`issuer`); `proofs` and `refused` are read here with only that key believed and, unless a case names `cancelledMarks`, a cancelled list in date that doesn't name the mark. `kits` are the kit's own refusals of forms that aren't exact, which are never mended. Nothing here can sign as BitUnlock.",
+      "A receipt's proof (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6b; `readProof`, `proofMessage`, `parseProofWord`): a BIP-340 Schnorr signature by the service key over the SHA-256 of the UTF-8 message `bitunlock:proof:v1` LF the thing's coordinate LF the holder's key LF the end (decimal Unix seconds, or `never`) LF the receipt's cancelled-list mark, no trailing newline. A room carries `<end>.<mark>.<signature>`; the reader rebuilds the message from the thing (`hold:` or `wear:`) and the holder (their checked pass). `fromBitUnlock` is BitUnlock's own file, copied as it is from its main e36db67 (test-vectors/proof-v1.json), signed by its public test service key (`issuer`); its refusal `malformed` is the kit's `not-a-proof`, and every other reason has the same name; its `notSigned` are refused by the kit's stand-in signer too; `proofs` and `refused` are read here with only that key believed and, unless a case names `cancelledMarks`, a cancelled list in date that doesn't name the mark. `kits` are the kit's own refusals of forms that aren't exact, which are never mended. Nothing here can sign as BitUnlock.",
     issuer: theirIssuer,
     fromBitUnlock: BITUNLOCK,
     proofs: proofs.map(({ name, thing, holder, word, now, expect }) => ({ name, thing, holder, word, now, expect })),

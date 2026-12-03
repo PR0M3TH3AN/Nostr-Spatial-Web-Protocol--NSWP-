@@ -212,8 +212,10 @@ export interface WorldSigner {
    * really signed by a selling service the kit knows, for this listing,
    * and theirs. `delivery` is what the purchase released, where the
    * listing releases something. Something already held costs nothing.
+   * `proof` is what others are shown beside a paid thing held or worn,
+   * where the service signed one: never the receipt.
    */
-  buy(listing: string): Promise<(Receipt & { event: NostrEvent; delivery: string | null }) | null>;
+  buy(listing: string): Promise<(Receipt & { event: NostrEvent; delivery: string | null; proof: string | null }) | null>;
   /**
    * Whether the visitor already holds this listing, with no question put
    * to them. Null if they don't, or if this world may not be told: a
@@ -222,8 +224,9 @@ export interface WorldSigner {
    * their sign-in address has next been shown here; `buy` then brings it
    * back and charges nothing. Checked here like any receipt. It can't say
    * whether the receipt was taken back: only the selling service can.
+   * `proof` as for `buy`.
    */
-  have(listing: string): Promise<(Receipt & { event: NostrEvent }) | null>;
+  have(listing: string): Promise<(Receipt & { event: NostrEvent; proof: string | null }) | null>;
   /**
    * Whether `unlock()` shows a panel in the visitor's client rather than a
    * window: this world is in the frame of a client that has one, for this
@@ -952,7 +955,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         if (reply.t !== "bought") return null;
         // The word "bought" is not believed: the receipt is, if it is this listing's and this visitor's.
         const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null } : null;
+        return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
       });
     },
     have(listing) {
@@ -961,7 +964,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
         if (reply.t !== "receipt") return null;
         const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt } : null;
+        return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
       });
     },
     pay(invoice) {
