@@ -1,5 +1,28 @@
 # Moving our worlds to the BitPortal key
 
+> **Called off on 2026-12-02.** The owner ran `save-key` with his official key's nsec, and it showed
+> `npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat` (`546f9f79…`): the publisher that already signs
+> every world and item. His words: "I guess i entered the wrong npub there. Lets just use that one". So the key that
+> signs everything today **is** his official key, and nothing has to move: no `next` or `former`, no announcements
+> signed again for the move, no new coordinates. Steps 2 to 10 below won't happen. `npub1f0uz…` stays what it was, the
+> key that signs BitPortal's starter list. (The six starter items are still to be signed again, under the publisher
+> key, from their current inputs. That was planned before this move.)
+>
+> **Kept as the start of `docs/backlog/moving-to-a-new-key.md`.** The owner: "it would be a good idea to have a
+> migration process in place for when an account is compromised. For ourselves and for other users. So i dont think
+> the idea of migration is bad. Just not needed right now." The rest of this page is the record of a planned move:
+> - **The `next`-then-`former` order is written in (steps 3, 5 and 7).** Name the new key as `next` first, so its
+>   announcements verify the moment they are out. Switch to it (the old key becoming `former`) only with the signed
+>   files. Publish before releasing that switch, so no door leads to a world not yet announced.
+> - **The work is on the branch `former-publisher`** (closed PR 897): `next` and `former` in `sites.json`,
+>   `movingKeys` and `manifestPublishers` in `sites/shared/moving-keys.js`, ratings counted across both coordinates
+>   (`tallyRatings`'s `also`, `doors[].also`) with tests, and `trials/manifest-keys.mjs`. Those names are held for
+>   that branch and aren't given on main.
+> - **A compromised key needs more than this plan.** This plan moves between two keys the owner still trusts, so the
+>   old key's announcements keep verifying until the end. After a compromise, what the old key signs can't be trusted
+>   from the moment it was taken. The site must stop naming it at once, not at the end, and must say which of its old
+>   announcements are its own. That is the backlog entry's to work out.
+
 From the NSWP builder, 2026-12-02, for the orchestrator; approved in this order the same day. The owner's words:
 "I want to make sure we use the official operator key to sign all our real worlds", and of the move, "yes a migration
 is fine". He later clarified that this is **the BitPortal key**: the official operator for BitPortal's own worlds and
