@@ -55,16 +55,22 @@ export interface LookEditorOptions {
 export interface LookHats {
   /**
    * The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). A hat for sale that isn't
-   * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`).
+   * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`). A paid hat that
+   * is theirs is `bought`.
    */
-  list: readonly { item: string; title: string; price?: string }[];
+  list: readonly { item: string; title: string; price?: string; bought?: boolean }[];
   /**
    * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
    * `faint`, not theirs yet). One press puts one on and in their bag (`wear` does both).
    */
-  offered?: readonly { item: string; title: string; price?: string }[];
+  offered?: readonly { item: string; title: string; price?: string; bought?: boolean }[];
   /** The one they wear now, by coordinate, or "". */
   wearing: string;
+  /**
+   * Whether they show others what they bought (`showsBought`, decision 14). False: a `bought` hat is said to be seen by
+   * nobody but them, wherever it is named here. Left out, they do.
+   */
+  showsBought?: boolean;
   /** Put one on (and in their bag, where it is an offered one), or take it off with "" (the Bag's `wear`): what to say. */
   wear(item: string): Promise<{ ok: boolean; said: string }>;
   /** A copy of the hat they wear now, drawn on the preview and on the body beside the menu, or null. */
@@ -414,10 +420,13 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     if (tryingHat) return { item: tryingHat, model: () => tryModel(tryingHat) };
     return h?.wearing ? { item: h.wearing, model: () => h.model?.() ?? null } : undefined;
   };
+  /** Where they don't show what they bought, a paid hat of theirs is seen by nobody else: said wherever it is named. */
+  const unseen = (h: LookHats | null | undefined, x: { bought?: boolean } | undefined) => !!x?.bought && h?.showsBought === false;
   const hatName = (h: LookHats) => {
     const all = [...h.list, ...(h.offered ?? [])];
     if (tryingHat) return `${all.find((x) => x.item === tryingHat)?.title ?? "a hat"}, trying it on`;
-    return h.wearing ? (all.find((x) => x.item === h.wearing)?.title ?? "a hat") : "None";
+    const worn = all.find((x) => x.item === h.wearing);
+    return h.wearing ? `${worn?.title ?? "a hat"}${unseen(h, worn) ? ", only you see it" : ""}` : "None";
   };
   /**
    * Wear it, or take it off where it is the one worn: at the press, nothing to keep. A hat for sale that isn't theirs is
@@ -434,8 +443,10 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       return;
     }
     tryingHat = "";
-    const done = await h.wear(h.wearing === item ? "" : item);
-    controls.say(done.said);
+    const putOn = h.wearing === item ? "" : item;
+    const done = await h.wear(putOn);
+    const hat = [...h.list, ...(h.offered ?? [])].find((x) => x.item === putOn);
+    controls.say(done.ok && unseen(h, hat) ? `${done.said} Only you see it: "Show what I bought" is off, in your Bag.` : done.said);
     refresh();
   };
   const hatChoices = (): UiAction[] => {
@@ -443,7 +454,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     const list = h?.list ?? [];
     const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
     if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
-    const named = (x: { title: string; price?: string }) => (x.price ? `${x.title} · ${x.price}` : x.title);
+    const named = (x: { title: string; price?: string; bought?: boolean }) => (x.price ? `${x.title} · ${x.price}` : unseen(h, x) ? `${x.title} · only you see it` : x.title);
     const isOn = (item: string) => tryingHat === item || (!tryingHat && opts.hats?.()?.wearing === item);
     const trying = [...list, ...offered].find((x) => x.item === tryingHat && x.price);
     return [
@@ -451,6 +462,10 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       // Offered to everyone, not theirs yet: faint, and one press puts it on and in their bag.
       ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you" as const, label: named(x), faint: () => true, on: () => isOn(x.item), act: () => void wearHat(x.item) })),
       { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !tryingHat && !opts.hats?.()?.wearing, act: () => void wearHat("") },
+      // Where they don't show what they bought and have a paid hat: why nobody sees it on them, and where to change it.
+      ...([...list, ...offered].some((x) => unseen(h, x))
+        ? [{ id: "your-look-hat-unseen", kind: "line" as const, icon: "you" as const, label: '"Show what I bought" is off: nobody here sees a paid hat on you. Turn it on in your Bag.', act: () => {} }]
+        : []),
       // Trying one on: buying it is the next press, on their sign-in address's own panel, and then it is worn.
       ...(trying && h?.buy
         ? [
