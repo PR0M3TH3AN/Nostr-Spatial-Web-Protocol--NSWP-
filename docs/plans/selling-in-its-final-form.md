@@ -172,7 +172,7 @@ nothing switched on for real money without the owner's word.
    no reason: recommended a plain 1%, one sat at least, as a rate for the platform's account alone, which is to be
    built. The other way is to lower the one policy every seller has, Satisfied included (section 12.1, 4).
 5a. How most buyers and makers come to share a mint: **decided (section 12.3).** BitPortal names the mint it is paid
-   at, and it is Minibits. A first-time buyer's wallet is filled where the thing they are buying is paid at.
+   at, and it is Minibits. Each person names their own, from the options BitLogin's wallet gives, as today.
 6. Buying with no press on the sign-in address's panel: never, or only in a world the visitor has allowed up to an
    amount they set (recommended: the second, off to begin). Today no purchase is ever made without that press.
 7. What a world may learn of what someone has bought: only what it sells or stocks, and what they wear or hold in it
@@ -462,3 +462,10 @@ lost. The orchestrator's recommendation: keep what waits small (BitPortal's own 
 often, and the first things sold under about 1,000 sats, as already decided), and name a second mint once the first
 has run for a while, so that one mint being down doesn't stop every sale.
 
+**The owner, the same day, of how a person comes by their mint:** "Let's users name their own mints with options given
+like I think bitlogin already does. We will use minibits." So a wallet's mint is always the person's own choice, from
+the options BitLogin's wallet shows today (what people recommend, the people they follow first) or one they type.
+Nothing fills a first-time buyer's wallet at a mint they didn't pick: that part of the recommendation above is
+withdrawn. Minibits is BitPortal's own. The orchestrator's recommendation within that: where the wallet shows its
+options while someone is about to buy, it says which of them the thing is paid at ("no crossing"), so the choice stays
+theirs and the cost of it is plain.

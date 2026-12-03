@@ -32,6 +32,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 - **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
   rebuilt with it), with a laptop in the same room.
+- **32. The Agent Playground, on your phone and in your Quest**: live since 2026-12-03 at
+  playground.bitblocks.network, with a door in your room. Nobody has seen it on a real phone or headset, or heard
+  its agents speak.
 
 5. **22. Someone else's Docent has a body**: first, since nobody can see
    it but you (two devices in the Grove). Since kit 0.117.0 the Starter
@@ -692,3 +695,41 @@ than anything the panel changed, so your own hand is the measure.
 
 The orchestrator takes a check off this page when its answer is in, and
 adds one the day it is asked for. The same list is on the owner's page.
+
+## 32. The Agent Playground, on your phone and in your Quest (fifteen minutes; live since 2026-12-03)
+
+**Where:** your room in BitPortal has its door, between the Starter Home and Moon Rider; or
+https://playground.bitblocks.network/ by itself. It has been seen only at a desk, by BitPortal's session in a browser
+with no sound: its door, the Airlock saying "Verified", the shell framing it, agents drawn and moving, the menu over
+it, and Home bringing you back. What follows is the agents session's list of what only you can tell.
+
+**On your phone:**
+
+- The page loads, and you can walk round at a bearable pace. The stick walks.
+- The big FIRE button fires where the sight is. Reload and Crouch work.
+- Nothing sits under the browser's bars or a notch. Health and darts show at the top.
+- The café's line is spoken after your first tap.
+
+**In your Quest:**
+
+- Enter VR works. The blaster is in your right hand, fires on the trigger, and A reloads.
+- Ducking crouches. The card over the blaster can be read.
+- A jump at a low wall vaults it.
+- The bartender and the keeper turn and speak from where they stand.
+
+**By ear, on either:**
+
+- The bartender (a woman's voice) and the keeper (a low one) sound like two people, not robots reading.
+- The yard's three squad voices differ.
+- A first line follows its bubble within about a second.
+- Nothing crackles, clips or plays twice. After a reload, lines heard before start at once.
+
+**What only a person can judge:** are the hostiles fair; do the fall, the dark glow and the red X read clearly; is
+Ctrl for crouch comfortable at a desk; can the watch be crept through.
+
+**Known, so don't count it:** on leaving for Home, the shell may say what was in your hand was left behind though you
+held nothing (being looked at). And in the wave yard nothing is ever thrown at you behind your wall: the skill for it
+can't fire as the yard is, which is a decision of yours about its skills, in the agents session.
+
+**Say back:** each line that failed, in any words, and anything that felt wrong that isn't on the list.
+
