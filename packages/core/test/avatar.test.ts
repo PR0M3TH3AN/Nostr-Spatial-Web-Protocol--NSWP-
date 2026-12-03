@@ -16,7 +16,9 @@ describe("generated looks", () => {
         "accessory": "crest",
         "body": "robe",
         "build": "broad",
+        "chest": "banner",
         "color": "#547f1a",
+        "eye": "picture",
         "face": "slit",
         "finish": "matte",
         "head": "tall",
@@ -112,5 +114,25 @@ describe("avatar events", () => {
     const copied = parseAvatarEvent({ ...buildAvatarEvent({ look }), pubkey: "0".repeat(64) });
     expect(copied.ok && copied.value.look.mark).toBe(markFor("0".repeat(64)));
     expect(copied.ok && copied.value.look.head).toBe(look.head);
+  });
+});
+
+describe("the eye and the chest", () => {
+  it("are a word from their lists or one emoji, chosen like any part, and written only where they differ", async () => {
+    const { applyChoices, cleanChest, cleanEye, decodeLook, encodeLook, lookFromTags, lookToTags } = await import("../src/index.js");
+    expect([cleanEye("picture"), cleanEye("mark"), cleanEye("banner"), cleanEye("🦊"), cleanEye("🦊🦊"), cleanEye(" 🦊"), cleanEye("photo")]).toEqual(["picture", "mark", "", "🦊", "", "", ""]);
+    expect([cleanChest("banner"), cleanChest("picture"), cleanChest("👨\u200d👩\u200d👧\u200d👦"), cleanChest("🇬🇧"), cleanChest(7)]).toEqual(["banner", "picture", "👨\u200d👩\u200d👧\u200d👦", "🇬🇧", ""]);
+    const base = generatedLook(KEY);
+    const { look, warnings } = applyChoices(base, { eye: "🦊", chest: "mark", head: "tall" });
+    expect([look.eye, look.chest, warnings]).toEqual(["🦊", "mark", []]);
+    expect(applyChoices(base, { eye: "a photo" })).toEqual({ look: base, warnings: ["eye"] });
+    // Inline: only what differs from what the seed gives; and back again.
+    const text = encodeLook(look, KEY);
+    expect(JSON.parse(text)).toEqual({ s: KEY, eye: "🦊", chest: "mark" });
+    const back = decodeLook(text);
+    expect(back.ok && back.value.look).toEqual(look);
+    // As tags on an avatar note, read under the author's key.
+    expect(lookToTags(look).slice(-2)).toEqual([["simple", "eye", "🦊"], ["simple", "chest", "mark"]]);
+    expect(lookFromTags(lookToTags(look), KEY).look).toEqual(look);
   });
 });

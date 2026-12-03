@@ -26,6 +26,9 @@ import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, ite
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
 import {
   buildAvatarEvent,
+  docentScreens,
+  LOOK_EYES,
+  LOOK_CHESTS,
   buildEntryAssertion,
   buildListEvent,
   buildRoomPass,
@@ -714,6 +717,9 @@ const inlineVectors = [
   { name: "with_choices", text: '{"s":"guest-7f3a91c2","head":"tall","light":"#47F561"}', expect: { valid: true, look: { ...generatedLook("guest-7f3a91c2"), head: "tall", light: "#47f561" }, warnings: [] } },
   { name: "unknown_values_keep_the_generated_part", text: '{"s":"guest-7f3a91c2","head":"dragon","color":"red","tail":"long"}', expect: { valid: true, look: generatedLook("guest-7f3a91c2"), warnings: ["unknown_value", "unknown_value"] } },
   { name: "a_mark_is_never_a_choice", text: '{"s":"guest-7f3a91c2","mark":"7fff"}', expect: { valid: true, look: generatedLook("guest-7f3a91c2"), warnings: [] } },
+  // The eye and the chest (protocol/05-looks.md, "The eye and the chest"): a word from the lists, or one emoji.
+  { name: "eye_and_chest_chosen", text: '{"s":"guest-7f3a91c2","eye":"😀","chest":"mark"}', expect: { valid: true, look: { ...generatedLook("guest-7f3a91c2"), eye: "😀", chest: "mark" }, warnings: [] } },
+  { name: "eye_and_chest_not_on_the_lists", text: '{"s":"guest-7f3a91c2","eye":"😀😀","chest":"a photo"}', expect: { valid: true, look: generatedLook("guest-7f3a91c2"), warnings: ["unknown_value", "unknown_value"] } },
   { name: "no_seed", text: '{"head":"tall"}', expect: { valid: false, look: null, warnings: [] } },
   { name: "seed_too_short", text: '{"s":"abc"}', expect: { valid: false, look: null, warnings: [] } },
   { name: "not_an_object", text: "[]", expect: { valid: false, look: null, warnings: [] } },
@@ -727,6 +733,28 @@ for (const v of inlineVectors) {
     expectEqual(`look/${v.name} warnings`, codes(r.warnings), [...v.expect.warnings].sort());
   }
 }
+// What a Docent's eye and chest show (`docentScreens`): the order is the same everywhere.
+const NOW = T0 * 1000;
+const someone = { picture: "https://pictures.example/a.webp", banner: "https://pictures.example/b.webp" };
+const screenVectors = [
+  { name: "as_generated", look: { eye: "picture", chest: "banner" }, member: someone, shown: {} },
+  { name: "nothing_to_show_falls_to_the_mark", look: { eye: "picture", chest: "banner" }, member: {}, shown: {} },
+  { name: "a_guest_shows_no_pictures", look: { eye: "picture", chest: "picture" }, member: { ...someone, guest: true }, shown: {} },
+  { name: "pictures_off_here", look: { eye: "picture", chest: "banner" }, member: someone, shown: { pictures: false } },
+  { name: "emoji_chosen", look: { eye: "🦊", chest: "⭐" }, member: someone, shown: {} },
+  { name: "emoji_where_the_chat_is_off", look: { eye: "🦊", chest: "⭐" }, member: someone, shown: { chat: false } },
+  { name: "slash_face_beats_the_look", look: { eye: "🦊", chest: "mark" }, member: { ...someone, face: "😎" }, shown: {} },
+  { name: "written_just_now_beats_slash_face", look: { eye: "picture", chest: "banner" }, member: { ...someone, face: "😎", written: { emoji: "🎉", until: NOW + 1000 } }, shown: {} },
+  { name: "written_a_while_ago", look: { eye: "picture", chest: "banner" }, member: { ...someone, written: { emoji: "🎉", until: NOW - 1 } }, shown: {} },
+  { name: "the_chest_shows_their_picture", look: { eye: "mark", chest: "picture" }, member: someone, shown: {} },
+  { name: "a_bad_value_is_as_left_out", look: { eye: "photo", chest: "🎉🎉" }, member: someone, shown: {} },
+].map((v) => ({ ...v, now: NOW, expect: docentScreens(v.look, v.member, NOW, v.shown) }));
+const screenOf = (name: string) => screenVectors.find((v) => v.name === name)!.expect;
+expectEqual("screens/as_generated", screenOf("as_generated"), { eye: { shows: "picture" }, chest: { shows: "banner" } });
+expectEqual("screens/mark", [screenOf("nothing_to_show_falls_to_the_mark"), screenOf("a_guest_shows_no_pictures"), screenOf("pictures_off_here")], Array(3).fill({ eye: { shows: "mark" }, chest: { shows: "mark" } }));
+expectEqual("screens/emoji", [screenOf("emoji_chosen"), screenOf("emoji_where_the_chat_is_off")], [{ eye: { shows: "emoji", emoji: "🦊" }, chest: { shows: "emoji", emoji: "⭐" } }, { eye: { shows: "mark" }, chest: { shows: "mark" } }]);
+expectEqual("screens/order", [screenOf("slash_face_beats_the_look").eye, screenOf("written_just_now_beats_slash_face").eye, screenOf("written_a_while_ago").eye], [{ shows: "emoji", emoji: "😎" }, { shows: "emoji", emoji: "🎉" }, { shows: "picture" }]);
+expectEqual("screens/bad", screenOf("a_bad_value_is_as_left_out"), { eye: { shows: "picture" }, chest: { shows: "banner" } });
 // An avatar event is read against its author's key: copied tags come out with the copier's mark.
 const avatarTags = buildAvatarEvent({ look: { ...generatedLook(PK1), head: "wedge", accessory: "halo" }, createdAt: T0 }).tags;
 const avatarVectors = ["0000000000000000000000000000000000000000000000000000000000000001", PK1].map((pubkey) => {
@@ -1139,7 +1167,7 @@ const files: Record<string, unknown> = {
   "arrivals.json": { description: "Arrival context: the value of #nswp= (spec §4.4). Hostile fields are dropped with warnings, not fatal.", vectors: arrivalVectors },
   "looks.json": {
     description:
-      "Looks (protocol/05-looks.md). `generated`: the look and mark every implementation must work out from a seed; `grid` is the mark as five rows, # lit. `inline`: the short form that travels, with what a reader must make of it. `avatarEvents`: the same tags read under two keys. `budget` and `heightLimits`: what a look's own model is held to. `models`: what a look note's `model` names (`expect` null: no model may be worn). `heights`: how tall a model is drawn, from what was asked and a world's `avatar.height` (null: none given).",
+      "Looks (protocol/05-looks.md). `generated`: the look and mark every implementation must work out from a seed; `grid` is the mark as five rows, # lit. `inline`: the short form that travels, with what a reader must make of it. `avatarEvents`: the same tags read under two keys. `budget` and `heightLimits`: what a look's own model is held to. `models`: what a look note's `model` names (`expect` null: no model may be worn). `heights`: how tall a model is drawn, from what was asked and a world's `avatar.height` (null: none given). `eyes` and `chests`: what a look's `eye` and `chest` may be besides one emoji, the first the default. `screens`: what a Docent's eye and chest show (`docentScreens`), from the look's two, the member (their picture and banner, a guest, `/face`, an emoji written alone in the room until a time) and what this viewer shows (`pictures`, `chat`), at `now`: the eye, an emoji written just now, then `/face`, then the look, then the mark; the chest, the look then the mark.",
     generated: generatedVectors,
     inline: inlineVectors,
     avatarEvents: avatarVectors,
@@ -1147,6 +1175,9 @@ const files: Record<string, unknown> = {
     heightLimits: LOOK_HEIGHT,
     models: lookModelVectors,
     heights: lookHeightVectors,
+    screens: screenVectors,
+    eyes: LOOK_EYES,
+    chests: LOOK_CHESTS,
   },
   "passes.json": {
     description:

@@ -5470,6 +5470,21 @@ var NSWP = (() => {
     finish: ["matte", "gloss", "sheen"]
   };
   var LOOK_COLORS = ["color", "accent", "light"];
+  var LOOK_EYES = ["picture", "mark"];
+  var LOOK_CHESTS = ["banner", "picture", "mark"];
+  var SCREEN_EMOJI_BYTES = 32;
+  var oneEmoji = (value) => {
+    if (typeof value !== "string" || value !== value.trim())
+      return "";
+    const got = emojiOnly(value);
+    return got && got.length === 1 && got[0] === value && new TextEncoder().encode(value).length <= SCREEN_EMOJI_BYTES ? value : "";
+  };
+  function cleanEye(value) {
+    return typeof value === "string" && LOOK_EYES.includes(value) ? value : oneEmoji(value);
+  }
+  function cleanChest(value) {
+    return typeof value === "string" && LOOK_CHESTS.includes(value) ? value : oneEmoji(value);
+  }
   var HEX_COLOR = /^#[0-9a-f]{6}$/;
   var MARK = /^[0-7][0-9a-f]{3}$/;
   function hsl(h, s, l) {
@@ -5498,6 +5513,9 @@ var NSWP = (() => {
       shoulders: pick(LOOK_PARTS.shoulders, 13),
       pattern: pick(LOOK_PARTS.pattern, 14),
       finish: pick(LOOK_PARTS.finish, 15),
+      // Not drawn from the seed: what a person's own screens show, until they choose.
+      eye: LOOK_EYES[0],
+      chest: LOOK_CHESTS[0],
       mark: markFor(seed)
     };
   }
@@ -5518,7 +5536,13 @@ var NSWP = (() => {
     for (const [key, value] of Object.entries(choices)) {
       if (key === "mark")
         continue;
-      if (LOOK_COLORS.includes(key)) {
+      if (key === "eye" || key === "chest") {
+        const clean3 = key === "eye" ? cleanEye(value) : cleanChest(value);
+        if (clean3)
+          look[key] = clean3;
+        else
+          warnings.push(key);
+      } else if (LOOK_COLORS.includes(key)) {
         if (typeof value === "string" && HEX_COLOR.test(value.toLowerCase()))
           look[key] = value.toLowerCase();
         else
@@ -5533,6 +5557,7 @@ var NSWP = (() => {
     }
     return { look, warnings };
   }
+  var LOOK_FIELDS = [...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"];
   var LOOK_LIMITS = { chars: 600, seedChars: 64 };
   function decodeLook(text2) {
     const c = new Collector();
