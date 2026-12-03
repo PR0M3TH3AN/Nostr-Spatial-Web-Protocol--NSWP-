@@ -145,4 +145,8 @@ owner's alone until it does.
   probe says phone, desk and headset work (a script's word, not a person's). Deployed, the picture checked by hash,
   the list published to 4 of 4 relays. A read-only look at the live lobby shows it among ours.
 - **Not yet:** its door walked through inside the live shell (asked of BitPortal); a real phone or headset.
+- **Fixed live the same day:** leaving for Home said "What was in your hand was left behind" with nothing held. The
+  playground's own guard against closing the page by mistake held the kit's trip home (nswp-agents PR 7). And its
+  relays were none, a leftover of the local trial: now the template's four (PR 6). Its deploy command needs `--go`.
+  BitPortal walked Home again in the live shell: about 4 s, no such line.
 

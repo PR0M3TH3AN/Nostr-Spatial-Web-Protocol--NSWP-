@@ -727,9 +727,12 @@ it, and Home bringing you back. What follows is the agents session's list of wha
 **What only a person can judge:** are the hostiles fair; do the fall, the dark glow and the red X read clearly; is
 Ctrl for crouch comfortable at a desk; can the watch be crept through.
 
-**Known, so don't count it:** on leaving for Home, the shell may say what was in your hand was left behind though you
-held nothing (being looked at). And in the wave yard nothing is ever thrown at you behind your wall: the skill for it
-can't fire as the yard is, which is a decision of yours about its skills, in the agents session.
+**Known, so don't count it:** in the wave yard nothing is ever thrown at you behind your wall: the skill for it can't
+fire as the yard is, which is a decision of yours about its skills, in the agents session.
+
+**Fixed the same day, worth one look:** leaving for Home used to say what was in your hand was left behind though you
+held nothing. BitPortal's session walked it again in the live shell after the fix: home in about 4 s, with no such
+line. Say if you see it.
 
 **Say back:** each line that failed, in any words, and anything that felt wrong that isn't on the list.
 
