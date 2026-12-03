@@ -107,4 +107,6 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
   need to fiddle with lightning and the entire thing can be more seamless and Nostr based. With bitlogin and Nostr
   nip-60." The orchestrator's answer is the plan's section 12: yes, ecash inside and Lightning only where sats come in,
   cross mints and go out. It takes the stage of real sats over Lightning out of the road. What it costs is said there.
+- **The owner, on how people come to share a mint (2026-12-03):** "Yes for the bitportals own payments it should name
+  its mint. I'd recommend minibits". The plan's section 12.3, with what that mint says of itself that day.
 
