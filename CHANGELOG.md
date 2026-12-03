@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.114.0
+
 - **`controls.setTitle(title, sub?)`: a place inside a page says which it is** (SDK `ui/model.ts`; asked by BitPortal). A page with more than one place (Cyberspace, a scene of /walk/) renames itself in the menu's title card and in a client's description of the world. `sub` is the line under the name, the address given at the start until then; left out, it stays. The page used to change the options object the title is read from; it still can.
 
 - **Our worlds' page takes a hall** (the hall of doors, step 3, part 3; `sites/shared/world.ts`: `kit.useHall(hall, { section })`; `trials/world-hall.mjs`). The hall's doorways are the world's own: walked into, pointed at ("World 1, at world-1.example"), listed in "Doors here", taken by the visitor's Airlock like any door, with the world's crossing out. The visitor may stand in its corridor past where the world itself ends, and `hall.update` runs each frame from their head. The page's doors are held by reference now, its own first and then the hall's, so a doorway taken away leaves nothing pointing at it.
