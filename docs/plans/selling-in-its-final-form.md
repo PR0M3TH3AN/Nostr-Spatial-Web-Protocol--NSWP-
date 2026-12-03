@@ -524,7 +524,7 @@ who signs what, each check, and a name for every new piece. The orchestrator set
 **BitUnlock's own, as it proposed:** the receipt's second form (`bitunlock:entitlement:v2`: `acquired`, `paidBy`,
 `holderPubkey`, `giftFrom`, `grantedBy`, `makerPubkey`, `platformTerms`, `shareMarks`, `feeRate`); the platform's
 terms note (`bitunlock:platform-terms:v1`: `br:platform-rate`, `br:makers`, `br:place-max`, and the two it has today);
-the delivery mode `access`, where the receipt is the thing; `placePubkey` and `lockTag` on a quote; its error codes
+the delivery mode `access`, where the receipt is the thing; `placeWorld` and `lockTag` on a quote (first `placePubkey`: changed the same day, section 17); its error codes
 and its switches, all off.
 
 **Added by the orchestrator: `br:shops`.** A world's own stock list doesn't stop a buyer naming a world of their own,
@@ -565,8 +565,8 @@ which 0.75 s is the wallet opening, which can be done before the press. With the
 second, plus real relays and the real service. So section 1.4's "a second or two in ecash" holds, and "the thing opens
 while the payment settles behind it" is what makes it feel at once.
 
-**Also settled that day (rule 11):** a world's key to be paid as the place of a sale is the manifest's `share`, the
-field a client already uses: one field for "the key this site is paid a share at".
+**Also settled that day, and changed that afternoon (section 17):** a world's key to be paid as the place of a sale
+was first the manifest's `share`, the field a client uses. It is now the key that signs the world's announcement.
 
 ## 16. Stage 2 as it stands (2026-12-03, evening)
 
@@ -579,7 +579,8 @@ All with pretend sats, behind switches that are off. Nothing deployed.
   - **A world says what it stocks in its own announcement:** `stock` in `world.json`, one `["stock", …]` tag for each
     entry, a thing or a maker (everything that maker sells), 64 at most, never what the world refuses. A list of its
     own, so a world that takes every item can be a shop for some without refusing the rest.
-  - `placeWorld` on a quote, beside `placePubkey`: a key can publish several worlds, so the world is named.
+  - `placeWorld` on a quote: a key can publish several worlds, so the world is named. (`placePubkey` was beside it
+    until that afternoon: section 17.)
 - **The kit's three plans (PRs 1002 to 1004, 1006):** a paid item and a paid skin; try-first (`TRY_ITEM_SECONDS` 60,
   `TRY_ITEM_A_DAY` 3); what a world may learn, by the thing and not by the seller. Others' kits refuse a cancelled
   receipt from one signed list BitUnlock publishes, read now and then, never by asking about each receipt.
@@ -587,4 +588,39 @@ All with pretend sats, behind switches that are off. Nothing deployed.
   issues it yet. Next: a maker's note as a listing under a platform's terms.
 - **BitLogin:** a purchase measured (section 15); the place of a sale built and off on a branch; the wallet's road as
   a design (its PR 79). The owner's word ("Yes, fix it") for one thing on its main: the wallet's opening made cheap.
+
+## 17. Changed the same afternoon, and built (2026-12-03)
+
+Each found by a session reading or testing before anything was built on it.
+
+- **The thing's own note is the listing, whatever its kind.** BitUnlock's receipt first named a separate listing note
+  (kind 30078). A hat's receipt now names the hat (`37303:<maker>:<name>`), a paid world's the world. Found by the
+  kit's builder reading BitUnlock's schema.
+- **`br:status`.** A world's announcement has a `status` of its own (live, beta…), and BitUnlock's "for sale" word was
+  `status` too: with both, the kit refused the announcement. On a note sold through a platform the word is
+  `["br:status", "active"]`. Found by the builder putting the tags on real notes and running both readers.
+- **A place is paid at the key that signs its world's announcement**, the key in `placeWorld`. Not a `share` in its
+  site's manifest, which isn't signed, and `placePubkey` is dropped. The selling service reads one signed note for who
+  a place is and what it stocks. Asked by BitUnlock's session. So a thing sold in one of BitPortal's own worlds pays
+  no place (they are signed by the seller's key), and that share is the maker's.
+- **A registration holds to one version of the note** (its event id; `listingEventId` and `listingCoordinate` on a
+  plan). A maker who signs the thing again for any reason must register it again, in the same press, or it can't be
+  sold: a buyer sees "Not for sale right now: its maker changed it".
+- **The receipts taken back: one signed list** (`bitunlock:cancelled:v1`), read now and then by every kit, on relays
+  too, each entry a mark only a holder can match. Never a question about each receipt, which would say who stands
+  with whom.
+- **Showing what you hold or wear** takes a press a world can't make: `sold` and `receipt` in a client's menu, with
+  the client drawing that row from the thing's own note, never the world's label; `show` on the sign-in address's
+  panel elsewhere, once per thing per world.
+- **BitGate** names any kind of thing on its lists, and has the list of shop worlds (`bitunlock.shops`), on its `next`.
+
+**Built that day, all switched off or in the sandbox, nothing deployed:**
+
+- **BitUnlock** (its main 13cdb11 and after): the receipt's second form; makers' own notes listed under a platform's
+  terms, with BitGate deciding; the sale end to end in its sandbox, over pretend Lightning (for trying stage 2 only,
+  never for real money); the operator's stop and cancel; shops. Its local sandbox sells a test hat.
+- **The kit** (0.119.0, live, with nothing paying by it): NSWP-10's shares under a platform; both receipt forms read;
+  `stock`. Then the template's `stock` checks and the protocol's words for all of the above.
+- **BitLogin** (branches, off main): the place of a sale; the wallet's road as a design; the wallet's opening made
+  cheap, waiting on one answer before it goes to main at the owner's word.
 
