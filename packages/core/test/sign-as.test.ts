@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { keyFileFor, keysPath, signingArgs } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, signingArgs } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -109,4 +109,63 @@ describe("sign-as, run", () => {
     expect(existsSync(join(home, "not.json"))).toBe(false);
     for (const said of [refused.stdout, refused.stderr]) expect(said.includes(hex)).toBe(false);
   }, 60000);
+});
+
+describe("sign-as bitgate-list: BitGate's own list command, with the checked key", () => {
+  const COORD = `37300:${"2".repeat(64)}:block-list-test-world`;
+  /** A stand-in BitGate checkout: its bin.js writes down what it was handed, and says nothing of any key. */
+  const standIn = () => {
+    const dir = mkdtempSync(join(tmpdir(), "sign-as-bitgate-"));
+    homes.push(dir);
+    mkdirSync(join(dir, "packages", "cli", "src"), { recursive: true });
+    writeFileSync(join(dir, "packages", "cli", "src", "bin.js"), `require("node:fs").writeFileSync(require("node:path").join(process.cwd(), "ran.json"), JSON.stringify(process.argv.slice(2))); console.log("stand-in bitgate");\n`);
+    writeFileSync(join(dir, "package.json"), "{}");
+    return dir;
+  };
+  const run = (home: string, checkout: string, args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, HOME: home, BITGATE_CHECKOUT: checkout }, encoding: "utf8" });
+
+  it("takes only add or remove, a list's name, one entry, and --yes, --namespace and --relays", () => {
+    expect(bitgateArgs(["add", "worlds-blocked", COORD])).toEqual({ command: "bitgate-list", op: "add", word: "worlds-blocked", entry: COORD, flags: [], publishes: false });
+    expect(signingArgs(["bitgate-list", "remove", "worlds-blocked", COORD, "--namespace", "bitportal", "--relays", "wss://a.example", "--yes"])).toMatchObject({ flags: ["--namespace", "bitportal", "--relays", "wss://a.example", "--yes"], publishes: true });
+    expect(bitgateArgs(["show", "worlds-blocked"]).refused).toMatch(/only add or remove/);
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new"]).refused).toMatch(/only --yes, --namespace and --relays/);
+    expect(bitgateArgs(["add", "worlds-blocked"]).refused).toMatch(/needs one entry/);
+    expect(bitgateArgs(["add", "worlds-blocked", "--yes"]).refused).toMatch(/needs one entry/);
+    expect(bitgateArgs(["add", "Worlds Blocked", COORD]).refused).toMatch(/a list's name/);
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--relays"]).refused).toMatch(/--relays needs a value/);
+  });
+
+  it("runs BitGate's lists command with the checked key file: a dry run, or with --yes its publishing; never the key in what it says", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const checkout = standIn();
+    const dry = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD]);
+    expect(dry.status, dry.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key")]);
+    expect(dry.stdout).toMatch(/dry run\. Nothing was signed or sent/);
+    const sent = run(home, checkout, [npub, "bitgate-list", "remove", "worlds-blocked", COORD, "--yes"]);
+    expect(sent.status, sent.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "remove", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--yes"]);
+    expect(sent.stdout).toMatch(/BitGate signed the change and sent it to the relays/);
+    const hex = bytesToHex(mine);
+    for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr]) expect(said.includes(hex)).toBe(false);
+  });
+
+  it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
+    const mine = secret();
+    const other = core.encodeNpub(core.getPublicKey(secret()));
+    const home = homeWith([{ secret: mine, as: other }]);
+    const checkout = standIn();
+    const wrong = run(home, checkout, [other, "bitgate-list", "add", "worlds-blocked", COORD, "--yes"]);
+    expect(wrong.status).toBe(1);
+    expect(wrong.stderr).toMatch(/Nothing was signed/);
+    expect(existsSync(join(checkout, "ran.json"))).toBe(false);
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const right = homeWith([{ secret: mine }]);
+    const nowhere = run(right, join(checkout, "not-here"), [npub, "bitgate-list", "add", "worlds-blocked", COORD]);
+    expect(nowhere.status).toBe(1);
+    expect(nowhere.stderr).toMatch(/no BitGate command at .* Set BITGATE_CHECKOUT/);
+  });
 });
