@@ -1314,8 +1314,18 @@ stood in when they bought, and only where all of these hold:
 
 Otherwise the place's share is the author's. Who the place is, is not the
 world's to say either. The sign-in address knows the world from that
-world's own signer frame, by the browser's word, and reads the key it is
-paid at from the world's own site.
+world's own signer frame, by the browser's word, and names it by its
+coordinate (`37300:<key>:<its name>`). The key it is paid at is the key in
+that coordinate: the one that signed its announcement. So the selling
+service reads one signed event, the world's announcement, for who the place
+is and what it stocks, and never leans on an unsigned page. A place doesn't
+use a manifest's `share`, which stays a client's (a client has no
+announcement).
+
+A world signed by the seller's own key is no place to pay. BitPortal's own
+worlds are signed by BitPortal's key, and BitPortal is the seller of what it
+sells, so a thing bought in one of them pays no place, and that share is the
+author's.
 
 **Nobody is sent money they didn't agree to take.** The selling service
 pays only a key that has told it, signed by that key, where to be paid.

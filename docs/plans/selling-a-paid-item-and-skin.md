@@ -175,10 +175,13 @@ section 5.6).
   stage 3. Noted, not built.
 - **The share for the world a thing was sold in** (`place`) is BitLogin's panel's to say, and BitUnlock's to check. The
   kit sends nothing for it.
-  - **Settled with BitUnlock (8a20055):** the quote carries `placeWorld`, the world's coordinate (`37300:<key>:<d>`),
-    and `placePubkey`, the key it is paid at.
-  - **Read beforehand:** BitUnlock reads each allowed shop's `stock` tags and its manifest's `share` ahead of time,
-    never during a sale.
+  - **Settled with BitUnlock:** the quote carries `placeWorld`, the world's coordinate (`37300:<key>:<d>`). The world
+    is paid at the key in it, the key that signs its announcement. `placePubkey` is dropped, and a place doesn't use
+    a manifest's `share`, which stays a client's.
+  - **Read beforehand:** BitUnlock reads each allowed shop's announcement, one signed event for who it is and its
+    `stock` tags, ahead of time, never during a sale.
+  - **BitPortal's own worlds** are signed by BitPortal's key, the seller, so a thing sold in one pays no place, and
+    that share is the maker's.
   - **Never stops a sale:** a place share that isn't paid falls to the maker.
 - **A gift, and a thing given with no price** wait for BitUnlock's ways for them (section 9.9).
 
