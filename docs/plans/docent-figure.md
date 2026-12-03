@@ -903,3 +903,31 @@ the kit plugin's skills that name a look or `figureStyle`.
   "Change how you look". BitPortal's room and shell take it in slice 8.
 - `trials/look-editor.mjs`, at a desk and on a phone: 14 of 14 three runs running.
 
+## Phase 3, slice 5, as built (2026-12-03): "Your look" in a headset
+
+- `addLookEditor` returns `beside` (`LookBeside`): their whole body, standing beside the headset's menu while "Your
+  look" is the section open there. The page adds `beside.group` to the scene and steps it each frame:
+  `beside.update(dt, xrConsole, camera, floor)`.
+- Where: half a metre past the menu's left edge (`LOOK_BESIDE_GAP`, from the middle of a 1.0 m menu), on the side away
+  from the chat panel, on the floor, facing the visitor. At least 1.2 m from their eyes, so a menu on the wrist puts
+  it no nearer.
+- Which body: the Docent in the look being changed, drawn to their size where a headset read it
+  (`LookEditorOptions.size`, new: `presence.sizeRead`), with the eye and the chest as others see them. It is their own
+  model where this world draws one. A colour chosen shows on it at once.
+- In a headset the card draws no small view as well.
+- `XrConsole.section` is new: the section the console has open, or "" while it is put away.
+- Gone when another tab is up or the menu is put away, and let go four seconds after.
+- Hats wait for slice 6.
+- `trials/look-editor.mjs` now runs in a made-up Quest 3 as well. The tab is pointed at and pressed with the trigger:
+  - the Docent stands about 1 m from the menu's middle, on its left, on the floor, facing the visitor;
+  - no small view is drawn;
+  - Teal shows on it at once, kept by nobody;
+  - another tab or Close takes it away.
+  
+  24 of 24 at a desk, on a phone and in the headset. Pictures: `headset-your-look.png`, `headset-your-look-turned.png`
+  and `headset-teal-not-kept.png`.
+- **For the owner's Quest, once a page he uses offers it** (BitPortal's room and shell, slice 8). Open the menu, then
+  "Your look", and look to your left: your own Docent, your size, facing you, the menu on your right. Choose a shell:
+  it changes at once. Put the menu away: it's gone. Not checkable live before slice 8: our own page offers the editor
+  only to a trial.
+

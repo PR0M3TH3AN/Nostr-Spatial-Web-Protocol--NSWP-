@@ -39,6 +39,8 @@ export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
   readonly open: boolean;
+  /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
+  readonly section: string;
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
@@ -189,6 +191,9 @@ export function createConsole(
     group,
     get open() {
       return open;
+    },
+    get section() {
+      return open ? sm.section : "";
     },
     get saying() {
       return said.showing;

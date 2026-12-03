@@ -17,12 +17,16 @@
  *   is shown (a card is drawn again many times a second while it is in sight, and never while it isn't), and let go a
  *   few seconds after: nothing at all while the menu is closed. Where they wear a model of their own and this world
  *   draws it (`model`), the preview is that model: the body others see.
+ * - **In a headset** (`beside`) the card draws no small view. Their whole body stands instead half a metre to the side of
+ *   the menu, away from its chat panel, facing them, at their own size: only while "Your look" is the section open
+ *   there. The page steps it each frame with the console it draws.
  */
-import { cleanChest, cleanEye, docentScreens, generatedLook, LOOK_PARTS, type Look } from "@nswp/core";
+import { cleanChest, cleanEye, docentScreens, generatedLook, LOOK_PARTS, type Look, type PlayerSize } from "@nswp/core";
 import * as THREE from "three";
-import { createDocent, docentFile, docentFileNow, type DocentFigure } from "./docent.js";
+import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, type DocentFigure } from "./docent.js";
 import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
 import { loadPictureDots } from "./picture.js";
+import type { XrConsole } from "./console.js";
 import type { Controls, UiAction } from "./ui/model.js";
 
 export interface LookEditorOptions {
@@ -37,6 +41,28 @@ export interface LookEditorOptions {
   model?(): THREE.Object3D | null;
   /** Their profile picture and banner, where they have them: for the preview's eye and chest. */
   pictures?(): { picture?: string; banner?: string };
+  /** Their size as read in a headset (`presence.sizeRead`), or null: the body beside the menu there is drawn to it. */
+  size?(): PlayerSize | null;
+}
+
+/**
+ * Their whole body beside the headset's menu while "Your look" is open there (docs/plans/docent-figure.md, phase 3,
+ * slice 5): the one place a visitor in a headset sees their own body. Add `group` to the scene, and step it each frame
+ * with the console the page draws.
+ */
+export interface LookBeside {
+  /** Add this to the scene (not to the camera or the rig). */
+  group: THREE.Group;
+  /**
+   * Each frame: stands their body beside `console` while it shows "Your look" in a headset, and takes it away
+   * otherwise. `floor` is the height of the floor they stand on, in the scene (the rig's).
+   */
+  update(dt: number, console: XrConsole, camera: THREE.Camera, floor: number): void;
+  /**
+   * For tests and trials: whether it stands, which body, its shell colour where it is the Docent, where (in the scene),
+   * and which way it faces (its turn about the up axis: its front, −Z, turned by that).
+   */
+  info(): { standing: boolean; body: "docent" | "model" | null; shell: string | null; at: [number, number, number]; facing: number };
 }
 
 export interface LookPreview {
@@ -46,6 +72,26 @@ export interface LookPreview {
   info(): { drawn: number; held: boolean };
   dispose(): void;
 }
+
+/** Pictures already in dots, by size and address: fetched once for the preview and the body beside the menu. */
+const dotsKept = new Map<string, HTMLCanvasElement | null>();
+const pictureDots = (address: string | undefined, size: readonly [number, number]): HTMLCanvasElement | null => {
+  if (!address) return null;
+  const key = `${size.join("x")}|${address}`;
+  if (!dotsKept.has(key)) {
+    dotsKept.set(key, null);
+    void loadPictureDots(address, size[0], size[1]).then((c) => void dotsKept.set(key, c));
+  }
+  return dotsKept.get(key) ?? null;
+};
+/** What a Docent of theirs shows on its eye and chest, as others will see it (`docentScreens`). */
+const paintScreens = (f: DocentFigure, look: Look, o: { picture?: string; banner?: string }) => {
+  const { eye, chest } = docentScreens(look, { picture: o.picture, banner: o.banner }, Date.now());
+  f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
+  f.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : chest.shows === "banner" ? pictureDots(o.banner, CHEST_DOTS) : chest.shows === "picture" ? pictureDots(o.picture, CHEST_DOTS) : null);
+};
+/** Which Docent a look needs: a new one only where its colours, finish or accessory change. */
+const docentKey = (look: Look) => JSON.stringify([look.color, look.accent, look.light, look.finish, look.accessory]);
 
 /** The preview's size, in pixels: a figure standing, a little taller than wide. */
 const PREVIEW_SIZE: [number, number] = [240, 320];
@@ -60,16 +106,6 @@ export function createLookPreview(): LookPreview {
   let drawn = 0;
   let lastAt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const dots = new Map<string, HTMLCanvasElement | null>();
-  const pictureDots = (address: string | undefined, size: readonly [number, number]): HTMLCanvasElement | null => {
-    if (!address) return null;
-    const key = `${size.join("x")}|${address}`;
-    if (!dots.has(key)) {
-      dots.set(key, null);
-      void loadPictureDots(address, size[0], size[1]).then((c) => void dots.set(key, c));
-    }
-    return dots.get(key) ?? null;
-  };
   const letGo = () => {
     timer = null;
     if (performance.now() - lastAt < PREVIEW_LET_GO_MS) return void (timer = setTimeout(letGo, PREVIEW_LET_GO_MS));
@@ -116,7 +152,7 @@ export function createLookPreview(): LookPreview {
       else {
         // The Docent's one file, as everywhere: fetched once, and nothing drawn until it has come.
         if (!docentFileNow()) return void docentFile(), null;
-        const key = JSON.stringify([look.color, look.accent, look.light, look.finish, look.accessory]);
+        const key = docentKey(look);
         if (docent?.key !== key) {
           docent?.figure.dispose();
           const figure = createDocent(look);
@@ -124,11 +160,8 @@ export function createLookPreview(): LookPreview {
           for (let i = 0; i < 3; i++) figure.step(1 / 60, 0);
           docent = { key, figure };
         }
-        const { eye, chest } = docentScreens(look, { picture: o.picture, banner: o.banner }, Date.now());
-        const f = docent.figure;
-        f.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : eye.shows === "picture" ? pictureDots(o.picture, EYE_DOTS) : null);
-        f.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : chest.shows === "banner" ? pictureDots(o.banner, CHEST_DOTS) : chest.shows === "picture" ? pictureDots(o.picture, CHEST_DOTS) : null);
-        body = f.group;
+        paintScreens(docent.figure, look, o);
+        body = docent.figure.group;
       }
       s.pivot.clear();
       s.pivot.add(body);
@@ -155,6 +188,112 @@ export function createLookPreview(): LookPreview {
   };
 }
 
+/** How far beyond the headset menu's edge their body stands, in metres (the plan's "half a metre to the side"). */
+export const LOOK_BESIDE_GAP = 0.5;
+/** Half the floating menu's width in a headset, in metres (console-sheet.ts draws it 1.0 m wide). */
+const MENU_HALF = 0.5;
+/** The least distance from their eyes their body stands at, in metres: a menu on the wrist is nearer than that. */
+const BESIDE_LEAST = 1.2;
+
+/** Their whole body beside the headset's menu, while it shows `section` (`LookBeside`). */
+function createLookBeside(section: string, now: () => Look, opts: LookEditorOptions): LookBeside {
+  const group = new THREE.Group();
+  group.name = "your-look-beside";
+  group.visible = false;
+  let docent: { key: string; figure: DocentFigure } | null = null;
+  /** Their own model, while it stands here in place of the Docent. */
+  let model: THREE.Object3D | null = null;
+  let standing = false;
+  let idle = 0;
+  const head = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const toward = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const dropModel = () => {
+    if (model) group.remove(model);
+    model = null;
+  };
+  const takeAway = () => {
+    standing = false;
+    group.visible = false;
+    dropModel();
+  };
+  return {
+    group,
+    update(dt, con, camera, floor) {
+      if (!(con.open && con.section === section)) {
+        if (standing) takeAway();
+        // Let go a few seconds after it was last shown, as the small view is: nothing kept while the menu is elsewhere.
+        idle += dt;
+        if (docent && idle * 1000 > PREVIEW_LET_GO_MS) {
+          group.remove(docent.figure.group);
+          docent.figure.dispose();
+          docent = null;
+        }
+        return;
+      }
+      idle = 0;
+      camera.getWorldPosition(head);
+      con.group.getWorldPosition(at);
+      // The menu faces their eyes, its +Z toward them: its −X is their left, the side away from the chat panel.
+      left.set(-1, 0, 0).applyQuaternion(con.group.getWorldQuaternion(turn));
+      left.y = 0;
+      if (left.lengthSq() < 1e-6) left.set(-1, 0, 0);
+      left.normalize();
+      toward.set(at.x - head.x, 0, at.z - head.z);
+      const far = toward.length();
+      if (far < 1e-6) toward.set(-left.z, 0, left.x);
+      toward.normalize();
+      const reach = Math.max(far, BESIDE_LEAST);
+      const x = head.x + toward.x * reach + left.x * (MENU_HALF + LOOK_BESIDE_GAP);
+      const z = head.z + toward.z * reach + left.z * (MENU_HALF + LOOK_BESIDE_GAP);
+      group.position.set(x, floor, z);
+      // Facing them: a body's front is its −Z, as the Docent's file and a model of one's own are made.
+      group.rotation.set(0, Math.atan2(x - head.x, z - head.z), 0);
+      const own = opts.model?.() ?? null;
+      if (own) {
+        if (model !== own) {
+          dropModel();
+          group.add(own);
+          model = own;
+        }
+        if (docent) docent.figure.group.visible = false;
+      } else {
+        dropModel();
+        // The Docent's one file, as everywhere: nothing stands until it has come.
+        if (!docentFileNow()) {
+          void docentFile();
+          group.visible = false;
+          standing = false;
+          return;
+        }
+        const look = now();
+        const key = docentKey(look);
+        if (docent?.key !== key) {
+          if (docent) {
+            group.remove(docent.figure.group);
+            docent.figure.dispose();
+          }
+          docent = { key, figure: createDocent(look) };
+          group.add(docent.figure.group);
+        }
+        const f = docent.figure;
+        const size = opts.size?.() ?? null;
+        if (f.size !== size) f.setSize(size);
+        f.head.position.set(0, size ? size.eye : DOCENT_STANDING_EYES, 0);
+        f.head.rotation.set(0, 0, 0);
+        paintScreens(f, look, opts.pictures?.() ?? {});
+        f.group.visible = true;
+        f.step(dt, 0);
+      }
+      standing = true;
+      group.visible = true;
+    },
+    info: () => ({ standing, body: !standing ? null : model ? "model" : "docent", shell: standing && !model && docent ? (JSON.parse(docent.key) as string[])[0]! : null, at: [group.position.x, group.position.y, group.position.z], facing: group.rotation.y }),
+  };
+}
+
 /** The colours a shell, a trim and a glow may be picked from, by name. Any other colour of theirs is shown first. */
 const SHELLS: [string, string][] = [["Ink", "#1c2530"], ["Slate", "#3a4655"], ["Navy", "#1f3a68"], ["Teal", "#1e6b6b"], ["Forest", "#2f5a32"], ["Olive", "#5c6234"], ["Rust", "#8a3f1f"], ["Wine", "#6b1f3a"], ["Plum", "#4b2a66"], ["Sand", "#b89b6a"], ["Bone", "#d9d2c3"], ["Snow", "#eef1f4"]];
 const GLOWS: [string, string][] = [["Mint", "#47f5a1"], ["Cyan", "#3fd2ff"], ["Sky", "#7aa8ff"], ["Violet", "#b07cff"], ["Pink", "#ff5fa2"], ["Red", "#ff4d4d"], ["Orange", "#ff9a3c"], ["Amber", "#ffc93c"], ["Lime", "#b6f23c"], ["Gold", "#ffe14d"], ["Ice", "#d6f5ff"], ["White", "#ffffff"]];
@@ -170,7 +309,7 @@ const SCREEN_WORDS: Record<string, string> = { picture: "Your picture", banner: 
  * "Your look", a section of the menu: the visitor's own body, live, and its choices. Saved only through `save`, the
  * page's own store. Returns a way to draw it again (where the look kept, or their model, changed under it).
  */
-export function addLookEditor(controls: Controls, opts: LookEditorOptions): { refresh(): void; preview: LookPreview } {
+export function addLookEditor(controls: Controls, opts: LookEditorOptions): { refresh(): void; preview: LookPreview; beside: LookBeside } {
   const section = "your-look";
   const preview = createLookPreview();
   // Drawn only while the menu is up: whatever draws the menu may ask for its card between frames, and nothing is
@@ -271,9 +410,11 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       picture: "",
       color: "",
       now: [],
-      draw: () => (menuUp ? preview.turning(now(), { model: opts.model?.() ?? null, ...(opts.pictures?.() ?? {}) }) : null),
+      // In a headset their whole body stands beside the menu instead (`beside`): no small view as well.
+      ...(controls.moving() === "headset" ? {} : { draw: () => (menuUp ? preview.turning(now(), { model: opts.model?.() ?? null, ...(opts.pictures?.() ?? {}) }) : null) }),
     }),
   });
   refresh();
-  return { refresh, preview };
+  const beside = createLookBeside(section, now, opts);
+  return { refresh, preview, beside };
 }
