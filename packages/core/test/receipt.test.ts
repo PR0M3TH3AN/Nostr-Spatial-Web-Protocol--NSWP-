@@ -27,7 +27,7 @@ describe("a receipt: who bought what, and until when", () => {
   });
 
   it("reads one bought for good, and one bought for a time", () => {
-    expect(read(receipt(), { listing: LISTING, buyer: BUYER, now: T + 10 })).toEqual({ ok: true, receipt: { issuer: SERVICE, listing: LISTING, buyer: BUYER, seller: SELLER, issuedAt: T, expiresAt: null, fulfillment: "ful-1" } });
+    expect(read(receipt(), { listing: LISTING, buyer: BUYER, now: T + 10 })).toEqual({ ok: true, receipt: { issuer: SERVICE, listing: LISTING, buyer: BUYER, seller: SELLER, issuedAt: T, expiresAt: null, fulfillment: "ful-1", form: 1, acquired: "bought", paidBy: null, maker: null, platformTerms: null, giftFrom: null, grantedBy: null } });
     const term = receipt({ accessPolicy: { kind: "term-v1", expiresAt: T + 86400 } });
     expect(read(term, { now: T + 100 })).toMatchObject({ ok: true, receipt: { expiresAt: T + 86400 } });
     // On the second it stops, it has stopped.
@@ -112,5 +112,45 @@ describe("a receipt: who bought what, and until when", () => {
     expect(readSignerReply(signerMessage({ t: "receipt", id: "h1", receipt: e }))).toEqual({ t: "receipt", id: "h1", receipt: e });
     expect(readSignerReply(signerMessage({ t: "none", id: "h1" }))).toEqual({ t: "none", id: "h1" });
     expect(readSignerReply({ ...signerMessage({ t: "none", id: "b1" }), t: "bought", receipt: "yes" })).toBeNull();
+  });
+});
+
+describe("a receipt in its second form (BitUnlock main 60b05ed)", () => {
+  const second = (more: Record<string, unknown> = {}) => ({
+    schemaVersion: 2, protocolVersion: "seller-unlock-service-v1", accessPolicy: "perpetual-v1", status: "active", acquired: "bought", paidBy: "ecash",
+    holderPubkey: BUYER, tenantId: "tenant_test_000001", sellerPubkey: pk(7), makerPubkey: SELLER, platformTerms: "7".repeat(64),
+    productCoordinate: LISTING, orderId: "order_test_0000000001", fulfillmentId: "ful-2-0001", claimEpoch: 1, shareMarks: ["a".repeat(64)], issuedAt: T,
+    // The first form's own words, which the second doesn't have: an ecash sale names no payment hash, and no buyerPubkey.
+    paymentHashes: undefined, buyerPubkey: undefined, ...more,
+  });
+  const v2 = (doc: Record<string, unknown>, d = `bitunlock:entitlement:v2:${String(doc.fulfillmentId)}`) => receipt(doc, { d });
+
+  it("reads a sale through a platform: the holder, the platform as seller, the maker whose note it is", () => {
+    const r = read(v2(second()), { listing: LISTING, buyer: BUYER, now: T + 10 });
+    expect(r).toMatchObject({ ok: true, receipt: { form: 2, buyer: BUYER, seller: pk(7), maker: SELLER, platformTerms: "7".repeat(64), acquired: "bought", paidBy: "ecash" } });
+  });
+
+  it("is asked about by its holder, not a buyerPubkey, which the second form doesn't have", () => {
+    expect(read(v2(second()), { buyer: pk(9) })).toEqual({ ok: false, why: "other-buyer" });
+    expect(read(v2(second({ holderPubkey: undefined, buyerPubkey: BUYER })))).toEqual({ ok: false, why: "not-a-receipt" });
+  });
+
+  it("takes a coordinate only under the maker's key through a platform, and the seller's otherwise", () => {
+    expect(read(v2(second({ productCoordinate: `30078:${pk(7)}:a-day-pass` }))).ok).toBe(false);
+    expect(read(v2(second({ makerPubkey: undefined, platformTerms: undefined }))).ok).toBe(false);
+    expect(read(v2(second({ makerPubkey: undefined, platformTerms: undefined, sellerPubkey: SELLER }))).ok).toBe(true);
+  });
+
+  it("names the thing itself through a platform, by its own kind, and a listing of kind 30078 otherwise", () => {
+    const HAT = `37303:${SELLER}:a-hat`;
+    expect(read(v2(second({ productCoordinate: HAT })), { listing: HAT })).toMatchObject({ ok: true, receipt: { listing: HAT, maker: SELLER } });
+    expect(read(v2(second({ productCoordinate: HAT, makerPubkey: undefined, platformTerms: undefined, sellerPubkey: SELLER }))).ok).toBe(false);
+    expect(read(receipt({ productCoordinate: HAT })).ok).toBe(false);
+    expect(read(v2(second({ productCoordinate: `1:${SELLER}:a-hat` }))).ok).toBe(false);
+  });
+
+  it("refuses a second form under the first form's name, and the first form under the second's", () => {
+    expect(read(v2(second(), "bitunlock:entitlement:v1:ful-2-0001"))).toEqual({ ok: false, why: "not-a-receipt" });
+    expect(read(receipt({}, { d: "bitunlock:entitlement:v2:ful-1" }))).toEqual({ ok: false, why: "not-a-receipt" });
   });
 });

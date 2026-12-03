@@ -15,6 +15,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { readPlatforms, readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
 import { cleanStock, stocks } from "../packages/core/src/stock.js";
+import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
 import { LEAST_PRICE_SATS, readListing, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -1782,6 +1783,144 @@ const files: Record<string, unknown> = {
     play,
     itemLists,
     checking,
+  };
+}
+
+// ---- Receipts, in both forms (protocol/10-identity.md, "Tips, buying, and receipts"): what a kit believes. The second
+// form's three examples are BitUnlock's own, copied as they are from its main 60b05ed (`test-vectors/entitlement-v2.json`),
+// so the kit and the service are checked against the same documents. Signed here by a test service passed in as the
+// one believed (`issuers`): nothing here can sign as BitUnlock.
+{
+  const ISSUER_KEY = sha256(utf8ToBytes("nswp test vector receipt service"));
+  const issuer: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(ISSUER_KEY) };
+  const NOW = 1796400000;
+  const BITUNLOCK = {
+    "platformLightningSale": {
+      "schemaVersion": 2,
+      "protocolVersion": "seller-unlock-service-v1",
+      "accessPolicy": "perpetual-v1",
+      "status": "active",
+      "acquired": "bought",
+      "paidBy": "lightning",
+      "holderPubkey": "3333333333333333333333333333333333333333333333333333333333333333",
+      "tenantId": "tenant_vector_000001",
+      "sellerPubkey": "2222222222222222222222222222222222222222222222222222222222222222",
+      "makerPubkey": "4444444444444444444444444444444444444444444444444444444444444444",
+      "platformTerms": "7777777777777777777777777777777777777777777777777777777777777777",
+      "productCoordinate": "30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
+      "orderId": "order_test_000000002",
+      "fulfillmentId": "fulfillment_platform_lightning_0001",
+      "claimEpoch": 202612,
+      "paymentHashes": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      ],
+      "shareMarks": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      ],
+      "feeRate": {
+        "feeBps": 100,
+        "minimumSats": 1,
+        "maximumSats": 5000
+      },
+      "issuedAt": 1796300000
+    },
+    "ecashGift": {
+      "schemaVersion": 2,
+      "protocolVersion": "seller-unlock-service-v1",
+      "accessPolicy": {
+        "kind": "term-v1",
+        "expiresAt": 1798892000
+      },
+      "status": "active",
+      "acquired": "bought",
+      "paidBy": "ecash",
+      "holderPubkey": "3333333333333333333333333333333333333333333333333333333333333333",
+      "giftFrom": "5555555555555555555555555555555555555555555555555555555555555555",
+      "tenantId": "tenant_vector_000001",
+      "sellerPubkey": "2222222222222222222222222222222222222222222222222222222222222222",
+      "makerPubkey": "4444444444444444444444444444444444444444444444444444444444444444",
+      "platformTerms": "7777777777777777777777777777777777777777777777777777777777777777",
+      "productCoordinate": "30078:4444444444444444444444444444444444444444444444444444444444444444:skin-001",
+      "orderId": "order_test_000000003",
+      "fulfillmentId": "fulfillment_ecash_gift_000001",
+      "claimEpoch": 202612,
+      "shareMarks": [
+        "9331afca867c5e60df9b8b8758e0ef15453ae7a01cdb1d6b25bcc0114be2cf31",
+        "fa0f59d2a12beed94b3526544cd87b3510b5f1ecc80bd5d6795efe0efea8625f",
+        "2ed17a48d136751c48338942937e7b76c984de21cdd09d8d8d66f129cd5cb20c"
+      ],
+      "feeRate": {
+        "feeBps": 100,
+        "minimumSats": 1,
+        "maximumSats": 5000
+      },
+      "issuedAt": 1796300000
+    },
+    "grant": {
+      "schemaVersion": 2,
+      "protocolVersion": "seller-unlock-service-v1",
+      "accessPolicy": "perpetual-v1",
+      "status": "active",
+      "acquired": "granted",
+      "holderPubkey": "3333333333333333333333333333333333333333333333333333333333333333",
+      "grantedBy": "6666666666666666666666666666666666666666666666666666666666666666",
+      "tenantId": "tenant_vector_000001",
+      "sellerPubkey": "2222222222222222222222222222222222222222222222222222222222222222",
+      "productCoordinate": "30078:2222222222222222222222222222222222222222222222222222222222222222:world-invite-001",
+      "orderId": "grant_test_000000001",
+      "fulfillmentId": "fulfillment_grant_00000001",
+      "claimEpoch": 202612,
+      "shareMarks": [],
+      "issuedAt": 1796300000
+    }
+  } as const;
+  const firstForm = { schemaVersion: 1, protocolVersion: "seller-unlock-service-v1", accessPolicy: "perpetual-v1", status: "active", buyerPubkey: "3".repeat(64), tenantId: "tenant_vector_000001", sellerPubkey: "2".repeat(64), productCoordinate: `30078:${"2".repeat(64)}:museum-day-pass`, orderId: "order_test_000000001", fulfillmentId: "fulfillment_first_form_0001", claimEpoch: 202611, issuedAt: 1796300000 };
+  const signed = (doc: Record<string, unknown>, d = `bitunlock:entitlement:v${doc.schemaVersion}:${String(doc.fulfillmentId)}`) => finalizeEvent({ kind: 30078, created_at: 1796300000, tags: [["d", d]], content: JSON.stringify(doc) }, ISSUER_KEY, AUX);
+  const without = (doc: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(doc).filter(([k]) => !keys.includes(k)));
+  const sale = BITUNLOCK.platformLightningSale as unknown as Record<string, unknown>;
+  const gift = BITUNLOCK.ecashGift as unknown as Record<string, unknown>;
+  const grant = BITUNLOCK.grant as unknown as Record<string, unknown>;
+  const cases = [
+    { name: "first_form", description: "The first form: a thing sold by its seller, whose key is in its coordinate.", event: signed(firstForm) },
+    { name: "a_platform_sale_over_lightning", description: "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the maker's own note.", event: signed(sale) },
+    { name: "an_ecash_gift_for_a_time", description: "BitUnlock's own example: a skin given as a gift, paid in ecash, for a time. Its holder is who it was given to, and who gave it is named.", event: signed(gift) },
+    { name: "a_grant", description: "BitUnlock's own example: an invitation, granted with no price.", event: signed(grant) },
+    { name: "the_gift_run_out", description: "The gift, read after its time is up.", event: signed(gift), now: 1798892000 },
+    { name: "the_second_form_under_the_first_name", description: "A receipt filed under another form's name is not that receipt.", event: signed(sale, `bitunlock:entitlement:v1:${String(sale.fulfillmentId)}`) },
+    { name: "a_platform_sale_whose_coordinate_is_the_platform", description: "Through a platform, the note sold is the maker's own: a coordinate under any other key is not this receipt.", event: signed({ ...sale, productCoordinate: `30078:${String(sale.sellerPubkey)}:hat-001` }) },
+    { name: "a_maker_with_no_terms", description: "A maker and the terms sold under are both named, or neither.", event: signed(without(sale, "platformTerms")) },
+    { name: "a_sale_with_no_share_marks", description: "A sale has a mark for each payment.", event: signed({ ...sale, shareMarks: [] }) },
+    { name: "lightning_with_no_payment_hashes", description: "A Lightning sale names its payment hashes.", event: signed(without(sale, "paymentHashes")) },
+    { name: "a_grant_that_was_paid", description: "A grant says nothing of paying.", event: signed({ ...grant, paidBy: "ecash" }) },
+    { name: "a_grant_with_no_granter", description: "A grant names who granted it.", event: signed(without(grant, "grantedBy")) },
+    { name: "a_third_form", description: "A form this doesn't know is not read at all.", event: signed({ ...sale, schemaVersion: 3 }, `bitunlock:entitlement:v2:${String(sale.fulfillmentId)}`) },
+    // Through a platform, the thing's own note is the listing (the orchestrator, 2026-12-03, "(A)"): a hat's receipt
+    // names the hat, 37303:<maker>:<d>. BitUnlock's own examples are to change to this; until then, this one is theirs
+    // with only its coordinate changed.
+    { name: "a_hat_sold_through_a_platform", description: "Through a platform the receipt names the thing itself, by its own kind: a hat, 37303 under the maker's key.", event: signed({ ...sale, productCoordinate: `37303:${String(sale.makerPubkey)}:hat-001` }) },
+    { name: "a_thing_of_its_own_kind_with_no_maker", description: "A thing's own kind is taken only through a platform: sold by its seller, the listing is kind 30078.", event: signed({ ...grant, productCoordinate: `37300:${String(grant.sellerPubkey)}:world-invite-001` }) },
+    { name: "the_first_form_with_a_things_own_kind", description: "Nor in the first form.", event: signed({ ...firstForm, productCoordinate: `37303:${"2".repeat(64)}:a-hat` }) },
+  ].map((v) => ({ ...v, now: v.now ?? NOW, expect: readReceipt(v.event, { issuers: [issuer], now: v.now ?? NOW }) }));
+  const by = (name: string) => cases.find((v) => v.name === name)!.expect;
+  const good = (name: string) => by(name) as { ok: true; receipt: Record<string, unknown> };
+  expectEqual("receipts/first_form", good("first_form").receipt.form, 1);
+  expectEqual("receipts/a_platform_sale_over_lightning", [good("a_platform_sale_over_lightning").receipt.seller, good("a_platform_sale_over_lightning").receipt.maker, good("a_platform_sale_over_lightning").receipt.paidBy, good("a_platform_sale_over_lightning").receipt.buyer], ["2".repeat(64), "4".repeat(64), "lightning", "3".repeat(64)]);
+  expectEqual("receipts/an_ecash_gift_for_a_time", [good("an_ecash_gift_for_a_time").receipt.giftFrom, good("an_ecash_gift_for_a_time").receipt.expiresAt], ["5".repeat(64), 1798892000]);
+  expectEqual("receipts/a_grant", [good("a_grant").receipt.acquired, good("a_grant").receipt.grantedBy, good("a_grant").receipt.paidBy, good("a_grant").receipt.maker], ["granted", "6".repeat(64), null, null]);
+  expectEqual("receipts/the_gift_run_out", by("the_gift_run_out"), { ok: false, why: "run-out" });
+  expectEqual("receipts/a_hat_sold_through_a_platform", [good("a_hat_sold_through_a_platform").receipt.listing, good("a_hat_sold_through_a_platform").receipt.maker], [`37303:${"4".repeat(64)}:hat-001`, "4".repeat(64)]);
+  for (const name of ["the_second_form_under_the_first_name", "a_platform_sale_whose_coordinate_is_the_platform", "a_maker_with_no_terms", "a_sale_with_no_share_marks", "lightning_with_no_payment_hashes", "a_grant_that_was_paid", "a_grant_with_no_granter", "a_third_form", "a_thing_of_its_own_kind_with_no_maker", "the_first_form_with_a_things_own_kind"]) expectEqual(`receipts/${name}`, by(name), { ok: false, why: "not-a-receipt" });
+  files["receipts.json"] = {
+    description:
+      "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main 60b05ed (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
+    issuer: { ...issuer, secretKey: bytesToHex(ISSUER_KEY), label: "nswp test vector receipt service" },
+    cases,
   };
 }
 
