@@ -50,14 +50,33 @@ The commands below are written as `nswp`.
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.
 
-5. **Signing.** `sign-item` signs the description with your key and writes a
-   signed event. It needs no network, and publishes nothing.
+5. **Checking it.** `nswp validate` reads the description as a reader will,
+   and says each word that stops it being signed and each word a reader
+   would leave out, by itself and why. With `--model` it checks the model
+   too: that its hash is the one named, that it is within the budget, and
+   that it measures the size the description says.
+
+   ```bash
+   nswp validate lantern.item.json --model lantern.glb
+   ```
+
+6. **Signing.** `sign-item` signs the description with your key and writes a
+   signed event. It needs no network, and publishes nothing. It refuses a
+   description `validate` refuses, with the same words. Once signed, it says
+   the item's coordinate (`37303:<your key's public half>:<d>`) and its
+   address (`naddr1…`), which is what the Bag takes.
 
    ```bash
    nswp sign-item lantern.item.json --key-file ~/keys/nswp-items.key --out lantern.event.json
    ```
 
-6. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
+   For an item signed already, `nswp address` says the same two lines.
+
+   ```bash
+   nswp address lantern.event.json
+   ```
+
+7. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
    event to public relays (nos.lol, relay.primal.net, relay.snort.social,
    nostr.mom, unless `--relays` names others). It publishes to public relays,
    for good. It asks nothing first.
@@ -66,8 +85,8 @@ The commands below are written as `nswp`.
    nswp publish lantern.event.json
    ```
 
-7. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
-   address (`naddr1…`), and "Hold" puts it in your hand in any world whose
+8. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
+   address (`naddr1…`, as `sign-item` and `nswp address` say it), and "Hold" puts it in your hand in any world whose
    items rule lets it (`allowed` or `play`, NSWP-17).
 
 ## The budget
@@ -214,12 +233,9 @@ in.
 
 ## Where the kit stops
 
-- **Trying an item before it is signed and published:** no command does it.
-- **Checking a description by itself:** `nswp validate` doesn't take items.
-- **Which word is wrong:** `sign-item` doesn't say which word it refused.
-- **The address:** nothing prints an item's `naddr1…` to put in a bag.
-
-All four are in [items-made-by-strangers](backlog/items-made-by-strangers.md).
+- **Trying an item before it is signed and published:** no command does it
+  yet. It is planned, in [items-made-by-strangers](backlog/items-made-by-strangers.md):
+  an unsigned item held in a world on your own machine, seen only by you.
 
 - **Script asks NSWP-17 names that aren't built:** glowing, changing its own
   state, saying what happened to the world. They are in the same entry.

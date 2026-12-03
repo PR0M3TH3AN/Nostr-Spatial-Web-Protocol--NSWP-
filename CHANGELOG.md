@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A stranger's first item: checked word by word, and its address said** (docs/backlog/items-made-by-strangers.md, slice 2; `packages/core/src/item.ts`, `packages/cli/src/index.ts`).
+  - New in core: `itemProblems(input)` → `{ errors, warnings }`. Each is an `Issue` (`code`, `path`, a `message` for the maker): every word that stops a description being signed, and every word a reader would leave out alone. `buildItem` is null exactly where it finds an error, and it no longer throws on a malformed list.
+  - `nswp validate` takes an item's description, or its signed note. With `--model <file.glb>` it also checks the model: its hash, within the budget, and the size it measures.
+  - `nswp sign-item` says each word it refuses, and signs nothing then. Once signed, it says the coordinate and the `naddr1…` the Bag takes, to stderr where the note itself goes to stdout.
+  - New: `nswp address <event.json> [--relays …]` gives the same two lines for a signed item, world or list.
+  - Vectors: `items.json` `checking` (10 cases).
+  - Docs: `docs/making-an-item.md` (steps 5 and 6), the make-an-item skill (newer than 0.116.0, with a command to check the world's kit).
+
 - **`sign-as … tessera-release`: the kit's plugin published by the official key** (docs/backlog/kit-plugin-on-tessera.md; `scripts/sign-as.mjs`, `scripts/release-all.mjs`).
   - `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]` runs `tessera release` with the checked key in Tessera's own `TESSERA_SEC`. Tessera reads that before its configured identity, which is never read or written. A `TESSERA_SEC` or `NOSTR_SECRET_KEY` it was run with is not passed on.
   - It has the same key checks as signing. It takes only `--version` (which must be the folder's `plugin.json`'s) and `--changelog`.

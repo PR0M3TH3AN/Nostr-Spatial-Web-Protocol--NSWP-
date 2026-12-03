@@ -11,6 +11,7 @@
 import { cleanLine } from "./chat.js";
 import { getTags, isHex64, type EventTemplate, type NostrEvent } from "./event.js";
 import { ITEM_KIND } from "./layout.js";
+import type { Issue } from "./result.js";
 
 export const ITEM_LIMITS = {
   title: 60,
@@ -450,11 +451,176 @@ function readSend(t: string[]): ItemSend | null {
   return send;
 }
 
+/** Why a file an item names can't be used, in words for its maker, or null where it can. */
+function fileProblem(file: unknown): string | null {
+  if (!file || typeof file !== "object") return "must be { url, sha256 }: where the file is, and its SHA-256";
+  const { url, sha256 } = file as { url?: unknown; sha256?: unknown };
+  if (typeof url !== "string" || !url) return "has no url";
+  if (url.length > ITEM_LIMITS.url) return `has a url longer than ${ITEM_LIMITS.url} characters`;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return `has a url that isn't an address (${JSON.stringify(url.slice(0, 60))})`;
+  }
+  if (u.protocol !== "https:") return "must be at an https address, so that any world can fetch it";
+  if (u.username || u.password) return "has a name or password in its url";
+  if (!isHex64(sha256)) return "needs its sha256: 64 lower-case hex characters, the hash of the file's bytes";
+  return null;
+}
+
+const isPoint = (p: unknown): p is [number, number, number] => itemPoint(p);
+const isSize = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && within(x));
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const SIDES = `three numbers, width, height and depth in metres, each more than 0 and at most ${ITEM_LIMITS.metres}`;
+
+/**
+ * Everything wrong with an item's description, word by word, in words for its maker (protocol/17-items.md). `errors`
+ * are what stop it being signed at all: `buildItem` is null exactly where there is one. `warnings` are what a reader
+ * would leave out alone and the rest kept: an unknown behaviour, more sounds than it may have, words cut to fit. It
+ * never throws, whatever it is given.
+ */
+export function itemProblems(input: unknown): { errors: Issue[]; warnings: Issue[] } {
+  const errors: Issue[] = [];
+  const warnings: Issue[] = [];
+  const bad = (path: string, code: string, message: string) => void errors.push({ code, path, message: `${path} ${message}` });
+  const warn = (path: string, code: string, message: string) => void warnings.push({ code, path, message: `${path} ${message}` });
+  if (!isObject(input)) return (bad("item", "not-an-item", "must be an object: { d, title, model, size, … }"), { errors, warnings });
+  const o = input as Partial<Record<keyof ItemInput, unknown>>;
+  const cut = (path: string, text: unknown, chars: number) => {
+    if (typeof text === "string" && cleanLine(text, chars) !== text.replace(/\s+/g, " ").trim()) warn(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
+  };
+  const list = (path: string, v: unknown, most: number): unknown[] => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) return (bad(path, "not-a-list", "must be a list"), []);
+    if (v.length > most) warn(path, "too-many", `has ${v.length}, and only the first ${most} are read`);
+    return v.slice(0, most);
+  };
+  const object = (path: string, v: unknown): Record<string, unknown> => {
+    if (v === undefined) return {};
+    if (!isObject(v)) return (bad(path, "not-an-object", "must be an object"), {});
+    return v;
+  };
+
+  if (typeof o.d !== "string" || !NAME.test(o.d)) bad("d", "name", "is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit");
+  if (!cleanLine(o.title, ITEM_LIMITS.title)) bad("title", "title", "is what it is called, and it has none");
+  else cut("title", o.title, ITEM_LIMITS.title);
+  if (o.summary !== undefined && typeof o.summary !== "string") warn("summary", "not-words", "isn't words, and is left out");
+  else cut("summary", o.summary, ITEM_LIMITS.summary);
+  const modelWhy = fileProblem(o.model);
+  if (modelWhy) bad("model", "file", modelWhy);
+  if (o.thumb !== undefined) {
+    const why = fileProblem(o.thumb);
+    if (why) bad("thumb", "file", why);
+  }
+  const sized = isSize(o.size);
+  if (!sized) bad("size", "size", `is its box: ${SIDES}`);
+
+  list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
+    const at = `colliders[${i}]`;
+    const ok =
+      isObject(c) &&
+      isPoint(c.centre) &&
+      (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
+    if (!ok) bad(at, "collider", `must be a box (centre, size), a sphere (centre, radius) or a capsule (centre, radius, height), every number in metres within ${ITEM_LIMITS.metres}`);
+  });
+
+  const clips = object("clips", o.clips);
+  for (const [moment, clip] of Object.entries(clips)) {
+    if (!(ITEM_MOMENTS as readonly string[]).includes(moment)) warn(`clips.${moment}`, "unknown", `isn't a moment (${ITEM_MOMENTS.join(", ")}), and is left out`);
+    else if (typeof clip !== "string" || !clipOk(moment, clip)) bad(`clips.${moment}`, "clip", moment === "rounds" ? "names an animation with one # for how many are left, at most 64 characters" : "names an animation in its model: letters, digits, spaces, dots, hyphens and _, at most 64");
+  }
+  for (const [path, v, known] of [
+    ["behaviors", o.behaviors, ITEM_BEHAVIORS],
+    ["fits", o.fits, ITEM_FITS],
+  ] as const) {
+    list(path, v, Infinity).forEach((b, i) => {
+      if (!(known as readonly unknown[]).includes(b)) warn(`${path}[${i}]`, "unknown", `${JSON.stringify(b)} isn't one a reader knows (${known.join(", ")}), and is left out`);
+    });
+  }
+  if (o.use !== undefined && o.use !== "anyone" && o.use !== "granted") warn("use", "unknown", "is anyone or granted; anything else is read as anyone");
+  if (o.guests !== undefined && typeof o.guests !== "boolean") warn("guests", "unknown", "is false, or left out; anything else is read as left out");
+  if (o.script !== undefined) {
+    const why = fileProblem(o.script);
+    if (why) bad("script", "file", why);
+  }
+
+  const soundsGiven = object("sounds", o.sounds);
+  const soundNames = Object.keys(soundsGiven);
+  if (soundNames.length > ITEM_LIMITS.sounds) warn("sounds", "too-many", `has ${soundNames.length}, and only the first ${ITEM_LIMITS.sounds} are read`);
+  for (const name of soundNames.slice(0, ITEM_LIMITS.sounds)) {
+    if (!PLAIN.test(name)) bad(`sounds.${name}`, "plain-name", "is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+    const why = fileProblem(soundsGiven[name]);
+    if (why) bad(`sounds.${name}`, "file", why);
+  }
+
+  const sendsGiven = list("sends", o.sends, ITEM_LIMITS.sends);
+  sendsGiven.forEach((x, i) => {
+    const at = `sends[${i}]`;
+    if (!isObject(x)) return bad(at, "send", "must be { name, model, size, … }");
+    if (typeof x.name !== "string" || !PLAIN.test(x.name)) bad(`${at}.name`, "plain-name", "is a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+    const why = fileProblem(x.model);
+    if (why) bad(`${at}.model`, "file", why);
+    if (!isSize(x.size)) bad(`${at}.size`, "size", `is its box: ${SIDES}`);
+    for (const m of SEND_MOMENTS) if (x[m] !== undefined && (typeof x[m] !== "string" || !PLAIN.test(x[m] as string))) bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
+    if (x.trail !== undefined && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail)) bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
+    for (const k of FLIGHT_KEYS) if (x[k] !== undefined && !flightOk(k, x[k])) bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+  });
+  const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => (isObject(x) ? x.name : undefined)) : []);
+  const roundsOf = new Set<unknown>();
+  list("rounds", o.rounds, Infinity).forEach((r, i) => {
+    const at = `rounds[${i}]`;
+    if (!isObject(r)) return bad(at, "rounds", "must be { of, count, reload?, every? }");
+    if (!sentNames.has(r.of)) bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
+    else if (roundsOf.has(r.of)) bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
+    roundsOf.add(r.of);
+    if (!roundsOk(r as unknown as ItemRounds)) bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+  });
+  const plays = object("plays", o.plays);
+  for (const [moment, sound] of Object.entries(plays)) {
+    if (moment === "rounds" || !(ITEM_MOMENTS as readonly string[]).includes(moment)) {
+      warn(`plays.${moment}`, "unknown", "isn't a moment a sound goes with, and is left out");
+      continue;
+    }
+    if (typeof sound !== "string" || !PLAIN.test(sound) || !isObject(soundsGiven) || soundsGiven[sound] === undefined) bad(`plays.${moment}`, "sound", "names one of its own sounds (sounds) by its plain word");
+  }
+  list("effects", o.effects, ITEM_LIMITS.sends).forEach((e, i) => {
+    if (!isObject(e) || typeof e.of !== "string" || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || (e.take as number) < 1 || (e.take as number) > 5) bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
+  });
+  const does = object("does", o.does);
+  for (const press of ["use", "second"] as const) cut(`does.${press}`, does[press], ITEM_LIMITS.label);
+  if (o.aim !== undefined) {
+    const a = o.aim as { at?: unknown; zoom?: unknown };
+    if (!isObject(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1)) bad("aim", "aim", `is { at: a point within ${ITEM_LIMITS.metres} m, zoom: more than 0 and at most 1 }`);
+  }
+  list("tints", o.tints, ITEM_LIMITS.tints).forEach((t, i) => {
+    if (!isObject(t) || typeof t.slot !== "string" || !PLAIN.test(t.slot) || !cleanLine(t.label, ITEM_LIMITS.label) || typeof t.color !== "string" || !HEX.test(t.color)) bad(`tints[${i}]`, "tint", "is { slot: a plain word, label: a few words, color: \"#rrggbb\" }");
+  });
+  if (o.grips !== undefined || o.carry !== undefined || o.muzzle !== undefined) {
+    // Held against its box: only once its size and shapes can be read.
+    const colliders = Array.isArray(o.colliders) ? o.colliders : [];
+    const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size as [number, number, number], colliders: colliders.slice(0, ITEM_LIMITS.colliders) as ItemCollider[] }) : null;
+    if (o.grips !== undefined) {
+      if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips) bad("grips", "grips", `is one grip, or two`);
+      else
+        o.grips.forEach((g, i) => {
+          if (!isObject(g) || !(ITEM_CLOSES as readonly unknown[]).includes(g.close) || !box || !gripOk(g as unknown as ItemGrip, box)) bad(`grips[${i}]`, "grip", `is { at, palm, fingers, close: ${ITEM_CLOSES.join(" | ")} }, at most ${ITEM_LIMITS.gripReach} m outside its box, its palm and fingers at least ${ITEM_LIMITS.gripApart}° apart`);
+        });
+    }
+    if (o.carry !== undefined && !(ITEM_CARRIES as readonly unknown[]).includes(o.carry)) bad("carry", "carry", `is one of ${ITEM_CARRIES.join(", ")}`);
+    if (o.muzzle !== undefined && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0)) bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
+  }
+  cut("license", o.license, 40);
+  return { errors, warnings };
+}
+
 /**
  * An item's description, ready to be signed by its maker. Null if anything in it couldn't be used: a name that
  * isn't one, no title, a file that isn't an `https` address with a hash, or a size out of bounds.
  */
 export function buildItem(o: ItemInput & { now: number }): EventTemplate | null {
+  // Whatever stops it, said word by word by itemProblems: null exactly where that finds an error.
+  if (itemProblems(o).errors.length) return null;
   const title = cleanLine(o.title, ITEM_LIMITS.title);
   const model = cleanFile(o.model?.url, o.model?.sha256);
   if (typeof o.d !== "string" || !NAME.test(o.d) || !title || !model || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every(within)) return null;
