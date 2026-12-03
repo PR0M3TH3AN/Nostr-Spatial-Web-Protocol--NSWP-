@@ -23,6 +23,7 @@ var NSWP = (() => {
   // packages/sdk/src/engine.ts
   var engine_exports = {};
   __export(engine_exports, {
+    DOCENT_POSE_FLOATS: () => DOCENT_POSE_FLOATS,
     KIT: () => KIT,
     VERSION: () => VERSION,
     arrival: () => arrival2,
@@ -37,6 +38,7 @@ var NSWP = (() => {
     consolePixels: () => consolePixels,
     cover: () => cover,
     crossing: () => crossing,
+    docent: () => docent,
     door: () => door,
     doors: () => doors2,
     entryPlace: () => entryPlace,
@@ -58770,11 +58772,11 @@ if (fuv.x <= 1.0) {
       a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? "right" : null });
     };
     const placeHeld = (a) => {
-      const docent = isDocent(a.figure) ? a.figure : null;
+      const docent2 = isDocent(a.figure) ? a.figure : null;
       const thing = a.held;
       const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
-      if (docent && thing && described && !a.model) return docent.hold(thing, howHeld(described));
-      docent?.hold(null);
+      if (docent2 && thing && described && !a.model) return docent2.hold(thing, howHeld(described));
+      docent2?.hold(null);
       if (!thing) return;
       thing.position.set(0.3, -0.12, -0.22);
       thing.quaternion.identity();
@@ -58853,9 +58855,9 @@ if (fuv.x <= 1.0) {
     };
     const dress = (a, look) => {
       const was = a.figure;
-      const docent = wantsDocent() ? docentFileNow() : null;
-      if (docent === void 0) waitForDocent();
-      const figure2 = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : wantsDocent() ? createStandIn(look) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
+      const docent2 = wantsDocent() ? docentFileNow() : null;
+      if (docent2 === void 0) waitForDocent();
+      const figure2 = docent2 ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : wantsDocent() ? createStandIn(look) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
       figure2.head.position.copy(was?.head.position ?? figure2.head.position);
       figure2.head.quaternion.copy(was?.head.quaternion ?? figure2.head.quaternion);
       figure2.head.add(a.label);
@@ -59933,7 +59935,10 @@ if (fuv.x <= 1.0) {
           beam: a.beam?.visible ? a.beam : null,
           holding: a.heldItem ?? "",
           tints: a.tints ?? {},
-          held: a.held ?? null
+          held: a.held ?? null,
+          wearing: a.worn ? a.wornSaid?.item ?? "" : "",
+          wornTints: a.wornSaid?.tints ?? {},
+          worn: a.worn?.model ?? null
         }));
       },
       info() {
@@ -60008,6 +60013,10 @@ if (fuv.x <= 1.0) {
   function onEnginePresence(fn) {
     watchers7.add(fn);
   }
+  var docentAsked = false;
+  function askDocent() {
+    docentAsked = true;
+  }
   function enginePresence() {
     if (presence) return presence;
     const parts3 = engineParts();
@@ -60023,12 +60032,17 @@ if (fuv.x <= 1.0) {
       script: (...a) => engineItemStore().script(...a),
       model: nothing,
       sent: nothing,
+      // A hat, too, is a place and a way it faces here: the engine draws its model on the head.
+      worn: async () => ({ ok: true, model: new Group(), clips: [] }),
       marker: () => new Group(),
       clips: () => []
     };
     presence = createPresence({
-      // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, until it can draw the Docent.
-      figure: "simple",
+      // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
+      // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
+      get figure() {
+        return docentAsked ? "docent" : "simple";
+      },
       scene: world2.scene,
       camera: world2.camera,
       rig: world2.rig,
@@ -67336,6 +67350,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/engine-people.ts
   var on2 = null;
+  var DOCENT_POSE_FLOATS = 232;
   var round = (n, places = 3) => Math.round(n * 10 ** places) / 10 ** places;
   var v = new Vector3();
   var q = new Quaternion();
@@ -67362,7 +67377,90 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       ...tint === "ffffff" ? {} : { tint: `#${tint}` }
     };
   }
-  function personOf(state, p) {
+  var skins = /* @__PURE__ */ new WeakMap();
+  function skinOf(f) {
+    if (skins.has(f)) return skins.get(f);
+    let best = null;
+    let most = 0;
+    f.model.traverse((o) => {
+      const m = o;
+      if (m.isSkinnedMesh && m.geometry.attributes.position.count > most) {
+        most = m.geometry.attributes.position.count;
+        best = m;
+      }
+    });
+    if (best) skins.set(f, best);
+    return best;
+  }
+  var fileBones = null;
+  var bonesNow = () => {
+    if (fileBones) return fileBones;
+    const loaded3 = docentFileNow();
+    if (!loaded3) return null;
+    let skin = null;
+    let most = 0;
+    loaded3.scene.traverse((o) => {
+      const m = o;
+      if (m.isSkinnedMesh && m.geometry.attributes.position.count > most) [most, skin] = [m.geometry.attributes.position.count, m];
+    });
+    if (!skin) return null;
+    const fitted = /* @__PURE__ */ new Set();
+    for (const r of Object.values(loaded3.ranges)) for (const m of r.moves) for (const side of ["left", "right"]) fitted.add(m.replace("<side>", side));
+    return fileBones = { bones: skin.skeleton.bones.map((b) => b.name), fitted: [...fitted] };
+  };
+  function docentPose(skin, fitted) {
+    const bones = skin.skeleton.bones;
+    const out = new Float32Array(DOCENT_POSE_FLOATS + fitted.length * 3);
+    bones.forEach((b, i) => {
+      if (i * 4 + 3 >= 228) return;
+      out.set([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], i * 4);
+    });
+    const hips = bones.find((b) => b.name === "hips") ?? bones[0];
+    if (hips) out.set([hips.position.x, hips.position.y, hips.position.z], 228);
+    fitted.forEach((name, i) => {
+      const b = bones.find((x) => x.name === name);
+      if (b) out.set([b.position.x, b.position.y, b.position.z], DOCENT_POSE_FLOATS + i * 3);
+    });
+    return base642(new Uint8Array(out.buffer));
+  }
+  function screenOf(state, f, material) {
+    const found2 = [];
+    f.model.traverse((o) => {
+      const m = o.material;
+      if (!found2.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found2.push(m.userData.led);
+    });
+    const led = found2[0];
+    const shown4 = led?.ledAtlas.value ?? null;
+    if (!led || !shown4) return null;
+    const image = shown4.image;
+    if (typeof image?.toDataURL === "function") {
+      const key = `${shown4.uuid}:${shown4.version}`;
+      state.boards.set(key, shown4);
+      return { key };
+    }
+    return { tile: led.ledTile.value, columns: led.ledCols.value };
+  }
+  function docentOf(state, p, f, level2) {
+    const skin = skinOf(f);
+    const paint2 = docentPaint(f.look);
+    const out = {
+      figure: "docent",
+      root: { ...placed(f.model), s: round(f.model.scale.x, 4), ...f.seatUnder.visible ? { seat: { ...placed(f.seatUnder), size: [round(f.seatUnder.scale.x), round(f.seatUnder.scale.y), round(f.seatUnder.scale.z)] } } : {} },
+      paint: { shell: `#${paint2.shell.getHexString()}`, trim: `#${paint2.trim.getHexString()}`, glow: `#${paint2.glow.getHexString()}`, finish: paint2.finish },
+      screens: { eye: screenOf(state, f, "eye"), chest: screenOf(state, f, "screen") },
+      level: level2
+    };
+    if (skin) {
+      const pose = docentPose(skin, bonesNow()?.fitted ?? []);
+      if (state.poses.get(p.pubkey) !== pose) out.pose = pose;
+      state.poses.set(p.pubkey, pose);
+    }
+    const hat = p.wearing && p.worn ? engineItemStore().known(p.wearing) : null;
+    if (hat && p.worn) out.hat = { id: p.wearing, model: hat.model.sha256, size: hat.size, tints: Object.fromEntries(hat.tints.map((t) => [t.slot, p.wornTints[t.slot] ?? t.color])), ...placed(p.worn) };
+    return out;
+  }
+  function personOf(state, p, level2 = 0) {
+    const docent2 = state.docent && isDocent(p.figure) ? docentOf(state, p, p.figure, level2) : null;
     let name = state.figureNames.get(p.figure);
     if (!name) {
       name = `f${++state.made}`;
@@ -67375,6 +67473,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       key: p.pubkey,
       name: p.name,
       figure: name,
+      ...docent2 ?? {},
       opacity: round(p.opacity, 2),
       head: placed(p.figure.head),
       body: placed(p.figure.torso),
@@ -67388,7 +67487,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (!state) return {};
     state.figures.clear();
     state.boards.clear();
-    const people2 = state.presence.drawn().map((p) => personOf(state, p));
+    const drawn2 = state.presence.drawn();
+    const eye = state.world.camera.getWorldPosition(new Vector3());
+    const docents = drawn2.flatMap((p, i) => isDocent(p.figure) ? [{ i, far: p.figure.head.getWorldPosition(v).distanceTo(eye) }] : []);
+    const plan = docentPlan(docents.map((d) => d.far));
+    const levels = new Map(docents.map((d, k) => [d.i, plan[k].level]));
+    const people2 = drawn2.map((p, i) => personOf(state, p, levels.get(i) ?? 0));
+    const here = new Set(drawn2.map((p) => p.pubkey));
+    for (const key of [...state.poses.keys()]) if (!here.has(key)) state.poses.delete(key);
     const session2 = state.presence.session;
     return { people: people2, room: { joined: !!session2, mic: state.presence.micOn, here: session2 ? state.presence.people().length : 0 } };
   }
@@ -67409,7 +67515,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       ...o.sharedMusic === false ? { sharedMusic: false } : {}
     });
     onEnginePresence(room3.refresh);
-    on2 = { world: world2, presence: presence3, travelling: room3.travelling, figureNames: /* @__PURE__ */ new WeakMap(), figures: /* @__PURE__ */ new Map(), boards: /* @__PURE__ */ new Map(), made: 0 };
+    const docent2 = o.docent === true;
+    if (docent2) {
+      askDocent();
+      void docentFile();
+      void docentBytes();
+    }
+    on2 = { world: world2, presence: presence3, travelling: room3.travelling, figureNames: /* @__PURE__ */ new WeakMap(), figures: /* @__PURE__ */ new Map(), boards: /* @__PURE__ */ new Map(), made: 0, docent: docent2, poses: /* @__PURE__ */ new Map() };
     addFramePart(peopleFrame);
     return JSON.stringify({ ok: true });
   }
@@ -67449,6 +67561,45 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       accent,
       gloss: typeof u.uGloss?.value === "number" ? u.uGloss.value : 0.7,
       sheen: typeof u.uSheen?.value === "number" ? u.uSheen.value : 0
+    });
+  }
+  var DOCENT_AT = "/docent/kit/";
+  var docentGot = null;
+  var docentHad;
+  function docentBytes() {
+    docentGot ?? (docentGot = (async () => {
+      try {
+        const get = async (name) => {
+          const res = await fetch(`${DOCENT_AT}${name}`, { credentials: "omit" });
+          if (!res.ok) throw new Error(`${name}: ${res.status}`);
+          return res;
+        };
+        const [file, png, faces] = await Promise.all([get("docent.glb").then((r) => r.arrayBuffer()), get("docent-faces.png").then((r) => r.arrayBuffer()), get("docent-faces.json").then((r) => r.json())]);
+        return { file: base642(new Uint8Array(file)), png: base642(new Uint8Array(png)), faces };
+      } catch {
+        return null;
+      }
+    })().then((got) => (docentHad = got, got)));
+    return docentGot;
+  }
+  function docent() {
+    void docentFile();
+    void docentBytes();
+    if (docentHad === void 0) return JSON.stringify({ ok: false, waiting: true });
+    if (docentHad === null) return JSON.stringify({ ok: false, why: "not-served" });
+    const named2 = bonesNow();
+    if (!named2) return JSON.stringify({ ok: false, waiting: true });
+    return JSON.stringify({
+      ok: true,
+      file: docentHad.file,
+      faces: { png: docentHad.png, json: docentHad.faces },
+      bones: named2.bones,
+      fitted: named2.fitted,
+      poseFloats: DOCENT_POSE_FLOATS,
+      screens: { eye: { material: "eye", dots: EYE_DOTS, faceU: 0.75 }, chest: { material: "screen", dots: CHEST_DOTS, faceU: 1 } },
+      // A plain pedestal a unit tall in the look's glow, narrower at its top: scaled to fit as each frame's `seat` says.
+      seat: { top: DOCENT_SEAT.radius, bottom: DOCENT_SEAT.radius * 1.15, height: 1 },
+      limits: DOCENT_LIMITS
     });
   }
   function board(key) {

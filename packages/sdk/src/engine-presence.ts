@@ -52,6 +52,13 @@ export function onEnginePresence(fn: () => void): void {
   watchers.add(fn);
 }
 
+/** Whether the engine's add-on draws the Docent (`people({ docent: true })`): then people are dressed as it. */
+let docentAsked = false;
+/** The engine's add-on draws the Docent: everyone dressed from now on is it. */
+export function askDocent(): void {
+  docentAsked = true;
+}
+
 /** The presence, made when first asked for. Null until the world has its menu. */
 export function enginePresence(): Presence | null {
   if (presence) return presence;
@@ -69,12 +76,17 @@ export function enginePresence(): Presence | null {
     script: (...a: Parameters<ItemStore["script"]>) => engineItemStore().script(...a),
     model: nothing,
     sent: nothing,
+    // A hat, too, is a place and a way it faces here: the engine draws its model on the head.
+    worn: async () => ({ ok: true, model: new THREE.Group(), clips: [] }),
     marker: () => new THREE.Group(),
     clips: () => [],
   } as unknown as Items;
   presence = createPresence({
-    // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, until it can draw the Docent.
-    figure: "simple",
+    // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
+    // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
+    get figure() {
+      return docentAsked ? ("docent" as const) : ("simple" as const);
+    },
     scene: world.scene,
     camera: world.camera,
     rig: world.rig,

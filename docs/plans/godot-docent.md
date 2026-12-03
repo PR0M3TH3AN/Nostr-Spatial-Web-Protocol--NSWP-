@@ -139,3 +139,18 @@
 2. **Finishes in Godot's Compatibility renderer:** "gloss" without clearcoat, a low roughness and a stronger specular
    instead. Is that close enough, judged on the trial's pictures? Or would you rather move Godot worlds to the Mobile
    renderer, which has clearcoat but costs more on a Quest?
+
+## Slice 1, as built (2026-12-03): the kit's half
+
+- `NSWP.people('{"docent":true}')` dresses everyone as the Docent from then on: engine presence's `figure` is asked
+  each time someone is dressed (`askDocent`). It also fetches the file. An add-on that doesn't ask is unchanged.
+- `NSWP.docent()` hands back the file, the faces, `bones`, `fitted`, `poseFloats`, `screens`, `seat` and `limits`,
+  fetched once from `/docent/kit/`. It answers `{ ok: false, waiting: true }` until all of it has come.
+- In each frame, a Docent person has `figure: "docent"`, `root` (with `s` and any `seat`), `pose` (only where it
+  changed, about 1.5 KB at most as text), `paint`, `screens`, `level` (`docentPlan` from the engine's own view) and
+  `hat`.
+- Found on the way: engine presence's stand-in items had no `worn`, so a hat said in a room by someone in an engine
+  world would have thrown on the page. It now hands back an empty place for the engine to draw on, as `held` does.
+- `PersonDrawn` gains `wearing`, `wornTints` and `worn`.
+- Godot's add-on doesn't ask yet: slice 2.
+

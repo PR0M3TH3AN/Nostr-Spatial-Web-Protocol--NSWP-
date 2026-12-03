@@ -351,7 +351,8 @@ too, so people look the same in every world.
 
 | Call | Does |
 |---|---|
-| `NSWP.people(options)` | Call once, after `menu`. The room's part of the menu is added: Join, the microphone, chat, who is here. `options` is JSON: `sharedMusic` false for a place that wants none of its visitors' music shared. Nobody is joined to anything until they ask. |
+| `NSWP.people(options)` | Call once, after `menu`. The room's part of the menu is added: Join, the microphone, chat, who is here. `options` is JSON: `sharedMusic` false for a place that wants none of its visitors' music shared; `docent` true where your add-on draws the Docent (below). Nobody is joined to anything until they ask. |
+| `NSWP.docent()` | The Docent's file, for an add-on that draws it, as JSON, once: `file` (the GLB in base64), `faces` (its faces' atlas: `png` in base64, and its `json`), `bones` (the order a person's `pose` gives them in), `fitted` (the bones a size moves, in the order their places follow), `poseFloats` (232), `screens` (each panel's material, dots, and how much of it is the picture), `seat` (the pedestal a seated Docent sits on) and `limits`. Fetched from your world's own site (`docent/kit/`), never another. `{ ok: false, waiting: true }` until it has come: ask again next frame. |
 | `NSWP.frame(view)` | The same call as for items, once a frame: it now also returns `people`, `room` and sometimes `nudge`. |
 | `NSWP.entryPlace(json)` | Where to stand a visitor who has just arrived (protocol/01-worlds.md, "Places to arrive"). `json`: `places`, the entry point's places in your scene, its own spot first (each `position` [x, y, z] and `yaw` in degrees, 0 facing -Z; only places a visitor may stand on), and `least`, how many it must have (`kit.entryPlacesRooms`, 8, for a world with rooms; else `kit.entryPlacesLeast`, 4). Returns JSON `index` and `place`: the first place nobody in the room is within a metre of. Fewer places than `least` are filled with a ring round the first. If the visitor then joins and is inside someone, a frame's `nudge` steps them aside, once, while `view.moving` is false: say `moving: true` in the frame's view whenever they are stepping, walking or turning. In Godot, `Nswp.place(visitor, least)` does this with the `Node3D` children of an `nswp_entry` marker as its places. |
 | `NSWP.figure(name)` | What to draw a person's figure with, by the name a frame gave. |
@@ -376,6 +377,20 @@ What `frame` gives back for people:
   picture, a few written words, a light. `at` is where its middle is (or
   the middle of its bottom edge, where `foot` is true), `w` and `h` its
   size in metres, `opacity`, and sometimes `tint`, a colour to draw it in.
+- **The Docent**, where your add-on asked for it (`people({ docent: true })`): a person's `figure` is `"docent"` once
+  the file is here (the stand-in's shapes before), and with it come:
+  - `root`: where the Docent's model is (`p`, `q`) and its scale (`s`), and `seat` where it sits on a pedestal;
+  - `pose`: each bone's turn (x, y, z, w) in `docent()`'s `bones` order, then the hips' place, one spare (232 floats),
+    then each `fitted` bone's place, as 32-bit floats in base64. Only in a frame where it changed: keep the last;
+  - `paint`: `shell`, `trim`, `glow` (#rrggbb) and `finish` (`matte`, `gloss`, `sheen`). The model's `body` material
+    takes them by the quarter of its picture: shell u < .5, v < .5; trim u > .5, v < .5; glow v > .5;
+  - `screens`: the `eye` and the `chest`, each a picture by its board `key`, or a `tile` of the faces' atlas with its
+    `columns`;
+  - `level`: 0, 1 or 2, how finely the kit poses it (far ones a few times a second);
+  - `hat`: what they wear on their head, as `held` is said, where it is.
+
+  The kit poses it, as in every Three.js world; your add-on only draws it (docs/plans/godot-docent.md). An add-on
+  that doesn't ask keeps the simple figure.
 - `held`, on a person: what they hold, where this world draws what people
   carry: `model` and `size` (as for the visitor's own, from `NSWP.model`),
   `tints`, and where it is (`p` and `q`). `clips` in the same frame names
