@@ -83,6 +83,16 @@ word.
    is not how a real world is made. Walked in a scratch copy on 2026-12-03
    with a throwaway key: the template's check exited 0 and its manifest named
    only that key.
+
+   **Where it stands (2026-12-03):**
+   - **Signed and served: done.** The orchestrator signed it with the test
+     key (`262d6c5a…`), at the owner's word. The template's check and build
+     both exited 0. It is deployed and live at
+     <https://block-list-test-world.vercel.app/> (the owner: "Yes, deploy
+     it"). `world.json`, `signed/` and `previews/` were copied back in PR
+     920, with a "For real" record in the folder's README.
+   - **Published:** the owner's step, with `nswp publish`, and still to come.
+     Then step 5, after the release.
 5. **After the release** carrying the block-list portal, it is seen in the
    portal. It is then blocked with `bitgate lists add worlds-blocked
    37300:262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b:block-list-test-world --key-file <official key file> --yes` (BitGate's
