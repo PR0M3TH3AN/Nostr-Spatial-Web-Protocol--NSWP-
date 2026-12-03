@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.115.0
+
 - **`sign-as … bitgate-list add … --new`: an operator's first list** (`scripts/sign-as.mjs`). BitGate asks for `--new` where no copy of a list is found on the relays, as for the owner's first `worlds-blocked`. sign-as now passes it with `add` only, and refuses it with `remove`. BitGate itself refuses it where a copy exists. Docs: sign-as's header and `--help`, the README, and the plan's step 5.
 
 - **`sign-as … bitgate-list`: an operator's list changed through BitGate's own command, with sign-as's checks** (the block-list test, `docs/backlog/worlds-by-block-list.md` step 5). `node scripts/sign-as.mjs <npub> bitgate-list add|remove <list> <entry> [--namespace] [--relays] [--yes]` runs `bitgate lists` in the checkout `BITGATE_CHECKOUT` names (left out, `~/Documents/GitHub/bitgate-lists`). It hands it the key file keys.json names, once the key derives to that npub. Only `add` and `remove`, one list and one entry, and those three flags are passed. Without `--yes` it is BitGate's dry run; with `--yes` BitGate signs and publishes, so `--yes` is passed only at the owner's word. Docs: sign-as's usage and `--help`, the README, and the plan.
