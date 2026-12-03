@@ -1094,7 +1094,8 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   `createXrInput` an `onSummon: () => xrConsole.setOpen(true)` for the
   third. Never bind any of them to something of your own.
 - **Coming and going.** The sheet is drawn over everything while it is up.
-  `controls.onSignal` says `menuOpen` and `menuClose`: pause, or stop reading
+  `controls.onSignal` says `menuOpen` and `menuClose` (and `menuTab` when the
+  visitor changes tab with it up): pause, or stop reading
   keys, in between. When it goes, whatever had the keys has them back, and
   at `"hidden"` nothing at all is left on screen.
 
@@ -1222,6 +1223,13 @@ in its card, and what they can choose of it:
 
 A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. The
 first row, "Body", says which body others see: "The Docent", or "Your own model" where this world draws one of theirs.
+
+Where a client draws the menu over the world (BitPortal's shell), the preview goes up as the card's picture
+(`card:your-look`, as a bitmap), five times a second (`MENU_TURNING_HZ`), and only while the client says "Your look" is
+the tab it shows (`{ open: true, tab }`, protocol/02-doors.md): it stops the moment the visitor changes tab or puts the
+menu away. Any card with a `draw` is sent so, described as `turning`. In a headset nothing is sent: the body stands
+beside the menu instead. Nothing to add: `portAbove` does it, and a client's `portBelow` says the tab from its menu's
+`tab` (a `mountMenu` HUD has it, signalled as `menuTab`).
 
 ```ts
 import { addLookEditor } from "nswp-sdk/three";

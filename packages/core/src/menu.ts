@@ -116,6 +116,13 @@ export type MenuKey = (typeof MENU_KEYS)[number];
 export const MENU_CARD_PICTURE = "card:";
 
 /**
+ * How many pictures a second a world sends of a turning card (`turning` on a card: "Your look"'s preview, a thing that
+ * turns), and only while its tab is the one the client's menu shows (`{ open: true, tab }`). Under the eight a second
+ * a client takes for one thing: enough to see it turn and a change show, a bitmap of 256 pixels at most each time.
+ */
+export const MENU_TURNING_HZ = 5;
+
+/**
  * What kind of row it is. `copy` and `field` are done by the client itself, since the word of a press is not a
  * press in the world's page: `copy` carries text the client writes to the clipboard, and `field` is typed into.
  *
@@ -180,6 +187,12 @@ export interface MenuCard {
   now?: string[];
   /** Which of the tab's rows are about this card, by id. */
   acts?: string[];
+  /**
+   * A card about a thing that turns or changes as it is looked at ("Your look"'s preview): its picture comes alone
+   * as `card:<tab>`, several a second (`MENU_TURNING_HZ`) while its tab is the one shown, and is drawn large, as a
+   * thing and not a face.
+   */
+  turning?: true;
   picture?: unknown;
 }
 
@@ -412,6 +425,7 @@ function readCard(raw: unknown, o: MenuReadOptions): MenuCard | undefined {
     const acts = raw.acts.slice(0, 8).flatMap((a) => id(a) ?? []);
     if (acts.length) card.acts = acts;
   }
+  if (raw.turning === true) card.turning = true;
   if (raw.picture !== undefined && o.picture?.(raw.picture)) card.picture = raw.picture;
   return card;
 }
@@ -624,7 +638,7 @@ export type MenuWordDown =
   | { what: "settings"; settings: MenuSettings }
   | { what: "press"; press: string; field?: string; file?: undefined }
   | { what: "press"; press: string; file: Blob; kind: MenuFileKind; name?: string; field?: undefined }
-  | { what: "open"; open: boolean }
+  | { what: "open"; open: boolean; tab?: string }
   | { what: "go"; go: "home" }
   | { what: "sign"; sign: "out" }
   | { what: "playing"; playing: boolean }
@@ -643,7 +657,7 @@ export type MenuWordUp =
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
-const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "go", "sign", "playing", "covers"] as const;
+const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"] as const;
 const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
@@ -681,7 +695,13 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
     if (typeof data.field !== "string" || data.field.length > MENU_LIMITS.field * 4 || UNSEEN_BUT_LINES.test(data.field) || count(data.field) > MENU_LIMITS.field) return null;
     return { what: "press", press, field: data.field };
   }
-  if (typeof data.open === "boolean") return { what: "open", open: data.open };
+  // The menu came up or went. Up, it may say which tab it shows (`tab`), said again whenever the visitor changes tab:
+  // so that a world sends a turning card's pictures only while that card is in sight. A `tab` that is no id is no
+  // tab named; with the menu down there is none.
+  if (typeof data.open === "boolean") {
+    const tab = data.open && data.tab !== undefined ? id(data.tab) : null;
+    return { what: "open", open: data.open, ...(tab ? { tab } : {}) };
+  }
   if (data.go === "home") return { what: "go", go: "home" };
   // Signing out of this world, at the visitor's press on their client's own row. It can only take away: the word
   // carries nothing, there is no word for signing in, and a world acts on it without asking.

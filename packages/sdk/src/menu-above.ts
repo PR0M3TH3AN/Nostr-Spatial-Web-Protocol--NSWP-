@@ -13,7 +13,7 @@
  *
  * This file is not the menu and doesn't load it. It is small, and is what lets a framed world never fetch the menu.
  */
-import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
+import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
 import { framed, hearClientMenu, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
 import { plainPress } from "./means.js";
 import { loadPicture } from "./picture.js";
@@ -174,6 +174,9 @@ const cardOf = (card: UiCard): Record<string, unknown> => ({
   ...(COLOR.test(card.color) ? { color: card.color } : {}),
   ...(card.now.length ? { now: card.now } : {}),
   ...(card.acts?.length ? { acts: card.acts } : {}),
+  // A card the world's own menu draws again and again ("Your look"'s preview): its pictures follow alone, several a
+  // second, while its tab is the one shown above (`MENU_TURNING_HZ`).
+  ...(card.draw ? { turning: true } : {}),
 });
 
 /**
@@ -396,6 +399,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     has = next;
     last = "";
     open = false;
+    tabAbove = null;
+    turnStop();
     covers = null;
     if (has) describe();
     else {
@@ -440,6 +445,44 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     },
   });
 
+  // A turning card ("Your look"'s preview: a card the world's own menu draws again many times a second): above, its
+  // picture goes up alone as `card:<tab>`, `MENU_TURNING_HZ` times a second, and only while the client says that
+  // tab is the one it shows. Never with the menu down, on another tab, or with a picture of the last still on its
+  // way. In a headset the card draws no small view (look-editor.ts, `beside`), so there is nothing to send.
+  let tabAbove: string | null = null;
+  let turning: ReturnType<typeof setInterval> | null = null;
+  let turnMaking = false;
+  const turnStop = () => {
+    if (turning) clearInterval(turning);
+    turning = null;
+  };
+  const turnOnce = () => {
+    if (!has || !open || !tabAbove || turnMaking) return;
+    if (leftOutAbove(opts.own === true).includes(tabAbove)) return;
+    const card = controls.view().sections.find((s) => s.id === tabAbove)?.card;
+    const now = card?.draw?.();
+    if (!now) return;
+    const tab = tabAbove;
+    turnMaking = true;
+    void makePicture(now).then(
+      (picture) => {
+        turnMaking = false;
+        // The tab changed, or the menu went, while it was made: not said.
+        if (!picture || !has || !open || tabAbove !== tab) return;
+        above.say({ picture, id: `${MENU_CARD_PICTURE}${tab}` });
+        // The page above has its own copy now: this one is let go at once, not left for the collector, five a second.
+        (picture as { close?: () => void }).close?.();
+      },
+      () => (turnMaking = false),
+    );
+  };
+  /** Turning while the menu is up on a tab, and not otherwise: a tab with no turning card costs a look at the view. */
+  const turnFor = () => {
+    if (!has || !open || !tabAbove) return turnStop();
+    if (!turning) turning = setInterval(turnOnce, Math.round(1000 / MENU_TURNING_HZ));
+    turnOnce();
+  };
+
   let leaving: ReturnType<typeof setTimeout> | null = null;
   let open = false;
   // What the client last said its menu covers of this page. Forgotten whenever who has the menu changes.
@@ -472,11 +515,15 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       return void controls.run(word.press, word.field);
     }
     if (word.what === "open") {
-      if (word.open === open) return;
+      // Which tab the client shows: said as it comes up, and again whenever the visitor changes tab.
+      tabAbove = word.open ? (word.tab ?? null) : null;
+      if (word.open === open) return void turnFor();
       open = word.open;
       said.clear();
       making.clear();
       controls.signal(open ? "menuOpen" : "menuClose");
+      // After the signal: what draws a turning card draws only while it knows the menu is up.
+      turnFor();
       // With the menu up, the pictures in it are wanted: said again, with them, as each is ready.
       if (open) changed();
       return;
@@ -572,6 +619,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       if (giveUp) clearTimeout(giveUp);
       if (waiting) clearTimeout(waiting);
       clearInterval(tick);
+      turnStop();
       if (leaving) clearTimeout(leaving);
       stopView();
       stopAsking();

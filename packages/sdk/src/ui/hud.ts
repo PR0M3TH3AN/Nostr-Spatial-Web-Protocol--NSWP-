@@ -45,6 +45,11 @@ export interface Hud {
   /** The element on the page. */
   element: HTMLElement;
   readonly open: boolean;
+  /**
+   * The tab the menu shows while it is up, or "" while it is down. Each change of it with the menu up is signalled as
+   * `menuTab`: a client's port tells the world in its frame which tab is in sight (port-below.ts).
+   */
+  readonly tab: string;
   /** Bring the menu up or put it away. `at` names the section to bring it up on. */
   setOpen(open: boolean, at?: string): void;
   /** Whether the chat panel is open to write in. */
@@ -735,6 +740,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
   let open = false;
   let section = "";
+  /** The tab last signalled as the one in sight (`menuTab`). */
+  let toldTab = "";
   /** Whether the visitor has picked a section themselves. Until they do, the menu comes up on the first: the way home. */
   let chose = false;
   let drawn = "";
@@ -1616,6 +1623,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       }
     }
     if (!view.sections.some((s) => s.id === section)) section = view.sections[0]?.id ?? "";
+    // The tab in sight, said whenever it changes with the menu up.
+    if (open && section !== toldTab) {
+      toldTab = section;
+      controls.signal("menuTab");
+    } else if (!open) toldTab = "";
     // Rebuilding the buttons would drop the keyboard's place among them, so only do it when something they show has changed.
     // A picture is not text, so a new one is told from the old by which thing it is: where the menu is up, the
     // pictures of the tab in sight are each given a number the first time they are seen.
@@ -2155,6 +2167,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
   const hud: Hud = {
     element: host,
+    get tab() {
+      return open ? section : "";
+    },
     get open() {
       return open;
     },

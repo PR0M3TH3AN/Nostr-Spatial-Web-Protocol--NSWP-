@@ -534,6 +534,101 @@ describe("pictures", () => {
   });
 });
 
+describe("a turning card (\"Your look\"'s preview)", () => {
+  /** A world with a card its own menu draws again and again, and a tab with nothing turning. */
+  const turning = (o: { headset?: boolean } = {}) => {
+    const controls = createControls({ title: "The Gallery" });
+    let frames = 0;
+    let menuUp = false;
+    controls.onSignal((n) => (menuUp = n === "menuOpen" ? true : n === "menuClose" ? false : menuUp));
+    const canvas = { width: 240, height: 300 } as unknown as CanvasImageSource;
+    controls.addSection({ id: "your-look", label: "Your look", card: () => ({ title: "Your look", tag: "", proven: false, sub: "", copy: "", text: "How others see you.", picture: "", color: "", now: [], ...(o.headset ? {} : { draw: () => (menuUp ? (frames++, canvas) : null) }) }) });
+    controls.add({ id: "door-grove", section: "travel", label: "To the Grove", act: () => {} });
+    const sent: Record<string, unknown>[] = [];
+    let hear: ((word: unknown) => void) | null = null;
+    const closed: number[] = [];
+    let made = 0;
+    const above = portAbove(controls, {
+      above: { framed: () => true, sinceHere: () => 0, say: (word) => sent.push(word), hear: (fn) => (hear = fn) },
+      keys: { addEventListener: (() => {}) as never, removeEventListener: (() => {}) as never },
+      picture: async () => {
+        const n = ++made;
+        return { still: n, close: () => closed.push(n) };
+      },
+    });
+    const stills = () => sent.filter((w) => w.id === "card:your-look").map((w) => (w.picture as { still: number }).still);
+    const card = () => ((sent.filter((w) => w.world).at(-1)?.world as { sections: { id: string; card?: Record<string, unknown> }[] }).sections.find((x) => x.id === "your-look")?.card ?? null);
+    return { controls, above, say: (w: unknown) => hear?.(w), sent, stills, closed, card, frames: () => frames };
+  };
+
+  it("is described as turning, and its pictures follow alone: none while the menu is down", async () => {
+    const w = turning();
+    w.say(HAS);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.card()).toMatchObject({ title: "Your look", turning: true });
+    expect(w.card()).not.toHaveProperty("picture");
+    expect(w.stills()).toEqual([]);
+    expect(w.frames()).toBe(0);
+  });
+
+  it("goes up five times a second while its tab is the one shown above, and only then", async () => {
+    const w = turning();
+    w.say(HAS);
+    // Up on another tab: nothing drawn, nothing sent.
+    w.say({ nswp: "menu", open: true, tab: "travel" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toEqual([]);
+    expect(w.frames()).toBe(0);
+    // The visitor goes to "Your look": at once, and then MENU_TURNING_HZ a second.
+    w.say({ nswp: "menu", open: true, tab: "your-look" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.stills()).toEqual([1]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toHaveLength(6);
+    // Each let go once it has gone up: the page above has its own copy.
+    expect(w.closed).toEqual([1, 2, 3, 4, 5, 6]);
+    // Back to another tab: it stops.
+    w.say({ nswp: "menu", open: true, tab: "travel" });
+    const was = w.frames();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toHaveLength(6);
+    expect(w.frames()).toBe(was);
+  });
+
+  it("stops the moment the menu goes, or the client no longer has it, and starts again only on its tab", async () => {
+    const w = turning();
+    w.say(HAS);
+    w.say({ nswp: "menu", open: true, tab: "your-look" });
+    await vi.advanceTimersByTimeAsync(400);
+    const sent = w.stills().length;
+    expect(sent).toBeGreaterThanOrEqual(2);
+    w.say({ nswp: "menu", open: false });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toHaveLength(sent);
+    // Up again with no tab said (an older client): nothing turns.
+    w.say({ nswp: "menu", open: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toHaveLength(sent);
+    w.say({ nswp: "menu", open: true, tab: "your-look" });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(w.stills().length).toBeGreaterThan(sent);
+    w.say({ nswp: "menu", has: false });
+    const now = w.stills().length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.stills()).toHaveLength(now);
+    w.above.dispose();
+  });
+
+  it("sends nothing in a headset, where the card draws no small view", async () => {
+    const w = turning({ headset: true });
+    w.say(HAS);
+    w.say({ nswp: "menu", open: true, tab: "your-look" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(w.card()).not.toHaveProperty("turning");
+    expect(w.stills()).toEqual([]);
+  });
+});
+
 describe("a file handed down, and something to save handed up", () => {
   const file = (name: string, type: string) => new File([new Uint8Array(70)], name, { type });
   const shot = () => new Blob([new Uint8Array(2561)], { type: "image/jpeg" });
