@@ -6,7 +6,7 @@
 - **Who:** the NSWP builder (`scripts/serve-local.mjs`,
   `docs/local-server.md`); then the plugin's checking skill (the
   orchestrator).
-- **State:** asked. A way is chosen (below); not briefed as work yet.
+- **State:** planned, 2026-12-03 ("A plan", below), briefed by the orchestrator to the NSWP builder.
 
 ## The gap
 
@@ -38,3 +38,56 @@ most. VR is the point; this is the way to it for everyone who is not us.
 
 Serve anything to the internet, weaken a content rule to make a world
 load, or be run by an agent on the owner's behalf.
+
+## A plan (the NSWP builder, 2026-12-03)
+
+**What `serve-local.mjs` already does that this keeps:**
+- one port a site, from `PORT` (4300) up;
+- `--lan --https` for one https address a site at this machine's network address, with its own certificate in
+  `~/.config/nswp/dev-https/` and its fingerprint printed;
+- a site's content rules from its own build (`dist/vercel.json`, `scripts/site-headers.mjs`);
+- nothing outside the folder;
+- the local map (`/.well-known/nswp-local.json`), so links among the served copies stay local.
+
+**What is added:**
+- `--site <folder>`, given once for each of the builder's worlds: a built `dist/`, with its `world.json` beside it (the
+  template's layout).
+  - Its name is that world's title, and its real address is its `url`, read from either shape: the template's
+    `{ "world": { "url" } }` or a site's top-level `url`. Its address goes into the local map, so its own doors to
+    each other lead to the copies served here.
+  - It refuses, saying why: a folder with no `index.html`; or no `vercel.json` (no content rules to serve it under),
+    with `npm run build` named as the cure. A world is never served under rules looser than its own build's.
+- **With `--site`, only those sites are served**, from `PORT` up, and the fixed list of our worlds is left out: a
+  builder hasn't them, and nine "not built" lines are noise. `--all` serves both.
+- While at it, the template entry in the fixed list reads `world.url` too (today its real address reads as none,
+  because the template's `url` is nested).
+- `npm run serve:local` for `node scripts/serve-local.mjs`, so the docs give one line:
+
+  ```sh
+  npm run serve:local -- --lan --https --site ../my-world/dist
+  ```
+
+**Its parts:**
+- the site list as a function of its own (`servedSites(argv, …)`), tested in Node: the argument read, both
+  `world.json` shapes, the refusals, ports in order, `--all`;
+- a test that starts it on 127.0.0.1 with plain http on a made-up `dist/`, never `--lan` or `--https`, so no
+  certificate is made and nothing leaves the machine. The test fetches its page, its content rules and its local map,
+  and gets a 403 for a path outside the folder.
+
+  The first real run, which makes the certificate, stays the owner's own, and no session runs it with `--lan` or
+  `--https` for him.
+
+**Docs:**
+- `docs/local-server.md`: "Your own world, on your phone and headset";
+- the template's README: a short section pointing there;
+- the kit plugin's `check-in-every-mode` skill, which today stops at "until it is online";
+- `docs/fleet.md`: the names.
+
+**Names proposed:** `--site <folder>`, `--all`, `npm run serve:local`, `servedSites`.
+
+**PRs:** one in NSWP (the script, its tests, `docs/local-server.md`, the skill), then one in the template (its
+README's pointer).
+
+**Later, not here:** a command in the template that does the same without a checkout of the kit, since a builder
+from the template has none.
+
