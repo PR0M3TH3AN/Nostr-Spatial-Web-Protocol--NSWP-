@@ -13863,7 +13863,7 @@ postMessage({ t: "started" });
         return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
       },
       buy(listing) {
-        const asked2 = cleanListing(listing);
+        const asked2 = cleanListing(listing) || cleanThingSold(listing);
         if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
         return putToThem({ t: "buy", id: `b${++n}`, listing: asked2 }, (reply) => {
           if (reply.t !== "bought") return null;
@@ -13872,7 +13872,7 @@ postMessage({ t: "started" });
         });
       },
       have(listing) {
-        const asked2 = cleanListing(listing);
+        const asked2 = cleanListing(listing) || cleanThingSold(listing);
         if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
         return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
           if (reply.t !== "receipt") return null;
@@ -54697,6 +54697,10 @@ void main() {
         const coordinate2 = itemCoordinate(coordinateIn);
         return isTryingItem(coordinate2) ? tried.get(coordinate2) ?? null : settled.get(coordinate2) ?? null;
       },
+      note: (coordinateIn) => {
+        const coordinate2 = itemCoordinate(coordinateIn);
+        return isTryingItem(coordinate2) ? null : newest2.get(coordinate2) ?? null;
+      },
       trying: () => [...tried.values()],
       onChange(fn) {
         changes.add(fn);
@@ -65372,6 +65376,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
   }
 
+  // packages/sdk/src/selling.ts
+  function salePrice(thing) {
+    const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
+    if (thing.term === null) return sats;
+    const days = thing.term / 86400;
+    return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
+  }
+
   // packages/sdk/src/bagging.ts
   var HELD_KEY = "nswp:holding";
   function keptHolding() {
@@ -65433,6 +65445,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return "";
     }
   }
+  var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? ", yours" : "";
   function addBagControls(controls2, opts) {
     const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
     const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
@@ -65468,7 +65481,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
       void now();
     };
+    const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
+    const notTheirs = (item) => {
+      const sale = saleOf(item);
+      return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
+    };
     const holdIt = async (item) => {
+      const locked = notTheirs(item);
+      if (locked) return { ok: false, said: locked };
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       taking = item;
@@ -65485,6 +65505,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
     };
     const wearIt = async (item) => {
+      const locked = notTheirs(item);
+      if (locked) return { ok: false, said: locked };
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       puttingOn = item;
@@ -65819,7 +65841,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const firstOfTheirs = shown4.length;
       if (chosen && has.includes(chosen)) {
         const item = chosen;
-        if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
+        const sale = saleOf(item);
+        if (sale.is === "yours")
+          add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}`, act: () => {
+          } });
+        if (sale.is === "for-sale" || sale.is === "not-known") {
+          const buying = sale.is === "not-known";
+          add({
+            id: "bag-buy",
+            icon: "save",
+            tone: "primary",
+            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+            short: "Buy",
+            act: async () => {
+              if (buying) return say3("Checking whether you have it already: a moment.");
+              say3(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
+              const done = await opts.selling.buy(item);
+              say3(done.said);
+              refresh();
+            }
+          });
+        } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
         else if (worn === item) add(takeOff());
         else if (isHat(item) && rule !== "none")
           add({
@@ -65917,7 +65959,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
             mark: "bag",
             faint: () => !allowedHere(item),
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${forSaleWords(saleOf(item))}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
             short: () => titleOf(item),
             act: pressThing(item)
           })
@@ -65950,6 +65992,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     bag.onChange(soon2);
+    opts.selling?.onChange(soon2);
     onItemsChange(soon2);
     items2.onChange?.(() => soon2());
     previews?.onChange(soon2);

@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Paid items, step 1: a thing for sale, in the Bag** (docs/plans/selling-a-paid-item-and-skin.md; stage 2, pretend sats).
+  - Core `readThingForSale`: a maker's own note read as its listing, sold through a platform. It needs the coordinate's own kind, the maker's signature, `br:status active`, a believed service, `nswp:platform`, and shares with the platform as seller and a maker's share. It gives price, term, name, shares and event id. Vectors in `listings.json`: BitUnlock's own signed hat and eight refusals.
+  - Sdk `createSelling`: what a thing is to a visitor (free, not known yet, for sale, theirs until), asked of their sign-in address once per visit and believed only on a receipt the kit checks. `buy` is on the sign-in address's own panel.
+  - The Bag (`selling` to `addBagControls`): a paid thing that isn't theirs shows its price and "Buy" where Hold or Wear would be, and nothing holds or wears it from any press. Once theirs, it says "You have this". The Grove takes it.
+  - `buy` and `have` take a thing's own coordinate (NSWP-10). The item store hands out a thing's note (`note`).
+  - Tried against BitUnlock's own sandbox (`trials/selling-sandbox.ts`): its test hat bought with four legs settled as the kit splits them (70, 10, 200, 720), and believed only on the second-form receipt the kit checked. And in the Grove (`trials/selling-in-a-world.mjs`): bought, then held.
+
 - **BitUnlock's examples under (A), as vectors** (BitUnlock main a19763e). `vectors/receipts.json` takes its changed second-form examples verbatim: the hat and the gift's skin are now named by their own coordinates (`37303:<maker>:…`), so the kit's stand-in hat case is gone. `vectors/shares.json` gains `fromBitUnlock` (BitUnlock main bfd3ae2): BitUnlock's own signed maker's note for a hat sold through a platform (with `br:status active` and a co-maker's share) and the split BitUnlock makes of it. The kit's `readPlatforms`, `readShares` and `splitPrice` (the maker as author) give the same split: the artist 200, the maker 720, the platform 70 after a 10-sat fee. And `stocking` gains a case from a world's own signed announcement (kind 37300), read with its signature required, as a selling service reads a shop ahead of a sale.
 
 ## 0.119.0

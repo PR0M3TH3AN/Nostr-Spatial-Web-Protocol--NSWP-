@@ -866,7 +866,10 @@ buying.**
   and nothing else. Nothing is owned afterwards and no one takes a share.
   A world can't call a payment to itself a tip to somebody.
 - **A purchase** (`buy`): a listing's coordinate,
-  `30078:<the seller's key>:<its name>`. The sign-in address reads the
+  `30078:<the seller's key>:<its name>`, or, for a thing sold through a
+  platform, the thing's own (`37303:<the maker's key>:<its name>`: its note
+  is the listing, "A maker's own note as the listing"). `have` takes the
+  same. The sign-in address reads the
   listing, shows what it is, whose and what it costs, pays, and keeps the
   receipt. The world never signs as the buyer: that kind of note stays
   off a world's signer for good.

@@ -14,9 +14,9 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
-import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look } from "@nswp/core";
+import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
-import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -386,6 +386,12 @@ declare global {
        * on a host of its own local serving and shows in the Bag as seen only by you (trials/item-trying.mjs).
        */
       trying?: ItemInput[];
+      /**
+       * For a trial on this machine only: things for sale, bought through a stand-in for the visitor's sign-in address
+       * (`have`, `buy`), believing the selling service given (a sandbox's), never the kit's own list
+       * (trials/selling-in-a-world.mjs).
+       */
+      selling?: { signer: SellingSigner; issuers: ReceiptIssuer[] };
       /**
        * For a trial on this machine only: "Your look" in this page's menu (`addLookEditor`), with a store held in
        * memory (trials/look-editor.mjs). A world's own page doesn't offer it otherwise: a look is changed in the
@@ -1484,9 +1490,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const bag: ReturnType<typeof createBag> = trialHas
     ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, canAdd: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
     : createBag({ me: visitor, addOne: adding.addOne, mayAdd: adding.mayAdd });
+  // What a thing for sale is to this visitor, and buying it, through their own sign-in address (selling.ts). A trial on
+  // this machine may hand in a stand-in and the selling service it believes (`__nswpTrial.selling`), nothing else.
+  const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
+  const selling = createSelling({
+    note: (thing) => items.note(thing),
+    signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
+    me: visitor,
+    ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
+  });
   const bagging = addBagControls(controls, {
     bag,
     items,
+    selling,
     me: visitor,
     rule: () => itemsRule,
     itemLists,
