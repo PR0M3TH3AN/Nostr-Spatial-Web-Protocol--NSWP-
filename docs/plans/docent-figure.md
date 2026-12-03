@@ -746,8 +746,16 @@ Where the old figure (`createFigure`, figure.ts, and a look's old parts) is stil
 **NSWP-05's old parts** (`build`, `head`, `face`, `body`, `shoulders`, `pattern`): still in the lists, still
 generated and read, and never refused, so every look ever kept or sent still works. The Docent ignores them, and the
 spec says so. `accessory` stays meaningful: the Docent's file has the six, drawn on `headTop`, and a hat replaces
-it. The generated look doesn't change, so a key's colours stay the same. People's own models (`avatars-own-models`)
-are out of this.
+it. The generated look doesn't change, so a key's colours stay the same.
+
+**People's own models stay** (the owner, 2026-12-03: "No people should be able to still upload and create their own
+model skins for their body, unless the world they are in overrides it. The docent should just be the default"). The
+Docent replaces only the old **default** figure:
+- a signed-in person who wears a model of their own (NSWP-05, "A model of your own": the `model` tag on their avatar
+  note, `readLookModel`) is still drawn as it, as today (`createLookModels`, `chooseLooks`);
+- a world's word still overrides it (its manifest's `avatar`, `dress`), as today;
+- wherever no model of their own is drawn, it is the Docent, never the old figure;
+- building more of the model tier stays parked in `avatars-own-models`.
 
 ## 2. Face and chest, each chosen
 
@@ -791,13 +799,26 @@ look (a hat is worn, not part of the look). Before any hat can be worn:
   offering them;
 - **the owner:** signing (through `sign-as`) and publishing them. That is his word, as for every item.
 
-## 5. "Your look" in the menu, with your own Docent live
+## 5. "Your look" in the menu, with your own body live
 
-- **At a desk and on a phone:** the section's card draws a small turning Docent (`createLookPreview`), the same way the
+**Its first row is "Body"**, for which body others see: "The Docent" now. "Your own model" goes in the same row when the
+model tier's editor is built. That stays parked in `avatars-own-models`, and the row is there so nothing moves when it
+comes. Until then, someone who wears a model of their own (from their own avatar note) sees "Your own model" named in
+that row, with the Docent's rows below it saying they show wherever their model isn't drawn.
+
+**The preview shows whichever body others will see here:**
+- their own model, where they wear one and this world draws it (`chooseLooks`);
+- otherwise the Docent in their look.
+
+The colour rows change the Docent, and so the preview, only where the Docent is what's drawn. Over their own model they
+say so.
+
+- **At a desk and on a phone:** the section's card draws a small turning figure of them (`createLookPreview`): the
+  Docent, or their own model where this world draws it, the same way the
   Bag's card draws a thing (`card.draw`), in the one small view the item pictures use: about 240×320 at desk, and the
   card's width on a phone. A drag turns it. It faces you when a row is pressed.
-- **In a headset:** a full-size Docent stands half a metre to the side of the console, facing the visitor, only while
-  the section is open. It is the visitor's own, in their look and their hat, so they see their body only here, never in
+- **In a headset:** a full-size figure of them (the Docent, or their own model where it is drawn) stands half a metre
+  to the side of the console, facing the visitor, only while the section is open. It is the visitor's own, in their look and their hat, so they see their body only here, never in
   the world.
 - **Changes show at once,** on the preview, and on the visitor as others see them once saved. **Saving is one press,**
   "Keep this look". "Back" puts it as it was.
@@ -826,7 +847,9 @@ The kit's: `addLookEditor(controls, { look, save, … })` makes the section, its
 - **Kit:**
   - `addLookEditor`, its section `your-look` labelled "Your look";
   - `createLookPreview`;
-  - `LookEditorOptions` (`look()`, `save(look)`, `hats()`);
+  - `LookEditorOptions` (`look()`, `save(look)`, `hats()`, and `model()`: the model of their own this world would
+    draw, or null);
+  - the row `your-look-body` ("Body": "The Docent", and later "Your own model");
   - the press words "Keep this look" and "Back".
 - **Removed or ignored:** presence's `figure` option; `FigureStyle.material` and `.omit`; the trial hook `figure`.
   `createFigure` stays exported for engines until slice 7, marked as on its way out.
