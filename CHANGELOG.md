@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit plugin's skills read `RULES.md`, then `AGENTS.md`** (docs/backlog/rules-carried-by-update.md; template PR 185: the kit's rules moved into the template's `RULES.md`, replaced by every `npm run update`, and `AGENTS.md` is the owner's).
+  - The entry skill's "Which file wins" says what each file is, that `RULES.md` wins, and what an older world has. Every skill's "where they differ" line names both.
+  - The section pointers ("Writing a scene", "Where things are", "Honesty in `world.json`" and others) name `RULES.md`, and `keep-up-with-the-kit` says what an update does with each.
+  - `docs/start.md` links the template's `RULES.md`. `plugin:check` holds the name to the template.
+
 - **A builder's own world on their phone and headset, before it is online** (docs/backlog/serve-your-own-world-locally.md; `scripts/serve-local.mjs`, new `scripts/served-sites.mjs`, `npm run serve:local`). `serve-local.mjs --site <folder>` serves a world's built `dist/`, with its `world.json` beside it: by its title, its real address mapped to the copy, under its own build's content rules.
   - A folder with no page or no rules of its own is refused, and nothing starts.
   - With `--site`, only those are served (`--all` for ours too). The template's entry now reads its nested `world.url`.

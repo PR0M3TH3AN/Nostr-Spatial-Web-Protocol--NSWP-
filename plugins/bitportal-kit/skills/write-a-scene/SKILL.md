@@ -5,7 +5,7 @@ description: Use when changing what a world made from the template shows or does
 
 # Write a scene
 
-This is a summary. The authority is `AGENTS.md` in the world's folder. Read the sections this skill names before you write code. Where the two differ, `AGENTS.md` wins.
+This is a summary. The authority is `RULES.md` in the world's folder. Read the sections this skill names before you write code. Where the two differ, `RULES.md` wins.
 
 ## What you may touch
 
@@ -32,7 +32,7 @@ This is a summary. The authority is `AGENTS.md` in the world's folder. Read the 
 - Types: `portal`, `note`, `frame`, `bench`, `table`, `plinth`, `plant`, `lamp`.
 - A `frame` names one file in `pictures/`. If there is no picture file yet, leave the frame out. Do not invent an address or a hash.
 
-The room's measurements, the axes, and how each item sits are under "Laying out a home (`home.json`)" in `AGENTS.md`. Read it before you place anything on a wall.
+The room's measurements, the axes, and how each item sits are under "Laying out a home (`home.json`)" in `RULES.md`. Read it before you place anything on a wall.
 
 **2. Write a scene.** A scene is one function in `src/scenes/`, chosen by the one line in `src/scene.ts`:
 
@@ -67,7 +67,7 @@ The handle may also return `figureStyle` (how other people are drawn) and `stepp
 
 ## Things a first scene gets wrong
 
-Each of these is under "Writing a scene" in `AGENTS.md`. Read that section whole.
+Each of these is under "Writing a scene" in `RULES.md`. Read that section whole.
 
 - **The plumbing adds nothing you can see.** No lights, no floor. A scene that adds neither is black. `createHome()` from `nswp-sdk/home` adds both.
 - **Units and arrival.** Metres. Y is up. A visitor arrives at `main-entrance` in `world.json` (by default `[0, 0, 4]`) facing -Z, eyes about 1.6 m up. Put what they should see first at negative Z.
@@ -84,7 +84,7 @@ Each of these is under "Writing a scene" in `AGENTS.md`. Read that section whole
 
 ## Rules that must survive any change
 
-These are the ten rules under "Rules that must survive any change" in `AGENTS.md`, in short. Read them there in full.
+These are the ten rules under "Rules that must survive any change" in `RULES.md`, in short. Read them there in full.
 
 1. Every way out is a portal: `ctx.addPortal()` or `ctx.usePortals()`. No `location.href = ...`, `location.assign()`, `window.open()` or link to another site.
 2. Never ask for credentials. No password fields, no key or `nsec` entry, no `window.nostr`, no sign-in of any kind.
@@ -99,11 +99,11 @@ These are the ten rules under "Rules that must survive any change" in `AGENTS.md
 
 `npm run check` looks in your code for three of these: leaving without a portal, asking for credentials, loading outside code. It also checks that `src/main.ts` starts through the plumbing and `src/index.html` has `#stage`. The rest are yours to keep by hand.
 
-When the owner asks for something a rule forbids: say no to that part, say why in a sentence, offer what does work, and do the rest of the request. The table under "When the owner asks for something the rules forbid" in `AGENTS.md` has the common cases.
+When the owner asks for something a rule forbids: say no to that part, say why in a sentence, offer what does work, and do the rest of the request. The table under "When the owner asks for something the rules forbid" in `RULES.md` has the common cases.
 
 ## Keeping it fast
 
-A standalone headset draws every frame twice, 72 to 90 times a second, on a phone's processor. From "Keeping it fast" in `AGENTS.md`:
+A standalone headset draws every frame twice, 72 to 90 times a second, on a phone's processor. From "Keeping it fast" in `RULES.md`:
 
 - Keep the whole scene under about 100,000 triangles and 50 draw calls. Merge or instance repeated objects.
 - Use at most four real lights. Prefer emissive materials for things that glow.
@@ -125,6 +125,6 @@ npm run look
 
 Fix every line marked `✘`. Open `look.png` and check it.
 
-If your change makes a claim in `world.json` untrue, update it ("Honesty in `world.json`" in `AGENTS.md`).
+If your change makes a claim in `world.json` untrue, update it ("Honesty in `world.json`" in `RULES.md`).
 
 After any change to `world.json` or `home.json`, the owner needs to run `npm run sign` again. Tell them. Do not run it yourself. Once a world is signed, `npm run check` fails with "has changed since it was signed" until they do.

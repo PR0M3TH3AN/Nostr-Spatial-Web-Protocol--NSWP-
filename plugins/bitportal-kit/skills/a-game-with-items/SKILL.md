@@ -5,7 +5,7 @@ description: Use when asked for a game in a world where visitors hold items, suc
 
 # A game with items
 
-Read this before you promise the owner a game. Most of what a shooting game wants is **not reachable from a world's code yet**. The kit's guide is `docs/a-game-with-items.md` in the NSWP repository, and the gap is its backlog entry `play-from-a-worlds-code`. Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+Read this before you promise the owner a game. Most of what a shooting game wants is **not reachable from a world's code yet**. The kit's guide is `docs/a-game-with-items.md` in the NSWP repository, and the gap is its backlog entry `play-from-a-worlds-code`. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 ## What a world's code cannot do today
 
@@ -53,7 +53,7 @@ In a world from the template, on kit 0.110.0, through `ctx.controls` and the sce
 - **Say what is happening** with `ctx.controls.say(...)`.
 - **Hear what a player means** with `ctx.controls.means(...)`: see `controls-in-every-mode` for what it hears on 0.110.0.
 - **Let a thing be taken in a headset** with `ctx.grabbable(mesh, options)`. A thing held can be thrown (`release: "throw"`), can strike (`strikes`, `onStrike`) and can block (`blocks`, `onBlock`). Never make this the only way to play: most visitors have no grip.
-- **Your own interactions**, as "Your own interactions" in `AGENTS.md` says: pointer events on `ctx.renderer.domElement` on a flat screen, and `select` in VR. `src/scenes/game.ts` counts a light when the visitor walks close to it.
+- **Your own interactions**, as "Your own interactions" in `RULES.md` says: pointer events on `ctx.renderer.domElement` on a flat screen, and `select` in VR. `src/scenes/game.ts` counts a light when the visitor walks close to it.
 - **Keep one visitor's progress** with `worldSaves()` from `nswp-sdk/three`. That is a save, not a score board.
 
 ## A worked round: target practice
