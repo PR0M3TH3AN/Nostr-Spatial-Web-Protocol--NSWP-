@@ -245,10 +245,17 @@ point", of the wallet.
    tried only against a pretend mint; two devices on one wallet, and restoring from the seed on a real mint, are
    untried. Locked tokens add: a lost wallet key makes everything not yet collected uncollectable, and every maker
    trusts the mints they name with money that arrives while they are away.
-3. **A token nobody collects.** BitLogin's session would give a locked token a time after which it can go back to the
-   buyer, or the sats stay at the mint for good. BitUnlock's would refuse any token with a way back (section 9, 6),
-   or a sale isn't final. **Not settled between them.** The orchestrator's lean: no way back, and the maker's wallet
-   collects by itself whenever it is open, since money a buyer can take back later isn't a sale.
+3. **A token nobody collects: settled, no way back.** BitLogin's session first asked for a time after which a locked
+   token could go back to the buyer. BitUnlock's would refuse any token with a way back (section 9, 6). BitLogin's
+   withdrew it the same day: with a way back, a receipt could be issued, the maker not collect in time, and the buyer
+   take the sats back, which breaks "paid at the sale". What the time guarded against is met on the maker's side, and
+   these are its conditions:
+   - the key tokens are locked to is as recoverable as the account: the wallet's own key, kept sealed to the account,
+     never one held on a single device;
+   - the wallet collects by itself whenever any page of the sign-in address is open, and says how much is waiting and
+     since when;
+   - the mints a maker is paid at are the maker's to choose, the ones they already hold to begin;
+   - a token that can't be collected (the mint gone, its keys changed) is shown plainly, never retried quietly.
 4. **Sent the public way, every purchase would be public** (who paid whom, how much). Tokens must go privately
    (section 5.1, corrected).
 5. **Buyers and makers will often share no mint,** so crossing over Lightning will be common, not rare (section 5.1,
