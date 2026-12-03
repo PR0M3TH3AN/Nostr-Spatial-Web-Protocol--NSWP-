@@ -20,6 +20,8 @@ timers, halls and pictures built.
 - **The causes fixed,** BitPortal's or the kit's, so a long stay draws as smoothly as the first minute.
 - **The soak trial runs before each release.**
 
-## Not known yet
+## Where and when
 
-On which device the owner saw it, and after how long.
+The owner, asked on which device and after how long: "It was desktop and like 2 min" (2026-12-03), on the live
+portal (Cyberspace step 3, kit 0.114.0). So the soak trial also counts long tasks over the first five minutes and what
+each is doing: signature checks, parsing relay answers, picture decodes, hall building, text sprites.
