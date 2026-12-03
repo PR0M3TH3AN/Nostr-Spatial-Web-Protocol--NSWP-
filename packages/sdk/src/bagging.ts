@@ -13,7 +13,7 @@
  * the third row of a list, under two rows of housekeeping, and on a phone it was out of sight. Where a thing
  * can't be held, the tab says so in that button's place and says why. Housekeeping is last.
  */
-import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, itemCoordinate, PINNED_ITEMS_MOST, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
+import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, itemAllowed, itemCoordinate, ITEM_REFUSED_WORDS, PINNED_ITEMS_MOST, type ItemLists, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
 import type { Bag } from "./bag.js";
 import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
@@ -53,6 +53,11 @@ export interface BaggingOptions {
   me(): string | null;
   /** What this place does with items: "none", "allowed" or "play". */
   rule(): string;
+  /**
+   * This place's own lists of the items it takes (protocol/17-items.md, "A world's lists"). A thing in the bag that
+   * they refuse is dimmed and says "Not allowed here" on it, and stays in the bag. Left out, every item the rule allows.
+   */
+  itemLists?: () => ItemLists;
   /** What they hold now, by its coordinate, or "". */
   holding(): string;
   /** Take one in hand, in the colours they chose for it, or put it away with "". */
@@ -168,6 +173,9 @@ export function itemIn(text: unknown): string {
 }
 
 export function addBagControls(controls: Controls, opts: BaggingOptions): Bagging {
+  /** Whether this place takes a thing, by its rule and its own lists; its words where it doesn't. */
+  const allowedHere = (item: string) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
+  const refusedHere = (item: string) => (allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`);
   const { bag, items } = opts;
   let shown: string[] = [];
   let chosen: string | null = null;
@@ -287,6 +295,11 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (opts.rule() === "none") {
       refresh();
       return say(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+    }
+    // One this place refuses by its own lists: said on it, and it stays in their bag.
+    if (!allowedHere(item)) {
+      refresh();
+      return say(`${titleOf(item)}: ${ITEM_REFUSED_WORDS}.`);
     }
     const me = opts.me();
     const inBag = !!me && (bag.items() ?? []).includes(item);
@@ -442,8 +455,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         icon: "save",
         picture: still(item),
         on: () => inUse(item),
-        faint: () => opts.rule() === "none",
-        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
+        faint: () => opts.rule() === "none" || !allowedHere(item),
+        label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar${refusedHere(item)}`,
         short: () => titleOf(item),
         act: pressThing(item),
       });
@@ -474,7 +487,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         const tints = bag.tints(item.id);
         return {
           title: item.title,
-          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
+          tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : "Offered here",
           proven: false,
           sub: `Made by ${item.maker.slice(0, 8)}…`,
           copy: item.id,
@@ -703,9 +716,10 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           icon: "save",
           picture: still(item),
           on: () => chosen === item,
-          // In the bag (and in hand, which is in the bag): the bag in its corner.
+          // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
           mark: "bag",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+          faint: () => !allowedHere(item),
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
           short: () => titleOf(item),
           act: pressThing(item),
         }),

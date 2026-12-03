@@ -22,6 +22,7 @@ import { buildHands, parseHands } from "../packages/core/src/hands.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
+import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, itemsWords } from "../packages/core/src/item-lists.js";
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
 import {
   buildAvatarEvent,
@@ -160,7 +161,7 @@ const withTags = (f: (tags: string[][]) => string[][]): EventTemplate => {
   return { ...t, tags: f(t.tags) };
 };
 
-type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; access?: string[]; byInvitation?: boolean } };
+type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; items_only?: string[] | null; items_refused?: string[] | null; access?: string[]; byInvitation?: boolean } };
 const worldCases: Omit<WorldVector, "event"> & { event: unknown }[] = [];
 const goodWorld = sign(buildWorldEvent(baseWorld));
 const tampered = { ...goodWorld, content: "edited after signing" };
@@ -188,6 +189,32 @@ const worldVectors: WorldVector[] = [
   // What a world does with the things visitors carry. `items` in `expect` is what a reader takes from it; null is a world that said nothing, where items are allowed.
   { name: "items_are_the_game", description: "Says items are part of play: a door and the Airlock say so before a visitor goes in.", event: sign(buildWorldEvent({ ...baseWorld, items: "play" })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], items: "play" } },
   { name: "items_turned_off", description: "Says it has no items. A world that says nothing has them, so this is how one turns them off.", event: sign(buildWorldEvent({ ...baseWorld, items: "none" })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], items: "none" } },
+  // A world's own lists of the items it takes (protocol/17-items.md, "A world's lists"): `items_only` and
+  // `items_refused` in `expect` are what a reader takes from it; null where it named none.
+  {
+    name: "items_only_some",
+    description: "Only these items work here: one item by its coordinate, and every item one maker makes, by their key. A malformed entry is skipped and counted, never read as every item.",
+    event: sign(buildWorldEvent({ ...baseWorld, items_only: [`37303:${PK2}:brass-lantern`, PK3, "37303:not-a-key:x"] })),
+    expect: { valid: true, signatureValid: true, errors: [], warnings: ["items_list_entry_skipped"], items: null, items_only: [`37303:${PK2}:brass-lantern`, PK3], items_refused: null },
+  },
+  {
+    name: "items_refused_some",
+    description: "Every item works here but these. With both lists, a refusal beats an allowing.",
+    event: sign(buildWorldEvent({ ...baseWorld, items_only: [PK2], items_refused: [`37303:${PK2}:dart-blaster`] })),
+    expect: { valid: true, signatureValid: true, errors: [], warnings: [], items: null, items_only: [PK2], items_refused: [`37303:${PK2}:dart-blaster`] },
+  },
+  {
+    name: "items_only_nothing_usable",
+    description: "Only-these with nothing usable in it: present and empty, so no item works here. Never read as every item.",
+    event: sign(buildWorldEvent({ ...baseWorld, items_only: ["every-item", `37303:${PK2.toUpperCase()}:lantern`] })),
+    expect: { valid: true, signatureValid: true, errors: [], warnings: ["items_list_entry_skipped"], items: null, items_only: [], items_refused: null },
+  },
+  {
+    name: "items_list_too_long",
+    description: `More than ${ITEMS_LISTED_MOST} entries in a list: the rest are left out, and said. \`nswp sign-world\` won't sign one.`,
+    event: withTags((t) => [...t, ...Array.from({ length: ITEMS_LISTED_MOST + 2 }, (_, i) => ["items-refused", `37303:${PK2}:thing-${i}`])]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["items_list_too_long"], items: null, items_only: null, items_refused: Array.from({ length: ITEMS_LISTED_MOST }, (_, i) => `37303:${PK2}:thing-${i}`) },
+  },
   { name: "an_items_rule_nobody_knows", description: "A rule for items that isn't on the list is treated as none: never as the ordinary rule, which is allowed.", event: withTags((t) => [...t, ["items", "anything-goes"]]), expect: { valid: true, signatureValid: null, errors: [], warnings: ["unknown_items_rule"], items: "none" } },
   // What a world is entered by, where it is paid. `access` in `expect` is the listings a reader takes from it; none is a free world.
   { name: "paid_by_two_listings", description: "A paid world names the listings it is entered by: here a day and for good, both sold by the key that signs the announcement.", event: sign(buildWorldEvent({ ...baseWorld, access: [`30078:${PK1}:museum day pass`, `30078:${PK1}:museum-for-good`] })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], access: [`30078:${PK1}:museum day pass`, `30078:${PK1}:museum-for-good`] } },
@@ -289,6 +316,8 @@ for (const v of worldVectors) {
   if (v.expect.audience !== undefined && r.ok) expectEqual(`world/${v.name} audience`, audienceOf(r.value), v.expect.audience);
   if (v.expect.category !== undefined && r.ok) expectEqual(`world/${v.name} category`, r.value.category ?? null, v.expect.category);
   if (v.expect.items !== undefined && r.ok) expectEqual(`world/${v.name} items`, r.value.items ?? null, v.expect.items);
+  if (v.expect.items_only !== undefined && r.ok) expectEqual(`world/${v.name} items_only`, r.value.items_only ?? null, v.expect.items_only);
+  if (v.expect.items_refused !== undefined && r.ok) expectEqual(`world/${v.name} items_refused`, r.value.items_refused ?? null, v.expect.items_refused);
   if (v.expect.access !== undefined && r.ok) expectEqual(`world/${v.name} access`, r.value.access ?? [], v.expect.access);
   if (v.expect.byInvitation !== undefined && r.ok) expectEqual(`world/${v.name} byInvitation`, r.value.byInvitation === true, v.expect.byInvitation);
 }
@@ -1639,9 +1668,53 @@ const files: Record<string, unknown> = {
   expectEqual("play/a_sound_that_is_a_path", play.said[8]!.expect.did, null);
   expectEqual("play/more_than_full", play.said[10]!.expect.state, null);
   expectEqual("play/asks", play.asks.map((a) => a.expect?.ask ?? null), ["play", "send", "send", "show", null, null]);
+  // A world's own lists (protocol/17-items.md, "A world's lists"): whether a world takes an item (`itemAllowed`),
+  // and the words its door says (`itemsWords`).
+  const L_LANTERN = `37303:${PK2}:brass-lantern`;
+  const L_BLASTER = `37303:${PK2}:dart-blaster`;
+  const L_STRANGERS = `37303:${PK3}:pinwheel`;
+  const worldsFor: { name: string; world: Record<string, unknown> }[] = [
+    { name: "says_nothing", world: {} },
+    { name: "none", world: { items: "none", items_only: [L_LANTERN] } },
+    { name: "play", world: { items: "play" } },
+    { name: "only_a_lantern", world: { items_only: [L_LANTERN] } },
+    { name: "only_one_maker", world: { items: "allowed", items_only: [PK2] } },
+    { name: "all_but_the_blaster", world: { items_refused: [L_BLASTER] } },
+    { name: "a_maker_but_not_their_blaster", world: { items_only: [PK2], items_refused: [L_BLASTER] } },
+    { name: "refuses_a_maker_it_also_allows", world: { items_only: [L_LANTERN], items_refused: [PK2] } },
+    { name: "only_nothing_usable", world: { items_only: ["every-item"] } },
+    { name: "refuses_nothing_usable", world: { items_refused: ["every-item"] } },
+    { name: "play_with_a_list", world: { items: "play", items_refused: [L_BLASTER] } },
+  ];
+  const itemLists = {
+    most: ITEMS_LISTED_MOST,
+    refusedWords: ITEM_REFUSED_WORDS,
+    items: { lantern: L_LANTERN, blaster: L_BLASTER, strangers: L_STRANGERS, notAnItem: "37303:nobody:x" },
+    worlds: worldsFor.map((w) => ({
+      ...w,
+      expect: {
+        lists: cleanItemLists(w.world).lists,
+        allowed: Object.fromEntries(Object.entries({ lantern: L_LANTERN, blaster: L_BLASTER, strangers: L_STRANGERS, notAnItem: "37303:nobody:x" }).map(([k, item]) => [k, itemAllowed(w.world, item)])),
+        words: itemsWords(w.world),
+      },
+    })),
+  };
+  const allowedOf = (name: string) => itemLists.worlds.find((w) => w.name === name)!.expect.allowed;
+  expectEqual("items/lists_says_nothing", allowedOf("says_nothing"), { lantern: true, blaster: true, strangers: true, notAnItem: false });
+  expectEqual("items/lists_none", allowedOf("none"), { lantern: false, blaster: false, strangers: false, notAnItem: false });
+  expectEqual("items/lists_only_a_lantern", allowedOf("only_a_lantern"), { lantern: true, blaster: false, strangers: false, notAnItem: false });
+  expectEqual("items/lists_only_one_maker", allowedOf("only_one_maker"), { lantern: true, blaster: true, strangers: false, notAnItem: false });
+  expectEqual("items/lists_all_but", allowedOf("all_but_the_blaster"), { lantern: true, blaster: false, strangers: true, notAnItem: false });
+  expectEqual("items/lists_block_beats_allow", [allowedOf("a_maker_but_not_their_blaster"), allowedOf("refuses_a_maker_it_also_allows")], [{ lantern: true, blaster: false, strangers: false, notAnItem: false }, { lantern: false, blaster: false, strangers: false, notAnItem: false }]);
+  expectEqual("items/lists_unusable", [allowedOf("only_nothing_usable").lantern, allowedOf("refuses_nothing_usable").lantern], [false, true]);
+  expectEqual(
+    "items/lists_words",
+    itemLists.worlds.map((w) => w.expect.words),
+    [null, "No items here", "Items are part of play here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", "Only some items here", null, "Items are part of play here"],
+  );
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder.",
     testKeys,
     reading,
     held,
@@ -1649,6 +1722,7 @@ const files: Record<string, unknown> = {
     numbers,
     bag: { reading: bagReading, changing },
     play,
+    itemLists,
   };
 }
 

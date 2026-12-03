@@ -4523,70 +4523,17 @@ var NSWP = (() => {
     return out;
   }
 
-  // packages/core/dist/offers.js
-  var DOOR_OFFERS = ["headset", "people", "voice", "items", "saves", "records", "by-invitation", "paid"];
-  var MORE_OFFERS = ["tips", "doors", "looks", "by-name", "home"];
-  var OFFERS = [...DOOR_OFFERS, ...MORE_OFFERS];
-  var NAMES = {
-    headset: "Headset",
-    people: "People",
-    voice: "Voice",
-    items: "Items",
-    saves: "Saves",
-    records: "Scores",
-    "by-invitation": "By invitation",
-    paid: "Paid",
-    tips: "Tips",
-    doors: "Doors",
-    looks: "Looks",
-    "by-name": "By name",
-    home: "Home"
+  // packages/core/dist/layout.js
+  var ITEM_KIND = 37303;
+  var LAYOUT_LIMITS = {
+    placements: 64,
+    publishedItems: 16,
+    /** Furthest a placement may be from the home's origin, in metres. */
+    reach: 50,
+    noteChars: 280,
+    /** A picture in a frame (spec §10.1). */
+    pictureBytes: 1024 * 1024
   };
-  var WORDS = {
-    headset: ["You can go in with a VR headset.", "It doesn't say it works in a VR headset."],
-    people: ["You can meet other people here.", "It doesn't say you can meet other people here."],
-    voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
-    saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
-    "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
-    paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
-    tips: ["You can tip this place.", "It doesn't say it takes tips."],
-    doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
-    looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
-    "by-name": ["You can go by your name here.", "It doesn't say you can go by your name here."],
-    home: ["It can be the place its owner starts.", "It doesn't say it can be a home."]
-  };
-  function worldOffers(world2) {
-    const says = (capability) => world2.capabilities.includes(capability);
-    const scores = says("scores");
-    const achievements = says("achievements");
-    const read6 = {
-      headset: line("headset", world2.modes.includes("immersive-vr")),
-      people: line("people", says("rooms") || says("multiplayer")),
-      voice: line("voice", says("voice")),
-      // Its own tag, with three words. Only two of them are something to offer.
-      items: world2.items === "play" ? [true, "The things you carry are part of the game here."] : world2.items === "allowed" ? [true, "The things you carry work here."] : world2.items === "none" ? [false, "The things you carry are put away here."] : [false, "It doesn't say whether the things you carry work here."],
-      saves: line("saves", says("saves")),
-      records: [
-        scores || achievements,
-        scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
-      ],
-      // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
-      // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
-      // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
-      "by-invitation": line("by-invitation", world2.byInvitation === true),
-      paid: line("paid", cleanAccess(world2.access).length > 0),
-      tips: line("tips", says("tips")),
-      doors: line("doors", says("spatial-portals")),
-      looks: line("looks", says("avatars")),
-      "by-name": line("by-name", says("entry-assertion")),
-      home: line("home", says("home"))
-    };
-    const onDoor = new Set(DOOR_OFFERS);
-    return OFFERS.map((id2) => ({ id: id2, on: read6[id2][0], name: NAMES[id2], words: read6[id2][1], onDoor: onDoor.has(id2) }));
-  }
-  function line(id2, on3) {
-    return [on3, WORDS[id2][on3 ? 0 : 1]];
-  }
 
   // packages/core/dist/chat.js
   var CHAT_LIMITS = {
@@ -4702,6 +4649,273 @@ var NSWP = (() => {
       return "";
     const c = parseCoordinate(input);
     return c && c.kind === WORLD_KIND && isHex64(c.pubkey) && c.identifier !== "" ? `${WORLD_KIND}:${c.pubkey}:${c.identifier}` : "";
+  }
+
+  // packages/core/dist/bag.js
+  var BAG_KIND = 37308;
+  var BAG_D = "bag";
+  var BAG_LIMITS = {
+    /** No more than this many items are read from a bag. */
+    items: 200
+  };
+  var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  function itemCoordinate(input) {
+    if (typeof input !== "string" || input.length > 200)
+      return "";
+    const [kind, maker, ...rest] = input.split(":");
+    const d = rest.join(":");
+    return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
+  }
+  function bagIn(event) {
+    if (!event || !Array.isArray(event.tags))
+      return [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const t of event.tags) {
+      if (!Array.isArray(t) || t[0] !== "a")
+        continue;
+      const item = itemCoordinate(t[1]);
+      if (item && seen.size < BAG_LIMITS.items)
+        seen.add(item);
+    }
+    return [...seen];
+  }
+  function newestBag(events2, pubkey) {
+    return events2.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
+  }
+  function bagTints(event) {
+    const out = {};
+    if (!event || !Array.isArray(event.tags))
+      return out;
+    const has = new Set(bagIn(event));
+    for (const t of event.tags) {
+      if (!Array.isArray(t) || t[0] !== "tint")
+        continue;
+      const item = itemCoordinate(t[1]);
+      if (!item || !has.has(item) || out[item])
+        continue;
+      const tints = {};
+      for (const word of t.slice(2, 6)) {
+        const [slot, color] = typeof word === "string" ? word.split("=") : [];
+        if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? ""))
+          tints[slot] = color;
+      }
+      out[item] = tints;
+    }
+    return out;
+  }
+  function tintBag(newest2, change2) {
+    if (!newest2 || newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags))
+      return null;
+    const item = itemCoordinate(change2.item);
+    if (!item || !bagIn(newest2).includes(item))
+      return null;
+    const words2 = Object.entries(change2.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
+    const was = bagTints(newest2)[item] ?? {};
+    if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
+      return null;
+    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
+    return {
+      kind: BAG_KIND,
+      created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
+      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
+      content: ""
+    };
+  }
+  function changeBag(newest2, change2) {
+    if (newest2 && (newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags)))
+      return null;
+    if (!newest2 && !change2.fromNothing)
+      return null;
+    const add = itemCoordinate(change2.add);
+    const remove = itemCoordinate(change2.remove);
+    if (add === "" === (remove === ""))
+      return null;
+    const which = add || remove;
+    const had = newest2 ? newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
+    const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
+    const has = had.some(names);
+    if (add ? has : !has)
+      return null;
+    if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
+      return null;
+    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
+    return {
+      kind: BAG_KIND,
+      created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
+      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
+      content: ""
+    };
+  }
+  var BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"];
+  var ITEMS_OFFERED_MOST = 60;
+  function isBagAdded(event, o) {
+    const item = itemCoordinate(o.item);
+    if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND)
+      return false;
+    if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D))
+      return false;
+    return bagIn(event).includes(item);
+  }
+  function offeredItem(input) {
+    if (typeof input !== "string")
+      return "";
+    const item = itemCoordinate(input);
+    if (item)
+      return item;
+    if (!input.startsWith("naddr1") || input.length > 1e3)
+      return "";
+    try {
+      const a = decodeNaddr(input);
+      return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
+    } catch {
+      return "";
+    }
+  }
+  function offeredCoordinate(entry) {
+    const item = itemCoordinate(entry);
+    if (item)
+      return item;
+    try {
+      const a = decodeNaddr(entry);
+      return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
+    } catch {
+      return "";
+    }
+  }
+  function itemsOffered(manifest) {
+    const list = manifest && typeof manifest === "object" ? manifest.items_offered ?? manifest.itemsOffered : void 0;
+    if (!Array.isArray(list))
+      return [];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
+      const e = offeredItem(entry);
+      const c = e ? offeredCoordinate(e) : "";
+      if (!c || seen.has(c))
+        continue;
+      seen.add(c);
+      out.push(e);
+    }
+    return out;
+  }
+
+  // packages/core/dist/item-lists.js
+  var ITEMS_LISTED_MOST = 64;
+  var ITEM_REFUSED_WORDS = "Not allowed here";
+  var entryOf = (input) => {
+    if (typeof input !== "string")
+      return "";
+    if (/^[0-9a-f]{64}$/.test(input))
+      return input;
+    if (!/^37303:[0-9a-f]{64}:/.test(input))
+      return "";
+    const item = itemCoordinate(input);
+    return item && item === input ? item : "";
+  };
+  function cleanItemLists(world2) {
+    const lists2 = {};
+    let skipped = 0;
+    let over = 0;
+    const said2 = world2 && typeof world2 === "object" ? world2 : {};
+    for (const key of ["items_only", "items_refused"]) {
+      if (said2[key] === void 0)
+        continue;
+      const raw = Array.isArray(said2[key]) ? said2[key] : [];
+      if (!Array.isArray(said2[key]))
+        skipped++;
+      over += Math.max(0, raw.length - ITEMS_LISTED_MOST);
+      const out = [];
+      for (const entry of raw.slice(0, ITEMS_LISTED_MOST)) {
+        const e = entryOf(entry);
+        if (!e)
+          skipped++;
+        else if (!out.includes(e))
+          out.push(e);
+      }
+      lists2[key] = out;
+    }
+    return { lists: lists2, skipped, over };
+  }
+  function itemAllowed(world2, item) {
+    const said2 = world2 && typeof world2 === "object" ? world2 : {};
+    if (cleanItemsRule(said2.items) === "none")
+      return false;
+    const coordinate2 = typeof item === "string" ? itemCoordinate(item) : item && isHex64(item.maker) ? itemCoordinate(`${ITEM_KIND}:${item.maker}:${item.d}`) : "";
+    if (!coordinate2)
+      return false;
+    const maker = coordinate2.split(":")[1];
+    const { lists: lists2 } = cleanItemLists(world2);
+    const names = (list) => list.includes(coordinate2) || list.includes(maker);
+    if (lists2.items_refused && names(lists2.items_refused))
+      return false;
+    if (lists2.items_only && !names(lists2.items_only))
+      return false;
+    return true;
+  }
+
+  // packages/core/dist/offers.js
+  var DOOR_OFFERS = ["headset", "people", "voice", "items", "saves", "records", "by-invitation", "paid"];
+  var MORE_OFFERS = ["tips", "doors", "looks", "by-name", "home"];
+  var OFFERS = [...DOOR_OFFERS, ...MORE_OFFERS];
+  var NAMES = {
+    headset: "Headset",
+    people: "People",
+    voice: "Voice",
+    items: "Items",
+    saves: "Saves",
+    records: "Scores",
+    "by-invitation": "By invitation",
+    paid: "Paid",
+    tips: "Tips",
+    doors: "Doors",
+    looks: "Looks",
+    "by-name": "By name",
+    home: "Home"
+  };
+  var WORDS = {
+    headset: ["You can go in with a VR headset.", "It doesn't say it works in a VR headset."],
+    people: ["You can meet other people here.", "It doesn't say you can meet other people here."],
+    voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
+    saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
+    "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
+    paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
+    tips: ["You can tip this place.", "It doesn't say it takes tips."],
+    doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
+    looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
+    "by-name": ["You can go by your name here.", "It doesn't say you can go by your name here."],
+    home: ["It can be the place its owner starts.", "It doesn't say it can be a home."]
+  };
+  function worldOffers(world2) {
+    const says = (capability) => world2.capabilities.includes(capability);
+    const scores = says("scores");
+    const achievements = says("achievements");
+    const read6 = {
+      headset: line("headset", world2.modes.includes("immersive-vr")),
+      people: line("people", says("rooms") || says("multiplayer")),
+      voice: line("voice", says("voice")),
+      // Its own tag, with three words. Only two of them are something to offer.
+      items: world2.items === "play" ? [true, "The things you carry are part of the game here."] : world2.items === "allowed" ? [true, "The things you carry work here."] : world2.items === "none" ? [false, "The things you carry are put away here."] : [false, "It doesn't say whether the things you carry work here."],
+      saves: line("saves", says("saves")),
+      records: [
+        scores || achievements,
+        scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
+      ],
+      // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
+      // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
+      // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
+      "by-invitation": line("by-invitation", world2.byInvitation === true),
+      paid: line("paid", cleanAccess(world2.access).length > 0),
+      tips: line("tips", says("tips")),
+      doors: line("doors", says("spatial-portals")),
+      looks: line("looks", says("avatars")),
+      "by-name": line("by-name", says("entry-assertion")),
+      home: line("home", says("home"))
+    };
+    const onDoor = new Set(DOOR_OFFERS);
+    return OFFERS.map((id2) => ({ id: id2, on: read6[id2][0], name: NAMES[id2], words: read6[id2][1], onDoor: onDoor.has(id2) }));
+  }
+  function line(id2, on3) {
+    return [on3, WORDS[id2][on3 ? 0 : 1]];
   }
 
   // packages/core/dist/owner-lists.js
@@ -4870,166 +5084,6 @@ var NSWP = (() => {
     if (!want2 || want2.created_at !== signed.created_at)
       return false;
     return JSON.stringify(signed.tags.filter((t) => !NOT_READ.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
-  }
-
-  // packages/core/dist/layout.js
-  var ITEM_KIND = 37303;
-  var LAYOUT_LIMITS = {
-    placements: 64,
-    publishedItems: 16,
-    /** Furthest a placement may be from the home's origin, in metres. */
-    reach: 50,
-    noteChars: 280,
-    /** A picture in a frame (spec §10.1). */
-    pictureBytes: 1024 * 1024
-  };
-
-  // packages/core/dist/bag.js
-  var BAG_KIND = 37308;
-  var BAG_D = "bag";
-  var BAG_LIMITS = {
-    /** No more than this many items are read from a bag. */
-    items: 200
-  };
-  var NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
-  function itemCoordinate(input) {
-    if (typeof input !== "string" || input.length > 200)
-      return "";
-    const [kind, maker, ...rest] = input.split(":");
-    const d = rest.join(":");
-    return kind === String(ITEM_KIND) && isHex64(maker) && NAME.test(d) ? `${ITEM_KIND}:${maker}:${d}` : "";
-  }
-  function bagIn(event) {
-    if (!event || !Array.isArray(event.tags))
-      return [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const t of event.tags) {
-      if (!Array.isArray(t) || t[0] !== "a")
-        continue;
-      const item = itemCoordinate(t[1]);
-      if (item && seen.size < BAG_LIMITS.items)
-        seen.add(item);
-    }
-    return [...seen];
-  }
-  function newestBag(events2, pubkey) {
-    return events2.filter((e) => e.kind === BAG_KIND && e.pubkey === pubkey && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === BAG_D)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0] ?? null;
-  }
-  function bagTints(event) {
-    const out = {};
-    if (!event || !Array.isArray(event.tags))
-      return out;
-    const has = new Set(bagIn(event));
-    for (const t of event.tags) {
-      if (!Array.isArray(t) || t[0] !== "tint")
-        continue;
-      const item = itemCoordinate(t[1]);
-      if (!item || !has.has(item) || out[item])
-        continue;
-      const tints = {};
-      for (const word of t.slice(2, 6)) {
-        const [slot, color] = typeof word === "string" ? word.split("=") : [];
-        if (slot && /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color ?? ""))
-          tints[slot] = color;
-      }
-      out[item] = tints;
-    }
-    return out;
-  }
-  function tintBag(newest2, change2) {
-    if (!newest2 || newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags))
-      return null;
-    const item = itemCoordinate(change2.item);
-    if (!item || !bagIn(newest2).includes(item))
-      return null;
-    const words2 = Object.entries(change2.tints ?? {}).filter(([slot, color]) => /^[a-z][a-z0-9-]{0,23}$/.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color}`);
-    const was = bagTints(newest2)[item] ?? {};
-    if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
-      return null;
-    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
-    return {
-      kind: BAG_KIND,
-      created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
-      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
-      content: ""
-    };
-  }
-  function changeBag(newest2, change2) {
-    if (newest2 && (newest2.kind !== BAG_KIND || !Array.isArray(newest2.tags)))
-      return null;
-    if (!newest2 && !change2.fromNothing)
-      return null;
-    const add = itemCoordinate(change2.add);
-    const remove = itemCoordinate(change2.remove);
-    if (add === "" === (remove === ""))
-      return null;
-    const which = add || remove;
-    const had = newest2 ? newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt") : [];
-    const names = (t) => t[0] === "a" && itemCoordinate(t[1]) === which;
-    const has = had.some(names);
-    if (add ? has : !has)
-      return null;
-    if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
-      return null;
-    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
-    return {
-      kind: BAG_KIND,
-      created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
-      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
-      content: ""
-    };
-  }
-  var BAG_ADD_REFUSALS = ["full", "unread", "item", "slow"];
-  var ITEMS_OFFERED_MOST = 60;
-  function isBagAdded(event, o) {
-    const item = itemCoordinate(o.item);
-    if (!o.pubkey || !item || !verifyEvent(event) || event.pubkey !== o.pubkey || event.kind !== BAG_KIND)
-      return false;
-    if (!event.tags.some((t) => t[0] === "d" && t[1] === BAG_D))
-      return false;
-    return bagIn(event).includes(item);
-  }
-  function offeredItem(input) {
-    if (typeof input !== "string")
-      return "";
-    const item = itemCoordinate(input);
-    if (item)
-      return item;
-    if (!input.startsWith("naddr1") || input.length > 1e3)
-      return "";
-    try {
-      const a = decodeNaddr(input);
-      return a.kind === ITEM_KIND && itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`) ? input : "";
-    } catch {
-      return "";
-    }
-  }
-  function offeredCoordinate(entry) {
-    const item = itemCoordinate(entry);
-    if (item)
-      return item;
-    try {
-      const a = decodeNaddr(entry);
-      return itemCoordinate(`${a.kind}:${a.pubkey}:${a.identifier}`);
-    } catch {
-      return "";
-    }
-  }
-  function itemsOffered(manifest) {
-    const list = manifest && typeof manifest === "object" ? manifest.items_offered ?? manifest.itemsOffered : void 0;
-    if (!Array.isArray(list))
-      return [];
-    const out = [];
-    const seen = /* @__PURE__ */ new Set();
-    for (const entry of list.slice(0, ITEMS_OFFERED_MOST)) {
-      const e = offeredItem(entry);
-      const c = e ? offeredCoordinate(e) : "";
-      if (!c || seen.has(c))
-        continue;
-      seen.add(c);
-      out.push(e);
-    }
-    return out;
   }
 
   // packages/core/dist/manifest.js
@@ -56337,6 +56391,7 @@ if (fuv.x <= 1.0) {
     if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or works in this place." };
     if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to hold one." };
     if (!described) return { ok: false, said: "That item's description couldn't be found." };
+    if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
     if (!(described.behaviors.includes("holdable") || described.fits.includes("hand-right") || described.fits.includes("hand-left"))) return { ok: false, said: `${described.title} isn't something to hold.` };
     if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
     if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
@@ -56354,6 +56409,7 @@ if (fuv.x <= 1.0) {
     if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or worn in this place." };
     if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to wear one." };
     if (!described) return { ok: false, said: "That item's description couldn't be found." };
+    if (!itemAllowed({ items: o.rule, ...o.lists }, described)) return { ok: false, said: `${described.title}: ${ITEM_REFUSED_WORDS}.` };
     if (!canBeWorn(described)) return { ok: false, said: `${described.title} isn't something to wear.` };
     if (o.guest && o.guestItems === false) return { ok: false, said: "Guests can't use items in this world. Secure your account to use them here." };
     if (o.guest && !described.guests) return { ok: false, said: `${described.title} isn't for guests. Secure your account to use it.` };
@@ -57330,6 +57386,7 @@ if (fuv.x <= 1.0) {
           return;
         }
         if (!person.holding) return;
+        if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
         const did = parseDid(said2);
         const shot = did ? null : parseShot(said2);
         if (!did && !shot) return;
@@ -58239,6 +58296,7 @@ if (fuv.x <= 1.0) {
       }
     };
     const itemsRule = () => d.items ? cleanItemsRule(d.itemsRule?.()) : "none";
+    const allows = (item) => itemAllowed({ items: itemsRule(), ...d.itemLists?.() }, item);
     const canBeHeld = (item) => item.behaviors.includes("holdable") || item.fits.includes("hand-right") || item.fits.includes("hand-left");
     let mine = "";
     let holdTurn = Promise.resolve();
@@ -58383,6 +58441,7 @@ if (fuv.x <= 1.0) {
       items: d.items,
       sounds: d.sounds ?? null,
       rule: () => itemsRule(),
+      itemLists: () => d.itemLists?.() ?? {},
       // Asked each time it matters: an engine's world says whether items' own logic runs after this is made.
       get scripts() {
         return d.itemScripts ?? false;
@@ -58436,7 +58495,7 @@ if (fuv.x <= 1.0) {
       a.held?.removeFromParent();
       delete a.held;
       if (isDocent(a.figure)) a.figure.hold(null);
-      if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+      if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
@@ -58489,7 +58548,7 @@ if (fuv.x <= 1.0) {
       a.wornSaid = said2;
       takeOffHat(a);
       const item = said2?.item ?? "";
-      if (!item || !d.items || itemsRule() === "none" || !showsItems()) return;
+      if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.wornSaid !== said2 || !canBeWorn(described) || described.use === "granted") return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
@@ -59202,7 +59261,7 @@ if (fuv.x <= 1.0) {
           if (!d.items) return { ok: false, said: "Nothing carried is drawn or works in this place." };
           const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
           const guest = session2?.self.guestAccount === true || signerNamed() && worldSigner().guest === true;
-          const may = mayHold(described, { rule: itemsRule(), scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
+          const may = mayHold(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
           if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
           mineTints = cleanTints(described, tints ?? {});
           const model2 = await d.items.model(described, mineTints);
@@ -59234,7 +59293,7 @@ if (fuv.x <= 1.0) {
           if (!d.items) return { ok: false, said: "Nothing carried is drawn or worn in this place." };
           const described = itemsRule() === "none" || !showsItems() ? null : await d.items.describe(item);
           const guest = session2?.self.guestAccount === true || signerNamed() && worldSigner().guest === true;
-          const may = mayWear(described, { rule: itemsRule(), guest, guestItems: rulesNow().guestItems !== false });
+          const may = mayWear(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, guest, guestItems: rulesNow().guestItems !== false });
           if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
           const chosen = cleanTints(described, tints ?? {});
           if (myHat?.item === item) {
@@ -64553,6 +64612,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
   }
   function addBagControls(controls2, opts) {
+    const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
+    const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
     const { bag, items: items2 } = opts;
     let shown4 = [];
     let chosen = null;
@@ -64642,6 +64703,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (opts.rule() === "none") {
         refresh();
         return say3(`Can't be held here: ${opts.place?.() || "this place"} doesn't have items.`);
+      }
+      if (!allowedHere(item)) {
+        refresh();
+        return say3(`${titleOf(item)}: ${ITEM_REFUSED_WORDS}.`);
       }
       const me = opts.me();
       const inBag = !!me && (bag.items() ?? []).includes(item);
@@ -64769,8 +64834,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           icon: "save",
           picture: still(item),
           on: () => inUse(item),
-          faint: () => opts.rule() === "none",
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar`,
+          faint: () => opts.rule() === "none" || !allowedHere(item),
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar${refusedHere(item)}`,
           short: () => titleOf(item),
           act: pressThing(item)
         });
@@ -64798,7 +64863,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const tints = bag.tints(item.id);
           return {
             title: item.title,
-            tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : has?.includes(item.id) ? "In your bag" : "Offered here",
+            tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : "Offered here",
             proven: false,
             sub: `Made by ${item.maker.slice(0, 8)}\u2026`,
             copy: item.id,
@@ -65008,9 +65073,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             icon: "save",
             picture: still(item),
             on: () => chosen === item,
-            // In the bag (and in hand, which is in the bag): the bag in its corner.
+            // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
             mark: "bag",
-            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}`,
+            faint: () => !allowedHere(item),
+            label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
             short: () => titleOf(item),
             act: pressThing(item)
           })

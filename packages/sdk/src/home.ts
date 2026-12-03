@@ -63,10 +63,11 @@ export interface PortalGate {
   setRating(mark: string): void;
   /**
    * Say on the sign what the place does with the things visitors carry, as its own announcement says
-   * (protocol/17-items.md): "Items are part of play here", or "No items here". A visitor is told before they go in.
-   * `allowed`, and a place that said nothing, says nothing: it is the ordinary rule.
+   * (protocol/17-items.md): "Items are part of play here", "No items here", or "Only some items here" where it has
+   * lists of its own. A visitor is told before they go in. `allowed`, and a place that said nothing, says nothing: it
+   * is the ordinary rule. `rule` is its rule's word, or the world itself (`items`, `items_only`, `items_refused`).
    */
-  setItems(rule: string | null | undefined): void;
+  setItems(rule: string | { items?: string; items_only?: string[]; items_refused?: string[] } | null | undefined): void;
   /**
    * The tiles beside the door that say what its world offers (door-offers.ts). Test rays against `offers.targets`,
    * ask `offers.offerOf` what a pointed-at tile means, and tell it with `offers.point` which one is pointed at.
@@ -297,6 +298,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   let said = opts.label ?? "Portal";
   let category = opts.category ?? null;
   let rating = "";
+  /** What the sign says of items: the core's words (`itemsWords`), or null for the ordinary rule. */
   let items: string | null = null;
   const setLabel = (label: string) => {
     said = label;
@@ -305,7 +307,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       sign.material.map?.dispose();
       sign.material.dispose();
     }
-    sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${itemsWords(items) ? `\n${itemsWords(items)}` : ""}`, textColor, 2.2);
+    sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
     sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
@@ -331,8 +333,10 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       setLabel(said);
     },
     setItems(next) {
-      if ((next ?? null) === items) return;
-      items = next ?? null;
+      // Kept as the words it makes: the same words, nothing to draw again.
+      const words = itemsWords(next ?? undefined);
+      if (words === items) return;
+      items = words;
       setLabel(said);
     },
     setRating(mark) {

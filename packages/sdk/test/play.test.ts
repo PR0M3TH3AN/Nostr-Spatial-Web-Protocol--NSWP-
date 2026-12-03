@@ -1,5 +1,5 @@
 // Items in play (play.ts): things sent out, where they stick, who they reach, and what a person may say of them.
-import { buildHit, buildItem, buildShot, finalizeEvent, getPublicKey, parseItem, type Item } from "@nswp/core";
+import { buildHit, buildItem, buildShot, finalizeEvent, getPublicKey, parseItem, type Item, type ItemLists } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
@@ -30,7 +30,7 @@ const ADA = H("1");
 const BO = H("2");
 
 /** A bare place: a floor, a wall across the way at z = -6, the visitor standing at the middle, and two other people. */
-const place = (o: { rule?: string; mutes?: string[]; deferred?: boolean } = {}) => {
+const place = (o: { rule?: string; mutes?: string[]; deferred?: boolean; lists?: ItemLists } = {}) => {
   const scene = new THREE.Scene();
   const floor = new THREE.Mesh(new THREE.BoxGeometry(60, 0.2, 60), new THREE.MeshBasicMaterial());
   floor.position.y = -0.1;
@@ -55,7 +55,7 @@ const place = (o: { rule?: string; mutes?: string[]; deferred?: boolean } = {}) 
   const told: string[] = [];
   const items = { known: (c: string): Item | null => (c === blaster.id ? blaster : null), sent: async () => new THREE.Group(), clips: () => [], sound: async () => null, script: async () => null } as unknown as Items;
   const landed: Landed[] = [];
-  const play = createPlay({ scene, camera, rig, items, rule: () => o.rule ?? "allowed", me: () => H("9"), people: () => people, itemsMuted: (k) => !!o.mutes?.includes(k), tell: (said) => void told.push(said), onLanded: (l) => void landed.push(l), ...(o.deferred ? { deferred: true } : {}) });
+  const play = createPlay({ scene, camera, rig, items, rule: () => o.rule ?? "allowed", itemLists: () => o.lists ?? {}, me: () => H("9"), people: () => people, itemsMuted: (k) => !!o.mutes?.includes(k), tell: (said) => void told.push(said), onLanded: (l) => void landed.push(l), ...(o.deferred ? { deferred: true } : {}) });
   /** Let so much time pass, a frame at a time. */
   const pass = async (seconds: number) => {
     for (let t = 0; t < seconds; t += 0.05) {
@@ -428,6 +428,24 @@ describe("a thing that reaches someone", () => {
     await p.hears(ADA, shot(1, [0, 1.4, 4.6], [0, 1, -14]));
     await p.pass(0.8);
     expect(p.play.info().taken).toBe(1);
+  });
+
+  it("takes nothing an item this world's own lists refuse sends out, from anyone; and what they allow, as ever", async () => {
+    // Every item but the blaster; only another maker's; only the blaster's maker but never the blaster: a block beats an allow.
+    for (const lists of [{ items_refused: [blaster.id] }, { items_only: [H("7")] }, { items_only: [blaster.maker], items_refused: [blaster.id] }]) {
+      const p = place({ lists });
+      await p.hears(ADA, shot(1, [0, 1.4, 4.6], [0, 1, -14]));
+      await p.pass(0.8);
+      expect(p.play.info().things, JSON.stringify(lists)).toEqual([]);
+      expect(p.play.info().taken).toBe(0);
+      expect(p.told).toEqual([]);
+    }
+    for (const lists of [{ items_only: [blaster.maker] }, { items_only: [blaster.id] }, { items_refused: [H("7")] }]) {
+      const p = place({ lists });
+      await p.hears(ADA, shot(1, [0, 1.4, 4.6], [0, 1, -14]));
+      await p.pass(0.8);
+      expect(p.play.info().taken, JSON.stringify(lists)).toBe(1);
+    }
   });
 
   it("does nothing at all in a place with no items", async () => {

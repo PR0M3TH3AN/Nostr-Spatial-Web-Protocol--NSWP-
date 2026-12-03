@@ -56,9 +56,12 @@ cpSync(join(project, "addons", "nswp", "web"), dist, { recursive: true, filter: 
 // The example is also a public world, The Foundry (engines/godot/world.json; sites/sites.json, "elsewhere"). What
 // makes an export a world is beside the page, and has nothing to do with Godot: the file that says which key may
 // announce it, and what its host is to send with each file.
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanAccess, cleanRoot } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 const world = JSON.parse(readFileSync(join(project, "world.json"), "utf8"));
+// Its own lists of the items it takes (protocol/17-items.md, "A world's lists"), as `nswp sign-world` takes them.
+const listed = itemListsIssue(world);
+if (listed) throw new Error(`${world.d}: ${listed}`);
 // What it is entered by, where it is paid (protocol/01-worlds.md, "A paid world"): the listings its world.json
 // names, each sold by the key it is announced with. It names none: The Foundry is free, and a test keeps it so
 // until the owner says otherwise. And the world's own code must say the same, or it is built half paid.

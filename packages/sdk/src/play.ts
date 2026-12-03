@@ -23,6 +23,7 @@ import {
   buildShot,
   buildState,
   cleanItemsRule,
+  itemAllowed,
   isPose,
   createRate,
   GRAVITY,
@@ -38,6 +39,7 @@ import {
   shotAt,
   struck,
   type Item,
+  type ItemLists,
   type ItemSend,
   type ItemSoundMoment,
   type Shot,
@@ -123,6 +125,11 @@ export interface PlayOptions {
   sounds?: Sounds | null;
   /** What this place does with items. Nothing happens here where it is "none". */
   rule(): string;
+  /**
+   * This world's own lists of the items it takes (protocol/17-items.md, "A world's lists"). Nothing an item they
+   * refuse sends out, sounds or plays is taken from anyone. Left out, every item the rule allows.
+   */
+  itemLists?(): ItemLists;
   /** Whether an item's own logic runs in this world, and where its box is served. Left out, items are shapes. */
   scripts?: boolean | ItemBoxOptions;
   /** Who this visitor is in the room, or null while they are in none. */
@@ -1408,6 +1415,8 @@ export function createPlay(o: PlayOptions): Play {
         return;
       }
       if (!person.holding) return;
+      // An item this world refuses does nothing here: what it sends out isn't taken, and nothing of it is played.
+      if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
       const did = parseDid(said);
       const shot = did ? null : parseShot(said);
       if (!did && !shot) return;

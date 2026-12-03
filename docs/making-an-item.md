@@ -180,6 +180,16 @@ script only says that a press fires. The gate checks this example
 - `buildItem` takes it and `parseItem` reads it back;
 - the limits in the table are the core's.
 
+## Where it may not work
+
+A world decides which items it takes, never the item. Besides its rule (`none`,
+`allowed`, `play`), it may name items or whole makers in its own lists
+(`items_only`, `items_refused`; [NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)).
+There, your item isn't drawn and does nothing, and its holder sees "Not
+allowed here" on it. It stays in their bag, and works again in the next
+world that takes it. A door says "Only some items here" before anyone goes
+in.
+
 ## Where the kit stops
 
 - **Trying an item before it is signed and published:** no command does it.
@@ -191,6 +201,6 @@ All four are in [items-made-by-strangers](backlog/items-made-by-strangers.md).
 
 - **Script asks NSWP-17 names that aren't built:** glowing, changing its own
   state, saying what happened to the world. They are in the same entry.
-- **The six starter items' signed copies** (`sites/items/*.event.json`) are
-  older than their words in `items.json`. Signing them again is the owner's
-  step ([how-things-are-held](backlog/how-things-are-held.md)).
+- **The six starter items' signed copies** (`sites/items/*.event.json`) were
+  signed again from their words in `items.json` on 2026-12-02 (PR 903).
+  Publishing them is the owner's step.

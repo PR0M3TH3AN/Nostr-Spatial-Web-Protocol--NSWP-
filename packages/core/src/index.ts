@@ -30,6 +30,7 @@ export * from "./item.js";
 export * from "./held.js";
 export * from "./file-hosts.js";
 export * from "./bag.js";
+export * from "./item-lists.js";
 export * from "./play.js";
 export * from "./item-box.js";
 export * from "./stamp.js";

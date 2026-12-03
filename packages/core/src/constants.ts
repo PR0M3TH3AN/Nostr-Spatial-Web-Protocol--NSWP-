@@ -97,15 +97,6 @@ export function cleanItemsRule(rule: unknown): ItemsRule {
   if (rule === undefined || rule === null) return "allowed";
   return typeof rule === "string" && (ITEM_RULES as readonly string[]).includes(rule) ? (rule as ItemsRule) : "none";
 }
-/**
- * A world's rule for items as words for a visitor, on a door or at the Airlock: only where it is not the ordinary
- * one. A place where items are part of the game is always said, and so is one that has turned them off, for
- * whoever is carrying something. Null where they simply work.
- */
-export function itemsWords(rule: unknown): string | null {
-  const r = cleanItemsRule(rule);
-  return r === "play" ? "Items are part of play here" : r === "none" ? "No items here" : null;
-}
 
 export const CATEGORIES = ["game", "experience", "social", "app", "site"] as const;
 export type Category = (typeof CATEGORIES)[number];

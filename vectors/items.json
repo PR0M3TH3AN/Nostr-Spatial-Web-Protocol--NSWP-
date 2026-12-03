@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`).",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -4113,6 +4113,257 @@
         "value": 5,
         "by": 99,
         "expect": 0
+      }
+    ]
+  },
+  "itemLists": {
+    "most": 64,
+    "refusedWords": "Not allowed here",
+    "items": {
+      "lantern": "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern",
+      "blaster": "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster",
+      "strangers": "37303:23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f:pinwheel",
+      "notAnItem": "37303:nobody:x"
+    },
+    "worlds": [
+      {
+        "name": "says_nothing",
+        "world": {},
+        "expect": {
+          "lists": {},
+          "allowed": {
+            "lantern": true,
+            "blaster": true,
+            "strangers": true,
+            "notAnItem": false
+          },
+          "words": null
+        }
+      },
+      {
+        "name": "none",
+        "world": {
+          "items": "none",
+          "items_only": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+            ]
+          },
+          "allowed": {
+            "lantern": false,
+            "blaster": false,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "No items here"
+        }
+      },
+      {
+        "name": "play",
+        "world": {
+          "items": "play"
+        },
+        "expect": {
+          "lists": {},
+          "allowed": {
+            "lantern": true,
+            "blaster": true,
+            "strangers": true,
+            "notAnItem": false
+          },
+          "words": "Items are part of play here"
+        }
+      },
+      {
+        "name": "only_a_lantern",
+        "world": {
+          "items_only": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+            ]
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": false,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "only_one_maker",
+        "world": {
+          "items": "allowed",
+          "items_only": [
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": [
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ]
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": true,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "all_but_the_blaster",
+        "world": {
+          "items_refused": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_refused": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+            ]
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": false,
+            "strangers": true,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "a_maker_but_not_their_blaster",
+        "world": {
+          "items_only": [
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ],
+          "items_refused": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": [
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            "items_refused": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+            ]
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": false,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "refuses_a_maker_it_also_allows",
+        "world": {
+          "items_only": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+          ],
+          "items_refused": [
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:brass-lantern"
+            ],
+            "items_refused": [
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ]
+          },
+          "allowed": {
+            "lantern": false,
+            "blaster": false,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "only_nothing_usable",
+        "world": {
+          "items_only": [
+            "every-item"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_only": []
+          },
+          "allowed": {
+            "lantern": false,
+            "blaster": false,
+            "strangers": false,
+            "notAnItem": false
+          },
+          "words": "Only some items here"
+        }
+      },
+      {
+        "name": "refuses_nothing_usable",
+        "world": {
+          "items_refused": [
+            "every-item"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_refused": []
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": true,
+            "strangers": true,
+            "notAnItem": false
+          },
+          "words": null
+        }
+      },
+      {
+        "name": "play_with_a_list",
+        "world": {
+          "items": "play",
+          "items_refused": [
+            "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+          ]
+        },
+        "expect": {
+          "lists": {
+            "items_refused": [
+              "37303:9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6:dart-blaster"
+            ]
+          },
+          "allowed": {
+            "lantern": true,
+            "blaster": false,
+            "strangers": true,
+            "notAnItem": false
+          },
+          "words": "Items are part of play here"
+        }
       }
     ]
   }
