@@ -101,3 +101,11 @@ owner, 2026-12-02: "I agree to all. Yes".
 private draft, until `kit-plugin-fresh-agent-trial` has had an agent
 build a world from the plugin alone. The identity it is saved under is
 chosen then.
+
+## 2026-12-03: who publishes it
+
+The owner: "The npub123he... Key please. Use that for anything owned by bitportal". So the kit plugin's Tessera listing is
+published by the official key (546f…, npub123he77…), through `sign-as` once it can run `tessera release` with a checked
+key. Tessera's configured identity on this machine is the Archive notifier's (npub16svf…), and is never used for
+BitBlocks things. The same word covers BitPortal's starter list, which npub1f0uz… signs today: it moves to the official
+key in a later BitPortal step.
