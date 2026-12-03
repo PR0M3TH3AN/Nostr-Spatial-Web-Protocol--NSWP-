@@ -19,7 +19,7 @@ Say these to the owner before you start. Do not work round them.
 - **No way to check a description by itself.** `validate` does not take items. A description can only be checked by signing it.
 - **`sign-item` does not say which word it refused.** It says what an item needs at the least, whatever was wrong.
 - **Nothing prints an item's address** (`naddr1...`), which is what BitPortal's Bag tab asks for.
-- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world. Do not write a script that asks for them.
+- **Script asks that are not built yet:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
 
 So you cannot see or test what you made. Say plainly that nobody has seen the item held.
 

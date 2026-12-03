@@ -309,12 +309,17 @@ instrument, a weapon.
   can be stopped at once if it hangs.
 - **It hears about its own item and nothing else:** picked up, put away,
   used, touched, and the passing of time.
-- **It may ask for things from a fixed list:** play one of its own
-  animations or sounds, show its own words, glow, send out one of the
-  things it has described (a bolt, a ball), change its own state. Each has
-  a ceiling on how often and how much.
-- **It says what happened** to the world: "I was used", "I hit that with
-  power 3". The world decides what that means.
+- **It may ask for things from a fixed list** (`ITEM_ASKS`; below, "What
+  a script is given"): play one of its own sounds or animations, show its
+  own few words, send out one of the things it has described (a bolt, a
+  ball), and begin a reload. Each has a ceiling on how often and how much.
+  Glowing and changing its own state are not asks yet: a part glows as its
+  model's material does, and a pose (below, "A pose stays") is the state
+  it can show.
+- **What it does is told to the world by the kit, not by the script:**
+  what it sent out, and where that came to rest. The world decides what
+  that means. A script saying more of its own ("I was used", "I hit that
+  with power 3") is not built yet.
 - **Two switches.** A world chooses whether scripted items run there at
   all. A visitor approves an item's script the first time they use it, and
   is shown who made it.
