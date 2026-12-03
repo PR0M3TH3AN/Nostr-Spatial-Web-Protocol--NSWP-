@@ -102,7 +102,7 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
    ```
 10. **You:** run step 7 again. It ends with `Verified world.` when the site's own file vouches for the key that announced it.
 
-After any later change to `world.json` or `home.json`: sign, check, upload and announce again. After a new picture too, because the picture's hash is part of the announcement.
+After any later change to `world.json` or `home.json`: sign, check, upload and announce again. That includes its rule for items and its own lists of items (`items_only`, `items_refused`, from the kit release after 0.114.0), which the announcement carries so that a door says "Only some items here" before anyone goes in. After a new picture too, because the picture's hash is part of the announcement.
 
 ## Getting listed
 
