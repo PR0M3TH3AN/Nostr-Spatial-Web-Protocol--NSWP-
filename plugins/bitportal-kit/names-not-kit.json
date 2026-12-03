@@ -1,0 +1,4 @@
+{
+  "about": "Names a skill uses on purpose though the kit hasn't them: gone (a skill saying what replaced it), or on main and not released. Each with its skill (its folder, or README), the name as the check prints it, why, and the date it was accepted. `npm run plugin:check` says when one is no longer needed. docs/plans/kit-plugin-cut.md.",
+  "names": []
+}

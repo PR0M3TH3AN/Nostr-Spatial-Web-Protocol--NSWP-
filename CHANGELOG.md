@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The gate holds the kit's plugin to the kit** (docs/plans/kit-plugin-cut.md, PR 1; `scripts/plugin-check.mjs`, `npm run plugin:check`, a step of the gate). Every name a skill in `plugins/bitportal-kit/` uses is held to the kit and the template, read from their own sources each time:
+  - `nswp` commands, `npm run` scripts and `ctx.` members;
+  - `NSWP.` and `Nswp.` names, the kit's exports and entries;
+  - paths, and the fields of its JSON examples.
+  
+  A name used on purpose though the kit hasn't it is written down in `plugins/bitportal-kit/names-not-kit.json`, with why. On its first run, all 317 names were found.
+
 - **What the Docent costs in Godot, measured, and the docs for it** (docs/plans/godot-docent.md, slices 3 and 4; the add-on's `nswp_people.gd`: `crowd(n)`, for tests; the example's `window.nswpDocentCrowd`; `trials/godot-docent.mjs`, 17 checks). With 1, 8 and 16 Docents in view, each handed its whole pose every frame, Godot's own work is 1.16 ms a frame for 8 and 2.39 ms for 16 on this laptop, and the frame rate doesn't change. Far people need nothing more: the kit poses them five times a second.
   - Docs: `docs/plans/godot-next.md`, the plugin's `add-the-kit-to-an-existing-site` and `keep-up-with-the-kit` skills (copy the add-on's `web/` beside the export), and the owner's Quest check 31 (the Docent in the Foundry, once live).
 
