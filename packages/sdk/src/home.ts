@@ -239,22 +239,24 @@ let wireGeometry: THREE.BufferGeometry | null = null;
 export function wireFrameGeometry(): THREE.BufferGeometry {
   if (wireGeometry) return wireGeometry;
   const tube = 0.014;
+  /** Sides round each tube: four reads as round at a visitor's distance, and keeps a hall of them light. */
+  const sides = 4;
   const parts: THREE.BufferGeometry[] = [];
+  const line = (a: THREE.Vector3, b: THREE.Vector3) => parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, tube, sides, false));
+  // Each edge: two straight posts, one segment each, and the round head in twenty.
   const arch = (r: number, z: number) => {
-    const path = new THREE.CurvePath<THREE.Vector3>();
-    path.add(new THREE.LineCurve3(new THREE.Vector3(-r, 0, z), new THREE.Vector3(-r, SPRING, z)));
+    line(new THREE.Vector3(-r, 0, z), new THREE.Vector3(-r, SPRING, z));
+    line(new THREE.Vector3(r, 0, z), new THREE.Vector3(r, SPRING, z));
     const arc = new THREE.EllipseCurve(0, SPRING, r, r, Math.PI, 0, true);
-    const pts = arc.getPoints(32).map((p) => new THREE.Vector3(p.x, p.y, z));
-    for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(pts[i - 1]!, pts[i]!));
-    path.add(new THREE.LineCurve3(new THREE.Vector3(r, SPRING, z), new THREE.Vector3(r, 0, z)));
-    parts.push(new THREE.TubeGeometry(path, 96, tube, 5, false));
+    const head = new THREE.CatmullRomCurve3(arc.getPoints(20).map((p) => new THREE.Vector3(p.x, p.y, z)));
+    parts.push(new THREE.TubeGeometry(head, 20, tube, sides, false));
   };
   const inner = PORTAL_WIDTH / 2;
   const outer = inner + 0.16;
   for (const z of [0.07, -0.07]) for (const r of [inner, outer]) arch(r, z);
   // Across each foot, front to back, and along the floor between the two edges.
-  for (const x of [-inner, inner, -outer, outer]) parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(x, 0.005, 0.07), new THREE.Vector3(x, 0.005, -0.07)), 1, tube, 5, false));
-  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(side * inner, 0.005, z), new THREE.Vector3(side * outer, 0.005, z)), 1, tube, 5, false));
+  for (const x of [-inner, inner, -outer, outer]) line(new THREE.Vector3(x, 0.005, 0.07), new THREE.Vector3(x, 0.005, -0.07));
+  for (const side of [-1, 1]) for (const z of [0.07, -0.07]) line(new THREE.Vector3(side * inner, 0.005, z), new THREE.Vector3(side * outer, 0.005, z));
   // One shape, so one draw for the whole frame: each tube's triangles, laid end to end.
   const positions: number[] = [];
   const normals: number[] = [];

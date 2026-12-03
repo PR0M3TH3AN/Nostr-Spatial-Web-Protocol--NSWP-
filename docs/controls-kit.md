@@ -326,6 +326,37 @@ addCameraControls(controls, { ..., onCapture: (c) => void panels.library.add(c.b
 - Sixty files at most, 64 MB each, with a small picture of each to recognise
   it by. Kept for this site, in this browser. Nothing is sent anywhere.
 
+## A hall of doors
+
+`createDoorHall` (from `nswp-sdk/three`) lines a corridor with doorways that
+come from whatever feeds it, a page at a time, for as far as the visitor
+walks: a feed of worlds, a shop's own doors, a game's levels. It knows
+nothing of feeds or search.
+
+```ts
+const hall = createDoorHall({
+  feed: async (cursor) => ({ doors: [{ destination, label, why, picture, pictureNow }], next }),
+  device: () => (inHeadset ? "headset" : onPhone ? "phone" : "desk"),
+  look: "neon", // doorways as lit edges; "plain", the polished arch
+});
+scene.add(hall.group);
+// each frame: hall.update(dt, head), and your canStand asks hall.canStand(x, z)
+```
+
+- It costs the same however far they walk: what is far behind is taken
+  away, at most `HALL_DOORS_MOST` doorways and `HALL_PICTURES_MOST`
+  pictures standing at once.
+- A door's picture loads as they near it only where your feeder cleared
+  it (`pictureNow`). Otherwise its sign says "See where it leads", and it
+  loads at that door's own press (`hall.seeWhereItLeads(gate)`): a
+  stranger's server would see the visitor's address.
+- It never ends in a blank wall: while a page is coming or failed, unlit
+  arches and the kit's words; at the feed's end, a lit arch, "That's all
+  for now". Those words are the kit's. Yours are a door's `label` and `why`.
+- Doors come and go: `hall.gates()` and `hall.onGates(fn)` are how a page
+  takes them for walking into and aiming. Our worlds' page and the
+  template's don't take a hall yet.
+
 ## Leaving and arriving
 
 A crossing between two sites can't be made seamless: a browser shows flat
