@@ -536,3 +536,35 @@ share is the maker's, and the sale goes through.
 **Who may sell, for building:** BitGate's lists decide for platform listings, against the sandbox. Switching that on
 anywhere live would be BitGate deciding something for the first time, and is the owner's word then.
 
+## 15. Measured: one purchase as built (BitLogin's session, 2026-12-03)
+
+The road's stage 1. Run, not read: BitLogin's own buying code, ten purchases of a 600-sat listing in two parts,
+against a test mint with pretend sats (testnut.cashu.space), a stand-in for BitUnlock's buyer API on the same machine
+and stand-in relays in memory. Not in a browser, and nothing real asked or paid.
+
+| Step | Middle | Worst |
+|---|---|---|
+| Receipts, policy, listing, the service's receipts, the quote, the unlock, keeping the receipt | under 70 ms together | |
+| The wallet opened | 747 ms | 1,061 ms |
+| The mint's quote for each part (two) | 307 ms | 432 ms |
+| Each part paid, one after another (two melts) | 6,369 ms | 6,623 ms |
+| **The whole purchase** | **7,453 ms** | **7,964 ms** |
+
+**What it says:**
+
+- Over 85% of a purchase is paying each part over Lightning, one after another. The test mint pretends each payment
+  with a fixed 2.9 s; a real one isn't measured by this, and is seldom quicker.
+- The wallet's opening grew with every purchase, from 364 ms at the first to 1,061 ms at the tenth: it asks the mint
+  about every record it holds. A fault whatever the rail, to be fixed first.
+- Everything else was under 70 ms here, but with the relays and the service on the same machine. Real relays add
+  hundreds of milliseconds to each read. Not measured.
+
+**A sale within one mint, as arithmetic from these:** take out both quotes and both melts (about 6.7 s), and add one
+step that makes every part's locked token (about 0.3 s) and BitUnlock's check (about 0.14 s). About 1.2 s in all, of
+which 0.75 s is the wallet opening, which can be done before the press. With the wallet open already: about half a
+second, plus real relays and the real service. So section 1.4's "a second or two in ecash" holds, and "the thing opens
+while the payment settles behind it" is what makes it feel at once.
+
+**Also settled that day (rule 11):** a world's key to be paid as the place of a sale is the manifest's `share`, the
+field a client already uses: one field for "the key this site is paid a share at".
+
