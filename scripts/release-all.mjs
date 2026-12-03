@@ -249,12 +249,15 @@ for (const [name, url] of sites) {
 }
 console.log(wrong ? `\n${wrong} did not come up on kit ${kit}. Look at those before anything else.\n` : `\nAll ${sites.length} sites are on kit ${kit}.\n`);
 // The kit's plugin, packed for this kit by release:prepare (docs/plans/kit-plugin-cut.md): publishing it on Tessera is
-// the owner's word, now that the sites are live on that kit. Said, never run: a Tessera version can't be replaced.
+// the owner's word, now that the sites are live on that kit. Said, never run: a Tessera version can't be replaced. It is
+// BitPortal's, so it is published by the official key (docs/backlog/kit-plugin-on-tessera.md), through sign-as, which
+// hands Tessera that checked key and never Tessera's own configured identity.
+const OFFICIAL_NPUB = "npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat";
 const pluginArchive = join(root, "release", "plugin", `bitportal-kit-${kit}.tar.gz`);
 if (!wrong && existsSync(pluginArchive)) {
   const sha = existsSync(`${pluginArchive}.sha256`) ? readFileSync(`${pluginArchive}.sha256`, "utf8").split(" ")[0] : "";
   console.log(
-    `The kit's plugin for ${kit} is packed (release/plugin/bitportal-kit-${kit}.tar.gz${sha ? `, sha256 ${sha}` : ""}), and not published. If the CHANGELOG says something in it changed, publishing it is the owner's word, with their own key, from this folder:\n\n  rm -rf /tmp/bitportal-kit-${kit} && mkdir /tmp/bitportal-kit-${kit} && tar -xzf release/plugin/bitportal-kit-${kit}.tar.gz -C /tmp/bitportal-kit-${kit} && tessera release /tmp/bitportal-kit-${kit} --version ${kit}\n\nTessera packs that folder again itself, so its own sha256 differs from this one; what is in it is this archive's, file for file.\n`,
+    `The kit's plugin for ${kit} is packed (release/plugin/bitportal-kit-${kit}.tar.gz${sha ? `, sha256 ${sha}` : ""}), and not published. If the CHANGELOG says something in it changed, publishing it is the owner's word, as BitPortal's official key, from this folder:\n\n  rm -rf /tmp/bitportal-kit-${kit} && mkdir /tmp/bitportal-kit-${kit} && tar -xzf release/plugin/bitportal-kit-${kit}.tar.gz -C /tmp/bitportal-kit-${kit} && node scripts/sign-as.mjs ${OFFICIAL_NPUB} tessera-release /tmp/bitportal-kit-${kit} --version ${kit}\n\nTessera packs that folder again itself, so its own sha256 differs from this one; what is in it is this archive's, file for file.\n`,
   );
 }
 process.exit(wrong ? 1 : 0);

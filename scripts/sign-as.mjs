@@ -6,6 +6,7 @@
 //   node scripts/sign-as.mjs <npub> sign-list <list-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-item <item-input.json> [--out <file> | --out-dir <dir>]
 //   node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]
+//   node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]
 //
 // `bitgate-list` runs BitGate's own `bitgate lists add|remove` (its packages/cli/src/bin.js), in the BitGate checkout
 // named by `BITGATE_CHECKOUT` (left out, ~/Documents/GitHub/bitgate-lists), handed the same checked key file. Without
@@ -13,6 +14,13 @@
 // signs the change and publishes it to the relays.** Pass `--yes` only at the owner's word, each time. `--new`, with
 // `add` only, starts a list nobody has yet (BitGate's answer where no copy of it is found); BitGate refuses it where
 // one exists.
+//
+// `tessera-release` runs Tessera's own `tessera release` (the `tessera` on PATH) on a plugin's folder: the kit's plugin,
+// published by the official key (docs/backlog/kit-plugin-on-tessera.md). **It publishes: Tessera signs the release and
+// its listing and sends them to its relays, and a version can't be replaced.** Run it only at the owner's word, each
+// time. The key goes to Tessera by its own key input, `TESSERA_SEC`, which it reads before its configured identity
+// (~/.config/tessera/identity, never read or written here), so that identity is never used; any `TESSERA_SEC` or
+// `NOSTR_SECRET_KEY` this was run with is not passed on. The `--version` given must be the folder's plugin.json's.
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
@@ -25,12 +33,15 @@
 //   - a key file that isn't the person running this's own, isn't a plain file, or that group or others can read or
 //     write (chmod 600 it);
 //   - a key that doesn't derive to the npub asked for;
-//   - any command but those four, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
+//   - any command but those five, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
 //     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--new` (with add), `--namespace` and
-//     `--relays`.
-// The key is read here only to check what it derives to. It is never printed, copied, moved or written anywhere: its
-// file's path goes to the kit's command (or BitGate's), which reads it itself. The kit's three commands publish
-// nothing: that is `nswp publish`, on the owner's word each time. Only `bitgate-list … --yes` publishes.
+//     `--relays`, or, for tessera-release, anything but a plugin's folder, `--version` and `--changelog`;
+//   - for tessera-release, a folder with no plugin.json, or a `--version` that isn't its plugin.json's.
+// The key is read here to check what it derives to. It is never printed, copied, moved or written anywhere: its
+// file's path goes to the kit's command (or BitGate's), which reads it itself; for Tessera, which takes no key file,
+// the key itself goes in the one place Tessera reads it from, `TESSERA_SEC` in its environment, and nowhere else (never
+// in its arguments). The kit's three commands publish nothing: that is `nswp publish`, on the owner's word each time.
+// `bitgate-list … --yes` and `tessera-release` publish.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -47,6 +58,11 @@ const BITGATE_OPS = ["add", "remove"];
 const BITGATE_FLAGS = ["--namespace", "--relays"];
 /** Where BitGate's checkout is: `BITGATE_CHECKOUT`, or the orchestrator's own clone. */
 export const bitgateCheckout = (home = homedir(), env = process.env) => env.BITGATE_CHECKOUT || join(home, "Documents", "GitHub", "bitgate-lists");
+
+/** Tessera's release command: only a plugin's folder, its version and words on what changed. */
+const TESSERA_FLAGS = ["--version", "--changelog"];
+/** The longest `--changelog` taken: a few lines on what changed. */
+const CHANGELOG_MOST = 2000;
 
 /** Where the owner's keys.json is: under the home of whoever runs this. */
 export const keysPath = (home = homedir()) => join(home, ".config", "bitblocks", "keys.json");
@@ -102,7 +118,8 @@ export function keyFileFor(npub, { home = homedir(), core, uid = process.getuid?
 export function signingArgs(args) {
   const [command, input, ...rest] = args;
   if (command === "bitgate-list") return bitgateArgs(args.slice(1));
-  if (!SIGN_COMMANDS.includes(command)) return { refused: `Only ${SIGN_COMMANDS.join(", ")} and bitgate-list: this never publishes anything else, and does nothing else.` };
+  if (command === "tessera-release") return tesseraArgs(args.slice(1));
+  if (!SIGN_COMMANDS.includes(command)) return { refused: `Only ${SIGN_COMMANDS.join(", ")}, bitgate-list and tessera-release: this never publishes anything else, and does nothing else.` };
   if (!input || input.startsWith("--")) return { refused: `${command} needs its input file.` };
   const out = [];
   for (let i = 0; i < rest.length; i += 2) {
@@ -142,6 +159,56 @@ export function bitgateArgs(args) {
   return { command: "bitgate-list", op, word, entry, flags, publishes: flags.includes("--yes") };
 }
 
+/** Tessera's release command, checked: a plugin's folder, `--version` (needed) and `--changelog`, and nothing else. */
+export function tesseraArgs(args) {
+  const [dir, ...rest] = args;
+  if (typeof dir !== "string" || !dir || dir.startsWith("--")) return { refused: "tessera-release needs the plugin's folder." };
+  const got = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    const flag = rest[i];
+    const value = rest[i + 1];
+    if (!TESSERA_FLAGS.includes(flag)) return { refused: `tessera-release here takes only --version and --changelog${flag === "--sec" || flag === "--key-file" ? ": the key is the one keys.json names" : ""}.` };
+    if (flag in got) return { refused: `${flag} is given twice.` };
+    if (typeof value !== "string" || !value || value.startsWith("--")) return { refused: `${flag} needs a value.` };
+    got[flag] = value;
+  }
+  const version = got["--version"];
+  if (!version) return { refused: "tessera-release needs --version: the plugin's version, as its plugin.json says it." };
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return { refused: `--version is a version like 0.116.0, not ${JSON.stringify(version.slice(0, 40))}.` };
+  const changelog = got["--changelog"];
+  // Words on what changed: plain text, lines allowed, nothing unseen, and not a page of it.
+  if (changelog !== undefined && (changelog.length > CHANGELOG_MOST || /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(changelog))) return { refused: `--changelog is plain text of at most ${CHANGELOG_MOST} characters.` };
+  return { command: "tessera-release", dir, version, flags: ["--version", version, ...(changelog !== undefined ? ["--changelog", changelog] : [])], publishes: true };
+}
+
+/**
+ * Run Tessera's release command as the checked key: the key in `TESSERA_SEC` and nowhere else, its configured identity
+ * never used. Its exit, or 1 where the folder isn't a plugin of that version or there is no `tessera` to run.
+ */
+export function runTessera(asked, key, { env = process.env, core } = {}) {
+  const dir = resolve(asked.dir);
+  const manifest = join(dir, "plugin.json");
+  if (!existsSync(manifest)) return (console.error(`sign-as: ${dir} has no plugin.json: it isn't a plugin's folder. Nothing was published.`), 1);
+  let version;
+  try {
+    version = JSON.parse(readFileSync(manifest, "utf8")).version;
+  } catch {
+    return (console.error(`sign-as: ${manifest} isn't JSON. Nothing was published.`), 1);
+  }
+  if (version !== asked.version) return (console.error(`sign-as: ${manifest} says version ${JSON.stringify(version)}, and --version says ${asked.version}. Nothing was published.`), 1);
+  // Tessera's own key input, ahead of its configured identity (its `secretKey`: --sec, then TESSERA_SEC, then
+  // NOSTR_SECRET_KEY, then ~/.config/tessera/identity). Whatever key this was run with is not passed on.
+  const handed = { ...env };
+  delete handed.TESSERA_SEC;
+  delete handed.NOSTR_SECRET_KEY;
+  handed.TESSERA_SEC = readFileSync(key.file, "utf8").trim();
+  const ran = spawnSync("tessera", ["release", dir, ...asked.flags], { stdio: "inherit", env: handed });
+  if (ran.error?.code === "ENOENT") return (console.error("sign-as: there is no `tessera` on PATH. Nothing was published."), 1);
+  if (ran.status !== 0) return ran.status ?? 1;
+  console.log(`sign-as: Tessera released ${dir} at ${asked.version}, signed as ${core ? core.shortNpub(key.pubkey) : key.pubkey}, and sent it to its relays.`);
+  return 0;
+}
+
 /** Run BitGate's list command with the checked key file. Its exit, or 1 where the checkout isn't there. */
 function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
   const checkout = bitgateCheckout(home, env);
@@ -161,6 +228,8 @@ async function main(argv) {
     console.log("bitgate-list runs BitGate's own `bitgate lists` in BITGATE_CHECKOUT (left out, ~/Documents/GitHub/bitgate-lists).");
     console.log("Without --yes it is a dry run. With --yes BitGate signs the change and PUBLISHES it: pass --yes only at the owner's word.");
     console.log("--new (with add only) starts a list that has no copy yet; BitGate refuses it where one exists.");
+    console.log("       node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]");
+    console.log("tessera-release runs `tessera release` on PATH with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
     console.log("To make a fresh one and save it (shown only by its npub): node scripts/save-key.mjs --new");
     console.log("The key is then kept unencrypted on this machine, readable only by your user.");
@@ -172,6 +241,7 @@ async function main(argv) {
   const key = keyFileFor(npub, { core });
   if (key.refused) return (console.error(`sign-as: ${key.refused}`), 1);
   if (asked.command === "bitgate-list") return runBitgate(asked, key);
+  if (asked.command === "tessera-release") return runTessera(asked, key, { core });
   if (!existsSync(CLI)) return (console.error("sign-as: build the kit's command first: npm run build -w @nswp/cli"), 1);
   const ran = spawnSync(process.execPath, [CLI, asked.command, asked.input, "--key-file", key.file, ...asked.flags], { stdio: "inherit" });
   if (ran.status !== 0) return ran.status ?? 1;
