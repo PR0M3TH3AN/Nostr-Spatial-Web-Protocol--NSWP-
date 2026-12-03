@@ -300,6 +300,21 @@ written words as in every other world, because the kit's script makes them
 and this node only draws what it is handed. Voices and chat are the page's
 own; there is nothing of sound to set up.
 
+**People are the Docent**, the artist's robot every Three.js world draws
+them as: in their look's colours and finish, with what their eye and chest
+show, walking, at their size, sitting, with what they hold and their hat.
+The kit poses it, as everywhere; `NswpDocent` only draws it
+([docs/plans/godot-docent.md](../../../../docs/plans/godot-docent.md)). Its
+file goes beside your exported page with the kit's script (`web/docent/kit/`,
+about 1.2 MB), so it comes from your own site and nowhere else: copy all of
+`web/` beside your export, as for the script. Until the file has come, a
+plain stand-in holds each person's place. Set `people.docent = false` for
+the old figure of three shapes.
+
+Godot's Compatibility renderer has no clearcoat, so a "gloss" finish is a
+low roughness and a stronger specular in its place
+(`docent/docent_paint.gdshader`).
+
 Nobody is joined to anything until they ask, having been told what joining
 shows of them. Set `people.shared_music = false` for a place that wants
 none of its visitors' music shared.
@@ -339,10 +354,12 @@ yours to decide, and worth deciding on purpose.
 | `nswp_visitor.gd` | `NswpVisitor`: a visitor who moves the way every world's do. |
 | `nswp_items.gd` | `NswpItems`: what a visitor holds, and what it sends out. |
 | `nswp_people.gd` | `NswpPeople`: the room, and everyone else in it. |
+| `nswp_docent.gd` | `NswpDocent`: the Docent's file, read once, and a copy of it for each person, posed and painted as the kit says. |
+| `docent/*.gdshader` | The Docent's paint (`docent_paint`) and its eye and chest screens (`docent_screen`): the kit's own, written for Godot. |
 | `nswp_item_model.gd` | Writes a scene out as an item's model. Run it from a terminal. |
 | `gate/frame.obj` | The doorway's frame. Made from the reference kit's modelling code; don't edit it here. |
 | `gate/*.gdshader` | The kit's metal, the field of light in a doorway and its glow, written for Godot. |
-| `web/` | What goes beside the exported page: the kit's script and its sounds. Godot ignores this folder. |
+| `web/` | What goes beside the exported page: the kit's script, its sounds and the Docent's files. Godot ignores this folder. |
 
 ## The example
 

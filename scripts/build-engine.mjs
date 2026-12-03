@@ -3,6 +3,7 @@
 //   engines/nswp-engine.js                           the kit's script, with no rendering in it (packages/sdk/src/engine.ts)
 //   engines/godot/addons/nswp/web/nswp-engine.js     a copy, to go beside a Godot export's page
 //   engines/godot/addons/nswp/web/sounds/kit/        the kit's sound files, to go beside it too
+//   engines/godot/addons/nswp/web/docent/kit/        the kit's Docent, served by the world itself (NSWP.docent())
 //   engines/godot/addons/nswp/gate/frame.obj         the standard doorway's frame, as the kit models it
 //
 //   node scripts/build-engine.mjs           build
@@ -46,31 +47,36 @@ function filesIn(dir, from = dir) {
 // What is built, and each place it goes.
 const sounds = join(root, "packages", "sdk", "sounds");
 const soundsCopy = join(addon, "web", "sounds", "kit");
+// The Docent other people are drawn as, where an add-on draws it (docs/plans/godot-docent.md): beside the page, as a
+// Three.js world serves it, so nothing is fetched from another host.
+const docentFiles = join(root, "packages", "sdk", "assets", "docent");
+const docentCopy = join(addon, "web", "docent", "kit");
 const wanted = [
   [script, join(root, "engines", "nswp-engine.js")],
   [script, join(addon, "web", "nswp-engine.js")],
   [frame, join(addon, "gate", "frame.obj")],
   ...filesIn(sounds).map((f) => [join(sounds, f), join(soundsCopy, f)]),
+  ...filesIn(docentFiles).map((f) => [join(docentFiles, f), join(docentCopy, f)]),
 ];
 const same = (a, b) => existsSync(b) && readFileSync(a).equals(readFileSync(b));
 // A sound taken out of the kit is taken out of the copy too.
-const extra = filesIn(soundsCopy).filter((f) => !existsSync(join(sounds, f)));
+const extra = [...filesIn(soundsCopy).filter((f) => !existsSync(join(sounds, f))).map((f) => join(soundsCopy, f)), ...filesIn(docentCopy).filter((f) => !existsSync(join(docentFiles, f))).map((f) => join(docentCopy, f))];
 
 if (check) {
-  const stale = [...wanted.filter(([from, to]) => !same(from, to)).map(([, to]) => to), ...extra.map((f) => join(soundsCopy, f))];
+  const stale = [...wanted.filter(([from, to]) => !same(from, to)).map(([, to]) => to), ...extra];
   rmSync(work, { recursive: true, force: true });
   if (stale.length) {
     console.error(`Out of date, run node scripts/build-engine.mjs:\n${stale.map((f) => `  ${relative(root, f)}`).join("\n")}`);
     process.exit(1);
   }
-  console.log("engines/ is what the source builds: the script, the doorway's frame and the sounds");
+  console.log("engines/ is what the source builds: the script, the doorway's frame, the sounds and the Docent");
 } else {
   for (const [from, to] of wanted) {
     if (same(from, to)) continue;
     mkdirSync(dirname(to), { recursive: true });
     cpSync(from, to);
   }
-  for (const f of extra) rmSync(join(soundsCopy, f));
-  console.log(`built engines/nswp-engine.js (${Math.round(readFileSync(script).length / 1024)} KB), the doorway's frame (${Math.round(readFileSync(frame).length / 1024)} KB) and ${filesIn(sounds).length} sound files for the Godot addon`);
+  for (const f of extra) rmSync(f);
+  console.log(`built engines/nswp-engine.js (${Math.round(readFileSync(script).length / 1024)} KB), the doorway's frame (${Math.round(readFileSync(frame).length / 1024)} KB), ${filesIn(sounds).length} sound files and the Docent's ${filesIn(docentFiles).length} files for the Godot addon`);
   rmSync(work, { recursive: true, force: true });
 }
