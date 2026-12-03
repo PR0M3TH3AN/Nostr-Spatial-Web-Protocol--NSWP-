@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.120.0
+
+- **The kit's plugin, cut for kit 0.120.0** (`plugins/bitportal-kit/`, version 0.120.0): nothing in it changed since kit 0.119.0, so there is nothing new to publish.
 - **"Your look" and the Bag say where a paid thing is seen by its owner alone** (decision 14; stage 2, closed by `SELLING_OPEN`). Where "Show what I bought" is off:
   - "Your look": a paid hat of theirs says "only you see it" on its row and in the Hat row's name while worn. Putting it on says why, and a line under the hats says where to turn it on.
   - The Bag: its tile says "yours, only you see it", and its "You have this" line says so.
