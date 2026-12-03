@@ -202,7 +202,7 @@ urgent (a live fault), it goes first.
 | [twelve-games](twelve-games.md) | Twelve games: from the playground to real game-like situations | the orchestrator (plan); the agents session | planned (`docs/plans/twelve-games.md`); the wave yard built in the playground |
 | [intent-in-every-mode](intent-in-every-mode.md) | What a player means, the same in every way of playing | NSWP builder (kit) | building: steps 1 to 5 merged; step 6 (the phone's pad) waits for the owner's choice of bar |
 | [keys-held-while-playing](keys-held-while-playing.md) | The browser's close shortcuts don't end a game; crouch on Ctrl | the agents session (playground); then the kit and BitPortal | built in the playground; the kit's half waits for the owner |
-| [kit-plugin-on-tessera](kit-plugin-on-tessera.md) | A plugin on Tessera that teaches an agent to build on the kit | the orchestrator (the bundle); NSWP builder (guides) | building: first cut merged (`plugins/bitportal-kit/`); not published |
+| [kit-plugin-on-tessera](kit-plugin-on-tessera.md) | A plugin on Tessera that teaches an agent to build on the kit | the orchestrator (the bundle); NSWP builder (guides) | published (0.116.0, the official key) |
 | [guides-for-items-and-games](guides-for-items-and-games.md) | Guides a builder can follow: items, games, controls | NSWP builder | merged (PR 844) |
 | [agents-for-world-builders](agents-for-world-builders.md) | Agents a world's builder can use: out of the playground, into the kit | a design first (agents session, orchestrator, NSWP builder) | asked |
 | [a-look-for-agents](a-look-for-agents.md) | A look for agents: a body a world gives a non-player | NSWP builder (kit); the 3D artist | asked |
