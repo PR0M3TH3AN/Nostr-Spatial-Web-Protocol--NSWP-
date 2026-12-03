@@ -10,6 +10,7 @@ import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
+import { createStandIn } from "./stand-in.js";
 import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
@@ -135,13 +136,18 @@ export interface PresenceOptions {
    * Left out, they are a guest.
    */
   identity?: JoinOptions["identity"] | (() => JoinOptions["identity"] | undefined);
-  /** Draw other people in this world's own way (spec §4.2, "What a world may change"). */
+  /**
+   * Draw other people in this world's own colours (spec §4.2, "What a world may change"): `palette`, each look's
+   * colours the nearest of it, on the Docent. `material` and `omit` were the old figure's and are read and ignored
+   * (one console line says so): people are the Docent in every world.
+   */
   figureStyle?: FigureStyle;
   /**
    * What other people are drawn as, where they wear no model of their own (docs/plans/docent-figure.md): the Docent,
-   * the kit's standard figure, in each one's look's colours; or `"simple"`, the figure made of a look's parts
-   * (figure.ts). Left out, the Docent. A world with a `figureStyle.material` of its own, or one that dresses everyone
-   * itself (`dress: "own"`), and any page where the Docent's file can't be had, draws the simple figure.
+   * the kit's standard body, in each one's look's colours (and a world's `figureStyle.palette`), in every world. While
+   * its file is on its way, or where it can't be had, a plain stand-in holds their place (stand-in.ts), never the old
+   * figure of parts. `"simple"` is only for a world made with another engine, whose engine draws the old figure's
+   * shapes until it draws the Docent (engine-presence.ts); a Three.js world doesn't set it.
    */
   figure?: "docent" | "simple";
   /**
@@ -183,8 +189,8 @@ export interface AvatarInfo {
   audioLevel: number;
   /** How they are being drawn. */
   look: Member["look"];
-  /** What their figure is: the Docent, or the simple figure (while the Docent's file is coming, or where it can't be had). */
-  figure: "docent" | "simple";
+  /** What their figure is: the Docent; a stand-in while its file is coming, or where it can't be had; or the simple figure, in an engine's world only. */
+  figure: "docent" | "stand-in" | "simple";
   /** Steps their Docent has taken here: for tests. */
   steps: number;
   /** How their Docent stands now (`docentStance`): for tests. Null for the simple figure. */
@@ -1051,7 +1057,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const was = a.figure;
     const docent = wantsDocent() ? docentFileNow() : null;
     if (docent === undefined) waitForDocent();
-    const figure = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
+    const figure = docent ? createDocent(d.figureStyle?.palette?.length ? inPalette(look, d.figureStyle.palette) : look, { proven: !a.member.guest }) : wantsDocent() ? createStandIn(look) : createFigure(look, d.figureStyle, { proven: !a.member.guest });
     figure.head.position.copy(was?.head.position ?? figure.head.position);
     figure.head.quaternion.copy(was?.head.quaternion ?? figure.head.quaternion);
     figure.head.add(a.label);
@@ -1105,7 +1111,10 @@ export function createPresence(d: PresenceOptions): Presence {
   };
 
   /** Whether people are drawn as the Docent here: this world's choice, and whether it dresses everyone its own way. */
-  const wantsDocent = (): boolean => (d.figure ?? "docent") === "docent" && !d.figureStyle?.material && worldLooks()?.dress !== "own";
+  // The Docent everywhere: a world's own material or parts left off (`figureStyle.material`, `.omit`) and a world that
+  // dresses everyone its own way (`dress: "own"`) get it in their palette. Only an engine's world asks for "simple".
+  const wantsDocent = (): boolean => d.figure !== "simple";
+  if (wantsDocent() && (d.figureStyle?.material || d.figureStyle?.omit?.length)) console.info("nswp: figureStyle.material and .omit are the old figure's and are ignored: people are drawn as the Docent, in figureStyle.palette where given.");
   /** Fetch the Docent's file once, and dress everyone again as it arrives. Where it can't be had, nobody changes. */
   let waiting = false;
   const waitForDocent = () => {
@@ -2304,7 +2313,7 @@ export function createPresence(d: PresenceOptions): Presence {
           musicVolume: Math.round((a.tuneVolume ?? 0) * 1000) / 1000,
           musicLevel: Math.round(rms(a.tuneMeter, levelBuf) * 1000) / 1000,
           look: a.member.look,
-          figure: isDocent(a.figure) ? ("docent" as const) : ("simple" as const),
+          figure: isDocent(a.figure) ? ("docent" as const) : a.figure.group.name === "stand-in" ? ("stand-in" as const) : ("simple" as const),
           steps: isDocent(a.figure) ? a.figure.steps : 0,
           stance: isDocent(a.figure) ? docentStance(a.figure) : null,
           screens: isDocent(a.figure) ? a.figure.showing : null,

@@ -12,7 +12,6 @@
  */
 import * as THREE from "three";
 import { docentScreens, type Look, type PlayerSize } from "@nswp/core";
-import { createFigure } from "./figure.js";
 import { createDocent, docentFile } from "./docent.js";
 import { CHEST_DOTS, emojiDots } from "./docent-screens.js";
 import { loadPictureDots } from "./picture.js";
@@ -129,13 +128,15 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(facing).setY(0);
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
-  const docent = opts.docent && (await docentFile()) ? createDocent(look) : null;
-  let figure: { group: THREE.Object3D; dispose(): void };
+  // Their Docent, as the others see them, once its file has come. Where it can't be had, the picture is taken without
+  // them: the old figure of parts is never drawn (docs/plans/docent-figure.md, phase 3).
+  const docent = (await docentFile()) ? createDocent(look) : null;
+  let figure: { group: THREE.Object3D; dispose(): void } | null = null;
   if (docent) {
     // Their Docent, standing where they stand and facing the camera, as the others see them: posed before the picture.
     docent.head.position.copy(at);
     docent.head.quaternion.setFromEuler(new THREE.Euler(0, Math.atan2(-ahead.x, -ahead.z), 0, "YXZ"));
-    const me = opts.docent!;
+    const me = opts.docent ?? {};
     // Their hat on their head, as the others see it, standing as its file has it.
     const hat = me.hat?.() ?? null;
     if (hat) docent.wear(hat, { still: () => true });
@@ -152,14 +153,9 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     docent.setFace(eye.shows === "emoji" ? emojiDots(eye.emoji) : face);
     docent.setChest(chest.shows === "emoji" ? emojiDots(chest.emoji, CHEST_DOTS) : (banner ?? chestPicture));
     figure = docent;
-  } else {
-    const simple = createFigure(look);
-    simple.group.position.copy(at);
-    simple.group.rotation.y = Math.atan2(-ahead.x, -ahead.z);
-    figure = simple;
   }
   // Hands resting, since a held-out camera has no way to know where they are.
-  scene.add(figure.group);
+  if (figure) scene.add(figure.group);
   const eye = new THREE.PerspectiveCamera(58, 1, 0.05, head.far);
   eye.position.copy(at).addScaledVector(ahead, opts.reach ?? 1.7);
   eye.position.y = at.y + 0.08;
@@ -170,8 +166,10 @@ export async function takeSelfie(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   try {
     drawn = draw(renderer, scene, eye, { width: 1600, height: 1200, ...opts });
   } finally {
-    scene.remove(figure.group);
-    figure.dispose();
+    if (figure) {
+      scene.remove(figure.group);
+      figure.dispose();
+    }
   }
   return toJpeg(drawn, opts.quality);
 }
