@@ -384,10 +384,10 @@ declare global {
       /**
        * For a trial on this machine only: "Your look" in this page's menu (`addLookEditor`), with a store held in
        * memory (trials/look-editor.mjs). A world's own page doesn't offer it otherwise: a look is changed in the
-       * visitor's own client (NSWP-05, "Changing a look"). With `hats`, a stand-in bag of hats for its Hat row, worn
-       * through this page's presence as the Bag's Wear does.
+       * visitor's own client (NSWP-05, "Changing a look"). With `hats`, a stand-in bag of hats for its Hat row, and with
+       * `offered`, hats offered to everyone, both worn through this page's presence as the Bag's Wear does.
        */
-      lookEditor?: boolean | { hats?: { item: string; title: string }[] };
+      lookEditor?: boolean | { hats?: { item: string; title: string }[]; offered?: { item: string; title: string }[] };
     };
   }
 }
@@ -1560,11 +1560,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let kept: Look = generatedLook("look-editor trial visitor");
     const trial = window.__nswpTrial.lookEditor;
     const standInHats = typeof trial === "object" ? trial.hats : undefined;
+    const standInOffered = typeof trial === "object" ? trial.offered : undefined;
     const editor = addLookEditor(controls, {
       look: () => kept,
       save: (look) => void (kept = look),
       size: () => presence.sizeRead,
-      ...(standInHats ? { hats: () => ({ list: standInHats, wearing: presence.wearing, wear: (item: string) => presence.setWearing(item), model: () => presence.selfDocent()?.hat?.() ?? null }) } : {}),
+      ...(standInHats || standInOffered ? { hats: () => ({ list: standInHats ?? [], ...(standInOffered ? { offered: standInOffered } : {}), wearing: presence.wearing, wear: (item: string) => presence.setWearing(item), model: () => presence.selfDocent()?.hat?.() ?? null }) } : {}),
     });
     // In a headset, their body beside the menu while "Your look" is open there.
     scene.add(editor.beside.group);

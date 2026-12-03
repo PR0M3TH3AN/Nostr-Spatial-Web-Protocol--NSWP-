@@ -65518,6 +65518,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         return out;
       },
+      hatsOffered(offered) {
+        if (!opts.wear) return [];
+        const mine = new Set(opts.me() ? bag.items() ?? [] : []);
+        const out = [];
+        for (const item of offered) {
+          if (mine.has(item) || out.some((o) => o.item === item)) continue;
+          if (!items2.known(item)) {
+            void items2.describe(item);
+            continue;
+          }
+          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        }
+        return out;
+      },
       async wear(item) {
         if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
         if (!item) {
@@ -65526,9 +65540,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           refresh();
           return done2;
         }
-        const done = await wearIt(item);
+        const me = opts.me();
+        const inBag = !!me && (bag.items() ?? []).includes(item);
+        const [done, bagged] = await Promise.all([wearIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
         refresh();
-        return done;
+        return { ok: done.ok, said: bagged ? `${done.said} ${bagged}` : done.said };
       },
       leftBehind() {
         const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));

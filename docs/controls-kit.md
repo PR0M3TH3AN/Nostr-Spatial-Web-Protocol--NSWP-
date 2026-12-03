@@ -1214,7 +1214,9 @@ in its card, and what they can choose of it:
 - what its eye and its chest show (`eye`, `chest`): their picture, their banner, their mark, or one emoji, picked or
   typed (NSWP-05, "The eye and the chest");
 - with `hats`, a hat from their bag (the "Hat" row, after "On top"): one press puts it on, another takes it off, and
-  "No hat" takes off whichever is worn. A hat is worn, not part of the look: it goes on at the press, through the
+  "No hat" takes off whichever is worn. Hats offered to everyone (`offered`: a client's own, BitPortal's twelve) are
+  listed after theirs, and one press puts one on and in their bag (adding only). Where the bag can't be changed from
+  here, the line says so plainly, and the hat is still worn for the visit. The Bag tab never offers them. A hat is worn, not part of the look: it goes on at the press, through the
   page's own wearing (the Bag's), with nothing to keep. It shows on the preview, and on the body beside the menu in a
   headset.
 
@@ -1232,8 +1234,9 @@ addLookEditor(controls, {
   size: () => presence.sizeRead, // optional: their size as read in a headset, for their body beside the menu there
   hats: () => ({                 // optional: the Hat row, where hats are worn here
     list: bagging.hats(),        // the hats in their bag that can be worn here (`addBagControls`'s `hats()`)
+    offered: bagging.hatsOffered(ourHats), // optional: hats given to everyone, by coordinate, not in their bag yet
     wearing: presence.wearing,   // the one on their head, or ""
-    wear: (item) => bagging.wear(item), // on, or off with "", as the Bag's Wear does
+    wear: (item) => bagging.wear(item), // on (and in the bag, for an offered one), or off with "", as Wear does
     model: () => presence.selfDocent()?.hat?.() ?? null, // a copy of the worn hat, for the preview
   }),
 });

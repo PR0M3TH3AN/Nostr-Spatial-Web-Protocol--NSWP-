@@ -178,5 +178,36 @@ describe("Your look", () => {
     addLookEditor(without, { look: () => generatedLook("x"), save: () => {}, hats: () => null });
     expect(without.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label).some((l) => l.startsWith("Hat:"))).toBe(false);
   });
+
+  it("offers hats given to everyone after theirs, faint, and one press wears one (and the page's wear puts it in the bag)", async () => {
+    const controls = createControls({ title: "A world" });
+    const crown = { item: `37303:${"a".repeat(64)}:crown`, title: "Crown" };
+    const party = { item: `37303:${"a".repeat(64)}:party`, title: "Party hat" };
+    let list = [crown];
+    let wearing = "";
+    addLookEditor(controls, {
+      look: () => generatedLook("x"),
+      save: () => {},
+      // The page's wear puts an offered one in the bag: after it, it is theirs.
+      hats: () => ({ list, offered: [crown, party], wearing, wear: async (item) => ((wearing = item), item && !list.some((x) => x.item === item) && (list = [...list, { item, title: item.endsWith("party") ? "Party hat" : "?" }]), { ok: true, said: "On." }) }),
+    });
+    const rows = () => controls.view().sections.find((s) => s.id === "your-look")!.items;
+    const press = async (id: string) => {
+      expect(controls.run(id), id).toBe(true);
+      for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0));
+    };
+    await press("your-look-part-hat");
+    // Theirs first; the offered one they already have is listed once.
+    expect(rows().map((i) => i.label)).toEqual(expect.arrayContaining(["Crown", "Party hat", "No hat", "Done"]));
+    expect(rows().filter((i) => i.label === "Crown")).toHaveLength(1);
+    expect(rows().find((i) => i.id === "your-look-hat-offered-0")!.label).toBe("Party hat");
+    expect(rows().find((i) => i.id === "your-look-hat-offered-0")!.faint).toBe(true);
+    await press("your-look-hat-offered-0");
+    expect(wearing).toBe(party.item);
+    // Now in their bag: listed as theirs, not faint.
+    expect(rows().find((i) => i.label === "Party hat")!.id).toBe("your-look-hat-1");
+    await press("your-look-done");
+    expect(rows().map((i) => i.label)).toContain("Hat: Party hat");
+  });
 });
 
