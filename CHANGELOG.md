@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit plugin's skills read `RULES.md`, then `AGENTS.md`** (docs/backlog/rules-carried-by-update.md; template PR 185: the kit's rules moved into the template's `RULES.md`, replaced by every `npm run update`, and `AGENTS.md` is the owner's).
+  - The entry skill's "Which file wins" says what each file is, that `RULES.md` wins, and what an older world has. Every skill's "where they differ" line names both.
+  - The section pointers ("Writing a scene", "Where things are", "Honesty in `world.json`" and others) name `RULES.md`, and `keep-up-with-the-kit` says what an update does with each.
+  - `docs/start.md` links the template's `RULES.md`. `plugin:check` holds the name to the template.
+
 - **The items' test holds each signed note to its own list** (`packages/sdk/test/starter-items.test.ts`). The six starter items are held to `items.json`, and they fill their box to the millimetre. The twelve hats signed since PR 957 are held to `hats.json`: worn on the head, in the file's own tints, and drawn within their box and at most 3 mm short of it. A hat's box is measured from each part's own box turned as its node turns it, so it is a little loose; the cat ears' is the loosest, at 2.3 mm. Until this, the test counted 18 notes against the six, and held the hats to the starter items' millimetre.
 
 - **"Your look"'s preview comes through a client's menu** (protocol/02-doors.md, "Pictures"; `packages/core/src/menu.ts`, `packages/sdk/src/menu-above.ts`, `ui/port-below.ts`, `ui/hud.ts`). In BitPortal's shell the editor's card showed a letter "Y": the preview was drawn only into the world's own menu.

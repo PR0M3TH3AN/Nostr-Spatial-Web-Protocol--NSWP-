@@ -5,7 +5,7 @@ description: Use when adding a door (a portal) from a world to another place, or
 
 # Doors, and announcing a world
 
-Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 ## Doors out of a world
 

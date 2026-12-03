@@ -9,7 +9,7 @@ An item is a signed description that points at its files: a model, and optionall
 
 Items stay signed notes published to relays. They are not shared through Tessera.
 
-Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has `make-item` and `sign-item`. The kit's guide is `docs/making-an-item.md` in the NSWP repository. Where this skill and the world's `AGENTS.md` differ, `AGENTS.md` wins.
+Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has `make-item` and `sign-item`. The kit's guide is `docs/making-an-item.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 ## What cannot be done yet
 
@@ -147,5 +147,5 @@ In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), 
 
 - A world draws what visitors hold unless `world.json` says `"items": "none"`. Do not set `"items"` for the owner: it changes what their world announces.
 - From the kit release after 0.114.0, a world may also name items or whole makers it takes or refuses (`items_only`, `items_refused`; NSWP-17, "A world's lists"). In a world that refuses an item, it isn't drawn and does nothing, and its holder sees "Not allowed here" on it. It stays in their bag. That world's door says "Only some items here". Tell the owner that a world can refuse their item. Never write those lists into someone's world for them: they change what it announces.
-- Never run an item's script yourself, and never draw an item any other way. The plumbing does it all. See "Things people carry" and "Items that do something" in `AGENTS.md`.
+- Never run an item's script yourself, and never draw an item any other way. The plumbing does it all. See "Things people carry" and "Items that do something" in `RULES.md`.
 - For what a world's code can do with items in play, see `a-game-with-items`.
