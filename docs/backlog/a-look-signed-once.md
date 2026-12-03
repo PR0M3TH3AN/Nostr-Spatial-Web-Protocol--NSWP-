@@ -7,7 +7,8 @@
 - **Who:** BitLogin (a method that signs a look note, in its own window); NSWP-05 (the text); the NSWP builder (the
   kit's "Your look" saving through it); BitPortal (its store keeping or reading the signed note). A decision of the
   owner's first.
-- **State:** asked. Not briefed: it needs BitLogin and the owner's word.
+- **State:** wanted by the owner, 2026-12-03: "That works for now but yes i like the long term version as well. Keep
+  working through the backlog". BitLogin is briefed for a design first (no code, no deploy). Building follows phase 3.
 
 ## Why it is wanted
 
