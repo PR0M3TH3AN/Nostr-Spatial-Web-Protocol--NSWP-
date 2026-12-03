@@ -79,3 +79,28 @@ owner's alone until it does.
 - **State:** asked and answered; nothing started. Starting is his to say in
   the agents session.
 
+
+## 2026-12-03: one system, not an island (the owner)
+
+- **The owner, in the orchestrator's session:** "how far away are we from fully ingratiating what the NSWP Agent has
+  been working on? The test worlds and agents that can function across worlds? Id like to get it intigrated so when we
+  continue development its not off on its own island that needs to be re-intigrated."
+- **Where it stood that day** (read from the repositories, not run):
+  - `nswp-agents` (private) has 1 commit on `main`. Its work is on branches: pull request 1 (`agents/m0-contracts`, the
+    contracts) has been open since 2026-11-23, and `agents/playground` is 246 commits ahead of `main` (last D197,
+    2026-12-01).
+  - The playground world itself is in `~/agent-trials/playground-world`, outside every repository, built against
+    `nswp-agents/src` by a path on that machine, on kit **0.89.0** (the sites were on 0.118.0), 144 MB.
+  - Nothing of it is in the kit, the template or BitPortal. A world builder can't place an agent today
+    (`agents-for-world-builders`).
+- **The orchestrator's plan, three steps:**
+  1. **Land it at home** (the agents session; needs no host, key or deploy): merge PR 1 and `agents/playground` into
+     `nswp-agents` main; move the playground world into that repository in the template's shape, with the kit vendored
+     from the current release, buildable from a clean clone; take out what is this machine's only.
+  2. **A door in the hub:** its own address and Vercel project, the world's own page rules (WebAssembly for its voice,
+     on that world alone), signed and announced by the official key. Since kit 0.115.0 the portal shows every announced
+     world that vouches for itself, so the starter set is only for signed-out visitors.
+  3. **Into the kit, so it can't drift:** the agent module, the adapter and the declared-world format move into the
+     kit and the template (`agents-for-world-builders`, then `agents-1` and `agents-2` for agents others see), released
+     with the kit like everything else. The playground then becomes a world built on the kit, not beside it.
+- **State:** asked; the plan put to the owner.
