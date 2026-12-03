@@ -8,7 +8,8 @@
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
-// writes: the secret key in hex, one line.
+// writes: the secret key in hex, one line. To save one from its nsec, he runs `node scripts/save-key.mjs` himself, in
+// his own terminal, and pastes it when asked; it writes both files.
 //
 // It refuses, before anything is signed:
 //   - a keys.json that anyone but its owner can write, or that isn't there or isn't that shape;
@@ -102,6 +103,8 @@ async function main(argv) {
   const [npub, ...rest] = argv;
   if (!npub || npub === "--help") {
     console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item> <input.json> [--out <file> | --out-dir <dir>]");
+    console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
+    console.log("The key is then kept unencrypted on this machine, readable only by your user.");
     return npub ? 0 : 1;
   }
   const asked = signingArgs(rest);
