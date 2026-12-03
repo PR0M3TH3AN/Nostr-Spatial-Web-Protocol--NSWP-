@@ -870,6 +870,14 @@ addBagControls(controls, {
 
 - A guest has no Bag tab. Someone signed in looks through theirs and holds
   one thing; everyone in the room sees it.
+- **Your world's own lists** ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists)):
+  hand the same `itemLists: () => ({ items_only, items_refused })` to
+  `createPresence` and `addBagControls`, as your announcement says them.
+  Presence hands it to play. Then an item you refuse isn't drawn on anyone
+  and does nothing, its holder's Bag says "Not allowed here" on it, and it
+  stays in their bag. Ask the core yourself with `itemAllowed(world, item)`.
+  A door's sign takes the world itself (`gate.setItems(world)`) and says
+  "Only some items here".
 - Your world can't change a bag. Things are put in and taken out at the
   visitor's own client.
 - **A thing's picture, anywhere you draw one yourself:** `createItemPreviews`
