@@ -1193,6 +1193,40 @@ device asks for less motion gets less without choosing it.
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
 
+## Your look, in the game
+
+`addLookEditor` (from `nswp-sdk/three`) adds a "Your look" section to the menu: the visitor's own body, live and turning
+in its card, and what they can choose of it:
+
+- the Docent's shell, trim and glow (the look's `color`, `accent`, `light`), a dozen named colours each, with any colour
+  of their own shown first;
+- its finish, and what is on top of its head (`accessory`);
+- what its eye and its chest show (`eye`, `chest`): their picture, their banner, their mark, or one emoji, picked or
+  typed (NSWP-05, "The eye and the chest").
+
+A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. The
+first row, "Body", says which body others see: "The Docent", or "Your own model" where this world draws one of theirs.
+
+```ts
+import { addLookEditor } from "nswp-sdk/three";
+
+addLookEditor(controls, {
+  look: () => kept,              // the look they keep now
+  save: (look) => keep(look),    // kept in the page's own store: a client's, never a world's
+  model: () => theirModel(),     // optional: a model of their own this world draws, shown in the preview
+  pictures: () => ({ picture, banner }), // optional: their profile picture and banner, for the eye and the chest
+});
+```
+
+**Whose page offers it.** A look is changed in the visitor's own client (NSWP-05, "Changing a look"): BitPortal's room
+and its shell, which draws the menu over every world opened from it. A world's own page, with no client above it, keeps
+"Change how you look", which leads there. Don't put `addLookEditor` in a world's own page with a store of the world's
+own.
+
+**What it costs.** The preview (`createLookPreview`) is one Docent in a small view of its own (240 by 320). It is drawn
+only while the menu is up and the card is shown, and its view is let go four seconds after it was last drawn. While the
+menu is closed it draws nothing at all. `preview.info()` says how often it has drawn and whether its view is held.
+
 ## Updating it across worlds
 
 There is one source, in `packages/sdk/src/`. There is not one live copy: every

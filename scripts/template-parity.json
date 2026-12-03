@@ -190,6 +190,11 @@
       "name": "import.refuseShortcuts",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys (BitPortal's finding). The template takes it with keepOpen at the plan's step 4.",
       "accepted": "2026-12-02"
+    },
+    {
+      "name": "import.addLookEditor",
+      "reason": "\"Your look\" (the Docent's phase 3) is offered by a client's page, BitPortal's, never a world's own: a world's own page keeps \"Change how you look\" (NSWP-05, \"Changing a look\"; the plan's question 1, answered (a)). Our page offers it only to a trial on this machine (__nswpTrial.lookEditor). Not one for the template to bring across.",
+      "accepted": "2026-12-03"
     }
   ]
 }

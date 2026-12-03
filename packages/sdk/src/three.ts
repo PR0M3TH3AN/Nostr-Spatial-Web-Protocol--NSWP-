@@ -483,6 +483,7 @@ export async function addViewControls(
 }
 
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
+export { addLookEditor, createLookPreview, type LookEditorOptions, type LookPreview } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";

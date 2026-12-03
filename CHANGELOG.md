@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look" in the menu, with your own body live** (the Docent's phase 3, slice 4; SDK `look-editor.ts`: `addLookEditor`, `createLookPreview`, `LookEditorOptions`, `LookPreview`; `trials/look-editor.mjs`). A section that draws the visitor's own Docent turning in its card, or their own model where the world draws one.
+  - It changes the shell, trim and glow (a dozen named colours each), the finish, what is on top, and what the eye and the chest show (picture, banner, mark, or one emoji, picked or typed).
+  - A change shows at once on the preview. "Keep this look" saves it through the page's own store, and "Back" puts it as it was.
+  - The preview has its own small view, drawn only while the menu is up, and let go four seconds after.
+  - Offered by a client's page (BitPortal's, in slice 8); a world's own page keeps "Change how you look". Our page offers it only to a trial.
+- **The menu's turning card stops as soon as the menu is put away** (`ui/hud.ts`). At a desk it drew on for a moment behind a closed menu; now `open` is checked too, so the Bag's turning pictures stop at once.
+
 - **The Docent is the only standard body** (the Docent's phase 3, slice 3; SDK `presence.ts`, `camera.ts`, new `stand-in.ts`; `trials/docent-stand-in.mjs`). Other people are the Docent in every Three.js world.
   - A world's `figureStyle.material` and `.omit` (the old figure's) are read and ignored, with one console line; its `palette` still re-colours the Docent. A world that dresses everyone its own way (`dress: "own"`) gets the Docent in its palette.
   - While the Docent's file is coming, or where it can't be had, a plain stand-in holds each person's place: a dim capsule in their colour under their name, one draw. Never the old figure.
