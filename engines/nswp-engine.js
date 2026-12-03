@@ -4352,8 +4352,8 @@ var NSWP = (() => {
 
   // packages/core/dist/receipt.js
   var RECEIPT_KIND = 30078;
-  var RECEIPT_NAME = "bitunlock:entitlement:v1";
-  var RECEIPT_FORM = { schemaVersion: 1, protocolVersion: "seller-unlock-service-v1" };
+  var RECEIPT_FORMS = { 1: "bitunlock:entitlement:v1", 2: "bitunlock:entitlement:v2" };
+  var RECEIPT_PROTOCOL = "seller-unlock-service-v1";
   var RECEIPT_ISSUERS = Object.freeze([
     Object.freeze({ name: "BitUnlock", service: "https://api.bitunlock.network", pubkey: "66be61cf5b8d286391f7b1a72ffa7c799ec2dc49eff0830c40df1cc964e6787d" })
   ]);
@@ -4361,6 +4361,11 @@ var NSWP = (() => {
     if (typeof input !== "string" || input.length > 400)
       return "";
     return /^30078:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
+  }
+  function cleanThingSold(input) {
+    if (typeof input !== "string" || input.length > 400)
+      return "";
+    return /^3[0-9]{4}:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
   }
   function listingSeller(listing) {
     return cleanListing(listing).slice(6, 70);
@@ -4391,16 +4396,56 @@ var NSWP = (() => {
     } catch {
       return no("not-a-receipt");
     }
-    if (d.schemaVersion !== RECEIPT_FORM.schemaVersion || d.protocolVersion !== RECEIPT_FORM.protocolVersion || d.status !== "active")
+    const form = d.schemaVersion === 1 ? 1 : d.schemaVersion === 2 ? 2 : 0;
+    if (!form || d.protocolVersion !== RECEIPT_PROTOCOL || d.status !== "active")
       return no("not-a-receipt");
-    const listing = cleanListing(d.productCoordinate);
+    const throughPlatform = form === 2 && (d.makerPubkey !== void 0 || d.platformTerms !== void 0);
+    const listing = throughPlatform ? cleanThingSold(d.productCoordinate) : cleanListing(d.productCoordinate);
     const issuedAt = d.issuedAt;
-    if (!listing || !isHex64(d.buyerPubkey) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1)
+    const holder = form === 1 ? d.buyerPubkey : d.holderPubkey;
+    if (!listing || !isHex64(holder) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1)
       return no("not-a-receipt");
-    if (d.sellerPubkey !== listingSeller(listing))
+    let acquired = "bought";
+    let paidBy = null;
+    let maker = null;
+    let platformTerms = null;
+    let giftFrom = null;
+    let grantedBy = null;
+    if (form === 2) {
+      const marks = d.shareMarks;
+      if (!Array.isArray(marks) || marks.length > 64 || !marks.every(isHex64) || new Set(marks).size !== marks.length)
+        return no("not-a-receipt");
+      const orderId = typeof d.orderId === "string" ? d.orderId : "";
+      if (d.acquired === "bought") {
+        if (d.paidBy !== "lightning" && d.paidBy !== "ecash" || !orderId.startsWith("order_") || marks.length < 1 || d.grantedBy !== void 0)
+          return no("not-a-receipt");
+        paidBy = d.paidBy;
+        const hashes = d.paymentHashes;
+        if (paidBy === "lightning" ? !Array.isArray(hashes) || hashes.length < 1 || hashes.length > 8 || !hashes.every(isHex64) : hashes !== void 0)
+          return no("not-a-receipt");
+        if (d.giftFrom !== void 0) {
+          if (!isHex64(d.giftFrom))
+            return no("not-a-receipt");
+          giftFrom = d.giftFrom;
+        }
+      } else if (d.acquired === "granted") {
+        if (!isHex64(d.grantedBy) || !orderId.startsWith("grant_") || marks.length !== 0 || d.paidBy !== void 0 || d.paymentHashes !== void 0 || d.giftFrom !== void 0 || d.feeRate !== void 0)
+          return no("not-a-receipt");
+        acquired = "granted";
+        grantedBy = d.grantedBy;
+      } else
+        return no("not-a-receipt");
+      if (d.makerPubkey !== void 0 || d.platformTerms !== void 0) {
+        if (!isHex64(d.makerPubkey) || !isHex64(d.platformTerms))
+          return no("not-a-receipt");
+        maker = d.makerPubkey;
+        platformTerms = d.platformTerms;
+      }
+    }
+    if (listing.split(":")[1] !== (maker ?? d.sellerPubkey))
       return no("not-a-receipt");
     const names = e.tags.filter((t) => t[0] === "d");
-    if (names.length !== 1 || names[0][1] !== `${RECEIPT_NAME}:${d.fulfillmentId}`)
+    if (names.length !== 1 || names[0][1] !== `${RECEIPT_FORMS[form]}:${d.fulfillmentId}`)
       return no("not-a-receipt");
     let expiresAt = null;
     const policy = d.accessPolicy;
@@ -4412,11 +4457,11 @@ var NSWP = (() => {
     }
     if (expect.listing !== void 0 && listing !== expect.listing)
       return no("other-listing");
-    if (expect.buyer !== void 0 && d.buyerPubkey !== expect.buyer)
+    if (expect.buyer !== void 0 && holder !== expect.buyer)
       return no("other-buyer");
     if (expiresAt !== null && (expect.now ?? Math.floor(Date.now() / 1e3)) >= expiresAt)
       return no("run-out");
-    return { ok: true, receipt: { issuer, listing, buyer: d.buyerPubkey, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId } };
+    return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId, form, acquired, paidBy, maker, platformTerms, giftFrom, grantedBy } };
   }
   function cleanLightningAddress(input) {
     if (typeof input !== "string" || input.length > 200)

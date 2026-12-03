@@ -880,11 +880,38 @@ buying.**
 **A receipt is the only proof.** It is the selling service's own signed
 note: which key bought which listing, and until when. A world believes a
 receipt and nothing else, and checks it itself (`readReceipt`): really
-signed, by a service on the kit's list; in the form the kit knows; for
+signed, by a service on the kit's list; in a form the kit knows (below); for
 the listing asked about; the visitor's own; not run out. The word
 `bought` is not believed without it. The list of services is short (one:
 BitUnlock, by the key in its own signed policy), it can't be changed by
 the page using it, and adding to it is not a world's to do.
+
+**Two forms of receipt.** A reader takes both, and nothing else
+([`receipts`](../vectors/receipts.json), whose second-form examples are
+BitUnlock's own):
+
+- **The first** (its name `bitunlock:entitlement:v1:<fulfillment>`): a thing
+  sold by its seller. It names the buyer (`buyerPubkey`) and the seller, and
+  the key in the listing's coordinate is the seller's.
+- **The second** (`bitunlock:entitlement:v2:<fulfillment>`): beside a sale
+  like the first, a thing granted with no price (an invitation), a gift, a
+  sale paid in ecash, and a sale through a platform. It says:
+  - how the thing was come by (`acquired`: `bought` or `granted`);
+  - who has it (`holderPubkey`, who may not be who paid);
+  - what paid for it (`paidBy`: `lightning` or `ecash`; none for a grant);
+  - who gave a gift, where they chose to be named (`giftFrom`), and who
+    granted a grant (`grantedBy`);
+  - one mark for each payment (`shareMarks`), and never a mint, an amount or
+    a recipient.
+
+  Through a platform it names the maker (`makerPubkey`) and the terms it was
+  sold under (`platformTerms`), both or neither. The seller is then the
+  platform, and the coordinate is the thing's own, of its own kind (a hat's
+  `37303:<the maker's key>:<its name>`, a world's `37300:…`), since the
+  maker's own note for the thing is what was sold. So a receipt beside a
+  held hat names that hat. Any other receipt names a listing of kind
+  `30078` under the seller's key. Asked whose it is, a reader asks about its
+  holder.
 
 **What a receipt can't say** is whether it was taken back since it was
 signed. Only the service that signed it knows, and it answers anyone at

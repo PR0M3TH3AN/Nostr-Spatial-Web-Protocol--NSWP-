@@ -19,10 +19,16 @@ import { isHex64, verifyEvent, type NostrEvent } from "./event.js";
 
 /** The kind a receipt is: application data, addressed by its own name. */
 export const RECEIPT_KIND = 30078;
-/** How a receipt's own name begins, at the one service that signs them today. */
-const RECEIPT_NAME = "bitunlock:entitlement:v1";
-/** The form of receipt this reads. One that says anything else is not read at all. */
-const RECEIPT_FORM = { schemaVersion: 1, protocolVersion: "seller-unlock-service-v1" } as const;
+/**
+ * The two forms of receipt this reads, by how each one's own name begins, at the one service that signs them today.
+ * One that says anything else is not read at all.
+ * - The first (`v1`): a thing sold by its seller, who is the key in its listing's coordinate.
+ * - The second (`v2`, BitUnlock main 60b05ed, `schemas/entitlement-v2.schema.json`): how it was come by (`bought` or
+ *   `granted`), who has it (`holderPubkey`), what paid (`lightning` or `ecash`), and for a sale through a platform the
+ *   maker beside the seller (`makerPubkey`, `platformTerms`), its coordinate then being the maker's own note.
+ */
+const RECEIPT_FORMS = { 1: "bitunlock:entitlement:v1", 2: "bitunlock:entitlement:v2" } as const;
+const RECEIPT_PROTOCOL = "seller-unlock-service-v1";
 
 /** A service whose receipts are believed: its name for people, its address, and the key it signs with. */
 export interface ReceiptIssuer {
@@ -51,6 +57,17 @@ export function cleanListing(input: unknown): string {
   // feed does. This is the one place the rule is written: everything that reads a listing's coordinate comes here.
   return /^30078:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
 }
+/**
+ * A thing sold through a platform, by its own coordinate: `<its kind>:<the maker's key>:<its name>`, any addressable
+ * kind (30000 to 39999: an item 37303, a world 37300, a listing 30078, later a skill). Under a platform the maker's own
+ * note for the thing is the listing (protocol/10-identity.md, "A maker's own note as the listing"), so a receipt for a
+ * hat names the hat itself. "" for anything else. The name follows `cleanListing`'s rule.
+ */
+export function cleanThingSold(input: unknown): string {
+  if (typeof input !== "string" || input.length > 400) return "";
+  return /^3[0-9]{4}:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$/.test(input) ? input : "";
+}
+
 /** The key that sells a listing: the one in its coordinate. "" where it isn't one. */
 export function listingSeller(listing: unknown): string {
   return cleanListing(listing).slice(6, 70);
@@ -60,12 +77,26 @@ export function listingSeller(listing: unknown): string {
 export interface Receipt {
   /** Who signed it. */
   readonly issuer: ReceiptIssuer;
-  /** What was bought: the listing's coordinate. */
+  /** What was bought: the listing's coordinate, or, through a platform, the thing's own (a hat's `37303:…`). */
   readonly listing: string;
-  /** Whose it is. */
+  /** Whose it is: who bought it, in the first form; who has it (`holderPubkey`), in the second. */
   readonly buyer: string;
-  /** Who sold it. */
+  /** Who sold it: the seller account. For a sale through a platform, the platform. */
   readonly seller: string;
+  /** Which form it is in: 1 or 2. */
+  readonly form: 1 | 2;
+  /** How it was come by. Always "bought" in the first form. A gift is bought, held by someone other than who paid. */
+  readonly acquired: "bought" | "granted";
+  /** What paid for it, in the second form: "lightning" or "ecash". Null for a grant, and in the first form. */
+  readonly paidBy: "lightning" | "ecash" | null;
+  /** The maker, for a sale through a platform (the second form): the key in the coordinate. Null otherwise. */
+  readonly maker: string | null;
+  /** The platform terms note it was sold under, by its event id, beside `maker`. Null otherwise. */
+  readonly platformTerms: string | null;
+  /** Who paid for a gift, only where they chose to be named. Null otherwise. */
+  readonly giftFrom: string | null;
+  /** Who granted it, for a grant: the account, or a world's owner for an invitation. Null otherwise. */
+  readonly grantedBy: string | null;
   /** When it was signed, in seconds. */
   readonly issuedAt: number;
   /** When it stops, in seconds, or null for something bought for good. */
@@ -81,9 +112,10 @@ const no = (why: ReceiptRefusal): ReceiptCheck => ({ ok: false, why });
 const text = (v: unknown, most = 300): v is string => typeof v === "string" && v.length > 0 && v.length <= most;
 
 /**
- * Read a receipt and check it. Good only if: it is really signed, by a service on the list; it is a receipt in the
- * form this knows, under its own right name; and, where asked, it is for this listing, it is this buyer's, and it
- * has not run out. `now` is in seconds.
+ * Read a receipt and check it, in either form. Good only if: it is really signed, by a service on the list; it is a
+ * receipt in a form this knows, under its own right name; the key in its coordinate is the seller's (the first form,
+ * and the second where no maker is named) or the maker's (a sale through a platform); and, where asked, it is for this
+ * listing, it is this buyer's (holder's), and it has not run out. `now` is in seconds.
  *
  * It does not ask whether the receipt was taken back: nothing in a receipt can say.
  */
@@ -108,15 +140,53 @@ export function readReceipt(event: unknown, expect: { listing?: string; buyer?: 
   } catch {
     return no("not-a-receipt");
   }
-  if (d.schemaVersion !== RECEIPT_FORM.schemaVersion || d.protocolVersion !== RECEIPT_FORM.protocolVersion || d.status !== "active") return no("not-a-receipt");
-  const listing = cleanListing(d.productCoordinate);
+  const form = d.schemaVersion === 1 ? 1 : d.schemaVersion === 2 ? 2 : 0;
+  if (!form || d.protocolVersion !== RECEIPT_PROTOCOL || d.status !== "active") return no("not-a-receipt");
+  // A thing sold through a platform (the second form, naming a maker) is named by its own coordinate, of its own kind.
+  // Anything else is a seller's own listing, kind 30078.
+  const throughPlatform = form === 2 && (d.makerPubkey !== undefined || d.platformTerms !== undefined);
+  const listing = throughPlatform ? cleanThingSold(d.productCoordinate) : cleanListing(d.productCoordinate);
   const issuedAt = d.issuedAt;
-  if (!listing || !isHex64(d.buyerPubkey) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1) return no("not-a-receipt");
-  // The seller it names is the seller in the listing's own coordinate, or it is not a receipt for that listing.
-  if (d.sellerPubkey !== listingSeller(listing)) return no("not-a-receipt");
+  const holder = form === 1 ? d.buyerPubkey : d.holderPubkey;
+  if (!listing || !isHex64(holder) || !isHex64(d.sellerPubkey) || !text(d.fulfillmentId) || typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt < 1) return no("not-a-receipt");
+  // The second form's own rules (its schema's): how it was come by decides what else it must and mustn't say.
+  let acquired: Receipt["acquired"] = "bought";
+  let paidBy: Receipt["paidBy"] = null;
+  let maker: string | null = null;
+  let platformTerms: string | null = null;
+  let giftFrom: string | null = null;
+  let grantedBy: string | null = null;
+  if (form === 2) {
+    const marks = d.shareMarks;
+    if (!Array.isArray(marks) || marks.length > 64 || !marks.every(isHex64) || new Set(marks).size !== marks.length) return no("not-a-receipt");
+    const orderId = typeof d.orderId === "string" ? d.orderId : "";
+    if (d.acquired === "bought") {
+      if ((d.paidBy !== "lightning" && d.paidBy !== "ecash") || !orderId.startsWith("order_") || marks.length < 1 || d.grantedBy !== undefined) return no("not-a-receipt");
+      paidBy = d.paidBy;
+      const hashes = d.paymentHashes;
+      if (paidBy === "lightning" ? !Array.isArray(hashes) || hashes.length < 1 || hashes.length > 8 || !hashes.every(isHex64) : hashes !== undefined) return no("not-a-receipt");
+      if (d.giftFrom !== undefined) {
+        if (!isHex64(d.giftFrom)) return no("not-a-receipt");
+        giftFrom = d.giftFrom;
+      }
+    } else if (d.acquired === "granted") {
+      if (!isHex64(d.grantedBy) || !orderId.startsWith("grant_") || marks.length !== 0 || d.paidBy !== undefined || d.paymentHashes !== undefined || d.giftFrom !== undefined || d.feeRate !== undefined) return no("not-a-receipt");
+      acquired = "granted";
+      grantedBy = d.grantedBy;
+    } else return no("not-a-receipt");
+    // A sale through a platform names the maker and the terms it was sold under, both or neither.
+    if (d.makerPubkey !== undefined || d.platformTerms !== undefined) {
+      if (!isHex64(d.makerPubkey) || !isHex64(d.platformTerms)) return no("not-a-receipt");
+      maker = d.makerPubkey;
+      platformTerms = d.platformTerms;
+    }
+  }
+  // The key in its coordinate is whose note was sold: the maker's, for a sale through a platform, and otherwise the
+  // seller's. Or it is not a receipt for that listing.
+  if (listing.split(":")[1] !== (maker ?? d.sellerPubkey)) return no("not-a-receipt");
   // Its own name, as the service gives one: a receipt filed under another's name is not that receipt.
   const names = e.tags.filter((t) => t[0] === "d");
-  if (names.length !== 1 || names[0]![1] !== `${RECEIPT_NAME}:${d.fulfillmentId}`) return no("not-a-receipt");
+  if (names.length !== 1 || names[0]![1] !== `${RECEIPT_FORMS[form]}:${d.fulfillmentId}`) return no("not-a-receipt");
   // For good, or until a time after it was signed. Anything else is not a form this knows.
   let expiresAt: number | null = null;
   const policy = d.accessPolicy;
@@ -126,9 +196,9 @@ export function readReceipt(event: unknown, expect: { listing?: string; buyer?: 
     expiresAt = term.expiresAt;
   }
   if (expect.listing !== undefined && listing !== expect.listing) return no("other-listing");
-  if (expect.buyer !== undefined && d.buyerPubkey !== expect.buyer) return no("other-buyer");
+  if (expect.buyer !== undefined && holder !== expect.buyer) return no("other-buyer");
   if (expiresAt !== null && (expect.now ?? Math.floor(Date.now() / 1000)) >= expiresAt) return no("run-out");
-  return { ok: true, receipt: { issuer, listing, buyer: d.buyerPubkey, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId } };
+  return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey as string, issuedAt, expiresAt, fulfillment: d.fulfillmentId as string, form, acquired, paidBy, maker, platformTerms, giftFrom, grantedBy } };
 }
 
 /** A lightning address, as one: `name@host`, lower case. "" for anything else. Public: typing or showing one gives nothing away. */
