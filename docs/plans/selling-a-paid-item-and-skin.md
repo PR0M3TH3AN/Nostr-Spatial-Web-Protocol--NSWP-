@@ -208,7 +208,9 @@ engine. Only a trial on a local host opens it, against a sandbox. Before it is e
    `readThingForSale`, sdk `createSelling` and the Bag; `buy` and `have` take a thing's own coordinate. Tried against
    BitUnlock's sandbox (`trials/selling-sandbox.ts`) and in the Grove (`trials/selling-in-a-world.mjs`). For real,
    BitLogin's listing check must take a maker's own-kind note, and its `have` answer by that coordinate.
-2. The same for hats, in "Your look".
+2. The same for hats, in "Your look". **Built (2026-12-03):** the Bag's `hats()` with a price and its `buy`; "Your
+   look" trying a paid hat on the preview and buying it, then wearing it. Tried in the Grove against BitUnlock's sandbox
+   with its Crown (`trials/selling-a-hat.mjs`, the maker its public test key).
 3. The receipt beside a held or worn thing, and every kit's check, in the Three.js kit.
 4. The same through the engine script, and Godot with it.
 5. The template, `make-item --price`, and the skills.

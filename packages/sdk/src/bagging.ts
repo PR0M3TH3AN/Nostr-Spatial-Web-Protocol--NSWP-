@@ -165,13 +165,18 @@ export interface Bagging {
    * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits
    * the head. A thing not yet described is asked for, and counted once it is.
    */
-  hats(): { item: string; title: string }[];
+  hats(): { item: string; title: string; price?: string }[];
   /**
    * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
    * can be worn here and aren't in their bag yet, by coordinate and name: for "Your look"'s Hat row (`LookHats.offered`),
    * never the Bag tab. A thing not yet described is asked for, and counted once it is.
    */
-  hatsOffered(items: readonly string[]): { item: string; title: string }[];
+  hatsOffered(items: readonly string[]): { item: string; title: string; price?: string }[];
+  /**
+   * Buy a thing for sale (selling.ts), on the visitor's sign-in address's own panel: what to say. Where this page sells
+   * nothing (no `selling`, or the kit's SELLING_OPEN false), it buys nothing and says so.
+   */
+  buy(item: string): Promise<{ ok: boolean; said: string }>;
   /**
    * Put a hat on, as its Wear in the bag does (in the colours they chose for it, switching their items on where they
    * were off), or take the one worn off with "". One not in their bag yet is put in it in the same press, where this
@@ -254,6 +259,11 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    */
   /** What a thing is to this visitor: free where nothing sells it. */
   const saleOf = (item: string): SaleAnswer => opts.selling?.answer(item) ?? { is: "free" };
+  /** A paid thing that isn't theirs: its price, for "Your look"'s Hat row. Nothing where it is free or theirs. */
+  const priced = (item: string): { price?: string } => {
+    const sale = saleOf(item);
+    return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
+  };
   /** A paid thing that isn't theirs is neither held nor worn, wherever the press comes from. */
   const notTheirs = (item: string): string | null => {
     const sale = saleOf(item);
@@ -940,29 +950,35 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     press: (item) => pressThing(item)(),
     hats() {
       if (!opts.wear || !opts.me()) return [];
-      const out: { item: string; title: string }[] = [];
+      const out: { item: string; title: string; price?: string }[] = [];
       for (const item of bag.items() ?? []) {
         if (!items.known(item)) {
           void items.describe(item);
           continue;
         }
-        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
       }
       return out;
     },
     hatsOffered(offered) {
       if (!opts.wear) return [];
       const mine = new Set(opts.me() ? (bag.items() ?? []) : []);
-      const out: { item: string; title: string }[] = [];
+      const out: { item: string; title: string; price?: string }[] = [];
       for (const item of offered) {
         if (mine.has(item) || out.some((o) => o.item === item)) continue;
         if (!items.known(item)) {
           void items.describe(item);
           continue;
         }
-        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
       }
       return out;
+    },
+    async buy(item) {
+      if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+      const done = await opts.selling.buy(item);
+      refresh();
+      return done;
     },
     async wear(item) {
       if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };

@@ -114,7 +114,7 @@ describe("a paid thing, to a visitor", () => {
 });
 
 describe("the Bag and a paid thing", () => {
-  const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null, open = true) => {
+  const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null, open = true, wears = false) => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
     const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
@@ -125,7 +125,8 @@ describe("the Bag and a paid thing", () => {
     const s = signerWith(have, buy);
     const selling = createSelling({ open, note: (t) => items.note(t), signer: () => s.signer, me: () => ME, issuers, now: () => T + 10 });
     let held = "";
-    const bagging = addBagControls(controls, { bag, items, selling, me: () => ME, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: `You are holding ${item}.` }) });
+    let wearingNow = "";
+    const bagging = addBagControls(controls, { bag, items, selling, me: () => ME, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: `You are holding ${item}.` }), ...(wears ? { wearing: () => wearingNow, wear: async (item: string) => ((wearingNow = item), { ok: true, said: "On." }) } : {}) });
     bagging.refresh();
     await settle();
     bagging.refresh();
@@ -135,7 +136,7 @@ describe("the Bag and a paid thing", () => {
     // Their sign-in address's answer comes back in a moment: the Bag is drawn again with it.
     await settle();
     bagging.refresh();
-    return { actions, said, held: () => held, bagging };
+    return { actions, said, held: () => held, wearing: () => wearingNow, bagging };
   };
   const label = (a: UiAction | undefined) => (typeof a?.label === "function" ? (a.label as () => string)() : a?.label);
 
@@ -162,6 +163,17 @@ describe("the Bag and a paid thing", () => {
     expect(buying.actions.has("bag-yours")).toBe(true);
     await buying.bagging.press(HAT);
     expect(buying.held()).toBe(HAT);
+  });
+
+  it("hands Your look a hat for sale with its price, wears it only once bought, and buys it through selling", async () => {
+    const t = await tab(null, receiptFor(ME), true, true);
+    expect(t.bagging.hats()).toEqual([{ item: HAT, title: "A hat", price: "1,000 sats" }]);
+    expect((await t.bagging.wear(HAT)).ok).toBe(false);
+    expect(t.wearing()).toBe("");
+    expect(await t.bagging.buy(HAT)).toEqual({ ok: true, said: "A hat is yours, in every world." });
+    expect(t.bagging.hats()).toEqual([{ item: HAT, title: "A hat" }]);
+    expect((await t.bagging.wear(HAT)).ok).toBe(true);
+    expect(t.wearing()).toBe(HAT);
   });
 
   it("with selling closed (the kit's SELLING_OPEN, false), shows a thing for sale as any thing: no price, no Buy, held", async () => {

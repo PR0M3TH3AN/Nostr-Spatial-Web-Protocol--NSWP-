@@ -65482,6 +65482,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void now();
     };
     const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
+    const priced = (item) => {
+      const sale = saleOf(item);
+      return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
+    };
     const notTheirs = (item) => {
       const sale = saleOf(item);
       return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
@@ -66088,7 +66092,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             void items2.describe(item);
             continue;
           }
-          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
         }
         return out;
       },
@@ -66102,9 +66106,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             void items2.describe(item);
             continue;
           }
-          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
         }
         return out;
+      },
+      async buy(item) {
+        if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+        const done = await opts.selling.buy(item);
+        refresh();
+        return done;
       },
       async wear(item) {
         if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };

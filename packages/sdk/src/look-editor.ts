@@ -53,19 +53,26 @@ export interface LookEditorOptions {
 
 /** The hats a visitor may put on from "Your look" (`LookEditorOptions.hats`). */
 export interface LookHats {
-  /** The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). */
-  list: readonly { item: string; title: string }[];
+  /**
+   * The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). A hat for sale that isn't
+   * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`).
+   */
+  list: readonly { item: string; title: string; price?: string }[];
   /**
    * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
    * `faint`, not theirs yet). One press puts one on and in their bag (`wear` does both).
    */
-  offered?: readonly { item: string; title: string }[];
+  offered?: readonly { item: string; title: string; price?: string }[];
   /** The one they wear now, by coordinate, or "". */
   wearing: string;
   /** Put one on (and in their bag, where it is an offered one), or take it off with "" (the Bag's `wear`): what to say. */
   wear(item: string): Promise<{ ok: boolean; said: string }>;
   /** A copy of the hat they wear now, drawn on the preview and on the body beside the menu, or null. */
   model?(): THREE.Object3D | null;
+  /** Buy a hat for sale, on their sign-in address's own panel (the Bag's `buy`): what to say. */
+  buy?(item: string): Promise<{ ok: boolean; said: string }>;
+  /** A copy of any hat, for trying one on the preview before it is theirs (the item store's model of it). */
+  modelOf?(item: string): Promise<THREE.Object3D | null>;
 }
 
 /**
@@ -371,7 +378,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
   const early = setTimeout(askDocent, LOOK_DOCENT_EARLY_MS);
   controls.onSignal((name) => {
     if (name === "menuOpen") (menuUp = true), clearTimeout(early), askDocent();
-    else if (name === "menuClose") menuUp = false;
+    else if (name === "menuClose") (menuUp = false), (tryingHat = "");
   });
   /** The look being changed, until it is kept or put back; null while nothing has been changed. */
   let draft: Look | null = null;
@@ -389,15 +396,44 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     return SCREEN_WORDS[v] ?? v;
   };
   /** The hat they wear now, for the preview and the body beside the menu: a copy of it asked for where it changes. */
+  /**
+   * A hat for sale being tried on the preview: shown on their own body, to them alone, and worn for nobody until it is
+   * bought (docs/plans/selling-try-first.md). A copy of it, once fetched and checked, by coordinate.
+   */
+  let tryingHat = "";
+  const tryModels = new Map<string, THREE.Object3D | null>();
+  const tryModel = (item: string): THREE.Object3D | null => {
+    if (!tryModels.has(item)) {
+      tryModels.set(item, null);
+      void opts.hats?.()?.modelOf?.(item).then((m) => void tryModels.set(item, m), () => undefined);
+    }
+    return tryModels.get(item) ?? null;
+  };
   const wornHat = (): WornHat | undefined => {
     const h = opts.hats?.();
+    if (tryingHat) return { item: tryingHat, model: () => tryModel(tryingHat) };
     return h?.wearing ? { item: h.wearing, model: () => h.model?.() ?? null } : undefined;
   };
-  const hatName = (h: LookHats) => (h.wearing ? ([...h.list, ...(h.offered ?? [])].find((x) => x.item === h.wearing)?.title ?? "a hat") : "None");
-  /** Wear it, or take it off where it is the one worn: at the press, nothing to keep. */
+  const hatName = (h: LookHats) => {
+    const all = [...h.list, ...(h.offered ?? [])];
+    if (tryingHat) return `${all.find((x) => x.item === tryingHat)?.title ?? "a hat"}, trying it on`;
+    return h.wearing ? (all.find((x) => x.item === h.wearing)?.title ?? "a hat") : "None";
+  };
+  /**
+   * Wear it, or take it off where it is the one worn: at the press, nothing to keep. A hat for sale that isn't theirs is
+   * tried on the preview instead (a second press takes it off it), with "Buy" under it.
+   */
   const wearHat = async (item: string) => {
     const h = opts.hats?.();
     if (!h) return;
+    const forSale = [...h.list, ...(h.offered ?? [])].find((x) => x.item === item && x.price);
+    if (forSale) {
+      tryingHat = tryingHat === item ? "" : item;
+      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. Buy it to wear it, ${forSale.price}.` : `${forSale.title} is off your preview.`);
+      refresh();
+      return;
+    }
+    tryingHat = "";
     const done = await h.wear(h.wearing === item ? "" : item);
     controls.say(done.said);
     refresh();
@@ -407,11 +443,35 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     const list = h?.list ?? [];
     const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
     if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
+    const named = (x: { title: string; price?: string }) => (x.price ? `${x.title} · ${x.price}` : x.title);
+    const isOn = (item: string) => tryingHat === item || (!tryingHat && opts.hats?.()?.wearing === item);
+    const trying = [...list, ...offered].find((x) => x.item === tryingHat && x.price);
     return [
-      ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you" as const, label: x.title, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
+      ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you" as const, label: named(x), on: () => isOn(x.item), act: () => void wearHat(x.item) })),
       // Offered to everyone, not theirs yet: faint, and one press puts it on and in their bag.
-      ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you" as const, label: x.title, faint: () => true, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
-      { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !opts.hats?.()?.wearing, act: () => void wearHat("") },
+      ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you" as const, label: named(x), faint: () => true, on: () => isOn(x.item), act: () => void wearHat(x.item) })),
+      { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !tryingHat && !opts.hats?.()?.wearing, act: () => void wearHat("") },
+      // Trying one on: buying it is the next press, on their sign-in address's own panel, and then it is worn.
+      ...(trying && h?.buy
+        ? [
+            {
+              id: "your-look-hat-buy",
+              icon: "save" as const,
+              tone: "primary" as const,
+              label: `Buy ${trying.title} · ${trying.price}`,
+              act: async () => {
+                const item = trying.item;
+                controls.say(`Buying ${trying.title}: your sign-in address shows the price and who gets what.`);
+                const done = await h.buy!(item);
+                if (!done.ok) return void (controls.say(done.said), refresh());
+                tryingHat = "";
+                const worn = await (opts.hats?.() ?? h).wear(item);
+                controls.say(worn.ok ? `${done.said} You're wearing it.` : done.said);
+                refresh();
+              },
+            },
+          ]
+        : []),
     ];
   };
   const change = (patch: Partial<Look>) => {
@@ -466,7 +526,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       { id: "your-look-back", icon: "turn", label: "Back", hidden: () => !changed(), act: () => ((draft = null), refresh()) },
     ];
     if (choosing) {
-      add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), refresh()) }, ...keepRows);
+      add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), (tryingHat = ""), refresh()) }, ...keepRows);
       return;
     }
     const parts: UiAction[] = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) }));

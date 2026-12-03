@@ -233,6 +233,8 @@ type TestHooks = {
   xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; aim: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
   /** What this visitor holds in their own hand in a headset, for a trial (`Presence.ownHeld`). */
   ownHeld?: () => unknown;
+  /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
+  wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
   selfKey?: () => string | null;
   /** How the visitor's own Docent shows them, for a selfie (`Presence.selfDocent`). */
@@ -392,13 +394,15 @@ declare global {
        * (trials/selling-in-a-world.mjs).
        */
       selling?: { signer: SellingSigner; issuers: ReceiptIssuer[] };
+      /** For a trial on this machine only, with `has`: the stand-in visitor's key, in place of "e" × 64. */
+      me?: string;
       /**
        * For a trial on this machine only: "Your look" in this page's menu (`addLookEditor`), with a store held in
        * memory (trials/look-editor.mjs). A world's own page doesn't offer it otherwise: a look is changed in the
        * visitor's own client (NSWP-05, "Changing a look"). With `hats`, a stand-in bag of hats for its Hat row, and with
        * `offered`, hats offered to everyone, both worn through this page's presence as the Bag's Wear does.
        */
-      lookEditor?: boolean | { hats?: { item: string; title: string }[]; offered?: { item: string; title: string }[] };
+      lookEditor?: boolean | { hats?: { item: string; title: string }[]; offered?: { item: string; title: string }[]; fromBag?: boolean };
     };
   }
 }
@@ -1481,7 +1485,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   // A made-up visitor's bag, for a trial on this machine and nowhere else (`__nswpTrial.has`, above).
   const trialHas = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.has) ? window.__nswpTrial.has.filter((i): i is string => typeof i === "string") : null;
-  const visitor = () => (trialHas ? "e".repeat(64) : signedInHere() ? worldSigner().pubkey : null);
+  // A trial's stand-in visitor is "e" × 64, or the key it names (`__nswpTrial.me`): one a trial buying from a sandbox
+  // holds, so that its receipts are this visitor's.
+  const trialMe = trialHas && typeof window.__nswpTrial?.me === "string" && /^[0-9a-f]{64}$/.test(window.__nswpTrial.me) ? window.__nswpTrial.me : "e".repeat(64);
+  const visitor = () => (trialHas ? trialMe : signedInHere() ? worldSigner().pubkey : null);
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
   // The stand-in keeps the colours chosen for this visit, so a trial can choose them in the Bag.
   const trialTints = new Map<string, Record<string, string>>();
@@ -1588,11 +1595,29 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const trial = window.__nswpTrial.lookEditor;
     const standInHats = typeof trial === "object" ? trial.hats : undefined;
     const standInOffered = typeof trial === "object" ? trial.offered : undefined;
+    // Or the hats in the (stand-in) bag, as a client hands them: the Bag's own list, prices, wear and buy, and a model of
+    // any hat for trying one on the preview (trials/selling-a-hat.mjs).
+    const fromBag = typeof trial === "object" && trial.fromBag === true;
     const editor = addLookEditor(controls, {
       look: () => kept,
       save: (look) => void (kept = look),
       size: () => presence.sizeRead,
-      ...(standInHats || standInOffered ? { hats: () => ({ list: standInHats ?? [], ...(standInOffered ? { offered: standInOffered } : {}), wearing: presence.wearing, wear: (item: string) => presence.setWearing(item), model: () => presence.selfDocent()?.hat?.() ?? null }) } : {}),
+      ...(fromBag
+        ? {
+            hats: () => ({
+              list: bagging.hats(),
+              wearing: presence.wearing,
+              wear: (item: string) => bagging.wear(item),
+              buy: (item: string) => bagging.buy(item),
+              model: () => presence.selfDocent()?.hat?.() ?? null,
+              modelOf: async (item: string) => {
+                const known = items.known(item) ?? (await items.describe(item));
+                return known ? items.model(known) : null;
+              },
+            }),
+          }
+        : {}),
+      ...(!fromBag && (standInHats || standInOffered) ? { hats: () => ({ list: standInHats ?? [], ...(standInOffered ? { offered: standInOffered } : {}), wearing: presence.wearing, wear: (item: string) => presence.setWearing(item), model: () => presence.selfDocent()?.hat?.() ?? null }) } : {}),
     });
     // In a headset, their body beside the menu while "Your look" is open there.
     scene.add(editor.beside.group);
@@ -1605,6 +1630,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
   hooks.roomInfo = () => presence.info();
   hooks.ownHeld = () => presence.ownHeld;
+  hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();
   hooks.sizeRead = () => presence.sizeRead;
