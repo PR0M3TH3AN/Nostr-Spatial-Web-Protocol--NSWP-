@@ -10,6 +10,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { AVATAR_KIND } from "./constants.js";
+import { emojiOnly } from "./chat.js";
 import { getTags, getTagValue, nowSeconds, type EventTemplate, type NostrEvent } from "./event.js";
 import { Collector, isPlainObject, type Result } from "./result.js";
 
@@ -45,11 +46,40 @@ export interface Look {
   pattern: (typeof LOOK_PARTS.pattern)[number];
   finish: (typeof LOOK_PARTS.finish)[number];
   /**
+   * What the Docent's eye shows (protocol/05-looks.md, "The eye and the chest"): `picture` (their profile picture,
+   * as lit dots), `mark` (the face their mark chooses), or one emoji. `picture` unless they chose otherwise.
+   */
+  eye: string;
+  /** What the Docent's chest shows: `banner`, `picture`, `mark`, or one emoji. `banner` unless they chose otherwise. */
+  chest: string;
+  /**
    * What the mark on the chest is drawn from: fifteen bits, as four hex
    * digits. It is not a choice. It comes from the key (or, for a guest, from
    * the seed their lobby keeps), so it stays the same whatever else changes.
    */
   mark: string;
+}
+
+/** What a Docent's eye may show besides one emoji (protocol/05-looks.md, "The eye and the chest"). The first is the default. */
+export const LOOK_EYES = ["picture", "mark"] as const;
+/** What a Docent's chest may show besides one emoji. The first is the default. */
+export const LOOK_CHESTS = ["banner", "picture", "mark"] as const;
+/** The most bytes one emoji in a look may be, as UTF-8: room for a family of four with its joiners (25). */
+const SCREEN_EMOJI_BYTES = 32;
+
+/** One emoji, alone, within the bytes a screen takes; or "". */
+const oneEmoji = (value: unknown): string => {
+  if (typeof value !== "string" || value !== value.trim()) return "";
+  const got = emojiOnly(value);
+  return got && got.length === 1 && got[0] === value && new TextEncoder().encode(value).length <= SCREEN_EMOJI_BYTES ? value : "";
+};
+/** A look's `eye` as it may be used: one of `LOOK_EYES`, or one emoji; "" for anything else, which is left out. */
+export function cleanEye(value: unknown): string {
+  return typeof value === "string" && (LOOK_EYES as readonly string[]).includes(value) ? value : oneEmoji(value);
+}
+/** A look's `chest` as it may be used: one of `LOOK_CHESTS`, or one emoji; "" for anything else, which is left out. */
+export function cleanChest(value: unknown): string {
+  return typeof value === "string" && (LOOK_CHESTS as readonly string[]).includes(value) ? value : oneEmoji(value);
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
@@ -91,6 +121,9 @@ export function generatedLook(seed: string): Look {
     shoulders: pick(LOOK_PARTS.shoulders, 13),
     pattern: pick(LOOK_PARTS.pattern, 14),
     finish: pick(LOOK_PARTS.finish, 15),
+    // Not drawn from the seed: what a person's own screens show, until they choose.
+    eye: LOOK_EYES[0],
+    chest: LOOK_CHESTS[0],
     mark: markFor(seed),
   };
 }
@@ -121,7 +154,11 @@ export function applyChoices(base: Look, choices: Record<string, unknown>): { lo
   const warnings: string[] = [];
   for (const [key, value] of Object.entries(choices)) {
     if (key === "mark") continue; // never a choice
-    if ((LOOK_COLORS as readonly string[]).includes(key)) {
+    if (key === "eye" || key === "chest") {
+      const clean = key === "eye" ? cleanEye(value) : cleanChest(value);
+      if (clean) look[key] = clean;
+      else warnings.push(key);
+    } else if ((LOOK_COLORS as readonly string[]).includes(key)) {
       if (typeof value === "string" && HEX_COLOR.test(value.toLowerCase())) look[key as LookColor] = value.toLowerCase();
       else warnings.push(key);
     } else if (key in LOOK_PARTS) {
@@ -135,8 +172,10 @@ export function applyChoices(base: Look, choices: Record<string, unknown>): { lo
 
 /** A look as `["simple", name, value]` tags, for an avatar event. The mark is left out: a reader works it out from the key. */
 export function lookToTags(look: Look): string[][] {
-  return [...LOOK_COLORS, ...(Object.keys(LOOK_PARTS) as LookPart[])].map((key) => ["simple", key, look[key]]);
+  return LOOK_FIELDS.map((key) => ["simple", key, look[key]]);
 }
+/** Every field of a look but its mark, in the order they are written. */
+const LOOK_FIELDS = [...LOOK_COLORS, ...(Object.keys(LOOK_PARTS) as LookPart[]), "eye", "chest"] as const;
 
 /** Read a look from an avatar event's tags, on top of what `seed` (the author's key) generates. */
 export function lookFromTags(tags: string[][], seed: string): { look: Look; warnings: string[] } {
@@ -154,7 +193,7 @@ export function encodeLook(look: Look, seed: string): string {
   const base = generatedLook(seed);
   // Only what differs from what the seed gives is written.
   const out: Record<string, string> = { s: seed };
-  for (const key of [...LOOK_COLORS, ...(Object.keys(LOOK_PARTS) as LookPart[])]) if (look[key] !== base[key]) out[key] = look[key];
+  for (const key of LOOK_FIELDS) if (look[key] !== base[key]) out[key] = look[key];
   return JSON.stringify(out);
 }
 
@@ -209,4 +248,43 @@ export function parseAvatarEvent(event: Pick<NostrEvent, "kind" | "tags" | "pubk
   for (const w of warnings) c.warn("unknown_value", `tags.simple.${w}`, `Ignoring an unknown value for "${w}".`);
   const title = getTagValue(event, "title");
   return c.result({ d: d ?? "default", ...(title ? { title } : {}), look });
+}
+
+/** What one of a Docent's screens shows: an emoji, a picture of theirs, or what their mark gives. */
+export type DocentScreen = { shows: "emoji"; emoji: string } | { shows: "picture" | "banner" | "mark" };
+
+/**
+ * What a Docent's eye and chest show (protocol/05-looks.md, "The eye and the chest"), the same in every world. The eye,
+ * first that applies:
+ * 1. an emoji they wrote alone in the room just now (`written`, until its time);
+ * 2. the emoji they set on their face (`face`: chat's `/face`, the room word `face`), until they clear it;
+ * 3. their look's `eye`;
+ * 4. the face their mark chooses.
+ * The chest: their look's `chest`, then their mark. A picture or a banner shows only where `pictures` (this world and
+ * this viewer show pictures), they aren't a guest, and they have one; an emoji only where `chat` (this viewer shows the
+ * chat). Anything else falls to the mark.
+ */
+export function docentScreens(
+  look: Pick<Look, "eye" | "chest">,
+  member: { picture?: string; banner?: string; guest?: boolean; face?: string; written?: { emoji: string; until: number } },
+  now: number,
+  shown: { pictures?: boolean; chat?: boolean } = {},
+): { eye: DocentScreen; chest: DocentScreen } {
+  const pictures = shown.pictures !== false && !member.guest;
+  const chat = shown.chat !== false;
+  const mark = { shows: "mark" } as const;
+  const screen = (said: string, has: { picture: boolean; banner: boolean }): DocentScreen => {
+    if (said === "picture") return pictures && has.picture ? { shows: "picture" } : mark;
+    if (said === "banner") return pictures && has.banner ? { shows: "banner" } : mark;
+    if (said === "mark") return mark;
+    const emoji = oneEmoji(said);
+    return emoji && chat ? { shows: "emoji", emoji } : mark;
+  };
+  const has = { picture: !!member.picture, banner: !!member.banner };
+  // What was said in the room is held to the chat's own rule (one emoji alone), as it was before looks chose any.
+  const said = (value: unknown) => (typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)![0]! : "");
+  const written = member.written && member.written.until > now ? said(member.written.emoji) : "";
+  const face = said(member.face);
+  const eye: DocentScreen = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
+  return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
 }

@@ -21,6 +21,16 @@ from each other from the start and each is the same in every world.
 | `shoulders` | `none`, `pads`, `mantle`, `collar` |
 | `pattern` | `plain`, `halves`, `stripe`, `bands`, `yoke` |
 | `finish` | `matte`, `gloss`, `sheen` |
+| `eye` | `picture`, `mark`, or one emoji ([below](#the-eye-and-the-chest)) |
+| `chest` | `banner`, `picture`, `mark`, or one emoji |
+
+**The standard body is the Docent** (the reference kit's figure, `docs/plans/docent-figure.md`). It is drawn from a
+look's colours (`color` its shell, `accent` its trim, `light` its glow), its `finish`, its `accessory` (the six are in
+its file), and its `eye` and `chest`. The other parts (`build`, `head`, `face`, `body`, `shoulders`, `pattern`) are
+still generated, chosen, written and read, and never refused, so every look ever kept or sent still works. The Docent
+doesn't draw them. A world that draws a body of its own may still use them (["What a world may
+change"](#what-a-world-may-change)), and a model of someone's own is drawn in place of the Docent wherever a world
+allows it (["A model of your own"](#a-model-of-your-own)).
 
 The lists name parts, not shapes. `tall` means a tall head; a world is free to
 draw its own idea of one. The order matters: generation below picks by
@@ -41,7 +51,8 @@ guest), every implementation must produce the same look:
    list's length.
 
 Hues wrap at 1. HSL is converted to RGB the usual way, each channel rounded to
-the nearest of 0 to 255. The vectors pin several seeds.
+the nearest of 0 to 255. `eye` and `chest` aren't drawn from the seed: they
+are `picture` and `banner` until chosen. The vectors pin several seeds.
 
 ## The mark
 
@@ -68,6 +79,30 @@ or a seed whose mark matches another's. What makes a mark someone's is a pass
   generates instead.
 - Anyone else's mark says only "the same visitor as before", if that.
 
+## The eye and the chest
+
+The Docent's eye and its chest are screens of lit dots. Each shows one thing:
+
+| Field | What it may be | Until chosen |
+|---|---|---|
+| `eye` | `picture` (their profile picture), `mark` (the face their mark chooses), or one emoji | `picture` |
+| `chest` | `banner` (their profile's banner), `picture`, `mark`, or one emoji | `banner` |
+
+An emoji is one, alone (a pictograph drawn as an emoji, a flag, or a keycap, with its joiners and skin tone), at most
+32 bytes as UTF-8. Anything else is read as not chosen. What each screen shows is worked out the same everywhere
+(`docentScreens` in the reference core; the vectors pin it). The eye, first that applies:
+
+1. an emoji they wrote alone in the room just now (for five seconds, `FACE_EMOJI_MS`);
+2. the emoji they set on their face with the room word `face` (a chat's `/face`), until they clear it;
+3. their look's `eye`;
+4. the face their mark chooses.
+
+The chest shows their look's `chest`, or else their mark.
+
+- **A picture or a banner** shows only where the world and the viewer show pictures, the person isn't a guest, and they
+  have one ([NSWP-10](10-identity.md)). Otherwise the screen shows the mark's.
+- **An emoji** shows only to a viewer who shows the chat, and each viewer draws it in their own emoji font.
+
 ## Choosing
 
 A choice replaces one part of the generated look. A choice that is missing, or
@@ -87,7 +122,7 @@ usually `default`). The author's key is the seed.
 only the parts that differ from what the seed generates.
 
 ```json
-{"s":"g0123456789abcdef01234567","head":"tall","light":"#47f561"}
+{"s":"g0123456789abcdef01234567","head":"tall","light":"#47f561","eye":"🦊"}
 ```
 
 `s` is 8 to 64 of `A-Z a-z 0-9 _ -`. The whole text is at most 600 characters.
