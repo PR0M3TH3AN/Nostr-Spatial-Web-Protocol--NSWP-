@@ -1,0 +1,428 @@
+{
+  "description": "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples join these when it serves the list. `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
+  "issuer": {
+    "name": "A test service",
+    "service": "https://unlock.test",
+    "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+    "secretKey": "a837874e548a87ac1396e70bdf41f8f15a15efe557385acd2a4863aa14e35c39",
+    "label": "nswp test vector receipt service"
+  },
+  "marks": [
+    {
+      "fulfillment": "fulfillment_grant_00000001",
+      "mark": "64decaf9877281e38725b84060c11312"
+    },
+    {
+      "fulfillment": "fulfillment_first_form_0001",
+      "mark": "97a1918f5e6f44b9b733c007c7c41bee"
+    },
+    {
+      "fulfillment": "fulfillment_6f1c2a4e-8b3d-4f7a-9e21-0c5d7b9a3e18",
+      "mark": "1f28c00f5477dcc2c828f6c4e2b5f1a7"
+    }
+  ],
+  "reading": [
+    {
+      "name": "two_cancelled",
+      "description": "One receipt for a time and one for good, both taken back.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64decaf9877281e38725b84060c11312\",1796303600],[\"97a1918f5e6f44b9b733c007c7c41bee\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "a7685bc5d49532ea7e46a6ad251e28ff645f43794b32cf685490740e7562c046",
+        "sig": "bdca4e5aa5cca490305af9bdae2bc92d4d6dc3a51506806f91deace22982e7c1a8fd7a6715073768c039e1f392329c66ea70a3a85aeac9297fe533f0d76199a7"
+      },
+      "expect": {
+        "ok": true,
+        "part": null,
+        "signedAt": 1796300000,
+        "issuedAt": 1796300000,
+        "validUntil": 1796386400,
+        "marks": [
+          [
+            "64decaf9877281e38725b84060c11312",
+            1796303600
+          ],
+          [
+            "97a1918f5e6f44b9b733c007c7c41bee"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "none_cancelled",
+      "description": "Nothing taken back: an empty list in date still answers \"clear\".",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "5a07b3b73b904e85329afe6b0df61dab871fa0caba11e2265543448360fe0277",
+        "sig": "d11fed54c4619a6eabdf822e9b7c5def6ac89323ac042373eb25421469dabedbfb8503bdccb06e2dd50ad812e8366b950256bbc12ee158735fb92dfd8f77080d"
+      },
+      "expect": {
+        "ok": true,
+        "part": null,
+        "signedAt": 1796300000,
+        "issuedAt": 1796300000,
+        "validUntil": 1796386400,
+        "marks": []
+      }
+    },
+    {
+      "name": "a_part",
+      "description": "One part of a split list: every mark on it begins with its digit.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1:1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"1f28c00f5477dcc2c828f6c4e2b5f1a7\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "3876bf1bf6da697865393a62c691a871580792c0d9d7e69ee48e164968f74f9f",
+        "sig": "b197d37e1698745915f4ebd431daec0904c08741174f936beeefd0a80ff278acd48bedad226b447da265e95b8b02ddc609312fe70a695742fb333e531d0a20a6"
+      },
+      "expect": {
+        "ok": true,
+        "part": "1",
+        "signedAt": 1796300000,
+        "issuedAt": 1796300000,
+        "validUntil": 1796386400,
+        "marks": [
+          [
+            "1f28c00f5477dcc2c828f6c4e2b5f1a7"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "the_same_mark_twice",
+      "description": "A mark named twice: the later end counts, and \"for good\" beats any end.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64decaf9877281e38725b84060c11312\",1798000000],[\"64decaf9877281e38725b84060c11312\",1798892000],[\"97a1918f5e6f44b9b733c007c7c41bee\",1798000000],[\"97a1918f5e6f44b9b733c007c7c41bee\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "03d1168d4b110a555bcaeea08df3b6199547321d8b2d8715dc36a2e20cf461ac",
+        "sig": "80223d8ab60ff6d7814f5e0b709564852f4d7631a3336bd9b0e48f18d9708eb787b76d4788e28c5a5f281f66b29662f57026e96ac411eef488e12f6d986c655e"
+      },
+      "expect": {
+        "ok": true,
+        "part": null,
+        "signedAt": 1796300000,
+        "issuedAt": 1796300000,
+        "validUntil": 1796386400,
+        "marks": [
+          [
+            "64decaf9877281e38725b84060c11312",
+            1798892000
+          ],
+          [
+            "97a1918f5e6f44b9b733c007c7c41bee"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a_part_with_a_stranger",
+      "description": "A mark on a part that isn't that part's: the whole copy is refused.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1:1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"1f28c00f5477dcc2c828f6c4e2b5f1a7\"],[\"00000000000000000000000000000000\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "1813db65886f7ec822d61db47dcc0dda92b7d1a8ebeb65ef7b1294fd327a73be",
+        "sig": "307ffffd4a020183cdd84ca58c2846bf0ea1dfbecaccfc6e7005c2561b03ab7aef757fe5024ddf50091eb92831694cc5babd1f1d228aa49c3fd94cbb906b8148"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "a_mark_not_hex",
+      "description": "One entry it can't read refuses the whole copy: a copy understood in part could leave out the very receipt taken back.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64decaf9877281e38725b84060c11312\"],[\"not-a-mark\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "c635741069b68d59ca9d1e45541978ac40e0697b681baed77812067decffe791",
+        "sig": "93dc6cd7c33f59fd4e1190e996dead843f2e50ca5ae00b76393e7eab71496f27b69a241ca62f811d799548ba3c8384eda2321841e7848f46fbe07e1794d4cbad"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "a_mark_in_capitals",
+      "description": "Marks are lowercase hex.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64DECAF9877281E38725B84060C11312\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "1cf0677e02f6a126334634aeb770c8e0950daf91e467e04b444d0ccf87ee80a4",
+        "sig": "a928463462fc451a16cf9d97c84f722b52b416fb9d229461272767d27efeec025e9b80656af1ef09e37cf825bf1ae066ead42c5d953a10e77ac4deb73a464ca7"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "an_end_not_a_number",
+      "description": "An entry's end is whole seconds.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64decaf9877281e38725b84060c11312\",\"1798892000\"]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "7006492b4d022725e68eb6add3b13b43717da87e6ba54a47d26f555cf08d01a8",
+        "sig": "fa7a4c4df6f4aa886df9c689a760c24ee577a5f0bb9ba244404cabc0adf6805bd2c3839e6692b6629bc5e87b7beb47348720a8bd7874fb9000bfa55ac9549b6f"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "three_in_an_entry",
+      "description": "An entry is a mark, or a mark and its end.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[[\"64decaf9877281e38725b84060c11312\",1798892000,1]]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "acf7581c4c2b6ce31dc608e6630b44fe6e817f15f61ede4a8e1b42f2d59ab108",
+        "sig": "3749d2b2ff8addebd40577d3e162d3cc8f7fc9e52002422e6849167cb87e21616281b60c374ad3f647c91cd48d9af0e4cf95b2ec52196d4bee764a60fee55eca"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "another_version",
+      "description": "A list in a version this doesn't know is not read.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":2,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "05a89804b6cde0675289c59783125a1d4f664371a336340909620c7bcce331c5",
+        "sig": "897ccbc1f9e9da65563dcd60964f12e093a47da9b56276639969d407ffd32bd25b349df536a614b6dafb26127c52d64af07f0fcf404028eca24b2a755b63c7c0"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "valid_before_issued",
+      "description": "A list must be good for some time after it is issued.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796300000,\"cancelled\":[]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "1928d57169daea4cb0aa4ecf7b27c9ee4fba5e3c671ce519fbff9ce284f26bf7",
+        "sig": "8d63200112730b41c5fc4bb36e703a9dcede0d0c0b9f5921740964c2d3021f487ca5d7f5ecc61967b0879437ae4b7399bd7c90af2291aa67daff0e9586971298"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "another_name",
+      "description": "A note under any other name is not the list.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v2"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "6fb3d7f87d8be1b5bc297219ebe04aafacec1d9ab96a07cc86a73d49ce484451",
+        "sig": "0a214826bea43d8a37429a6bd988bce68a7ee313ace51d8c08d3d77b5dac4259c339f27a622af6bd01f1c4f32851e0b0e77273d58e5fe5e96d69dc617872f148"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-list"
+      }
+    },
+    {
+      "name": "a_stranger_signed_it",
+      "description": "Signed by a service that isn't believed.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[]}",
+        "pubkey": "50ee053b4f0858ecb29eb0b69e034e556a7df97b832eebd34d29795997945c5a",
+        "id": "1d5937b9392e1941016fe99c384d3621cd4abd295fd7fe9dbcf4208ccdf57e68",
+        "sig": "6ea96e3180c0bf1c58d1104b325bdb5df5814a02720edd959de4f5bc58f3e18345e7239f936ae0535cff2be19ec66621e030bac8c30b3439e7adf83508f6eee6"
+      },
+      "expect": {
+        "ok": false,
+        "why": "unknown-issuer"
+      }
+    },
+    {
+      "name": "changed_after_signing",
+      "description": "Its words changed after it was signed.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:cancelled:v1"
+          ]
+        ],
+        "content": "{\"v\":1,\"issuedAt\":1796300000,\"validUntil\":1796386400,\"cancelled\":[]}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "48f4e7c2daefd4f598e22843cc7c65f9ee3f0e15f4f8410c04fa427bcc095b7a",
+        "sig": "45b718dce1fa60986d7631d3d59a2fdb1a6cead65ae999a00f706c086cb5afd75d0b60a26c1f7bb74383ad0074eef9f1b46ce9175e125bf4650f7283d4648173"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-signed"
+      }
+    }
+  ],
+  "asking": [
+    {
+      "name": "on_the_list",
+      "description": "A receipt taken back, and not yet run out.",
+      "list": "two_cancelled",
+      "mark": "97a1918f5e6f44b9b733c007c7c41bee",
+      "now": 1796300600,
+      "expect": "cancelled"
+    },
+    {
+      "name": "on_the_list_after_its_end",
+      "description": "A receipt for a time, cancelled, read after it would have run out: the list no longer says so, and the receipt itself is refused as run out.",
+      "list": "two_cancelled",
+      "mark": "64decaf9877281e38725b84060c11312",
+      "now": 1796303600,
+      "expect": "clear"
+    },
+    {
+      "name": "not_on_the_list",
+      "description": "A list in date that doesn't name it.",
+      "list": "two_cancelled",
+      "mark": "1f28c00f5477dcc2c828f6c4e2b5f1a7",
+      "now": 1796300600,
+      "expect": "clear"
+    },
+    {
+      "name": "past_valid_until",
+      "description": "Past the list's validUntil with no newer copy: whether it was taken back can't be told, so nothing paid is drawn on anyone else.",
+      "list": "two_cancelled",
+      "mark": "1f28c00f5477dcc2c828f6c4e2b5f1a7",
+      "now": 1796386400,
+      "expect": "unknown"
+    },
+    {
+      "name": "cancelled_past_valid_until",
+      "description": "A cancellation already known stays known past the list's date.",
+      "list": "two_cancelled",
+      "mark": "97a1918f5e6f44b9b733c007c7c41bee",
+      "now": 1796472800,
+      "expect": "cancelled"
+    },
+    {
+      "name": "another_part",
+      "description": "A part answers only for marks that begin with its digit.",
+      "list": "a_part",
+      "mark": "00000000000000000000000000000000",
+      "now": 1796300600,
+      "expect": "unknown"
+    },
+    {
+      "name": "its_own_part",
+      "description": "A part answers for its own marks: this one is on it.",
+      "list": "a_part",
+      "mark": "1f28c00f5477dcc2c828f6c4e2b5f1a7",
+      "now": 1796300600,
+      "expect": "cancelled"
+    }
+  ]
+}

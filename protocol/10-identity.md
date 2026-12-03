@@ -922,26 +922,52 @@ signed. Only the service that signed it knows, and it answers anyone at
 kit's gate asks ("The front room").
 
 **The receipts taken back, for everyone at once** (settled 2026-12-03 with
-BitUnlock; not built). A person asks the status route only of their own
+BitUnlock; the kit reads it, `readCancelled` and `createCancelled`, against a
+stand-in until BitUnlock serves it; vectors in `vectors/cancelled.json`). A
+person asks the status route only of their own
 receipts: asked of everyone's, it would tell the service who stands in a
 room with whom. For others, the service publishes **one signed list**: a
 replaceable note signed by its service key, kind 30078, `d`
 `bitunlock:cancelled:v1`, also at `GET /v1/cancelled`.
 - **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
   `[mark, expiresAt]` or `[mark]`.
-- **A mark:** the first 16 bytes of
+- **A mark:** the first 16 bytes (32 lowercase hex) of
   sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
   receipt without saying whose, or what for.
-- **A reader keeps it:** the newest copy whose signature it checked, never an
-  older one, until its `validUntil` (24 hours). It refuses any receipt on it.
+- **Parts:** past about a thousand entries the list splits into sixteen notes,
+  `d` `bitunlock:cancelled:v1:<0-f>`, by the mark's first hex digit, and a
+  reader reads only the part for the mark it holds. Every mark on a part
+  begins with its digit.
+- **A copy is read whole or not at all.** One entry a reader can't read (a mark
+  that isn't 32 lowercase hex, an end that isn't whole seconds, a mark on the
+  wrong part) refuses the copy: one understood in part could leave out the
+  very receipt taken back. The same mark twice: the later end counts, and an
+  entry with no end beats any end.
+- **A reader keeps it:** the newest copy whose signature it checked, by
+  `created_at`, never an older one, until its `validUntil` (24 hours). It
+  refuses any receipt on it. A cancellation it has seen stays known past
+  `validUntil`. The kit fetches a copy only when a paid thing on someone else
+  is about to be drawn and it has none in date, again within the hour before
+  its copy's end, and never more than once in five minutes per service.
 - **Past `validUntil` with no newer copy,** a reader draws nothing paid on
   others.
 
-**A paid thing held or worn shows its receipt** (settled 2026-12-03; not
+**A paid thing held or worn shows its proof** (settled 2026-12-03; not
 built; `docs/plans/selling-a-paid-item-and-skin.md` and
-`docs/plans/selling-what-a-world-learns.md`). Everyone who draws it on the
-holder checks that receipt first, and draws nothing without it. The receipt
-comes to the holder's own kit only with a press the world can't make:
+`docs/plans/selling-what-a-world-learns.md`). Others are never handed the
+receipt itself: it names the order, the payments, the shares and the terms,
+and a room needs none of that. Instead the service signs, with each receipt,
+a short **proof** (`bitunlock:proof:v1`; its exact form is BitUnlock's to
+propose): only "this key has this thing until then", bound to the thing and
+the holder, carrying the receipt's mark on the cancelled list. It travels
+beside the receipt as the field `proof` wherever the holder's own kit is
+handed one. In a room it is the word `proof:`, said with a person's other
+words as they arrive and when the thing they hold or wear becomes a paid
+one. Everyone who draws the thing on the holder checks the proof first (the
+thing from `hold:` or `wear:`, the holder from their checked pass, and the
+cancelled list), and draws nothing without it. The holder's own kit still
+checks the whole receipt. The receipt comes to the holder's own kit only
+with a press the world can't make:
 
 - **Inside a client that draws the menu:** a Hold or Wear row of a paid
   thing names it, with the row field `sold` (its coordinate). The client

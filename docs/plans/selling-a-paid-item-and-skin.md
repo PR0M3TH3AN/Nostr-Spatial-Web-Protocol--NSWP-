@@ -100,17 +100,40 @@ the note it read. So a changed note **can't be sold until it is registered again
 - **What was bought stays bought.** A receipt names the thing by its coordinate, not one version of its note. A hat
   bought before its maker gave it a new model is still theirs, and is drawn with the new one.
 
-### Shown to others: the receipt beside a held or worn thing
+### Shown to others: a proof beside a held or worn thing
 
 This is what keeps a paid look from being copied (`paying-for-things.md` decision 14; `selling-in-its-final-form.md`
 section 5.6).
 
-- When someone holds or wears a paid item, their kit sends the others in the room the receipt beside it, once per
-  person per thing. How it travels is a word in a room, so a shape. Where their own kit gets that receipt, at a press
-  the world can't make, is in `selling-what-a-world-learns.md`.
-- Every kit that draws the item checks the receipt first: BitUnlock's signature, this item's listing, the holder's key
-  as the buyer, not run out. No receipt, or one that fails: the item isn't drawn on them, and they are seen holding
-  nothing, as with an item a world refuses today.
+- **A proof, not the receipt (decided, the orchestrator, 2026-12-03).** The room is never handed the receipt. The
+  second form names the order, the payment hashes, the share marks, the platform's terms, the account, and for a gift
+  who paid: a room needs none of it. And at 1.9 KB a thing, sent four times to every newcomer, a room of 500 would
+  hand out megabytes of receipts on arrival. So the service signs, with each receipt, a short **proof**: only "this
+  key has this thing until then", bound to the thing and the holder so it can't be paired with another, carrying the
+  receipt's mark on the cancelled list. A reader rebuilds the thing (from `hold:` or `wear:`) and the holder (from
+  their checked pass), so the word carries only what it can't rebuild: when it ends, the mark, and the signature. A
+  couple of hundred characters.
+- **Names (rule 11):** the room's word is **`proof:`**; what the service signs is the receipt's **proof**
+  (`bitunlock:proof:v1`); it travels beside the receipt as the field **`proof`** wherever the holder's own kit is
+  handed a receipt (the unlock answer, BitLogin's `have` and `show` answers, the client's press beside `receipt`).
+  The holder's own kit still checks the whole receipt; others check only the proof. BitUnlock proposes the proof's
+  exact form (what is signed, in what order, how a reader checks it, its size); the kit builds on it when it lands.
+- **How it travels (settled from the kit's proposal):**
+  - said with a person's other words as they arrive, on the room's schedule (four times, 1.5 s apart, on the one
+    channel that may lose a word), and again to everyone when the thing they hold or wear becomes a paid one; never
+    otherwise. Once per person per thing.
+  - A proof may come before its `hold:` or `wear:`: it is kept against the member until that word comes. At most two
+    per member, one held and one worn; a newer one for the same thing replaces the older.
+  - Capped to the proof's size, once its form is known. The same words again cost a comparison.
+- **Checked when it is about to be drawn, not on arrival.** A member's proof is checked when their thing is about to
+  be drawn, so the work follows who is seen and not how many are in the room.
+- **What makes a thing paid** is the thing's own note, read by the kit that draws it (the note that gives its model),
+  never the holder's word.
+- Every kit that draws the item checks the proof first: the service's signature, this thing, the holder's key from
+  their checked pass, not run out, and not on the cancelled list (with a list in date). No proof, or one that fails:
+  the item isn't drawn on them, and they are seen holding or wearing nothing, as with an item a world refuses today.
+  Nobody is told, and it isn't asked for again: a new `proof:` from them is checked afresh. A guest (no checked pass)
+  can't show one. The engine script and Godot are told only "draw it" or "don't".
 - **A receipt taken back (decided, the orchestrator, 2026-12-03).** Others' kits never ask BitUnlock about one
   receipt: a call for each would tell BitUnlock who stands in a room with whom. And many receipts never run out, so
   "until it runs out" could be for ever. Instead, every kit reads **one signed list of cancelled receipts** and
@@ -128,11 +151,18 @@ section 5.6).
     was taken back.
   - **The holder's own things** are still checked by their own kit, through the status route, as the front room does.
     So a visitor sees their own cancelled thing put away even where the list hasn't caught up.
+  - **Read by the kit** (`readCancelled` in the core, kept for a visit by `createCancelled` in the SDK; vectors in
+    `vectors/cancelled.json`). Built to this shape against a stand-in, before BitUnlock serves it; BitUnlock's own
+    examples join the vectors when they land. Parts (`bitunlock:cancelled:v1:<0-f>`) are read too. A copy with one
+    entry the kit can't read is refused whole. The kit fetches only when a paid thing on someone else is about to be
+    drawn and it has no copy in date, again within the hour before its copy ends, and never more than once in five
+    minutes per service. Nothing calls it yet: the proof check (step 3.2) will.
 - **Until a kit reads that list,** others draw a cancelled receipt shown by a page that lies. That is accepted for
   stage 2's pretend sats only, and not for real sats.
-- A person may turn showing receipts off for themselves (decided in 7.3). Then nobody sees them holding or wearing a
-  paid thing. The Bag and "Your look" say so where it is off.
-- A receipt names the buyer's key and the listing, and nothing else of what they own. Others already see what they
+- A person may turn showing their proofs off for themselves (decided in 7.3). Then their kit sends neither the
+  `proof:` nor the `hold:` or `wear:` of a paid thing, and nobody sees them holding or wearing it; they still see it
+  on themselves. The Bag and "Your look" say so where it is off.
+- A proof names the holder's key and the thing, and nothing else of what they own. Others already see what they
   hold, so this tells a room nothing it can't see.
 
 ### In every mode and every engine

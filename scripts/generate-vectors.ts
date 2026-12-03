@@ -16,6 +16,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { readPlatforms, readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
 import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
+import { cancelledAnswer, cancelledMark, readCancelled, type CancelledRead } from "../packages/core/src/cancelled.js";
 import { LEAST_PRICE_SATS, readListing, readThingForSale, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -1917,6 +1918,73 @@ const files: Record<string, unknown> = {
       "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main a19763e (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
     issuer: { ...issuer, secretKey: bytesToHex(ISSUER_KEY), label: "nswp test vector receipt service" },
     cases,
+  };
+}
+
+// ---- The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, 6a; `readCancelled`, `cancelledMark`,
+// `cancelledAnswer`). Built to the settled shape before BitUnlock serves one: its own examples join these when they
+// land. Signed by the same test service as the receipts, passed in as the one believed.
+{
+  const ISSUER_KEY = sha256(utf8ToBytes("nswp test vector receipt service"));
+  const issuer: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(ISSUER_KEY) };
+  const OTHER_KEY = sha256(utf8ToBytes("nswp test vector stranger service"));
+  const ISSUED = 1796300000;
+  const UNTIL = ISSUED + 86400;
+  const fulfillments = ["fulfillment_grant_00000001", "fulfillment_first_form_0001", "fulfillment_6f1c2a4e-8b3d-4f7a-9e21-0c5d7b9a3e18"];
+  const marks = fulfillments.map((fulfillment) => ({ fulfillment, mark: cancelledMark(fulfillment) }));
+  const [m0, m1, m2] = marks.map((m) => m.mark) as [string, string, string];
+  const note = (content: unknown, o: { d?: string; at?: number; key?: Uint8Array } = {}) =>
+    finalizeEvent({ kind: 30078, created_at: o.at ?? ISSUED, tags: [["d", o.d ?? "bitunlock:cancelled:v1"]], content: typeof content === "string" ? content : JSON.stringify(content) }, o.key ?? ISSUER_KEY, AUX);
+  const body = (cancelled: unknown, more: Record<string, unknown> = {}) => ({ v: 1, issuedAt: ISSUED, validUntil: UNTIL, cancelled, ...more });
+  const shown = (r: CancelledRead) => (r.ok ? { ok: true, part: r.list.part, signedAt: r.list.signedAt, issuedAt: r.list.issuedAt, validUntil: r.list.validUntil, marks: [...r.list.marks].map(([m, e]) => (e === null ? [m] : [m, e])) } : r);
+  const tampered = (() => {
+    const e = note(body([[m0]]));
+    return { ...e, content: JSON.stringify(body([])) };
+  })();
+  const reading = [
+    { name: "two_cancelled", description: "One receipt for a time and one for good, both taken back.", event: note(body([[m0, ISSUED + 3600], [m1]])) },
+    { name: "none_cancelled", description: "Nothing taken back: an empty list in date still answers \"clear\".", event: note(body([])) },
+    { name: "a_part", description: "One part of a split list: every mark on it begins with its digit.", event: note(body([[m2]]), { d: `bitunlock:cancelled:v1:${m2[0]}` }) },
+    { name: "the_same_mark_twice", description: "A mark named twice: the later end counts, and \"for good\" beats any end.", event: note(body([[m0, 1798000000], [m0, 1798892000], [m1, 1798000000], [m1]])) },
+    { name: "a_part_with_a_stranger", description: "A mark on a part that isn't that part's: the whole copy is refused.", event: note(body([[m2], [m2[0] === "0" ? "1".repeat(32) : "0".repeat(32)]]), { d: `bitunlock:cancelled:v1:${m2[0]}` }) },
+    { name: "a_mark_not_hex", description: "One entry it can't read refuses the whole copy: a copy understood in part could leave out the very receipt taken back.", event: note(body([[m0], ["not-a-mark"]])) },
+    { name: "a_mark_in_capitals", description: "Marks are lowercase hex.", event: note(body([[m0.toUpperCase()]])) },
+    { name: "an_end_not_a_number", description: "An entry's end is whole seconds.", event: note(body([[m0, "1798892000"]])) },
+    { name: "three_in_an_entry", description: "An entry is a mark, or a mark and its end.", event: note(body([[m0, 1798892000, 1]])) },
+    { name: "another_version", description: "A list in a version this doesn't know is not read.", event: note(body([], { v: 2 })) },
+    { name: "valid_before_issued", description: "A list must be good for some time after it is issued.", event: note(body([], { validUntil: ISSUED })) },
+    { name: "another_name", description: "A note under any other name is not the list.", event: note(body([]), { d: "bitunlock:cancelled:v2" }) },
+    { name: "a_stranger_signed_it", description: "Signed by a service that isn't believed.", event: note(body([]), { key: OTHER_KEY }) },
+    { name: "changed_after_signing", description: "Its words changed after it was signed.", event: tampered },
+  ].map((v) => ({ ...v, expect: shown(readCancelled(v.event, { issuers: [issuer] })) }));
+  const read = (name: string) => readCancelled(reading.find((v) => v.name === name)!.event, { issuers: [issuer] });
+  const listOf = (name: string) => {
+    const r = read(name);
+    if (!r.ok) throw new Error(`cancelled/${name} should read`);
+    return r.list;
+  };
+  const asking = [
+    { name: "on_the_list", description: "A receipt taken back, and not yet run out.", list: "two_cancelled", mark: m1, now: ISSUED + 600 },
+    { name: "on_the_list_after_its_end", description: "A receipt for a time, cancelled, read after it would have run out: the list no longer says so, and the receipt itself is refused as run out.", list: "two_cancelled", mark: m0, now: ISSUED + 3600 },
+    { name: "not_on_the_list", description: "A list in date that doesn't name it.", list: "two_cancelled", mark: m2, now: ISSUED + 600 },
+    { name: "past_valid_until", description: "Past the list's validUntil with no newer copy: whether it was taken back can't be told, so nothing paid is drawn on anyone else.", list: "two_cancelled", mark: m2, now: UNTIL },
+    { name: "cancelled_past_valid_until", description: "A cancellation already known stays known past the list's date.", list: "two_cancelled", mark: m1, now: UNTIL + 86400 },
+    { name: "another_part", description: "A part answers only for marks that begin with its digit.", list: "a_part", mark: m2[0] === "0" ? "1".repeat(32) : "0".repeat(32), now: ISSUED + 600 },
+    { name: "its_own_part", description: "A part answers for its own marks: this one is on it.", list: "a_part", mark: m2, now: ISSUED + 600 },
+  ].map((v) => ({ ...v, expect: cancelledAnswer(listOf(v.list), v.mark, v.now) }));
+  expectEqual("cancelled/two_cancelled", (reading[0]!.expect as { marks: unknown }).marks, [[m0, ISSUED + 3600], [m1]]);
+  expectEqual("cancelled/the_same_mark_twice", (reading.find((v) => v.name === "the_same_mark_twice")!.expect as { marks: unknown }).marks, [[m0, 1798892000], [m1]]);
+  for (const name of ["a_part_with_a_stranger", "a_mark_not_hex", "a_mark_in_capitals", "an_end_not_a_number", "three_in_an_entry", "another_version", "valid_before_issued", "another_name"]) expectEqual(`cancelled/${name}`, read(name), { ok: false, why: "not-a-list" });
+  expectEqual("cancelled/a_stranger_signed_it", read("a_stranger_signed_it"), { ok: false, why: "unknown-issuer" });
+  expectEqual("cancelled/changed_after_signing", read("changed_after_signing"), { ok: false, why: "not-signed" });
+  expectEqual("cancelled/answers", asking.map((v) => v.expect), ["cancelled", "clear", "clear", "unknown", "cancelled", "unknown", "cancelled"]);
+  files["cancelled.json"] = {
+    description:
+      "The list of cancelled receipts (BitUnlock's PLATFORM_SELLING_SHAPES.md, section 6a; `readCancelled`, `cancelledMark`, `cancelledAnswer`). A replaceable note, kind 30078, `d` `bitunlock:cancelled:v1` (or one part, `bitunlock:cancelled:v1:<0-f>`), signed by the service's own key; content `{ v: 1, issuedAt, validUntil, cancelled }`, each entry `[mark, expiresAt]` or `[mark]`. A mark is the first 16 bytes (32 lowercase hex) of sha256 over the UTF-8 of `bitunlock:cancelled:v1:` followed by the receipt's fulfillment id. Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock, and BitUnlock's own examples join these when it serves the list. `reading` is what a kit makes of a copy (`marks` as entries); `asking` is what one copy says of one mark at `now`: only `clear` lets a paid thing be drawn on someone else.",
+    issuer: { ...issuer, secretKey: bytesToHex(ISSUER_KEY), label: "nswp test vector receipt service" },
+    marks,
+    reading,
+    asking,
   };
 }
 
