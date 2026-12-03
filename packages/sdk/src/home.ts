@@ -79,8 +79,12 @@ export interface PortalGate {
    * Show a preview of the destination through the portal (spec §5.8), on a surface of water unless asked otherwise
    * (`PortalWindowOptions`: `surface`, `picture`, `motion`). Returns the window, for a world that needs to hide it
    * while it photographs itself, or ripple it where someone crosses (`ripplePortal`).
+   *
+   * The picture is given back with the doorway, unless `keepPicture`: then it stays the caller's, for a caller that
+   * keeps pictures to show again (a hall of doors keeps the last few by their hash). A window taken out of the doorway
+   * (`removeFromParent`) is the caller's to dispose; the doorway forgets it at its next `showThrough`.
    */
-  showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion">): THREE.Mesh;
+  showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion"> & { keepPicture?: boolean }): THREE.Mesh;
   update(t: number, dt: number): void;
   /**
    * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
@@ -312,6 +316,19 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
     group.add(sign);
   };
   setLabel(said);
+  /**
+   * The sign drawn again for its kind, items or rating: once for all of them a page sets together (a hall's page sets
+   * each on every doorway that comes), at the end of what it is doing, not a canvas for each.
+   */
+  let redrawing = false;
+  const redraw = () => {
+    if (redrawing) return;
+    redrawing = true;
+    queueMicrotask(() => {
+      redrawing = false;
+      if (!gone) setLabel(said);
+    });
+  };
 
   let aim = 0;
   let gone = false;
@@ -330,24 +347,28 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
     setCategory(next) {
       if ((next ?? null) === category) return;
       category = next ?? null;
-      setLabel(said);
+      redraw();
     },
     setItems(next) {
       // Kept as the words it makes: the same words, nothing to draw again.
       const words = itemsWords(next ?? undefined);
       if (words === items) return;
       items = words;
-      setLabel(said);
+      redraw();
     },
     setRating(mark) {
       // One short line of plain text: a star, a number and a count, whatever it was handed.
       const next = typeof mark === "string" ? mark.replace(/\s+/g, " ").trim().slice(0, 24) : "";
       if (next === rating) return;
       rating = next;
-      setLabel(said);
+      redraw();
     },
     showThrough(pano, opts = {}) {
-      const through = createPortalWindow(plane, pano, { ...opts, mask: archMaskTexture() });
+      const { keepPicture, ...windowOpts } = opts;
+      // Windows taken out meanwhile are the caller's: forgotten here, so a doorway shown again and again holds no list.
+      for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.parent !== target) windows.splice(i, 1);
+      const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
+      if (keepPicture) through.userData.keepPicture = true;
       through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
       target.add(through);
       windows.push(through);
@@ -380,7 +401,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       (alloy ?? wireMaterial)!.dispose();
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
-        for (const u of Object.values(material.uniforms ?? {})) if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask) (u as { value: THREE.Texture }).value.dispose();
+        for (const u of Object.values(material.uniforms ?? {}))
+          if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask && !(w.userData.keepPicture && (u as { value: THREE.Texture }).value === material.uniforms.pano?.value)) (u as { value: THREE.Texture }).value.dispose();
         material.dispose();
       }
       windows.length = 0;
@@ -606,7 +628,7 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
 }
 
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
-export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
+export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 export { MeshBuilder, type Paint, type BoxOptions, type Frame, type V3, type P2 } from "./mesh.js";
 export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";

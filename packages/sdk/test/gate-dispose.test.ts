@@ -99,3 +99,82 @@ describe("a wire frame, for a neon place", () => {
     g.dispose();
   });
 });
+
+describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12-03)", () => {
+  const counted = () => {
+    const made = { canvases: 0 };
+    (globalThis as { Path2D?: unknown }).Path2D ??= class {};
+    (globalThis as { document?: unknown }).document = { createElement: () => (made.canvases++, { width: 0, height: 0, getContext: () => pen }) };
+    return made;
+  };
+
+  it("keeps a picture it was handed to keep, and forgets a window taken out of it", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world" });
+    const kept = new THREE.Texture();
+    let keptGone = false;
+    kept.addEventListener("dispose", () => void (keptGone = true));
+    const first = gate.showThrough(kept, { keepPicture: true });
+    // Taken out by its caller, and shown again: the doorway holds the one window, the picture still the caller's.
+    first.removeFromParent();
+    (first.material as THREE.Material).dispose();
+    const second = gate.showThrough(kept, { keepPicture: true });
+    expect(second.parent).toBe(gate.target);
+    gate.dispose();
+    expect(keptGone).toBe(false);
+  });
+
+  it("draws its sign once for a kind, an items rule and a rating set together", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const made = counted();
+    const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world" });
+    const atFirst = made.canvases;
+    gate.setCategory("game");
+    gate.setItems({ items: "none" });
+    gate.setRating("★ 4.5 (12)");
+    expect(made.canvases).toBe(atFirst);
+    await Promise.resolve();
+    expect(made.canvases).toBe(atFirst + 1);
+    // The same again: nothing drawn.
+    gate.setCategory("game");
+    gate.setRating("★ 4.5 (12)");
+    await Promise.resolve();
+    expect(made.canvases).toBe(atFirst + 1);
+    gate.dispose();
+  });
+
+  it("shares its tiles' pictures with every door showing the same, and draws nothing for offers it already shows", async () => {
+    const { worldOffers } = await import("@nswp/core");
+    const { createPortalGate, offerTilesInfo, OFFER_TILES_KEPT } = await import("../src/home.js");
+    const made = counted();
+    const offers = worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" });
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0x123456 });
+    a.setOffers(offers);
+    const drawnForOne = made.canvases;
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x123456 });
+    const signOnly = made.canvases;
+    b.setOffers(offers);
+    // The second door's tiles: the first's pictures, none drawn.
+    expect(made.canvases).toBe(signOnly);
+    expect(b.offers.targets.map((t) => (t.material as THREE.MeshBasicMaterial).map)).toEqual(a.offers.targets.map((t) => (t.material as THREE.MeshBasicMaterial).map));
+    // Told the same offers again: the same tiles, nothing drawn.
+    const tiles = [...a.offers.targets];
+    a.setOffers(worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" }));
+    expect(a.offers.targets).toEqual(tiles);
+    expect(made.canvases).toBe(signOnly);
+    // Pointed at and back: the pointed picture drawn once, the plain one shared still.
+    a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
+    a.offers.point(null);
+    expect(made.canvases).toBeLessThanOrEqual(signOnly + 1);
+    // Taken away: the pictures wait to be shown again, none disposed while a door still shows them.
+    const shared = (a.offers.targets[0]!.material as THREE.MeshBasicMaterial).map!;
+    let gone = false;
+    shared.addEventListener("dispose", () => void (gone = true));
+    a.dispose();
+    expect(gone).toBe(false);
+    b.dispose();
+    expect(gone).toBe(false);
+    expect(offerTilesInfo().idle).toBeLessThanOrEqual(OFFER_TILES_KEPT);
+    expect(drawnForOne).toBeGreaterThan(1);
+  });
+});

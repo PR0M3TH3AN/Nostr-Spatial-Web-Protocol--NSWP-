@@ -9,7 +9,10 @@ import type { HallDoor, HallPage } from "../src/door-hall.js";
 
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
 const g = globalThis as Record<string, unknown>;
+/** Each test's own pictures: the hall keeps pictures by their hash for the whole page, so no test sees another's. */
+let salt = 0;
 beforeEach(() => {
+  salt++;
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
   g.Image = class {
     src = "";
@@ -26,9 +29,10 @@ afterEach(() => {
   delete g.Image;
 });
 
-const BYTES = new Uint8Array([1, 2, 3, 4]);
-const SHA = bytesToHex(sha256(BYTES));
-const door = (i: number, o: Partial<HallDoor> = {}): HallDoor => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, picture: { url: `https://pictures.example/${i}.webp`, sha256: SHA }, pictureNow: true, ...o });
+/** A picture's bytes: its own for each address (and each test). */
+const bytesOf = (url: string) => new TextEncoder().encode(`${url}#${salt}`);
+const pictureAt = (i: number) => `https://pictures.example/${i}.webp`;
+const door = (i: number, o: Partial<HallDoor> = {}): HallDoor => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, picture: { url: pictureAt(i), sha256: bytesToHex(sha256(bytesOf(pictureAt(i)))) }, pictureNow: true, ...o });
 const flush = async () => {
   for (let i = 0; i < 6; i++) await new Promise((ok) => setTimeout(ok, 0));
 };
@@ -52,7 +56,7 @@ const feeder = (o: { size?: number; pages?: number; doorOf?: (i: number) => Hall
 };
 const counting = () => {
   const urls: string[] = [];
-  const fetchFn = (async (url: string) => (urls.push(String(url)), { ok: true, arrayBuffer: async () => BYTES.buffer.slice(0) })) as unknown as typeof fetch;
+  const fetchFn = (async (url: string) => (urls.push(String(url)), { ok: true, arrayBuffer: async () => bytesOf(String(url)).buffer })) as unknown as typeof fetch;
   return { urls, fetchFn };
 };
 const head = (along: number) => new THREE.Vector3(0, 1.6, -along);
@@ -198,5 +202,60 @@ describe("a hall of doors", () => {
     expect(d.label.startsWith("World 0 ")).toBe(true);
     expect(d.why).toBe("Here because you follow them");
     hall.dispose();
+  });
+
+  it("walking back and forth fetches each picture once, and stands the doorways it took away again rather than building them anew", async () => {
+    const { createDoorHall, hallPicturesInfo, HALL_GATES_KEPT, HALL_PICTURES_KEPT, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    const f = feeder();
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: f.feed, fetch: fetchFn });
+    const built = new Set<unknown>();
+    const walk = async (from: number, to: number) => {
+      for (let along = from; from < to ? along <= to : along >= to; along += from < to ? 1 : -1) {
+        hall.update(0.016, head(along));
+        await flush();
+        hall.update(0.016, head(along));
+        for (const gate of hall.gates()) built.add(gate);
+      }
+    };
+    await walk(0, 24);
+    const gatesBefore = built.size;
+    // Back a few rows and forward again, three times: nothing fetched again, and no doorway built again.
+    for (let k = 0; k < 3; k++) {
+      await walk(24, 16);
+      await walk(16, 24);
+    }
+    const again = new Map<string, number>();
+    for (const u of urls) again.set(u, (again.get(u) ?? 0) + 1);
+    for (const [u, n] of again) expect(n, u).toBe(1);
+    expect(built.size).toBe(gatesBefore);
+    expect(HALL_GATES_KEPT).toBe(8);
+    // Shown: at most the nearest; kept besides them: at most HALL_PICTURES_KEPT.
+    expect(hall.info().pictures).toBeGreaterThan(0);
+    expect(hall.info().pictures).toBeLessThanOrEqual(HALL_PICTURES_MOST.desk);
+    expect(hallPicturesInfo().idle).toBeLessThanOrEqual(HALL_PICTURES_KEPT);
+    hall.dispose();
+    // Given back: every picture kept is one no doorway shows, waiting its turn to go.
+    expect(hallPicturesInfo().kept).toBe(hallPicturesInfo().idle);
+  });
+
+  it("decodes a picture off the page's thread, at a hall window's size, the right way up, and lets the bitmap go with the texture", async () => {
+    const { decodePanorama } = await import("../src/three.js");
+    const { HALL_PICTURE_SIZE } = await import("../src/door-hall.js");
+    const asked: unknown[] = [];
+    let closed = 0;
+    g.createImageBitmap = async (_blob: Blob, o: unknown) => (asked.push(o), { width: 1024, height: 512, close: () => void closed++ });
+    try {
+      const texture = await decodePanorama(new Uint8Array([1, 2, 3]), HALL_PICTURE_SIZE);
+      expect(HALL_PICTURE_SIZE).toEqual({ width: 1024, height: 512 });
+      expect(asked).toEqual([{ imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none", resizeWidth: 1024, resizeHeight: 512, resizeQuality: "high" }]);
+      // Already the right way up: uploaded as it is, with nothing for the browser to decode again.
+      expect(texture.flipY).toBe(false);
+      expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+      texture.dispose();
+      expect(closed).toBe(1);
+    } finally {
+      delete g.createImageBitmap;
+    }
   });
 });

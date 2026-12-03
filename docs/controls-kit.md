@@ -346,6 +346,16 @@ scene.add(hall.group);
 - It costs the same however far they walk: what is far behind is taken
   away, at most `HALL_DOORS_MOST` doorways and `HALL_PICTURES_MOST`
   pictures standing at once.
+- Walking back and forth costs nothing more. A door's picture is checked
+  with the browser's own hashing and decoded off the page's thread
+  (`decodePanorama`), at `HALL_PICTURE_SIZE` (1024x512) whatever size its
+  file is. It is kept by its hash: besides those shown, the last
+  `HALL_PICTURES_KEPT` that no doorway shows, shared by every hall on the
+  page, so a picture walked past again is not fetched, checked or uploaded
+  again. The last `HALL_GATES_KEPT` doorways taken away are kept to stand
+  again as they were. A door's tiles share their pictures with every door
+  showing the same (`OFFER_TILES_KEPT` kept that none shows), and a
+  doorway's sign is drawn once for all a page sets on it together.
 - A door's picture loads as they near it only where your feeder cleared
   it (`pictureNow`). Otherwise its sign says "See where it leads", and it
   loads at that door's own press (`hall.seeWhereItLeads(gate)`): a

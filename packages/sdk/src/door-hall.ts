@@ -19,11 +19,11 @@
  * in a lit arch, facing back the way they came.
  */
 import * as THREE from "three";
-import { checkPreviewBytes, hasEventShape, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { checkPreviewBytes, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
-import { panoramaTexture } from "./three.js";
+import { decodePanorama } from "./three.js";
 
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
 export interface HallDoor {
@@ -63,6 +63,23 @@ export type HallDevice = "desk" | "phone" | "headset";
 export const HALL_DOORS_MOST: Readonly<Record<HallDevice, number>> = { desk: 24, phone: 16, headset: 16 };
 /** The most doorways showing where they lead at once (the window's water is the heavy part). */
 export const HALL_PICTURES_MOST: Readonly<Record<HallDevice, number>> = { desk: 8, phone: 4, headset: 4 };
+
+/**
+ * A hall window's picture, whatever size its file is: a doorway a few metres off shows no more than this, and it is a
+ * quarter of the upload of a 2048x1024 panorama. Decoded to this size off the page's thread (`decodePanorama`).
+ */
+export const HALL_PICTURE_SIZE: Readonly<{ width: number; height: number }> = { width: 1024, height: 512 };
+/**
+ * Pictures no doorway shows any more, kept by their hash to be shown again without fetching, checking, decoding or
+ * uploading them again, beyond those shown (`HALL_PICTURES_MOST`): walking back and forth costs nothing. Every hall on
+ * the page shares them. The least recently shown goes first.
+ */
+export const HALL_PICTURES_KEPT = 8;
+/**
+ * Doorways taken away behind the visitor, kept as they were (sign, tiles, frame) to be stood again if they turn back,
+ * rather than built afresh. The longest ago goes first, and is disposed then.
+ */
+export const HALL_GATES_KEPT = 8;
 
 /** The kit's own words in a hall. A feeder gives only a door's `label` and `why`. */
 export const HALL_WORDS = {
@@ -128,6 +145,77 @@ const PLACEHOLDER_ROWS = 2;
 /** The most doors kept from one page. */
 const PAGE_MOST = 60;
 
+/**
+ * The pictures every hall on the page has, by their hash: how many doorways show each, and those none does, the least
+ * recently shown first. One fetch, check and decode for each hash, however many doors show it.
+ */
+const kept = new Map<string, { texture: THREE.Texture; users: number }>();
+const coming = new Map<string, Promise<THREE.Texture | null>>();
+/** How the hall's pictures stand, for tests and trials: drawn and kept, and the hashes asked for (fetched) so far. */
+export function hallPicturesInfo(): { kept: number; idle: number } {
+  return { kept: kept.size, idle: [...kept.values()].filter((k) => k.users === 0).length };
+}
+const takePicture = (sha: string): THREE.Texture | null => {
+  const k = kept.get(sha);
+  if (!k) return null;
+  kept.delete(sha); // to the end: the most recently shown
+  k.users++;
+  kept.set(sha, k);
+  return k.texture;
+};
+const givePicture = (sha: string) => {
+  const k = kept.get(sha);
+  if (!k) return;
+  k.users = Math.max(0, k.users - 1);
+  let idle = 0;
+  for (const v of kept.values()) if (v.users === 0) idle++;
+  for (const [key, v] of kept) {
+    if (idle <= HALL_PICTURES_KEPT) break;
+    if (v.users > 0) continue;
+    kept.delete(key);
+    v.texture.dispose();
+    idle--;
+  }
+};
+const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** A picture's bytes against its hash: by the browser's own hashing where it has it, which keeps the page's thread free. */
+const matches = async (url: string, sha: string, bytes: Uint8Array): Promise<boolean> => {
+  if (bytes.length > PREVIEW_LIMITS.pano.bytes) return false;
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle) return hex(await subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)) === sha.toLowerCase();
+  return checkPreviewBytes({ url, type: "pano", sha256: sha }, bytes).ok;
+};
+/** Fetch, check and decode a picture once, however many doorways ask for it meanwhile; null when it can't be had. */
+const fetchPicture = (picture: { url: string; sha256: string }, fetchFn: typeof fetch): Promise<THREE.Texture | null> => {
+  const sha = picture.sha256.toLowerCase();
+  let p = coming.get(sha);
+  if (!p) {
+    p = (async () => {
+      try {
+        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!res.ok) return null;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!(await matches(picture.url, sha, bytes))) return null;
+        const texture = await decodePanorama(bytes, HALL_PICTURE_SIZE);
+        if (kept.has(sha)) {
+          texture.dispose();
+          return kept.get(sha)!.texture;
+        }
+        // Kept from the start with no one showing it: whoever asked takes it, and it waits its turn to go if no one does.
+        kept.set(sha, { texture, users: 1 });
+        givePicture(sha);
+        return texture;
+      } catch {
+        return null;
+      } finally {
+        coming.delete(sha);
+      }
+    })();
+    coming.set(sha, p);
+  }
+  return p;
+};
+
 const clean = (text: unknown, most: number): string => (typeof text === "string" ? [...text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, most).join("") : "");
 const rowZ = (row: number): number => -(FIRST + row * DOOR_SPACING);
 
@@ -155,7 +243,9 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   /** Doors the visitor asked to see, by their place in the list. */
   const asked = new Set<number>();
   /** Each standing doorway's picture: loading, or its window. */
-  const pictures = new Map<number, { window: THREE.Mesh | null; texture: THREE.Texture | null; loading: boolean }>();
+  const pictures = new Map<number, { window: THREE.Mesh | null; sha: string | null; loading: boolean }>();
+  /** Doorways taken away behind the visitor and kept to stand again, by the door's place, the longest ago first. */
+  const keptGates = new Map<number, PortalGate>();
   const watchers = new Set<() => void>();
   const pageWatchers = new Set<(doors: readonly HallDoor[]) => void>();
   const changed = () => {
@@ -254,25 +344,21 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const door = doors[index];
     const slot = pictures.get(index);
     if (!door?.picture || !slot || slot.loading || slot.window) return;
-    slot.loading = true;
-    try {
-      const res = await fetchFn(door.picture.url, { credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!res.ok) return;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (!checkPreviewBytes({ url: door.picture.url, type: "pano", sha256: door.picture.sha256 }, bytes).ok) return;
-      const image = new Image();
-      const address = URL.createObjectURL(new Blob([bytes], { type: "image/webp" }));
-      image.src = address;
-      await image.decode();
-      URL.revokeObjectURL(address);
+    const sha = door.picture.sha256.toLowerCase();
+    const show = () => {
       const gate = standing.get(index);
       // Gone, or no longer among the nearest, meanwhile: not shown.
       if (!gate || pictures.get(index) !== slot || disposed) return;
-      const texture = panoramaTexture(image);
-      slot.texture = texture;
-      slot.window = gate.showThrough(texture, { motion: () => o.motion?.() ?? true });
-    } catch {
-      /* the doorway keeps its field of light */
+      const texture = takePicture(sha);
+      if (!texture) return;
+      slot.sha = sha;
+      slot.window = gate.showThrough(texture, { motion: () => o.motion?.() ?? true, keepPicture: true });
+    };
+    // Kept already (this hall's or another's): shown at once, with nothing fetched.
+    if (kept.has(sha)) return show();
+    slot.loading = true;
+    try {
+      if (await fetchPicture(door.picture, fetchFn)) show();
     } finally {
       slot.loading = false;
     }
@@ -285,7 +371,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       slot.window.removeFromParent();
       (slot.window.material as THREE.Material).dispose();
     }
-    slot.texture?.dispose();
+    // The picture itself is kept by its hash, for the next doorway that shows it.
+    if (slot.sha) givePicture(slot.sha);
   };
 
   // ---- Doorways.
@@ -296,7 +383,10 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   };
   const stand = (index: number) => {
     const door = doors[index]!;
-    const gate = createPortalGate(door.destination, { label: label(index), color, textColor, frame });
+    const was = keptGates.get(index);
+    keptGates.delete(index);
+    const gate = was ?? createPortalGate(door.destination, { label: label(index), color, textColor, frame });
+    gate.aimed = 0;
     const side = index % 2 === 0 ? -1 : 1;
     gate.group.position.set(side * SIDE, 0, rowZ(Math.floor(index / 2)));
     gate.group.rotation.y = (-side * Math.PI) / 2;
@@ -304,15 +394,35 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     standing.set(index, gate);
     doorAt.set(gate, index);
   };
-  /** Doorways taken away this step: disposed once the page has been told, so it drops them first. */
-  const goneNow: PortalGate[] = [];
-  const takeAway = (index: number) => {
+  /**
+   * Doorways taken away this step: once the page has been told, so it drops them while they still stand, each is kept
+   * to stand again (taken out of the hall) or disposed.
+   */
+  const goneNow: { gate: PortalGate; index: number; keep: boolean }[] = [];
+  const takeAway = (index: number, keep: boolean) => {
     const gate = standing.get(index);
     if (!gate) return;
     dropPicture(index);
     standing.delete(index);
-    doorAt.delete(gate);
-    goneNow.push(gate);
+    if (!keep) doorAt.delete(gate);
+    goneNow.push({ gate, index, keep });
+  };
+  /** After the page was told: the doorways taken away kept, out of the hall, or disposed; those kept longest past `HALL_GATES_KEPT` disposed. */
+  const putAway = () => {
+    for (const { gate, index, keep } of goneNow.splice(0)) {
+      if (!keep) {
+        gate.dispose();
+        continue;
+      }
+      gate.group.removeFromParent();
+      keptGates.set(index, gate);
+    }
+    for (const [index, gate] of keptGates) {
+      if (keptGates.size <= HALL_GATES_KEPT) break;
+      keptGates.delete(index);
+      doorAt.delete(gate);
+      gate.dispose();
+    }
   };
 
   let t = 0;
@@ -350,7 +460,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     for (const index of [...standing.keys()]) {
       const row = Math.floor(index / 2);
       if (row < from || row > to) {
-        takeAway(index);
+        takeAway(index, true);
         moved = true;
       }
     }
@@ -361,23 +471,24 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           moved = true;
         }
     drawEnd();
-    // Pictures: on the nearest doorways whose picture may load now, or was asked for.
+    // Pictures: on the nearest doorways whose picture may load now, or was asked for. A door the visitor asked to see
+    // shows first, however many cleared ones stand nearer, for as long as it stands.
     const most = HALL_PICTURES_MOST[device()];
     const near = [...standing.entries()]
       .filter(([index]) => !!doors[index]!.picture && (doors[index]!.pictureNow || asked.has(index)))
-      .map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(new THREE.Vector3()).distanceTo(head) }))
+      .map(([index, gate]) => ({ index, far: (asked.has(index) ? -1e6 : 0) + gate.group.getWorldPosition(new THREE.Vector3()).distanceTo(head) }))
       .sort((a, b) => a.far - b.far)
       .slice(0, most)
       .map((n) => n.index);
     for (const index of [...pictures.keys()]) if (!near.includes(index)) dropPicture(index);
     for (const index of near)
       if (!pictures.has(index)) {
-        pictures.set(index, { window: null, texture: null, loading: false });
+        pictures.set(index, { window: null, sha: null, loading: false });
         void loadPicture(index);
       }
     for (const gate of standing.values()) gate.update(t, dt);
     if (moved) changed();
-    for (const gate of goneNow.splice(0)) gate.dispose();
+    putAway();
   };
 
   return {
@@ -411,7 +522,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       gate.setLabel(label(index));
       // The door's own press: its picture loads now, among the nearest.
       if (!pictures.has(index)) {
-        pictures.set(index, { window: null, texture: null, loading: false });
+        pictures.set(index, { window: null, sha: null, loading: false });
         void loadPicture(index);
       }
     },
@@ -427,9 +538,12 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const index of [...standing.keys()]) takeAway(index);
+      for (const index of [...standing.keys()]) takeAway(index, false);
       changed();
-      for (const gate of goneNow.splice(0)) gate.dispose();
+      putAway();
+      for (const gate of keptGates.values()) gate.dispose();
+      keptGates.clear();
+      doorAt.clear();
       clearBeyond();
       dim.dispose();
       lit.dispose();

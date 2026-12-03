@@ -64,12 +64,16 @@ w.__hall = () => hall.info();
 w.__drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures });
 w.__presenting = () => renderer.xr.isPresenting;
 w.__canStand = (z: number) => hall.canStand(0, z);
+let pressed: ReturnType<typeof hall.gates>[number] | null = null;
 w.__seeFirstHeld = () => {
   const held = hall.gates().find((gate) => hall.doorOf(gate)?.pictureNow === false);
   if (!held) return null;
+  pressed = held;
   hall.seeWhereItLeads(held);
   return hall.doorOf(held)!.picture!.url;
 };
+/** Whether the door pressed shows where it leads: a window in its opening. */
+w.__pressedShows = () => !!pressed?.target.children.some((c) => c.userData.keepPicture === true);
 // A headset session, at a real press (the trial's).
 const enter = document.createElement("button");
 enter.textContent = "Enter VR";
