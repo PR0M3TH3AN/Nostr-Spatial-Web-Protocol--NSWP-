@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look": no row under the pointer, and the picture sooner** (BitPortal's live look at kit 0.117.0; docs/backlog/your-look-over-a-world-in-a-headset.md).
+  - "Keep this look" and "Back" now appear after every other row, never above the swatches. Before, the first pick put them above the swatches, and the next press, aimed at a swatch, kept the look.
+  - "Your own" is offered from the look they keep, so picking a listed colour no longer takes it away and moves every swatch after it.
+  - The Docent's file is asked for 3 s after the editor is made (`LOOK_DOCENT_EARLY_MS`), or at once when the menu comes up. Before, it was asked for only when the card first drew, so the card showed its letter until the file came (5 to 8 s live).
+  - Tested in `packages/sdk/test/look-editor.test.ts` (2 new tests, both failing on the old code). `docs/controls-kit.md` says so.
+
 - **Making an item: trying and signing it from a world made from the template** (docs/backlog/items-made-by-strangers.md, merged in all four slices).
   - `docs/making-an-item.md`: a new step 6, "Trying it", with the template's `npm run try-item`, and `npm run sign-item` under signing. The "No command hands it one yet" line is gone.
   - The `make-an-item` skill: a new "Which world has what" section, which says how to check a world for the kit 0.117.0 commands and for `npm run try-item` and `npm run sign-item` (from kit 0.118.0). It also has a new step 6 (try it) and a step 8 that signs with the world's own key, saying the key decides the maker everywhere. The "newer than kit 0.116.0" line is gone.

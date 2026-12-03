@@ -73,6 +73,49 @@ describe("Your look", () => {
     expect([t.saved[0]!.eye, t.saved[0]!.chest]).toEqual(["🦊", "🎮"]);
   });
 
+  it("never puts a row in above the others: a press after the first colour lands where the one before did", async () => {
+    // BitPortal's live look, kit 0.117.0: "Keep this look" went in above the swatches at the first pick, and the next
+    // press, aimed at a swatch, kept the look instead. Keep and Back come after everything else.
+    for (const own of [false, true]) {
+      const controls = createControls({ title: "A world" });
+      // A guest's own colour, none of the list's ("Your own"), and one of the list's.
+      const kept: Look = { ...generatedLook("look editor rows"), color: own ? "#123456" : "#1c2530" };
+      addLookEditor(controls, { look: () => kept, save: () => {} });
+      const ids = () => controls.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.id);
+      const press = async (id: string) => {
+        expect(controls.run(id), id).toBe(true);
+        for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0));
+      };
+      const parts = ids();
+      await press("your-look-part-color");
+      const before = ids();
+      expect(before.includes("your-look-color-123456"), "Your own is offered where their colour is none of the list's").toBe(own);
+      await press("your-look-color-8a3f1f");
+      const after = ids();
+      // Every row that was there is where it was; Keep and Back are after them all.
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(after.slice(before.length)).toEqual(["your-look-keep", "your-look-back"]);
+      // Their own colour is still offered, where it was: picking Rust doesn't take it away.
+      await press(own ? "your-look-color-123456" : "your-look-color-1e6b6b");
+      expect(ids().slice(0, before.length)).toEqual(before);
+      // The list of parts, the same: Keep and Back after the parts.
+      await press("your-look-done");
+      expect(ids().slice(0, parts.length)).toEqual(parts);
+    }
+  });
+
+  it("asks for the Docent's file before the card first wants it: at once when the menu comes up", async () => {
+    const { docentFileNow, resetDocentFiles } = await import("../src/docent.js");
+    resetDocentFiles();
+    const t = setUp();
+    expect(docentFileNow()).toBeUndefined();
+    t.controls.signal("menuOpen");
+    // Asked: here, with no file to fetch, it comes back as none, which is how it is known it was asked.
+    for (let i = 0; i < 50 && docentFileNow() === undefined; i++) await new Promise((ok) => setTimeout(ok, 10));
+    expect(docentFileNow()).toBeNull();
+    resetDocentFiles();
+  });
+
   it("says Your own model where this world draws one of theirs", () => {
     const t = setUp({ model: new THREE.Group() });
     expect(t.labels()[0]).toBe("Body: Your own model");
