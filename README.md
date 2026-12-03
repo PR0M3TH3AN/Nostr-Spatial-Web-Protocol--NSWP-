@@ -206,7 +206,17 @@ To sign for the owner with one of his keys, at his word, name it by its npub:
 `node scripts/sign-as.mjs <npub> sign-world|sign-list|sign-item <input.json> --out <file>`.
 It finds the key file in his own `~/.config/bitblocks/keys.json` (`{ "npub1…": "/path/to/its.key" }`, which he
 writes himself), refuses a file others can read or a key that isn't that npub's, hands the file only to the kit's
-own signing command, and publishes nothing.
+own signing command, and publishes nothing. To save a key there from its nsec, he runs this himself in
+his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a
+pipe, an argument or the environment):
+
+```bash
+node scripts/save-key.mjs
+```
+
+It shows only the npub and asks before saving. The key is then kept unencrypted on this machine, in
+`~/.config/bitblocks/keys/<npub>.key` (mode 600, in a folder only his user can open). A key kept under a passphrase
+(NIP-49's `ncryptsec`) could come later.
 
 ### Previews
 
