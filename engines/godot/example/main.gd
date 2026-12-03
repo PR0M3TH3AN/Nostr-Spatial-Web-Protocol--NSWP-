@@ -305,9 +305,19 @@ func _report() -> void:
 		_pretended = pretend
 		var hands: Variant = JSON.parse_string(pretend)
 		_visitor.pretend_hands(hands if typeof(hands) == TYPE_ARRAY else [])
+	# Where a test stands the visitor and which way they face: `window.nswpStandAt`, as JSON
+	# {"x", "z", "yaw"} (yaw in radians, 0 facing -Z). Taken only when it changes.
+	var stand := str(window.nswpStandAt)
+	if stand != _stood:
+		_stood = stand
+		var at: Variant = JSON.parse_string(stand)
+		if typeof(at) == TYPE_DICTIONARY:
+			_visitor.global_position = Vector3(float(at.get("x", 0.0)), _visitor.global_position.y, float(at.get("z", 0.0)))
+			_visitor.rotation.y = float(at.get("yaw", 0.0))
 	_measure_pixels(window)
 
 
+var _stood := "null"
 var _pretended := "null"
 var _measured := "null"
 var _pixels_shown: ImageTexture = null

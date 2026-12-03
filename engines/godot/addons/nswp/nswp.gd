@@ -342,6 +342,16 @@ func figure(figure_name: String) -> Dictionary:
 	return got if typeof(got) == TYPE_DICTIONARY else {}
 
 
+## The Docent, for an add-on that draws it (`people({"docent": true})`), once: its file and faces in
+## base64, the order of its bones in a person's `pose`, the bones a size moves, and its screens.
+## `{ "ok": false, "waiting": true }` while the kit fetches it from this world's own site.
+func docent() -> Dictionary:
+	if _js == null:
+		return {"ok": false, "why": "no-page"}
+	var got: Variant = JSON.parse_string(str(_js.docent()))
+	return got if typeof(got) == TYPE_DICTIONARY else {"ok": false, "why": "unreadable"}
+
+
 ## A board's picture, as a PNG in base64, by the key a frame gave. "" for a key no longer in use.
 func board(key: String) -> String:
 	return "" if _js == null else str(_js.board(key))

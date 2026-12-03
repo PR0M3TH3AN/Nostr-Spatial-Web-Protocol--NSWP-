@@ -382,7 +382,8 @@ What `frame` gives back for people:
   - `root`: where the Docent's model is (`p`, `q`) and its scale (`s`), and `seat` where it sits on a pedestal;
   - `pose`: each bone's turn (x, y, z, w) in `docent()`'s `bones` order, then the hips' place, one spare (232 floats),
     then each `fitted` bone's place, as 32-bit floats in base64. Only in a frame where it changed: keep the last;
-  - `paint`: `shell`, `trim`, `glow` (#rrggbb) and `finish` (`matte`, `gloss`, `sheen`). The model's `body` material
+  - `paint`: `shell`, `trim`, `glow` (#rrggbb), `finish` (`matte`, `gloss`, `sheen`) and `accessory`, what is on its
+    head besides a hat (the file's `accessory-<name>` node; `none` while a hat is worn). The model's `body` material
     takes them by the quarter of its picture: shell u < .5, v < .5; trim u > .5, v < .5; glow v > .5;
   - `screens`: the `eye` and the `chest`, each a picture by its board `key`, or a `tile` of the faces' atlas with its
     `columns`;
@@ -459,6 +460,7 @@ engine's own.
 | `NswpGate` | The standard doorway. Its frame is the kit's own model, exported as a mesh; its three surfaces are the kit's shaders, written for Godot. |
 | `NswpVisitor` | A visitor who moves the casual way or the intense way, as they choose in the menu, at the kit's own speeds. |
 | `NswpPortal` | A door with nothing drawn, for a world that draws its own. |
+| `NswpPeople` | The room, and everyone else in it, drawn as the Docent: `NswpDocent` reads its file once (served beside the page from the add-on's `web/docent/kit/`) and poses each copy as the kit says, painted by `docent/docent_paint.gdshader`, its screens by `docent/docent_screen.gdshader`. `docent = false` keeps the old figure of three shapes. |
 
 Each default can be replaced. A world that wants its own door uses
 `NswpPortal` and draws what it likes; one that wants its own sounds names

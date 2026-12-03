@@ -67443,10 +67443,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function docentOf(state, p, f, level2) {
     const skin = skinOf(f);
     const paint2 = docentPaint(f.look);
+    const body = f.model.getObjectByName("docent") ?? f.model;
     const out = {
       figure: "docent",
-      root: { ...placed(f.model), s: round(f.model.scale.x, 4), ...f.seatUnder.visible ? { seat: { ...placed(f.seatUnder), size: [round(f.seatUnder.scale.x), round(f.seatUnder.scale.y), round(f.seatUnder.scale.z)] } } : {} },
-      paint: { shell: `#${paint2.shell.getHexString()}`, trim: `#${paint2.trim.getHexString()}`, glow: `#${paint2.glow.getHexString()}`, finish: paint2.finish },
+      root: { ...placed(body), s: round(body.scale.x, 4), ...f.seatUnder.visible ? { seat: { ...placed(f.seatUnder), size: [round(f.seatUnder.scale.x), round(f.seatUnder.scale.y), round(f.seatUnder.scale.z)] } } : {} },
+      // What is on its head beside: its look's own accessory, or none where a hat is worn (drawn as `hat`).
+      paint: { shell: `#${paint2.shell.getHexString()}`, trim: `#${paint2.trim.getHexString()}`, glow: `#${paint2.glow.getHexString()}`, finish: paint2.finish, accessory: f.showing.head === "accessory" ? f.look.accessory : "none" },
       screens: { eye: screenOf(state, f, "eye"), chest: screenOf(state, f, "screen") },
       level: level2
     };
@@ -67535,18 +67537,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return base642(new Uint8Array(f.buffer));
   };
   function shapeOf(mesh) {
-    const g = mesh.geometry;
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const count3 = g.getAttribute("position")?.count ?? 0;
     const at = (name) => g.getAttribute(name)?.array ?? [];
-    return {
-      count: g.getAttribute("position")?.count ?? 0,
+    const colour = mesh.material.color ?? new Color(8421504);
+    const tone2 = g.getAttribute("tone") ? at("tone") : Array.from({ length: count3 * 3 }, (_, i) => [colour.r, colour.g, colour.b][i % 3]);
+    const zeros = (name) => g.getAttribute(name) ? at(name) : new Float32Array(count3);
+    const shape = {
+      count: count3,
       // Each as little-endian 32-bit floats in base64: three for a place, three for which way it faces, three for
       // its tone (as sRGB), and one each for how much of a light it is and how far along its seam.
       position: packed(at("position")),
       normal: packed(at("normal")),
-      tone: packed(at("tone"), srgb),
-      glow: packed(at("glow")),
-      flow: packed(at("flow"))
+      tone: packed(tone2, srgb),
+      glow: packed(zeros("glow")),
+      flow: packed(zeros("flow"))
     };
+    if (g !== mesh.geometry) g.dispose();
+    return shape;
   }
   function figure(name) {
     const f = typeof name === "string" ? on2?.figures.get(name) : null;

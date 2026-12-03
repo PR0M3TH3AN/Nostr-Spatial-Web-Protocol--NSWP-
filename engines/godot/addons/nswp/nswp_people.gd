@@ -10,7 +10,9 @@ extends Node3D
 ## and what they write are made there too, so people look the same here as in any other world.
 ##
 ## What is done here is to draw what the kit hands over:
-## - a figure for each person: a head, a body and two hands, in the kit's metal;
+## - for each person, the Docent, posed by the kit (`NswpDocent`; docs/plans/godot-docent.md), or
+##   while its file is on its way, the shapes of a stand-in; with `docent` off, the simple figure:
+##   a head, a body and two hands, in the kit's metal;
 ## - boards: flat pictures that face the viewer (a name, a picture, a few written words).
 ##
 ##     var people := NswpPeople.new()
@@ -27,6 +29,9 @@ extends Node3D
 ## This world's `NswpItems`, where it has one: then what other people hold is drawn in their
 ## hands, in the colours they chose. Left out, nothing anyone else carries is drawn.
 @export var items: NswpItems
+## Draw people as the Docent, as every Three.js world does: the kit poses it, this draws it. Off,
+## the simple figure of three shapes.
+@export var docent: bool = true
 
 const ALLOY := preload("res://addons/nswp/gate/alloy.gdshader")
 
@@ -39,6 +44,8 @@ var _figures: Dictionary = {}
 var _pictures: Dictionary = {}
 ## For tests: what the kit said last.
 var last: Dictionary = {}
+## The Docent's file, read once, to copy for each person drawn as it.
+var _docent := NswpDocent.new()
 
 
 func _ready() -> void:
@@ -51,7 +58,10 @@ func _process(delta: float) -> void:
 		return
 	if not _started:
 		# The menu comes first: the room's controls are part of it.
-		var began := Nswp.people({} if shared_music else {"sharedMusic": false})
+		var asked := {} if shared_music else {"sharedMusic": false}
+		if docent:
+			asked["docent"] = true
+		var began := Nswp.people(asked)
 		_started = bool(began.get("ok", false))
 		if not _started:
 			return
@@ -60,6 +70,8 @@ func _process(delta: float) -> void:
 		return
 	var now := Nswp.frame(Nswp.view_of(camera, visitor, delta))
 	last = now
+	if docent:
+		_docent.poll()
 	_draw(now.get("people", []))
 	# An animation of what someone else holds began: a blaster's slide, as they fire.
 	for clip: Variant in now.get("clips", []):
@@ -86,6 +98,8 @@ func _draw(people: Variant) -> void:
 			if not _people.has(key):
 				_people[key] = _person()
 			_place(_people[key], p, pictures_seen)
+			for screen_key in NswpDocent.screen_keys(p):
+				pictures_seen[screen_key] = true
 	for key: String in _people.keys():
 		if not seen.has(key):
 			(_people[key].root as Node3D).queue_free()
@@ -117,12 +131,34 @@ func _person() -> Dictionary:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(part)
 		parts.append(part)
-	return {"root": root, "metal": metal, "head": parts[0], "body": parts[1], "hands": [parts[2], parts[3]], "figure": "", "boards": {}, "held": null, "held_id": "", "held_tints": "", "held_player": null}
+	return {"root": root, "metal": metal, "head": parts[0], "body": parts[1], "hands": [parts[2], parts[3]], "figure": "", "boards": {}, "held": null, "held_id": "", "held_tints": "", "held_player": null, "docent": {}, "hat": null, "hat_id": "", "hat_tints": ""}
 
 
 func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> void:
 	var figure_name := str(p.get("figure", ""))
-	if figure_name != str(person.figure):
+	# The Docent: a copy of the file for them, posed and painted as the kit says. Until the file is
+	# read here, nothing of their figure is drawn (their name and what they hold still are).
+	var as_docent := figure_name == "docent"
+	for part: MeshInstance3D in [person.head, person.body, person.hands[0], person.hands[1]]:
+		part.visible = not as_docent and part.visible
+	if as_docent:
+		person.figure = "docent"
+		var d: Dictionary = person.docent
+		if d.is_empty() and _docent.ready:
+			d = _docent.make()
+			person.docent = d
+			(person.root as Node3D).add_child(d.root)
+		if not d.is_empty():
+			(d.root as Node3D).visible = true
+			_docent.place(d, p, clampf(float(p.get("opacity", 1.0)), 0.0, 1.0), _picture)
+		_hat(person, p.get("hat"))
+	else:
+		if not (person.docent as Dictionary).is_empty():
+			(person.docent.root as Node3D).visible = false
+		_drop_hat(person)
+		for part: MeshInstance3D in [person.head, person.body]:
+			part.visible = true
+	if not as_docent and figure_name != str(person.figure):
 		var f := _figure(figure_name)
 		if not f.is_empty():
 			person.figure = figure_name
@@ -141,8 +177,8 @@ func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> voi
 	for i in 2:
 		var hand: MeshInstance3D = person.hands[i]
 		var where: Variant = hands[i] if typeof(hands) == TYPE_ARRAY and hands.size() > i else null
-		hand.visible = typeof(where) == TYPE_DICTIONARY
-		if hand.visible:
+		hand.visible = typeof(where) == TYPE_DICTIONARY and not as_docent
+		if typeof(where) == TYPE_DICTIONARY:
 			_put(hand, where)
 	# What they hold: the same model, checked the same way, as in their own hand.
 	var held: Variant = p.get("held")
@@ -203,6 +239,37 @@ func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> voi
 		if not shown.has(key):
 			(boards[key] as Node3D).queue_free()
 			boards.erase(key)
+
+
+## A Docent's hat: the item's model, checked as a held thing is, where the kit says its head is.
+func _hat(person: Dictionary, hat: Variant) -> void:
+	if items == null or typeof(hat) != TYPE_DICTIONARY:
+		_drop_hat(person)
+		return
+	var hat_id := "%s|%s" % [str(hat.get("id", "")), str(hat.get("model", ""))]
+	if hat_id != str(person.hat_id):
+		_drop_hat(person)
+		var made := items.instance_of(str(hat.get("model", "")), hat.get("size"))
+		# Null while its bytes are on their way: asked for again next frame.
+		if made == null:
+			return
+		made.top_level = true
+		(person.root as Node3D).add_child(made)
+		person.hat = made
+		person.hat_id = hat_id
+	_put(person.hat, hat)
+	var colours := JSON.stringify(hat.get("tints", {}))
+	if colours != str(person.hat_tints):
+		items.tint(person.hat, hat.get("tints"))
+		person.hat_tints = colours
+
+
+func _drop_hat(person: Dictionary) -> void:
+	if person.hat != null:
+		(person.hat as Node3D).queue_free()
+	person.hat = null
+	person.hat_id = ""
+	person.hat_tints = ""
 
 
 func _drop_held(person: Dictionary) -> void:
@@ -328,5 +395,41 @@ func report() -> Dictionary:
 			"boards": (person.boards as Dictionary).size(),
 			"held": str(person.held_id),
 			"held_drawn": person.held != null,
+			"docent": _docent_report(person),
+			"hat": str(person.hat_id),
+			"hat_drawn": person.hat != null,
 		})
-	return {"started": _started, "room": last.get("room", {}), "people": drawn}
+	return {"started": _started, "room": last.get("room", {}), "people": drawn, "docent_file": "ready" if _docent.ready else "failed" if _docent.failed else "waiting"}
+
+
+## For tests: a person's Docent as drawn, or null: where its root stands, its level, its paint, a bone's turn.
+func _docent_report(person: Dictionary) -> Variant:
+	var d: Dictionary = person.docent
+	if d.is_empty() or not (d.root as Node3D).visible:
+		return null
+	var root: Node3D = d.root
+	var sk: Skeleton3D = d.skeleton
+	var hips := sk.find_bone("hips") if sk != null else -1
+	var at := root.global_position
+	# How its bones are turned, summed: a pose that changes changes this.
+	var turned := 0.0
+	if sk != null:
+		for b in sk.get_bone_count():
+			var r := sk.get_bone_pose_rotation(b)
+			turned += absf(r.x) + absf(r.y) + absf(r.z)
+	return {
+		"at": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)],
+		"level": int(d.level),
+		"paint": JSON.parse_string(str(d.paint)) if str(d.paint) != "" else null,
+		"bones": sk.get_bone_count() if sk != null else 0,
+		"hips_y": snappedf(sk.get_bone_pose_position(hips).y, 0.001) if hips >= 0 else null,
+		"seat": (d.seat as Node3D).visible,
+		"pose_sum": snappedf(turned, 0.0001),
+		"frames": int(d.get("frames", 0)),
+		"poses": int(d.get("poses", 0)),
+		"pose_longest": int(d.get("longest", 0)),
+		"eye": bool((d.eye as ShaderMaterial).get_shader_parameter("has_picture")),
+		"chest": bool((d.chest as ShaderMaterial).get_shader_parameter("has_picture")),
+		"accessory": str(d.accessory),
+		"facing": snappedf(root.global_transform.basis.get_euler().y, 0.01),
+	}

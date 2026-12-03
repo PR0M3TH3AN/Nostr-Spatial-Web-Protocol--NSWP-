@@ -154,3 +154,38 @@
 - `PersonDrawn` gains `wearing`, `wornTints` and `worn`.
 - Godot's add-on doesn't ask yet: slice 2.
 
+## Slice 2, as built (2026-12-03): the Godot add-on
+
+- `NswpDocent` (`addons/nswp/nswp_docent.gd`) reads the file once (`GLTFDocument.append_from_buffer`). It makes a
+  copy for each person, with its own body material, and applies each frame:
+  - the root's place, turn and scale;
+  - the pose: `set_bone_pose_rotation` for the 57 bones by name, the hips' place and the fitted bones' places;
+  - the paint, the accessory (`paint.accessory`, added to the kit's frame here), the level (LOD0 to LOD2), the
+    screens and the seat.
+- **Shaders:**
+  - `docent/docent_paint.gdshader`: the kit's paint by the picture's quarters. The finishes, in Godot's
+    Compatibility renderer: matte (roughness 0.78), gloss (roughness 0.16, specular 0.9, in place of clearcoat) and
+    sheen (roughness 0.5, a pale edge);
+  - `docent/docent_screen.gdshader`: the LED panels.
+  
+  A person coming close is drawn as a fine screen of dots, never a see-through pass.
+- `NswpPeople` asks for the Docent (`docent`, on to start with), draws each person who is one, and their hat, as a
+  held thing is drawn. Its report says what each Docent is (for trials).
+- The add-on carries the Docent's files in `web/docent/kit/`. `npm run build:engine` copies them there and
+  `engine:check` checks them, so a world's export serves them from its own site.
+- **Found on the way, in the kit's half:**
+  - the root it handed was the Docent's holder group, not its body (`DocentFigure.model` holds the file's `docent`
+    node);
+  - the stand-in's shape was a capsule with shared corners and no tones, which Godot would have read wrongly. It is
+    now handed laid out, in its look's colour.
+- The example has a hook for trials only, `window.nswpStandAt`, to stand the visitor and turn them.
+- `trials/godot-docent.mjs`: 16 of 16. In it:
+  - a Godot room (Ben sees Ada) and a Three.js room (Dee sees Cy), in the same look, for each finish;
+  - the Docent is drawn, posed (57 bones), in the look, finish and antenna, with the smile on its eye and the mark on
+    its chest, facing Ben;
+  - walking moves the pose, which is 1,496 characters at most. Near, it comes every frame (a Docent breathes as it
+    stands); far (14 m, level 2), 14 poses came in 152 frames;
+  - the files come from each world's own `/docent/kit/` only, with no script or page errors.
+  
+  Pictures, Three.js beside Godot: `side-by-side-matte.png`, `-gloss.png` and `-sheen.png`.
+

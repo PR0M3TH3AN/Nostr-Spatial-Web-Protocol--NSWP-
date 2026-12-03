@@ -170,10 +170,13 @@ function screenOf(state: NonNullable<typeof on>, f: DocentFigure, material: stri
 function docentOf(state: NonNullable<typeof on>, p: PersonDrawn, f: DocentFigure, level: 0 | 1 | 2): Record<string, unknown> {
   const skin = skinOf(f);
   const paint = docentPaint(f.look);
+  // Its body as the file made it: what the kit walks, turns and sizes (`model` holds it).
+  const body = f.model.getObjectByName("docent") ?? f.model;
   const out: Record<string, unknown> = {
     figure: "docent",
-    root: { ...placed(f.model), s: round(f.model.scale.x, 4), ...(f.seatUnder.visible ? { seat: { ...placed(f.seatUnder), size: [round(f.seatUnder.scale.x), round(f.seatUnder.scale.y), round(f.seatUnder.scale.z)] } } : {}) },
-    paint: { shell: `#${paint.shell.getHexString()}`, trim: `#${paint.trim.getHexString()}`, glow: `#${paint.glow.getHexString()}`, finish: paint.finish },
+    root: { ...placed(body), s: round(body.scale.x, 4), ...(f.seatUnder.visible ? { seat: { ...placed(f.seatUnder), size: [round(f.seatUnder.scale.x), round(f.seatUnder.scale.y), round(f.seatUnder.scale.z)] } } : {}) },
+    // What is on its head beside: its look's own accessory, or none where a hat is worn (drawn as `hat`).
+    paint: { shell: `#${paint.shell.getHexString()}`, trim: `#${paint.trim.getHexString()}`, glow: `#${paint.glow.getHexString()}`, finish: paint.finish, accessory: f.showing.head === "accessory" ? f.look.accessory : "none" },
     screens: { eye: screenOf(state, f, "eye"), chest: screenOf(state, f, "screen") },
     level,
   };
@@ -287,18 +290,26 @@ const packed = (values: ArrayLike<number>, map?: (n: number) => number): string 
   return base64(new Uint8Array(f.buffer));
 };
 function shapeOf(mesh: THREE.Mesh): Record<string, unknown> {
-  const g = mesh.geometry;
+  // Triangles' corners, one after another: a shape made with shared corners (the stand-in's capsule) is laid out so.
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const count = g.getAttribute("position")?.count ?? 0;
   const at = (name: string): ArrayLike<number> => (g.getAttribute(name)?.array ?? []) as ArrayLike<number>;
-  return {
-    count: g.getAttribute("position")?.count ?? 0,
+  // A shape not made in the kit's metal (the stand-in) has no tones of its own: its material's colour, and no light.
+  const colour = (mesh.material as THREE.MeshStandardMaterial).color ?? new THREE.Color(0x808080);
+  const tone = g.getAttribute("tone") ? at("tone") : Array.from({ length: count * 3 }, (_, i) => [colour.r, colour.g, colour.b][i % 3]!);
+  const zeros = (name: string) => (g.getAttribute(name) ? at(name) : new Float32Array(count));
+  const shape = {
+    count,
     // Each as little-endian 32-bit floats in base64: three for a place, three for which way it faces, three for
     // its tone (as sRGB), and one each for how much of a light it is and how far along its seam.
     position: packed(at("position")),
     normal: packed(at("normal")),
-    tone: packed(at("tone"), srgb),
-    glow: packed(at("glow")),
-    flow: packed(at("flow")),
+    tone: packed(tone, srgb),
+    glow: packed(zeros("glow")),
+    flow: packed(zeros("flow")),
   };
+  if (g !== mesh.geometry) g.dispose();
+  return shape;
 }
 
 /**
