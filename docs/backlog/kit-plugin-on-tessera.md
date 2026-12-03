@@ -114,3 +114,12 @@ Built: `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --versio
 the key as for signing, refuses any other flag and a version that isn't the folder's plugin.json's, and runs the
 `tessera` on PATH with the key in `TESSERA_SEC` alone. Tessera reads that before its identity file, which is never read
 or written. `release:all --go` prints it with the official npub.
+
+## 2026-12-03: published
+
+`bitportal-kit@0.116.0`, cut for kit 0.116.0, was published to Tessera by the official key (546f…) through
+`sign-as … tessera-release`, at the owner's word ("Yes do that and do it yourself next time without asking"; the key,
+"The npub123he... Key please"). It went to nos.lol and relay.primal.net; relay.damus.io answered 503. Tessera's sha256
+is 9512723…1fa4 (its own pack of the release's archive 393ff0a4…, file for file). The listing:
+https://tessera.bitblocks.network/p/naddr1qqxky6t5wphhyarpdskkk6t5qgs9gmul0ydt5zvywac9rkfkqkmxap7wphyglvq987lgga0wcxd2qrqrqsqqpq6qukgqhk
+Each kit release from now on publishes its cut the same way, at the orchestrator's hand.
