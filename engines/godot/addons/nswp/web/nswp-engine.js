@@ -15772,6 +15772,13 @@ ${e.o.says}`;
         corner = next;
         changed();
       },
+      setTitle(title, sub) {
+        if (typeof title !== "string" || sub !== void 0 && typeof sub !== "string") return;
+        if (title === opts.title && (sub === void 0 || sub === (opts.address ?? ""))) return;
+        opts.title = title;
+        if (sub !== void 0) opts.address = sub;
+        changed();
+      },
       setKeys(next) {
         keys = cleanKeys2(keys, next);
         changed();
