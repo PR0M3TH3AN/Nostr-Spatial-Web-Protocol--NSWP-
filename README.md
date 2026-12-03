@@ -214,7 +214,15 @@ pipe, an argument or the environment):
 node scripts/save-key.mjs
 ```
 
-It shows only the npub and asks before saving. The key is then kept unencrypted on this machine, in
+To make a fresh key instead (a test creator's, say), he runs it with `--new`. It asks for nothing,
+makes the key from this machine's own randomness, and shows only its npub before saving it the same way. The key
+itself is never shown:
+
+```bash
+node scripts/save-key.mjs --new
+```
+
+Either way, it shows only the npub and asks before saving. The key is then kept unencrypted on this machine, in
 `~/.config/bitblocks/keys/<npub>.key` (mode 600, in a folder only his user can open). A key kept under a passphrase
 (NIP-49's `ncryptsec`) could come later.
 

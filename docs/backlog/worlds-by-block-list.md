@@ -51,7 +51,13 @@ word.
 1. **BitPortal's operator becomes the official key** (`546f…`, npub123he77…)
    in place of the personal key. The block is signed by it.
 2. **The test key:** `node scripts/save-key.mjs --new`, run by the owner
-   himself. It makes and saves a fresh key and shows only its npub.
+   himself, in his own terminal. It makes a fresh key from the machine's own
+   randomness, shows only its npub, and saves it once he says yes: the key in
+   `~/.config/bitblocks/keys/<npub>.key` (hex, mode 600, in a folder at 700)
+   and its entry in `~/.config/bitblocks/keys.json` (600), where `sign-as`
+   finds it. The key is never shown, and it refuses to run from a pipe or a
+   script. He gives the orchestrator the npub it shows: that is the test
+   npub for step 4.
 3. **The world:** `demos/block-test-world/` in NSWP, made with the
    template's own create step, titled "Block-list test world". It is never
    in our sites.json, starter set or lists.

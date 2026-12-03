@@ -9,7 +9,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bech32 } from "@scure/base";
 import { afterEach, describe, expect, it } from "vitest";
-import { keysFolder, nsecBytes, saveKey } from "../../../scripts/save-key.mjs";
+import { keysFolder, newKey, nsecBytes, saveKey } from "../../../scripts/save-key.mjs";
 import { keyFileFor, keysPath } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
@@ -102,6 +102,40 @@ describe("save-key", () => {
     expect(argued.status).toBe(1);
     expect(argued.stderr).toMatch(/takes nothing on the command line/);
     for (const r of [piped, argued]) for (const s of [r.stdout, r.stderr]) expect(s.includes(k.nsec) || s.includes(k.hex)).toBe(false);
+    expect(() => statSync(keysFolder(home))).toThrow();
+  });
+
+  it("--new: makes a fresh key here and saves it as a pasted one is, showing only its npub; sign-as takes it", async () => {
+    const home = aHome();
+    const k = throwaway();
+    const said: string[] = [];
+    const code = await newKey({ home, core, random: () => Uint8Array.from(k.secret), askYes: async (p: string) => (said.push(p), true), say: (s: string) => said.push(s) });
+    expect(code).toBe(0);
+    const out = said.join("\n");
+    expect(out).toContain("A new key was made on this machine.");
+    expect(out).toContain(`This is the key for ${k.npub}. Save it? (y/N)`);
+    for (const secret of [k.hex, k.nsec]) expect(out.includes(secret)).toBe(false);
+    const file = join(keysFolder(home), `${k.npub}.key`);
+    expect(readFileSync(file, "utf8")).toBe(`${k.hex}\n`);
+    expect([modeOf(file), modeOf(keysFolder(home)), modeOf(keysPath(home))]).toEqual([0o600, 0o700, 0o600]);
+    expect(JSON.parse(readFileSync(keysPath(home), "utf8"))).toEqual({ [k.npub]: `~/.config/bitblocks/keys/${k.npub}.key` });
+    expect(keyFileFor(k.npub, { home, core }).file).toBe(file);
+    // Two made with the machine's own randomness: two keys, both kept.
+    for (let i = 0; i < 2; i++) expect(await newKey({ home, core, askYes: async () => true, say: () => {} })).toBe(0);
+    expect(Object.keys(JSON.parse(readFileSync(keysPath(home), "utf8")))).toHaveLength(3);
+  });
+
+  it("--new: saves nothing for a no; refused from a pipe or with anything else on the command line", async () => {
+    const home = aHome();
+    expect(await newKey({ home, core, askYes: async () => false, say: () => {} })).toBe(1);
+    expect(() => statSync(keysFolder(home))).toThrow();
+    const env = { ...process.env, HOME: home };
+    const piped = spawnSync(process.execPath, [join(root, "scripts", "save-key.mjs"), "--new"], { env, input: "y\n", encoding: "utf8" });
+    expect(piped.status).toBe(1);
+    expect(piped.stderr).toMatch(/run it yourself in a terminal/);
+    const more = spawnSync(process.execPath, [join(root, "scripts", "save-key.mjs"), "--new", "--yes"], { env, input: "", encoding: "utf8" });
+    expect(more.status).toBe(1);
+    expect(more.stderr).toMatch(/nothing on the command line but --new/);
     expect(() => statSync(keysFolder(home))).toThrow();
   });
 });
