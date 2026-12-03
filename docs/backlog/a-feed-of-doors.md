@@ -111,3 +111,15 @@ owner, 2026-12-02: "I agree to all. Yes".
 **State:** decided; a design next (the kit's hall of doors, then what
 BitPortal feeds through it). Not briefed yet: after the release and the
 keys plan.
+
+**2026-12-02, later: the kit's half is in, since kit 0.114.0.**
+- **The hall** (`createDoorHall`, NSWP PR 886): one corridor that costs the same however far the visitor walks, never
+  ending in a blank wall. A stranger's picture is held until its own door is pressed, and the signs carry the kit's
+  words. Its end says "That's all for now" as soon as the feed has said so (PR 902, after 0.114.0).
+- **The page's side** (`followHall`, PR 887): its doorways listed in "Doors here". A feeder may not make the kit's
+  claims: what is said of another world comes only from what the kit checks itself (signed announcements and lists,
+  the site's own manifest at the visitor's press, its own tally of ratings).
+- **In our worlds' page** (`kit.useHall`, PR 888) and **the template's** (`ctx.useHall`, `ctx.dropPortals`, template
+  PR 177). No live world stands a hall.
+- **What is left is BitPortal's:** what feeds the hall (the wings: lists followed, worlds announced by people followed,
+  the newest; a guest's curator list), and the hall off the visitor's own room.
