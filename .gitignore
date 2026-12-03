@@ -6,3 +6,6 @@ dist/
 
 # The hands page's script, made by scripts/quest-hands.mjs.
 trials/pages/quest-hands/*.js
+
+# The kit plugin's archive (npm run plugin:pack): built at each release, never committed.
+release/
