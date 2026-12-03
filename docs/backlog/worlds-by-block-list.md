@@ -78,6 +78,12 @@ word.
    4. the owner deploys `dist/` and publishes with `nswp publish`;
    5. `world.json`, `signed/` and `previews/` copied back.
 
+   **Done (2026-12-03):** steps 1 to 3, by the orchestrator at the owner's
+   word, at `https://block-list-test-world.vercel.app/`. The picture was
+   taken, the world was signed by the test key (`262d6c5a…`), and the
+   template's check and build both exited 0. The deploy and the publish wait
+   for the owner's word, then the copy back.
+
    Only the announcement is signed: the home layout is left unsigned on
    purpose, since the listing and the block read only the announcement. That
    is not how a real world is made. Walked in a scratch copy on 2026-12-03
