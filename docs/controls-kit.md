@@ -353,9 +353,18 @@ scene.add(hall.group);
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
   for now". Those words are the kit's. Yours are a door's `label` and `why`.
-- Doors come and go: `hall.gates()` and `hall.onGates(fn)` are how a page
-  takes them for walking into and aiming. Our worlds' page and the
-  template's don't take a hall yet.
+- Doors come and go. A page takes them with `followHall(hall, { add,
+  drop, travel, controls, section })`: told of each doorway as it stands
+  and before it goes, for walking into and aiming at, with the hall's
+  standing doors in a menu section of their own ("Doors here").
+- **A feeder may not make the kit's claims.** Its `label` and `why` are
+  drawn as your words. What is said of another world comes only from what
+  the kit checked: a door's signed announcement (`announcement`, naming
+  where it leads) gives its tiles and kind; a signed list naming it
+  (`listedBy`) gives "Listed by …"; whether its site vouches for it is
+  never taken from a feeder: its card says "Not checked", with "Check
+  this site" at the visitor's own press; and what people thought is the
+  kit's own tally, asked once for each page of doors.
 
 ## Leaving and arriving
 
