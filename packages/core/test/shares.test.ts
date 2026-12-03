@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { cleanShareLabel, getPublicKey, readShares, SHARE_LIMITS, splitPrice, type Share } from "../src/index.js";
+import { cleanShareLabel, getPublicKey, readPlatforms, readShares, SHARE_LIMITS, SHARE_PLACE, SHARE_WORDS, splitPrice, type Share } from "../src/index.js";
 
 const pk = (n: number) => getPublicKey(sha256(utf8ToBytes(`nswp shares test key ${n}`)));
 const SELLER = pk(1);
@@ -124,5 +124,77 @@ describe("shares: what a price comes to", () => {
     for (const charge of [-1, 0.5, Number.NaN]) expect(splitPrice(500, [], SELLER, { charge })).toEqual({ ok: false, why: "not-a-price" });
     expect(splitPrice(500, [], "nobody")).toEqual({ ok: false, why: "no-seller" });
     expect(splitPrice(500, [{ to: MAKER, parts: 10_000, label: "maker" }], SELLER)).toEqual({ ok: false, why: "no-seller" });
+  });
+});
+
+describe("shares under a platform: a maker's own note, sold by a platform, with a share for the place", () => {
+  const PLATFORM = SELLER;
+  const PLACE = pk(4);
+  const BUYER = pk(5);
+  const HAT: Share[] = [
+    { to: PLATFORM, parts: 800, label: SHARE_WORDS.platform },
+    { to: MAKER, parts: 8200, label: SHARE_WORDS.maker },
+    { to: SHARE_PLACE, parts: 1000, label: SHARE_WORDS.shop },
+  ];
+  const named = (r: ReturnType<typeof splitPrice>) => (r.ok ? r.parts.map((p) => [p.to === PLATFORM ? "platform" : p.to === MAKER ? "maker" : p.to === PLACE ? "place" : p.to === BUYER ? "buyer" : p.to === CLIENT ? "client" : p.to, p.sats]) : r.why);
+
+  it("reads the place's share, beside the client's, and nobody twice", () => {
+    const r = readShares([tag(PLATFORM, "800", "platform"), tag(MAKER, "8200", "maker"), tag("place", "1000", "shop")], PLATFORM);
+    expect(r).toEqual({ ok: true, shares: HAT });
+    const left = readShares([tag(PLATFORM, "800"), tag(MAKER, "8200"), tag("place", "1000")], PLATFORM);
+    expect(left.ok && left.shares.map((x) => x.label)).toEqual(["seller", "share", "place"]);
+    expect(readShares([tag(PLATFORM, "800"), tag(MAKER, "7200"), tag("place", "1000"), tag("place", "1000")], PLATFORM)).toEqual({ ok: false, why: "twice" });
+  });
+
+  it("pays the hat as BitUnlock's shapes say: the shop 100, the maker 820, the platform 80 less the charge, last", () => {
+    expect(named(splitPrice(1000, HAT, PLATFORM, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }))).toEqual([["place", 100], ["maker", 820], ["platform", 70]]);
+  });
+
+  it("gives an unpaid place's share to the author, never the platform: nowhere stocked, the buyer's own world, the maker's, the platform's", () => {
+    const nowhere = [["maker", 920], ["platform", 70]];
+    expect(named(splitPrice(1000, HAT, PLATFORM, { buyer: BUYER, author: MAKER, charge: 10 }))).toEqual(nowhere);
+    for (const place of [BUYER, MAKER, PLATFORM, "not a key"]) expect(named(splitPrice(1000, HAT, PLATFORM, { place, buyer: BUYER, author: MAKER, charge: 10 })), place).toEqual(nowhere);
+  });
+
+  it("gives an unpaid client's share to the author too, and pays both where both can be", () => {
+    const four: Share[] = [{ to: PLATFORM, parts: 800, label: "platform" }, { to: MAKER, parts: 7700, label: "maker" }, { to: SHARE_PLACE, parts: 1000, label: "shop" }, { to: "client", parts: 500, label: "client" }];
+    expect(named(splitPrice(1000, four, PLATFORM, { client: CLIENT, place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }))).toEqual([["client", 50], ["place", 100], ["maker", 770], ["platform", 70]]);
+    expect(named(splitPrice(1000, four, PLATFORM, { author: MAKER, charge: 10 }))).toEqual([["maker", 920], ["platform", 70]]);
+    expect(named(splitPrice(1000, four, PLATFORM, { client: MAKER, author: MAKER, charge: 10 }))).toEqual([["maker", 920], ["platform", 70]]);
+  });
+
+  it("leaves what rounding leaves to the author: everyone else, the platform too, exactly their parts rounded down", () => {
+    expect(named(splitPrice(999, HAT, PLATFORM, { place: PLACE, author: MAKER, charge: 10 }))).toEqual([["place", 99], ["maker", 821], ["platform", 69]]);
+    for (const price of [250, 333, 1001, 7777, 123_457]) {
+      const r = splitPrice(price, HAT, PLATFORM, { place: PLACE, author: MAKER, charge: 10 });
+      expect(r.ok, String(price)).toBe(true);
+      if (!r.ok) continue;
+      expect(r.parts.find((p) => p.to === PLATFORM)!.sats).toBe(Math.floor((price * 800) / 10_000) - 10);
+      expect(r.parts.find((p) => p.to === PLACE)!.sats).toBe(Math.floor((price * 1000) / 10_000));
+      expect(r.parts.reduce((sum, p) => sum + p.sats, 0)).toBe(price - 10);
+    }
+  });
+
+  it("is the rule as it always was where the author is the seller", () => {
+    for (const price of [150, 999, 2100, 50_000]) for (const client of [undefined, CLIENT, MAKER, SELLER]) {
+      const o = { ...(client ? { client } : {}), charge: 10 };
+      expect(splitPrice(price, THREE, SELLER, { ...o, author: SELLER }), `${price} ${client}`).toEqual(splitPrice(price, THREE, SELLER, o));
+    }
+  });
+
+  it("refuses an author who isn't the seller and has no share, and an author that isn't a key", () => {
+    expect(splitPrice(1000, [{ to: PLATFORM, parts: 9000, label: "platform" }, { to: CLIENT, parts: 1000, label: "share" }], PLATFORM, { author: MAKER })).toEqual({ ok: false, why: "no-author" });
+    expect(splitPrice(1000, [], PLATFORM, { author: MAKER })).toEqual({ ok: false, why: "no-author" });
+    expect(splitPrice(1000, HAT, PLATFORM, { author: "the maker" })).toEqual({ ok: false, why: "no-author" });
+  });
+
+  it("refuses a platform's part that doesn't cover the charge and the least payment", () => {
+    expect(splitPrice(100, HAT, PLATFORM, { place: PLACE, author: MAKER, charge: 10 })).toEqual({ ok: false, why: "too-small" });
+  });
+
+  it("reads which platforms a maker's own note names: keys, in order, each once, and nothing malformed", () => {
+    expect(readPlatforms([["nswp:platform", PLATFORM], ["nswp:platform", CLIENT], ["nswp:platform", PLATFORM]])).toEqual([PLATFORM, CLIENT]);
+    expect(readPlatforms([["nswp:platform", "BitPortal"], ["nswp:platform", PLATFORM.toUpperCase()], ["nswp:platform", PLATFORM, "more"]])).toEqual([]);
+    expect(readPlatforms("nswp:platform")).toEqual([]);
   });
 });

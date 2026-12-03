@@ -13,7 +13,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
+import { readPlatforms, readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
+import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { LEAST_PRICE_SATS, readListing, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -1808,9 +1809,17 @@ const files: Record<string, unknown> = {
     { name: "four", description: "Four at most, the seller among them: this many is allowed.", tags: [tag(SELLER, "7000"), ...[1, 2, 3].map((n) => tag(bytesToHex(sha256(utf8ToBytes(`share ${n}`))), "1000"))] },
     { name: "too_many", description: "And one more is too many.", tags: [tag(SELLER, "6000"), ...[1, 2, 3, 4].map((n) => tag(bytesToHex(sha256(utf8ToBytes(`share ${n}`))), "1000"))] },
     { name: "an_extra_piece", description: "A share is three pieces or four, and no more.", tags: [tag(SELLER, "9500"), [...tag(MAKER, "500", "maker"), "more"]] },
+    { name: "platform_maker_place", description: "A maker's own note sold by a platform (the seller here): the platform's share, the maker's, and a shop's, for the world the buyer stood in.", tags: [tag(SELLER, "800", "platform"), tag(MAKER, "8200", "maker"), tag("place", "1000", "shop")] },
+    { name: "place_word_left_out", description: "A place's share with no word is called place.", tags: [tag(SELLER, "800"), tag(MAKER, "8200"), tag("place", "1000")] },
+    { name: "two_places", description: "Nobody twice: nor the place.", tags: [tag(SELLER, "800"), tag(MAKER, "7200"), tag("place", "1000"), tag("place", "1000")] },
   ].map((v) => ({ ...v, seller: SELLER, expect: readShares(v.tags, SELLER) }));
   const three: Share[] = [{ to: SELLER, parts: 8500, label: "world" }, { to: MAKER, parts: 1000, label: "maker" }, { to: "client", parts: 500, label: "client" }];
-  const split = (name: string, description: string, price: number, shares: Share[], o: { client?: string; charge?: number } = {}) => ({ name, description, price, shares, seller: SELLER, ...o, expect: splitPrice(price, shares, SELLER, o) });
+  const split = (name: string, description: string, price: number, shares: Share[], o: { client?: string; place?: string; buyer?: string; author?: string; charge?: number } = {}) => ({ name, description, price, shares, seller: SELLER, ...o, expect: splitPrice(price, shares, SELLER, o) });
+  // Under a platform (selling-in-its-final-form, section 13): the platform is the seller, the maker the note's author.
+  const PLACE = bytesToHex(sha256(utf8ToBytes("share place")));
+  const BUYER = bytesToHex(sha256(utf8ToBytes("share buyer")));
+  const hat: Share[] = [{ to: SELLER, parts: 800, label: "platform" }, { to: MAKER, parts: 8200, label: "maker" }, { to: "place", parts: 1000, label: "shop" }];
+  const hatAndClient: Share[] = [{ to: SELLER, parts: 800, label: "platform" }, { to: MAKER, parts: 7700, label: "maker" }, { to: "place", parts: 1000, label: "shop" }, { to: "client", parts: 500, label: "client" }];
   const splitting = [
     split("no_shares", "No shares: the seller is paid the price, less the service's charge.", 500, [], { charge: 10 }),
     split("three_with_a_client", "A client brought the buyer: three payments, smallest first, the seller last. The charge comes out of the seller's part only.", 2100, three, { client: CLIENT, charge: 21 }),
@@ -1822,6 +1831,17 @@ const files: Record<string, unknown> = {
     split("the_same_and_no_client", "The same listing sells where nobody brought the buyer, since that part is then the seller's.", 150, three, { charge: 10 }),
     split("the_charge_eats_the_seller", "A seller whose part doesn't cover the service's charge and the least payment: refused.", 200, [{ to: SELLER, parts: 1000, label: "seller" }, { to: MAKER, parts: 9000, label: "maker" }], { charge: 15 }),
     split("two_the_same", "Two parts of the same size go in the order of their keys, so everyone computes one order.", 1000, [{ to: SELLER, parts: 8000, label: "seller" }, { to: MAKER, parts: 1000, label: "maker" }, { to: CLIENT, parts: 1000, label: "host" }], { charge: 10 }),
+    split("the_author_is_the_seller", "Naming the author changes nothing where it is the seller: every listing sold by its own author.", 2100, three, { client: CLIENT, author: SELLER, charge: 21 }),
+    split("a_hat_sold_in_a_shop", "A 1,000-sat hat, a maker's own note sold by a platform, bought in a world that stocks it: the shop 100, the maker 820, and the platform its 80 less the service's charge, paid last.", 1000, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("a_hat_sold_nowhere_that_stocks_it", "Bought where no shop can be paid: the shop's share is the author's, the maker's, and not the platform's.", 1000, hat, { buyer: BUYER, author: MAKER, charge: 10 }),
+    split("the_place_is_the_buyer", "A buyer standing in a world of their own is not paid a share of what they buy: it is the author's.", 1000, hat, { place: BUYER, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("the_place_is_the_maker", "A maker selling in their own world is paid once, as the maker.", 1000, hat, { place: MAKER, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("the_place_is_the_platform", "Nor is the platform paid the shop's share: it is the author's.", 1000, hat, { place: SELLER, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("a_hat_rounded", "At 999 sats everyone but the author is paid exactly their parts rounded down, the platform too (79, less the charge); the author is paid what is left.", 999, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("a_client_and_a_place", "A client that brought the buyer and the world they stood in: both paid, smallest first.", 1000, hatAndClient, { client: CLIENT, place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("a_client_and_a_place_unpaid", "Neither paid: both shares are the author's.", 1000, hatAndClient, { buyer: BUYER, author: MAKER, charge: 10 }),
+    split("an_author_with_no_share", "An author who isn't the seller must have a share of their own: refused.", 1000, [{ to: SELLER, parts: 9000, label: "platform" }, { to: CLIENT, parts: 1000, label: "share" }], { author: MAKER, charge: 10 }),
+    split("the_charge_eats_the_platform", "At 100 sats the platform's 8% is 8 sats, which doesn't cover the service's charge: refused.", 100, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
   ];
   const by = (name: string) => splitting.find((v) => v.name === name)!.expect;
   expectEqual("shares/three_with_a_client", by("three_with_a_client"), { ok: true, parts: [{ to: CLIENT, sats: 105, label: "client", seller: false }, { to: MAKER, sats: 210, label: "maker", seller: false }, { to: SELLER, sats: 1764, label: "world", seller: true }] });
@@ -1829,6 +1849,40 @@ const files: Record<string, unknown> = {
   expectEqual("shares/rounded_down", by("rounded_down"), { ok: true, parts: [{ to: CLIENT, sats: 49, label: "client", seller: false }, { to: MAKER, sats: 99, label: "maker", seller: false }, { to: SELLER, sats: 841, label: "world", seller: true }] });
   expectEqual("shares/a_part_too_small", by("a_part_too_small"), { ok: false, why: "too-small" });
   expectEqual("shares/no_shares", by("no_shares"), { ok: true, parts: [{ to: SELLER, sats: 490, label: "seller", seller: true }] });
+  expectEqual("shares/the_author_is_the_seller", by("the_author_is_the_seller"), by("three_with_a_client"));
+  expectEqual("shares/a_hat_sold_in_a_shop", by("a_hat_sold_in_a_shop"), { ok: true, parts: [{ to: PLACE, sats: 100, label: "shop", seller: false }, { to: MAKER, sats: 820, label: "maker", seller: false }, { to: SELLER, sats: 70, label: "platform", seller: true }] });
+  expectEqual("shares/a_hat_sold_nowhere_that_stocks_it", by("a_hat_sold_nowhere_that_stocks_it"), { ok: true, parts: [{ to: MAKER, sats: 920, label: "maker", seller: false }, { to: SELLER, sats: 70, label: "platform", seller: true }] });
+  for (const name of ["the_place_is_the_buyer", "the_place_is_the_maker", "the_place_is_the_platform"]) expectEqual(`shares/${name}`, by(name), by("a_hat_sold_nowhere_that_stocks_it"));
+  expectEqual("shares/a_hat_rounded", by("a_hat_rounded"), { ok: true, parts: [{ to: PLACE, sats: 99, label: "shop", seller: false }, { to: MAKER, sats: 821, label: "maker", seller: false }, { to: SELLER, sats: 69, label: "platform", seller: true }] });
+  expectEqual("shares/a_client_and_a_place_unpaid", by("a_client_and_a_place_unpaid"), by("a_hat_sold_nowhere_that_stocks_it"));
+  expectEqual("shares/an_author_with_no_share", by("an_author_with_no_share"), { ok: false, why: "no-author" });
+  expectEqual("shares/the_charge_eats_the_platform", by("the_charge_eats_the_platform"), { ok: false, why: "too-small" });
+  // Which platforms a maker's own note names (`nswp:platform`): each a key, in order, each once; a malformed tag names none.
+  const platforms = [
+    { name: "one", description: "One platform that may sell it.", tags: [["nswp:platform", SELLER]] },
+    { name: "two_and_one_twice", description: "Two, in the order given, each once.", tags: [["nswp:platform", SELLER], ["nswp:platform", CLIENT], ["nswp:platform", SELLER]] },
+    { name: "not_a_key", description: "A name, an uppercase key or a tag with more in it names no platform.", tags: [["nswp:platform", "BitPortal"], ["nswp:platform", SELLER.toUpperCase()], ["nswp:platform", SELLER, "more"]] },
+    { name: "none", description: "None at all: sold by nobody but its maker.", tags: [["d", "a-hat"]] },
+  ].map((v) => ({ ...v, expect: readPlatforms(v.tags) }));
+  expectEqual("shares/platforms/two_and_one_twice", platforms.find((v) => v.name === "two_and_one_twice")!.expect, [SELLER, CLIENT]);
+  expectEqual("shares/platforms/not_a_key", platforms.find((v) => v.name === "not_a_key")!.expect, []);
+  // What a world stocks as a shop (stock.ts): whether it does, for one thing.
+  const HAT = `37303:${MAKER}:a-hat`;
+  const OTHER_HAT = `37303:${MAKER}:another-hat`;
+  const STRANGERS_HAT = `37303:${CLIENT}:a-hat`;
+  const LATER = `31337:${MAKER}:a-thing-of-a-kind-to-come`;
+  const stocking = [
+    { name: "one_thing", description: "A world that takes every item and stocks one: that one, and no other.", world: { stock: [HAT] }, things: [HAT, OTHER_HAT, STRANGERS_HAT] },
+    { name: "a_maker", description: "A maker's key: everything that maker sells, of any kind, and nobody else's.", world: { stock: [MAKER] }, things: [HAT, OTHER_HAT, LATER, STRANGERS_HAT] },
+    { name: "stocked_and_refused", description: "A world stocks only what it takes: a refusal beats the stock.", world: { items_refused: [HAT], stock: [MAKER] }, things: [HAT, OTHER_HAT] },
+    { name: "no_items_here", description: "A world with no items stocks none, whatever it says: things of other kinds it may.", world: { items: "none", stock: [MAKER] }, things: [HAT, LATER] },
+    { name: "taking_is_not_stocking", description: "A world's list of the items it takes is not what it stocks: nothing is stocked.", world: { items_only: [HAT] }, things: [HAT] },
+    { name: "a_malformed_entry", description: "A malformed entry is skipped and counted, never read as everything.", world: { stock: ["a-hat", "37303:not-a-key:a-hat", MAKER] }, things: [HAT, STRANGERS_HAT] },
+  ].map((v) => ({ ...v, read: cleanStock(v.world), expect: Object.fromEntries(v.things.map((t) => [t, stocks(v.world, t)])) }));
+  expectEqual("shares/stocking/one_thing", stocking[0]!.expect, { [HAT]: true, [OTHER_HAT]: false, [STRANGERS_HAT]: false });
+  expectEqual("shares/stocking/stocked_and_refused", stocking[2]!.expect, { [HAT]: false, [OTHER_HAT]: true });
+  expectEqual("shares/stocking/no_items_here", stocking[3]!.expect, { [HAT]: false, [LATER]: true });
+  expectEqual("shares/stocking/a_malformed_entry", stocking[5]!.read, { stock: [MAKER], skipped: 2, over: 0 });
   expectEqual("shares/not_whole", reading.find((v) => v.name === "not_whole")!.expect, { ok: false, why: "not-whole" });
   expectEqual("shares/none", reading.find((v) => v.name === "none")!.expect, { ok: true, shares: [] });
   expectEqual("shares/four", (reading.find((v) => v.name === "four")!.expect as { ok: boolean }).ok, true);
@@ -1836,11 +1890,13 @@ const files: Record<string, unknown> = {
   for (const v of splitting) if (v.expect.ok) expectEqual(`shares/${v.name} adds up`, v.expect.parts.reduce((sum, p) => sum + p.sats, 0), v.price - (v.charge ?? 0));
   files["shares.json"] = {
     description:
-      "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge.",
+      "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge. Where a case names an `author` (whoever signed the listing; left out, the seller), the author is paid what is left: their own parts, any share not paid, and what rounding down left over; everyone else, the seller too, is paid exactly their parts rounded down, the charge out of the seller's. `place` is the key of the world the buyer stood in, where it can be paid as a shop (the share word `place`), and `buyer` the buyer's: a place that is the buyer, the seller or the author isn't paid, and its share is the author's. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`).",
     testKeys,
     limits: { most: 4, whole: 10000, least: 10, label: 32 },
     reading,
     splitting,
+    platforms,
+    stocking,
   };
 }
 

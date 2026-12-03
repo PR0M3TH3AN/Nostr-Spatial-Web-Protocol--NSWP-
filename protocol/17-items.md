@@ -113,6 +113,43 @@ thing to know before going in.
 putting one thing it offers in the bag"](#a-world-putting-one-thing-it-offers-in-the-bag))
 is checked against its own rule and lists when it is built and signed.
 
+### What a world stocks
+
+A world may sell paid things as a shop: a maker may offer a share of a
+sale to the world the buyer stood in (the `place` share, [NSWP-10](10-identity.md),
+"Shares"). What it stocks is a list of its own, `stock` in its world.json,
+and its announcement carries it as one tag for each entry, beside its lists
+of the items it takes:
+
+```
+["stock", "37303:<maker>:<name>"]
+["stock", "<maker's key>"]
+```
+
+An entry is one of two things:
+
+- a thing's coordinate (`<kind>:<64 lowercase hex>:<name>`, any
+  addressable kind: an item, a skin, and later an agent's skill);
+- a maker's key, which names everything that maker sells.
+
+The rules:
+
+- **It is its own list, not `items-only`.** A world that takes every item
+  can stock some of them without putting itself into "only these" for
+  everyone else.
+- **A world stocks only what it takes.** An item its rule (`none`) or its
+  own lists refuse is never stocked, whatever `stock` says. `nswp sign-world`
+  won't sign a world that stocks what it refuses.
+- **A malformed entry is skipped and counted, never read as everything.**
+- At most 64 entries (`ITEMS_LISTED_MOST`), as each list of items. A reader
+  ignores whatever comes past the 64th.
+
+Being stocked is one of the things the place's share needs, not all of
+them: the platform's terms must also let the world be a shop, and the world
+must be able to be paid (NSWP-10). It is signed by the world's own key,
+since it is in its announcement, so a selling service can read it from the
+relays ahead of time and never needs to ask the world during a sale.
+
 ## An item's description
 
 What a thing is, is said once by its maker, in an addressable note

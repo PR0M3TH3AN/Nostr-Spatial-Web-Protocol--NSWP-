@@ -21,6 +21,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   itemListsIssue,
+  stockIssue,
   buildItem,
   itemProblems,
   ITEM_KIND,
@@ -501,6 +502,12 @@ function signWorld(inputPath: string): number {
   const listed = itemListsIssue(input);
   if (listed) {
     console.log(`${BAD} ${input.d}: ${listed}`);
+    return 1;
+  }
+  // What it stocks as a shop (protocol/17-items.md, "What a world stocks"): the same, and never what it refuses.
+  const stocked = stockIssue(input);
+  if (stocked) {
+    console.log(`${BAD} ${input.d}: ${stocked}`);
     return 1;
   }
   const event = finalizeEvent(buildWorldEvent(input), readKey(keyFile));

@@ -8,11 +8,17 @@
  * that the three who must agree on it (the service that sells, the sign-in address that pays, and anything that shows
  * a price) can each be checked against the same examples (`vectors/shares.json`).
  *
- * The rule, in short. A seller writes one `nswp:share` on a listing for each person the price is divided between,
- * themselves included: who, how many parts in ten thousand, and a word for what it is for. The parts add up to the
- * whole. Each other person is paid their parts of the price, rounded down to a whole sat; the seller is paid what is
- * left, and the service's own charge comes out of the seller's part and nobody else's. One share may be for "the
- * client": whichever client brought the buyer. Where none did, it is the seller's.
+ * The rule, in short. A listing carries one `nswp:share` for each person its price is divided between, the seller
+ * included: who, how many parts in ten thousand, and a word for what it is for. The parts add up to the whole. Each
+ * person but the note's author is paid their parts of the price, rounded down to a whole sat; the author is paid what
+ * is left. The service's own charge comes out of the seller's part and nobody else's. One share may be for "the
+ * client" (whichever client brought the buyer), and one for "the place" (the world the buyer stood in). Where either
+ * isn't paid, it is the author's.
+ *
+ * The author is whoever signed the listing. On every listing sold by its own author, which is every listing there is
+ * today, the author is the seller, and this is the rule as it always was. Under a platform (selling-in-its-final-form,
+ * section 13), the platform is the seller and the maker is the author: the maker's own note, naming the platforms that
+ * may sell it (`nswp:platform`), is the listing.
  *
  * Nothing here moves money or says who a client is. It only reads and divides.
  */
@@ -23,6 +29,23 @@ export const SHARE_TAG = "nswp:share";
 /** Who a share is for when it is for whichever client brought the buyer: this word, where a key would be. */
 export const SHARE_CLIENT = "client";
 /**
+ * Who a share is for when it is for the world the buyer stood in when they bought (a shop's share): this word, where a
+ * key would be. Not `client`, which already means the client that brought the buyer in listings people have signed,
+ * and a client and a world can differ. Paid only where the selling service says the place may be (the platform's
+ * terms let it be a shop, it stocks the thing (stock.ts), and it is none of the buyer, the seller and the author).
+ */
+export const SHARE_PLACE = "place";
+/**
+ * The words a kit writes on the shares of a thing sold under a platform: the platform's own share, the maker's, and a
+ * shop's. Only words, shown to the buyer: the rule doesn't depend on them.
+ */
+export const SHARE_WORDS = { platform: "platform", maker: "maker", shop: "shop" } as const;
+/**
+ * The tag on a maker's own note naming a platform that may sell it, one tag for each: `["nswp:platform", <its key>]`.
+ * A note with none is sold by nobody but its maker.
+ */
+export const PLATFORM_TAG = "nswp:platform";
+/**
  * The limits. `most`: how many shares a listing may have, the seller's among them (each is its own payment, from
  * its own place, and a buyer waits for every one: four to begin, at the selling service's asking).
  * `whole`: what the parts add up to. `least`: the least any one payment may be, in sats (a smaller one costs more to
@@ -32,7 +55,7 @@ export const SHARE_LIMITS = { most: 4, whole: 10_000, least: 10, label: 32 } as 
 
 /** One share, as a listing gives it. */
 export interface Share {
-  /** Whose it is: a key, or `client`. */
+  /** Whose it is: a key, `client` or `place`. */
   readonly to: string;
   /** How much: parts in ten thousand of the price. */
   readonly parts: number;
@@ -53,12 +76,25 @@ export function cleanShareLabel(input: unknown): string {
 }
 
 /**
+ * The platforms a maker's own note names as ones that may sell it (`nswp:platform`): each a key, in the order given,
+ * each once. A tag that isn't exactly `["nswp:platform", <64 lowercase hex>]` is left out, so a malformed one names no
+ * platform rather than some other.
+ */
+export function readPlatforms(tags: unknown): string[] {
+  if (!Array.isArray(tags)) return [];
+  const out: string[] = [];
+  for (const t of tags) if (Array.isArray(t) && t.length === 2 && t[0] === PLATFORM_TAG && isHex64(t[1]) && !out.includes(t[1])) out.push(t[1]);
+  return out;
+}
+
+/**
  * The shares a listing's tags give, for a listing sold by `seller`. A listing with no `nswp:share` at all has none
  * (`shares` is empty: the seller is paid everything). One with any must have them all right, or the listing can't be
  * sold with shares at all: nothing is guessed, dropped or made to fit.
  *
- * Right means: each is exactly `["nswp:share", <a key, or "client">, <parts: 1 to 10000, in digits>]` with, if it
- * likes, a word after; at most `SHARE_LIMITS.most` of them; nobody twice; the seller among them; adding up to the whole.
+ * Right means: each is exactly `["nswp:share", <a key, "client" or "place">, <parts: 1 to 10000, in digits>]` with, if
+ * it likes, a word after; at most `SHARE_LIMITS.most` of them; nobody twice; the seller among them; adding up to the
+ * whole.
  */
 export function readShares(tags: unknown, seller: unknown): SharesRead {
   const no = (why: SharesRefusal): SharesRead => ({ ok: false, why });
@@ -71,9 +107,9 @@ export function readShares(tags: unknown, seller: unknown): SharesRead {
   for (const t of mine) {
     const [, to, parts, label] = t;
     if (t.length < 3 || t.length > 4) return no("not-a-share");
-    if (to !== SHARE_CLIENT && !isHex64(to)) return no("not-a-share");
+    if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to)) return no("not-a-share");
     if (typeof parts !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts) || Number(parts) > SHARE_LIMITS.whole) return no("not-a-share");
-    const word = label === undefined ? (to === SHARE_CLIENT ? "client" : to === seller ? "seller" : "share") : cleanShareLabel(label);
+    const word = label === undefined ? (to === SHARE_CLIENT ? "client" : to === SHARE_PLACE ? "place" : to === seller ? "seller" : "share") : cleanShareLabel(label);
     if (!word) return no("not-a-share");
     if (shares.some((s) => s.to === to)) return no("twice");
     shares.push({ to: to as string, parts: Number(parts), label: word });
@@ -95,49 +131,72 @@ export interface SharePart {
   readonly seller: boolean;
 }
 
-export type SplitRefusal = "not-a-price" | "no-seller" | "too-small";
+export type SplitRefusal = "not-a-price" | "no-seller" | "no-author" | "too-small";
 export type SplitRead = { readonly ok: true; readonly parts: readonly SharePart[] } | { readonly ok: false; readonly why: SplitRefusal };
 
 /**
  * What a price comes to, person by person, in the order it is to be paid: the smallest first and the seller last,
  * so that a payment cut short leaves as little astray as it can.
  *
- * `shares` is what `readShares` gave (empty for a listing with none). `client` is the key of the client that brought
- * the buyer, where one did and can be paid; left out, or the seller's own, and the client's share is the seller's.
- * `charge` is what the selling service takes, in sats: it comes out of the seller's part.
+ * `shares` is what `readShares` gave (empty for a listing with none). `charge` is what the selling service takes, in
+ * sats: it comes out of the seller's part.
  *
- * Whether a client can be paid is the selling service's to say (it pays only someone who has agreed to be paid, and
- * told it where). So for one listing and one client there are two right answers, this with `client` and this without,
- * and whoever checks the service's plan against the listing takes either, and nothing else.
+ * `author` is whoever signed the listing. Left out, or the seller, it is the seller: every listing today. Where it is
+ * someone else (a maker whose own note a platform sells), they must have a share of their own, or this is refused.
+ * The author is paid what is left: their own parts, whatever share wasn't paid, and what rounding down left over. So
+ * every other person, the seller included, is paid exactly their parts rounded down, and the seller's charge comes out
+ * of that. Where the author is the seller, that is the rule as it always was.
+ *
+ * `client` is the key of the client that brought the buyer, where one did and can be paid. `place` is the key of the
+ * world the buyer stood in, where the selling service says it may be paid (it is a shop under the platform's terms,
+ * it stocks the thing, and it is none of the buyer, the seller and the author). Left out, or the seller's or the
+ * author's own key (or, for `place`, the `buyer`'s), and that share is the author's. A key named twice (a client or a
+ * place who is also named in the listing) is one person, paid once.
+ *
+ * Whether a client or a place can be paid is the selling service's to say. So for one listing there are several right
+ * answers, with and without each of them, and whoever checks the service's plan against the listing takes any of
+ * those, and nothing else.
  *
  * Refused, and so not to be sold this way, where any one payment would be under `SHARE_LIMITS.least`.
  */
-export function splitPrice(price: unknown, shares: readonly Share[], seller: unknown, o: { client?: string; charge?: number } = {}): SplitRead {
+export function splitPrice(price: unknown, shares: readonly Share[], seller: unknown, o: { client?: string; place?: string; buyer?: string; author?: string; charge?: number } = {}): SplitRead {
   const no = (why: SplitRefusal): SplitRead => ({ ok: false, why });
   const charge = o.charge ?? 0;
   if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(price * SHARE_LIMITS.whole)) return no("not-a-price");
   if (!Number.isSafeInteger(charge) || charge < 0) return no("not-a-price");
   if (!isHex64(seller)) return no("no-seller");
   if (shares.length > 0 && !shares.some((s) => s.to === seller)) return no("no-seller");
-  const client = isHex64(o.client) && o.client !== seller ? o.client : null;
-  // Everyone but the seller: their parts of the price, rounded down. A client's share with no client is the seller's.
-  const others = new Map<string, { sats: number; label: string }>();
+  if (o.author !== undefined && !isHex64(o.author)) return no("no-author");
+  const author = o.author ?? (seller as string);
+  if (author !== seller && !shares.some((s) => s.to === author)) return no("no-author");
+  // Who is paid for the client's and the place's shares: nobody where they can't be, and then it is the author's.
+  const client = isHex64(o.client) && o.client !== seller && o.client !== author ? o.client : null;
+  const place = isHex64(o.place) && o.place !== seller && o.place !== author && o.place !== o.buyer ? o.place : null;
+  // Everyone but the author: their parts of the price, rounded down. The seller among them, with the charge out of it.
+  const paid = new Map<string, { sats: number; label: string }>();
   for (const s of shares) {
-    if (s.to === seller) continue;
-    const to = s.to === SHARE_CLIENT ? client : s.to;
+    if (s.to === author) continue;
+    const to = s.to === SHARE_CLIENT ? client : s.to === SHARE_PLACE ? place : s.to;
     if (!to) continue;
     const sats = Math.floor((price * s.parts) / SHARE_LIMITS.whole);
-    const had = others.get(to);
-    // A client who is also named in the listing is one person, paid once.
-    others.set(to, had ? { sats: had.sats + sats, label: had.label } : { sats, label: s.label });
+    const had = paid.get(to);
+    // Someone named twice (a client or a place also named in the listing) is one person, paid once.
+    paid.set(to, had ? { sats: had.sats + sats, label: had.label } : { sats, label: s.label });
   }
-  const given = [...others.values()].reduce((sum, p) => sum + p.sats, 0);
-  const left = price - given - charge;
-  const label = shares.find((s) => s.to === seller)?.label ?? "seller";
-  const parts: SharePart[] = [...others].map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
+  const given = [...paid.values()].reduce((sum, p) => sum + p.sats, 0);
+  const left = price - given - (author === seller ? charge : 0);
+  const authorLabel = shares.find((s) => s.to === author)?.label ?? "seller";
+  if (author !== seller) {
+    // The seller isn't the author: its part is its parts rounded down, less the charge.
+    const own = paid.get(seller as string) ?? { sats: 0, label: "seller" };
+    paid.set(seller as string, { sats: own.sats - charge, label: own.label });
+    paid.set(author, { sats: left, label: authorLabel });
+  }
+  const parts: SharePart[] = [...paid].filter(([to]) => to !== seller).map(([to, p]) => ({ to, sats: p.sats, label: p.label, seller: false }));
   // Smallest first, and where two are the same, in the order of their keys: so that everyone computes one order.
   parts.sort((a, b) => a.sats - b.sats || (a.to < b.to ? -1 : 1));
-  parts.push({ to: seller as string, sats: left, label, seller: true });
+  const sellerPart = author === seller ? { sats: left, label: authorLabel } : paid.get(seller as string)!;
+  parts.push({ to: seller as string, sats: sellerPart.sats, label: sellerPart.label, seller: true });
   if (parts.some((p) => p.sats < SHARE_LIMITS.least)) return no("too-small");
   return { ok: true, parts };
 }
