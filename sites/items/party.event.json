@@ -1,0 +1,62 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "party"
+    ],
+    [
+      "title",
+      "Party hat"
+    ],
+    [
+      "summary",
+      "A striped cone with a glowing pom on top."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/ecb5b3568bbcf1aa52b02e3a08faca16c4585073993c288ac9c8e3b4ccc0d994.glb",
+      "glb",
+      "ecb5b3568bbcf1aa52b02e3a08faca16c4585073993c288ac9c8e3b4ccc0d994"
+    ],
+    [
+      "size",
+      "0.139 0.209 0.13"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "cone",
+      "Cone",
+      "#ff5fa2"
+    ],
+    [
+      "tint",
+      "stripes",
+      "Stripes",
+      "#ffffff"
+    ],
+    [
+      "tint",
+      "pom",
+      "Pom",
+      "#ffe14d"
+    ],
+    [
+      "alt",
+      "Item: Party hat"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "174cda2c5bffdde657a55929216f376c88a5ba1050359b6ac9ab4ad3c38401a5",
+  "sig": "5af17dbcc7c738d1a373863b9adbcd570c764353e08f77b9c3d2f811e263d4abc7b369a556e69d8045f2c71c7be9ae69afae02300ef76aa551ade9e7781c0595"
+}

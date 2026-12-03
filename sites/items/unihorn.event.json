@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "unihorn"
+    ],
+    [
+      "title",
+      "Unihorn"
+    ],
+    [
+      "summary",
+      "One glowing horn, with a collar at its base."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/701d1cd882ef88e4a610ec21eb082d538a4a85b1010dcf03d3e055359d0b27cd.glb",
+      "glb",
+      "701d1cd882ef88e4a610ec21eb082d538a4a85b1010dcf03d3e055359d0b27cd"
+    ],
+    [
+      "size",
+      "0.064 0.179 0.07"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "horn",
+      "Horn",
+      "#c9a0ff"
+    ],
+    [
+      "tint",
+      "collar",
+      "Collar",
+      "#e8e2d8"
+    ],
+    [
+      "alt",
+      "Item: Unihorn"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "addfa9e7c0d7fd7ef67ef88ffaa796b86f31ca179a9f52eecb12823c4bdc480a",
+  "sig": "8b805f48e39906bb734fab56545240c8e5da24b7fa885e565cce33a2fce1e9b1591a2b04cf9117dbf3be05282eff1cd709ebe142a955089daf6665365d1515b1"
+}

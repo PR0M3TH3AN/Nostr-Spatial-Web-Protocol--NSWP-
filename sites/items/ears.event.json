@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "ears"
+    ],
+    [
+      "title",
+      "Cat ears"
+    ],
+    [
+      "summary",
+      "Two pointed ears, glowing inside."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/047c29f489ac06f95395668f41120260fab01bf6a250dc322edfc7c62f8acfef.glb",
+      "glb",
+      "047c29f489ac06f95395668f41120260fab01bf6a250dc322edfc7c62f8acfef"
+    ],
+    [
+      "size",
+      "0.243 0.109 0.046"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "ears",
+      "Ears",
+      "#2a2a32"
+    ],
+    [
+      "tint",
+      "inner",
+      "Inside",
+      "#ff8fb8"
+    ],
+    [
+      "alt",
+      "Item: Cat ears"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "73a02ce5f3e5f7aada934f68dadf89881d2a797e776708a37f423c33ee6696fe",
+  "sig": "6c4979d1d1a1ab8171f71f13e55b31a3652b67784c4a2b377842ce59205bbaa58e832d8532d221a5f28c9ea129bd1760432848c33655c2831a572937bad29057"
+}

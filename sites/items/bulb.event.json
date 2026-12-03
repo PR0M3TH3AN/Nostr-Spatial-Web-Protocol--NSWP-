@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "bulb"
+    ],
+    [
+      "title",
+      "Light bulb"
+    ],
+    [
+      "summary",
+      "A bulb on a small base, its glass glowing."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/b88199262d79a7887fc4defeff58e3be52d92ad15fddc3605e6723dd14746f64.glb",
+      "glb",
+      "b88199262d79a7887fc4defeff58e3be52d92ad15fddc3605e6723dd14746f64"
+    ],
+    [
+      "size",
+      "0.082 0.146 0.084"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "base",
+      "Base",
+      "#9aa3b0"
+    ],
+    [
+      "tint",
+      "glass",
+      "Glass",
+      "#ffe58a"
+    ],
+    [
+      "alt",
+      "Item: Light bulb"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "9930ded7528e00320404f300d4fb7e4fb5949d4f5e6beaf80bed0addf6b979e7",
+  "sig": "a3da73ae825622b14167c1a87a719e26d655d6083fac89b2f997351ebb38f0f2f4b7653123b3fc11c7b5d9233de00c845fca4f78f77c5260e6c6efbd333f7bee"
+}

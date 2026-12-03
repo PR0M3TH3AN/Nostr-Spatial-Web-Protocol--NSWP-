@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "crown"
+    ],
+    [
+      "title",
+      "Crown"
+    ],
+    [
+      "summary",
+      "A small crown set with glowing gems."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/0396100ac71925262e327810a6bb85c1566503d8662f378de5f8ab03ef4d7694.glb",
+      "glb",
+      "0396100ac71925262e327810a6bb85c1566503d8662f378de5f8ab03ef4d7694"
+    ],
+    [
+      "size",
+      "0.195 0.112 0.194"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "crown",
+      "Crown",
+      "#ffc53b"
+    ],
+    [
+      "tint",
+      "gems",
+      "Gems",
+      "#ff4d9a"
+    ],
+    [
+      "alt",
+      "Item: Crown"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "46a3da3149417294a934b6d2ab8ee7cd80bff4205ab2a1a58cc70d1501d2cae2",
+  "sig": "05137134bc0a9e9ae98abcf54e826af3899ab6710348a0cff3ebb6c1503129f659dbed5441a59fe3ed31be2acad29ef603d7d0a808ec860071aa4d0348c3786d"
+}

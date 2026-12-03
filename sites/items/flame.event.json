@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "flame"
+    ],
+    [
+      "title",
+      "Pilot flame"
+    ],
+    [
+      "summary",
+      "A small burner with a glowing flame on it."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/73f74a7f8b5ea6e0ae083a014c1dde9b7921f0bc6568a00fa8a1719c4f50f077.glb",
+      "glb",
+      "73f74a7f8b5ea6e0ae083a014c1dde9b7921f0bc6568a00fa8a1719c4f50f077"
+    ],
+    [
+      "size",
+      "0.068 0.154 0.068"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "burner",
+      "Burner",
+      "#1c2532"
+    ],
+    [
+      "tint",
+      "flame",
+      "Flame",
+      "#ff8a3d"
+    ],
+    [
+      "alt",
+      "Item: Pilot flame"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "6b0be4909e5380b6c2c4318563629ed34a92e78cc2f9390cbd04cdd0d7e6d8c2",
+  "sig": "1e67591682fc3edd2516dd3f6c623262bc269c495fb53781cf556e554a2b0fd8c68c3b72e61679d57f5a666205807fd6e6679d8a8089d9ff9edfa8b4b0fc6a33"
+}

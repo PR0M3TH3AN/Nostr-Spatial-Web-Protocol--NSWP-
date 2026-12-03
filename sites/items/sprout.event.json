@@ -1,0 +1,56 @@
+{
+  "kind": 37303,
+  "created_at": 1796299036,
+  "tags": [
+    [
+      "d",
+      "sprout"
+    ],
+    [
+      "title",
+      "Sprout"
+    ],
+    [
+      "summary",
+      "A short stem with two leaves, growing from the top of the head."
+    ],
+    [
+      "model",
+      "https://grove.bitblocks.network/items/11eb2004228dee13aab9e46d58e8952b25f6a008654814a19f4f9998029170d6.glb",
+      "glb",
+      "11eb2004228dee13aab9e46d58e8952b25f6a008654814a19f4f9998029170d6"
+    ],
+    [
+      "size",
+      "0.166 0.118 0.042"
+    ],
+    [
+      "behavior",
+      "wearable"
+    ],
+    [
+      "fits",
+      "head"
+    ],
+    [
+      "tint",
+      "stem",
+      "Stem",
+      "#3c8c3c"
+    ],
+    [
+      "tint",
+      "leaves",
+      "Leaves",
+      "#6fdc6f"
+    ],
+    [
+      "alt",
+      "Item: Sprout"
+    ]
+  ],
+  "content": "",
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "01a8ab3147123c4de1474b8fcdbda16ffe7182dfe72dbfaf421e9e461a763104",
+  "sig": "327b6f72159bbc370268792c3c0bede46adfc5224b9ce0a20a2adcba7f3a4deec464261fc200fc0a32ac589ae53f0563784c0d169098c6d45231708bb2f472a9"
+}
