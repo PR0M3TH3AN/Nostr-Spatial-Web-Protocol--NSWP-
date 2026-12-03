@@ -1787,7 +1787,7 @@ const files: Record<string, unknown> = {
 }
 
 // ---- Receipts, in both forms (protocol/10-identity.md, "Tips, buying, and receipts"): what a kit believes. The second
-// form's three examples are BitUnlock's own, copied as they are from its main 60b05ed (`test-vectors/entitlement-v2.json`),
+// form's three examples are BitUnlock's own, copied as they are from its main a19763e (`test-vectors/entitlement-v2.json`),
 // so the kit and the service are checked against the same documents. Signed here by a test service passed in as the
 // one believed (`issuers`): nothing here can sign as BitUnlock.
 {
@@ -1807,7 +1807,7 @@ const files: Record<string, unknown> = {
       "sellerPubkey": "2222222222222222222222222222222222222222222222222222222222222222",
       "makerPubkey": "4444444444444444444444444444444444444444444444444444444444444444",
       "platformTerms": "7777777777777777777777777777777777777777777777777777777777777777",
-      "productCoordinate": "30078:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
+      "productCoordinate": "37303:4444444444444444444444444444444444444444444444444444444444444444:hat-001",
       "orderId": "order_test_000000002",
       "fulfillmentId": "fulfillment_platform_lightning_0001",
       "claimEpoch": 202612,
@@ -1846,7 +1846,7 @@ const files: Record<string, unknown> = {
       "sellerPubkey": "2222222222222222222222222222222222222222222222222222222222222222",
       "makerPubkey": "4444444444444444444444444444444444444444444444444444444444444444",
       "platformTerms": "7777777777777777777777777777777777777777777777777777777777777777",
-      "productCoordinate": "30078:4444444444444444444444444444444444444444444444444444444444444444:skin-001",
+      "productCoordinate": "37303:4444444444444444444444444444444444444444444444444444444444444444:skin-001",
       "orderId": "order_test_000000003",
       "fulfillmentId": "fulfillment_ecash_gift_000001",
       "claimEpoch": 202612,
@@ -1888,7 +1888,7 @@ const files: Record<string, unknown> = {
   const grant = BITUNLOCK.grant as unknown as Record<string, unknown>;
   const cases = [
     { name: "first_form", description: "The first form: a thing sold by its seller, whose key is in its coordinate.", event: signed(firstForm) },
-    { name: "a_platform_sale_over_lightning", description: "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the maker's own note.", event: signed(sale) },
+    { name: "a_platform_sale_over_lightning", description: "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the hat's own (37303) under the maker's key, since the thing's own note is the listing.", event: signed(sale) },
     { name: "an_ecash_gift_for_a_time", description: "BitUnlock's own example: a skin given as a gift, paid in ecash, for a time. Its holder is who it was given to, and who gave it is named.", event: signed(gift) },
     { name: "a_grant", description: "BitUnlock's own example: an invitation, granted with no price.", event: signed(grant) },
     { name: "the_gift_run_out", description: "The gift, read after its time is up.", event: signed(gift), now: 1798892000 },
@@ -1900,10 +1900,6 @@ const files: Record<string, unknown> = {
     { name: "a_grant_that_was_paid", description: "A grant says nothing of paying.", event: signed({ ...grant, paidBy: "ecash" }) },
     { name: "a_grant_with_no_granter", description: "A grant names who granted it.", event: signed(without(grant, "grantedBy")) },
     { name: "a_third_form", description: "A form this doesn't know is not read at all.", event: signed({ ...sale, schemaVersion: 3 }, `bitunlock:entitlement:v2:${String(sale.fulfillmentId)}`) },
-    // Through a platform, the thing's own note is the listing (the orchestrator, 2026-12-03, "(A)"): a hat's receipt
-    // names the hat, 37303:<maker>:<d>. BitUnlock's own examples are to change to this; until then, this one is theirs
-    // with only its coordinate changed.
-    { name: "a_hat_sold_through_a_platform", description: "Through a platform the receipt names the thing itself, by its own kind: a hat, 37303 under the maker's key.", event: signed({ ...sale, productCoordinate: `37303:${String(sale.makerPubkey)}:hat-001` }) },
     { name: "a_thing_of_its_own_kind_with_no_maker", description: "A thing's own kind is taken only through a platform: sold by its seller, the listing is kind 30078.", event: signed({ ...grant, productCoordinate: `37300:${String(grant.sellerPubkey)}:world-invite-001` }) },
     { name: "the_first_form_with_a_things_own_kind", description: "Nor in the first form.", event: signed({ ...firstForm, productCoordinate: `37303:${"2".repeat(64)}:a-hat` }) },
   ].map((v) => ({ ...v, now: v.now ?? NOW, expect: readReceipt(v.event, { issuers: [issuer], now: v.now ?? NOW }) }));
@@ -1914,11 +1910,11 @@ const files: Record<string, unknown> = {
   expectEqual("receipts/an_ecash_gift_for_a_time", [good("an_ecash_gift_for_a_time").receipt.giftFrom, good("an_ecash_gift_for_a_time").receipt.expiresAt], ["5".repeat(64), 1798892000]);
   expectEqual("receipts/a_grant", [good("a_grant").receipt.acquired, good("a_grant").receipt.grantedBy, good("a_grant").receipt.paidBy, good("a_grant").receipt.maker], ["granted", "6".repeat(64), null, null]);
   expectEqual("receipts/the_gift_run_out", by("the_gift_run_out"), { ok: false, why: "run-out" });
-  expectEqual("receipts/a_hat_sold_through_a_platform", [good("a_hat_sold_through_a_platform").receipt.listing, good("a_hat_sold_through_a_platform").receipt.maker], [`37303:${"4".repeat(64)}:hat-001`, "4".repeat(64)]);
+  expectEqual("receipts/a_platform_sale_names_the_hat", [good("a_platform_sale_over_lightning").receipt.listing, good("an_ecash_gift_for_a_time").receipt.listing], [`37303:${"4".repeat(64)}:hat-001`, `37303:${"4".repeat(64)}:skin-001`]);
   for (const name of ["the_second_form_under_the_first_name", "a_platform_sale_whose_coordinate_is_the_platform", "a_maker_with_no_terms", "a_sale_with_no_share_marks", "lightning_with_no_payment_hashes", "a_grant_that_was_paid", "a_grant_with_no_granter", "a_third_form", "a_thing_of_its_own_kind_with_no_maker", "the_first_form_with_a_things_own_kind"]) expectEqual(`receipts/${name}`, by(name), { ok: false, why: "not-a-receipt" });
   files["receipts.json"] = {
     description:
-      "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main 60b05ed (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
+      "Receipts in both forms (protocol/10-identity.md, \"Tips, buying, and receipts\"; `readReceipt`). Each `event` is signed by a TEST service (`issuer`), passed in as the one believed: nothing here can sign as BitUnlock. The second form's three good examples are BitUnlock's own documents, copied as they are from its main a19763e (test-vectors/entitlement-v2.json). `expect` is what a kit reads at `now` (seconds): the receipt as it believes it, or why it isn't one. `buyer` is who has it: the first form's buyerPubkey, the second's holderPubkey. In a sale through a platform the coordinate is the thing's own (a hat's 37303:<maker>:<d>), its key the maker's, and the seller is the platform; any other receipt names a listing of kind 30078.",
     issuer: { ...issuer, secretKey: bytesToHex(ISSUER_KEY), label: "nswp test vector receipt service" },
     cases,
   };
@@ -2027,15 +2023,131 @@ const files: Record<string, unknown> = {
   expectEqual("shares/four", (reading.find((v) => v.name === "four")!.expect as { ok: boolean }).ok, true);
   expectEqual("shares/too_many", reading.find((v) => v.name === "too_many")!.expect, { ok: false, why: "too-many" });
   for (const v of splitting) if (v.expect.ok) expectEqual(`shares/${v.name} adds up`, v.expect.parts.reduce((sum, p) => sum + p.sats, 0), v.price - (v.charge ?? 0));
+  // BitUnlock's own example of a maker's note sold through a platform, and the split it makes of it (its main bfd3ae2,
+  // test-vectors/platform-selling-v1.json, which names the split's author), copied as they are: the kit's rule must make the same split from the note.
+  const BU = {
+    "keys": {
+      "service": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "platform": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+      "maker": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "coMaker": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+      "bitgateRoot": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    "makerNote": {
+      "kind": 37303,
+      "created_at": 1796300100,
+      "content": "{\"title\":\"A hat\"}",
+      "tags": [
+        [
+          "d",
+          "hat-001"
+        ],
+        [
+          "price",
+          "1000",
+          "SAT"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://api.bitunlock.example"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+        ],
+        [
+          "nswp:share",
+          "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+          "7200",
+          "maker"
+        ],
+        [
+          "nswp:share",
+          "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+          "2000",
+          "artist"
+        ]
+      ],
+      "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+      "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+    },
+    "split": {
+      "priceSats": 1000,
+      "feeSats": 10,
+      "author": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+      "parts": [
+        {
+          "to": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+          "sats": 200,
+          "label": "artist"
+        },
+        {
+          "to": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+          "sats": 720,
+          "label": "maker"
+        },
+        {
+          "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "sats": 70,
+          "label": "platform",
+          "seller": true
+        }
+      ]
+    }
+  } as const;
+  const buShares = readShares(BU.makerNote.tags, BU.keys.platform);
+  const fromBitUnlock = {
+    name: "a_hat_bitunlock_registers",
+    description: "BitUnlock's own maker's note (a hat, kind 37303, sold through a platform with a co-maker's share) and the split BitUnlock makes of it at its price with its fee: the kit reads the same platform and shares, and splits it the same way.",
+    note: BU.makerNote,
+    platforms: readPlatforms(BU.makerNote.tags),
+    shares: buShares,
+    split: BU.split,
+    expect: buShares.ok ? splitPrice(BU.split.priceSats, buShares.shares, BU.keys.platform, { author: BU.split.author, charge: BU.split.feeSats }) : buShares,
+  };
+  expectEqual("shares/a_hat_bitunlock_registers/platforms", fromBitUnlock.platforms, [BU.keys.platform]);
+  expectEqual("shares/a_hat_bitunlock_registers/split", fromBitUnlock.expect.ok ? fromBitUnlock.expect.parts.map((x) => [x.to, x.sats, x.label]) : fromBitUnlock.expect, BU.split.parts.map((x) => [x.to, x.sats, x.label]));
   files["shares.json"] = {
     description:
-      "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge. Where a case names an `author` (whoever signed the listing; left out, the seller), the author is paid what is left: their own parts, any share not paid, and what rounding down left over; everyone else, the seller too, is paid exactly their parts rounded down, the charge out of the seller's. `place` is the key of the world the buyer stood in, where it can be paid as a shop (the share word `place`), and `buyer` the buyer's: a place that is the buyer, the seller or the author isn't paid, and its share is the author's. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`).",
+      "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge. Where a case names an `author` (whoever signed the listing; left out, the seller), the author is paid what is left: their own parts, any share not paid, and what rounding down left over; everyone else, the seller too, is paid exactly their parts rounded down, the charge out of the seller's. `place` is the key of the world the buyer stood in, where it can be paid as a shop (the share word `place`), and `buyer` the buyer's: a place that is the buyer, the seller or the author isn't paid, and its share is the author's. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`). `fromBitUnlock`: BitUnlock's own example of a maker's note sold through a platform and the split it makes of it (its main bfd3ae2, test-vectors/platform-selling-v1.json), copied as they are, beside what the kit's rule reads and splits from the same note: the two splits are the same.",
     testKeys,
     limits: { most: 4, whole: 10000, least: 10, label: 32 },
     reading,
     splitting,
     platforms,
     stocking,
+    fromBitUnlock: [fromBitUnlock],
   };
 }
 
