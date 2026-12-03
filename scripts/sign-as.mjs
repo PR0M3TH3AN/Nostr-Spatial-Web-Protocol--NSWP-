@@ -104,6 +104,7 @@ async function main(argv) {
   if (!npub || npub === "--help") {
     console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item> <input.json> [--out <file> | --out-dir <dir>]");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
+    console.log("To make a fresh one and save it (shown only by its npub): node scripts/save-key.mjs --new");
     console.log("The key is then kept unencrypted on this machine, readable only by your user.");
     return npub ? 0 : 1;
   }

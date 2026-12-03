@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // Save one of the owner's keys where `scripts/sign-as.mjs` finds it. Only he runs this, in his own terminal:
 //
-//   node scripts/save-key.mjs
+//   node scripts/save-key.mjs          save a key he has, from its nsec
+//   node scripts/save-key.mjs --new    make a fresh key on this machine and save it (a test creator's, say)
 //
-// It asks for the nsec with nothing shown as it is typed or pasted, from the terminal only: it refuses when its input
+// With `--new` it asks for nothing: it makes a key from this machine's own randomness, shows only its npub, and saves
+// it as below if he says yes. The key itself is never shown, in any form; it exists only in the file it is saved to.
+//
+// Without it, it asks for the nsec with nothing shown as it is typed or pasted, from the terminal only: it refuses when its input
 // isn't a terminal, so it can't be piped or scripted, and it never takes the key as an argument (shell history) or
 // from the environment. It says which npub that key is, and saves it only if he says yes:
 //   - the key, as `nswp keygen` writes one (hex, one line), in ~/.config/bitblocks/keys/<npub>.key, mode 600, in a
@@ -12,6 +16,7 @@
 // The key then sits on this machine unencrypted, readable only by his user. (A key kept under a passphrase, NIP-49's
 // `ncryptsec`, could come later.) It is never printed, logged or sent anywhere: this has no network at all. What it
 // held is cleared where Node lets it be.
+import { schnorr } from "@noble/curves/secp256k1.js";
 import { bech32 } from "@scure/base";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
@@ -66,6 +71,29 @@ export async function saveKey({ home = homedir(), core, askHidden, askYes, say }
   const typed = await askHidden("Paste the nsec (nothing will show): ");
   const secret = nsecBytes(typed ?? "");
   if (!secret) return (say("That isn't an nsec. Nothing was saved."), 1);
+  return saveSecret({ home, core, secret, askYes, say });
+}
+
+/**
+ * `--new`: make a fresh key from this machine's own randomness (`random`, 32 bytes, left out the kit's), show only its
+ * npub, and save it as `saveKey` does if they say yes. Nothing is asked for and the key is never shown. Not saved,
+ * it is gone: it was never anywhere else.
+ */
+export async function newKey({ home = homedir(), core, askYes, say, random = () => schnorr.utils.randomSecretKey() }) {
+  const secret = Uint8Array.from(random());
+  if (secret.length !== 32) return (say("Couldn't make a key here. Nothing was saved."), 1);
+  try {
+    core.getPublicKey(secret);
+  } catch {
+    secret.fill(0);
+    return (say("Couldn't make a key here. Nothing was saved."), 1);
+  }
+  say("A new key was made on this machine.");
+  return saveSecret({ home, core, secret, askYes, say });
+}
+
+/** Save these key bytes, once they say yes, where sign-as finds them. Clears them, whatever happens. */
+async function saveSecret({ home, core, secret, askYes, say }) {
   let key = null;
   try {
     const pubkey = core.getPublicKey(secret);
@@ -153,10 +181,13 @@ const askYesFromTerminal = (prompt) =>
   });
 
 async function main(argv) {
-  if (argv.length) return (console.error("save-key: it takes nothing on the command line. Run it alone and paste the key when it asks: node scripts/save-key.mjs"), 1);
-  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") return (console.error("save-key: run it yourself in a terminal; it doesn't read a key from a pipe or a script."), 1);
+  const fresh = argv.length === 1 && argv[0] === "--new";
+  if (argv.length && !fresh) return (console.error("save-key: it takes nothing on the command line but --new. Run it alone and paste the key when it asks (node scripts/save-key.mjs), or have it make a new one (node scripts/save-key.mjs --new)."), 1);
+  // Either way, only in their own terminal: a new key too is made only where the person who will hold it says yes.
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") return (console.error("save-key: run it yourself in a terminal; it doesn't read a key, or make one, for a pipe or a script."), 1);
   const core = await import(join(ROOT, "packages", "core", "dist", "index.js"));
-  return saveKey({ core, askHidden: askHiddenFromTerminal, askYes: askYesFromTerminal, say: (s) => console.log(s) });
+  const say = (s) => console.log(s);
+  return fresh ? newKey({ core, askYes: askYesFromTerminal, say }) : saveKey({ core, askHidden: askHiddenFromTerminal, askYes: askYesFromTerminal, say });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(await main(process.argv.slice(2)));
