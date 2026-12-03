@@ -81,7 +81,9 @@ describe("save-key", () => {
     const no = await run(home, k.nsec, false);
     expect(no.code).toBe(1);
     expect(no.said).toMatch(/Not saved/);
-    for (const pasted of [k.hex, k.npub, `${k.nsec.slice(0, -1)}q`, "", "nsec1"]) {
+    // Its last letter changed, so its checksum fails: never to the letter it already is (one nsec in 32 ends in "q").
+    const changed = `${k.nsec.slice(0, -1)}${k.nsec.endsWith("q") ? "p" : "q"}`;
+    for (const pasted of [k.hex, k.npub, changed, "", "nsec1"]) {
       const r = await run(home, pasted);
       expect(r.code, pasted).toBe(1);
       expect(r.said).toMatch(/isn't an nsec\. Nothing was saved/);
