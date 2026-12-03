@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A hall's end says it is the end as soon as the feed has said so** (SDK `door-hall.ts`; BitPortal's finding). With a 13-door hall the state was "done" while the sign at its end still said "More doors are on their way", until the hall was next stepped. That happens only when the visitor moves, on a page that steps its hall only then. The end (and "Couldn't load more. Trying again.") is now drawn the moment a page comes or fails, as well as at each step.
+
 - **`scripts/sign-as.mjs`: signing as one of the owner's keys, named by its npub** (the owner, 2026-12-02: the BitPortal key is to sign all our real worlds). It reads the owner's own `~/.config/bitblocks/keys.json`, which he writes himself. It refuses a keys.json others can change, a key file that isn't the runner's own or that group or others can read, and a key that doesn't derive to the npub asked for. It hands the key file only to the kit's own `sign-world`, `sign-list` or `sign-item`, never prints, copies or moves the key, checks that what it wrote is signed as that npub, and never publishes. Tested with throwaway keys in temporary folders.
   - **`scripts/save-key.mjs`: the owner saves one of his keys from its nsec, where sign-as finds it** (the owner's ask, 2026-12-02). Only he runs it, in his own terminal: it reads the nsec with nothing shown, refuses a pipe, an argument or the environment, shows only the npub and asks before saving. It writes `~/.config/bitblocks/keys/<npub>.key` (600, in a folder at 700) and its entry in `keys.json` (600), never overwrites a different key, has no network, and clears what it held where Node allows. The key is kept unencrypted, readable only by his user.
 

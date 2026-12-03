@@ -164,6 +164,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
 
   // ---- What stands past the last door: unlit arches and a sign while more are coming, or the lit end.
   const beyond = new THREE.Group();
+  beyond.name = "hall-beyond";
   group.add(beyond);
   let beyondShows: "coming" | "retrying" | "end" | null = null;
   let beyondAt = -1;
@@ -200,6 +201,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
         }
     }
     const sign = textSprite(words, textColor, 2.6);
+    sign.userData.words = words;
     sign.position.set(0, PORTAL_HEIGHT + 0.4, rowZ(fromRow) + (shows === "end" ? DOOR_SPACING / 2 : 0));
     beyond.add(sign);
   };
@@ -235,12 +237,14 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           const next = typeof page?.next === "string" && page.next ? page.next : null;
           cursor = next;
           if (next === null) done = true;
+          drawEnd();
         },
         () => {
           asking = false;
           failures++;
           // Asked again with growing gaps: a second, two, four, at most half a minute.
           retryAt = now() + Math.min(30_000, 1000 * 2 ** (failures - 1));
+          drawEnd();
         },
       );
   };
@@ -313,6 +317,16 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
 
   let t = 0;
   let lastRow = 0;
+  /**
+   * Past the last door the feed has given: the end, or arches while more come. Drawn each step, and the moment a page
+   * comes or fails, so the end says it is the end at once, even where nothing steps the hall until the visitor moves.
+   */
+  const drawEnd = () => {
+    if (disposed) return;
+    lastRow = Math.ceil(doors.length / 2);
+    if (done) drawBeyond("end", lastRow);
+    else drawBeyond(failures > 0 ? "retrying" : "coming", lastRow);
+  };
   const local = new THREE.Vector3();
   const update = (dt: number, head: THREE.Vector3) => {
     if (disposed) return;
@@ -346,10 +360,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           stand(index);
           moved = true;
         }
-    // Past the last door the feed has given: the end, or arches while more come.
-    lastRow = Math.ceil(doors.length / 2);
-    if (done) drawBeyond("end", lastRow);
-    else drawBeyond(failures > 0 ? "retrying" : "coming", lastRow);
+    drawEnd();
     // Pictures: on the nearest doorways whose picture may load now, or was asked for.
     const most = HALL_PICTURES_MOST[device()];
     const near = [...standing.entries()]
