@@ -129,7 +129,10 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     expect(signingArgs(["bitgate-list", "remove", "worlds-blocked", COORD, "--namespace", "bitportal", "--relays", "wss://a.example", "--yes"])).toMatchObject({ flags: ["--namespace", "bitportal", "--relays", "wss://a.example", "--yes"], publishes: true });
     expect(bitgateArgs(["show", "worlds-blocked"]).refused).toMatch(/only add or remove/);
     expect(bitgateArgs(["add", "worlds-blocked", COORD, "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
-    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new"]).refused).toMatch(/only --yes, --namespace and --relays/);
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new"])).toMatchObject({ flags: ["--new"], publishes: false });
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new", "--yes"])).toMatchObject({ flags: ["--new", "--yes"], publishes: true });
+    expect(bitgateArgs(["remove", "worlds-blocked", COORD, "--new"]).refused).toMatch(/--new starts a list, so it goes only with add/);
+    expect(bitgateArgs(["add", "worlds-blocked", COORD, "--force"]).refused).toMatch(/only --yes, --new \(with add\), --namespace and --relays/);
     expect(bitgateArgs(["add", "worlds-blocked"]).refused).toMatch(/needs one entry/);
     expect(bitgateArgs(["add", "worlds-blocked", "--yes"]).refused).toMatch(/needs one entry/);
     expect(bitgateArgs(["add", "Worlds Blocked", COORD]).refused).toMatch(/a list's name/);
@@ -149,6 +152,13 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     expect(sent.status, sent.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "remove", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--yes"]);
     expect(sent.stdout).toMatch(/BitGate signed the change and sent it to the relays/);
+    // A list nobody has yet: started with --new, as a dry run and then with --yes.
+    const started = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new"]);
+    expect(started.status, started.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new"]);
+    const startedSent = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new", "--yes"]);
+    expect(startedSent.status, startedSent.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new", "--yes"]);
     const hex = bytesToHex(mine);
     for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr]) expect(said.includes(hex)).toBe(false);
   });

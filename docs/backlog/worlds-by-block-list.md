@@ -104,5 +104,14 @@ word.
    node scripts/sign-as.mjs npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat bitgate-list add worlds-blocked 37300:262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b:block-list-test-world
    ```
 
-   Then the same with `--yes`, which signs and publishes the change. It is
-   then seen gone. `bitgate-list remove … --yes` undoes it.
+   It is the owner's first list, so the dry run says no copy of
+   `worlds-blocked` was found and asks for `--new`, which starts it. Then the
+   dry run again with `--new`, and at the owner's word the same with
+   `--new --yes`, which signs and publishes the new list:
+
+   ```bash
+   node scripts/sign-as.mjs npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat bitgate-list add worlds-blocked 37300:262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b:block-list-test-world --new --yes
+   ```
+
+   It is then seen gone. `bitgate-list remove … --yes` undoes it (`--new`
+   goes only with `add`; once the list exists it isn't needed).
