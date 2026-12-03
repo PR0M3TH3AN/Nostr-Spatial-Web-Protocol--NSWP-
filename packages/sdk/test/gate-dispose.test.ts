@@ -83,6 +83,8 @@ describe("a wire frame, for a neon place", () => {
     expect(box.max.x).toBeGreaterThan(0.75);
     expect(box.max.x).toBeLessThan(0.95);
     expect(box.max.y).toBeGreaterThan(2.1);
+    // Light enough for a hall of them: under 1,200 triangles a doorway (a hall stands 24 at a desk, 16 in a headset).
+    expect(wireFrameGeometry().getAttribute("position").count / 3).toBeLessThan(1200);
     expect(() => a.update(1, 0.016)).not.toThrow();
     a.dispose();
     expect(wireFrameGeometry().getAttribute("position").count).toBeGreaterThan(0);
