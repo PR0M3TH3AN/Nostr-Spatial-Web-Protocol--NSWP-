@@ -1,0 +1,39 @@
+{
+  "world": {
+    "d": "block-list-test-world",
+    "title": "Block-list test world",
+    "url": "https://example.com/",
+    "summary": "Here only to try a portal's block list. Safe to ignore.",
+    "description": "A plain room made from the NSWP world template, signed with a test key, so that a portal's operator can block it and see it gone. Nothing here is real, and nothing here asks anything of you.",
+    "modes": ["immersive-vr", "inline-3d"],
+    "capabilities": ["webxr", "spatial-portals", "rooms", "home", "voice", "avatars"],
+    "items": "allowed",
+    "comfort": { "locomotion": "teleport", "intensity": "low", "seated": "supported" },
+    "inputs": ["controllers", "hands", "gaze", "keyboard-mouse", "touch"],
+    "perf": "mobile",
+    "audience": "general",
+    "category": "experience",
+    "topics": [],
+    "languages": ["en"],
+    "status": "beta"
+  },
+  "airlock": "https://portal.bitblocks.network/go/",
+  "signer": "https://bitlogin.network/",
+  "relays": ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"],
+  "entryPoints": {
+    "main-entrance": {
+      "position": [0, 0, 4],
+      "yaw": 0,
+      "places": [
+        { "position": [-1.2, 0, 4], "yaw": 0 },
+        { "position": [1.2, 0, 4], "yaw": 0 },
+        { "position": [-2.4, 0, 4], "yaw": 0 },
+        { "position": [2.4, 0, 4], "yaw": 0 },
+        { "position": [0, 0, 5.2], "yaw": 0 },
+        { "position": [-1.2, 0, 5.2], "yaw": 0 },
+        { "position": [1.2, 0, 5.2], "yaw": 0 }
+      ]
+    }
+  },
+  "sky": "#04070b"
+}
