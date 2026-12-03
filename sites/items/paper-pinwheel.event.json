@@ -1,6 +1,6 @@
 {
   "kind": 37303,
-  "created_at": 1795195780,
+  "created_at": 1796266668,
   "tags": [
     [
       "d",
@@ -27,7 +27,7 @@
     [
       "collider",
       "box",
-      "0 0.226 0.008",
+      "0 0.226 0",
       "0.223 0.452 0.028"
     ],
     [
@@ -41,12 +41,24 @@
       "hand-right"
     ],
     [
+      "grip",
+      "0.025 0.08 0.022",
+      "-1 0 0",
+      "0 0 -1",
+      "wrap",
+      "closed=0.85"
+    ],
+    [
+      "carry",
+      "level"
+    ],
+    [
       "alt",
       "Item: Paper pinwheel"
     ]
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "f6d1d3c0842975f661c3f30aede11fe8c7b165937688f65f97c04342e3b2a6ef",
-  "sig": "d77d1fc67bfed8375bb3ff36bafc9e6446190c27cec590a32779545249fd32c8b99d1c37793ea2c8826207168dab537fdf9b8c7ac4397dd068ce22d3a810750e"
+  "id": "ba13e88d49e892a0345514890bc59cbc51c014ca7532b5bd81ddef84b4779821",
+  "sig": "aff4fde4b9eb31f9a005268d7990da8de773071b0750397ba3cf97d268783b5b1642719cf19e54dd1a00229dde99a9b9279f98ac06f434ea5bebfa55d38bb002"
 }

@@ -1,6 +1,6 @@
 {
   "kind": 37303,
-  "created_at": 1795195780,
+  "created_at": 1796266668,
   "tags": [
     [
       "d",
@@ -27,7 +27,7 @@
     [
       "collider",
       "box",
-      "0.016 0.049 0",
+      "0 0.049 0",
       "0.118 0.097 0.086"
     ],
     [
@@ -41,12 +41,23 @@
       "hand-right"
     ],
     [
+      "grip",
+      "0.095 0.053 0.05",
+      "-1 0 0",
+      "0 0 -1",
+      "pinch"
+    ],
+    [
+      "carry",
+      "level"
+    ],
+    [
       "alt",
       "Item: Tin mug"
     ]
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "027800d73c60a48ace3c0e7aebf9de2ea59417433a664ec5aff8be2518c9e029",
-  "sig": "b8be5f5778bc35c6c787b1f3a003834986f0a555f5c2a9313490c57b11a50c546ec77efdd5bb9a58f01783d8911da322957d118e7255ac4b0a6e471636e9470d"
+  "id": "0dc2bf3b27cdf7d143830279026a3c4199a7ba26132cc9f7483527b6f526af19",
+  "sig": "2dd207c6fadea4910eb21b12c5f93f9a92db7549c1e58ac0ed19a1be8a7c96ea9762c298d321700b0102c4c035a4fbd82eaba95777b7b6915d457f5c0b0ed39b"
 }
