@@ -169,9 +169,12 @@ nothing switched on for real money without the owner's word.
    Lightning first. Its two costs are his to accept: a maker's earnings wait at a mint until they take them out, and a
    mint that fails takes what waits there with it.
 5. BitUnlock's fee on the platform's account. Over Lightning it was 1% with 10 sats at least. In ecash the least has
-   no reason: recommended a plain 1%, one sat at least, which lets a thing cost far under 250 sats.
-5a. Which mint a new account starts at, so that most buyers and makers share one (section 12). Recommended: the ones
-   most recommended by people (NIP-87), shown and theirs to change, and never a mint of our own.
+   no reason: recommended a plain 1%, one sat at least, as a rate for the platform's account alone, which is to be
+   built. The other way is to lower the one policy every seller has, Satisfied included (section 12.1, 4).
+5a. How most buyers and makers come to share a mint, which decides whether ecash feels seamless (section 12.2, 6).
+   Recommended: BitPortal names the mints it is itself paid at, a few of those most recommended by people, his to
+   pick; a first-time buyer's wallet is filled at a mint the thing they are buying is paid at; a maker's wallet starts
+   from the same and may take more than one. Never a mint of our own.
 6. Buying with no press on the sign-in address's panel: never, or only in a world the visitor has allowed up to an
    amount they set (recommended: the second, off to begin). Today no purchase is ever made without that press.
 7. What a world may learn of what someone has bought: only what it sells or stocks, and what they wear or hold in it
@@ -391,4 +394,38 @@ A recipient is "ready" where BitUnlock has read their ecash profile (kind 10019)
    can't be reached to say a token is unspent, there is no sale: never "probably fine".
 7. **What the receipt says:** paid in ecash, with one mark for each share made from its tokens, and no mint, amount or
    token in it. Those stay in BitUnlock's own record.
+
+### 12.2 What BitLogin's session said of it (2026-12-03)
+
+Read against its code and the wallet library's own definitions (cashu-ts 4.13.1). Read, not run; nothing measured.
+
+1. **A buyer's wallet can carry a share into a mint it has never used and lock it there.** The library has every
+   piece, the mint's proof it signed included. BitLogin's wallet uses none of them today.
+2. **Crossing mints costs more than section 12 said.** For each recipient's mint, one Lightning payment from the
+   buyer's mint, with a reserve held for the route (a few sats at least at many mints, or about 1%) and each mint's own
+   fee. So "no least amount" is false across mints: a 10-sat share loses a large part of itself. Within one mint there
+   is no Lightning at all: one step, well under a second. Shares for the same mint go together, and several mints at
+   once.
+3. **The dangerous case, and its three rules:** the payment across succeeds and making the tokens fails. The wallet
+   keeps the recipient mint's quote before it pays, and tries again until it has them. It keeps what it is about to
+   ask the mint to sign before asking, so that an answer lost on the way can be asked for again exactly. And it locks
+   the quote to a key where the mint can (NUT-20), so nobody else can take what was paid for.
+4. **A token must be good for one order only.** A locked token isn't tied to a purchase: the same one could be shown
+   for two orders, or one made for a tip shown for a sale. The buyer's wallet writes the order into the token's lock,
+   and BitUnlock keeps each token it has taken and refuses it again. With that, BitLogin's session holds that
+   BitUnlock needn't ask a mint whether a token is unspent (once made it is the recipient's, and "spent" only means
+   collected), which would also take away "no sale where a mint can't be reached" (section 12.1, 6). **For BitUnlock's
+   session to confirm or refuse.**
+5. **The sealed note:** NIP-61's own note for a payment, wrapped and sealed to the recipient (NIP-59). Nothing
+   standard carries it yet and no other wallet collects it today, so it is ours to write down as an addition to
+   NIP-61 and send to its authors. It goes to the recipient directly, and the same tokens to BitUnlock to check, as
+   BitUnlock's session said too.
+6. **Left alone, people won't come to share a mint.** The wallet chooses none: it lists what people recommend, the
+   people you follow first, and the person picks. That is the owner's "nobody keeps a list", and it means most sales
+   would cross mints and pay for it. Either a starting mint is named, or the wallet starts where the people being
+   paid are. **The owner's decision, and the one that most decides whether this feels seamless** (section 8, 5a).
+7. **An account says where it is paid when its owner makes the wallet,** said once in words. Not every account by
+   default, and never a guest: it is public, it shows which mints someone uses, and it invites public payments from
+   anyone. So "nothing to set up" is one press, at "Sell this", which makes the wallet. The key in it is the wallet's
+   own, never the account's.
 
