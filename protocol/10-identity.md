@@ -918,6 +918,42 @@ signed. Only the service that signed it knows, and it answers anyone at
 `<its address>/entitlements/<the receipt's fulfillment>/status`. The
 kit's gate asks ("The front room").
 
+**The receipts taken back, for everyone at once** (settled 2026-12-03 with
+BitUnlock; not built). A person asks the status route only of their own
+receipts: asked of everyone's, it would tell the service who stands in a
+room with whom. For others, the service publishes **one signed list**: a
+replaceable note signed by its service key, kind 30078, `d`
+`bitunlock:cancelled:v1`, also at `GET /v1/cancelled`.
+- **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
+  `[mark, expiresAt]` or `[mark]`.
+- **A mark:** the first 16 bytes of
+  sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
+  receipt without saying whose, or what for.
+- **A reader keeps it:** the newest copy whose signature it checked, never an
+  older one, until its `validUntil` (24 hours). It refuses any receipt on it.
+- **Past `validUntil` with no newer copy,** a reader draws nothing paid on
+  others.
+
+**A paid thing held or worn shows its receipt** (settled 2026-12-03; not
+built; `docs/plans/selling-a-paid-item-and-skin.md` and
+`docs/plans/selling-what-a-world-learns.md`). Everyone who draws it on the
+holder checks that receipt first, and draws nothing without it. The receipt
+comes to the holder's own kit only with a press the world can't make:
+
+- **Inside a client that draws the menu:** a Hold or Wear row of a paid
+  thing names it, with the row field `sold` (its coordinate). The client
+  draws that row itself: the thing's own title and the client's own verb
+  and mark, never the world's label, and nothing to press where it can't
+  read the thing's note. At the press it fetches the receipt from its own
+  sign-in address, and carries it down with the press as the field
+  `receipt`.
+- **Elsewhere:** the world asks its signer `show` (`{t:"show", id,
+  listing}`), answered with `receipt` or `none`. The sign-in address asks
+  the person once, on its own page, per thing per world: "Show that you have
+  this here? This world will see that you bought this." It is never a yes for
+  everything in a world, and it is refused, with words, where the world's
+  kit would draw the question itself (a headset's own way, for now).
+
 **A bare payment is not a purchase.** `pay` pays an invoice and leaves
 nothing behind. The kit treats nothing as bought without a receipt.
 
@@ -1314,8 +1350,18 @@ stood in when they bought, and only where all of these hold:
 
 Otherwise the place's share is the author's. Who the place is, is not the
 world's to say either. The sign-in address knows the world from that
-world's own signer frame, by the browser's word, and reads the key it is
-paid at from the world's own site.
+world's own signer frame, by the browser's word, and names it by its
+coordinate (`37300:<key>:<its name>`). The key it is paid at is the key in
+that coordinate: the one that signed its announcement. So the selling
+service reads one signed event, the world's announcement, for who the place
+is and what it stocks, and never leans on an unsigned page. A place doesn't
+use a manifest's `share`, which stays a client's (a client has no
+announcement).
+
+A world signed by the seller's own key is no place to pay. BitPortal's own
+worlds are signed by BitPortal's key, and BitPortal is the seller of what it
+sells, so a thing bought in one of them pays no place, and that share is the
+author's.
 
 **Nobody is sent money they didn't agree to take.** The selling service
 pays only a key that has told it, signed by that key, where to be paid.

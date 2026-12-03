@@ -77,6 +77,49 @@ builder's to propose with BitLogin's session, to the orchestrator for names. The
 answering for anything in the visitor's bag: the bag is public, but whether each thing in it was bought is not, so
 that would tell a world more than decision 7 lets it.
 
+### The two shapes (settled, rule 11, on the NSWP builder's and BitLogin's joint proposal, 2026-12-03)
+
+Under (A) the coordinate a row names is the thing's own, and that is also its listing. So BitLogin looks receipts up
+by listing, as it does today.
+
+**Inside BitPortal: the client carries the receipt down with the press.**
+
+- **Up, world to client:** a Hold or Wear row of a paid thing names it, with the row field **`sold`**: the thing's
+  coordinate.
+- **Down, client to world:** at that row's press, BitPortal's shell calls its own BitLogin client's `have(listing)`.
+  Under the platform every receipt is the site's own for BitPortal, so it answers with no question. The shell sends the
+  receipt with the press, as the press word's field **`receipt`**: `{nswp:"menu", v, press:<id>, receipt:<signed
+  receipt event>}`. Nothing is sent where the visitor has none.
+- **The world's kit** checks it (`readReceipt`, the holder being the visitor's key) before holding or wearing.
+- **The shell carries it, not BitLogin's frame.** A path between BitLogin's frames chosen by a page's word would be a
+  new door. A receipt is signed, so whoever carries it, the kit checks it.
+- **A row carrying `sold` is drawn by the client, never by the world.** The world writes the row, so a world could put
+  `sold: <any thing>` on a row it labels "Wave" or "Open the door". A visitor's honest press would then hand it a
+  receipt they never meant to show: every purchase, one press at a time, by deceit. So:
+  - its words come from the thing's own note (its title) and the client's own verb ("Hold", "Wear"), never from the
+    world's label;
+  - it carries the client's own mark that pressing it shows the room they have it;
+  - a `sold` the client can't read a note for is drawn as nothing to press.
+
+  BitPortal's shell is the one client today, so this is its work and the kit's menu model's. The kit's own menu,
+  outside BitPortal, has no such row: it uses `show`.
+
+**Elsewhere: one question on BitLogin's panel, per thing per world.**
+
+- **The request:** **`show`**, `{t:"show", id, listing}`, beside `have`. Answered with today's `receipt` or `none`.
+- **The panel's words:** the thing by its title, the world by its address, then "Show that you have this here? This
+  world will see that you bought this."
+- **The yes:** kept in BitLogin's worker beside that exact site's grant, never the family, as a list of listing
+  coordinates. It ends with the grant or a sign-out. It is listed on "Sites you allowed" ("Shows that you have: …"),
+  each one can be taken back, and there is no "for everything here".
+- **The Purchases switch** ("Tell a world what I bought from it, without asking me each time") stays as it is: the
+  site's own listings only.
+- **In a headset, `show` is refused in the VR way for now,** with words: "Show this on BitLogin's page, or from your
+  phone." The owner kept receipts bought elsewhere and shown to a world in VR closed (`VR_SHOWS_BOUGHT_ELSEWHERE`)
+  until BitLogin's own page can ask in VR, since in the VR way the world's kit draws the confirm. With "step out to
+  BitLogin each time" it works as on a flat screen. It opens with `bitlogin-from-a-headset`. Inside BitPortal the
+  client's menu does it in a headset, so nothing is lost where it matters.
+
 ## What else changes in the kit
 
 - **The world's own code** is given, for each thing, only the kit's answer (free, yours, for sale, not known yet), and
