@@ -219,8 +219,12 @@ What it means, against what is built:
   1. **No "Your look" on the landing page.** The look is changed only in
      the game. The flat page `/look/` retires once the in-game editor
      exists.
-  2. **The Docent is the only standard body.** The old figure
-     (`createFigure` and its parts) is removed wherever a person is drawn.
+  2. **The Docent is the default body,** replacing the old figure
+     (`createFigure` and its parts) wherever a person is drawn. People's
+     own models stay. The owner, asked whether they go too: "No people
+     should be able to still upload and create their own model skins for
+     their body, unless the world they are in overrides it. The docent
+     should just be the default." (`avatars-own-models`)
   3. **Face and chest each choose:** the profile picture as dots, or an
      emoji picked in the menu. The chest may also show the banner. Each
      is chosen separately.
