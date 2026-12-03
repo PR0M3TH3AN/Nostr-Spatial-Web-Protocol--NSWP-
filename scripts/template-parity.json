@@ -190,11 +190,6 @@
       "name": "import.refuseShortcuts",
       "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys (BitPortal's finding). The template takes it with keepOpen at the plan's step 4.",
       "accepted": "2026-12-02"
-    },
-    {
-      "name": "createPresence.itemLists",
-      "reason": "A world's own lists of the items it takes (protocol/17-items.md, \"A world's lists\"). Waiting for the release that carries them: the template's page passes its world.json's items_only and items_refused on that vendored kit. Take this line out then.",
-      "accepted": "2026-12-03"
     }
   ]
 }

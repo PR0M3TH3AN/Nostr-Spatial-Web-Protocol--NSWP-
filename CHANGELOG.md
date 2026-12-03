@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run template:parity` no longer writes down the item lists** (`scripts/template-parity.json`): the template's page hands its world's own lists to the presence and the Bag now (template PR 180, on the vendored kit 0.115.0).
+
 - **The twelve hats as our own items, ready to sign** (docs/backlog/hats.md; the Docent's phase 3, slice 6; `sites/items/hats.json`, `scripts/make-items.mjs`; `trials/hat-items.mjs`). The 3D artist's twelve (bitportal-art 552b432) are `horns`, `aerial`, `bubbles`, `party`, `propeller`, `sprout`, `crown`, `ears`, `bulb`, `dish`, `flame` and `unihorn`. Their files are in `sites/items/models/` by hash and served from the Grove's `/items/`.
   - `make-items` writes each one's words (`wearable`, fitting the `head`, its `tint:<part>` colours, an `idle` clip for the two that move, a short description) after checking its hash, the hat's limits, its tints and its clip.
   - Offered in no world. Signing them (`sign-as`) and publishing them are the owner's word.
