@@ -15,24 +15,24 @@ This folder keeps only what was changed in a fresh copy of the template, as `sit
 - `home.json`: its title, and the note in the room.
 - After the steps below, `signed/world.event.json` and `previews/`, copied back.
 
-Two placeholders stay until the owner's steps give them:
+**The test key** is `npub1yckkcknsfsdk55a0wm0yzqv424ld92x2mj8cf3uqx80qetrvnd9sa22xnz` (hex `262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b`), which the owner made with `save-key --new` (step 1, done). A template
+world has no `publisher` field: its site names whichever key signed `signed/world.event.json`, and that is this key.
 
-- `<test npub>`: the test key's npub, from step 1. A template world has no `publisher` field: its site names whichever
-  key signed `signed/world.event.json`.
-- the address: `url` in `world.json` is the template's `https://example.com/` until step 3.
+One placeholder stays until the owner's step gives it: the address. `url` in `world.json` is the template's
+`https://example.com/` until step 3.
 
 ## Making it
 
 Every key, address, signature and publication below is the owner's word. No session makes the key, deploys or
 publishes.
 
-1. **The owner** makes the test key, in his own terminal, from this repository:
+1. **The owner** makes the test key, in his own terminal, from this repository. **Done:** it is `npub1yckkcknsfsdk55a0wm0yzqv424ld92x2mj8cf3uqx80qetrvnd9sa22xnz`.
 
    ```bash
    node scripts/save-key.mjs --new
    ```
 
-   It shows only the new key's npub. That is `<test npub>`.
+   It shows only the new key's npub.
 2. **Anyone:** a fresh copy of the template at the commit this was made from, with these files put in. Any machine
    with Node 22:
 
@@ -60,7 +60,7 @@ publishes.
    ```bash
    mkdir -p ../block-test-world/signed
    node -e 'process.stdout.write(JSON.stringify(require(process.argv[1]).world))' ../block-test-world/world.json > ../block-test-world/signed/world-input.json
-   node scripts/sign-as.mjs <test npub> sign-world ../block-test-world/signed/world-input.json --out ../block-test-world/signed/world.event.json
+   node scripts/sign-as.mjs npub1yckkcknsfsdk55a0wm0yzqv424ld92x2mj8cf3uqx80qetrvnd9sa22xnz sign-world ../block-test-world/signed/world-input.json --out ../block-test-world/signed/world.event.json
    rm ../block-test-world/signed/world-input.json
    ```
 
@@ -86,7 +86,7 @@ publishes.
 7. **Anyone:** copy the copy's `world.json`, `signed/` and `previews/` back into this folder, and commit them.
 
 Then the test itself: after the release carrying the portal by block list, the world is seen in the portal. It is
-blocked with BitGate's `bitgate lists add worlds-blocked 37300:<test key in hex>:block-list-test-world` (the hex key is the one `dist/.well-known/nswp.json` names, and the `pubkey` in `signed/world.event.json`) (BitGate's
+blocked with BitGate's `bitgate lists add worlds-blocked 37300:262d6c5a704c1b6a53af76de410195557ed2a8cadc8f84c78031de0cac6c9b4b:block-list-test-world` (BitGate's
 docs/operator-lists.md, "Trying it on a test world"), signed by the operator key, and seen gone. `remove` undoes it.
 
 ## The home layout is left unsigned, on purpose
