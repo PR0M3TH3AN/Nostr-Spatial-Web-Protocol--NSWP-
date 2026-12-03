@@ -13,9 +13,10 @@
 //      `exports`, both as fetched, so a new entry stops the release here, where stopping costs nothing, and not at
 //      BitPortal's vendor step after NSWP's version is merged (kit 0.112.0, `nswp-sdk/keep-open`).
 //   1. NSWP: the version pull request as fleet rule 11 says (the `## Next` heading gets the number under it,
-//      KIT_VERSION, `npm run build`, the engine script rebuilt), the full gate, the pull request, merged once GitHub
-//      shows that very commit mergeable, and read back merged.
-//   2. NSWP's main folder brought to that merge and built.
+//      KIT_VERSION, `npm run build`, the engine script rebuilt), the kit's plugin cut for it (what changed in it said
+//      under the heading, its version and "Cut for kit <number>" stamped: docs/plans/kit-plugin-cut.md), the full gate,
+//      the pull request, merged once GitHub shows that very commit mergeable, and read back merged.
+//   2. NSWP's main folder brought to that merge and built, and the plugin's archive packed there (`plugin:pack`).
 //   3. BitPortal: `npm run vendor -- --only nswp` on a branch from its main, its gate, a pull request, merged the same way.
 //   4. The world template: `npm run vendor` and `npm run check` on a branch (never --lock-plumbing; it stops if the
 //      check says the plumbing differs from the template), a pull request, merged the same way.
@@ -149,6 +150,45 @@ export function cutVersion(dir, number) {
 }
 
 /**
+ * The kit's plugin cut for this kit (docs/plans/kit-plugin-cut.md): its version is the kit's number, and its words say
+ * so, "Cut for kit <number>": in plugin.json's description, the plugin's README, and its first skill, which tells an
+ * agent to compare it with the world's own kit. Stops where that skill has no such line to say it in.
+ */
+export function stampPlugin(dir, number) {
+  const plugin = join(dir, "plugins", "bitportal-kit");
+  const manifestAt = join(plugin, "plugin.json");
+  const manifest = JSON.parse(readFileSync(manifestAt, "utf8"));
+  manifest.version = number;
+  const said = `Cut for kit ${number}.`;
+  manifest.description = /(?:Written|Cut) for kit [\d.]+\./.test(manifest.description ?? "") ? manifest.description.replace(/(?:Written|Cut) for kit [\d.]+\./, said) : `${(manifest.description ?? "").trim()} ${said}`.trim();
+  writeFileSync(manifestAt, `${JSON.stringify(manifest, null, 2)}\n`);
+  const skillAt = join(plugin, "skills", "bitportal-kit", "SKILL.md");
+  const skill = readFileSync(skillAt, "utf8");
+  if (!/(?:written|cut) for kit \*\*[\d.]+\*\*/.test(skill)) throw new Stop("the plugin's skills/bitportal-kit/SKILL.md has no \"cut for kit **<number>**\" line to stamp");
+  writeFileSync(skillAt, skill.replace(/(?:written|cut) for kit \*\*[\d.]+\*\*/, `cut for kit **${number}**`));
+  const readmeAt = join(plugin, "README.md");
+  if (existsSync(readmeAt)) writeFileSync(readmeAt, readFileSync(readmeAt, "utf8").replace(/version [\d.]+, (?:written|cut) for kit [\d.]+/, `version ${number}, cut for kit ${number}`));
+}
+
+/**
+ * What changed in the plugin since the last kit (`changed`: its files' paths, from git), as a line for the release's
+ * heading in CHANGELOG.md, put first under it. A version with nothing changed needn't be published.
+ */
+export function notePlugin(dir, number, was, changed) {
+  const named = [...new Set(changed.map((p) => p.replace(/^plugins\/bitportal-kit\//, "")).filter((p) => p !== "plugin.json" && p !== "names-not-kit.json" && !p.startsWith(".")).map((p) => /^skills\/([^/]+)\//.exec(p)?.[1] ?? (p === "README.md" ? "its README" : p)))];
+  const line = named.length
+    ? `- **The kit's plugin, cut for kit ${number}** (\`plugins/bitportal-kit/\`, version ${number}): changed since kit ${was}: ${named.join(", ")}. Its archive is \`npm run plugin:pack\`'s, from this release's main; publishing it is the owner's word, once the sites are live.`
+    : `- **The kit's plugin, cut for kit ${number}** (\`plugins/bitportal-kit/\`, version ${number}): nothing in it changed since kit ${was}, so there is nothing new to publish.`;
+  const logAt = join(dir, "CHANGELOG.md");
+  const log = readFileSync(logAt, "utf8");
+  const heading = `\n## ${number}\n\n`;
+  const at = log.indexOf(heading);
+  if (at < 0) throw new Stop(`CHANGELOG.md has no ${number} heading to say what changed in the plugin under`);
+  writeFileSync(logAt, `${log.slice(0, at + heading.length)}${line}\n${log.slice(at + heading.length)}`);
+  return line;
+}
+
+/**
  * BitPortal's own check of the kit's entries (`sdkEntries`, from its scripts/sdk-entries.mjs as given) run against the
  * kit's packages/sdk/package.json (as given). Throws with BitPortal's own words where its vendor step would stop.
  */
@@ -221,6 +261,15 @@ async function main() {
     run("npm", ["ci"], cut);
     cutVersion(cut, number);
     say(`  ✔  CHANGELOG.md and KIT_VERSION say ${number}`);
+    // The kit's plugin, cut for this kit: what changed in it since the last kit (from the commit that made it), said
+    // under the new heading; then its version and words stamped. The gate below holds its names to the kit.
+    if (existsSync(join(cut, "plugins", "bitportal-kit", "plugin.json"))) {
+      const since = read("git", ["log", "--format=%H", "-S", `KIT_VERSION = "${now}"`, "origin/main", "--", "packages/core/src/constants.ts"], cut).split("\n").filter(Boolean).at(-1) ?? "";
+      const changed = since ? read("git", ["diff", "--name-only", since, "HEAD", "--", "plugins/bitportal-kit/"], cut).split("\n").filter(Boolean) : [];
+      say(`  ✔  ${notePlugin(cut, number, now, changed).replace(/^- /, "").replace(/\*\*/g, "")}`);
+      stampPlugin(cut, number);
+      say(`  ✔  the kit's plugin says "Cut for kit ${number}", version ${number}`);
+    }
     run("npm", ["run", "build"], cut);
     run("npm", ["run", "build:engine"], cut);
     run("npm", ["run", "gate"], cut);
@@ -233,11 +282,17 @@ async function main() {
     // ---------------------------------------------------------------- 2. NSWP's main folder, at that merge, built
     say("\n2. NSWP's main folder, at that merge");
     fastForward("NSWP", nswp);
-    if (dry) say(`  would check its HEAD is the merge, then run: npm ci, npm run build   (in ${nswp})`);
+    if (dry) say(`  would check its HEAD is the merge, then run: npm ci, npm run build, npm run plugin:pack   (in ${nswp})`);
     else {
       if (read("git", ["rev-parse", "HEAD"], nswp) !== merged) stop(`NSWP's main folder is at ${read("git", ["rev-parse", "--short", "HEAD"], nswp)}, not the merge ${merged.slice(0, 7)}: something else merged meanwhile. Nothing was vendored.`);
       run("npm", ["ci"], nswp);
       run("npm", ["run", "build"], nswp);
+      // The plugin's archive, from the merged main: the same bytes from the same files. Packed, never published.
+      if (existsSync(join(nswp, "plugins", "bitportal-kit", "plugin.json"))) {
+        run("npm", ["run", "plugin:pack"], nswp);
+        const shaAt = join(nswp, "release", "plugin", `bitportal-kit-${number}.tar.gz.sha256`);
+        if (existsSync(shaAt)) say(`  ✔  the kit's plugin packed: release/plugin/bitportal-kit-${number}.tar.gz, sha256 ${readFileSync(shaAt, "utf8").split(" ")[0]}. Not published.`);
+      }
     }
     const from = dry ? "the merge" : `NSWP ${merged.slice(0, 7)}`;
     // The vendoring scripts read NSWP from beside their own folder.

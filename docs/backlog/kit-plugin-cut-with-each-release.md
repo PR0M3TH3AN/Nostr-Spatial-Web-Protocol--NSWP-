@@ -7,7 +7,8 @@
 - **State:** planned, 2026-12-03 ([docs/plans/kit-plugin-cut.md](../plans/kit-plugin-cut.md)). The orchestrator's
   brief: a gate check of every name a skill uses, `release:prepare` packing the plugin and stamping its kit, and
   publishing at the owner's word only, after the sites are live. The check is in the gate (`npm run plugin:check`,
-  PR 1); the archive and the release's steps are to come.
+  PR 1), the archive is `npm run plugin:pack` (PR 2), and `release:prepare` stamps and packs it (PR 3). Open: Tessera
+  repacks a folder itself, so a published release's `x` is Tessera's own (the plan, "PR 3, as built").
 
 ## The gap
 

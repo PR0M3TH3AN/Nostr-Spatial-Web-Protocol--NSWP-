@@ -33,6 +33,10 @@ word.
 The gate holds every name a skill uses to the kit and the template (`npm run plugin:check`; a name used on purpose
 though the kit hasn't it is written down in `names-not-kit.json`, with why). `npm run plugin:pack` writes it as
 the one file a Tessera release carries (`release/plugin/bitportal-kit-<version>.tar.gz`, the same bytes from the same
-files). Not yet done: the plugin stamped and packed at each release (`docs/plans/kit-plugin-cut.md`), and a trial where an agent with only this plugin builds a world
+files). At each release `npm run release:prepare` cuts it for
+that kit: its version becomes the kit's, its words say "Cut for kit <version>", what changed in it is said under the
+release's heading, and it is packed. Publishing it on Tessera is the owner's, after the sites are live: `release:all`
+says the command and runs nothing. `.tesseraignore` keeps the gate's own list out of anything Tessera packs. Not yet
+done: a trial where an agent with only this plugin builds a world
 (`docs/backlog/kit-plugin-fresh-agent-trial.md`). The check holds names, not meaning: a skill that names only real
 things can still teach them wrongly.

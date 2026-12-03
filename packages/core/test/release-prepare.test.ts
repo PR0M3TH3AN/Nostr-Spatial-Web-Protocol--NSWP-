@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error a plain script, with no types of its own
-import { cutVersion, nextVersion } from "../../../scripts/release-prepare.mjs";
+import { cutVersion, nextVersion, notePlugin, stampPlugin } from "../../../scripts/release-prepare.mjs";
 
 /**
  * `npm run release:prepare` does everything of a release up to the deploy (docs/backlog/one-command-release.md), and
@@ -19,13 +19,18 @@ afterAll(() => rmSync(base, { recursive: true, force: true }));
 const SHA = "a".repeat(40);
 
 /** A place with the three main folders side by side, the stand-ins on a path of their own, and a log of what was asked. */
-function place(name: string) {
+function place(name: string, withPlugin = false) {
   const dir = join(base, name);
   const bin = join(dir, "bin");
   const nswp = join(dir, "repos", "Nostr-Spatial-Web-Protocol--NSWP-");
   for (const d of [bin, nswp, join(dir, "repos", "bitportal"), join(dir, "repos", "nswp-world-template"), join(dir, "work")]) mkdirSync(d, { recursive: true });
   const log = join(dir, "asked.log");
   writeFileSync(log, "");
+  // NSWP's main folder with the kit's plugin in it, where the archive is packed.
+  if (withPlugin) {
+    mkdirSync(join(nswp, "plugins", "bitportal-kit"), { recursive: true });
+    writeFileSync(join(nswp, "plugins", "bitportal-kit", "plugin.json"), "{}");
+  }
   // One stand-in for all three: it writes down what it was asked, fails where it is told to, and otherwise answers.
   writeFileSync(
     join(bin, "stand.mjs"),
@@ -44,12 +49,19 @@ if (cmd === "git") {
   else if (a[0] === "show" && a[1].endsWith("packages/sdk/package.json")) out(process.env.KIT_PACKAGE ?? JSON.stringify({ exports: { ".": "./src/index.ts", "./three": "./src/three.ts" } }));
   else if (a[0] === "show") out('export const KIT_VERSION = "0.83.0";');
   else if (a[0] === "rev-parse") out(a.includes("--short") ? "${SHA.slice(0, 7)}" : "${SHA}");
+  else if (a[0] === "log") out("${SHA}");
+  else if (a[0] === "diff") out(process.env.PLUGIN_CHANGED ?? "");
   else if (a[0] === "worktree" && a[1] === "add") {
     // A checkout, as far as the script reads one: a changelog with something under Next, and the kit's number.
     const at = a[4];
     mkdirSync(join(at, "packages", "core", "src"), { recursive: true });
     writeFileSync(join(at, "CHANGELOG.md"), "# What changed\\n\\n## Next\\n\\n- Something new.\\n\\n## 0.83.0\\n\\n- Something older.\\n");
     writeFileSync(join(at, "packages", "core", "src", "constants.ts"), 'export const KIT_VERSION = "0.83.0";\\n');
+    if (process.env.PLUGIN) {
+      mkdirSync(join(at, "plugins", "bitportal-kit", "skills", "bitportal-kit"), { recursive: true });
+      writeFileSync(join(at, "plugins", "bitportal-kit", "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.2.0", description: "Teaches. Written for kit 0.110.0." }));
+      writeFileSync(join(at, "plugins", "bitportal-kit", "skills", "bitportal-kit", "SKILL.md"), "This plugin was written for kit **0.110.0**.\\n");
+    }
   }
 } else if (cmd === "gh") {
   if (a[0] === "pr" && a[1] === "create") out("https://github.example/pull/1");
@@ -169,11 +181,60 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.left).toEqual([]);
   }, 90_000);
 
+  it("cuts the kit's plugin for the kit: what changed said, its version stamped, and packed from the merged main, never published", () => {
+    const r = place("plugin", true).go([], { PLUGIN: "1", PLUGIN_CHANGED: "plugins/bitportal-kit/skills/make-an-item/SKILL.md\nplugins/bitportal-kit/names-not-kit.json\nplugins/bitportal-kit/README.md" });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("The kit's plugin, cut for kit 0.84.0 (`plugins/bitportal-kit/`, version 0.84.0): changed since kit 0.83.0: make-an-item, its README.");
+    expect(r.out).toContain('the kit\'s plugin says "Cut for kit 0.84.0", version 0.84.0');
+    // Since the commit that made the last kit; stamped before the gate, which holds its names to the kit; packed after
+    // NSWP's main folder is built at the merge; never published (no tessera, ever).
+    expect(r.asked.find((l) => l.startsWith("git log"))).toContain('KIT_VERSION = "0.83.0"');
+    const order = ["git diff --name-only " + SHA, "npm run gate", "gh pr merge kit-0.84.0", "npm run build", "npm run plugin:pack", "npm run vendor -- --only nswp"];
+    let at = 0;
+    for (const want of order) {
+      const found = r.asked.findIndex((l, i) => i >= at && l.startsWith(want));
+      expect(found, `"${want}" after line ${at}`).toBeGreaterThanOrEqual(0);
+      at = found + 1;
+    }
+    expect(r.asked.some((l) => l.includes("tessera"))).toBe(false);
+    // Nothing changed in it: said so, and nothing new to publish.
+    const same = place("plugin-same").go([], { PLUGIN: "1" });
+    expect(same.status).toBe(0);
+    expect(same.out).toContain("nothing in it changed since kit 0.83.0, so there is nothing new to publish");
+  }, 90_000);
+
   it("refuses what it doesn't understand", () => {
     const r = place("odd").go(["--go"]);
     expect(r.status).toBe(1);
     expect(r.asked.filter(Boolean)).toEqual([]);
   }, 90_000);
+});
+
+describe("the kit's plugin cut for a kit", () => {
+  it("stamps its version and its words, and says what changed first under the release's heading", () => {
+    const dir = join(base, "stamp");
+    const plugin = join(dir, "plugins", "bitportal-kit");
+    mkdirSync(join(plugin, "skills", "bitportal-kit"), { recursive: true });
+    writeFileSync(join(plugin, "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.2.0", description: "Teaches a coding agent. Written for kit 0.110.0." }));
+    writeFileSync(join(plugin, "README.md"), "This is version 0.2.0, written for kit 0.110.0, from what is written down today.\n");
+    writeFileSync(join(plugin, "skills", "bitportal-kit", "SKILL.md"), "## The kit version\n\nThis plugin was written for kit **0.110.0**. Compare it.\n");
+    stampPlugin(dir, "0.116.0");
+    expect(JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8"))).toEqual({ name: "bitportal-kit", version: "0.116.0", description: "Teaches a coding agent. Cut for kit 0.116.0." });
+    expect(readFileSync(join(plugin, "README.md"), "utf8")).toBe("This is version 0.116.0, cut for kit 0.116.0, from what is written down today.\n");
+    expect(readFileSync(join(plugin, "skills", "bitportal-kit", "SKILL.md"), "utf8")).toContain("This plugin was cut for kit **0.116.0**. Compare it.");
+    // Again at the next kit: the same lines, the new number.
+    stampPlugin(dir, "0.117.0");
+    expect(readFileSync(join(plugin, "skills", "bitportal-kit", "SKILL.md"), "utf8")).toContain("cut for kit **0.117.0**");
+    expect(JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")).description).toBe("Teaches a coding agent. Cut for kit 0.117.0.");
+    // A first skill with no line to say it in: stopped, not guessed.
+    writeFileSync(join(plugin, "skills", "bitportal-kit", "SKILL.md"), "Nothing about the kit here.\n");
+    expect(() => stampPlugin(dir, "0.118.0")).toThrow(/no "cut for kit/);
+
+    writeFileSync(join(dir, "CHANGELOG.md"), "# What changed\n\n## Next\n\n## 0.116.0\n\n- New.\n\n## 0.115.0\n\n- Old.\n");
+    notePlugin(dir, "0.116.0", "0.115.0", ["plugins/bitportal-kit/skills/write-a-scene/SKILL.md", "plugins/bitportal-kit/skills/write-a-scene/SKILL.md", "plugins/bitportal-kit/plugin.json"]);
+    expect(readFileSync(join(dir, "CHANGELOG.md"), "utf8")).toContain("## 0.116.0\n\n- **The kit's plugin, cut for kit 0.116.0** (`plugins/bitportal-kit/`, version 0.116.0): changed since kit 0.115.0: write-a-scene. Its archive");
+    expect(() => notePlugin(dir, "0.120.0", "0.116.0", [])).toThrow(/no 0.120.0 heading/);
+  });
 });
 
 describe("the version change itself", () => {
