@@ -62,11 +62,12 @@ today. Buy to keep it."
 - **Why a count:** without one, trying again and again would be owning it, alone. The count is kept on the device (the
   page's own storage, as the kit keeps other things there). Clearing it gives more tries. That is acceptable: what is
   got that way is a thing nobody else sees and nothing counts.
-- Both numbers are the kit's, the same for every item and every maker: the kit's `kit()` numbers (`TRY_ITEM_SECONDS`,
-  `TRY_ITEM_A_DAY`, names to be given) beside the others. A maker can't turn trying off: "Everything paid can be tried
+- Both numbers are the kit's, the same for every item and every maker: the kit's `kit()` numbers `TRY_ITEM_SECONDS`
+  (60) and `TRY_ITEM_A_DAY` (3) (named under rule 11), beside the others. A maker can't turn trying off: "Everything paid can be tried
   free before it is bought" (section 1.2).
 
-**For the orchestrator, or the owner:** the two numbers.
+**Decided** (the orchestrator, 2026-12-03, as recommended): 60 seconds a try, three tries of one item a day on a
+device, the same for every maker, and a maker can't turn trying off. Told to the owner: they are his to change.
 
 ### In every mode and every engine
 

@@ -34,16 +34,18 @@ A world is told that a visitor has a thing only where one of these holds:
 
 1. **It sells it.** The thing's coordinate is in the world's own manifest, read from the world's own site: its `access`
    (its paid parts), or what it offers (`items_offered`).
-2. **It stocks it.** The thing is on the world's own list of the items it takes (`items_only`), the same list that
-   decides whether it is paid the share for a sale made in it (decision 2). A world chooses its shelves, and may know
-   whether a visitor has what is on them.
+2. **It stocks it.** The thing is on the world's stock list, the same list that decides whether it is paid the share
+   for a sale made in it (decision 2). This rule reads the stock list, whatever shape it takes. Proposed in NSWP PR
+   1005: `stock` in its world.json and its signed announcement, its own list apart from `items_only`, so a world that
+   takes every item isn't put into "only these" to be a shop. A world chooses its shelves, and may know whether a
+   visitor has what is on them.
 3. **It was bought there.** Bought while the visitor stood in this world (the sale's `place`). As today's "bought
    through it".
 4. **They are holding or wearing it there.** At their own press, for that one thing (below).
 
 Nothing else. A world can't ask about a thing by naming it in its own code, since its code isn't its manifest. A world
-that names a thousand things in `items_only` to learn more is limited by that list's most (64), and is seen doing it by
-anyone who reads its manifest.
+that names a thousand things in its stock list to learn more is limited by that list's most (64), and is seen doing it
+by anyone who reads its announcement.
 
 BitLogin knows which world is asking by the browser's own word (the signer frame's origin, inside BitPortal's shell or
 not; section 10.8), and reads that world's manifest from its own site, as it will for the place of a sale. So 1 to 3
@@ -68,9 +70,12 @@ So the receipt for a held or worn thing comes with **a press the world can't mak
 
 Either way, the world then knows what the whole room sees: that this person holds or wears this thing.
 
-**For the orchestrator:** this is a new word between the client and the world, and a new answer of BitLogin's, so both
-are shapes. The alternative was having BitLogin answer for anything in the visitor's bag. The bag is public, but whether
-each thing in it was bought is not, so that would tell a world more than decision 7 lets it.
+**Decided** (the orchestrator, 2026-12-03): both ways, as written, and **per thing**. A "for everything here" answer
+would let a world's page claim the visitor holds anything and learn every purchase one at a time, which is the hole
+this closes. The two shapes (the client's word to the world with the press, and BitLogin's answer) are the NSWP
+builder's to propose with BitLogin's session, to the orchestrator for names. The alternative set aside was BitLogin
+answering for anything in the visitor's bag: the bag is public, but whether each thing in it was bought is not, so
+that would tell a world more than decision 7 lets it.
 
 ## What else changes in the kit
 
@@ -84,7 +89,7 @@ each thing in it was bought is not, so that would tell a world more than decisio
 ## What changes for BitLogin, and for BitUnlock
 
 - **BitLogin:** `have` answers by the four rules above in place of "sold by a key the manifest names". It reads the
-  world's manifest from its own site (`access`, `items_offered`, `items_only`). It answers for a held or worn thing only
+  world's manifest from its own site (`access`, `items_offered`) and its stock list from its announcement. It answers for a held or worn thing only
   after the visitor's press: the client's menu inside BitPortal, its own panel's one question elsewhere. And it hands
   nothing at arrival but what the rules allow.
 - **BitUnlock:** nothing new for this. A receipt names what was bought, by whom, and (in its second form) the maker,
@@ -93,7 +98,7 @@ each thing in it was bought is not, so that would tell a world more than decisio
 ## What a maker and a world's builder are told
 
 - **A world's builder** (the template, `RULES.md`, the `a-game-with-items` skill): "Your world can know whether a
-  visitor has what it sells or keeps on its shelves (`access`, `items_offered`, `items_only`), and what they hold or
+  visitor has what it sells or keeps on its shelves (`access`, `items_offered`, its stock list), and what they hold or
   wear in it. Never anything else they have bought. Don't try to: the kit won't hand it to you, and BitLogin won't tell
   it."
 - **A maker:** nothing to do. Who can see that someone bought their thing is the same for every thing.
