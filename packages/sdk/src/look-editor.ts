@@ -55,9 +55,14 @@ export interface LookEditorOptions {
 export interface LookHats {
   /** The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). */
   list: readonly { item: string; title: string }[];
+  /**
+   * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
+   * `faint`, not theirs yet). One press puts one on and in their bag (`wear` does both).
+   */
+  offered?: readonly { item: string; title: string }[];
   /** The one they wear now, by coordinate, or "". */
   wearing: string;
-  /** Put one on, or take it off with "" (the Bag's `wear`): what to say. */
+  /** Put one on (and in their bag, where it is an offered one), or take it off with "" (the Bag's `wear`): what to say. */
   wear(item: string): Promise<{ ok: boolean; said: string }>;
   /** A copy of the hat they wear now, drawn on the preview and on the body beside the menu, or null. */
   model?(): THREE.Object3D | null;
@@ -375,7 +380,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     const h = opts.hats?.();
     return h?.wearing ? { item: h.wearing, model: () => h.model?.() ?? null } : undefined;
   };
-  const hatName = (h: LookHats) => (h.wearing ? (h.list.find((x) => x.item === h.wearing)?.title ?? "a hat") : "None");
+  const hatName = (h: LookHats) => (h.wearing ? ([...h.list, ...(h.offered ?? [])].find((x) => x.item === h.wearing)?.title ?? "a hat") : "None");
   /** Wear it, or take it off where it is the one worn: at the press, nothing to keep. */
   const wearHat = async (item: string) => {
     const h = opts.hats?.();
@@ -387,9 +392,12 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
   const hatChoices = (): UiAction[] => {
     const h = opts.hats?.();
     const list = h?.list ?? [];
-    if (!list.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
+    const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
+    if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
     return [
       ...list.map((x, i) => ({ id: `your-look-hat-${i}`, icon: "you" as const, label: x.title, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
+      // Offered to everyone, not theirs yet: faint, and one press puts it on and in their bag.
+      ...offered.map((x, i) => ({ id: `your-look-hat-offered-${i}`, icon: "you" as const, label: x.title, faint: () => true, on: () => opts.hats?.()?.wearing === x.item, act: () => void wearHat(x.item) })),
       { id: "your-look-hat-none", icon: "close", label: "No hat", on: () => !opts.hats?.()?.wearing, act: () => void wearHat("") },
     ];
   };

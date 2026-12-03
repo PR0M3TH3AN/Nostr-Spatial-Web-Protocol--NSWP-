@@ -9,8 +9,10 @@
 // The Hat row (slice 6), with a stand-in bag of one hat: the party hat as sites/items/hats.json says it, signed here
 // with a throwaway key (never the publisher's: signing the hats is the owner's word) and kept by this script's
 // stand-in relay, its file this build's own (the Grove's /items/). At a desk and in the headset:
-//   - "Hat" lists it; one press puts it on, through the page's presence, and it shows on the preview (desk) or the
-//     body beside the menu (headset) at once; another press takes it off; nothing is kept in the look.
+//   - "Hat" lists it (at a desk as offered to everyone, drawn faint; in the headset as in the bag); one press puts it
+//     on, through the page's presence, and it shows on the preview (desk) or the body beside the menu (headset) at
+//     once; another press takes it off; nothing is kept in the look. Putting an offered one in the bag is the Bag's
+//     (packages/sdk/test/bag.test.ts): nobody is signed in here.
 // In a made-up Quest 3 (iwer; slice 5), the tab pointed at and pressed with the trigger, as a visitor does:
 //   - their whole body (the Docent, at their size) stands half a metre past the menu's left edge, on the floor,
 //     facing them, only while "Your look" is open there; the card draws no small view as well;
@@ -60,23 +62,25 @@ const relay = (ws) =>
       ws.send(JSON.stringify(["EOSE", m[1]]));
     } else if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id, true, ""]));
   });
-/** The Hat row and its first choice, pressed as the menu does: what the row listed. */
-const pressHat = async (ev, page) => {
+/** The Hat row and its first choice (theirs, or the first offered), pressed as the menu does: what the row listed. */
+const pressHat = async (ev, page, offered = false) => {
   // Back to the list of parts first, where another part's choices are up.
   await ev(() => window.__nswpTest.controls.run("your-look-done"));
   await page.waitForTimeout(300);
   await ev(() => window.__nswpTest.controls.run("your-look-part-hat"));
   await page.waitForTimeout(400);
   const listed = await ev(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "your-look").items.map((i) => i.label));
-  await ev(() => window.__nswpTest.controls.run("your-look-hat-0"));
-  return listed;
+  const faint = await ev(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "your-look").items.filter((i) => i.faint).map((i) => i.label));
+  await ev((id) => window.__nswpTest.controls.run(id), offered ? "your-look-hat-offered-0" : "your-look-hat-0");
+  return { listed, faint };
 };
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   for (const phone of [false, true]) {
     const where = phone ? "on a phone" : "at a desk";
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 700 } }) });
-    await ctx.addInitScript((hats) => (window.__nswpTrial = { gate: true, lookEditor: { hats } }), HATS);
+    // At a desk and on a phone, the hat is offered to everyone; in the headset (below), it is in the stand-in bag.
+    await ctx.addInitScript((hats) => (window.__nswpTrial = { gate: true, lookEditor: { offered: hats } }), HATS);
     await ctx.routeWebSocket(/^wss?:\/\//, relay);
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
@@ -134,12 +138,12 @@ try {
     check(`${where}: opened again, it draws again`, !!(await until(async () => (await info()).preview.drawn > stillClosed + 5, 15000)), await info());
     if (!phone) {
       // The Hat row: the party hat from the stand-in bag, on at one press and on the preview at once; off at another.
-      const listed = await pressHat(ev, page);
+      const { listed, faint } = await pressHat(ev, page, true);
       const on = await until(async () => ((await info()).preview.hat === HAT ? await info() : null), 30000);
-      check(`${where}: Hat lists the hat in the bag; one press puts it on, and the preview wears it`, listed.includes(party.title) && listed.includes("No hat") && !!on, { listed, preview: (await info()).preview });
+      check(`${where}: Hat lists the hat offered to everyone, faint; one press puts it on, and the preview wears it`, listed.includes(party.title) && faint.includes(party.title) && listed.includes("No hat") && !!on, { listed, faint, preview: (await info()).preview });
       await page.waitForTimeout(800);
       await page.screenshot({ path: join(shots, "desk-hat-on.png") });
-      await ev(() => window.__nswpTest.controls.run("your-look-hat-0"));
+      await ev(() => window.__nswpTest.controls.run("your-look-hat-offered-0"));
       check(`${where}: pressed again, it comes off`, !!(await until(async () => (await info()).preview.hat === "", 10000)), (await info()).preview);
       const keepShown = await ev(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "your-look").items.some((i) => i.label === "Keep this look"));
       check(`${where}: a hat is worn, not kept in the look: nothing to keep`, (await info()).kept.color === "#1e6b6b" && !keepShown, { kept: (await info()).kept, keepShown });
@@ -265,7 +269,7 @@ try {
     await ev(() => window.__nswpTest.controls.run("your-look-done"));
     // The Hat row: on the body beside the menu at once.
     await page.waitForTimeout(300);
-    const listed = await pressHat(ev, page);
+    const { listed } = await pressHat(ev, page);
     const hatOn = await until(async () => ((await info()).beside.hat === HAT ? await info() : null), 30000);
     check(`${where}: the hat put on from the Hat row shows on the body beside the menu`, listed.includes(party.title) && !!hatOn, { listed, beside: (await info()).beside });
     await page.waitForTimeout(800);

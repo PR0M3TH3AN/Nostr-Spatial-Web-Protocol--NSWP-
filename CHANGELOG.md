@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look" offers hats given to everyone** (the follow-up to slice 6; SDK `look-editor.ts`, `bagging.ts`). With `LookHats.offered` (the Bag's new `hatsOffered(coordinates)`), the Hat row lists them after the hats in the bag. One press wears one and puts it in the bag (`Bagging.wear` now adds a hat not yet in it, adding only). Where the bag can't be changed from here, the line says so plainly. The Bag tab doesn't offer them. BitPortal hands the row our twelve once they are published. Docs: `docs/controls-kit.md`, `docs/making-an-item.md`, `docs/backlog/hats.md`, the plan.
+
 - **Hats in "Your look"** (the Docent's phase 3, slice 6; SDK `look-editor.ts`, `bagging.ts`; `trials/look-editor.mjs`). With `hats` (`LookHats`), "Your look" has a "Hat" row after "On top": the hats in their bag, one press to wear, another to take off, and "No hat".
   - A hat is worn, not part of the look: nothing to keep. It shows on the preview, and on the body beside the headset's menu.
   - The Bag gives a page what the row needs: `Bagging.hats()` (the hats in the bag that can be worn here) and `Bagging.wear(item)` (as Wear does).

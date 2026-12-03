@@ -11,8 +11,11 @@
   artist (bitportal-art 552b432). The twelve are our own items, ready to
   sign (`sites/items/hats.json`). The kit wears them (the Bag's Wear, the
   room word `wear:`), and "Your look" has a Hat row for the hats in a
-  bag (2026-12-03, phase 3, slice 6). Waiting: the owner's signing and
-  publishing at a release, and how they first reach a bag.
+  bag, which also offers our twelve to everyone: one press wears one and
+  puts it in the bag (2026-12-03, slice 6 and its follow-up; the
+  orchestrator's answer, since the owner wants the Bag tab to show only
+  the dart blaster). Waiting: the owner's signing and publishing at a
+  release, then BitPortal handing the twelve's coordinates to the row.
 
 ## What is already there
 

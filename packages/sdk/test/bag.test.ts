@@ -659,6 +659,40 @@ describe("the Bag tab, as it is laid out", () => {
     resetSettings();
   });
 
+  it("offers hats given to everyone in Your look, not in the Bag tab: one press wears it and puts it in the bag (`hatsOffered`, `wear`)", async () => {
+    const HAT = `37303:${maker}:party`;
+    const CROWN = `37303:${maker}:crown`;
+    const hat = (id: string, title: string) => ({ id, title, maker, behaviors: ["wearable"], fits: ["head"], tints: [], clips: {}, summary: "", script: null });
+    const known = new Map<string, unknown>([[HAT, hat(HAT, "Party hat")], [CROWN, hat(CROWN, "Crown")], [LANTERN, { id: LANTERN, title: "Lantern", maker, behaviors: [], fits: [], tints: [], clips: {}, summary: "", script: null }]]);
+    const items = { known: (i: string) => known.get(i) ?? null, describe: async (i: string) => known.get(i) ?? null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    arriveWith({});
+    resetSettings();
+    let worn = "";
+    const { bag, net } = set({ had: bagEvent([CROWN]) });
+    const m = menu();
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => worn, wear: async (item) => ((worn = item), { ok: true, said: item ? "Worn." : "Taken off." }) });
+    await bag.load();
+    // Of those offered: hats only, and not one already in the bag.
+    expect(bagging.hatsOffered([HAT, CROWN, LANTERN])).toEqual([{ item: HAT, title: "Party hat" }]);
+    // One press: on, and in the bag (adding only), said in one line.
+    const done = await bagging.wear(HAT);
+    expect(worn).toBe(HAT);
+    expect(done.ok).toBe(true);
+    expect(done.said).toBe("Worn. Party hat is in your bag. Anyone can see what is in it.");
+    expect(bagIn(net.kept.at(-1)!)).toEqual([CROWN, HAT]);
+    expect(bagging.hatsOffered([HAT, CROWN])).toEqual([]);
+    // Nobody signed in: worn for this visit, and the line says it isn't kept.
+    let guestWorn = "";
+    const guest = addBagControls(menu().controls, { bag, items, me: () => null, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => guestWorn, wear: async (item) => ((guestWorn = item), { ok: true, said: "Worn." }) });
+    expect((await guest.wear(CROWN)).said).toBe("Worn. It isn't kept: no bag is kept on this visit.");
+    // A bag kept by their own client, not changed from here: said plainly.
+    const { bag: theirs } = set({ had: bagEvent([]), readOnly: true });
+    await theirs.load();
+    const kept = addBagControls(menu().controls, { bag: theirs, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => "", wear: async () => ({ ok: true, said: "Worn." }) });
+    expect((await kept.wear(HAT)).said).toBe("Worn. Your bag isn't changed from here: it is kept by your own client.");
+    resetSettings();
+  });
+
   it("draws the things kept on the bar after the place's own keys, and not as rows of a tab", async () => {
     const { createControls } = await import("../src/ui/model.js");
     const c = createControls({ title: "A place" });

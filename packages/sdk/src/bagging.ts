@@ -160,8 +160,15 @@ export interface Bagging {
    */
   hats(): { item: string; title: string }[];
   /**
-   * Put one of their hats on, as its Wear in the bag does (in the colours they chose for it, switching their items on
-   * where they were off), or take the one worn off with "". Returns what to say.
+   * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
+   * can be worn here and aren't in their bag yet, by coordinate and name: for "Your look"'s Hat row (`LookHats.offered`),
+   * never the Bag tab. A thing not yet described is asked for, and counted once it is.
+   */
+  hatsOffered(items: readonly string[]): { item: string; title: string }[];
+  /**
+   * Put a hat on, as its Wear in the bag does (in the colours they chose for it, switching their items on where they
+   * were off), or take the one worn off with "". One not in their bag yet is put in it in the same press, where this
+   * page can (adding only), and where it can't the line says so plainly. Returns what to say.
    */
   wear(item: string): Promise<{ ok: boolean; said: string }>;
 }
@@ -872,6 +879,20 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       }
       return out;
     },
+    hatsOffered(offered) {
+      if (!opts.wear) return [];
+      const mine = new Set(opts.me() ? (bag.items() ?? []) : []);
+      const out: { item: string; title: string }[] = [];
+      for (const item of offered) {
+        if (mine.has(item) || out.some((o) => o.item === item)) continue;
+        if (!items.known(item)) {
+          void items.describe(item);
+          continue;
+        }
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+      }
+      return out;
+    },
     async wear(item) {
       if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
       if (!item) {
@@ -880,9 +901,12 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         refresh();
         return done;
       }
-      const done = await wearIt(item);
+      const me = opts.me();
+      const inBag = !!me && (bag.items() ?? []).includes(item);
+      // Worn and, where it isn't in their bag yet, put in it in the same press (adding only), as a tile's one press does.
+      const [done, bagged] = await Promise.all([wearIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
       refresh();
-      return done;
+      return { ok: done.ok, said: bagged ? `${done.said} ${bagged}` : done.said };
     },
     leftBehind() {
       const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));

@@ -950,7 +950,11 @@ the kit plugin's skills that name a look or `figureStyle`.
   script's own relay, its file the Grove's /items/. Nothing is signed or published. At a desk and in the made-up
   headset: listed, on at one press, on the preview or the body at once, off at another, nothing to keep. 29 of 29.
   Pictures: `desk-hat-on.png` and `headset-hat-on.png`.
-- **Open, for the owner:** how our twelve first reach a bag once they are published. Proposed: BitPortal offers them
-  as its starter items (the Bag's `offered`: one press puts one in the bag, twelve at most, only where the bag can be
-  changed), so "Your look"'s Hat row has them from then on.
+- **How our twelve reach a bag** (the orchestrator, 2026-12-03, as the owner wants the Bag tab to show only the dart
+  blaster): the Hat row offers them beside those in the bag. `LookHats.offered` (the Bag's `hatsOffered(ours)`: the
+  given ones that can be worn here and aren't in the bag). One press wears one and puts it in the bag through the Bag's
+  own adding (`Bagging.wear` adds only). Where the bag can't be changed from here, the line says so plainly ("It
+  isn't kept: no bag is kept on this visit.", "Your bag isn't changed from here: it is kept by your own client."), and
+  the hat is still worn for the visit. No Bag-tab offer. BitPortal hands the row the twelve's coordinates once they
+  are published (slice 8).
 
