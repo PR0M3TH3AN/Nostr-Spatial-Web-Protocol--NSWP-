@@ -4,7 +4,14 @@
   like we have in the other worlds."
 - **Who:** the NSWP builder (the Godot add-on, `engines/godot/addons/nswp`,
   and the engine script where it carries the settings). Not briefed.
-- **State:** briefed (the orchestrator, 2026-11-23). The approach is written:
+- **State (2026-12-03):** built and live; not yet seen in a headset. Each piece went live in a kit release:
+  - the way out of VR, kit 0.85.0 (NSWP 419);
+  - moving, kit 0.86.0 (NSWP 423);
+  - the console in a headset, kit 0.87.0 (NSWP 440);
+  - from kit 0.98.0, the flat menu's own drawing, in the Foundry as in every world, replacing that console (NSWP 628, 632).
+
+  A made-up headset can't start a session in Godot, so the owner's Quest checks 3, 4, 12 and 23 (`docs/owner-quest-checks.md`) are what is left. The history, as it was written:
+- **State, as first written:** briefed (the orchestrator, 2026-11-23). The approach is written:
   `docs/plans/godot-headset-controls.md`. **The stopgap is merged**
   (f74cb9a, NSWP 419): a controller's menu button, B or Y, leaves VR, with the
   page's menu and Home. It has not been seen working in a headset: a made-up one

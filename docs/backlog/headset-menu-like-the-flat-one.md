@@ -11,7 +11,8 @@
 - **Who:** the NSWP builder (the kit's headset console,
   `packages/sdk/src/console.ts`, and the same for the Godot add-on). Not
   briefed.
-- **State:** **designed, 2026-11-24, with pictures; not built.** The design
+- **State (2026-12-03):** built and live; not yet seen in a headset. The flat menu's own drawing (`SHEET_LOOK`, `createMenuDrawing`) is the menu in a headset in every world, the Godot ones too, from kit 0.98.0 (NSWP 614, 616, 623, 628, 632; today's console out). The owner's Quest check 12 (`docs/owner-quest-checks.md`) is what is left. The history, as it was written:
+- **State, as first written:** **designed, 2026-11-24, with pictures; not built.** The design
   is `docs/plans/headset-menu.md`; the pictures are in the sessions' notes
   folder, `headset-menu/`. **The owner answered the same day, having looked
   at them: "B I think. But we need to make sure that the menu is not drawn
