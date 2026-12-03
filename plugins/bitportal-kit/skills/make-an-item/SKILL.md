@@ -15,11 +15,15 @@ Everything here is in kit 0.110.0: the template's `vendor/nswp/nswp-cli.js` has 
 
 Say these to the owner before you start. Do not work round them.
 
-- **No way to try an item before it is signed and published.** No command does it.
-- **No way to check a description by itself.** `validate` does not take items. A description can only be checked by signing it.
-- **`sign-item` does not say which word it refused.** It says what an item needs at the least, whatever was wrong.
-- **Nothing prints an item's address** (`naddr1...`), which is what BitPortal's Bag tab asks for.
-- **Script asks that are not built yet:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
+- **No way to try an item before it is signed and published, from a world made from the template.** The kit on main can hold an unsigned item on the builder's own machine (`createItems({ trying })`), but the template has no command that hands it one yet. Do not wire it by hand.
+- **Checking, the word refused, and the address are on the kit's main and not released.** They are newer than kit 0.116.0: `validate` takes an item (with `--model`, its model too), `sign-item` says each word it refuses and, once signed, the coordinate and address, and `address` says them for a signed item. Check the world's kit before you use them:
+
+  ```sh
+  node vendor/nswp/nswp-cli.js | grep -c "nswp address"
+  ```
+
+  `1` means the world's kit has them. `0` means it does not: then a description can only be checked by signing it, `sign-item` does not say which word it refused, and nothing prints an item's address (`naddr1...`).
+- **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
 
 So you cannot see or test what you made. Say plainly that nobody has seen the item held.
 
@@ -115,11 +119,21 @@ item.on("use", function () {
 
 Use only `item.on`, `item.send` and the asks named above. Do not guess at others.
 
-## 5. HUMAN: put its files online
+## 5. You: check it
+
+Where the world's kit has it (above), check the description, and its model, before the owner signs. It needs no network and no key.
+
+```sh
+node vendor/nswp/nswp-cli.js validate lantern.item.json --model lantern.glb
+```
+
+It says each word that stops it being signed (✖), and each a reader would leave out (!), by itself and why. Put each ✖ right. With `--model` it checks that the file's hash is the one named, that it is within the budget, and that it measures the size the description says.
+
+## 6. HUMAN: put its files online
 
 The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
 
-## 6. HUMAN: sign
+## 7. HUMAN: sign
 
 `sign-item` needs no network and publishes nothing. The owner fills in their own key file's path.
 
@@ -129,9 +143,15 @@ node vendor/nswp/nswp-cli.js sign-item lantern.item.json --key-file <key-file> -
 
 For a file that holds a list of descriptions, the owner gives `--out-dir <dir>` in place of `--out`.
 
-If it refuses, it will not say which word was wrong. Go back over the limits in step 3.
+Where the world's kit has it, a refusal says each word, as `validate` does, and once signed it says the item's coordinate (`37303:<key>:<d>`) and its address (`naddr1...`). For an item signed already:
 
-## 7. HUMAN: publish
+```sh
+node vendor/nswp/nswp-cli.js address lantern.event.json
+```
+
+On kit 0.116.0 or older, a refusal does not say which word was wrong. Go back over the limits in step 3.
+
+## 8. HUMAN: publish
 
 Public relays, for good. It asks nothing first. Tell the owner so.
 
@@ -139,9 +159,9 @@ Public relays, for good. It asks nothing first. Tell the owner so.
 node vendor/nswp/nswp-cli.js publish lantern.event.json
 ```
 
-## 8. HUMAN: hold it
+## 9. HUMAN: hold it
 
-In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), and "Hold" puts it in the hand in any world whose items rule lets it. Nothing in the kit prints that address yet. Say so.
+In BitPortal, the Bag tab puts an item in the bag by its address (`naddr1...`), and "Hold" puts it in the hand in any world whose items rule lets it. The address is what `sign-item` and `address` say, where the world's kit has them. On kit 0.116.0 or older nothing prints it: say so.
 
 ## In a world from the template
 

@@ -4498,8 +4498,8 @@ var NSWP = (() => {
       words2 = {};
     }
     const name = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words2.title) || cleanListingName(words2.name) || cleanListingName(d[1]);
-    const said2 = only(e.tags, "nswp:for")?.[1] ?? "";
-    return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said2) ? said2 : "", issuer } };
+    const said3 = only(e.tags, "nswp:for")?.[1] ?? "";
+    return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said3) ? said3 : "", issuer } };
   }
   function termWords(term) {
     if (term === null || !Number.isSafeInteger(term) || term < 1)
@@ -4515,8 +4515,8 @@ var NSWP = (() => {
   }
   function cleanAccess(input, sellers) {
     const out = [];
-    for (const said2 of Array.isArray(input) ? input : [input]) {
-      const listing = cleanListing(said2);
+    for (const said3 of Array.isArray(input) ? input : [input]) {
+      const listing = cleanListing(said3);
       if (!listing || out.includes(listing) || sellers && !sellers.includes(listingSeller(listing)))
         continue;
       if (out.length < ACCESS_MOST)
@@ -4818,12 +4818,12 @@ var NSWP = (() => {
     const lists2 = {};
     let skipped = 0;
     let over = 0;
-    const said2 = world2 && typeof world2 === "object" ? world2 : {};
+    const said3 = world2 && typeof world2 === "object" ? world2 : {};
     for (const key of ["items_only", "items_refused"]) {
-      if (said2[key] === void 0)
+      if (said3[key] === void 0)
         continue;
-      const raw = Array.isArray(said2[key]) ? said2[key] : [];
-      if (!Array.isArray(said2[key]))
+      const raw = Array.isArray(said3[key]) ? said3[key] : [];
+      if (!Array.isArray(said3[key]))
         skipped++;
       over += Math.max(0, raw.length - ITEMS_LISTED_MOST);
       const out = [];
@@ -4839,8 +4839,8 @@ var NSWP = (() => {
     return { lists: lists2, skipped, over };
   }
   function itemAllowed(world2, item) {
-    const said2 = world2 && typeof world2 === "object" ? world2 : {};
-    if (cleanItemsRule(said2.items) === "none")
+    const said3 = world2 && typeof world2 === "object" ? world2 : {};
+    if (cleanItemsRule(said3.items) === "none")
       return false;
     const coordinate2 = typeof item === "string" ? itemCoordinate(item) : item && isHex64(item.maker) ? itemCoordinate(`${ITEM_KIND}:${item.maker}:${item.d}`) : "";
     if (!coordinate2)
@@ -5199,8 +5199,8 @@ var NSWP = (() => {
             c.warn("invalid_field", `${p}.access`, "access must be an array of listing coordinates; ignored.");
           else {
             const access = [];
-            for (const said2 of raw.access) {
-              const listing2 = cleanListing(said2);
+            for (const said3 of raw.access) {
+              const listing2 = cleanListing(said3);
               if (!listing2)
                 c.warn("invalid_listing", `${p}.access`, "Ignoring an access entry that is not a listing's coordinate (30078:<pubkey>:<name>).");
               else if (!publishers[listingSeller(listing2)]?.worlds.includes(id2))
@@ -5217,9 +5217,9 @@ var NSWP = (() => {
           }
         }
         if (raw.keepers !== void 0) {
-          const said2 = Array.isArray(raw.keepers) ? raw.keepers : [];
-          const keepers = [...new Set(said2.filter(isHex64))];
-          if (!Array.isArray(raw.keepers) || keepers.length !== said2.length)
+          const said3 = Array.isArray(raw.keepers) ? raw.keepers : [];
+          const keepers = [...new Set(said3.filter(isHex64))];
+          if (!Array.isArray(raw.keepers) || keepers.length !== said3.length)
             c.warn("invalid_keeper", `${p}.keepers`, "keepers must be a list of 64 lowercase hex keys; anything else is left out.");
           if (keepers.length > KEEPERS_MOST)
             c.warn("too_many_keepers", `${p}.keepers`, `Only the first ${KEEPERS_MOST} keepers are used.`);
@@ -5325,10 +5325,10 @@ var NSWP = (() => {
   var TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
   var TINT_COLOR = /^#[0-9a-f]{6}$/;
   var level = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(1, Math.max(0, v2)) * 100) / 100 : void 0;
-  function thingThrough(said2) {
-    if (!said2 || typeof said2 !== "object" || Array.isArray(said2))
+  function thingThrough(said3) {
+    if (!said3 || typeof said3 !== "object" || Array.isArray(said3))
       return null;
-    const from = said2;
+    const from = said3;
     const item = itemCoordinate(from.item);
     if (!item || item.length > 160)
       return null;
@@ -5588,20 +5588,20 @@ var NSWP = (() => {
     const pictures = shown4.pictures !== false && !member.guest;
     const chat = shown4.chat !== false;
     const mark = { shows: "mark" };
-    const screen = (said3, has2) => {
-      if (said3 === "picture")
+    const screen = (said4, has2) => {
+      if (said4 === "picture")
         return pictures && has2.picture ? { shows: "picture" } : mark;
-      if (said3 === "banner")
+      if (said4 === "banner")
         return pictures && has2.banner ? { shows: "banner" } : mark;
-      if (said3 === "mark")
+      if (said4 === "mark")
         return mark;
-      const emoji = oneEmoji(said3);
+      const emoji = oneEmoji(said4);
       return emoji && chat ? { shows: "emoji", emoji } : mark;
     };
     const has = { picture: !!member.picture, banner: !!member.banner };
-    const said2 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
-    const written = member.written && member.written.until > now ? said2(member.written.emoji) : "";
-    const face = said2(member.face);
+    const said3 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
+    const written = member.written && member.written.until > now ? said3(member.written.emoji) : "";
+    const face = said3(member.face);
     const eye = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
     return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
   }
@@ -5911,13 +5911,13 @@ var NSWP = (() => {
   }
   function learnRelays(notes2, results, now) {
     const next = { ...notes2 };
-    for (const [url, said2] of Object.entries(results)) {
+    for (const [url, said3] of Object.entries(results)) {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
       const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
-      if (said2 === "ok" || said2 === "eose")
+      if (said3 === "ok" || said3 === "eose")
         ok++;
       else
         failed2++;
@@ -5926,9 +5926,9 @@ var NSWP = (() => {
         failed2 = Math.round(failed2 / 2);
       }
       const closed = { ...had.closed ?? {} };
-      if (/^closed: (auth-required|restricted):/.test(said2))
+      if (/^closed: (auth-required|restricted):/.test(said3))
         closed.read = now;
-      if (/^rejected: (auth-required|restricted):/.test(said2))
+      if (/^rejected: (auth-required|restricted):/.test(said3))
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
@@ -6074,14 +6074,14 @@ var NSWP = (() => {
     const network = getTags(event, "n")[0]?.[1];
     if (!url || network !== void 0 && network !== "clearnet")
       return null;
-    const said2 = (name) => {
+    const said3 = (name) => {
       const values = getTags(event, "R").map((t) => t[1]);
       return values.includes(name) ? true : values.includes(`!${name}`) ? false : null;
     };
     const ms = Number(getTags(event, "rtt-open")[0]?.[1]);
     const wrote = Number(getTags(event, "rtt-write")[0]?.[1]);
     const refuses = getTags(event, "k").map((t) => t[1] ?? "").filter((k) => /^!\d{1,5}$/.test(k)).map((k) => Number(k.slice(1)));
-    return { url, monitor: event.pubkey, at: Number.isInteger(event.created_at) ? event.created_at : 0, auth: said2("auth"), payment: said2("payment"), restricted: said2("writes"), pow: said2("pow"), rttOpen: Number.isFinite(ms) && ms > 0 ? ms : null, rttWrite: Number.isFinite(wrote) && wrote > 0 ? wrote : null, refuses };
+    return { url, monitor: event.pubkey, at: Number.isInteger(event.created_at) ? event.created_at : 0, auth: said3("auth"), payment: said3("payment"), restricted: said3("writes"), pow: said3("pow"), rttOpen: Number.isFinite(ms) && ms > 0 ? ms : null, rttWrite: Number.isFinite(wrote) && wrote > 0 ? wrote : null, refuses };
   }
   function pickDiscovered(events2, o) {
     const newest2 = /* @__PURE__ */ new Map();
@@ -7986,6 +7986,16 @@ ${roomName}`)));
     return parts3.length === n && parts3.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts3 : null;
   };
   var within = (n) => n > 0 && n <= ITEM_LIMITS.metres;
+  var said = (xs) => xs.map((x) => String(Math.round(x * 1e3) / 1e3)).join(" ");
+  function colliderTag(c) {
+    if (!c.centre.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres))
+      return null;
+    if (c.shape === "box")
+      return c.size.every(within) ? ["collider", "box", said(c.centre), said(c.size)] : null;
+    if (c.shape === "sphere")
+      return within(c.radius) ? ["collider", "sphere", said(c.centre), said([c.radius])] : null;
+    return within(c.radius) && within(c.height) ? ["collider", "capsule", said(c.centre), said([c.radius]), said([c.height])] : null;
+  }
   function readCollider(t) {
     const centre = numbers(t[2], 3);
     if (!centre || !centre.every((x) => Math.abs(x) <= ITEM_LIMITS.metres))
@@ -8037,6 +8047,9 @@ ${roomName}`)));
   function gripOk(g, box) {
     return itemPoint(g.at) && itemPoint(g.palm) && itemPoint(g.fingers) && nearItemBox(g.at, box) && gripsApart(g.palm, g.fingers) && (g.closed === void 0 || typeof g.closed === "number" && g.closed >= 0 && g.closed <= 1) && (g.trigger === void 0 || itemPoint(g.trigger) && nearItemBox(g.trigger, box));
   }
+  function gripTag(g) {
+    return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...g.closed === void 0 ? [] : [`closed=${said([g.closed])}`], ...g.trigger === void 0 ? [] : [`trigger=${said(g.trigger)}`]];
+  }
   function readGrip(t, box) {
     const at = numbers(t[1], 3);
     const palm = numbers(t[2], 3);
@@ -8084,6 +8097,343 @@ ${roomName}`)));
         send[key] = Number(sound);
     }
     return send;
+  }
+  var TRYING_MAKER = "0".repeat(64);
+  var isTryingItem = (coordinate2) => coordinate2.startsWith(`${ITEM_KIND}:${TRYING_MAKER}:`);
+  function tryingItem(input) {
+    if (itemProblems(input).errors.length)
+      return null;
+    const made = buildItem({ ...input, now: 0 });
+    return made ? parseItem({ ...made, pubkey: TRYING_MAKER, id: "0".repeat(64), sig: "0".repeat(128) }) : null;
+  }
+  function fileProblem(file) {
+    if (!file || typeof file !== "object")
+      return "must be { url, sha256 }: where the file is, and its SHA-256";
+    const { url, sha256: sha2562 } = file;
+    if (typeof url !== "string" || !url)
+      return "has no url";
+    if (url.length > ITEM_LIMITS.url)
+      return `has a url longer than ${ITEM_LIMITS.url} characters`;
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return `has a url that isn't an address (${JSON.stringify(url.slice(0, 60))})`;
+    }
+    if (u.protocol !== "https:")
+      return "must be at an https address, so that any world can fetch it";
+    if (u.username || u.password)
+      return "has a name or password in its url";
+    if (!isHex64(sha2562))
+      return "needs its sha256: 64 lower-case hex characters, the hash of the file's bytes";
+    return null;
+  }
+  var isPoint = (p) => itemPoint(p);
+  var isSize = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((x) => typeof x === "number" && within(x));
+  var isObject2 = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
+  var SIDES = `three numbers, width, height and depth in metres, each more than 0 and at most ${ITEM_LIMITS.metres}`;
+  function itemProblems(input) {
+    const errors = [];
+    const warnings = [];
+    const bad = (path, code, message) => void errors.push({ code, path, message: `${path} ${message}` });
+    const warn2 = (path, code, message) => void warnings.push({ code, path, message: `${path} ${message}` });
+    if (!isObject2(input))
+      return bad("item", "not-an-item", "must be an object: { d, title, model, size, \u2026 }"), { errors, warnings };
+    const o = input;
+    const cut = (path, text2, chars) => {
+      if (typeof text2 === "string" && cleanLine(text2, chars) !== text2.replace(/\s+/g, " ").trim())
+        warn2(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
+    };
+    const list = (path, v2, most) => {
+      if (v2 === void 0)
+        return [];
+      if (!Array.isArray(v2))
+        return bad(path, "not-a-list", "must be a list"), [];
+      if (v2.length > most)
+        warn2(path, "too-many", `has ${v2.length}, and only the first ${most} are read`);
+      return v2.slice(0, most);
+    };
+    const object = (path, v2) => {
+      if (v2 === void 0)
+        return {};
+      if (!isObject2(v2))
+        return bad(path, "not-an-object", "must be an object"), {};
+      return v2;
+    };
+    if (typeof o.d !== "string" || !NAME3.test(o.d))
+      bad("d", "name", "is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit");
+    if (!cleanLine(o.title, ITEM_LIMITS.title))
+      bad("title", "title", "is what it is called, and it has none");
+    else
+      cut("title", o.title, ITEM_LIMITS.title);
+    if (o.summary !== void 0 && typeof o.summary !== "string")
+      warn2("summary", "not-words", "isn't words, and is left out");
+    else
+      cut("summary", o.summary, ITEM_LIMITS.summary);
+    const modelWhy = fileProblem(o.model);
+    if (modelWhy)
+      bad("model", "file", modelWhy);
+    if (o.thumb !== void 0) {
+      const why = fileProblem(o.thumb);
+      if (why)
+        bad("thumb", "file", why);
+    }
+    const sized = isSize(o.size);
+    if (!sized)
+      bad("size", "size", `is its box: ${SIDES}`);
+    list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
+      const at = `colliders[${i}]`;
+      const ok = isObject2(c) && isPoint(c.centre) && (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
+      if (!ok)
+        bad(at, "collider", `must be a box (centre, size), a sphere (centre, radius) or a capsule (centre, radius, height), every number in metres within ${ITEM_LIMITS.metres}`);
+    });
+    const clips = object("clips", o.clips);
+    for (const [moment, clip] of Object.entries(clips)) {
+      if (!ITEM_MOMENTS.includes(moment))
+        warn2(`clips.${moment}`, "unknown", `isn't a moment (${ITEM_MOMENTS.join(", ")}), and is left out`);
+      else if (typeof clip !== "string" || !clipOk(moment, clip))
+        bad(`clips.${moment}`, "clip", moment === "rounds" ? "names an animation with one # for how many are left, at most 64 characters" : "names an animation in its model: letters, digits, spaces, dots, hyphens and _, at most 64");
+    }
+    for (const [path, v2, known] of [
+      ["behaviors", o.behaviors, ITEM_BEHAVIORS],
+      ["fits", o.fits, ITEM_FITS]
+    ]) {
+      list(path, v2, Infinity).forEach((b, i) => {
+        if (!known.includes(b))
+          warn2(`${path}[${i}]`, "unknown", `${JSON.stringify(b)} isn't one a reader knows (${known.join(", ")}), and is left out`);
+      });
+    }
+    if (o.use !== void 0 && o.use !== "anyone" && o.use !== "granted")
+      warn2("use", "unknown", "is anyone or granted; anything else is read as anyone");
+    if (o.guests !== void 0 && typeof o.guests !== "boolean")
+      warn2("guests", "unknown", "is false, or left out; anything else is read as left out");
+    if (o.script !== void 0) {
+      const why = fileProblem(o.script);
+      if (why)
+        bad("script", "file", why);
+    }
+    const soundsGiven = object("sounds", o.sounds);
+    const soundNames = Object.keys(soundsGiven);
+    if (soundNames.length > ITEM_LIMITS.sounds)
+      warn2("sounds", "too-many", `has ${soundNames.length}, and only the first ${ITEM_LIMITS.sounds} are read`);
+    for (const name of soundNames.slice(0, ITEM_LIMITS.sounds)) {
+      if (!PLAIN.test(name))
+        bad(`sounds.${name}`, "plain-name", "is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+      const why = fileProblem(soundsGiven[name]);
+      if (why)
+        bad(`sounds.${name}`, "file", why);
+    }
+    const sendsGiven = list("sends", o.sends, ITEM_LIMITS.sends);
+    sendsGiven.forEach((x, i) => {
+      const at = `sends[${i}]`;
+      if (!isObject2(x))
+        return bad(at, "send", "must be { name, model, size, \u2026 }");
+      if (typeof x.name !== "string" || !PLAIN.test(x.name))
+        bad(`${at}.name`, "plain-name", "is a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+      const why = fileProblem(x.model);
+      if (why)
+        bad(`${at}.model`, "file", why);
+      if (!isSize(x.size))
+        bad(`${at}.size`, "size", `is its box: ${SIDES}`);
+      for (const m of SEND_MOMENTS)
+        if (x[m] !== void 0 && (typeof x[m] !== "string" || !PLAIN.test(x[m])))
+          bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
+      if (x.trail !== void 0 && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail))
+        bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
+      for (const k of FLIGHT_KEYS)
+        if (x[k] !== void 0 && !flightOk(k, x[k]))
+          bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+    });
+    const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject2(x) ? x.name : void 0) : []);
+    const roundsOf = /* @__PURE__ */ new Set();
+    list("rounds", o.rounds, Infinity).forEach((r, i) => {
+      const at = `rounds[${i}]`;
+      if (!isObject2(r))
+        return bad(at, "rounds", "must be { of, count, reload?, every? }");
+      if (!sentNames.has(r.of))
+        bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
+      else if (roundsOf.has(r.of))
+        bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
+      roundsOf.add(r.of);
+      if (!roundsOk(r))
+        bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+    });
+    const plays = object("plays", o.plays);
+    for (const [moment, sound] of Object.entries(plays)) {
+      if (moment === "rounds" || !ITEM_MOMENTS.includes(moment)) {
+        warn2(`plays.${moment}`, "unknown", "isn't a moment a sound goes with, and is left out");
+        continue;
+      }
+      if (typeof sound !== "string" || !PLAIN.test(sound) || !isObject2(soundsGiven) || soundsGiven[sound] === void 0)
+        bad(`plays.${moment}`, "sound", "names one of its own sounds (sounds) by its plain word");
+    }
+    list("effects", o.effects, ITEM_LIMITS.sends).forEach((e, i) => {
+      if (!isObject2(e) || typeof e.of !== "string" || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
+        bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
+    });
+    const does = object("does", o.does);
+    for (const press of ["use", "second"])
+      cut(`does.${press}`, does[press], ITEM_LIMITS.label);
+    if (o.aim !== void 0) {
+      const a = o.aim;
+      if (!isObject2(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1))
+        bad("aim", "aim", `is { at: a point within ${ITEM_LIMITS.metres} m, zoom: more than 0 and at most 1 }`);
+    }
+    list("tints", o.tints, ITEM_LIMITS.tints).forEach((t, i) => {
+      if (!isObject2(t) || typeof t.slot !== "string" || !PLAIN.test(t.slot) || !cleanLine(t.label, ITEM_LIMITS.label) || typeof t.color !== "string" || !HEX2.test(t.color))
+        bad(`tints[${i}]`, "tint", 'is { slot: a plain word, label: a few words, color: "#rrggbb" }');
+    });
+    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+      const colliders = Array.isArray(o.colliders) ? o.colliders : [];
+      const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
+      if (o.grips !== void 0) {
+        if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips)
+          bad("grips", "grips", `is one grip, or two`);
+        else
+          o.grips.forEach((g, i) => {
+            if (!isObject2(g) || !ITEM_CLOSES.includes(g.close) || !box || !gripOk(g, box))
+              bad(`grips[${i}]`, "grip", `is { at, palm, fingers, close: ${ITEM_CLOSES.join(" | ")} }, at most ${ITEM_LIMITS.gripReach} m outside its box, its palm and fingers at least ${ITEM_LIMITS.gripApart}\xB0 apart`);
+          });
+      }
+      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
+        bad("carry", "carry", `is one of ${ITEM_CARRIES.join(", ")}`);
+      if (o.muzzle !== void 0 && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0))
+        bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
+    }
+    cut("license", o.license, 40);
+    return { errors, warnings };
+  }
+  function buildItem(o) {
+    if (itemProblems(o).errors.length)
+      return null;
+    const title = cleanLine(o.title, ITEM_LIMITS.title);
+    const model2 = cleanFile(o.model?.url, o.model?.sha256);
+    if (typeof o.d !== "string" || !NAME3.test(o.d) || !title || !model2 || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every(within))
+      return null;
+    const tags = [
+      ["d", o.d],
+      ["title", title]
+    ];
+    const summary = cleanLine(o.summary ?? "", ITEM_LIMITS.summary);
+    if (summary)
+      tags.push(["summary", summary]);
+    tags.push(["model", model2.url, "glb", model2.sha256]);
+    if (o.thumb) {
+      const thumb = cleanFile(o.thumb.url, o.thumb.sha256);
+      if (!thumb)
+        return null;
+      tags.push(["thumb", thumb.url, thumb.sha256]);
+    }
+    tags.push(["size", said(o.size)]);
+    for (const c of (o.colliders ?? []).slice(0, ITEM_LIMITS.colliders)) {
+      const tag2 = colliderTag(c);
+      if (!tag2)
+        return null;
+      tags.push(tag2);
+    }
+    for (const moment of ITEM_MOMENTS) {
+      const clip = o.clips?.[moment];
+      if (clip === void 0)
+        continue;
+      if (!clipOk(moment, clip))
+        return null;
+      tags.push(["clip", moment, clip]);
+    }
+    for (const b of ITEM_BEHAVIORS)
+      if (o.behaviors?.includes(b))
+        tags.push(["behavior", b]);
+    const fits = ITEM_FITS.filter((f) => o.fits?.includes(f));
+    if (fits.length)
+      tags.push(["fits", ...fits]);
+    if (o.use === "granted")
+      tags.push(["use", "granted"]);
+    if (o.guests === false)
+      tags.push(["guests", "no"]);
+    if (o.script) {
+      const script = cleanFile(o.script.url, o.script.sha256);
+      if (!script)
+        return null;
+      tags.push(["script", script.url, script.sha256]);
+    }
+    for (const [name, file] of Object.entries(o.sounds ?? {}).slice(0, ITEM_LIMITS.sounds)) {
+      const sound = cleanFile(file?.url, file?.sha256);
+      if (!PLAIN.test(name) || !sound)
+        return null;
+      tags.push(["sound", name, sound.url, sound.sha256]);
+    }
+    for (const s of (o.sends ?? []).slice(0, ITEM_LIMITS.sends)) {
+      const model3 = cleanFile(s?.model?.url, s?.model?.sha256);
+      if (!s || !PLAIN.test(s.name) || !model3 || !Array.isArray(s.size) || s.size.length !== 3 || !s.size.every(within))
+        return null;
+      const when = SEND_MOMENTS.filter((m) => s[m] !== void 0);
+      if (when.some((m) => !PLAIN.test(s[m])))
+        return null;
+      if (s.trail !== void 0 && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail))
+        return null;
+      if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k])))
+        return null;
+      tags.push(["sends", s.name, model3.url, "glb", model3.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
+    }
+    const sentNames = new Set((o.sends ?? []).map((x) => x.name));
+    const roundsOf = /* @__PURE__ */ new Set();
+    for (const r of o.rounds ?? []) {
+      if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r))
+        return null;
+      roundsOf.add(r.of);
+      tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`]]);
+    }
+    for (const moment of ITEM_MOMENTS) {
+      if (moment === "rounds")
+        continue;
+      const sound = o.plays?.[moment];
+      if (sound === void 0)
+        continue;
+      if (!PLAIN.test(sound) || !o.sounds?.[sound])
+        return null;
+      tags.push(["plays", moment, sound]);
+    }
+    for (const e of (o.effects ?? []).slice(0, ITEM_LIMITS.sends)) {
+      if (!e || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
+        return null;
+      tags.push(["effect", e.of, e.state, String(-e.take)]);
+    }
+    for (const press of ["use", "second"]) {
+      const label = cleanLine(o.does?.[press] ?? "", ITEM_LIMITS.label);
+      if (label)
+        tags.push(["does", press, label]);
+    }
+    if (o.aim) {
+      const ok = Array.isArray(o.aim.at) && o.aim.at.length === 3 && o.aim.at.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres) && typeof o.aim.zoom === "number" && o.aim.zoom > 0 && o.aim.zoom <= 1;
+      if (!ok)
+        return null;
+      tags.push(["aim", said(o.aim.at), said([o.aim.zoom])]);
+    }
+    for (const t of (o.tints ?? []).slice(0, ITEM_LIMITS.tints)) {
+      const label = cleanLine(t?.label ?? "", ITEM_LIMITS.label);
+      if (!t || !PLAIN.test(t.slot) || !label || !HEX2.test(t.color))
+        return null;
+      tags.push(["tint", t.slot, label, t.color]);
+    }
+    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+      const box = itemBox({ size: o.size, colliders: o.colliders ?? [] });
+      if (o.grips !== void 0 && (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips || !o.grips.every((g) => g && ITEM_CLOSES.includes(g.close) && gripOk(g, box))))
+        return null;
+      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
+        return null;
+      if (o.muzzle !== void 0 && !(itemPoint(o.muzzle) && nearItemBox(o.muzzle, box) && (o.sends?.length ?? 0) > 0))
+        return null;
+      for (const g of o.grips ?? [])
+        tags.push(gripTag(g));
+      if (o.carry)
+        tags.push(["carry", o.carry]);
+      if (o.muzzle)
+        tags.push(["muzzle", said(o.muzzle)]);
+    }
+    const license = cleanLine(o.license ?? "", 40);
+    if (license)
+      tags.push(["license", license]);
+    tags.push(["alt", `Item: ${title}`]);
+    return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
   }
   function parseItem(event) {
     if (!event || event.kind !== ITEM_KIND || !isHex64(event.pubkey) || !Array.isArray(event.tags))
@@ -8417,11 +8767,11 @@ ${roomName}`)));
   function parseWear(text2) {
     if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300)
       return null;
-    const [said2, colours, ...more] = text2.slice(5).split(" ");
+    const [said3, colours, ...more] = text2.slice(5).split(" ");
     if (more.length)
       return null;
-    const item = itemCoordinate(said2);
-    if (said2 && !item)
+    const item = itemCoordinate(said3);
+    if (said3 && !item)
       return null;
     const tints = colours === void 0 ? {} : parseTints(colours);
     return tints && (item || !colours) ? { item, tints } : null;
@@ -9176,6 +9526,20 @@ postMessage({ t: "started" });
       return false;
     return a === 127 || a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 169 && b === 254;
   }
+  function isTryingHost(hostname) {
+    const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1")
+      return true;
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(localhost|test)$/.test(h))
+      return true;
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (!m)
+      return false;
+    const [a, b, c, d] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    if ([a, b, c, d].some((n) => n > 255) || m.slice(1).some((p) => p.length > 1 && p.startsWith("0")))
+      return false;
+    return a === 192 && b === 168 || a === 10 || a === 172 && b >= 16 && b <= 31;
+  }
   function originOf(text2, most = 300) {
     if (typeof text2 !== "string" || text2.length > most)
       return null;
@@ -9774,31 +10138,31 @@ postMessage({ t: "started" });
     metAt = screenClock();
     addEventListener("message", (e) => {
       if (e.source !== window.parent) return;
-      const said2 = e.data;
-      if (!said2 || typeof said2 !== "object") return;
-      if (said2.nswp === "menu") {
-        if (menuHearer) menuHearer(said2);
-        else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push(said2);
+      const said3 = e.data;
+      if (!said3 || typeof said3 !== "object") return;
+      if (said3.nswp === "menu") {
+        if (menuHearer) menuHearer(said3);
+        else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push(said3);
         return;
       }
-      if (said2.nswp === "sign-in" && typeof said2.open === "boolean") {
-        const failed2 = !said2.open && said2.failed === true;
+      if (said3.nswp === "sign-in" && typeof said3.open === "boolean") {
+        const failed2 = !said3.open && said3.failed === true;
         if (failed2) {
           panelFailed = true;
           signInAt = null;
         }
-        if (panelOpen === said2.open && !failed2) return;
-        panelOpen = said2.open;
-        for (const fn of panelWatchers) fn(panelOpen, failed2, !said2.open && said2.allowed === true);
+        if (panelOpen === said3.open && !failed2) return;
+        panelOpen = said3.open;
+        for (const fn of panelWatchers) fn(panelOpen, failed2, !said3.open && said3.allowed === true);
         if (failed2) for (const fn of watchers) fn();
         return;
       }
-      if (said2.nswp !== "screen" || typeof said2.holds !== "boolean") return;
+      if (said3.nswp !== "screen" || typeof said3.holds !== "boolean") return;
       const was = `${holds}${filled}${signInAt}`;
       screenSpoken = true;
-      holds = said2.holds;
-      filled = said2.filled === true;
-      if (said2.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said2.signIn);
+      holds = said3.holds;
+      filled = said3.filled === true;
+      if (said3.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said3.signIn);
       if (was !== `${holds}${filled}${signInAt}`) for (const fn of watchers) fn();
     });
     let at = "/";
@@ -9853,12 +10217,12 @@ postMessage({ t: "started" });
   function currentSettings() {
     let out = cleanSettings(arrived);
     for (const now of parts.values()) {
-      let said2 = {};
+      let said3 = {};
       try {
-        said2 = cleanSettings(now());
+        said3 = cleanSettings(now());
       } catch {
       }
-      out = { ...out, ...said2, ...said2.sound || out.sound ? { sound: { ...out.sound, ...said2.sound } } : {} };
+      out = { ...out, ...said3, ...said3.sound || out.sound ? { sound: { ...out.sound, ...said3.sound } } : {} };
     }
     return cleanSettings(out);
   }
@@ -10025,14 +10389,14 @@ postMessage({ t: "started" });
     const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
     const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
-    let took = Object.values(sent.relays).filter((said2) => said2 === "ok").length;
+    let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
     const tried = [...first.relays];
     if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
       const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
         learnFrom(again.relays, now());
-        took += Object.values(again.relays).filter((said2) => said2 === "ok").length;
+        took += Object.values(again.relays).filter((said3) => said3 === "ok").length;
         tried.push(...rest);
       }
     }
@@ -10043,7 +10407,7 @@ postMessage({ t: "started" });
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
-        took = Object.values(last.relays).filter((said2) => said2 === "ok").length;
+        took = Object.values(last.relays).filter((said3) => said3 === "ok").length;
         tried.push(...batch);
       }
     }
@@ -10263,7 +10627,7 @@ postMessage({ t: "started" });
     const each = o.onEvent ? { onEvent: o.onEvent } : {};
     const got = await query(relays, filter, timeoutMs, each);
     learnFrom(got.relays, now());
-    if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said2) => said2 === "eose")) return got;
+    if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;
     const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -10334,7 +10698,7 @@ postMessage({ t: "started" });
         const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && now() - (book[k]?.asked ?? 0) > FRESH_MS).slice(0, AT_ONCE);
         if (wanted.length === 0) return;
         const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
-        const answered = !!got && Object.values(got.relays).some((said2) => said2 === "eose");
+        const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
         for (const e of got?.events ?? []) {
           if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
           const had = book[e.pubkey];
@@ -10580,9 +10944,9 @@ postMessage({ t: "started" });
     const mouse = matches("(any-pointer: fine)");
     return { touch, mouse, main: matches("(pointer: fine)") ? "desk" : "touch" };
   }
-  function formFor(said2, device) {
-    if (said2 === "touch" && device.touch) return "touch";
-    if (said2 === "desk" && device.mouse) return "desk";
+  function formFor(said3, device) {
+    if (said3 === "touch" && device.touch) return "touch";
+    if (said3 === "desk" && device.mouse) return "desk";
     return device.main;
   }
   var arrived2;
@@ -11007,6 +11371,13 @@ postMessage({ t: "started" });
     }
     return { bytes: null, wrong };
   }
+  async function fetchAtByHash(sha2562, url, opts = {}) {
+    if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false };
+    const most = opts.most ?? Infinity;
+    const bytes = await (opts.fetchBytes ?? ((u) => fetchWithin(u, most)))(url).catch(() => null);
+    if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
+    return { bytes: null, wrong: !!bytes };
+  }
 
   // packages/sdk/src/room.ts
   var PLAY_WORD = /^(shot|hit|did|st|tint):/;
@@ -11060,10 +11431,10 @@ postMessage({ t: "started" });
       return void 0;
     }
   }
-  function seenLook(member, said2) {
-    const look = said2?.look ?? generatedLook(member.pubkey);
+  function seenLook(member, said3) {
+    const look = said3?.look ?? generatedLook(member.pubkey);
     if (member.identity) return { ...look, mark: markFor(member.identity) };
-    if (said2 && claimsKey(said2.seed)) return { ...look, mark: markFor(member.pubkey) };
+    if (said3 && claimsKey(said3.seed)) return { ...look, mark: markFor(member.pubkey) };
     return look;
   }
   var PASS_TRIES = 4;
@@ -11506,9 +11877,9 @@ postMessage({ t: "started" });
               this.redraw(peer);
             }
           } else if (e.data.startsWith("look:")) {
-            const said2 = decodeLook(e.data.slice(5));
-            if (said2.ok) {
-              peer.said = said2.value;
+            const said3 = decodeLook(e.data.slice(5));
+            if (said3.ok) {
+              peer.said = said3.value;
               this.redraw(peer);
             }
           } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
@@ -11523,25 +11894,25 @@ postMessage({ t: "started" });
               this.emit("face", peer.member, emoji);
             }
           } else if (e.data.startsWith("size:")) {
-            const said2 = parseSize(e.data);
+            const said3 = parseSize(e.data);
             const now = Date.now();
             const was = peer.member.size;
-            const same = said2 === "" ? !was : !!said2 && !!was && said2.eye === was.eye && said2.reach === was.reach && said2.sitting === was.sitting;
-            if (said2 !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
+            const same = said3 === "" ? !was : !!said3 && !!was && said3.eye === was.eye && said3.reach === was.reach && said3.sitting === was.sitting;
+            if (said3 !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
               peer.sizeAt = now;
-              if (said2) peer.member.size = said2;
+              if (said3) peer.member.size = said3;
               else delete peer.member.size;
-              this.emit("size", peer.member, said2 || null);
+              this.emit("size", peer.member, said3 || null);
             }
           } else if (e.data.startsWith("hands:")) {
-            const said2 = parseHands(e.data);
+            const said3 = parseHands(e.data);
             const now = Date.now();
             const was = buildHands(peer.member.hands ?? null);
-            if (said2 && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
+            if (said3 && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
               peer.handsAt = now;
-              if (handsClosedAny(said2)) peer.member.hands = said2;
+              if (handsClosedAny(said3)) peer.member.hands = said3;
               else delete peer.member.hands;
-              this.emit("hands", peer.member, said2);
+              this.emit("hands", peer.member, said3);
             }
           } else if (e.data.startsWith("wear:")) {
             const worn = parseWear(e.data);
@@ -11552,7 +11923,8 @@ postMessage({ t: "started" });
               this.emit("wearing", peer.member, worn);
             }
           } else if (e.data.startsWith("hold:")) {
-            const item = itemCoordinate(e.data.slice(5));
+            const named2 = itemCoordinate(e.data.slice(5));
+            const item = isTryingItem(named2) ? "" : named2;
             if ((peer.member.holding ?? "") !== item) {
               if (item) peer.member.holding = item;
               else delete peer.member.holding;
@@ -11978,7 +12350,8 @@ postMessage({ t: "started" });
      * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
      */
     setHolding(item) {
-      const next = itemCoordinate(item);
+      const named2 = itemCoordinate(item);
+      const next = isTryingItem(named2) ? "" : named2;
       if (next === this.held) return;
       this.held = next;
       if (next) this.self.holding = next;
@@ -12005,8 +12378,8 @@ postMessage({ t: "started" });
       const next = buildSize(size);
       if (next === this.sized || next === "size:" && !this.sized) return;
       this.sized = next;
-      const said2 = parseSize(next);
-      if (said2) this.self.size = said2;
+      const said3 = parseSize(next);
+      if (said3) this.self.size = said3;
       else delete this.self.size;
       let left = 3;
       const say3 = () => {
@@ -12024,8 +12397,8 @@ postMessage({ t: "started" });
     setHands(hands2) {
       const next = buildHands(hands2);
       this.handsWant = next;
-      const said2 = parseHands(next);
-      if (handsClosedAny(said2)) this.self.hands = said2;
+      const said3 = parseHands(next);
+      if (handsClosedAny(said3)) this.self.hands = said3;
       else delete this.self.hands;
       this.sayHands();
     }
@@ -12055,8 +12428,8 @@ postMessage({ t: "started" });
       const next = buildWear(item, tints);
       if (next === this.worn || next === "wear:" && !this.worn) return;
       this.worn = next;
-      const said2 = parseWear(next);
-      if (said2?.item) this.self.wearing = said2;
+      const said3 = parseWear(next);
+      if (said3?.item) this.self.wearing = said3;
       else delete this.self.wearing;
       let left = 3;
       const say3 = () => {
@@ -12088,11 +12461,11 @@ postMessage({ t: "started" });
      * Say something of an item in play to everyone: a thing sent out, a hit, a sound, this visitor's state
      * (`buildShot`, `buildHit`, `buildDid`, `buildState` in the core). Anything that isn't one of those is not sent.
      */
-    tellPlay(said2) {
-      if (this.closed || typeof said2 !== "string" || said2.length > 200 || !PLAY_WORD.test(said2)) return;
-      if (said2.startsWith("tint:")) this.tints = said2;
-      this.tellAll(said2);
-      if (!said2.startsWith("did:")) setTimeout(() => !this.closed && this.tellAll(said2), 90);
+    tellPlay(said3) {
+      if (this.closed || typeof said3 !== "string" || said3.length > 200 || !PLAY_WORD.test(said3)) return;
+      if (said3.startsWith("tint:")) this.tints = said3;
+      this.tellAll(said3);
+      if (!said3.startsWith("did:")) setTimeout(() => !this.closed && this.tellAll(said3), 90);
     }
     setRecording(on3) {
       if (on3 === this.self.recording) return;
@@ -13530,9 +13903,9 @@ postMessage({ t: "started" });
         if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
         return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
       },
-      score(world2, board2, score, said2 = {}) {
+      score(world2, board2, score, said3 = {}) {
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
-        const more2 = { ...said2.title ? { title: said2.title } : {}, ...said2.format === "time" ? { format: "time" } : {} };
+        const more2 = { ...said3.title ? { title: said3.title } : {}, ...said3.format === "time" ? { format: "time" } : {} };
         return askAbout({ t: "score", id: `c${++n}`, world: world2, board: board2, score, ...more2 }, (reply) => reply.t === "signed" && isScoreAsked(reply.event, { pubkey, world: world2, board: board2, score, ...more2, origin: location.origin }) ? reply.event : null);
       },
       bagAdd(item, bag) {
@@ -14218,9 +14591,9 @@ postMessage({ t: "started" });
       const timer = setTimeout(() => ctl.abort(), 6e3);
       const res = await fetch(`${receipt.issuer.service}/entitlements/${encodeURIComponent(receipt.fulfillment)}/status`, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: ctl.signal }).finally(() => clearTimeout(timer));
       if (!res.ok) return "unknown";
-      const said2 = await res.json();
-      if (!said2 || typeof said2 !== "object") return "unknown";
-      return said2.revokedAt === void 0 || said2.revokedAt === null ? "stands" : "taken-back";
+      const said3 = await res.json();
+      if (!said3 || typeof said3 !== "object") return "unknown";
+      return said3.revokedAt === void 0 || said3.revokedAt === null ? "stands" : "taken-back";
     } catch {
       return "unknown";
     }
@@ -14346,10 +14719,10 @@ postMessage({ t: "started" });
     };
     const askAbout = async (r) => {
       asked2.set(r.fulfillment, now());
-      const said2 = await (opts.status ?? askService)(r).catch(() => "unknown");
-      if (said2 === "stands") keepGood(r.fulfillment, now());
-      if (said2 === "taken-back") takenBack.add(r.fulfillment);
-      return said2;
+      const said3 = await (opts.status ?? askService)(r).catch(() => "unknown");
+      if (said3 === "stands") keepGood(r.fulfillment, now());
+      if (said3 === "taken-back") takenBack.add(r.fulfillment);
+      return said3;
     };
     const take = async (r, mine) => {
       const last = Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3);
@@ -14358,16 +14731,16 @@ postMessage({ t: "started" });
       if (fresh) {
         openUp(r);
         if (!due) return;
-        const said3 = await askAbout(r);
+        const said4 = await askAbout(r);
         if (disposed || held2?.fulfillment !== r.fulfillment) return;
-        if (said3 === "taken-back") return shut("taken-back");
-        if (said3 === "unknown" && now() - Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3) >= GATE_TIMES.goodFor * 1e3) shut("unchecked");
+        if (said4 === "taken-back") return shut("taken-back");
+        if (said4 === "unknown" && now() - Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3) >= GATE_TIMES.goodFor * 1e3) shut("unchecked");
         return;
       }
-      const said2 = due ? await askAbout(r) : "unknown";
+      const said3 = due ? await askAbout(r) : "unknown";
       if (disposed || mine !== round2) return;
-      if (said2 === "stands") return openUp(r);
-      if (state !== "ending") shut(said2 === "taken-back" ? "taken-back" : "unchecked");
+      if (said3 === "stands") return openUp(r);
+      if (state !== "ending") shut(said3 === "taken-back" ? "taken-back" : "unchecked");
     };
     const look = async (ended = false) => {
       if (disposed || state === "free") return;
@@ -14408,7 +14781,7 @@ postMessage({ t: "started" });
       const filter = { kinds: [LISTING_KIND], authors: [...new Set(want2.map(listingSeller))], "#d": want2.map(name) };
       const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
       if (disposed) return;
-      const answered = !!got && Object.values(got.relays).some((said2) => said2 === "eose");
+      const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
       for (const l of want2) {
         const newest2 = (got?.events ?? []).filter((e) => e && e.kind === LISTING_KIND && e.pubkey === listingSeller(l) && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === name(l))).sort((a, b) => b.created_at - a.created_at)[0];
         if (!newest2) {
@@ -14471,7 +14844,7 @@ postMessage({ t: "started" });
       const filter = { kinds: [LIST_KIND], authors: [...new Set(lists2.subjects.flatMap(rootOf))], "#d": lists2.subjects.flatMap((s) => scopes.map((scope) => listD(scope, s))) };
       const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
       if (disposed) return;
-      const answered = !!got && Object.values(got.relays).some((said2) => said2 === "eose");
+      const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
       applyLists(got?.events ?? [], answered);
       clearTimeout(listTimer);
       if (answered) listRetries = 0;
@@ -15195,13 +15568,13 @@ postMessage({ t: "started" });
         }
       },
       means(list) {
-        const said2 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
-        const set = { said: said2, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+        const said3 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
+        const set = { said: said3, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
         sets.add(set);
         tend();
         let gone = false;
         return {
-          said: said2,
+          said: said3,
           on(meaning, fn) {
             if (!isMeaning(meaning) || gone) return () => {
             };
@@ -15248,7 +15621,7 @@ postMessage({ t: "started" });
   function createOffers(host, now = () => Date.now()) {
     const startedAt = now();
     const queue2 = [];
-    const said2 = /* @__PURE__ */ new Set();
+    const said3 = /* @__PURE__ */ new Set();
     const declined = /* @__PURE__ */ new Set();
     let next = 1;
     const padsTaken = /* @__PURE__ */ new Set();
@@ -15302,8 +15675,8 @@ postMessage({ t: "started" });
       );
       const key = `${e.kind}
 ${e.o.says}`;
-      if (!said2.has(key)) {
-        said2.add(key);
+      if (!said3.has(key)) {
+        said3.add(key);
         host.say(e.o.says);
       }
     };
@@ -15495,7 +15868,7 @@ ${e.o.says}`;
     let opts = null;
     let posts = [];
     let loading4 = false;
-    let said2 = "";
+    let said3 = "";
     let version = 0;
     let count3 = 0;
     let asked2 = 0;
@@ -15513,7 +15886,7 @@ ${e.o.says}`;
         opts = next;
         posts = [];
         loading4 = false;
-        said2 = "";
+        said3 = "";
         asked2 = 0;
         bump2();
       },
@@ -15522,7 +15895,7 @@ ${e.o.says}`;
         opts = null;
         posts = [];
         loading4 = false;
-        said2 = "";
+        said3 = "";
         bump2();
       },
       opened() {
@@ -15534,7 +15907,7 @@ ${e.o.says}`;
         void mine.load().catch(() => null).then((got) => {
           if (opts !== mine) return;
           loading4 = false;
-          if (!got) said2 = "Your earlier posts couldn't be fetched just now.";
+          if (!got) said3 = "Your earlier posts couldn't be fetched just now.";
           else {
             const seen = new Set(posts.map((p) => p.key));
             for (const p of got) {
@@ -15555,13 +15928,13 @@ ${e.o.says}`;
         if (!words2) return null;
         const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
         posts.unshift(post);
-        said2 = "";
+        said3 = "";
         bump2();
         void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
           if (opts !== mine) return;
           post.state = how.ok ? "out" : "failed";
           if (how.ok && how.id) post.id = how.id;
-          said2 = how.said;
+          said3 = how.said;
           bump2();
         });
         return null;
@@ -15572,13 +15945,13 @@ ${e.o.says}`;
         if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
         const id2 = post.id;
         post.state = "removing";
-        said2 = "";
+        said3 = "";
         bump2();
         void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
           if (opts !== mine) return;
           if (how.ok) posts = posts.filter((p) => p !== post);
           else post.state = "out";
-          said2 = how.said;
+          said3 = how.said;
           bump2();
         });
         return null;
@@ -15587,7 +15960,7 @@ ${e.o.says}`;
         const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
         const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
         const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said2, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
       }
     };
   }
@@ -15605,7 +15978,7 @@ ${e.o.says}`;
   function createUiLetters(changed, now = () => Date.now()) {
     let opts = null;
     let waiting3 = [];
-    let said2 = "";
+    let said3 = "";
     let version = 0;
     let count3 = 0;
     const bump2 = () => {
@@ -15616,14 +15989,14 @@ ${e.o.says}`;
       attach(next) {
         opts = next;
         waiting3 = [];
-        said2 = "";
+        said3 = "";
         bump2();
       },
       detach() {
         if (!opts) return;
         opts = null;
         waiting3 = [];
-        said2 = "";
+        said3 = "";
         bump2();
       },
       touch: bump2,
@@ -15637,13 +16010,13 @@ ${e.o.says}`;
         if (!words2) return null;
         const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
         waiting3.push(line3);
-        said2 = "";
+        said3 = "";
         bump2();
         void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
           if (opts !== mine) return;
           if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
           else line3.state = "failed";
-          said2 = how.said;
+          said3 = how.said;
           bump2();
         });
         return null;
@@ -15656,7 +16029,7 @@ ${e.o.says}`;
           title: name ? `${name}, privately` : "Private messages",
           with: name,
           lines,
-          said: said2,
+          said: said3,
           lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
           limit: MESSAGE_LIMITS.chars,
           version
@@ -54134,6 +54507,24 @@ void main() {
     const described = /* @__PURE__ */ new Map();
     const settled = /* @__PURE__ */ new Map();
     const keep6 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
+    const host = opts.host ?? (() => typeof location === "undefined" ? "" : location.hostname);
+    const tried = /* @__PURE__ */ new Map();
+    if (opts.trying?.length && isTryingHost(host())) {
+      for (const input of opts.trying) {
+        const item = tryingItem(input);
+        if (item && !tried.has(item.id)) tried.set(item.id, item);
+      }
+    }
+    const ownFiles = /* @__PURE__ */ new Set();
+    for (const item of tried.values()) {
+      const named2 = [item.model, item.thumb, item.script, ...Object.values(item.sounds), ...item.sends.map((x) => x.model)];
+      for (const f of named2) {
+        try {
+          if (f && new URL(f.url).hostname === host()) ownFiles.add(`${f.sha256} ${f.url}`);
+        } catch {
+        }
+      }
+    }
     const newest2 = /* @__PURE__ */ new Map();
     const changes = /* @__PURE__ */ new Set();
     const changed = (coordinate2) => {
@@ -54172,7 +54563,8 @@ void main() {
     const file = (named2, most) => {
       let got = files2.get(named2.sha256);
       if (!got) {
-        const asking = fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes, wrong }) => {
+        const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
+        const asking = (ownFiles.has(`${named2.sha256} ${named2.url}`) ? fetchAtByHash(named2.sha256, named2.url, { most, ...fetchBytes }) : fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...fetchBytes })).then(({ bytes, wrong }) => {
           if (bytes) refused.delete(named2.sha256);
           else if (keptElsewhere(named2.url)) refused.add(named2.sha256);
           else if (!wrong) forgetSoon(files2, named2.sha256, asking);
@@ -54205,6 +54597,7 @@ void main() {
       describe(coordinateIn) {
         const coordinate2 = itemCoordinate(coordinateIn);
         if (!coordinate2) return Promise.resolve(null);
+        if (isTryingItem(coordinate2)) return Promise.resolve(tried.get(coordinate2) ?? null);
         let found2 = described.get(coordinate2);
         if (!found2) {
           const [, maker, ...rest] = coordinate2.split(":");
@@ -54253,7 +54646,11 @@ void main() {
         }
         return found2;
       },
-      known: (coordinate2) => settled.get(itemCoordinate(coordinate2)) ?? null,
+      known: (coordinateIn) => {
+        const coordinate2 = itemCoordinate(coordinateIn);
+        return isTryingItem(coordinate2) ? tried.get(coordinate2) ?? null : settled.get(coordinate2) ?? null;
+      },
+      trying: () => [...tried.values()],
       onChange(fn) {
         changes.add(fn);
         return () => void changes.delete(fn);
@@ -54520,8 +54917,8 @@ void main() {
     });
     const sideOf = (s) => s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : null;
     const slotOf = (side) => {
-      const said2 = slots.findIndex((s) => sideOf(s) === side);
-      const i = said2 >= 0 ? said2 : slots.every((s) => sideOf(s) === null) ? side === "left" ? 0 : 1 : -1;
+      const said3 = slots.findIndex((s) => sideOf(s) === side);
+      const i = said3 >= 0 ? said3 : slots.every((s) => sideOf(s) === null) ? side === "left" ? 0 : 1 : -1;
       return i >= 0 ? slots[i] : void 0;
     };
     return {
@@ -56955,8 +57352,8 @@ if (fuv.x <= 1.0) {
       own2.painted = clock;
     };
     const sayState = () => {
-      const said2 = buildState({ name: "health", value: own2.value, full: own2.full });
-      if (said2 && o.me()) o.tell(said2);
+      const said3 = buildState({ name: "health", value: own2.value, full: own2.full });
+      if (said3 && o.me()) o.tell(said3);
       paintOwn();
       own2.shownUntil = clock + 2.5;
       o.onChange?.();
@@ -56980,9 +57377,9 @@ if (fuv.x <= 1.0) {
       lastTake.set(`${item2.id}:${name}`, chosen);
       return chosen;
     };
-    const hear = (item2, said2, at) => {
-      if (!said2 || !o.sounds || !active()) return;
-      const name = take(item2, said2);
+    const hear = (item2, said3, at) => {
+      if (!said3 || !o.sounds || !active()) return;
+      const name = take(item2, said3);
       void soundOf(item2, name).then((sound) => {
         if (!sound || !o.sounds) return;
         if (!at) return o.sounds.playForeign(sound);
@@ -57192,8 +57589,8 @@ if (fuv.x <= 1.0) {
       const me = self2();
       taken++;
       const effect = thing.item.effects.find((e) => e.of === thing.shot.name && e.state === "health");
-      const said2 = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
-      if (said2) o.tell(said2);
+      const said3 = buildHit({ by: thing.by, id: thing.shot.id, at: [at.x - me.feet.x, at.y - me.feet.y, at.z - me.feet.z] });
+      if (said3) o.tell(said3);
       thing.landedAt ?? (thing.landedAt = thing.t);
       toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: at.toArray(), on: o.me() ?? "", object: null, part: partOf(thing, headMiddle(o.camera.getWorldPosition(new Vector3()), o.camera.getWorldQuaternion(new Quaternion()))), how: "said" });
       hear(thing.item, thing.send.strikes, null);
@@ -57340,12 +57737,12 @@ if (fuv.x <= 1.0) {
     let pointed = null;
     const wall = () => typeof performance !== "undefined" ? performance.now() : Date.now();
     const aim = (lift, spread = 0) => {
-      const said2 = o.aim?.();
+      const said3 = o.aim?.();
       let from;
       let to;
       const tapped = pointed && wall() < pointed.until ? pointed.to : null;
       pointed = null;
-      if (said2) ({ from, to } = said2);
+      if (said3) ({ from, to } = said3);
       else if (tapped || o.sighting?.()) {
         const q2 = o.camera.getWorldQuaternion(new Quaternion());
         const eye2 = o.camera.getWorldPosition(new Vector3());
@@ -57393,14 +57790,14 @@ if (fuv.x <= 1.0) {
       if (ask.ask === "play") {
         if (!item.sounds[ask.name]) return;
         hear(item, ask.name, null);
-        const said3 = buildDid({ kind: "sound", name: ask.name });
-        if (said3 && o.me()) o.tell(said3);
+        const said4 = buildDid({ kind: "sound", name: ask.name });
+        if (said4 && o.me()) o.tell(said4);
         return;
       }
       if (ask.ask === "clip") {
         animate(item, model2, ask.name);
-        const said3 = buildDid({ kind: "clip", name: ask.name });
-        if (said3 && o.me()) o.tell(said3);
+        const said4 = buildDid({ kind: "clip", name: ask.name });
+        if (said4 && o.me()) o.tell(said4);
         return;
       }
       const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
@@ -57424,12 +57821,12 @@ if (fuv.x <= 1.0) {
       }
       const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
       const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
-      const said2 = buildShot(shot);
-      const read6 = said2 ? parseShot(said2) : null;
-      if (!said2 || !read6) return;
+      const said3 = buildShot(shot);
+      const read6 = said3 ? parseShot(said3) : null;
+      if (!said3 || !read6) return;
       sent++;
       void launch(o.me() ?? "", item, read6);
-      if (o.me()) o.tell(said2);
+      if (o.me()) o.tell(said3);
       moment("use");
       countSent(o.me() ?? "");
       if (stock) {
@@ -57622,8 +58019,8 @@ if (fuv.x <= 1.0) {
       get health() {
         return { value: own2.value, full: own2.full };
       },
-      heard(from, said2) {
-        const hitWord = said2.startsWith("hit:");
+      heard(from, said3) {
+        const hitWord = said3.startsWith("hit:");
         if (!active() || muted(from)) {
           if (hitWord) hitsSeen[active() ? "muted" : "away"]++;
           return;
@@ -57633,7 +58030,7 @@ if (fuv.x <= 1.0) {
           if (hitWord) hitsSeen.unknown++;
           return;
         }
-        const state = parseState(said2);
+        const state = parseState(said3);
         if (state) {
           let shown4 = bars.get(from);
           if (!shown4) {
@@ -57651,7 +58048,7 @@ if (fuv.x <= 1.0) {
           repaint(shown4.sprite, (g, cw, ch) => paintHealth(g, cw, ch, { value: Math.min(shown4.value, shown4.full), full: shown4.full, accent: accent(), down: shown4.value === 0, heart: false }));
           return;
         }
-        const hit = parseHit(said2);
+        const hit = parseHit(said3);
         if (hit) {
           const here = things.find((t) => t.by === hit.by && t.shot.id === hit.id);
           const thing = here ?? goneThings.get(`${hit.by}:${hit.id}`)?.thing;
@@ -57687,8 +58084,8 @@ if (fuv.x <= 1.0) {
         }
         if (!person.holding) return;
         if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
-        const did = parseDid(said2);
-        const shot = did ? null : parseShot(said2);
+        const did = parseDid(said3);
+        const shot = did ? null : parseShot(said3);
         if (!did && !shot) return;
         if (shot) {
           let rate = rates.get(from);
@@ -57975,8 +58372,8 @@ if (fuv.x <= 1.0) {
         }
         const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
         const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
-        const said2 = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
-        const read6 = said2 ? parseShot(said2) : null;
+        const said3 = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
+        const read6 = said3 ? parseShot(said3) : null;
         if (!read6) return false;
         void launch(id2, e.item, read6);
         countSent(id2);
@@ -58031,15 +58428,15 @@ if (fuv.x <= 1.0) {
     reportSettings(
       "ownSize",
       () => ownSizeOn === false ? { ownSize: false } : {},
-      (said2) => void (typeof said2.ownSize === "boolean" && said2.ownSize !== ownSizeOn && setDrawnAtOwnSize(said2.ownSize))
+      (said3) => void (typeof said3.ownSize === "boolean" && said3.ownSize !== ownSizeOn && setDrawnAtOwnSize(said3.ownSize))
     );
     reportSettings(
       "size",
       () => ownSizeOn === false ? { size: "" } : keptSize() ? { size: keptSize() } : {},
       // Their own client says their size: from a reading in the world before, or another of its pages.
-      (said2) => {
-        if (said2.size === "") return void keepSize(null);
-        if (said2.size && ownSizeOn !== false) keepSize(said2.size);
+      (said3) => {
+        if (said3.size === "") return void keepSize(null);
+        if (said3.size && ownSizeOn !== false) keepSize(said3.size);
       }
     );
     return ownSizeOn;
@@ -58176,7 +58573,7 @@ if (fuv.x <= 1.0) {
     let since = 0;
     let lastEye = null;
     let counted = 0;
-    let said2 = from;
+    let said3 = from;
     let saidAt = -Infinity;
     const fns = /* @__PURE__ */ new Set();
     const tilt = (q2) => {
@@ -58233,14 +58630,14 @@ if (fuv.x <= 1.0) {
         });
         const now = reading();
         if (!now) return;
-        const differs = !said2 || Math.abs(now.eye - said2.eye) > R.changeMetres || Math.abs(now.reach - said2.reach) > R.changeMetres || now.sitting !== said2.sitting;
+        const differs = !said3 || Math.abs(now.eye - said3.eye) > R.changeMetres || Math.abs(now.reach - said3.reach) > R.changeMetres || now.sitting !== said3.sitting;
         if (!differs || clock - saidAt < R.changeSeconds) return;
-        said2 = now;
+        said3 = now;
         saidAt = clock;
         for (const fn of [...fns]) fn(now);
       },
       get size() {
-        return said2;
+        return said3;
       },
       onChange(fn) {
         fns.add(fn);
@@ -58604,15 +59001,15 @@ if (fuv.x <= 1.0) {
     let mineTints = {};
     let myHat = null;
     let wearTurn = Promise.resolve();
-    const heardTints = (a, said2) => {
+    const heardTints = (a, said3) => {
       const described = a?.heldItem ? d.items?.known(a.heldItem) : null;
-      const tints = parseTints(said2);
+      const tints = parseTints(said3);
       if (!a || !tints) return;
       a.tints = described ? cleanTints(described, tints) : tints;
       if (described && a.held) applyTints(a.held, described, a.tints);
     };
     const sayTints = () => {
-      if (mine) session2?.tellPlay(buildTints(mineTints));
+      if (mine && !isTryingItem(mine)) session2?.tellPlay(buildTints(mineTints));
     };
     const askedScript = { sha: "" };
     const itemMutes = /* @__PURE__ */ new Set();
@@ -58753,7 +59150,8 @@ if (fuv.x <= 1.0) {
       // person left out of this list at that moment had every hit they said in it dropped unheard.
       people: () => [...avatars.values()].filter((a) => a.target && a.placed && !hiddenAll).map((a) => ({ pubkey: a.member.pubkey, head: a.head.getWorldPosition(new Vector3()), turn: a.head.getWorldQuaternion(new Quaternion()), body: a.torso, over: a.head, root: a.root, holding: a.heldItem ?? "", held: a.held ?? null })),
       itemsMuted: (pubkey) => itemMutes.has(pubkey),
-      tell: (said2) => session2?.tellPlay(said2),
+      // Nothing an unsigned item tried here does is said to the room: only its builder sees it (TRYING_MAKER).
+      tell: (said3) => void (!isTryingItem(mine) && session2?.tellPlay(said3)),
       tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
       presenting: () => d.renderer.xr.isPresenting,
       sighting: () => d.sighting ? d.sighting() : sightK > 0.5,
@@ -58843,17 +59241,17 @@ if (fuv.x <= 1.0) {
       for (const m of gone) if (m.userData.nswpTint) m.dispose();
       delete a.worn;
     };
-    const showWorn = async (a, said2) => {
+    const showWorn = async (a, said3) => {
       if (!a) return;
-      a.wornSaid = said2;
+      a.wornSaid = said3;
       takeOffHat(a);
-      const item = said2?.item ?? "";
+      const item = said3?.item ?? "";
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
-      if (!described || a.wornSaid !== said2 || !canBeWorn(described) || described.use === "granted") return;
+      if (!described || a.wornSaid !== said3 || !canBeWorn(described) || described.use === "granted") return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
-      const got = await d.items.worn(described, cleanTints(described, said2.tints));
-      if (!got.ok || a.wornSaid !== said2 || !avatars.has(a.member.pubkey)) return;
+      const got = await d.items.worn(described, cleanTints(described, said3.tints));
+      if (!got.ok || a.wornSaid !== said3 || !avatars.has(a.member.pubkey)) return;
       a.worn = { model: got.model, clips: got.clips, idle: described.clips.idle ?? "idle" };
       putOnHat(a);
       changed();
@@ -59394,7 +59792,7 @@ if (fuv.x <= 1.0) {
       });
       if (sizeToldRoom) s.setSize(sizeToldRoom);
       s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
-      s.on("play", (m, said2) => said2.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said2) : play2?.heard(m.pubkey, said2));
+      s.on("play", (m, said3) => said3.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said3) : play2?.heard(m.pubkey, said3));
       sayTints();
       s.on("look", (m, look2) => {
         const a = avatars.get(m.pubkey);
@@ -59587,7 +59985,7 @@ if (fuv.x <= 1.0) {
           session2?.setHolding(item);
           sayTints();
           await play2?.held(described, model2);
-          return { ok: true, said: `You are holding ${described.title}. People here can see it.` };
+          return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
         };
         const result = holdTurn.then(turn, turn);
         holdTurn = result.then(() => changed(), () => changed());
@@ -60000,20 +60398,20 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/engine-presence.ts
-  var said = { rule: "none", scripts: false, relays: void 0, lists: {} };
+  var said2 = { rule: "none", scripts: false, relays: void 0, lists: {} };
   var store = null;
   var presence = null;
   var arrivedBy = null;
   var watchers7 = /* @__PURE__ */ new Set();
   function engineItemStore() {
-    return store ?? (store = createItems(said.relays?.length ? { relays: said.relays } : {}));
+    return store ?? (store = createItems(said2.relays?.length ? { relays: said2.relays } : {}));
   }
   function engineAllowsItems(rule, scripts, relays, lists2 = {}) {
-    said.rule = cleanItemsRule(rule);
-    said.scripts = scripts;
-    said.lists = cleanItemLists(lists2).lists;
-    if (relays?.length && !store) said.relays = relays;
-    return said.rule;
+    said2.rule = cleanItemsRule(rule);
+    said2.scripts = scripts;
+    said2.lists = cleanItemLists(lists2).lists;
+    if (relays?.length && !store) said2.relays = relays;
+    return said2.rule;
   }
   function onEnginePresence(fn) {
     watchers7.add(fn);
@@ -60062,10 +60460,10 @@ if (fuv.x <= 1.0) {
       },
       controllers: [],
       items: shapeless,
-      itemsRule: () => said.rule,
-      itemLists: () => said.lists,
+      itemsRule: () => said2.rule,
+      itemLists: () => said2.lists,
       get itemScripts() {
-        return said.scripts;
+        return said2.scripts;
       },
       sounds: sounds2,
       theme: () => ({ accent: controls2.theme.accent, motion: controls2.theme.motion }),
@@ -60089,17 +60487,17 @@ if (fuv.x <= 1.0) {
     return presence;
   }
   function entryPlace(json) {
-    let said2 = {};
+    let said3 = {};
     try {
-      said2 = typeof json === "string" ? JSON.parse(json) : {};
+      said3 = typeof json === "string" ? JSON.parse(json) : {};
     } catch {
-      said2 = {};
+      said3 = {};
     }
-    const given = (Array.isArray(said2.places) ? said2.places : []).filter(
+    const given = (Array.isArray(said3.places) ? said3.places : []).filter(
       (p) => !!p && typeof p === "object" && Array.isArray(p.position) && p.position.length === 3 && p.position.every((n) => typeof n === "number" && Number.isFinite(n)) && typeof p.yaw === "number"
     );
     if (!given.length) return JSON.stringify({ index: -1, place: null });
-    const least = typeof said2.least === "number" && Number.isInteger(said2.least) && said2.least > 0 && said2.least <= 64 ? said2.least : ENTRY_PLACES_LEAST;
+    const least = typeof said3.least === "number" && Number.isInteger(said3.least) && said3.least > 0 && said3.least <= 64 ? said3.least : ENTRY_PLACES_LEAST;
     const places = entryPlaces({ ...given[0], places: given.slice(1) }, least);
     arrivedBy = places;
     const others = (presence?.info() ?? []).flatMap((p) => Array.isArray(p.head) && p.head.length === 3 ? [[p.head[0], p.head[2]]] : []);
@@ -60743,10 +61141,10 @@ if (fuv.x <= 1.0) {
     }
     let named2 = /* @__PURE__ */ new Map();
     const makePicture = opts.picture ?? bitmapOf;
-    const said2 = /* @__PURE__ */ new Map();
+    const said3 = /* @__PURE__ */ new Map();
     const making = /* @__PURE__ */ new Map();
     const want2 = (key, from) => {
-      if (!from || said2.get(key) === from || making.get(key) === from) return;
+      if (!from || said3.get(key) === from || making.get(key) === from) return;
       making.set(key, from);
       const done = () => void (making.get(key) === from && making.delete(key));
       void makePicture(from).then(
@@ -60754,7 +61152,7 @@ if (fuv.x <= 1.0) {
           done();
           if (!picture2 || !has || !open3 || making.has(key)) return;
           above2.say({ picture: picture2, id: key });
-          said2.set(key, from);
+          said3.set(key, from);
         },
         done
       );
@@ -60783,7 +61181,7 @@ if (fuv.x <= 1.0) {
         named2 = rowsOf(world2);
         above2.say({ world: world2 });
         const cards = new Set(world2.sections.filter((s) => s.card).map((s) => `${MENU_CARD_PICTURE}${s.id}`));
-        for (const key of [...said2.keys()]) if (!named2.has(key) && !cards.has(key)) said2.delete(key);
+        for (const key of [...said3.keys()]) if (!named2.has(key) && !cards.has(key)) said3.delete(key);
       }
       picturesOf(view2);
       reportBack();
@@ -60931,7 +61329,7 @@ if (fuv.x <= 1.0) {
         tabAbove = word.open ? word.tab ?? null : null;
         if (word.open === open3) return void turnFor();
         open3 = word.open;
-        said2.clear();
+        said3.clear();
         making.clear();
         controls2.signal(open3 ? "menuOpen" : "menuClose");
         turnFor();
@@ -61702,14 +62100,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barDrawn = "";
     const rows = el("div", { class: "rows" });
     const note = el("p", { class: "note" });
-    const said2 = el("p", { class: "note said", hidden: "" });
+    const said3 = el("p", { class: "note said", hidden: "" });
     const close = el("button", { class: "close", type: "button" }, "Close");
     const pinWords = el("span");
     const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
     const foot = el("div", { class: "foot" }, pinIt, close);
     const room3 = el("div", { class: "room", "aria-hidden": "true" });
     const measure = el("div", { class: "measure", "aria-hidden": "true", inert: "" });
-    const sheet = el("section", { class: "sheet glass", role: "dialog", "aria-label": "Menu", hidden: "" }, tabbar, rows, note, said2, room3, foot);
+    const sheet = el("section", { class: "sheet glass", role: "dialog", "aria-label": "Menu", hidden: "" }, tabbar, rows, note, said3, room3, foot);
     const chatTitle = el("b");
     const chatWhose = el("p", { class: "whose", hidden: "" });
     const tabRoom = el("button", { type: "button", class: "tab", role: "tab" }, "Room chat");
@@ -62278,7 +62676,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       sheet.style.maxHeight = "none";
       const wide = Math.round(across);
       measure.style.width = `${across}px`;
-      const here = tallOf(rows, note, said2);
+      const here = tallOf(rows, note, said3);
       const around = sheet.getBoundingClientRect().height - here;
       const at = placeOf(wide);
       let most = here;
@@ -62623,8 +63021,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (fresh && about) rows.scrollTop = 0;
       rows.hidden = !current?.items.length && !current?.card;
       note.textContent = current?.note ?? "";
-      said2.hidden = !current?.said;
-      said2.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
+      said3.hidden = !current?.said;
+      said3.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
       sheet.hidden = !open3;
       outside.hidden = !open3;
       if (open3 ? says.parentElement !== sheet : says.parentElement === sheet) {
@@ -63013,15 +63411,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return JSON.stringify({ ok: true, code: "", domain: c.value.registrableDomain ?? c.value.hostname, prefix: c.value.hostPrefix, host: c.value.hostname });
   }
   function offers2(world2) {
-    let said2 = {};
+    let said3 = {};
     try {
       const read6 = JSON.parse(typeof world2 === "string" ? world2 : "");
-      if (read6 && typeof read6 === "object") said2 = read6;
+      if (read6 && typeof read6 === "object") said3 = read6;
     } catch {
     }
     const words2 = (list) => Array.isArray(list) ? list.filter((w) => typeof w === "string") : [];
-    const items2 = typeof said2.items === "string" && ITEM_RULES.includes(said2.items) ? said2.items : void 0;
-    const lines = worldOffers({ modes: words2(said2.modes), capabilities: words2(said2.capabilities), ...items2 ? { items: items2 } : {}, ...said2.access ? { access: said2.access } : {}, ...said2.byInvitation === true ? { byInvitation: true } : {} });
+    const items2 = typeof said3.items === "string" && ITEM_RULES.includes(said3.items) ? said3.items : void 0;
+    const lines = worldOffers({ modes: words2(said3.modes), capabilities: words2(said3.capabilities), ...items2 ? { items: items2 } : {}, ...said3.access ? { access: said3.access } : {}, ...said3.byInvitation === true ? { byInvitation: true } : {} });
     return JSON.stringify(lines.map((o) => ({ ...o, ...o.onDoor ? { icon: ICONS[OFFER_ICONS[o.id]] } : {} })));
   }
   var early = null;
@@ -63625,7 +64023,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const noteX = 1 + SHEET_LOOK.note.inset;
     const note = nLines.length ? { id: "note", kind: "note", x: noteX, y, w: noteW, h: noteH(nLines), lines: nLines } : null;
     if (note) y += note.h;
-    const said2 = sLines.length ? { id: "said", kind: "said", x: noteX, y, w: noteW, h: noteH(sLines), lines: sLines } : null;
+    const said3 = sLines.length ? { id: "said", kind: "said", x: noteX, y, w: noteW, h: noteH(sLines), lines: sLines } : null;
     const F = SHEET_LOOK.foot;
     const pinWords = section?.pinned ? "On your bar. Take it off" : view2.pinsFull ? "Your bar is full" : "Keep this tab on your bar";
     const pinH = 2 + 2 * F.pin.pad[0] + Math.max(F.pin.icon, F.pin.text * S * scale * LH);
@@ -63645,7 +64043,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rowsContent: 1 + 2 * SHEET_LOOK.rows.pad + here.r.height,
       rows,
       note,
-      said: said2,
+      said: said3,
       says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * SHEET_LOOK.rows.pad, h: saysH },
       pin,
       close
@@ -63828,8 +64226,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     for (const n of [L2.note, L2.said]) {
       if (!n?.lines) continue;
-      const said2 = n.kind === "said";
-      g.fillStyle = said2 ? ink(0.3) : acc(SHEET_LOOK.note.edge);
+      const said3 = n.kind === "said";
+      g.fillStyle = said3 ? ink(0.3) : acc(SHEET_LOOK.note.edge);
       g.fillRect(n.x, n.y, 2, n.h);
       n.lines.forEach((line3, i) => textAt(line3, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
     }
@@ -64542,11 +64940,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (open2 && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
       const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k } : void 0;
-      const said2 = pressMenu(controls2, d, ask.press, { ...where ? { at: where } : {}, measure: m.measure, section: () => d.section, setSection: (id2) => {
+      const said3 = pressMenu(controls2, d, ask.press, { ...where ? { at: where } : {}, measure: m.measure, section: () => d.section, setSection: (id2) => {
         d.section = id2;
         d.rowsScroll = 0;
       } });
-      if (said2 === "close") setOpen(false);
+      if (said3 === "close") setOpen(false);
     }
     if (presenting && !asked) {
       asked = true;
@@ -64974,6 +65372,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
   }
   var PAGE2 = 24;
+  var TRYING_WORDS = "Not published: seen only by you, on this machine.";
   function itemIn(text2) {
     if (typeof text2 !== "string") return "";
     const plain = itemCoordinate(/37303:[0-9a-f]{64}:[a-z0-9][a-z0-9-]{0,63}/.exec(text2)?.[0]);
@@ -65087,7 +65486,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const me = opts.me();
       const inBag = !!me && (bag.items() ?? []).includes(item);
       if (opts.wear && !items2.known(item)) await items2.describe(item);
-      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag ? Promise.resolve(null) : bagIt(item, me)]);
+      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : bagIt(item, me)]);
       say3(bagged ? `${done.said} ${bagged}` : done.said);
       refresh();
     };
@@ -65123,9 +65522,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       "pinnedItems",
       () => pinned ? { pinnedItems: pinned } : {},
       // Their own client says what they keep there now: taken as their own press would be.
-      (said2) => {
-        if (!said2.pinnedItems) return;
-        setPinned(said2.pinnedItems);
+      (said3) => {
+        if (!said3.pinnedItems) return;
+        setPinned(said3.pinnedItems);
         refresh();
       }
     );
@@ -65239,9 +65638,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const tints = bag.tints(item.id);
           return {
             title: item.title,
-            tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : "Offered here",
+            tag: opts.holding() === item.id ? "In your hand" : wearing() === item.id ? "On your head" : !allowedHere(item.id) ? ITEM_REFUSED_WORDS : has?.includes(item.id) ? "In your bag" : isTryingItem(item.id) ? "Trying" : "Offered here",
             proven: false,
-            sub: `Made by ${item.maker.slice(0, 8)}\u2026`,
+            sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
             copy: item.id,
             // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
             text: items2.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
@@ -65256,6 +65655,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           };
         }
       });
+      const tryTiles = () => {
+        add(
+          ...(items2.trying?.() ?? []).map(
+            (item) => ({
+              id: `bag-try-${item.d}`.slice(0, 60),
+              kind: "tile",
+              icon: "save",
+              picture: still(item.id),
+              on: () => chosen === item.id,
+              label: () => `Try: ${item.title}${opts.holding() === item.id ? ", in your hand" : ""}. ${TRYING_WORDS}`,
+              short: () => `Try: ${item.title}`,
+              act: pressThing(item.id)
+            })
+          )
+        );
+      };
       const offerTiles = (offered) => {
         for (const item of offered) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
         add(
@@ -65278,6 +65693,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!me) {
         cardActs = [];
         offerTiles(offers3());
+        tryTiles();
         return;
       }
       const itemsOn = () => add({
@@ -65430,6 +65846,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           }
         });
         if (bag.canChange()) add({ id: "bag-remove", icon: "close", label: `Take ${titleOf(item)} out of my bag`, act: () => change2(item, false) });
+      } else if (chosen && isTryingItem(chosen) && holding2 === chosen) {
+        add(away());
       } else if (chosen && offers3().includes(chosen)) {
         const item = chosen;
         if (holding2 === item) add(away());
@@ -65459,6 +65877,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         )
       );
       offerTiles(offers3());
+      tryTiles();
       if (has.length > listed.length) {
         add({
           id: "bag-more",
@@ -65514,8 +65933,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return worn === void 0 ? {} : { wearing: worn };
         },
         // Their own client says what is on their head now: acted on exactly as a link's word is, and no further.
-        (said2) => {
-          const next = said2.wearing;
+        (said3) => {
+          const next = said3.wearing;
           if (next === void 0) return;
           void (async () => {
             if (next === "") {
@@ -65543,8 +65962,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       // acted on exactly as a link's word is, and no further: taken in hand only if it is in their own bag as they
       // signed it, where this place lets things be carried, and with its own logic running unasked only if it is the
       // very script named. Putting away is always done.
-      (said2) => {
-        const next = said2.holding;
+      (said3) => {
+        const next = said3.holding;
         if (next === void 0) return;
         void (async () => {
           if (next === "") {
@@ -66280,7 +66699,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!first && message.from !== me) for (const fn of newcomers) fn(message);
       }
       first = false;
-      state = got && Object.values(got.relays).some((said2) => said2 === "eose") ? "ready" : read6.size ? "ready" : "unreachable";
+      state = got && Object.values(got.relays).some((said3) => said3 === "eose") ? "ready" : read6.size ? "ready" : "unreachable";
       looked = now();
       changed();
     };
@@ -66337,7 +66756,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const asked2 = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now }).catch(() => null);
         const theirs = readMessageRelays(asked2?.events ?? [], to);
         if (!theirs.length) {
-          const answered = !!asked2 && Object.values(asked2.relays).some((said2) => said2 === "eose");
+          const answered = !!asked2 && Object.values(asked2.relays).some((said3) => said3 === "eose");
           return { ok: false, said: answered ? `${name || "They"} ${name ? "hasn't" : "haven't"} said where private messages reach them, so one can't be sent. Nothing was sent.` : "No relay could be reached. Nothing was sent." };
         }
         const sealed = await hand.seal(to, text2).catch(() => null);
@@ -66348,7 +66767,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!forThem || !forMe) return { ok: false, said: "It couldn't be wrapped. Nothing was sent." };
         const sent = await publish(theirs, forThem).catch(() => null);
         if (sent) learnFrom(sent.relays, now());
-        if (!sent || !Object.values(sent.relays).some((said2) => said2 === "ok")) return { ok: false, said: `None of the relays ${them === "them" ? "they use" : `${them} uses`} for messages took it. It wasn't sent.` };
+        if (!sent || !Object.values(sent.relays).some((said3) => said3 === "ok")) return { ok: false, said: `None of the relays ${them === "them" ? "they use" : `${them} uses`} for messages took it. It wasn't sent.` };
         tried.add(forMe.id);
         void publish(inbox, forMe).then((kept2) => learnFrom(kept2.relays, now())).catch(() => void 0);
         const m = sealed.message;
@@ -67841,10 +68260,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var room2 = null;
   var holdDoors = false;
   if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
-    const said2 = (name) => document.querySelector(`meta[name="nswp:${name}"]`)?.content ?? "";
-    const accent = said2("accent") || tag?.dataset.accent || "";
+    const said3 = (name) => document.querySelector(`meta[name="nswp:${name}"]`)?.content ?? "";
+    const accent = said3("accent") || tag?.dataset.accent || "";
     room2 = createEngineCrossing({
-      title: (said2("title") || tag?.dataset.title || document.title || location.host).slice(0, 80),
+      title: (said3("title") || tag?.dataset.title || document.title || location.host).slice(0, 80),
       address: location.host,
       ...accent ? { accent } : {},
       still: prefersStill2()
@@ -67853,7 +68272,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       roomChanged(state);
       tellEngine({ type: "crossing", state });
     });
-    const roomTitle = (said2("title") || tag?.dataset.title || document.title || location.host).slice(0, 80);
+    const roomTitle = (said3("title") || tag?.dataset.title || document.title || location.host).slice(0, 80);
     const mountEarly = () => earlyMenu({ title: roomTitle, ...accent ? { accent } : {}, home: () => arrival.atHome() ? doors2() : home() });
     if (document.body) queueMicrotask(mountEarly);
     else document.addEventListener("DOMContentLoaded", mountEarly, { once: true });

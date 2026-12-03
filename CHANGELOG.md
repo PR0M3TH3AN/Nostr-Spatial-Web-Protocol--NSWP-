@@ -4,6 +4,28 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Trying an unsigned item on your own machine** (docs/backlog/items-made-by-strangers.md, slice 3; protocol/17-items.md, "Trying an item before it is published").
+  - New in core: `isTryingHost` and `TRYING_MAKER` (64 zeros). Also `isTryingItem` and `tryingItem`.
+    - `isTryingHost` takes exactly localhost, 127.0.0.1, ::1, `*.localhost`, `*.test` and a private network address (192.168/16, 10/8, 172.16/12), as `serve-local --lan` uses. The list is pinned in a test.
+    - `isLocalHost` is unchanged: the local door maps still use it.
+  - `createItems({ trying })` / `createItemStore({ trying })` take unsigned descriptions only on such a host.
+    - A tried coordinate is answered from that list alone: never a relay, never the keep.
+    - Its files come from the page's own host, checked by hash (`fetchAtByHash`).
+    - New: `ItemStore.trying()`.
+  - The Bag shows each as "Try: …" (`TRYING_WORDS`: "Not published: seen only by you, on this machine."). One press holds it, and it is never put in a bag.
+  - The room never says one (`setHolding` says nothing; its tints and what it does are not told), and takes none from anyone else (`hold:` of that maker is nothing).
+  - Our sites take a trial's `__nswpTrial.trying` on this machine.
+  - Trial: `trials/item-trying.mjs`.
+  - Docs: protocol/17-items.md, `docs/controls-kit.md`, `docs/making-an-item.md`, the make-an-item skill.
+
+- **A stranger's first item: checked word by word, and its address said** (docs/backlog/items-made-by-strangers.md, slice 2; `packages/core/src/item.ts`, `packages/cli/src/index.ts`).
+  - New in core: `itemProblems(input)` → `{ errors, warnings }`. Each is an `Issue` (`code`, `path`, a `message` for the maker): every word that stops a description being signed, and every word a reader would leave out alone. `buildItem` is null exactly where it finds an error, and it no longer throws on a malformed list.
+  - `nswp validate` takes an item's description, or its signed note. With `--model <file.glb>` it also checks the model: its hash, within the budget, and the size it measures.
+  - `nswp sign-item` says each word it refuses, and signs nothing then. Once signed, it says the coordinate and the `naddr1…` the Bag takes, to stderr where the note itself goes to stdout.
+  - New: `nswp address <event.json> [--relays …]` gives the same two lines for a signed item, world or list.
+  - Vectors: `items.json` `checking` (10 cases).
+  - Docs: `docs/making-an-item.md` (steps 5 and 6), the make-an-item skill (newer than 0.116.0, with a command to check the world's kit).
+
 - **`sign-as … tessera-release`: the kit's plugin published by the official key** (docs/backlog/kit-plugin-on-tessera.md; `scripts/sign-as.mjs`, `scripts/release-all.mjs`).
   - `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]` runs `tessera release` with the checked key in Tessera's own `TESSERA_SEC`. Tessera reads that before its configured identity, which is never read or written. A `TESSERA_SEC` or `NOSTR_SECRET_KEY` it was run with is not passed on.
   - It has the same key checks as signing. It takes only `--version` (which must be the folder's `plugin.json`'s) and `--changelog`.

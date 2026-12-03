@@ -47,6 +47,7 @@ import {
   type VerifiedPass,
   createRate,
   itemCoordinate,
+  isTryingItem,
   buildTints,
   buildWear,
   parseWear,
@@ -966,8 +967,11 @@ export class RoomSession {
             this.emit("wearing", peer.member, worn);
           }
         } else if (e.data.startsWith("hold:")) {
-          // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing".
-          const item = itemCoordinate(e.data.slice(5));
+          // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing". So is an
+          // unsigned item tried on someone's own machine (`TRYING_MAKER`): only its builder ever sees it, and a
+          // coordinate of that maker from anyone else would draw this page's own tried item on them.
+          const named = itemCoordinate(e.data.slice(5));
+          const item = isTryingItem(named) ? "" : named;
           if ((peer.member.holding ?? "") !== item) {
             if (item) peer.member.holding = item;
             else delete peer.member.holding;
@@ -1454,7 +1458,9 @@ export class RoomSession {
    * coordinate and nothing else: each fetches and checks the item for themselves, or draws nothing.
    */
   setHolding(item: string): void {
-    const next = itemCoordinate(item);
+    // An unsigned item tried here is never said: to everyone else this visitor holds nothing.
+    const named = itemCoordinate(item);
+    const next = isTryingItem(named) ? "" : named;
     if (next === this.held) return;
     this.held = next;
     if (next) this.self.holding = next;

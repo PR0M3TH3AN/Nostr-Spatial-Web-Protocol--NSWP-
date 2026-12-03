@@ -3,13 +3,14 @@
  * nswp — check and author NSWP worlds.
  *
  *   nswp check <url> [--relays wss://a,wss://b] [--json]
- *   nswp validate <file.json>
+ *   nswp validate <file.json> [--model <file.glb>]
  *   nswp keygen <key-file>
  *   nswp sign-world <world-input.json> --key-file <path> [--out <file>]
  *   nswp sign-list <list-input.json> --key-file <path> [--out <file>]
  *   nswp sign-world-list <block|allow> <world> [people...] --key-file <path> [--out <file>]
  *   nswp make-item <model.glb> --title <name> --host <https://…/> [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
- *   nswp sign-item <item-input.json> --key-file <path> [--out <file> | --out-dir <dir>]
+ *   nswp sign-item <item-input.json> --key-file <path> [--out <file> | --out-dir <dir>] [--relays ...]
+ *   nswp address <event.json> [--relays ...]
  *   nswp worlds [--relays ...] [--verify] [--not-on <list-event.json>] [--json]
  *   nswp publish <event.json> [--relays ...]
  */
@@ -21,6 +22,8 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   itemListsIssue,
   buildItem,
+  itemProblems,
+  ITEM_KIND,
   howHeld,
   decodeNpub,
   isListSubject,
@@ -58,6 +61,7 @@ import {
   type Item,
   type ItemInput,
   type ListInput,
+  type NostrEvent,
   type WorldInput,
   kitAge,
   KIT_VERSION,
@@ -205,6 +209,7 @@ function validateFile(path: string): number {
   const data = JSON.parse(readFileSync(path, "utf8"));
   let kind = "unknown";
   let r: { ok: boolean; errors?: Issue[]; warnings: Issue[] };
+  if (data?.kind === ITEM_KIND) return validateItemEvent(data as NostrEvent);
   if (typeof data?.kind === "number") {
     kind = data.kind === CURATION_SET_KIND ? "list (kind 30004)" : `event (kind ${data.kind})`;
     r = data.kind === CURATION_SET_KIND ? parseListEvent(data) : parseWorldEvent(data);
@@ -215,13 +220,101 @@ function validateFile(path: string): number {
   } else if (typeof data?.schema === "string" && data.schema.startsWith("nswp/portal/")) {
     kind = "portal";
     r = parsePortal(data);
+  } else if (data && typeof data === "object" && !Array.isArray(data) && "d" in data && "model" in data) {
+    return validateItemInput(data as ItemInput);
   } else {
-    console.log(`${BAD} Not a world event, list, manifest or portal.`);
+    console.log(`${BAD} Not a world event, list, manifest, portal, item or item's description.`);
     return 1;
   }
   console.log(`${r.ok ? OK : BAD} ${kind} ${r.ok ? "is valid" : "is invalid"}`);
   printIssues(r.ok ? [] : (r.errors ?? []), r.warnings);
   return r.ok ? 0 : 1;
+}
+
+/** An addressable thing's coordinate and its address (`naddr1…`), as the Bag's "Add by address" takes it, for its maker. */
+function addressLines(kind: number, pubkey: string, d: string): string[] {
+  return [`  coordinate ${kind}:${pubkey}:${d}`, `  address    ${encodeNaddr({ kind, pubkey, identifier: d, relays: relaysArg().slice(0, 2) })}`];
+}
+
+/** Why a file can't be an item's model, as `readGlb` says it, in words for its maker. */
+const MODEL_WHY: Record<string, string> = {
+  "not-glb": "it isn't a binary glTF (.glb). Export it as one: in Godot, Scene → Export As → glTF 2.0, with the .glb ending; in Blender, File → Export → glTF 2.0, Format: glTF Binary",
+  "too-big": `it is over ${MODEL_BUDGET.bytes / 1_000_000} MB`,
+  outside: "it names a file outside itself (a buffer or a picture at an address). Export it with everything packed inside",
+  "needs-more": "it needs something a plain reader doesn't have (a compression such as Draco or Meshopt, or a picture that isn't PNG, JPEG or WebP). Export it without",
+  "over-budget": `it is over the budget every world counts a carried model against: ${MODEL_BUDGET.triangles} triangles, ${MODEL_BUDGET.meshes} meshes, ${MODEL_BUDGET.materials} materials, pictures ${MODEL_BUDGET.texture} on a side`,
+  unreadable: "its contents couldn't be read",
+};
+
+/**
+ * An item's description, checked before it is signed (protocol/17-items.md): every word that stops it, and every
+ * word a reader would leave out, each said by itself. With `--model <file.glb>`, the model it names too: its hash,
+ * within every world's budget, and its measured size against the size it says.
+ */
+function validateItemInput(input: ItemInput): number {
+  const { errors, warnings } = itemProblems(input);
+  const modelPath = flag("model");
+  if (modelPath) {
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = new Uint8Array(readFileSync(modelPath));
+    } catch {
+      errors.push({ code: "model-file", path: "model", message: `model: ${modelPath} couldn't be read` });
+    }
+    if (bytes) {
+      const hash = bytesToHex(sha256(bytes));
+      if (input.model?.sha256 !== hash) errors.push({ code: "model-hash", path: "model.sha256", message: `model.sha256 isn't ${modelPath}'s: its hash is ${hash}. A world draws nothing for a file whose hash isn't the one named` });
+      const read = readGlb(bytes);
+      const measured = measureGlb(bytes);
+      if (!read.ok) errors.push({ code: "model-glb", path: "model", message: `model: ${modelPath} can't be an item's model: ${MODEL_WHY[read.why]}` });
+      else if (measured && Array.isArray(input.size) && input.size.length === 3 && measured.size.some((side, i) => Math.abs(side - Number(input.size[i])) > 0.002))
+        warnings.push({ code: "model-size", path: "size", message: `size says ${input.size.join(" × ")} m, and ${modelPath} measures ${measured.size.join(" × ")} m: it is drawn scaled to the size it says` });
+    }
+  }
+  const built = errors.length ? null : buildItem({ ...input, now: 0 });
+  console.log(built ? `${OK} ${input.title}: its description is ready to sign${modelPath && !errors.length ? `, and ${modelPath} is its model` : ""}` : `${BAD} ${typeof input.d === "string" ? input.d : "this item"} can't be signed as it stands`);
+  printIssues(errors, warnings);
+  // Read as a reader would, unsigned: how it is held, where that is a guess.
+  if (built) {
+    const guessed = heldGuessed(parseItem({ ...built, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);
+    if (guessed) console.log(`  ${WARN} ${guessed}`);
+  }
+  return built ? 0 : 1;
+}
+
+/** A signed item (kind 37303), checked as a reader takes it: its signature, what is read of it, and its address. */
+function validateItemEvent(event: NostrEvent): number {
+  const signed = hasEventShape(event) && verifyEvent(event);
+  console.log(signed ? `${OK} signature valid` : `${BAD} signature INVALID`);
+  const item = parseItem(event);
+  if (!item) {
+    console.log(`${BAD} item (kind ${ITEM_KIND}) is invalid: it names no usable model, no name, no title or no size`);
+    return 1;
+  }
+  console.log(`${signed ? OK : BAD} item (kind ${ITEM_KIND}) ${signed ? "is valid" : "is unsigned or altered"}: ${item.title}`);
+  for (const line of addressLines(ITEM_KIND, event.pubkey, item.d)) console.log(line);
+  return signed ? 0 : 1;
+}
+
+/** The coordinate and address of a signed thing a maker can name: an item, a world, a list. */
+function address(path: string): number {
+  const event = JSON.parse(readFileSync(path, "utf8")) as NostrEvent;
+  if (!hasEventShape(event) || !verifyEvent(event)) {
+    console.log(`${BAD} ${path} isn't a signed event: sign it first (nswp sign-item, sign-world or sign-list).`);
+    return 1;
+  }
+  const d = event.tags.find((t) => t[0] === "d")?.[1];
+  if (!(event.kind >= 30000 && event.kind < 40000) || typeof d !== "string") {
+    console.log(`${BAD} ${path} (kind ${event.kind}) has no address: only an item, a world or a list does.`);
+    return 1;
+  }
+  if (event.kind === ITEM_KIND && !parseItem(event)) {
+    console.log(`${BAD} ${path} is an item no reader can use: nswp validate says why.`);
+    return 1;
+  }
+  console.log(`${OK} ${event.kind === ITEM_KIND ? "item" : event.kind === WORLD_KIND ? "world" : event.kind === CURATION_SET_KIND ? "list" : `kind ${event.kind}`} ${d}, by ${event.pubkey.slice(0, 12)}…`);
+  for (const line of addressLines(event.kind, event.pubkey, d)) console.log(line);
+  return 0;
 }
 
 function readKey(path: string): Uint8Array {
@@ -266,15 +359,7 @@ function makeItem(path: string): number {
   const read = readGlb(bytes);
   const measured = measureGlb(bytes);
   if (!read.ok || !measured) {
-    const why: Record<string, string> = {
-      "not-glb": "it isn't a binary glTF (.glb). Export it as one: in Godot, Scene → Export As → glTF 2.0, with the .glb ending; in Blender, File → Export → glTF 2.0, Format: glTF Binary",
-      "too-big": `it is over ${MODEL_BUDGET.bytes / 1_000_000} MB`,
-      outside: "it names a file outside itself (a buffer or a picture at an address). Export it with everything packed inside",
-      "needs-more": "it needs something a plain reader doesn't have (a compression such as Draco or Meshopt, or a picture that isn't PNG, JPEG or WebP). Export it without",
-      "over-budget": `it is over the budget every world counts a carried model against: ${MODEL_BUDGET.triangles} triangles, ${MODEL_BUDGET.meshes} meshes, ${MODEL_BUDGET.materials} materials, pictures ${MODEL_BUDGET.texture} on a side`,
-      unreadable: "its contents couldn't be read",
-    };
-    console.log(`${BAD} ${path} can't be an item's model: ${read.ok ? "it has no shape to measure" : why[read.why]}.`);
+    console.log(`${BAD} ${path} can't be an item's model: ${read.ok ? "it has no shape to measure" : MODEL_WHY[read.why]}.`);
     return 1;
   }
   if (measured.size.some((side) => side > 4)) {
@@ -320,7 +405,7 @@ function makeItem(path: string): number {
   const say = outPath ? console.log : console.error;
   say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
   say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: * so that any world can fetch it.`);
-  say(`  Then: nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
+  say(`  Then: nswp validate ${outPath ?? "<this description>"} --model ${path}, nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
   // Read as a reader would, unsigned: a reader doesn't look at the signature to see how a thing is held.
   const guessed = heldGuessed(parseItem({ ...buildItem({ ...input, now: 0 })!, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);
   if (guessed) say(`${WARN} ${guessed}`);
@@ -367,13 +452,18 @@ function signItem(inputPath: string): number {
   const key = readKey(keyFile);
   const now = Date.now() / 1000;
   for (const input of inputs) {
-    const made = buildItem({ ...input, now });
+    const problems = itemProblems(input);
+    const made = problems.errors.length ? null : buildItem({ ...input, now });
     const event = made ? finalizeEvent(made, key) : null;
     const item = parseItem(event);
     if (!event || !item) {
-      console.log(`${BAD} ${String(input?.d ?? "an item")} isn't an item as it stands: it needs a plain name, a title, a model at an https address with its SHA-256, and a size of at most 4 metres a side.`);
+      console.log(`${BAD} ${typeof input?.d === "string" ? input.d : "an item"} can't be signed as it stands. Nothing was signed:`);
+      printIssues(problems.errors, problems.warnings);
       return 1;
     }
+    // What a reader leaves out alone is said, and the rest signed.
+    const tell = outDir || outPath ? console.log : console.error;
+    for (const w of problems.warnings) tell(`  ${WARN} ${w.message} ${dim(`[${w.code}]`)}`);
     const text = `${JSON.stringify(event, null, 2)}\n`;
     const to = outDir ? `${outDir.replace(/\/$/, "")}/${item.d}.event.json` : outPath;
     const guessed = heldGuessed(item);
@@ -382,6 +472,9 @@ function signItem(inputPath: string): number {
       writeFileSync(to, text);
       console.log(`${OK} Signed ${item.id.slice(0, 14)}…:${item.d} → ${to}`);
     } else process.stdout.write(text);
+    // Its address, for the Bag's "Add by address", once it is published: said apart from the note where that is written
+    // to the terminal itself.
+    for (const line of addressLines(ITEM_KIND, event.pubkey, item.d)) tell(line);
   }
   return 0;
 }
@@ -617,6 +710,9 @@ async function main(): Promise<number> {
     case "publish":
       if (arg) return publish(arg);
       break;
+    case "address":
+      if (arg) return address(arg);
+      break;
     case "version":
     case undefined:
       if (has("version") || cmd === "version") {
@@ -627,7 +723,8 @@ async function main(): Promise<number> {
   console.log(`nswp ${VERSION}
 
   nswp check <url> [--relays wss://a,wss://b] [--json]   check a world: manifest, CORS, announcements, verification
-  nswp validate <file.json>                               validate a world event, list, manifest or portal
+  nswp validate <file.json> [--model <file.glb>]          validate a world event, list, manifest, portal, item, or an item's description
+                                                          (with --model, its model too: hash, budget and size)
   nswp keygen <key-file>                                  create a publisher key (hex, mode 600)
   nswp sign-world <input.json> --key-file <f> [--out f]   sign a world announcement from a WorldInput file
   nswp sign-list <input.json> --key-file <f> [--out f]    sign a list of worlds: { "d", "title", "description", "worlds": [addresses] }
@@ -635,8 +732,9 @@ async function main(): Promise<number> {
                                                           sign a world owner's whole list of who is kept out or let in (anyone can read it)
   nswp make-item <model.glb> --title <name> --host <https://…/> [--d name] [--summary words] [--out f] [--files dir]
                                                           describe an item from a model made in any tool (NSWP-17)
-  nswp sign-item <input.json> --key-file <f> [--out f | --out-dir d]
-                                                          sign an item's description, or a list of them (NSWP-17)
+  nswp sign-item <input.json> --key-file <f> [--out f | --out-dir d] [--relays ...]
+                                                          sign an item's description, or a list of them (NSWP-17), and say its address
+  nswp address <event.json> [--relays ...]                the coordinate and naddr of a signed item, world or list
   nswp worlds [--verify] [--not-on <list.json>] [--json]  every world announced on the relays, newest first
   nswp publish <event.json> [--relays ...]                publish a signed event`);
   return cmd ? 1 : 0;

@@ -558,7 +558,7 @@ export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setS
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
 export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
-export { itemIn, type Bagging, type BaggingOptions } from "./bagging.js";
+export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 // The Bag with each thing drawn as itself: this entry has the renderer. Without one, `nswp-sdk/bag`.
 export { addBagControls } from "./bag-pictures.js";
 // What makes those pictures, for a page that draws a thing somewhere of its own (a client's page, beside its menu):

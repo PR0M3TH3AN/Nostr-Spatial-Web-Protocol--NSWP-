@@ -14,7 +14,7 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
-import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look } from "@nswp/core";
+import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
 import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
@@ -382,6 +382,11 @@ declare global {
       /** For a trial on this machine only: this world's own lists of the items it takes, in place of its own (trials/item-lists.mjs). */
       itemLists?: ItemLists;
       /**
+       * For a trial on this machine only: unsigned items to try (`createItems({ trying })`), which the kit takes only
+       * on a host of its own local serving and shows in the Bag as seen only by you (trials/item-trying.mjs).
+       */
+      trying?: ItemInput[];
+      /**
        * For a trial on this machine only: "Your look" in this page's menu (`addLookEditor`), with a store held in
        * memory (trials/look-editor.mjs). A world's own page doesn't offer it otherwise: a look is changed in the
        * visitor's own client (NSWP-05, "Changing a look"). With `hats`, a stand-in bag of hats for its Hat row, and with
@@ -649,7 +654,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // this machine, a trial's in their place.
   const trialLists = isLocalHost(location.hostname) && window.__nswpTrial?.itemLists ? window.__nswpTrial.itemLists : null;
   const itemLists = (): ItemLists => trialLists ?? cfg.itemLists ?? {};
-  const items = createItems();
+  const trialTrying = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.trying) ? window.__nswpTrial.trying : null;
+  const items = createItems(trialTrying ? { trying: trialTrying } : {});
   // Items in play, for the world's own code (world-play.ts): made before the presence that runs them, so a world can
   // listen from its first line; each call asks for the play as it is then, and what comes to rest is handed on.
   let playNow: Play | null = null;
