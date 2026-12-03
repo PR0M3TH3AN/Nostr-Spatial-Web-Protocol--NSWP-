@@ -93,6 +93,32 @@ describe("the tally", () => {
     expect(tallyRatings([own, atHome], { world: ARCADE, counted: [...counted, PUBLISHER], worldUrl: url })).toMatchObject({ count: 1, average: 3 });
   });
 
+  it("while a world moves to another publisher's key: counts its ratings under both, each person's newest across the two", () => {
+    const NEW_PUBLISHER = getPublicKey(key(9));
+    const MOVED = `37300:${NEW_PUBLISHER}:arcade`;
+    const events = [
+      rate(friends[0]!, 2, { now: 1_800_000_000 }),
+      // The same person again, later, at the new address: only this one counts for them.
+      rate(friends[0]!, 5, { world: MOVED, now: 1_800_000_100 }),
+      rate(friends[1]!, 4),
+      rate(friends[2]!, 3, { world: MOVED }),
+      // Someone not counted, and both keys themselves: none of them.
+      rate(key(7), 1, { world: MOVED }),
+      rate(TEST_KEY_2, 5, { world: MOVED }),
+      rate(key(9), 5),
+      // Another world at the new key: kept apart.
+      rate(friends[1]!, 1, { world: `37300:${NEW_PUBLISHER}:grove` }),
+    ];
+    const both = tallyRatings(events, { world: MOVED, also: [ARCADE], counted: [...counted, PUBLISHER, NEW_PUBLISHER] });
+    expect(both).toMatchObject({ count: 3, average: 4 });
+    expect(both.ratings.map((r) => [r.by, r.stars])).toEqual(expect.arrayContaining([[counted[0], 5], [counted[1], 4], [counted[2], 3]]));
+    // Either address asks the same: the old one with the new beside it.
+    expect(tallyRatings(events, { world: ARCADE, also: [MOVED], counted })).toMatchObject({ count: 3, average: 4 });
+    // Once the move is over (no `also`): each address alone.
+    expect(tallyRatings(events, { world: MOVED, counted })).toMatchObject({ count: 2, average: 4 });
+    expect(tallyRatings(events, { world: ARCADE, counted })).toMatchObject({ count: 2, average: 3 });
+  });
+
   it("rounds to one place", () => {
     const events = [rate(friends[0]!, 5), rate(friends[1]!, 4), rate(friends[2]!, 4)];
     expect(tallyRatings(events, { world: ARCADE, counted }).average).toBe(4.3);

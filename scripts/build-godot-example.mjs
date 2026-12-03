@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { manifestPublishers } from "../sites/shared/moving-keys.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const project = join(root, "engines", "godot");
@@ -82,7 +83,8 @@ writeFileSync(
       schema: "nswp/manifest/0.3",
       kit: KIT_VERSION,
       listing: "allow",
-      publishers: { [config.publisher]: { worlds: [world.d] } },
+      // Both keys while our worlds move from one to the other (docs/plans/move-to-the-bitportal-key.md).
+      publishers: manifestPublishers(config, world.d),
       worlds: {
         [world.d]: {
           entry: { url: world.url, modes: world.modes },

@@ -19,6 +19,7 @@ import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuild
 import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createFigure, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, panoramaTexture, ripplePortal, textSprite, type Camera, type Figure, type FigureStyle, type XrConsole } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
+import { movingKeys } from "./moving-keys.js";
 
 type V3 = [number, number, number];
 /**
@@ -1390,8 +1391,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // (protocol/13-ratings.md). Their own rating always counts; the people they follow do where they have let this
   // world see who that is. Asked of relays by world. For a guest nothing is asked or shown.
   const coordinateOf = (place: Place) => `${WORLD_KIND}:${sites.publisher}:${place.d}`;
+  // While our worlds move from one publisher's key to another's (docs/plans/move-to-the-bitportal-key.md), a place's
+  // ratings under the other key's coordinate count as its own: `former` and `next` in sites.json.
+  const moving = movingKeys(sites);
   const doorRatings = createDoorRatings({
-    doors: gates.map((g) => ({ world: coordinateOf(g.place), url: g.place.url })),
+    doors: gates.map((g) => ({ world: coordinateOf(g.place), url: g.place.url, also: moving.map((k) => `${WORLD_KIND}:${k}:${g.place.d}`) })),
     me: () => (signedInHere() ? worldSigner().pubkey : null),
     counted: () => (signedInHere() && worldSigner().more.includes("follows") ? worldPeople().follows() : null),
   });

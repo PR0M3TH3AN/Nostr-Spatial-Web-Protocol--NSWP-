@@ -112,17 +112,20 @@ export interface Tally {
  * - A rating that a signer says was asked for at the world it rates isn't counted: a world may not have its
  *   visitors rate it from inside. Pass the world's address as `worldUrl` for this to be checked.
  * - A world's own publisher doesn't count for it.
+ * - `also`: the same world's other coordinates, while it moves from one publisher's key to another's. Their ratings
+ *   count as the world's own: still each person's newest only, across all of them, and neither key counts for it.
  */
-export function tallyRatings(events: readonly NostrEvent[], o: { world: string; counted: Iterable<string>; me?: string | null; worldUrl?: string | null }): Tally {
+export function tallyRatings(events: readonly NostrEvent[], o: { world: string; also?: Iterable<string>; counted: Iterable<string>; me?: string | null; worldUrl?: string | null }): Tally {
   const world = worldCoordinate(o.world);
+  const worlds = new Set([world, ...[...(o.also ?? [])].map((w) => worldCoordinate(w)).filter(Boolean)]);
   const counted = new Set(o.counted);
   if (o.me) counted.add(o.me);
-  const publisher = world.split(":")[1];
+  const publishers = new Set([...worlds].map((w) => w.split(":")[1]));
   const own = cleanOrigin(o.worldUrl);
   const newest = new Map<string, Rating>();
   for (const event of events) {
     const r = parseRating(event);
-    if (!r || r.world !== world || !counted.has(r.by) || r.by === publisher) continue;
+    if (!r || !worlds.has(r.world) || !counted.has(r.by) || publishers.has(r.by)) continue;
     if (own && r.askedAt.includes(own)) continue;
     const had = newest.get(r.by);
     if (had && had.at >= r.at) continue;

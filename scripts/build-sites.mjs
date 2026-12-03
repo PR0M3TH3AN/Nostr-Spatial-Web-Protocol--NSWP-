@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { manifestPublishers } from "../sites/shared/moving-keys.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered } = await import(join(root, "packages/core/dist/index.js"));
@@ -169,7 +170,8 @@ const manifest = (world) => ({
   // Which kit this build is, so a visitor's client can tell how old a world's controls are without loading it.
   kit: KIT_VERSION,
   listing: "allow",
-  publishers: { [config.publisher]: { worlds: [world.d] } },
+  // Both keys while our worlds move from one to the other (docs/plans/move-to-the-bitportal-key.md).
+  publishers: manifestPublishers(config, world.d),
   // Where a tip to this world goes, if it takes them: a lightning address, which is public. A visitor's sign-in
   // address reads it from here, at this world's own address, and from nowhere else (protocol/10-identity.md).
   ...(cleanLightningAddress(world.tip) ? { tip: cleanLightningAddress(world.tip) } : {}),

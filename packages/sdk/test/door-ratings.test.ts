@@ -33,6 +33,31 @@ const set = (kept: NostrEvent[], o: { me?: number | null; counted?: string[] | n
 beforeEach(() => forgetRelays());
 
 describe("what people thought of where a door leads", () => {
+  it("while a place moves to another publisher's key: asks about both of its addresses and counts them as one", async () => {
+    const MOVED = { world: `37300:${pk(91)}:arcade`, url: ARCADE.url };
+    const asked: Filter[] = [];
+    const kept = [rate(2, ARCADE, 1), rate(2, MOVED, 5), rate(3, ARCADE, 4), rate(1, MOVED, 3)];
+    // The same person at both: their newer one only (made a moment later).
+    kept[1] = finalizeEvent({ ...buildRating({ world: MOVED.world, stars: 5, now: T + 60 })! }, key(2));
+    const ratings = createDoorRatings({
+      doors: [{ ...ARCADE, also: [MOVED.world] }, GROVE],
+      me: () => pk(1),
+      counted: () => [pk(2), pk(3)],
+      relays: ["wss://one.example"],
+      now: () => T * 1000,
+      query: async (relays, filter) => {
+        asked.push(filter);
+        return { events: kept.filter((e) => filter["#a"]?.includes(e.tags.find((t) => t[0] === "a")?.[1] ?? "")), relays: Object.fromEntries(relays.map((r) => [r, "eose"])) };
+      },
+    });
+    await ratings.load();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!["#a"]).toEqual([ARCADE.world, GROVE.world, MOVED.world]);
+    expect(ratings.tally(ARCADE.world)).toMatchObject({ count: 3, average: 4, mine: 3 });
+    expect(ratings.mark(ARCADE.world)).toBe("★ 4.0 from 3");
+  });
+
+
   it("counts the people the visitor follows, where this world was let see who they are, and the visitor", async () => {
     const v = set([rate(2, ARCADE, 5), rate(3, ARCADE, 4), rate(4, ARCADE, 1), rate(1, ARCADE, 3)], { counted: [pk(2), pk(3)] });
     await v.ratings.load();

@@ -1,5 +1,6 @@
 {
   "publisher": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "next": "4bf82a939a396155e66e53ec978391093ce785170cfbda38ad777fde6e4537a0",
   "relays": ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"],
   "lobby": "https://portal.bitblocks.network/",
   "airlock": "https://portal.bitblocks.network/go/",

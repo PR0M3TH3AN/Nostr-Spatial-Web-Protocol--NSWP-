@@ -17,8 +17,11 @@ import { DEFAULT_RELAYS, queryRelays, RATING_KIND, tallyMark, tallyRatings, worl
 import { askWell } from "./relay-book.js";
 
 export interface DoorRatingsOptions {
-  /** Where this world's doors lead: each place's coordinate and its address. */
-  doors: { world: string; url: string }[];
+  /**
+   * Where this world's doors lead: each place's coordinate and its address, and `also` its other coordinates while it
+   * moves from one publisher's key to another's (their ratings count as its own).
+   */
+  doors: { world: string; url: string; also?: string[] }[];
   /** The visitor's key here, or null for a guest. */
   me(): string | null;
   /** The people the visitor follows, where they have let this world see who that is; null where they haven't. */
@@ -46,6 +49,7 @@ export function createDoorRatings(opts: DoorRatingsOptions): DoorRatings {
   const now = opts.now ?? (() => Date.now());
   const query = opts.query ?? queryRelays;
   const doors = new Map(opts.doors.map((d) => [worldCoordinate(d.world), d.url] as const).filter(([world]) => world));
+  const alsoOf = new Map(opts.doors.map((d) => [worldCoordinate(d.world), (d.also ?? []).map((w) => worldCoordinate(w)).filter(Boolean)] as const));
   const watchers = new Set<() => void>();
   let events: NostrEvent[] = [];
   let asked = 0;
@@ -55,7 +59,7 @@ export function createDoorRatings(opts: DoorRatingsOptions): DoorRatings {
     const me = opts.me();
     const url = doors.get(world);
     if (!me || !url || events.length === 0) return null;
-    const got = tallyRatings(events, { world, counted: opts.counted() ?? [], me, worldUrl: url });
+    const got = tallyRatings(events, { world, also: alsoOf.get(world) ?? [], counted: opts.counted() ?? [], me, worldUrl: url });
     return got.count ? got : null;
   };
   return {
@@ -75,7 +79,7 @@ export function createDoorRatings(opts: DoorRatingsOptions): DoorRatings {
       asked = now();
       askedFor = me;
       // By world: nobody is told whose ratings are being looked for, or who is standing at which door.
-      const got = await askWell({ kinds: [RATING_KIND], "#a": [...doors.keys()], limit: 500 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }).catch(() => null);
+      const got = await askWell({ kinds: [RATING_KIND], "#a": [...doors.keys(), ...[...alsoOf.values()].flat()], limit: 500 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }).catch(() => null);
       if (opts.me() !== me) return;
       const byId = new Map((got?.events ?? []).filter((e) => e.kind === RATING_KIND).map((e) => [e.id, e]));
       events = [...byId.values()];
