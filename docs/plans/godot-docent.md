@@ -1,0 +1,141 @@
+# The Docent in Godot
+
+- **Asked:** the Docent's phase 3, slice 7 (docs/plans/docent-figure.md): "Engines: the Docent in Godot (a plan of
+  its own)". The owner agreed that engines keep the simple figure until then (that plan's question 3).
+- **Who:** the NSWP builder (the kit's half and the Godot add-on), by names the orchestrator gives.
+- **State:** a plan, 2026-12-03. Nothing is built.
+
+## Where it stands
+
+- In every Three.js world, other people are the Docent: the artist's robot (`docent/kit/docent.glb`, 1.08 MB, one
+  skin of **57 joints**, three materials `body`, `eye` and `screen`, and 25 clips). It's painted in their look, with
+  their eye and chest screens, walking, at their size, sitting, hands closing, with what they hold and their hat.
+- In a Godot world, other people are still the **simple figure**: three shapes (head, body, a hand) that the kit
+  hands over once as corners (`NSWP.figure(name)`). Godot moves them each frame from a head, a body and two hand
+  places (`engine-people.ts`, `nswp_people.gd`).
+- The engine script already runs the kit's own people code unchanged on a scene with nothing in it to draw
+  (`engine-world.ts`, `engine-presence.ts`), with three.js inside it (`engines/nswp-engine.js`, about 3 MB). Whatever
+  presence decides about a person (where, how big, which way, what they hold) is already worked out on the page.
+- Godot 4.7 is the add-on's engine, with the **GL Compatibility** renderer, the web export (`npm run build:godot`,
+  Godot and its web templates on this machine) and trials on its flat page. A Godot world can't be entered in the
+  made-up headset (`trials/godot-leave-vr.mjs`: it needs WebXR Layers), so headset checks are the owner's.
+
+## The choice: who poses the Docent
+
+1. **The kit poses it, Godot draws it. Recommended.** The Docent stays one copy:
+   - the kit's walker, sizes, sitting, hands and held grips run where they already run, on the page;
+   - Godot loads the same file once, and each frame sets each person's bones to what the kit worked out.
+
+   That's the path rooms took in Godot (godot-next.md: "Nothing about a room was written twice"). It costs a few
+   bytes per bone per frame across the page's bridge, and it's measured below.
+2. **The walker written again in GDScript.** Godot would play the artist's clips and solve legs and arms itself. That
+   makes two copies of about 1,300 lines that would drift: every change to how the Docent stands, walks or holds
+   would be made twice. **Not recommended.**
+3. **The kit draws each person as a picture, and Godot shows it on a card.** Cheap, but flat: it is wrong in a
+   headset and from the side. **Not recommended.**
+
+## What the kit hands Godot (recommended way)
+
+- **The file, once:** `NSWP.docent()` says where the world serves the Docent's files, as a Three.js world does: from
+  its own site (`docent/kit/`), fetched by the kit, never a third party. It hands back:
+  - the GLB's bytes (base64, once, about 1.4 MB as text);
+  - the faces' atlas (`docent-faces.png` and `.json`);
+  - the order of the 57 bones the poses come in.
+
+  Godot reads the GLB with `GLTFDocument.append_from_buffer`.
+- **Each person, in the frame's `people`, as today** (`head`, `body`, `hands`, boards, held), plus:
+  - `figure: "docent"`, or the stand-in's shapes while the file is coming, or where it can't be had (`createStandIn`,
+    as Three.js worlds do);
+  - `root`: where their Docent stands and which way it faces;
+  - `pose`: each bone's turn, in the order `NSWP.docent()` gave, as base64 of 32-bit floats. That's 57 × 4 floats plus
+    the hips' place, 924 bytes, about 1.2 KB as text. Godot decodes it with
+    `Marshalls.base64_to_raw(...).to_float32_array()`, with no JSON numbers to parse;
+  - `paint`: `shell`, `trim`, `glow` (`#rrggbb`) and `finish` (`matte`, `gloss` or `sheen`), as `docentPaint` gives;
+  - `screens`: the eye's and the chest's pictures, as board keys (already dots, as `docentScreens` decides), or the
+    face atlas tile for a mark's face;
+  - `level`: 0, 1 or 2 (`DOCENT_LIMITS`). A level-2 Docent's pose is handed at `farHz` (5 a second), as Three.js
+    worlds step them;
+  - `hat`: what they wear on their head and where `headSocket` is, drawn by the add-on's item model as held things
+    already are.
+- **At most** `DOCENT_LIMITS.rigs` (16) people posed in full. That's about 20 KB a frame at most, against today's
+  frame, which is JSON already.
+- **Only for an add-on that can draw it:** the add-on asks with `NSWP.people('{"docent":true}')`. An older add-on,
+  in a world a builder made before this, asks with nothing and keeps the simple figure. Nobody's world breaks when
+  the kit is taken.
+
+## What the Godot add-on does
+
+- **`NswpDocent`** (new, `addons/nswp/nswp_docent.gd`): the file loaded once into a scene to copy.
+  - For each person, a copy: its `Skeleton3D` posed with `set_bone_pose_rotation` from `pose`, the hips with
+    `set_bone_pose_position`, and the root placed.
+  - The meshes are shared, and each person has their own material.
+  - Far people use Godot's visibility ranges at the kit's `lod1` and `lod2` distances.
+- **The paint**, the kit's `docent-paint.ts` written as a Godot shader. The model's one `body` material sorts each
+  part by the quarter of its picture:
+  - shell where u < .5 and v < .5;
+  - trim where u > .5 and v < .5;
+  - glow where v > .5.
+
+  A finish is roughness and a sheen. The Compatibility renderer has no clearcoat, so "gloss" is a low roughness and a
+  stronger specular. The plan says so, and the pictures show it.
+- **The screens**, the kit's LED panel (`ledPanel` in `docent-screens.ts`) written as a shader: a dots texture drawn
+  as lit cells. It takes the eye's and the chest's pictures from the board keys, and the mark's face from the atlas.
+- **`NswpPeople`** draws a person as a Docent when the frame says `figure: "docent"`, and as the shapes otherwise,
+  as now. Boards, voices and held things are unchanged.
+
+## Not in this slice
+
+- **The visitor's own body in Godot:** the selfie, the mirror, and "Your look" beside the headset console. Those
+  come with the engine menu's "Your look", after slice 8, when BitPortal's shell draws the editor over every world.
+- **A Godot visitor's own headset size read and said:** already the kit's, through `NSWP.hands`. Nothing new.
+- **Unity and others:** no add-on yet (other-engines.md, "Others").
+
+## How it is measured
+
+- **A trial on Godot's flat page** (`trials/godot-docent.mjs`), like `trials/godot-pixels.mjs`. Two visitors are
+  in one room: a Godot example page and a Three.js Grove page with stand-in relays. It checks:
+  - the Godot page draws the other as the Docent, in their look's three colours, read from its own pixels;
+  - their eye's screen shows their emoji, and their hat stands on their head;
+  - walking and sitting change the pose;
+  - the frame's bytes per person stay under 1.5 KB;
+  - an older add-on (asking without `docent`) still gets the simple figure.
+
+  Pictures of each side go to SHOTS.
+- **Godot's own frame time** on the flat page, with 1, 8 and 16 people posed, against the simple figure.
+- **The owner's Quest 3S:** two Docents in a Godot world, walking and sitting, and how smooth it feels. It goes into
+  `docs/owner-quest-checks.md` when it's live.
+
+## Slices, each its own PR under rule 16
+
+1. **The kit's half:**
+   - `NSWP.docent()`, and `people({ docent: true })`;
+   - engine presence drawing the Docent in its hidden scene, and handing over `root`, `pose`, `paint`, `screens`,
+     `level` and `hat`;
+   - unit tests of the packing (the bone order, a pose decoded back);
+   - Godot unchanged: it doesn't ask yet, so it gets the shapes.
+2. **The Godot add-on:** `NswpDocent`, the paint and screen shaders, `NswpPeople` asking for the Docent;
+   `npm run build:godot`, `trials/godot-docent.mjs`, and pictures.
+3. **Far people and cost:** visibility ranges, the 5 Hz poses, and the frame-time numbers at 1, 8 and 16 people.
+4. **Docs:** other-engines.md ("Godot"), the add-on's README, godot-next.md, and the Godot pages of the kit plugin's
+   skills.
+
+## Names proposed
+
+- **Kit:**
+  - `NSWP.docent()` (the file, the faces, the bone order);
+  - `people({ docent: true })`;
+  - a person's `root`, `pose`, `paint`, `screens`, `level` and `hat` in the frame;
+  - `DOCENT_POSE_FLOATS` (232: 57 turns of 4 and the hips' place of 3, with one spare to keep the length a multiple
+    of 4).
+- **Godot add-on:** `NswpDocent`, `nswp_docent.gd`, `docent_paint.gdshader`, `docent_screen.gdshader`.
+
+## Questions for the owner, through the orchestrator
+
+1. **Where a Godot world gets the Docent's files.**
+   - (a) **Recommended:** served by the world itself, in its export (`docent/kit/`, about 1.2 MB), as a Three.js
+     world serves them. Nothing is fetched from anywhere else.
+   - (b) From one kit host (the Grove's `/docent/kit/`), as items' files are: a smaller export, but every Godot
+     visitor's address goes to that host.
+2. **Finishes in Godot's Compatibility renderer:** "gloss" without clearcoat, a low roughness and a stronger specular
+   instead. Is that close enough, judged on the trial's pictures? Or would you rather move Godot worlds to the Mobile
+   renderer, which has clearcoat but costs more on a Quest?
