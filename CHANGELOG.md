@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.117.0
+
+- **The kit's plugin, cut for kit 0.117.0** (`plugins/bitportal-kit/`, version 0.117.0): changed since kit 0.116.0: a-game-with-items, bitportal-kit, check-in-every-mode, controls-in-every-mode, doors-and-announcing, keep-up-with-the-kit, make-an-item, start-a-world, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Trying an unsigned item on your own machine** (docs/backlog/items-made-by-strangers.md, slice 3; protocol/17-items.md, "Trying an item before it is published").
   - New in core: `isTryingHost` and `TRYING_MAKER` (64 zeros). Also `isTryingItem` and `tryingItem`.
     - `isTryingHost` takes exactly localhost, 127.0.0.1, ::1, `*.localhost`, `*.test` and a private network address (192.168/16, 10/8, 172.16/12), as `serve-local --lan` uses. The list is pinned in a test.
