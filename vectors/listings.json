@@ -1,5 +1,5 @@
 {
-  "description": "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good.",
+  "description": "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good. `thingsForSale`: what `readThingForSale` makes of a maker's own note sold through a platform (the thing's own note is its listing), asked for `coordinate`, believing `issuers` (left out, the kit's own) and, where given, for `platform`: the thing for sale, or the first reason it isn't. The first is BitUnlock's own signed example (its main 13cdb11); the refusals are its tags changed and re-signed by a test key.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -807,6 +807,833 @@
     {
       "term": 45,
       "expect": "for 45 seconds"
+    }
+  ],
+  "thingsForSale": [
+    {
+      "name": "bitunlock_hat",
+      "description": "BitUnlock's own example: a hat sold through a platform, 1,000 sats, the platform's 8%, the maker's 72% and a co-maker's 20%.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "content": "{\"title\":\"A hat\"}",
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+        "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+        "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+      },
+      "coordinate": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "thing": {
+          "coordinate": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:hat-001",
+          "maker": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+          "platform": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "platforms": [
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          "name": "A hat",
+          "sats": 1000,
+          "term": null,
+          "shares": [
+            {
+              "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+              "parts": 800,
+              "label": "platform"
+            },
+            {
+              "to": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+              "parts": 7200,
+              "label": "maker"
+            },
+            {
+              "to": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+              "parts": 2000,
+              "label": "artist"
+            }
+          ],
+          "issuer": {
+            "name": "BitUnlock's example service",
+            "service": "https://api.bitunlock.example",
+            "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          },
+          "eventId": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b"
+        }
+      }
+    },
+    {
+      "name": "a_service_the_kit_doesnt_believe",
+      "description": "The same, read by a kit that believes only the services it ships with.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "content": "{\"title\":\"A hat\"}",
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+        "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+        "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+      },
+      "coordinate": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:hat-001",
+      "expect": {
+        "ok": false,
+        "why": "unknown-service"
+      }
+    },
+    {
+      "name": "another_platform_asked_for",
+      "description": "Asked for a platform its note doesn't name.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "content": "{\"title\":\"A hat\"}",
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+        "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+        "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+      },
+      "coordinate": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "platform": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
+      }
+    },
+    {
+      "name": "another_name",
+      "description": "Asked for a coordinate it isn't.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "content": "{\"title\":\"A hat\"}",
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "pubkey": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+        "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
+        "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
+      },
+      "coordinate": "37303:f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8:hat-002",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "why": "other-listing"
+      }
+    },
+    {
+      "name": "the_things_own_status_is_not_for_sale",
+      "description": "A thing's own `status` is never BitUnlock's word: without br:status active it isn't for sale.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "content": "{\"title\":\"A hat\"}",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "62d002cd47414724a891c0d3ceed95397049836ed75d2e77a9824c1b08c9673f",
+        "sig": "9a9657b8583fa5af8f19fa8e2c04fb3b1210023b21ed181d9e118e913624f851252d48c83e7a61f276c86c6cb77c0b0f0f546e1495c8e43eb7e62a073db81a8f"
+      },
+      "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-for-sale"
+      }
+    },
+    {
+      "name": "br_status_withdrawn",
+      "description": "br:status other than active: not for sale.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "withdrawn"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "content": "{\"title\":\"A hat\"}",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "1ca0a18bfc0804b18d1d940ff5a08b00fbf6d18743c352b0deaf4959c52aab06",
+        "sig": "1fb6b083e67a02050f6e8df46252fe63187be3999e4059bb7d88f8cce28feaa963a467e8ba63b15780899ec13adf9bf6b5ce48b3cd3be19da18c1c520db38269"
+      },
+      "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-for-sale"
+      }
+    },
+    {
+      "name": "no_platform_named",
+      "description": "A note that names no platform is sold by nobody but its maker: not through a platform.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "content": "{\"title\":\"A hat\"}",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "91e81b36e0e95719c34133309f7bcf5041033e24374b536f2f156fd11b924b65",
+        "sig": "2a700a729fc2a9632ea3f1f42e53655cc3f43483b700397bd61ae8263ddbbd94040c557c00234f6444b7feadf53b534ec1fd30268dda761514c9f99916ae5912"
+      },
+      "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
+      }
+    },
+    {
+      "name": "the_maker_has_no_share",
+      "description": "The maker must have a share of their own.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+            "7200",
+            "someone"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ]
+        ],
+        "content": "{\"title\":\"A hat\"}",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "019336cc172c5b5b40ccf2a417cf9fe6a89447c6377c8b830fd0986090ce0dd0",
+        "sig": "1a001c831801e9ed9c587a903d371515878575f6e203c42ed1829e0f9d7efbbf56ecd8013d10dd38158c30515506169b9ac3a6e0b96db317b4ff3614f16b9532"
+      },
+      "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "why": "shares"
+      }
+    },
+    {
+      "name": "for_a_time",
+      "description": "A thing for a time says how long, in seconds.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "hat-001"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://api.bitunlock.example"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          [
+            "nswp:share",
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "7200",
+            "maker"
+          ],
+          [
+            "nswp:share",
+            "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+            "2000",
+            "artist"
+          ],
+          [
+            "nswp:term",
+            "2592000"
+          ]
+        ],
+        "content": "{\"title\":\"A hat\"}",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "04f887b865b5ad9c9cd6de62f65ebcbe1d6393ece3f7e985d0e135707090f396",
+        "sig": "18c77e52166ef0321ddbe580fbe78b9b3b448eb58cd5514fc8cd6fafcc4a887c74e93d01b1e9a80ad35e81717759c11a4f46c0c15abaceb91d9064d87dfc5729"
+      },
+      "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+      "issuers": [
+        {
+          "name": "BitUnlock's example service",
+          "service": "https://api.bitunlock.example",
+          "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "thing": {
+          "coordinate": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:hat-001",
+          "maker": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "platform": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "platforms": [
+            "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
+          ],
+          "name": "A hat",
+          "sats": 1000,
+          "term": 2592000,
+          "shares": [
+            {
+              "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+              "parts": 800,
+              "label": "platform"
+            },
+            {
+              "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+              "parts": 7200,
+              "label": "maker"
+            },
+            {
+              "to": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+              "parts": 2000,
+              "label": "artist"
+            }
+          ],
+          "issuer": {
+            "name": "BitUnlock's example service",
+            "service": "https://api.bitunlock.example",
+            "pubkey": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+          },
+          "eventId": "04f887b865b5ad9c9cd6de62f65ebcbe1d6393ece3f7e985d0e135707090f396"
+        }
+      }
     }
   ]
 }
