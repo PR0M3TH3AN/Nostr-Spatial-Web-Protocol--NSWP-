@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What the Docent costs in Godot, measured, and the docs for it** (docs/plans/godot-docent.md, slices 3 and 4; the add-on's `nswp_people.gd`: `crowd(n)`, for tests; the example's `window.nswpDocentCrowd`; `trials/godot-docent.mjs`, 17 checks). With 1, 8 and 16 Docents in view, each handed its whole pose every frame, Godot's own work is 1.16 ms a frame for 8 and 2.39 ms for 16 on this laptop, and the frame rate doesn't change. Far people need nothing more: the kit poses them five times a second.
+  - Docs: `docs/plans/godot-next.md`, the plugin's `add-the-kit-to-an-existing-site` and `keep-up-with-the-kit` skills (copy the add-on's `web/` beside the export), and the owner's Quest check 31 (the Docent in the Foundry, once live).
+
 - **Godot worlds draw people as the Docent** (docs/plans/godot-docent.md, slice 2; the Godot add-on: new `nswp_docent.gd` (`NswpDocent`), `docent/docent_paint.gdshader`, `docent/docent_screen.gdshader`, and `nswp_people.gd`; `scripts/build-engine.mjs`; `trials/godot-docent.mjs`). The kit poses it, as in every Three.js world, and the add-on draws it: in the look's colours and finish, its accessory or hat, its eye and chest screens, its level of detail, seated on its pedestal.
   - The Docent's files go beside the page with the add-on's `web/` (`web/docent/kit/`), so they come from the world's own site.
   - "Gloss" in Godot's Compatibility renderer is a low roughness and a stronger specular in place of clearcoat; the trial's pictures put Three.js beside Godot for each finish.

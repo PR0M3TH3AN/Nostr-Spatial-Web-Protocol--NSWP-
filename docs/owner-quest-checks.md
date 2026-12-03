@@ -30,6 +30,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **31. Other people are the Docent in the Foundry**: once it is live (the kit release carrying PRs 947 and
+  948, with the Foundry rebuilt), with a laptop in the same room. Not live yet.
+
 5. **22. Someone else's Docent has a body**: first, since nobody can see
    it but you (two devices in the Grove).
 6. **27** and **26**: what the kit says, seen in VR, and a menu row's words
@@ -660,6 +663,22 @@ stood in, never the real one.
 
 - Say: whether you were asked once and only once, whether it reached your bag
   (step 3), and anything that read oddly.
+
+## 31. Other people are the Docent in the Foundry (three minutes; once the kit release carrying PRs 947 and 948 is live and the Foundry rebuilt with it; the Quest and a laptop in the same Foundry room)
+
+**Why:** until now a world made with Godot (the Foundry) drew other people as the old figure of three shapes.
+Now its add-on draws them as the Docent, posed by the kit as in every Three.js world (docs/plans/godot-docent.md;
+kit PRs 947, 948). Tried only on a flat page: no scripted browser can enter a Godot world in a headset.
+
+1. Open the Foundry on the laptop and on the Quest, and join the room on both.
+2. On the Quest, in VR, look at the laptop's visitor: a whole Docent in their look's colours, with their face and
+   chest screens, their antenna or hat; not three floating shapes.
+3. Walk the laptop's visitor about: its legs step, and it turns the way it goes. Stand still: it breathes.
+4. Walk well away from each other (fifteen metres or more), then back: it stays smooth up close and doesn't
+   jump.
+5. Watch for stutter with the Docent in view, against the same room with nobody in it.
+
+- Say: whether you saw a whole Docent, whether it walked and turned rightly, and whether the Quest stuttered.
 
 ## Not the Quest, but also yours by hand: full screen and BitLogin's panel
 

@@ -101,7 +101,7 @@ Never edit `vendor/` by hand. `npm run check` fails if it changes. A fix to the 
 ## A world that was not made from the template
 
 - **The kit installed from the NSWP repository:** build the kit from a newer checkout and copy it in as the first time. `KIT_VERSION`, from `@nswp/core`, is what goes in the manifest as `"kit"`.
-- **Another engine:** copy the newer `engines/nswp-engine.js` over the old one. For Godot, copy the whole `addons/nswp/` folder. Put `NSWP.KIT` in the manifest as `"kit"`.
+- **Another engine:** copy the newer `engines/nswp-engine.js` over the old one. For Godot, copy the whole `addons/nswp/` folder, and its `web/` beside the export again (it carries the kit's script, sounds and, from slice 2 of the Godot Docent, the Docent's files). Put `NSWP.KIT` in the manifest as `"kit"`.
 
 See `add-the-kit-to-an-existing-site`.
 

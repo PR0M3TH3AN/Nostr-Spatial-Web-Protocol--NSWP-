@@ -46,6 +46,11 @@ var _pictures: Dictionary = {}
 var last: Dictionary = {}
 ## The Docent's file, read once, to copy for each person drawn as it.
 var _docent := NswpDocent.new()
+## For tests of what the Docent costs here (`crowd`): copies of a Docent drawn, the last frame of one
+## that came with a pose, and what the crowd's work took each frame, in microseconds.
+var _crowd: Array[Dictionary] = []
+var _crowd_from: Dictionary = {}
+var _crowd_us: Array[int] = []
 
 
 func _ready() -> void:
@@ -73,6 +78,8 @@ func _process(delta: float) -> void:
 	if docent:
 		_docent.poll()
 	_draw(now.get("people", []))
+	if not _crowd.is_empty():
+		_crowd_frame()
 	# An animation of what someone else holds began: a blaster's slide, as they fire.
 	for clip: Variant in now.get("clips", []):
 		if typeof(clip) != TYPE_DICTIONARY or not _people.has(str(clip.get("who", ""))):
@@ -143,6 +150,8 @@ func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> voi
 		part.visible = not as_docent and part.visible
 	if as_docent:
 		person.figure = "docent"
+		if p.has("pose"):
+			_crowd_from = p
 		var d: Dictionary = person.docent
 		if d.is_empty() and _docent.ready:
 			d = _docent.make()
@@ -239,6 +248,48 @@ func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> voi
 		if not shown.has(key):
 			(boards[key] as Node3D).queue_free()
 			boards.erase(key)
+
+
+## For tests of what the Docent costs in Godot (docs/plans/godot-docent.md, slice 3): `n` more
+## Docents, copies of the first one drawn, in a ring from 2 m to 12 m round the visitor, each handed
+## its whole pose every frame as the kit hands a near one's, through the same reading of a frame and
+## the same drawing. 0 takes them away. What each frame of their work took is in `report()`.
+func crowd(n: int) -> void:
+	for d in _crowd:
+		(d.root as Node3D).queue_free()
+	_crowd.clear()
+	_crowd_us.clear()
+	if n <= 0 or not _docent.ready or _crowd_from.is_empty():
+		return
+	for i in n:
+		var d := _docent.make()
+		add_child(d.root)
+		_crowd.append(d)
+
+
+func _crowd_frame() -> void:
+	var t0 := Time.get_ticks_usec()
+	var at := visitor.global_position if visitor != null else Vector3.ZERO
+	var people := []
+	var n := _crowd.size()
+	for i in n:
+		var p: Dictionary = _crowd_from.duplicate(true)
+		var far := 2.0 + 10.0 * float(i) / maxf(1.0, float(n - 1))
+		var angle := TAU * float(i) / float(n) + 0.3
+		var where := at + Vector3(sin(angle), 0.0, cos(angle)) * far
+		# Facing the visitor, as people in a room turn to whoever they talk to.
+		var turn := Quaternion(Vector3.UP, angle + PI)
+		p["root"] = {"p": [where.x, where.y, where.z], "q": [turn.x, turn.y, turn.z, turn.w], "s": 1.0}
+		p["level"] = 0 if far < 4.0 else 1
+		people.append(p)
+	# What reading a frame of this many people costs: it comes as text across the page's bridge.
+	var read: Variant = JSON.parse_string(JSON.stringify({"people": people}))
+	var listed: Array = read.get("people", []) if typeof(read) == TYPE_DICTIONARY else []
+	for i in mini(n, listed.size()):
+		_docent.place(_crowd[i], listed[i], 1.0, _picture)
+	_crowd_us.append(Time.get_ticks_usec() - t0)
+	if _crowd_us.size() > 240:
+		_crowd_us.pop_front()
 
 
 ## A Docent's hat: the item's model, checked as a held thing is, where the kit says its head is.
@@ -399,7 +450,15 @@ func report() -> Dictionary:
 			"hat": str(person.hat_id),
 			"hat_drawn": person.hat != null,
 		})
-	return {"started": _started, "room": last.get("room", {}), "people": drawn, "docent_file": "ready" if _docent.ready else "failed" if _docent.failed else "waiting"}
+	var crowd_cost := {}
+	if not _crowd_us.is_empty():
+		var sorted := _crowd_us.duplicate()
+		sorted.sort()
+		var total := 0
+		for us in sorted:
+			total += us
+		crowd_cost = {"frames": sorted.size(), "mean_us": total / sorted.size(), "p95_us": sorted[mini(sorted.size() - 1, int(sorted.size() * 0.95))]}
+	return {"started": _started, "room": last.get("room", {}), "people": drawn, "docent_file": "ready" if _docent.ready else "failed" if _docent.failed else "waiting", "crowd": _crowd.size(), "crowd_cost": crowd_cost}
 
 
 ## For tests: a person's Docent as drawn, or null: where its root stands, its level, its paint, a bone's turn.

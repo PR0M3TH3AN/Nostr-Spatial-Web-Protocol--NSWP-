@@ -15,6 +15,8 @@
 //   - walking moves its pose; the frame's pose for a person stays under 1.5 KB as text; near, it comes every frame
 //     (a Docent breathes as it stands), and far off (past 12 m) a few times a second, a frame handing none between;
 //   - no script errors and no page errors.
+// And what it costs in Godot (slice 3): 1, 8 and 16 Docents in Ben's view, each handed its whole pose every frame, with
+// his page's frame times and what reading and drawing them took in Godot each frame.
 //
 // What is real: the kit's script and its people code, the add-on, Godot's export of the example, this checkout's
 // Grove, a real Chrome. Made up: the relays (this script's, one for both rooms), and where each visitor stands.
@@ -207,6 +209,35 @@ try {
       check(n("a person's pose is under 1.5 KB as text; far off it comes a few times a second, not every frame"), stats.longest > 0 && stats.longest < 1536 && stats.near.poses > 0 && stats.far.level === 2 && stats.far.frames > 10 && stats.far.poses < stats.far.frames / 2, stats);
       await ada.standAt(ax, az, byaw + Math.PI);
       await ada.page.waitForTimeout(1500);
+      // What the Docent costs in Godot (slice 3): Ada and 0, 7 and 15 more (`crowd`, copies posed every frame through
+      // the same reading of a frame and the same drawing), so 1, 8 and 16 Docents in Ben's view. Ben's page's frames
+      // from one to the next, and what the crowd's own work took in Godot each frame.
+      await ben.ev(() => {
+        window.__frames = [];
+        let last = 0;
+        const loop = (t) => {
+          if (last) window.__frames.push(t - last);
+          last = t;
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      });
+      const pct = (xs, q) => (xs.length ? Math.round([...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))] * 10) / 10 : null);
+      const cost = [];
+      for (const more of [0, 7, 15]) {
+        await ben.ev((k) => (window.nswpDocentCrowd = String(k)), more);
+        await ben.page.waitForTimeout(2500);
+        await ben.ev(() => (window.__frames = []));
+        await ben.page.waitForTimeout(5000);
+        const frames = await ben.ev(() => window.__frames);
+        const r = (await ben.report()).people;
+        cost.push({ docents: 1 + more, drawnMore: r.crowd, frameMs: { median: pct(frames, 0.5), p95: pct(frames, 0.95) }, crowdWorkUs: r.crowd_cost });
+        if (more === 15) await ben.page.screenshot({ path: join(shots, "godot-crowd-16.png") });
+      }
+      await ben.ev(() => (window.nswpDocentCrowd = "0"));
+      await ben.page.waitForTimeout(500);
+      seen["what the Docent costs in Godot: 1, 8 and 16 in view"] = cost;
+      check("1, 8 and 16 Docents drawn and posed in Godot, each frame's work for 16 under 8 ms on this machine", cost.length === 3 && cost[1].drawnMore === 7 && cost[2].drawnMore === 15 && (cost[2].crowdWorkUs?.mean_us ?? Infinity) < 8000, cost);
     }
     check(n("no page or script errors (Ada, Cy)"), ada.errors.length === 0 && cy.errors.length === 0, [...ada.errors, ...cy.errors]);
     await ada.ctx.close();

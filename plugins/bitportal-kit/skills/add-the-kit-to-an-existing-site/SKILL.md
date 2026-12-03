@@ -149,5 +149,5 @@ This skill names the calls only. Their arguments and events are in `docs/other-e
 
 What the sources say is and is not done:
 
-- **Godot 4:** there is an addon (`engines/godot/addons/nswp/`) with `Nswp`, `NswpGate`, `NswpVisitor` and `NswpPortal`. It was run exported for the Web, in Chrome on a flat screen, with a mouse and keyboard. Not tried: a real phone, Firefox, Safari, a real headset.
+- **Godot 4:** there is an addon (`engines/godot/addons/nswp/`) with `Nswp`, `NswpGate`, `NswpVisitor`, `NswpPortal`, `NswpItems` and `NswpPeople` (other people, drawn as the Docent: copy all of the addon's `web/` beside the export, as its README says, so the Docent's files come from the site itself). It was run exported for the Web, in Chrome on a flat screen, with a mouse and keyboard. Not tried: a real phone, Firefox, Safari, a real headset.
 - **Unity, Unreal, others:** not done.
