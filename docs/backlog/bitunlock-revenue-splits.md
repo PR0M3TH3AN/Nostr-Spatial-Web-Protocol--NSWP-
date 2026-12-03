@@ -103,4 +103,8 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
   each read it against their code the same day and corrected it; the body is changed where it was wrong, and section 11
   is the road from what exists to the end.
 - **State:** corrected, and back with the owner. Its section 8 has nine things for him to decide. Nothing is briefed.
+- **The owner, having read the corrections (2026-12-03):** "If we can make ecash payments the default then we won't
+  need to fiddle with lightning and the entire thing can be more seamless and Nostr based. With bitlogin and Nostr
+  nip-60." The orchestrator's answer is the plan's section 12: yes, ecash inside and Lightning only where sats come in,
+  cross mints and go out. It takes the stage of real sats over Lightning out of the road. What it costs is said there.
 

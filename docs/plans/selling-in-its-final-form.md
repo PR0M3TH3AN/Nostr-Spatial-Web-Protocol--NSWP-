@@ -5,7 +5,7 @@ From the orchestrator, 2026-12-03, for the owner. A design, not code: nothing he
 `docs/plans/paying-for-things.md` (2026-11-21) and changes four of its decisions, listed in section 7. BitUnlock's
 session read it against its code on 2026-12-03 and corrected it: section 9, with the body changed where it was wrong.
 BitLogin's session did the same against its own: section 10. Both read, and ran nothing. Section 11 is the road from
-what exists to this, in the order the two sessions would build.
+what exists to this. Section 12 is the owner's turn to ecash by default, the same day, which changed that road.
 
 The owner, 2026-12-03: "so what is your recommendataion for the best possible user experience? Not just what is easy to
 do first. Lets build what its final form should look like." Before it: "do you think there is a better structure?
@@ -60,9 +60,9 @@ everything paid, gifted or invited, and BitGate stays the one thing that says "n
 2. **The maker's own signed note is the listing.** Its price and shares are what they signed. The platform sells from
    it and can't change it. They name which platforms may sell it (BitPortal by default), so the thing stays theirs to
    take elsewhere.
-3. **Paid to themselves, with nothing to set up.** In the end each sale is paid to their own account, the same one
-   they sign in with, and what arrives is collected whenever they next open it. Until the wallet can do that (section
-   10), a maker gives a lightning address, once. One payout setting serves sales, tips and, later, ads
+3. **Paid to themselves, with nothing to set up.** Each sale is paid to their own account, the same one they sign in
+   with, and what arrives is collected whenever they next open it. A maker never gives a lightning address, and nothing
+   is sold for real until the wallet can do this (section 12). One payout serves sales, tips and, later, ads
    (`ads-on-billboards`).
 4. **Paid at the sale.** Their part goes from the buyer to them when the thing is bought. Nobody holds it in between.
 5. **One rate, said before they publish.** "You keep 92%." No other fee, no bill, nothing to pay anywhere, ever.
@@ -109,8 +109,9 @@ pays 1,000 once. The maker is paid 820, the world 100, BitPortal 80, and BitUnlo
    the buyer's wallet once BitUnlock has quoted the split (the plan's section 9, NIP-61). It has no least amount,
    needs no recipient to be reachable, and takes any number of shares. The tokens go privately, through BitUnlock or
    sealed to each recipient, never as public notes: sent the public way, every purchase would say who paid whom. Where
-   the buyer holds none of a recipient's mints, which will be common, that share crosses over Lightning into the
-   recipient's mint and is locked there: slower, and still nothing for the recipient to set up. Lightning alone can't
+   the buyer holds none of a recipient's mints, the buyer's own wallet carries that share across into the recipient's
+   mint and locks it there: slower, still nothing for the recipient to set up, and still a locked token when it reaches
+   BitUnlock. So BitUnlock checks tokens and nothing else (section 12). Lightning alone can't
    give this experience: each share is a separate payment made one after another, none under 10 sats, four people at
    most, and one address being down stops the sale.
 2. **BitLogin's wallet out of "Experimental"**, able to send and receive locked tokens. It has never held real sats,
@@ -164,9 +165,13 @@ nothing switched on for real money without the owner's word.
 1. The platform's rate (recommended 8%), on every sale.
 2. Shops: a share a maker may offer the world it sold in (recommended: yes, 10% suggested, the maker's choice).
 3. Try-first in place of refunds.
-4. Makers paid to their own account in the end, a lightning address until BitLogin's wallet can do it.
-5. BitUnlock's fee on the platform's account: 1% with 10 sats at least, as for every seller, or a plain 1% (asked by
-   BitUnlock's session; it sets the lowest price a thing can have).
+4. Ecash by default (section 12): the first real sale waits for the wallet's new work, and no real sats are split over
+   Lightning first. Its two costs are his to accept: a maker's earnings wait at a mint until they take them out, and a
+   mint that fails takes what waits there with it.
+5. BitUnlock's fee on the platform's account. Over Lightning it was 1% with 10 sats at least. In ecash the least has
+   no reason: recommended a plain 1%, one sat at least, which lets a thing cost far under 250 sats.
+5a. Which mint a new account starts at, so that most buyers and makers share one (section 12). Recommended: the ones
+   most recommended by people (NIP-87), shown and theirs to change, and never a mint of our own.
 6. Buying with no press on the sign-in address's panel: never, or only in a world the visitor has allowed up to an
    amount they set (recommended: the second, off to begin). Today no purchase is ever made without that press.
 7. What a world may learn of what someone has bought: only what it sells or stocks, and what they wear or hold in it
@@ -297,8 +302,58 @@ something that works.
    platform's account, with the platform's terms (BitUnlock, BitLogin's listing check, NSWP-10). The place of a sale,
    named by the panel. The operator's stop and cancel. In the kit: a paid item, a paid skin, try-first, "You have
    this". All against the sandbox. No decision about money, though each of BitUnlock's is a deploy and so his word.
-3. **Real sats, small, over Lightning.** Shares switched on, BitPortal's own things first, then makers he approves.
-   **His word,** and where the lawyer's answer matters most.
-4. **Ecash.** The wallet collects locked tokens, then sends them; BitUnlock checks them; the kit's limits change by
-   rail. The wallet comes out of "Experimental" only after stage 3 has run on real sats for a while.
+3. **Ecash, with pretend sats.** The wallet collects locked tokens, then sends them, crossing mints by itself;
+   BitUnlock checks them; the kit's limits no longer count shares or least amounts. Against a test mint.
+4. **Real sats, small, in ecash.** BitPortal's own things first, under about 1,000 sats, then makers he approves.
+   **His word,** and where the lawyer's answer matters most. The wallet comes out of "Experimental" only after this
+   has run for a while. (Before section 12 this was two stages the other way round: real sats over Lightning first.)
 5. **The rest.** Things given and gifts, a price in their own currency, renewing at a visit, a world's allowance.
+
+## 12. Ecash by default (the owner, 2026-12-03)
+
+The owner, having read sections 10 and 11: "If we can make ecash payments the default then we won't need to fiddle with
+lightning and the entire thing can be more seamless and Nostr based. With bitlogin and Nostr nip-60."
+
+**The orchestrator's answer: yes, and it makes the design simpler, not only smoother.** Ecash inside, Lightning only
+at the two edges where sats come in and go out.
+
+**What it removes:**
+
+- A maker's lightning address, and BitUnlock probing it. Whoever has an account can be paid: the account says which
+  mints it takes and the key to lock to (NIP-61's kind 10019), written by the wallet without being asked.
+- Paying each share one after another, and a sale stopped half paid because one address was down. All shares are made
+  together.
+- The four-share limit and the 10-sat least, and with them the 250-sat lowest price.
+- A wallet secret kept for BitPortal on BitUnlock's side (section 5.3): BitPortal's part is a token locked to its key,
+  like anyone's. So is BitUnlock's fee.
+- A second way of checking in BitUnlock. Every share reaches it as a locked token, whether the buyer's wallet made it
+  at a mint they share with the recipient or carried it across to the recipient's mint. BitUnlock checks tokens and
+  nothing else. The shares over Lightning that are built and switched off stay off.
+
+**What stays Lightning's, at the edges:**
+
+- **Putting sats in.** A wallet is filled by paying an invoice, or by being sent ecash by someone.
+- **Crossing mints.** Where buyer and recipient share no mint, the buyer's wallet pays across from its mint into
+  theirs. It is Lightning underneath, done by the wallet, and nobody sees an invoice.
+- **Taking sats out.** A maker turns what they earned into sats in a wallet of their own.
+
+**All of it is Nostr's:** the wallet (NIP-60), where an account is paid (NIP-61), which mints people recommend
+(NIP-87), and each share carried to its recipient as a sealed note only they can read. Not NIP-61's public note for a
+purchase, which would say who bought what. A tip can be the public kind, where the tipper wants it seen.
+
+**What it costs, said plainly:**
+
+1. **The first real sale waits for the largest piece of work.** The wallet can't send or collect a locked token today
+   and has never held real sats. But a buyer pays from that same wallet in the Lightning design too, so the wallet
+   holding real sats was never avoidable. Going by Lightning first would put real money through a way of paying that
+   is then set aside.
+2. **A maker's earnings wait at a mint.** Ecash is a mint's promise. Until a maker takes it out, it is as good as that
+   mint. A mint that fails takes what waits there. So: the mints are the maker's own choice, the wallet says what is
+   waiting and since when, and it can be set to send earnings on to a wallet of their own above an amount.
+3. **Seamless needs most people to share a mint.** Nobody keeps a list (the owner, 2026-11-21). But where a new
+   account starts decides how often a sale crosses mints. Recommended: the mints most recommended by people, shown and
+   theirs to change. Never a mint of BitBlocks' own, which would be holding everyone's money.
+
+**To be checked by both sessions before the road is briefed:** that a buyer's wallet can carry a share into a mint it
+has never used and lock it there to another's key, so that BitUnlock sees only locked tokens; and what a sealed note
+carrying a share should be, so that a wallet other than BitLogin's could collect it too.
