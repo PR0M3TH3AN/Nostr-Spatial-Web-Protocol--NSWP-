@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Your look" and the Bag say where a paid thing is seen by its owner alone** (decision 14; stage 2, closed by `SELLING_OPEN`). Where "Show what I bought" is off:
+  - "Your look": a paid hat of theirs says "only you see it" on its row and in the Hat row's name while worn. Putting it on says why, and a line under the hats says where to turn it on.
+  - The Bag: its tile says "yours, only you see it", and its "You have this" line says so.
+  - The Bag's `hats()` and `hatsOffered()` mark a paid thing that is theirs `bought`, and `LookHats` takes `showsBought`.
+
 - **Paid things shown to others only beside a proof** (protocol/10-identity.md, "A paid thing held or worn shows its proof"; protocol/06-rooms.md, `proof:`; stage 2, closed by `SELLING_OPEN`).
   - The room word `proof:<end>.<mark>.<signature>`: `RoomSession.setProofs` says a visitor's proofs (two at most) three times when new and to anyone who comes in later; a receiver keeps a member's newest two (`member.proofs`, the `proofs` event), takes only the exact form, two at once and then one every two seconds.
   - `createPaidShown`, handed to `createPresence` as `paid`: a thing whose own note sells it is drawn on someone only beside a proof that checks out for that thing and the key their checked pass names, not run out, with that service's cancelled list in date and not naming it; otherwise they are seen holding or wearing nothing. Checked when the thing is about to be drawn, each signature once, and looked at again within the hour so a cancelled receipt is put away. The engine script makes the same check, so an engine and Godot are handed a thing on someone or nothing.

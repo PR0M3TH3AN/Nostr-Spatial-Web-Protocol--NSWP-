@@ -8,6 +8,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
 import { createSelling, salePrice, type SellingSigner } from "../src/selling.js";
+import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { createItemStore } from "../src/item-store.js";
 import { addBagControls } from "../src/bagging.js";
 import type { Bag } from "../src/bag.js";
@@ -165,6 +166,24 @@ describe("the Bag and a paid thing", () => {
     expect(t.said.at(-1)).toMatch(/^A hat is for sale, 1,000 sats\. Buy it to hold it or wear it/);
   });
 
+  it("says where one of theirs is seen by them alone, with 'Show what I bought' off, and offers that row", async () => {
+    setShowsBought(false);
+    try {
+      const theirs = await tab(receiptFor(ME));
+      const tile = [...theirs.actions.values()].find((a) => a.kind === "tile")!;
+      expect(label(tile)).toBe("A hat, yours, only you see it");
+      expect(label(theirs.actions.get("bag-yours"))).toBe('You have this. Only you see it held or worn: "Show what I bought" is off');
+      expect(label(theirs.actions.get("bag-shows-bought"))).toBe("Show what I bought: off. Nobody sees me holding or wearing a paid thing");
+      await theirs.actions.get("bag-shows-bought")!.act!();
+      expect(showsBought()).toBe(true);
+      theirs.bagging.refresh();
+      expect(label([...theirs.actions.values()].find((a) => a.kind === "tile"))).toBe("A hat, yours");
+      expect(label(theirs.actions.get("bag-yours"))).toBe("You have this");
+    } finally {
+      setShowsBought(true);
+    }
+  });
+
   it("shows one theirs as 'You have this', held as any thing is; and after Buy, the same", async () => {
     const theirs = await tab(receiptFor(ME));
     expect(label(theirs.actions.get("bag-yours"))).toBe("You have this");
@@ -185,7 +204,7 @@ describe("the Bag and a paid thing", () => {
     expect((await t.bagging.wear(HAT)).ok).toBe(false);
     expect(t.wearing()).toBe("");
     expect(await t.bagging.buy(HAT)).toEqual({ ok: true, said: "A hat is yours, in every world." });
-    expect(t.bagging.hats()).toEqual([{ item: HAT, title: "A hat" }]);
+    expect(t.bagging.hats()).toEqual([{ item: HAT, title: "A hat", bought: true }]);
     expect((await t.bagging.wear(HAT)).ok).toBe(true);
     expect(t.wearing()).toBe(HAT);
   });

@@ -65981,7 +65981,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return "";
     }
   }
-  var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? ", yours" : "";
+  var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
   function addBagControls(controls2, opts) {
     const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
     const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
@@ -66020,6 +66020,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
       const sale = saleOf(item);
+      if (sale.is === "yours") return { bought: true };
       return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
     };
     const notTheirs = (item) => {
@@ -66396,7 +66397,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const item = chosen;
         const sale = saleOf(item);
         if (sale.is === "yours")
-          add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}`, act: () => {
+          add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {
           } });
         if (sale.is === "for-sale" || sale.is === "not-known") {
           const buying = sale.is === "not-known";

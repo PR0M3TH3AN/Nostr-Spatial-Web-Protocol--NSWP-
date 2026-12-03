@@ -182,7 +182,9 @@ section 5.6).
   `trials/proof-in-a-world.mjs`: bought, seen beside its proof, this run's own receipt cancelled, and put away.
 - A person may turn showing their proofs off for themselves (decided in 7.3). Then their kit sends neither the
   `proof:` nor the `hold:` or `wear:` of a paid thing, and nobody sees them holding or wearing it; they still see it
-  on themselves. The Bag's row "Show what I bought" says so where it is off ("Your look" doesn't yet).
+  on themselves. Where it is off, the Bag's row "Show what I bought" says so, and so do a paid
+  thing's tile and its "You have this" line in the Bag, and a paid hat's row, its name and a line under the hats in
+  "Your look": "only you see it".
 - A proof names the holder's key and the thing, and nothing else of what they own. Others already see what they
   hold, so this tells a room nothing it can't see.
 

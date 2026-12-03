@@ -1299,6 +1299,10 @@ in its card, and what they can choose of it:
   closing the menu takes it off). "Buy" under it is their sign-in address's own panel (`LookHats.buy`, the Bag's `buy`).
   Once bought it is worn, through the Bag's own `wear`, which wears no paid hat that isn't theirs. `modelOf` gives a
   copy of any hat for the preview.
+- a paid hat that is theirs (the Bag's `hats()` marks it `bought`), where they turned "Show what I bought" off
+  (`LookHats.showsBought`, from `showsBought()`): its row says "only you see it", the Hat row's name says so while it
+  is worn, putting it on says why, and a line under the hats says where to turn it on. The Bag's tile and its "You
+  have this" line say the same.
 
 A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. Both
 appear once something has changed, after every other row: a row never goes in above the others, where it would move
@@ -1331,6 +1335,7 @@ addLookEditor(controls, {
     offered: bagging.hatsOffered(ourHats), // optional: hats given to everyone, by coordinate, not in their bag yet
     wearing: presence.wearing,   // the one on their head, or ""
     wear: (item) => bagging.wear(item), // on (and in the bag, for an offered one), or off with "", as Wear does
+    showsBought: showsBought(),  // optional: false where they don't show what they bought; their paid hats say so
     model: () => presence.selfDocent()?.hat?.() ?? null, // a copy of the worn hat, for the preview
   }),
 });

@@ -1616,6 +1616,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
             hats: () => ({
               list: bagging.hats(),
               wearing: presence.wearing,
+              showsBought: showsBought(),
               wear: (item: string) => bagging.wear(item),
               buy: (item: string) => bagging.buy(item),
               model: () => presence.selfDocent()?.hat?.() ?? null,

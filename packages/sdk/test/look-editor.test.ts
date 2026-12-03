@@ -218,6 +218,37 @@ describe("Your look", () => {
     expect(labels()).not.toContain("Buy Crown · 1,000 sats");
   });
 
+  it("says where a paid hat of theirs is seen by nobody else, while they don't show what they bought", async () => {
+    // paying-for-things.md decision 14: "Show what I bought" off, their paid hat is worn for them alone.
+    const controls = createControls({ title: "A world" });
+    const said: string[] = [];
+    controls.onSay((t) => void said.push(t));
+    const CROWN = `37303:${"a".repeat(64)}:crown`;
+    const CAP = `37303:${"a".repeat(64)}:cap`;
+    let wearing = "";
+    let shows = false;
+    addLookEditor(controls, {
+      look: () => generatedLook("unseen"),
+      save: () => {},
+      hats: () => ({ list: [{ item: CROWN, title: "Crown", bought: true }, { item: CAP, title: "Cap" }], wearing, showsBought: shows, wear: async (item) => ((wearing = item), { ok: true, said: `You are wearing ${item === CROWN ? "Crown" : "Cap"}.` }) }),
+    });
+    const labels = () => controls.view().sections.find((s) => s.id === "your-look")!.items.map((i) => i.label);
+    const run = async (id: string) => (controls.run(id), await new Promise((ok) => setTimeout(ok, 0)));
+    await run("your-look-part-hat");
+    expect(labels()).toContain("Crown · only you see it");
+    expect(labels()).toContain("Cap");
+    expect(labels()).toContain('"Show what I bought" is off: nobody here sees a paid hat on you. Turn it on in your Bag.');
+    await run("your-look-hat-0");
+    expect(said.at(-1)).toBe('You are wearing Crown. Only you see it: "Show what I bought" is off, in your Bag.');
+    await run("your-look-done");
+    expect(labels()).toContain("Hat: Crown, only you see it");
+    // Showing what they bought: named as any hat, and nothing more is said.
+    shows = true;
+    await run("your-look-part-hat");
+    expect(labels()).toContain("Crown");
+    expect(labels().some((l) => /only you see it|Show what I bought/.test(l ?? ""))).toBe(false);
+  });
+
   it("takes a tried hat off the preview when its choices are left, and shows it in the Hat row while it is on", async () => {
     const controls = createControls({ title: "A world" });
     const CROWN = `37303:${"a".repeat(64)}:crown`;
