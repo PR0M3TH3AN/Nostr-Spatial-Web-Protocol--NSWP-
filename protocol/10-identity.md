@@ -974,13 +974,38 @@ built; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
 and a room needs none of that. Instead the service signs, with each receipt,
-a short **proof** (`bitunlock:proof:v1`; its exact form is BitUnlock's to
-propose): only "this key has this thing until then", bound to the thing and
-the holder, carrying the receipt's mark on the cancelled list. It travels
-beside the receipt as the field `proof` wherever the holder's own kit is
-handed one. In a room it is the word `proof:`, said with a person's other
-words as they arrive and when the thing they hold or wear becomes a paid
-one. Everyone who draws the thing on the holder checks the proof first (the
+a short **proof** (`bitunlock:proof:v1`): only "this key has this thing
+until then", bound to the thing and the holder, carrying the receipt's mark
+on the cancelled list. It travels beside the receipt as the field `proof`
+wherever the holder's own kit is handed one. In a room it is the word
+`proof:`, said with a person's other words as they arrive and when the thing
+they hold or wear becomes a paid one.
+
+**A proof's form** (settled 2026-12-03 with BitUnlock, its
+`PLATFORM_SELLING_SHAPES.md` 6b at e82ccd4; the kit reads it, `readProof`;
+vectors in `vectors/proofs.json`, BitUnlock's own among them):
+
+- **What is signed:** a BIP-340 Schnorr signature by the service key over
+  the SHA-256 of a UTF-8 message of five lines joined by a line feed, with
+  no trailing newline: `bitunlock:proof:v1`, the thing's coordinate, the
+  holder's key, the end (decimal Unix seconds, or `never`), and the
+  receipt's mark on the cancelled list. Nothing else: no order, payment,
+  seller, price or giver. The fixed first line keeps the signature from being
+  good for anything else the service key signs.
+- **On the wire:** `<end>.<mark>.<signature>`, in lowercase hex: 167
+  characters for a thing held for good, 172 with a ten-digit end. The room's
+  word is `proof:` followed by it.
+- **Read exactly, never mended:** the coordinate exactly as named, with no
+  line feed or carriage return; keys, marks and the signature (exactly 128
+  characters) in lowercase hex; the end with no sign, leading zero or
+  fraction, or exactly `never`; the word split on its first two dots only.
+  Anything else isn't a proof.
+- **Reading one:** rebuild the message from the thing (the member's `hold:`
+  or `wear:`), the holder (their checked pass), and the end and mark in the
+  word; verify the signature against each believed service key (a failure
+  is another holder or another thing); refuse one at or past its end;
+  refuse one whose mark is on that service's cancelled list in date, and
+  refuse where no list in date is held. Otherwise it is held. Everyone who draws the thing on the holder checks the proof first (the
 thing from `hold:` or `wear:`, the holder from their checked pass, and the
 cancelled list), and draws nothing without it. The holder's own kit still
 checks the whole receipt. The receipt comes to the holder's own kit only
