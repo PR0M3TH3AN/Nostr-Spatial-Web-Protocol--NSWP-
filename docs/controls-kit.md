@@ -1212,7 +1212,11 @@ in its card, and what they can choose of it:
   of their own shown first;
 - its finish, and what is on top of its head (`accessory`);
 - what its eye and its chest show (`eye`, `chest`): their picture, their banner, their mark, or one emoji, picked or
-  typed (NSWP-05, "The eye and the chest").
+  typed (NSWP-05, "The eye and the chest");
+- with `hats`, a hat from their bag (the "Hat" row, after "On top"): one press puts it on, another takes it off, and
+  "No hat" takes off whichever is worn. A hat is worn, not part of the look: it goes on at the press, through the
+  page's own wearing (the Bag's), with nothing to keep. It shows on the preview, and on the body beside the menu in a
+  headset.
 
 A change shows at once on the preview, and nowhere else. "Keep this look" keeps it, and "Back" puts it as it was. The
 first row, "Body", says which body others see: "The Docent", or "Your own model" where this world draws one of theirs.
@@ -1226,6 +1230,12 @@ addLookEditor(controls, {
   model: () => theirModel(),     // optional: a model of their own this world draws, shown in the preview
   pictures: () => ({ picture, banner }), // optional: their profile picture and banner, for the eye and the chest
   size: () => presence.sizeRead, // optional: their size as read in a headset, for their body beside the menu there
+  hats: () => ({                 // optional: the Hat row, where hats are worn here
+    list: bagging.hats(),        // the hats in their bag that can be worn here (`addBagControls`'s `hats()`)
+    wearing: presence.wearing,   // the one on their head, or ""
+    wear: (item) => bagging.wear(item), // on, or off with "", as the Bag's Wear does
+    model: () => presence.selfDocent()?.hat?.() ?? null, // a copy of the worn hat, for the preview
+  }),
 });
 ```
 

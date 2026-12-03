@@ -931,3 +931,26 @@ the kit plugin's skills that name a look or `figureStyle`.
   it changes at once. Put the menu away: it's gone. Not checkable live before slice 8: our own page offers the editor
   only to a trial.
 
+## Phase 3, slice 6, as built (2026-12-03): hats in "Your look"
+
+- `LookEditorOptions.hats()` returns `LookHats` (`list`, `wearing`, `wear(item)`, and `model()`, a copy of the worn
+  hat), or null where hats aren't worn.
+- The row "Hat: <name>" ("Hat: None" with none on) comes after "On top". Its choices:
+  - the hats in their bag (`your-look-hat-<i>`), one press to wear, one to take off;
+  - "No hat";
+  - "Done";
+  - with none that can be worn here, "No hat in your bag can be worn here."
+- A hat is worn, not part of the look: it goes on at the press, with nothing to keep.
+- It shows on the desk preview and on the body beside the headset's menu (`putHatOn`: a copy of its own on each
+  Docent, asked for again where its file isn't drawn yet). `preview.info()` and `beside.info()` say which hat.
+- The Bag gives a page what the row needs:
+  - `Bagging.hats()`: the hats in the bag that can be worn here, asking for any thing not yet described;
+  - `Bagging.wear(item)`: on, as Wear does, in its colours and switching items on where they were off; "" takes it off.
+- `trials/look-editor.mjs` uses a stand-in bag of one hat: the party hat, signed with a throwaway key and kept by the
+  script's own relay, its file the Grove's /items/. Nothing is signed or published. At a desk and in the made-up
+  headset: listed, on at one press, on the preview or the body at once, off at another, nothing to keep. 29 of 29.
+  Pictures: `desk-hat-on.png` and `headset-hat-on.png`.
+- **Open, for the owner:** how our twelve first reach a bag once they are published. Proposed: BitPortal offers them
+  as its starter items (the Bag's `offered`: one press puts one in the bag, twelve at most, only where the bag can be
+  changed), so "Your look"'s Hat row has them from then on.
+

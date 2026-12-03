@@ -8,8 +8,11 @@
 - **Who:** the 3D artist first (a set to look at); then NSWP-05 and the
   kit by names given; BitPortal's "Your look".
 - **State:** the six accessories and the twelve hats are **built** by the
-  artist (bitportal-art 552b432). Hats are to be items (below). Nothing
-  in the kit yet.
+  artist (bitportal-art 552b432). The twelve are our own items, ready to
+  sign (`sites/items/hats.json`). The kit wears them (the Bag's Wear, the
+  room word `wear:`), and "Your look" has a Hat row for the hats in a
+  bag (2026-12-03, phase 3, slice 6). Waiting: the owner's signing and
+  publishing at a release, and how they first reach a bag.
 
 ## What is already there
 

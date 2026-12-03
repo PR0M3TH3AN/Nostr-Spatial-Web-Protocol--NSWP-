@@ -153,6 +153,17 @@ export interface Bagging {
    * (`kit.offerItem`).
    */
   press(item: string): Promise<void>;
+  /**
+   * The hats in their bag that can be put on here, in the bag's order, by coordinate and name: for "Your look"'s Hat
+   * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits
+   * the head. A thing not yet described is asked for, and counted once it is.
+   */
+  hats(): { item: string; title: string }[];
+  /**
+   * Put one of their hats on, as its Wear in the bag does (in the colours they chose for it, switching their items on
+   * where they were off), or take the one worn off with "". Returns what to say.
+   */
+  wear(item: string): Promise<{ ok: boolean; said: string }>;
 }
 
 const PAGE = 24;
@@ -849,6 +860,30 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   return {
     refresh,
     press: (item) => pressThing(item)(),
+    hats() {
+      if (!opts.wear || !opts.me()) return [];
+      const out: { item: string; title: string }[] = [];
+      for (const item of bag.items() ?? []) {
+        if (!items.known(item)) {
+          void items.describe(item);
+          continue;
+        }
+        if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+      }
+      return out;
+    },
+    async wear(item) {
+      if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
+      if (!item) {
+        tookOff = true;
+        const done = await opts.wear("");
+        refresh();
+        return done;
+      }
+      const done = await wearIt(item);
+      refresh();
+      return done;
+    },
     leftBehind() {
       const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
       if (!left.length) return null;

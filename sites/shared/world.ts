@@ -384,9 +384,10 @@ declare global {
       /**
        * For a trial on this machine only: "Your look" in this page's menu (`addLookEditor`), with a store held in
        * memory (trials/look-editor.mjs). A world's own page doesn't offer it otherwise: a look is changed in the
-       * visitor's own client (NSWP-05, "Changing a look").
+       * visitor's own client (NSWP-05, "Changing a look"). With `hats`, a stand-in bag of hats for its Hat row, worn
+       * through this page's presence as the Bag's Wear does.
        */
-      lookEditor?: boolean;
+      lookEditor?: boolean | { hats?: { item: string; title: string }[] };
     };
   }
 }
@@ -1557,7 +1558,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // "Your look", for a trial on this machine only, kept in memory: the editor, its preview and what was kept.
   if (isLocalHost(location.hostname) && window.__nswpTrial?.lookEditor) {
     let kept: Look = generatedLook("look-editor trial visitor");
-    const editor = addLookEditor(controls, { look: () => kept, save: (look) => void (kept = look), size: () => presence.sizeRead });
+    const trial = window.__nswpTrial.lookEditor;
+    const standInHats = typeof trial === "object" ? trial.hats : undefined;
+    const editor = addLookEditor(controls, {
+      look: () => kept,
+      save: (look) => void (kept = look),
+      size: () => presence.sizeRead,
+      ...(standInHats ? { hats: () => ({ list: standInHats, wearing: presence.wearing, wear: (item: string) => presence.setWearing(item), model: () => presence.selfDocent()?.hat?.() ?? null }) } : {}),
+    });
     // In a headset, their body beside the menu while "Your look" is open there.
     scene.add(editor.beside.group);
     lookBeside = editor.beside;

@@ -65506,6 +65506,30 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return {
       refresh,
       press: (item) => pressThing(item)(),
+      hats() {
+        if (!opts.wear || !opts.me()) return [];
+        const out = [];
+        for (const item of bag.items() ?? []) {
+          if (!items2.known(item)) {
+            void items2.describe(item);
+            continue;
+          }
+          if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item) });
+        }
+        return out;
+      },
+      async wear(item) {
+        if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
+        if (!item) {
+          tookOff = true;
+          const done2 = await opts.wear("");
+          refresh();
+          return done2;
+        }
+        const done = await wearIt(item);
+        refresh();
+        return done;
+      },
       leftBehind() {
         const left = [opts.holding(), wearing()].filter((item) => item && notInBag(item));
         if (!left.length) return null;

@@ -197,8 +197,9 @@ time, beside whatever is held:
 `sprout`, `crown`, `ears`, `bulb`, `dish`, `flame` and `unihorn`. Their files are in `sites/items/models/` by hash, and
 their words in `sites/items/hats.json`. `node scripts/make-items.mjs` writes those words, after checking each file
 against its hash, the hat's limits, its tints and its clip. They are signed with the project's key through
-`scripts/sign-as.mjs`, and published, both only at the owner's word. No world offers them: a hat reaches a bag through
-"Your look" (docs/plans/docent-figure.md, phase 3).
+`scripts/sign-as.mjs`, and published, both only at the owner's word. No world offers them yet. Once one is in a
+visitor's bag, "Your look" puts it on from its Hat row, as the Bag's Wear does (docs/plans/docent-figure.md, phase 3,
+slice 6). How the twelve first reach a bag waits for them to be published (docs/backlog/hats.md).
 
 ## Where it may not work
 
