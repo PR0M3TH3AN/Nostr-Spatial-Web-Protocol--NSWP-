@@ -161,3 +161,36 @@ claims about the kit.
     whole, whole records;
   - not a plugin, or a version that isn't a number, refused.
 
+## PR 3, as built (2026-12-03): the release's steps
+
+- **`release:prepare`, step 1** (the version), after `cutVersion`:
+  - `notePlugin` writes first under the new heading what changed in `plugins/bitportal-kit/` since the commit that
+    made the last kit (`git log -S 'KIT_VERSION = "<last>"'`, then `git diff --name-only` from it), by skill. Or it
+    says nothing changed, "so there is nothing new to publish";
+  - `stampPlugin` sets `plugin.json`'s `version` to the kit's number, and "Cut for kit <number>." in its description,
+    in the README ("version <n>, cut for kit <n>") and in `skills/bitportal-kit/SKILL.md` ("cut for kit
+    **<n>**"). It stops where that skill has no such line, rather than guess.
+  
+  The full gate then runs, `plugin:check` with it.
+- **Step 2:** in NSWP's main folder, built at the merge, `npm run plugin:pack`, and it says the archive and its sha256.
+  "Not published."
+- **`release:all --go`**, after every site came up on the kit: it says where the archive is and its sha256, and prints
+  the owner's command. It runs nothing.
+- **Found: Tessera repacks.** `tessera release <dir>` doesn't take a ready archive: it packs the folder again itself
+  with the system's `tar`, leaving out `.tesseraignore`'s patterns. So the published release's `x` is Tessera's own
+  archive's, not `plugin:pack`'s. The printed command therefore unpacks our archive into a fresh folder and releases
+  that folder, so what is published is the reviewed archive's files, file for file:
+
+  ```sh
+  rm -rf /tmp/bitportal-kit-<v> && mkdir /tmp/bitportal-kit-<v> && tar -xzf release/plugin/bitportal-kit-<v>.tar.gz -C /tmp/bitportal-kit-<v> && tessera release /tmp/bitportal-kit-<v> --version <v>
+  ```
+
+  `plugins/bitportal-kit/.tesseraignore` leaves `names-not-kit.json` out of anything Tessera packs from the folder
+  itself. For the same bytes end to end, Tessera would need to take a ready archive (`tessera release --archive
+  <file>`, say): a question for Tessera's own session, not built here.
+- **Tests** (`packages/core/test/release-prepare.test.ts`, 13):
+  - with the stand-ins, the plugin's line said, its stamp, `git diff` before the gate, `plugin:pack` after the
+    merge's build, and never `tessera`; nothing changed is said;
+  - `stampPlugin` and `notePlugin` on files: the stamps, a second kit, a skill with no line stopped, the line first
+    under the heading.
+

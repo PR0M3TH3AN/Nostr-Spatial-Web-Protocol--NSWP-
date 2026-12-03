@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Each release cuts the kit's plugin for its kit** (docs/plans/kit-plugin-cut.md, PR 3; `scripts/release-prepare.mjs`, `scripts/release-all.mjs`).
+  - `release:prepare` writes, first under the new heading, what changed in the plugin since the last kit. It stamps its version with the kit's number and "Cut for kit <version>" in `plugin.json`, its README and its first skill, and packs it in NSWP's main folder after the merge.
+  - `release:all --go`, once every site is on the kit, prints the owner's command to publish it on Tessera and runs nothing.
+  - `plugins/bitportal-kit/.tesseraignore` keeps the gate's own list out of what Tessera packs.
+
 - **The kit's plugin packed as a Tessera release carries it** (docs/plans/kit-plugin-cut.md, PR 2; `scripts/plugin-pack.mjs`, `npm run plugin:pack`). It writes `release/plugin/bitportal-kit-<version>.tar.gz` and its sha256, the same bytes from the same files on any machine: sorted, no times, owners or system named. `plugin.json` is at its root, and the gate's own `names-not-kit.json` stays out. Nothing is published: that is the owner's word, after the sites are live.
 
 - **The gate holds the kit's plugin to the kit** (docs/plans/kit-plugin-cut.md, PR 1; `scripts/plugin-check.mjs`, `npm run plugin:check`, a step of the gate). Every name a skill in `plugins/bitportal-kit/` uses is held to the kit and the template, read from their own sources each time:
