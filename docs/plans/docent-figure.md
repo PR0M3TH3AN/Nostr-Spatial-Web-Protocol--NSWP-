@@ -879,7 +879,7 @@ The kit's: `addLookEditor(controls, { look, save, … })` makes the section, its
 5. **In a headset:** the Docent beside the console. A made-up headset trial, with pictures for the owner's Quest
    checks.
 6. **Hats in "Your look":** the Hat row (the artist's files and the owner's publishing first).
-7. **Engines:** the Docent in Godot (a plan of its own).
+7. **Engines:** the Docent in Godot (a plan of its own: [godot-docent.md](godot-docent.md)).
 8. **The template and BitPortal:** the template's docs; BitPortal's room and shell on `addLookEditor`, `/look/`
    retired, and the mirror as the Docent. BitPortal's session does its half, on the orchestrator's brief.
 
