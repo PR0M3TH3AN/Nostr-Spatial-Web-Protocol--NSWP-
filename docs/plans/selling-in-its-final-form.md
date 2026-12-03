@@ -171,10 +171,8 @@ nothing switched on for real money without the owner's word.
 5. BitUnlock's fee on the platform's account. Over Lightning it was 1% with 10 sats at least. In ecash the least has
    no reason: recommended a plain 1%, one sat at least, as a rate for the platform's account alone, which is to be
    built. The other way is to lower the one policy every seller has, Satisfied included (section 12.1, 4).
-5a. How most buyers and makers come to share a mint, which decides whether ecash feels seamless (section 12.2, 6).
-   Recommended: BitPortal names the mints it is itself paid at, a few of those most recommended by people, his to
-   pick; a first-time buyer's wallet is filled at a mint the thing they are buying is paid at; a maker's wallet starts
-   from the same and may take more than one. Never a mint of our own.
+5a. How most buyers and makers come to share a mint: **decided (section 12.3).** BitPortal names the mint it is paid
+   at, and it is Minibits. A first-time buyer's wallet is filled where the thing they are buying is paid at.
 6. Buying with no press on the sign-in address's panel: never, or only in a world the visitor has allowed up to an
    amount they set (recommended: the second, off to begin). Today no purchase is ever made without that press.
 7. What a world may learn of what someone has bought: only what it sells or stocks, and what they wear or hold in it
@@ -434,4 +432,33 @@ Read against its code and the wallet library's own definitions (cashu-ts 4.13.1)
    default, and never a guest: it is public, it shows which mints someone uses, and it invites public payments from
    anyone. So "nothing to set up" is one press, at "Sell this", which makes the wallet. The key in it is the wallet's
    own, never the account's.
+
+### 12.3 BitPortal's mint (the owner, 2026-12-03)
+
+Asked whether BitPortal should name the mints it is itself paid at, with a first-time buyer funded where they spend,
+the owner: "Yes for the bitportals own payments it should name its mint. I'd recommend minibits".
+
+**So:** BitPortal's ecash profile names Minibits (`https://mint.minibits.cash/Bitcoin`). A first-time buyer's wallet is
+filled there where the thing bought is paid there, shown and theirs to change. A maker's wallet starts from it and may
+take others. Nobody is held to it, and BitLogin keeps no list.
+
+**What the mint says of itself** (its own `/v1/info` and `/v1/keysets`, read 2026-12-03; it may change, so read it again
+before anything is built on it):
+
+- It runs cdk-mintd 0.18.3, and says: "Minibits is an active research project in BETA, use at your own risk."
+- It says it supports everything the design needs: locks to a key (NUT-10, NUT-11), its proof that it signed a token
+  (NUT-12), a quote locked to a key (NUT-20), asking again for what it signed (NUT-09), and saying whether a token is
+  spent (NUT-07).
+- Over Lightning it takes and pays out from 1 sat to 1,000,000 sats.
+- Its sat keyset in use charges no fee on tokens spent (`input_fee_ppk` 0), so a one-sat token costs nothing to
+  collect there today.
+
+**Still to be tried, not known:** that it keeps the extra value BitUnlock writes into a token's lock (section 12.2, 4).
+It has no pretend sats, so that trial is a few real sats, and the owner's word.
+
+**What naming one mint means, said plainly:** most of what buyers hold and what makers are waiting to collect will sit
+at Minibits, a service that calls itself beta. If it is down, sales through it stop; if it fails, what waits there is
+lost. The orchestrator's recommendation: keep what waits small (BitPortal's own part and BitUnlock's fee collected
+often, and the first things sold under about 1,000 sats, as already decided), and name a second mint once the first
+has run for a while, so that one mint being down doesn't stop every sale.
 
