@@ -1,0 +1,145 @@
+# A paid item and a paid skin, in the kit
+
+The NSWP builder, 2026-12-03, for the orchestrator. A plan, not code: nothing here is built. It is the kit's part of
+`selling-in-its-final-form.md` (stage 2 of its section 11, pretend sats, against BitUnlock's sandbox), and builds on
+`paying-for-things.md` section 7.3 ("A paid item"). It names no new protocol shape. Where one is needed (how an item says
+its price, the receipt's second form, a word in a room), it says "a shape" and waits for BitUnlock's document of shapes
+and the orchestrator's names (rule 11). Try-first is its own plan (`selling-try-first.md`), and what a world may learn
+is another (`selling-what-a-world-learns.md`).
+
+## What a paid skin is
+
+A skin is a thing worn on the body. In the kit today that is a hat: a wearable item (NSWP-17, "Worn things"), chosen in
+"Your look" and in the Bag. Later it is a whole body of one's own (`own-models`). Both are items, so **a paid skin is a
+paid item that is worn**. Everything below is one design for both. The look's own choices (colours, finish, what is on
+top, the eye and the chest) stay free: they are not items, and nothing sells them.
+
+## What exists
+
+- **The front room.** `createPaidGate` (`packages/sdk/src/front-room.ts`) reads a world's listings, asks the visitor's
+  signer `have` for each, offers `buy`, checks every receipt with `readReceipt`, and asks BitUnlock whether a receipt
+  was taken back. It is in the Three.js kit, the engine script (`gate`) and Godot (`Nswp.gate`). It is the model for
+  everything here.
+- **The signer's two asks:** `buy(listing)`, answered with a receipt, and `have(listing)`, answered with a receipt or
+  `none` (`packages/core/src/signing.ts`). Both take only a listing's coordinate.
+- **A receipt** (`packages/core/src/receipt.ts`): BitUnlock's signed note naming the listing, the buyer and the seller,
+  and when it runs out. Checked offline. Whether it was taken back is a call to BitUnlock.
+- **Nothing for an item.** An item's description has no price (`packages/core/src/item.ts`). The Bag, "Your look" and
+  a room's `hold:` and `wear:` words carry no price and no receipt. The nearest thing is an item's `use: "granted"`,
+  which the kit refuses to hold and never checks.
+
+## The design
+
+### One answer in the kit: what this thing is to this visitor
+
+The kit works out, for each item, one of four answers, and every place that shows the item shows the same one:
+
+- **free:** the item has no price. As today.
+- **yours:** it has a price, and the visitor's signer holds a receipt for it that the kit has checked. With "until"
+  where it runs out.
+- **for sale:** it has a price, and no receipt was found. With the price, and how long it lasts where it has a term.
+- **not known yet:** the signer hasn't answered, or isn't there (a guest with no wallet, a page with no signer). Shown
+  as for sale, with nothing to press until the answer comes.
+
+The price comes from the item's own note (the maker's note is the listing, so how an item says its price is a shape).
+"Yours" comes from `have`, asked once per item and kept for the visit, and from `buy`. The kit checks the receipt
+itself (`readReceipt`: BitUnlock's signature, this listing, this buyer, not run out). It never takes the signer's word
+alone, as the front room doesn't.
+
+### In the Bag
+
+- A paid item they haven't bought shows its price and is locked: no "Hold", no "Wear". It has "Buy · 1,000 sats" (or
+  "for 30 days") and "Try" (the other plan).
+- One they have shows "You have this", and "until 3 January" where it runs out. It holds and wears as any item.
+- When one runs out mid-visit, it is put away, says so, and shows as for sale again. Nobody is left holding a thing
+  that just vanished without a word.
+- A paid item may be in someone's bag before it is bought (a world offered it, or they kept it to buy later). The bag
+  is a list, not a proof: owning is holding the receipt.
+
+### In "Your look"
+
+- A paid hat shows in the Hat row with its price, faint like an offered hat. A press shows it on the preview (try-first:
+  the preview is free to try on), and the row under it says "Buy · 1,000 sats". Buying it puts it on.
+- One they have is worn like any hat, with "You have this" in its row.
+- In a headset, the body beside the menu wears it as the preview does.
+
+### Buying
+
+- The same `buy` as the front room, with the item's listing. The panel is the sign-in address's own (BitLogin's,
+  beside the world inside BitPortal), with the price and "Who gets what". The world can't press it.
+- On the receipt, the kit checks it, and the item is in their hand, or on their head, at once.
+- Where the payment doesn't settle (stage 3 onwards), the thing is taken back and they are told. How the kit hears that
+  is BitUnlock's and BitLogin's to say. Until then, the kit shows a thing as theirs only on a checked receipt.
+
+### Shown to others: the receipt beside a held or worn thing
+
+This is what keeps a paid look from being copied (`paying-for-things.md` decision 14; `selling-in-its-final-form.md`
+section 5.6).
+
+- When someone holds or wears a paid item, their kit sends the others in the room the receipt beside it, once per
+  person per thing. How it travels is a word in a room, so a shape. Where their own kit gets that receipt, at a press
+  the world can't make, is in `selling-what-a-world-learns.md`.
+- Every kit that draws the item checks the receipt first: BitUnlock's signature, this item's listing, the holder's key
+  as the buyer, not run out. No receipt, or one that fails: the item isn't drawn on them, and they are seen holding
+  nothing, as with an item a world refuses today.
+- Others' kits don't ask BitUnlock whether each receipt was taken back. That is a call for every receipt seen, for
+  every person in the room. The holder's own kit asks, as the front room does, and puts the thing away if it was. A
+  cancelled receipt shown by a page that lies is still drawn by others until it runs out. **For the orchestrator:**
+  accept that, or have others' kits ask too, rarely and kept for a while.
+- A person may turn showing receipts off for themselves (decided in 7.3). Then nobody sees them holding or wearing a
+  paid thing. The Bag and "Your look" say so where it is off.
+- A receipt names the buyer's key and the listing, and nothing else of what they own. Others already see what they
+  hold, so this tells a room nothing it can't see.
+
+### In every mode and every engine
+
+- **Flat, phone and headset:** the Bag and "Your look" are rows of the kit's one menu (`ui/model.ts`), so the price, the
+  lock, "Buy" and "You have this" are the same in each. Nothing new is drawn per mode.
+- **The engine script:** its Bag (`NSWP.items()`) is the kit's own, so the rows come with it. Receipts beside others'
+  held and worn things are checked inside the engine script before anything reaches the engine (`engine-people.ts`
+  passes on only what was checked). The engine never sees a receipt, and has nothing to check.
+- **Godot:** the same, through the engine script: `nswp_items.gd` and `nswp_people.gd` draw what they are handed, and
+  are handed only what is owned or checked. No GDScript checks a receipt.
+
+## What it needs from the others
+
+- **From BitUnlock:**
+  - the shapes: how an item's own note is its listing under BitPortal's account, and the receipt's second form, naming
+    the maker;
+  - a listing whose author is the maker, sold under the platform's terms;
+  - the status of a receipt by its fulfillment, as the front room asks today.
+- **From BitLogin:**
+  - `buy` with a maker's note as the listing (its listing check today wants the seller's own signature, section 10.11);
+  - `have` answering for a paid item the visitor holds or wears here, by the rule in `selling-what-a-world-learns.md`;
+  - "Who gets what" on its panel.
+- **From NSWP-10:** once the shapes are settled, an item's price, the receipt beside a held or worn thing, and the
+  check every kit makes.
+
+## What a maker is told: "Sell this", as one line
+
+- **The template and the `make-an-item` skill:** "To sell it, add its price to the description and sign it as you
+  already do. BitPortal sells it, and pays you at each sale. You keep 92%." The line's name is a shape. `make-item`
+  would take `--price` (and `--days` for a term), and `validate` would say the price as a reader reads it.
+- **In the game:** "Sell this" on a thing they made, in the Bag, asks for a price and writes the same line through the
+  sign-in address, which signs and publishes it. That press is BitLogin's panel, not the world's.
+- **Before they sign:** the skill and the panel say what selling means: BitPortal is the seller of record, try-first
+  stands in for refunds, and what others see is proved by the receipt.
+
+## Not here
+
+- **The share limits by rail** (four shares and ten sats over Lightning, none in ecash) are a kit change that comes with
+  stage 3. Noted, not built.
+- **The share for the world a thing was sold in** (`place`) is BitLogin's panel's to say, and BitUnlock's to check. The
+  kit sends nothing for it.
+- **A gift, and a thing given with no price** wait for BitUnlock's ways for them (section 9.9).
+
+## Order, once the shapes are settled
+
+1. The four answers, in the Bag, for items, with `have` and `buy`, against the sandbox.
+2. The same for hats, in "Your look".
+3. The receipt beside a held or worn thing, and every kit's check, in the Three.js kit.
+4. The same through the engine script, and Godot with it.
+5. The template, `make-item --price`, and the skills.
+
+Each with a trial of two visitors and pretend sats: one buys, both see it held, and a third page that claims it without
+a receipt is seen holding nothing.
