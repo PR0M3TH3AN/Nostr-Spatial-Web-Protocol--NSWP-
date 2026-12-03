@@ -60,7 +60,24 @@ The commands below are written as `nswp`.
    nswp validate lantern.item.json --model lantern.glb
    ```
 
-6. **Signing.** `sign-item` signs the description with your key and writes a
+6. **Trying it, before it is signed.** In a world made from the
+   [template](https://github.com/PR0M3TH3AN/nswp-world-template), from kit
+   0.118.0, `npm run try-item` checks the description as `validate` does,
+   copies the files it names into the world's `try/` (each checked by its
+   SHA-256), and hands it to `npm run dev`. The world's Bag shows it as
+   "Try: …", seen only by you, and one press holds it.
+
+   ```bash
+   npm run try-item -- lantern.item.json --files public/items
+   ```
+
+   It works only on your own machine (`createItems({ trying })`,
+   [NSWP-17](../protocol/17-items.md#trying-an-item-before-it-is-published)).
+   It is never put in a bag or shown to anyone else in the room, and
+   `npm run build` leaves `try/` out. `npm run try-item -- --clear` tries
+   nothing.
+
+7. **Signing.** `sign-item` signs the description with your key and writes a
    signed event. It needs no network, and publishes nothing. It refuses a
    description `validate` refuses, with the same words. Once signed, it says
    the item's coordinate (`37303:<your key's public half>:<d>`) and its
@@ -72,11 +89,21 @@ The commands below are written as `nswp`.
 
    For an item signed already, `nswp address` says the same two lines.
 
+   In a world made from the template, from kit 0.118.0, `npm run sign-item`
+   does the same with the world's own key, or `--key-file` for a key kept for
+   items, and writes `signed/items/<d>.event.json`. The key decides who made
+   it, everywhere: every item signed with one key reads as one maker's, in
+   every world and every bag.
+
+   ```bash
+   npm run sign-item -- lantern.item.json
+   ```
+
    ```bash
    nswp address lantern.event.json
    ```
 
-7. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
+8. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
    event to public relays (nos.lol, relay.primal.net, relay.snort.social,
    nostr.mom, unless `--relays` names others). It publishes to public relays,
    for good. It asks nothing first.
@@ -85,7 +112,7 @@ The commands below are written as `nswp`.
    nswp publish lantern.event.json
    ```
 
-8. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
+9. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
    address (`naddr1…`, as `sign-item` and `nswp address` say it), and "Hold" puts it in your hand in any world whose
    items rule lets it (`allowed` or `play`, NSWP-17).
 
@@ -232,12 +259,6 @@ world that takes it. A door says "Only some items here" before anyone goes
 in.
 
 ## Where the kit stops
-
-- **Trying an item before it is signed and published:** the kit does it
-  (`createItems({ trying })`, [NSWP-17](../protocol/17-items.md#trying-an-item-before-it-is-published)):
-  an unsigned item held in a world on your own machine, seen only by you.
-  No command hands it one yet: the template's `npm run try-item` is planned,
-  in [items-made-by-strangers](backlog/items-made-by-strangers.md).
 
 - **Script asks that aren't built yet:** glowing, changing its own state, and
   saying what happened to the world in its own words. NSWP-17 says so, and
