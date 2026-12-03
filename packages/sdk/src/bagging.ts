@@ -19,6 +19,7 @@ import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
+import { salePrice, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import type { Items } from "./items.js";
 import type { Keyboard } from "./keyboard.js";
@@ -28,6 +29,12 @@ import type { Controls, UiAction } from "./ui/model.js";
 
 export interface BaggingOptions {
   bag: Bag;
+  /**
+   * Things for sale through a platform (selling.ts; docs/plans/selling-a-paid-item-and-skin.md): what each is to this
+   * visitor (free, theirs, for sale, not known yet), and buying one. A paid thing that isn't theirs is shown with its
+   * price and "Buy", and can't be held or worn. Left out, every thing is as it always was.
+   */
+  selling?: Selling;
   /**
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
@@ -193,6 +200,9 @@ export function itemIn(text: unknown): string {
   }
 }
 
+/** The words on a paid thing that isn't theirs: its price, plainly. */
+const forSaleWords = (sale: SaleAnswer): string => (sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? ", yours" : "");
+
 export function addBagControls(controls: Controls, opts: BaggingOptions): Bagging {
   /** Whether this place takes a thing, by its rule and its own lists; its words where it doesn't. */
   const allowedHere = (item: string) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
@@ -242,7 +252,16 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * it turns them on in the same press, and says so (the owner, 2026-11-30: "too many steps to equip an item").
    * Returns what to say.
    */
+  /** What a thing is to this visitor: free where nothing sells it. */
+  const saleOf = (item: string): SaleAnswer => opts.selling?.answer(item) ?? { is: "free" };
+  /** A paid thing that isn't theirs is neither held nor worn, wherever the press comes from. */
+  const notTheirs = (item: string): string | null => {
+    const sale = saleOf(item);
+    return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
+  };
   const holdIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
+    const locked = notTheirs(item);
+    if (locked) return { ok: false, said: locked };
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     taking = item;
@@ -264,6 +283,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * holding, the press is their word that they want items. Returns what to say.
    */
   const wearIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
+    const locked = notTheirs(item);
+    if (locked) return { ok: false, said: locked };
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     puttingOn = item;
@@ -658,7 +679,28 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const firstOfTheirs = shown.length;
     if (chosen && has.includes(chosen)) {
       const item = chosen;
-      if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on…`, act: () => say("It is on its way: its files are being fetched and checked.") });
+      const sale = saleOf(item);
+      if (sale.is === "yours")
+        add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}`, act: () => {} });
+      if (sale.is === "for-sale" || sale.is === "not-known") {
+        // A paid thing that isn't theirs: its price and "Buy", where Hold or Wear would be. The panel that buys it is
+        // their sign-in address's own, which this page can't press.
+        const buying = sale.is === "not-known";
+        add({
+          id: "bag-buy",
+          icon: "save",
+          tone: "primary",
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
+          short: "Buy",
+          act: async () => {
+            if (buying) return say("Checking whether you have it already: a moment.");
+            say(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
+            const done = await opts.selling!.buy(item);
+            say(done.said);
+            refresh();
+          },
+        });
+      } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on…`, act: () => say("It is on its way: its files are being fetched and checked.") });
       else if (worn === item) add(takeOff());
       else if (isHat(item) && rule !== "none")
         add({
@@ -764,7 +806,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
           mark: "bag",
           faint: () => !allowedHere(item),
-          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
+          label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand" : wearing() === item ? ", on your head" : ""}${forSaleWords(saleOf(item))}${showsItems() ? "" : ": shown by its letter while items are off"}${refusedHere(item)}`,
           short: () => titleOf(item),
           act: pressThing(item),
         }),
@@ -800,6 +842,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     });
   };
   bag.onChange(soon);
+  opts.selling?.onChange(soon);
   onItemsChange(soon);
   // A newer note for a thing in the bag, or its maker deleted it: its tile is drawn again from what is known now.
   items.onChange?.(() => soon());

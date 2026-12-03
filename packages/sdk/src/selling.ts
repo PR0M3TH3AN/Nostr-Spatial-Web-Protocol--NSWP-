@@ -1,0 +1,134 @@
+/**
+ * A paid thing, to a visitor: what it is to them, and buying it (docs/plans/selling-a-paid-item-and-skin.md, step 1).
+ *
+ * A thing is for sale where its maker's own note says so, sold through a platform (`readThingForSale`): the note is
+ * its listing. To a visitor it is one of four things, the same wherever it is shown:
+ * - `free`: its note doesn't sell it;
+ * - `not-known`: it is for sale, and whether they have it hasn't been answered yet (or can't be: nobody signed in);
+ * - `for-sale`: it is for sale, and they have no receipt for it;
+ * - `yours`: they hold a receipt for it that this kit checked itself (BitUnlock's signature, this thing, this
+ *   holder, not run out), until when it runs out.
+ *
+ * Whether they have it is asked of their own sign-in address (`have`), once per thing per visit, and never believed
+ * without the receipt. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
+ * moves money or holds a key.
+ */
+import { readReceipt, readThingForSale, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
+
+/** What a visitor's sign-in address answers about purchases: the kit's own signer's `have` and `buy`. */
+export interface SellingSigner {
+  have(listing: string): Promise<(Receipt & { event: NostrEvent }) | null>;
+  buy(listing: string): Promise<(Receipt & { event: NostrEvent }) | null>;
+}
+
+export type SaleAnswer =
+  | { readonly is: "free" }
+  | { readonly is: "not-known"; readonly thing: ThingForSale }
+  | { readonly is: "for-sale"; readonly thing: ThingForSale }
+  | { readonly is: "yours"; readonly thing: ThingForSale; readonly until: number | null; readonly receipt: NostrEvent };
+
+export interface SellingOptions {
+  /** A thing's signed note, the newest known (the item store's `note`). */
+  note(thing: string): NostrEvent | null;
+  /** The visitor's sign-in address, where they are signed in. Null for a guest or a page with none. */
+  signer(): SellingSigner | null;
+  /** Who the visitor is: the key their receipts name. */
+  me(): string | null;
+  /** The services believed. For a trial against a sandbox; left out, the kit's own. */
+  issuers?: readonly ReceiptIssuer[];
+  /** The platform this kit sells through, where its note names several. Left out, the first it names. */
+  platform?: string;
+  /** Now, in seconds. */
+  now?: () => number;
+}
+
+export interface Selling {
+  /** What a thing is to this visitor now. Asks their sign-in address once, the first time, where it can. */
+  answer(thing: string): SaleAnswer;
+  /** Buy it, on the sign-in address's own panel. Says what happened, in words for them. */
+  buy(thing: string): Promise<{ ok: boolean; said: string }>;
+  /** Told whenever an answer changes. */
+  onChange(fn: () => void): () => void;
+}
+
+/** A price in words: "1,000 sats", and how long it lasts where it has a term. */
+export function salePrice(thing: Pick<ThingForSale, "sats" | "term">): string {
+  const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
+  if (thing.term === null) return sats;
+  const days = thing.term / 86_400;
+  return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
+}
+
+export function createSelling(o: SellingOptions): Selling {
+  const now = o.now ?? (() => Math.floor(Date.now() / 1000));
+  /** Their receipt for each thing, as checked; null where they were answered "none". Asked once per visit, per key. */
+  const answered = new Map<string, NostrEvent | null>();
+  const asking = new Set<string>();
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const fn of [...listeners]) {
+      try {
+        fn();
+      } catch {
+        /* one listener's fault stops no other */
+      }
+    }
+  };
+  const forSale = (thing: string): ThingForSale | null => {
+    const note = o.note(thing);
+    if (!note) return null;
+    const read = readThingForSale(note, thing, { ...(o.issuers ? { issuers: o.issuers } : {}), ...(o.platform ? { platform: o.platform } : {}) });
+    return read.ok ? read.thing : null;
+  };
+  /** A receipt as this kit believes one: for this thing, this visitor's, from a believed service, not run out. */
+  const check = (thing: string, event: NostrEvent | null): { until: number | null } | null => {
+    const me = o.me();
+    if (!event || !me) return null;
+    const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...(o.issuers ? { issuers: o.issuers } : {}) });
+    return r.ok ? { until: r.receipt.expiresAt } : null;
+  };
+  const key = (thing: string) => `${o.me() ?? ""} ${thing}`;
+  const ask = (thing: string) => {
+    const signer = o.signer();
+    const k = key(thing);
+    if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
+    asking.add(k);
+    void signer
+      .have(thing)
+      .then((r) => answered.set(k, r?.event ?? null), () => answered.set(k, null))
+      .finally(() => {
+        asking.delete(k);
+        changed();
+      });
+  };
+  return {
+    answer(thing) {
+      const sale = forSale(thing);
+      if (!sale) return { is: "free" };
+      const k = key(thing);
+      if (!answered.has(k)) {
+        ask(thing);
+        return { is: "not-known", thing: sale };
+      }
+      const receipt = answered.get(k) ?? null;
+      const held = check(thing, receipt);
+      return held && receipt ? { is: "yours", thing: sale, until: held.until, receipt } : { is: "for-sale", thing: sale };
+    },
+    async buy(thing) {
+      const sale = forSale(thing);
+      if (!sale) return { ok: false, said: "That isn't for sale." };
+      const signer = o.signer();
+      if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
+      const got = await signer.buy(thing).catch(() => null);
+      const held = check(thing, got?.event ?? null);
+      if (!got || !held) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
+      answered.set(key(thing), got.event);
+      changed();
+      return { ok: true, said: `${sale.name} is yours, in every world.` };
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+  };
+}

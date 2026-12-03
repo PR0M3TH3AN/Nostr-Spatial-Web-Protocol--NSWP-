@@ -1,0 +1,166 @@
+// A paid thing, to a visitor (selling.ts; docs/plans/selling-a-paid-item-and-skin.md, step 1): free, not known yet,
+// for sale, or theirs, worked out from the thing's own note and a receipt this kit checks itself, and bought on the
+// sign-in address's own panel. And the Bag showing it so: the price and "Buy" where Hold or Wear would be, and nothing
+// held or worn that isn't theirs. The thing's note and every receipt are signed by test keys; the selling service is a
+// test one, passed in as believed.
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { describe, expect, it } from "vitest";
+import { buildItem, finalizeEvent, getPublicKey, type NostrEvent, type Receipt } from "@nswp/core";
+import { createSelling, salePrice, type SellingSigner } from "../src/selling.js";
+import { createItemStore } from "../src/item-store.js";
+import { addBagControls } from "../src/bagging.js";
+import type { Bag } from "../src/bag.js";
+import type { Controls, UiAction } from "../src/ui/model.js";
+
+const key = (n: string) => sha256(utf8ToBytes(`nswp selling test ${n}`));
+const MAKER_KEY = key("maker");
+const SERVICE_KEY = key("service");
+const MAKER = getPublicKey(MAKER_KEY);
+const SERVICE = getPublicKey(SERVICE_KEY);
+const PLATFORM = getPublicKey(key("platform"));
+const ME = getPublicKey(key("me"));
+const issuers = [{ name: "A test service", service: "https://unlock.test", pubkey: SERVICE }];
+const HAT = `37303:${MAKER}:a-hat`;
+const T = 1_800_000_000;
+
+/** A hat's own note: the item's words, and, where `sold`, BitUnlock's binding tags selling it through a platform. */
+const hatNote = (sold: boolean, more: string[][] = []): NostrEvent => {
+  const words = buildItem({ d: "a-hat", title: "A hat", model: { url: "https://x.example/a.glb", sha256: "a".repeat(64) }, size: [0.2, 0.1, 0.2], behaviors: ["holdable", "wearable"], fits: ["head", "hand-right"], now: T })!;
+  const sale = sold
+    ? [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", "https://unlock.test"], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM], ["nswp:share", PLATFORM, "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]]
+    : [];
+  return finalizeEvent({ ...words, tags: [...words.tags, ...sale, ...more] }, MAKER_KEY);
+};
+/** A receipt in BitUnlock's second form for the hat, as a test service signs one. */
+const receiptFor = (holder: string, o: { thing?: string; until?: number } = {}): NostrEvent => {
+  const fulfillmentId = `fulfillment_test_${holder.slice(0, 8)}`;
+  const doc = {
+    schemaVersion: 2, protocolVersion: "seller-unlock-service-v1", accessPolicy: o.until ? { kind: "term-v1", expiresAt: o.until } : "perpetual-v1", status: "active", acquired: "bought", paidBy: "ecash",
+    holderPubkey: holder, tenantId: "tenant_test_000001", sellerPubkey: PLATFORM, makerPubkey: MAKER, platformTerms: "7".repeat(64), productCoordinate: o.thing ?? HAT,
+    orderId: "order_test_0000000001", fulfillmentId, claimEpoch: 1, shareMarks: ["a".repeat(64)], issuedAt: T,
+  };
+  return finalizeEvent({ kind: 30078, created_at: T, tags: [["d", `bitunlock:entitlement:v2:${fulfillmentId}`]], content: JSON.stringify(doc) }, SERVICE_KEY);
+};
+/** A sign-in address standing in, answering from what it is given. */
+const signerWith = (have: NostrEvent | null, buy: NostrEvent | null = null) => {
+  const asked: string[] = [];
+  const signer: SellingSigner = {
+    have: async (l) => (asked.push(`have ${l}`), have ? ({ event: have } as Receipt & { event: NostrEvent }) : null),
+    buy: async (l) => (asked.push(`buy ${l}`), buy ? ({ event: buy } as Receipt & { event: NostrEvent }) : null),
+  };
+  return { signer, asked };
+};
+const settle = () => new Promise((ok) => setTimeout(ok, 0));
+
+describe("a paid thing, to a visitor", () => {
+  it("is free where its note doesn't sell it, and nothing is asked", async () => {
+    const s = signerWith(null);
+    const selling = createSelling({ note: () => hatNote(false), signer: () => s.signer, me: () => ME, issuers, now: () => T + 10 });
+    expect(selling.answer(HAT)).toEqual({ is: "free" });
+    expect(s.asked).toEqual([]);
+  });
+
+  it("is not known until their sign-in address answers, then for sale or theirs, asked once", async () => {
+    for (const [have, is] of [[null, "for-sale"], [receiptFor(ME), "yours"]] as const) {
+      const s = signerWith(have);
+      const selling = createSelling({ note: () => hatNote(true), signer: () => s.signer, me: () => ME, issuers, now: () => T + 10 });
+      expect(selling.answer(HAT)).toMatchObject({ is: "not-known", thing: { name: "A hat", sats: 1000 } });
+      await settle();
+      expect(selling.answer(HAT).is).toBe(is);
+      selling.answer(HAT);
+      expect(s.asked).toEqual([`have ${HAT}`]);
+    }
+  });
+
+  it("believes no receipt it hasn't checked: another holder's, another thing's, or one run out is not theirs", async () => {
+    for (const have of [receiptFor(getPublicKey(key("someone else"))), receiptFor(ME, { thing: `37303:${MAKER}:another-hat` }), receiptFor(ME, { until: T + 5 })]) {
+      const selling = createSelling({ note: () => hatNote(true), signer: () => signerWith(have).signer, me: () => ME, issuers, now: () => T + 10 });
+      selling.answer(HAT);
+      await settle();
+      expect(selling.answer(HAT).is).toBe("for-sale");
+    }
+    // Signed by a service the kit doesn't believe: the kit as shipped believes BitUnlock alone.
+    const shipped = createSelling({ note: () => hatNote(true), signer: () => signerWith(receiptFor(ME)).signer, me: () => ME, now: () => T + 10 });
+    expect(shipped.answer(HAT)).toEqual({ is: "free" });
+  });
+
+  it("says until when a thing bought for a time is theirs", async () => {
+    const selling = createSelling({ note: () => hatNote(true), signer: () => signerWith(receiptFor(ME, { until: T + 86_400 })).signer, me: () => ME, issuers, now: () => T + 10 });
+    selling.answer(HAT);
+    await settle();
+    expect(selling.answer(HAT)).toMatchObject({ is: "yours", until: T + 86_400 });
+  });
+
+  it("is bought on the sign-in address's own panel, and is theirs only on a receipt it checked", async () => {
+    const good = signerWith(null, receiptFor(ME));
+    const selling = createSelling({ note: () => hatNote(true), signer: () => good.signer, me: () => ME, issuers, now: () => T + 10 });
+    let told = 0;
+    selling.onChange(() => void told++);
+    expect(await selling.buy(HAT)).toEqual({ ok: true, said: "A hat is yours, in every world." });
+    expect(selling.answer(HAT).is).toBe("yours");
+    expect(told).toBeGreaterThan(0);
+    const wrong = createSelling({ note: () => hatNote(true), signer: () => signerWith(null, receiptFor(getPublicKey(key("someone else")))).signer, me: () => ME, issuers, now: () => T + 10 });
+    expect(await wrong.buy(HAT)).toEqual({ ok: false, said: "Not bought: nothing was charged for A hat." });
+    const guest = createSelling({ note: () => hatNote(true), signer: () => null, me: () => null, issuers });
+    expect((await guest.buy(HAT)).said).toMatch(/^Sign in to buy it/);
+    expect(await createSelling({ note: () => hatNote(false), signer: () => good.signer, me: () => ME, issuers }).buy(HAT)).toEqual({ ok: false, said: "That isn't for sale." });
+  });
+
+  it("puts a price in words, with how long it lasts", () => {
+    expect(salePrice({ sats: 1000, term: null })).toBe("1,000 sats");
+    expect(salePrice({ sats: 1, term: 30 * 86_400 })).toBe("1 sat for 30 days");
+  });
+});
+
+describe("the Bag and a paid thing", () => {
+  const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null) => {
+    const actions = new Map<string, UiAction>();
+    const said: string[] = [];
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const bag = { items: () => [HAT], looking: () => null, load: async () => [HAT], canChange: () => true, canAdd: () => true, add: async () => ({ ok: true, said: "" }), remove: async () => ({ ok: true, said: "" }), start: async () => ({ ok: true, said: "" }), tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as unknown as Bag;
+    const note = hatNote(true);
+    const items = createItemStore({ keep: null, relays: ["wss://relay.stand-in.test"], query: (async (relays: string[]) => ({ events: [note], relays: Object.fromEntries(relays.map((r) => [r, "eose"])) })) as never });
+    await items.describe(HAT);
+    const s = signerWith(have, buy);
+    const selling = createSelling({ note: (t) => items.note(t), signer: () => s.signer, me: () => ME, issuers, now: () => T + 10 });
+    let held = "";
+    const bagging = addBagControls(controls, { bag, items, selling, me: () => ME, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: `You are holding ${item}.` }) });
+    bagging.refresh();
+    await settle();
+    bagging.refresh();
+    const tile = [...actions.values()].find((a) => a.kind === "tile")!;
+    tile.act?.();
+    bagging.refresh();
+    // Their sign-in address's answer comes back in a moment: the Bag is drawn again with it.
+    await settle();
+    bagging.refresh();
+    return { actions, said, held: () => held, bagging };
+  };
+  const label = (a: UiAction | undefined) => (typeof a?.label === "function" ? (a.label as () => string)() : a?.label);
+
+  it("shows one not theirs with its price and Buy, where Hold would be, and holds it nowhere", async () => {
+    const t = await tab(null);
+    const tile = [...t.actions.values()].find((a) => a.kind === "tile")!;
+    expect(label(tile)).toBe("A hat: for sale, 1,000 sats");
+    expect(label(t.actions.get("bag-buy"))).toBe("Buy A hat · 1,000 sats");
+    expect(t.actions.has("bag-hold")).toBe(false);
+    await t.bagging.press(HAT);
+    expect(t.held()).toBe("");
+    expect(t.said.at(-1)).toMatch(/^A hat is for sale, 1,000 sats\. Buy it to hold it or wear it/);
+  });
+
+  it("shows one theirs as 'You have this', held as any thing is; and after Buy, the same", async () => {
+    const theirs = await tab(receiptFor(ME));
+    expect(label(theirs.actions.get("bag-yours"))).toBe("You have this");
+    expect(theirs.actions.has("bag-buy")).toBe(false);
+    expect(theirs.actions.has("bag-hold")).toBe(true);
+    const buying = await tab(null, receiptFor(ME));
+    await buying.actions.get("bag-buy")!.act!();
+    expect(buying.said.at(-1)).toBe("A hat is yours, in every world.");
+    buying.bagging.refresh();
+    expect(buying.actions.has("bag-yours")).toBe(true);
+    await buying.bagging.press(HAT);
+    expect(buying.held()).toBe(HAT);
+  });
+});

@@ -139,6 +139,11 @@ export interface ItemStore {
   /** What is known of one already, with nothing asked. */
   known(coordinate: string): Item | null;
   /**
+   * The signed note an item was read from, the newest taken, with nothing asked: for what the item's own note says
+   * beside its words (that it is for sale through a platform, `readThingForSale`). Null for one not taken yet, or tried.
+   */
+  note(coordinate: string): NostrEvent | null;
+  /**
    * A model's bytes, once: fetched, checked against its hash, read and counted. Null where any of that fails, or
    * the visitor has items turned off: whatever draws the world then draws a plain marker of the thing's size.
    */
@@ -380,6 +385,10 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     known: (coordinateIn) => {
       const coordinate = itemCoordinate(coordinateIn);
       return isTryingItem(coordinate) ? (tried.get(coordinate) ?? null) : (settled.get(coordinate) ?? null);
+    },
+    note: (coordinateIn) => {
+      const coordinate = itemCoordinate(coordinateIn);
+      return isTryingItem(coordinate) ? null : (newest.get(coordinate) ?? null);
     },
     trying: () => [...tried.values()],
     onChange(fn) {
