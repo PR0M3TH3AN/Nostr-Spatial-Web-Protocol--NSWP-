@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.118.0
+
+- **The kit's plugin, cut for kit 0.118.0** (`plugins/bitportal-kit/`, version 0.118.0): changed since kit 0.117.0: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **"Your look": no row under the pointer, and the picture sooner** (BitPortal's live look at kit 0.117.0; docs/backlog/your-look-over-a-world-in-a-headset.md).
   - "Keep this look" and "Back" now appear after every other row, never above the swatches. Before, the first pick put them above the swatches, and the next press, aimed at a swatch, kept the look.
   - "Your own" is offered from the look they keep, so picking a listed colour no longer takes it away and moves every swatch after it.
