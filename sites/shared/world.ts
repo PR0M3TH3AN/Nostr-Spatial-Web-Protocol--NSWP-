@@ -14,7 +14,7 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
-import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer } from "@nswp/core";
+import { itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN } from "@nswp/core";
 import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
 import { addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, DOOR_REACH, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, HELD_HOLD_TOUCH, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
@@ -1492,17 +1492,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     : createBag({ me: visitor, addOne: adding.addOne, mayAdd: adding.mayAdd });
   // What a thing for sale is to this visitor, and buying it, through their own sign-in address (selling.ts). A trial on
   // this machine may hand in a stand-in and the selling service it believes (`__nswpTrial.selling`), nothing else.
+  // Closed while the kit's SELLING_OPEN is false: then this world sells nothing, and every thing is as it always was.
   const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
-  const selling = createSelling({
-    note: (thing) => items.note(thing),
-    signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
-    me: visitor,
-    ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
-  });
+  const selling =
+    SELLING_OPEN || trialSelling
+      ? createSelling({
+          note: (thing) => items.note(thing),
+          signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
+          me: visitor,
+          open: true,
+          ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
+        })
+      : undefined;
   const bagging = addBagControls(controls, {
     bag,
     items,
-    selling,
+    ...(selling ? { selling } : {}),
     me: visitor,
     rule: () => itemsRule,
     itemLists,

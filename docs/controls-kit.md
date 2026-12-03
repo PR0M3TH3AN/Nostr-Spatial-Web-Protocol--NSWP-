@@ -891,6 +891,12 @@ addBagControls(controls, {
   sign-in address's own panel (`buy`), and once it is theirs the Bag says "You
   have this". Selling is in stage 2, pretend sats: no sign-in address sells a
   maker's own-kind note for real yet.
+- **Closed, until the owner says** (`SELLING_OPEN`, a kit constant, false).
+  While it is false, `createSelling` treats every thing as free: nothing is
+  asked of anyone's sign-in address, nothing is bought, and a thing whose note
+  says it is for sale is shown, held and worn as any thing is. The kit's own
+  worlds hand the Bag no selling at all. Only a trial on this machine's own
+  address opens it (`open: true`), against a sandbox.
 
   ```ts
   const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });

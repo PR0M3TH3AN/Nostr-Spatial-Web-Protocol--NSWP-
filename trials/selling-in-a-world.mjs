@@ -6,6 +6,8 @@
 // - shows the mug's tile with its price, and "Buy" where Hold would be; nothing holds it;
 // - buys it on a press, believing it only on the receipt it checked;
 // - then says "You have this", and holds it: its model, fetched and checked by its hash, in the visitor's hand.
+// And first, as every world is while the kit's SELLING_OPEN is false: no selling handed in, so the same mug has no
+// price, no "Buy", and is held as any thing is.
 // The trial against BitUnlock's own sandbox, with real signatures over pretend sats, is trials/selling-sandbox.ts.
 //
 //   npm run build && npm run trial -- trials/selling-in-a-world.mjs
@@ -50,7 +52,8 @@ const receiptFor = (listing) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const origin = `https://${HOST}:4396`;
 const bought = [];
-try {
+/** One visit to the Grove, with selling handed in by the trial (`open`) or not: as every world is while SELLING_OPEN is false. */
+const visit = async (open) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 700 } });
   const relay = [note];
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
@@ -82,12 +85,12 @@ try {
     bought.push(listing);
     return receiptFor(listing);
   });
-  await ctx.addInitScript(([paid, issuer]) => {
+  await ctx.addInitScript(([paid, issuer, open]) => {
     window.__nswpTrial = {
       has: [paid],
-      selling: { issuers: [issuer], signer: { have: async () => null, buy: async (listing) => ({ event: await window.__trialBuy(listing) }) } },
+      ...(open ? { selling: { issuers: [issuer], signer: { have: async () => null, buy: async (listing) => ({ event: await window.__trialBuy(listing) }) } } } : {}),
     };
-  }, [PAID, ISSUER]);
+  }, [PAID, ISSUER, open]);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -108,6 +111,25 @@ try {
     }
   };
   const tileOf = (rows) => rows.find((r) => r.kind === "tile" && /paid mug/i.test(r.label ?? ""));
+  if (!open) {
+    // Selling closed: the same mug, whose note says it is for sale, is a thing like any other.
+    const rows = await until((r) => !!tileOf(r));
+    const tile = tileOf(rows);
+    check("closed: its tile has no price", tile?.label === "A paid mug", tile);
+    // One press on its tile holds it, as on any thing's tile: no price stands in the way, and no "Buy" is offered.
+    await ev((id) => window.__nswpTest.controls.run(id), tile?.id);
+    const chosen = await until((r) => r.some((x) => x.id === "bag-away"));
+    check(`closed: one press on its tile holds it, and no "Buy" is offered`, chosen.some((r) => r.id === "bag-away") && !chosen.some((r) => r.id === "bag-buy" || r.id === "bag-yours"), chosen.filter((r) => r.kind !== "tile"));
+    let onView = null;
+    for (let i = 0; i < 40 && !onView; i++) {
+      await page.waitForTimeout(250);
+      onView = await ev(() => window.__nswpTest.heldOnView());
+    }
+    check("closed: it is held as any thing is, and nothing was bought", !!onView && bought.length === 0, { onView, bought });
+    check("closed: no page errors", errors.length === 0, errors);
+    await ctx.close();
+    return;
+  }
   let rows = await until((r) => /for sale/.test(tileOf(r)?.label ?? ""));
   const tile = tileOf(rows);
   check("its tile says it is for sale, at its price", tile?.label === "A paid mug: for sale, 1,000 sats", tile);
@@ -130,6 +152,10 @@ try {
   check("no page errors, no shader errors, nothing refused by the content rules", errors.length === 0, errors);
   check("nothing was fetched from anywhere else", elsewhere.size === 0, [...elsewhere]);
   await ctx.close();
+};
+try {
+  await visit(false);
+  await visit(true);
 } finally {
   await browser.close();
 }

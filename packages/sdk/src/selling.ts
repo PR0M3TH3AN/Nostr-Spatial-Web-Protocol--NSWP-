@@ -13,7 +13,7 @@
  * without the receipt. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
  * moves money or holds a key.
  */
-import { readReceipt, readThingForSale, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
+import { readReceipt, readThingForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
 
 /** What a visitor's sign-in address answers about purchases: the kit's own signer's `have` and `buy`. */
 export interface SellingSigner {
@@ -40,6 +40,11 @@ export interface SellingOptions {
   platform?: string;
   /** Now, in seconds. */
   now?: () => number;
+  /**
+   * Whether this sells at all. Left out, the kit's `SELLING_OPEN`, which is false: then every thing is free here,
+   * nothing is asked of their sign-in address, and nothing is bought. Only a trial against a sandbox passes true.
+   */
+  open?: boolean;
 }
 
 export interface Selling {
@@ -60,6 +65,7 @@ export function salePrice(thing: Pick<ThingForSale, "sats" | "term">): string {
 }
 
 export function createSelling(o: SellingOptions): Selling {
+  const open = o.open ?? SELLING_OPEN;
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
   /** Their receipt for each thing, as checked; null where they were answered "none". Asked once per visit, per key. */
   const answered = new Map<string, NostrEvent | null>();
@@ -75,6 +81,8 @@ export function createSelling(o: SellingOptions): Selling {
     }
   };
   const forSale = (thing: string): ThingForSale | null => {
+    // Closed, nothing is for sale: every thing is as it always was.
+    if (!open) return null;
     const note = o.note(thing);
     if (!note) return null;
     const read = readThingForSale(note, thing, { ...(o.issuers ? { issuers: o.issuers } : {}), ...(o.platform ? { platform: o.platform } : {}) });
