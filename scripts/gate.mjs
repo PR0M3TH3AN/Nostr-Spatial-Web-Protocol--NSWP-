@@ -17,6 +17,8 @@ const steps = [
   ["vectors:check", "the examples are current, and the core agrees with every one"],
   // Text only: our page against the world template's beside this repository, where there is one ("skipped" where not).
   ["template:parity", "the template's page does for a visitor what ours does, but what is written down"],
+  // Text only: every name the kit's plugin teaches, held to the kit and the template (docs/plans/kit-plugin-cut.md).
+  ["plugin:check", "every name the kit's plugin teaches is still the kit's, but what is written down"],
   ["typecheck", "types"],
   ["test", "tests"],
   ...(quick ? [] : [["build:godot", "the Godot world"]]),

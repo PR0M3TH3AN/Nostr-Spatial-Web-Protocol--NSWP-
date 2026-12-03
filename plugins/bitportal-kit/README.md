@@ -30,7 +30,8 @@ command. Items stay signed notes published to relays; they are not shared throug
 It is not published anywhere. Saving it to Tessera, even as a private draft, is signed with a key and is the owner's
 word.
 
-Not yet done: a check in the gate that every command and name a skill uses still exists
-(`docs/backlog/kit-plugin-cut-with-each-release.md`), and a trial where an agent with only this plugin builds a world
-(`docs/backlog/kit-plugin-fresh-agent-trial.md`). Until then, a change to the template's scripts or its `AGENTS.md`,
-or to one of the three guides, can leave a skill wrong.
+The gate holds every name a skill uses to the kit and the template (`npm run plugin:check`; a name used on purpose
+though the kit hasn't it is written down in `names-not-kit.json`, with why). Not yet done: the plugin cut and stamped
+at each release (`docs/plans/kit-plugin-cut.md`), and a trial where an agent with only this plugin builds a world
+(`docs/backlog/kit-plugin-fresh-agent-trial.md`). The check holds names, not meaning: a skill that names only real
+things can still teach them wrongly.

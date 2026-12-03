@@ -6,7 +6,8 @@
   `release-all`). After the plugin's first cut exists.
 - **State:** planned, 2026-12-03 ([docs/plans/kit-plugin-cut.md](../plans/kit-plugin-cut.md)). The orchestrator's
   brief: a gate check of every name a skill uses, `release:prepare` packing the plugin and stamping its kit, and
-  publishing at the owner's word only, after the sites are live.
+  publishing at the owner's word only, after the sites are live. The check is in the gate (`npm run plugin:check`,
+  PR 1); the archive and the release's steps are to come.
 
 ## The gap
 

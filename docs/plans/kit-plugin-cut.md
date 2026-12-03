@@ -116,3 +116,25 @@ claims about the kit.
    can simply not be published.
 2. **A field of our own in `plugin.json`** (`"kit": "0.116.0"`), if the agent plugins schema allows it. Or only the
    version and the description (recommended, as it stays valid by any reader)?
+
+## PR 1, as built (2026-12-03): `plugin:check`
+
+- `scripts/plugin-check.mjs`, `npm run plugin:check`, a step of the gate after `template:parity`. It skips, as
+  `template:parity` does, where no template sits beside NSWP's main folder.
+- **The kit's names are read as text, not through a compiler:** the repository's TypeScript is 7, which has no
+  JavaScript interface to read sources with. It reads:
+  - each module's `export …` and `export … from` lines, following `export * from`;
+  - an interface's members, one level deep, with comments and strings blanked first.
+- **On the first run, 317 names were held to the kit and all were found:** the skills, as the orchestrator keeps
+  them, were up to the kit. `names-not-kit.json` starts empty.
+- **Narrowed from the plan, after the first run's false positives:**
+  - a bare call is read only where it is written as the kit's own (`create…()`, `add…()`, `start…()`, `world…()`,
+    `make…()`, `build…()`): `moving()` and `teleport()` were methods named in prose;
+  - a path is read only under a root of the template's (`src/`, `scripts/`, `vendor/`, `doors/`, `pictures/`,
+    `sounds/`, `.github/`), of NSWP's (`docs/`, `packages/`, `engines/`, `sites/`, `plugins/`, `protocol/`,
+    `trials/`), the plugin's own `skills/`, or a root file. `addons/nswp/` (in the builder's Godot project) and
+    `sdk/index.js` (inside `vendor/nswp/`) are the builder's own;
+  - a constant may be a setting the kit's or the template's scripts read (`NSWP_TEMPLATE`).
+- `packages/core/test/plugin-check.test.ts`: each shape found and said, prose left alone, a skill's blocks, and the
+  exports and members read from sources.
+
