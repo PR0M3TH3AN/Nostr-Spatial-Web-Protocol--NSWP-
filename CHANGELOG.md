@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Making an item: trying and signing it from a world made from the template** (docs/backlog/items-made-by-strangers.md, merged in all four slices).
+  - `docs/making-an-item.md`: a new step 6, "Trying it", with the template's `npm run try-item`, and `npm run sign-item` under signing. The "No command hands it one yet" line is gone.
+  - The `make-an-item` skill: a new "Which world has what" section, which says how to check a world for the kit 0.117.0 commands and for `npm run try-item` and `npm run sign-item` (from kit 0.118.0). It also has a new step 6 (try it) and a step 8 that signs with the world's own key, saying the key decides the maker everywhere. The "newer than kit 0.116.0" line is gone.
+  - The backlog entry says merged.
+
 - **A tried item's own files on a plain-http page** (docs/backlog/items-made-by-strangers.md, slice 4's kit part). `createItems({ trying })` now fetches a file named on the page's own host from the page itself, at that file's path, whatever the page's scheme and port. Before, it fetched the https address as written, which the world template's `npm run dev` (http://127.0.0.1:5173) doesn't serve, so a tried item there was drawn as a marker. Still checked by hash, and still only on a host `isTryingHost` takes. Tested in `packages/sdk/test/item-trying.test.ts`; protocol/17-items.md and docs/controls-kit.md say so.
 
 ## 0.117.0
