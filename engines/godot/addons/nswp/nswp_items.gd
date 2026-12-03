@@ -33,6 +33,13 @@ extends Node3D
 ## What this world does with items: "allowed", or "play" where they are the game. It must be
 ## what the world's announcement says (`"items"` in its world.json; nothing said is "allowed").
 @export var rule: String = "allowed"
+## This world's own lists of the items it takes (NSWP-17, "A world's lists"), as its
+## announcement says them (`"items_only"` and `"items_refused"` in its world.json): each an
+## item's coordinate (37303:<maker>:<name>) or a maker's key. An item they refuse is drawn on
+## nobody here and does nothing; its holder's Bag says "Not allowed here". Left empty, every item
+## the rule allows.
+@export var items_only: PackedStringArray = PackedStringArray()
+@export var items_refused: PackedStringArray = PackedStringArray()
 ## Whether an item's own logic runs here, in its locked box. The page must serve the kit's
 ## `item-box.html` beside it, under that page's own content rules: see the README.
 @export var scripts: bool = true
@@ -85,7 +92,13 @@ func _process(delta: float) -> void:
 		return
 	if not _started:
 		# The menu comes first: the Bag tab is one of its tabs.
-		var began := Nswp.items(rule, {} if scripts else {"box": false})
+		var asked := {} if scripts else {"box": false}
+		# Only a list the world says is passed: an empty only-these list would let nothing in.
+		if not items_only.is_empty():
+			asked["items_only"] = Array(items_only)
+		if not items_refused.is_empty():
+			asked["items_refused"] = Array(items_refused)
+		var began := Nswp.items(rule, asked)
 		_started = bool(began.get("ok", false))
 		if not _started:
 			return

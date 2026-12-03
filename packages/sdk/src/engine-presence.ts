@@ -7,7 +7,7 @@
  * do, which is why what a visitor holds is told to the room, and why what someone else's item sends out reaches
  * them: none of that is written again here.
  */
-import { cleanItemsRule, ENTRY_PLACES_LEAST, entryPlaces, pickEntryPlace, type EntryPlace } from "@nswp/core";
+import { cleanItemLists, cleanItemsRule, type ItemLists, ENTRY_PLACES_LEAST, entryPlaces, pickEntryPlace, type EntryPlace } from "@nswp/core";
 import * as THREE from "three";
 import { engineParts } from "./engine-menu.js";
 import { addFramePart, engineWorld } from "./engine-world.js";
@@ -18,7 +18,7 @@ import { createItems, type Items } from "./items.js";
 import { createPresence, type Presence } from "./presence.js";
 
 /** What this world does with items, as its engine said: nothing, until it says. */
-const said = { rule: "none", scripts: false as boolean | ItemBoxOptions, relays: undefined as string[] | undefined };
+const said = { rule: "none", scripts: false as boolean | ItemBoxOptions, relays: undefined as string[] | undefined, lists: {} as ItemLists };
 let store: Items | null = null;
 let presence: Presence | null = null;
 /** The places of the entry point the visitor arrived by, as the engine gave them (`entryPlace`), for stepping them aside. */
@@ -34,10 +34,15 @@ export function engineItemStore(): Items {
   return (store ??= createItems(said.relays?.length ? { relays: said.relays } : {}));
 }
 
-/** The world's engine says what it does with items (`NSWP.items`). Until then nothing carried is fetched, drawn or run. */
-export function engineAllowsItems(rule: unknown, scripts: boolean | ItemBoxOptions, relays?: string[]): string {
+/**
+ * The world's engine says what it does with items (`NSWP.items`), and its own lists of the items it takes
+ * (protocol/17-items.md, "A world's lists": `items_only`, `items_refused`). Until then nothing carried is fetched,
+ * drawn or run.
+ */
+export function engineAllowsItems(rule: unknown, scripts: boolean | ItemBoxOptions, relays?: string[], lists: ItemLists = {}): string {
   said.rule = cleanItemsRule(rule);
   said.scripts = scripts;
+  said.lists = cleanItemLists(lists).lists;
   if (relays?.length && !store) said.relays = relays;
   return said.rule;
 }
@@ -85,6 +90,7 @@ export function enginePresence(): Presence | null {
     controllers: [],
     items: shapeless,
     itemsRule: () => said.rule,
+    itemLists: () => said.lists,
     get itemScripts() {
       return said.scripts;
     },

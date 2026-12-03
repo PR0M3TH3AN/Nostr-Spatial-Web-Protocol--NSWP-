@@ -20,6 +20,7 @@
  * On a flat screen the ring to aim by, the mark of a hit, how the visitor is and their item's counter are drawn
  * by the page, over the canvas, as the menu is. In a headset they are the engine's to draw, from the same numbers.
  */
+import { cleanItemLists } from "@nswp/core";
 import * as THREE from "three";
 import { createBag } from "./bag.js";
 import { addBagControls } from "./bag-pictures.js";
@@ -131,8 +132,10 @@ function paint(o: Overlay, own: PlaySnapshot["own"], accent: string, presenting:
 
 /**
  * Begin. Call once, after `menu`. `options` is JSON: `rule`, what this world does with items ("allowed" or "play":
- * it must be what the world's announcement says), `box`, where the page serves the locked box for an item's own
- * logic (left out, `item-box.html` beside the page; `false` for none, and items are then shapes), and `relays`.
+ * it must be what the world's announcement says), `items_only` and `items_refused`, its own lists of the items it
+ * takes, as its announcement says them (each an item's coordinate or a maker's key), `box`, where the page serves the
+ * locked box for an item's own logic (left out, `item-box.html` beside the page; `false` for none, and items are then
+ * shapes), and `relays`.
  * Returns `{ ok, rule }`. With no rule, or "none", there is nothing to begin: nothing carried is drawn here.
  */
 export function items(options?: string): string {
@@ -141,7 +144,9 @@ export function items(options?: string): string {
   const o = read(options);
   if (!parts) return JSON.stringify({ ok: false, rule: "none", why: "menu-first" });
   const relays = Array.isArray(o.relays) ? o.relays.filter((r): r is string => typeof r === "string") : undefined;
-  const rule = engineAllowsItems(o.rule, o.box === false ? false : typeof o.box === "string" && o.box ? { url: o.box } : true, relays);
+  // Its own lists of the items it takes, as its announcement says them: an item they refuse is drawn on no one and does nothing.
+  const lists = cleanItemLists({ items_only: o.items_only, items_refused: o.items_refused }).lists;
+  const rule = engineAllowsItems(o.rule, o.box === false ? false : typeof o.box === "string" && o.box ? { url: o.box } : true, relays, lists);
   const presence = rule === "none" ? null : enginePresence();
   const play = presence?.play;
   if (!presence || !play) return JSON.stringify({ ok: false, rule, why: "no-items" });
@@ -164,6 +169,7 @@ export function items(options?: string): string {
     items: engineItemStore(),
     me,
     rule: () => rule,
+    itemLists: () => lists,
     place: () => controls.view().title,
     holding: () => presence.holding,
     hold: async (item, tints) => {

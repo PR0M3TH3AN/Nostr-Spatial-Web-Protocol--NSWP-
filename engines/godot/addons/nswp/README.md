@@ -196,6 +196,11 @@ items.rule = "allowed"         # what your world's announcement says of items
 add_child(items)
 ```
 
+Where your `world.json` names the items it takes (`items_only`, `items_refused`; NSWP-17, "A world's
+lists"), hand the node the same lists, `items.items_only = PackedStringArray([...])` and
+`items.items_refused`, as your announcement says them. An item they refuse is then drawn on
+nobody and does nothing, and its holder's Bag says "Not allowed here".
+
 That is all of it. The Bag tab joins the menu; what a visitor holds is
 drawn in their hand; what it sends out flies, sticks to anything of yours
 with a collision shape, lets go and is gone. A tap or a click on the view

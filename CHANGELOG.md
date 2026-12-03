@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world made with another engine holds visitors to its own lists of items** (SDK `engine-items.ts`, `engine-presence.ts`; Godot `NswpItems.items_only` and `items_refused`; `trials/engine-item-lists.mjs`). `NSWP.items` takes `items_only` and `items_refused` beside `rule`, as the world's announcement says them, and hands them to the same presence, play and Bag a Three.js world runs. A refused item is drawn on nobody, does nothing, and says "Not allowed here" in its holder's Bag. Docs: `docs/other-engines.md` and the Godot addon's README.
+
 - **A world's own lists of the items it takes** (protocol/17-items.md, "A world's lists"; the owner, 2026-12-02: "worlds should be able to allow all items, block all items, or have a black list or whitelist as well per world"). Core: `item-lists.ts` (`ItemLists`, `itemAllowed`, `cleanItemLists`, `itemListsIssue`, `ITEMS_LISTED_MOST`, `ITEM_REFUSED_WORDS`); `World` and `WorldInput` `items_only` and `items_refused`; `itemsWords` takes the world. SDK: `itemLists` on `createPresence`, `createPlay` and `addBagControls`, and `lists` on `mayHold` and `mayWear`. Also `trials/item-lists.mjs`.
   - In world.json, `items_only` and `items_refused`. In the announcement, one `["items-only", …]` or `["items-refused", …]` tag for each entry: an item's coordinate, or a maker's key for all of their items.
   - `none` refuses every item whatever the lists say. Only-these lets in only what it names; all-but refuses what it names; with both, a refusal beats an allowing. A malformed entry is skipped and counted, never read as every item. An only-these list with nothing usable in it lets no item in.

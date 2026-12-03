@@ -59681,7 +59681,7 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/engine-presence.ts
-  var said = { rule: "none", scripts: false, relays: void 0 };
+  var said = { rule: "none", scripts: false, relays: void 0, lists: {} };
   var store = null;
   var presence = null;
   var arrivedBy = null;
@@ -59689,9 +59689,10 @@ if (fuv.x <= 1.0) {
   function engineItemStore() {
     return store ?? (store = createItems(said.relays?.length ? { relays: said.relays } : {}));
   }
-  function engineAllowsItems(rule, scripts, relays) {
+  function engineAllowsItems(rule, scripts, relays, lists2 = {}) {
     said.rule = cleanItemsRule(rule);
     said.scripts = scripts;
+    said.lists = cleanItemLists(lists2).lists;
     if (relays?.length && !store) said.relays = relays;
     return said.rule;
   }
@@ -59734,6 +59735,7 @@ if (fuv.x <= 1.0) {
       controllers: [],
       items: shapeless,
       itemsRule: () => said.rule,
+      itemLists: () => said.lists,
       get itemScripts() {
         return said.scripts;
       },
@@ -65623,7 +65625,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const o = read3(options);
     if (!parts3) return JSON.stringify({ ok: false, rule: "none", why: "menu-first" });
     const relays = Array.isArray(o.relays) ? o.relays.filter((r) => typeof r === "string") : void 0;
-    const rule = engineAllowsItems(o.rule, o.box === false ? false : typeof o.box === "string" && o.box ? { url: o.box } : true, relays);
+    const lists2 = cleanItemLists({ items_only: o.items_only, items_refused: o.items_refused }).lists;
+    const rule = engineAllowsItems(o.rule, o.box === false ? false : typeof o.box === "string" && o.box ? { url: o.box } : true, relays, lists2);
     const presence3 = rule === "none" ? null : enginePresence();
     const play2 = presence3?.play;
     if (!presence3 || !play2) return JSON.stringify({ ok: false, rule, why: "no-items" });
@@ -65646,6 +65649,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       items: engineItemStore(),
       me,
       rule: () => rule,
+      itemLists: () => lists2,
       place: () => controls2.view().title,
       holding: () => presence3.holding,
       hold: async (item, tints) => {
