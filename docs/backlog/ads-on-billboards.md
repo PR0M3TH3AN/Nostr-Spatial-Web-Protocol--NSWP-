@@ -7,7 +7,10 @@
 - **Who:** a written design first; the kit (a billboard a world can place),
   AdZap (the owner's own service, a private repository of its own) and
   BitPortal. Not briefed.
-- **State:** asked, as a future possibility. Not a priority.
+- **State:** asked; **next after revenue splits** (the owner, 2026-12-03: "And then after that i want to also bring in
+  AdZap for in-game advertising and supporting adzap as a platform as well." See `bitunlock-revenue-splits`). "As a
+  platform" reads as: worlds built with the kit can carry AdZap's ads as easily as any other kit feature, with the kit
+  supporting AdZap's slots the way it supports items, not as a one-off in our own worlds. Not briefed.
 
 ## What AdZap is today (from its own README, read 2026-11-23)
 
