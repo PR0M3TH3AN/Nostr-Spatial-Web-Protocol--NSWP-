@@ -6,7 +6,11 @@
 - **Who:** the NSWP builder (the kit's Travel tab, in the Three.js page,
   the engine script, Godot and the template); BitPortal (the shell's own
   Travel tab, and what "main" changes in the portal).
-- **State:** **kit part merged 2026-12-04, not live** (NSWP 1069, main 37aa94f4; rides the next kit
+- **Kit part live since kit 0.124.0** (2026-12-04): a world opened by itself shows "Go to Cyberspace" first in
+  Travel and first on the bar, then Home. Under BitPortal's shell it is not there yet: the shell passing `main`
+  is BitPortal's next PR. Since NSWP 1082 a main place is offered only from an Airlock on a site the page
+  names (protocol/03-arrival.md, "What a page believes of an arrival").
+- **Merged 2026-12-04** (NSWP 1069, main 37aa94f4; rides the next kit
   release). A client says its main place as `main: { title, url }` in arrival; the kit's Travel tab puts
   that row first and Home second, in the Three.js page, the engine script (`NSWP.main()`, VERSION 24),
   Godot and the template; a world opened with no client above it reads `main` from sites.json

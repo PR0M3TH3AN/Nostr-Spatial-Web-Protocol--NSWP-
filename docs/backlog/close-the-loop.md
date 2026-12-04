@@ -118,6 +118,8 @@ tab signs out). A loop that leads a stranger into those is not closed.
   as a one-line PR. A kit ask written down from it: a page that forgets it should be told. **Merged 2026-12-04,
   not live** (BitPortal 347; `trials/your-look.mjs` 24 of 24 in the orchestrator's run, the headset check among
   them).
+- **Kit 0.124.0, live 2026-12-04,** carries the template's changes above to the Starter Home, and BitPortal's
+  line fix, Home row and headset card fix (345 to 347). The stops' guide pages are still to come.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
