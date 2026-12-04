@@ -6,14 +6,16 @@
 //   node scripts/sign-as.mjs <npub> sign-list <list-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-item <item-input.json> [--out <file> | --out-dir <dir>]
 //   node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]
+//   node scripts/sign-as.mjs <npub> bitgate-list new <list> [--namespace <ns>] [--relays <urls>] [--yes]
 //   node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]
 //
-// `bitgate-list` runs BitGate's own `bitgate lists add|remove` (its packages/cli/src/bin.js), in the BitGate checkout
+// `bitgate-list` runs BitGate's own `bitgate lists add|remove|new` (its packages/cli/src/bin.js), in the BitGate checkout
 // named by `BITGATE_CHECKOUT` (left out, ~/Documents/GitHub/bitgate-lists), handed the same checked key file. Without
 // `--yes` it is BitGate's dry run: it shows what would change, and nothing is signed or sent. **With `--yes`, BitGate
 // signs the change and publishes it to the relays.** Pass `--yes` only at the owner's word, each time. `--new`, with
 // `add` only, starts a list nobody has yet (BitGate's answer where no copy of it is found); BitGate refuses it where
-// one exists.
+// one exists. `new` starts a list with no entry at all (an empty list, published as the owner's): a list's name and
+// only `--yes`, `--namespace` and `--relays`; BitGate refuses it where a copy exists or no relay answered.
 //
 // `tessera-release` runs Tessera's own `tessera release` (the `tessera` on PATH) on a plugin's folder: the kit's plugin,
 // published by the official key (docs/backlog/kit-plugin-on-tessera.md). **It publishes: Tessera signs the release and
@@ -35,7 +37,7 @@
 //   - a key that doesn't derive to the npub asked for;
 //   - any command but those five, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
 //     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--new` (with add), `--namespace` and
-//     `--relays`, or, for tessera-release, anything but a plugin's folder, `--version` and `--changelog`;
+//     `--relays`, or `new`, a list's name and no entry, and only `--yes`, `--namespace` and `--relays`, or, for tessera-release, anything but a plugin's folder, `--version` and `--changelog`;
 //   - for tessera-release, a folder with no plugin.json, or a `--version` that isn't its plugin.json's.
 // The key is read here to check what it derives to. It is never printed, copied, moved or written anywhere: its
 // file's path goes to the kit's command (or BitGate's), which reads it itself; for Tessera, which takes no key file,
@@ -53,8 +55,8 @@ const CLI = join(ROOT, "packages", "cli", "dist", "nswp.mjs");
 /** The kit's commands this hands a key to: signing only. */
 export const SIGN_COMMANDS = ["sign-world", "sign-list", "sign-item"];
 const FLAGS = { "sign-world": ["--out"], "sign-list": ["--out"], "sign-item": ["--out", "--out-dir"] };
-/** BitGate's list command, where the owner's operator lists are kept: only adding to one and taking from one. */
-const BITGATE_OPS = ["add", "remove"];
+/** BitGate's list command, where the owner's operator lists are kept: only adding to one, taking from one, and starting one empty. */
+const BITGATE_OPS = ["add", "remove", "new"];
 const BITGATE_FLAGS = ["--namespace", "--relays"];
 /** Where BitGate's checkout is: `BITGATE_CHECKOUT`, or the orchestrator's own clone. */
 export const bitgateCheckout = (home = homedir(), env = process.env) => env.BITGATE_CHECKOUT || join(home, "Documents", "GitHub", "bitgate-lists");
@@ -132,12 +134,20 @@ export function signingArgs(args) {
   return { command, input, flags: out };
 }
 
-/** BitGate's list command, checked: `add` or `remove`, a list's name, one entry, and only its three flags. */
+/**
+ * BitGate's list command, checked: `add` or `remove`, a list's name, one entry, and only its three flags; or `new`, a
+ * list's name and no entry, with only `--yes`, `--namespace` and `--relays`.
+ */
 export function bitgateArgs(args) {
-  const [op, word, entry, ...rest] = args;
-  if (!BITGATE_OPS.includes(op)) return { refused: "bitgate-list here takes only add or remove." };
+  const [op, word] = args;
+  if (!BITGATE_OPS.includes(op)) return { refused: "bitgate-list here takes only add, remove or new." };
   if (typeof word !== "string" || !/^[a-z][a-z0-9.-]{0,63}$/.test(word)) return { refused: "bitgate-list needs a list's name, such as worlds-blocked." };
-  if (typeof entry !== "string" || !entry || entry.startsWith("--") || entry.length > 300 || /\s/.test(entry)) return { refused: "bitgate-list needs one entry: a world's coordinate, an npub or a key." };
+  // `new` starts a list with nothing in it: no entry, and `--new` (add's own way to start one) isn't taken with it.
+  const starting = op === "new";
+  if (starting && typeof args[2] === "string" && !args[2].startsWith("--")) return { refused: "bitgate-list new starts a list with no entry: give only the list's name." };
+  const entry = starting ? null : args[2];
+  const rest = args.slice(starting ? 2 : 3);
+  if (!starting && (typeof entry !== "string" || !entry || entry.startsWith("--") || entry.length > 300 || /\s/.test(entry))) return { refused: "bitgate-list needs one entry: a world's coordinate, an npub or a key." };
   const flags = [];
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
@@ -147,11 +157,12 @@ export function bitgateArgs(args) {
     }
     // Start the list: only in adding to it, and BitGate itself refuses where a copy of it exists already.
     if (flag === "--new") {
+      if (starting) return { refused: "--new goes only with add: new starts the list itself." };
       if (op !== "add") return { refused: "--new starts a list, so it goes only with add." };
       if (!flags.includes("--new")) flags.push("--new");
       continue;
     }
-    if (!BITGATE_FLAGS.includes(flag)) return { refused: `bitgate-list here takes only --yes, --new (with add), --namespace and --relays${flag === "--key-file" ? ": the key file is the one keys.json names" : ""}.` };
+    if (!BITGATE_FLAGS.includes(flag)) return { refused: `bitgate-list ${starting ? "new here takes only --yes, --namespace and --relays" : "here takes only --yes, --new (with add), --namespace and --relays"}${flag === "--key-file" ? ": the key file is the one keys.json names" : ""}.` };
     const value = rest[++i];
     if (!value || value.startsWith("--")) return { refused: `${flag} needs a value.` };
     flags.push(flag, value);
@@ -214,7 +225,7 @@ function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
   const checkout = bitgateCheckout(home, env);
   const bin = join(checkout, "packages", "cli", "src", "bin.js");
   if (!existsSync(bin)) return (console.error(`sign-as: there is no BitGate command at ${bin}. Set BITGATE_CHECKOUT to a BitGate checkout.`), 1);
-  const ran = spawnSync(process.execPath, [bin, "lists", asked.op, asked.word, asked.entry, "--key-file", key.file, ...asked.flags], { stdio: "inherit", cwd: checkout });
+  const ran = spawnSync(process.execPath, [bin, "lists", asked.op, asked.word, ...(asked.entry === null ? [] : [asked.entry]), "--key-file", key.file, ...asked.flags], { stdio: "inherit", cwd: checkout });
   if (ran.status !== 0) return ran.status ?? 1;
   console.log(asked.publishes ? "sign-as: BitGate signed the change and sent it to the relays." : "sign-as: BitGate's dry run. Nothing was signed or sent: add --yes, at the owner's word, to publish it.");
   return 0;
@@ -225,9 +236,11 @@ async function main(argv) {
   if (!npub || npub === "--help") {
     console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item> <input.json> [--out <file> | --out-dir <dir>]");
     console.log("       node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]");
+    console.log("       node scripts/sign-as.mjs <npub> bitgate-list new <list> [--namespace <ns>] [--relays <urls>] [--yes]");
     console.log("bitgate-list runs BitGate's own `bitgate lists` in BITGATE_CHECKOUT (left out, ~/Documents/GitHub/bitgate-lists).");
     console.log("Without --yes it is a dry run. With --yes BitGate signs the change and PUBLISHES it: pass --yes only at the owner's word.");
     console.log("--new (with add only) starts a list that has no copy yet; BitGate refuses it where one exists.");
+    console.log("new <list> starts a list with no entry at all; BitGate refuses it where a copy exists or no relay answered.");
     console.log("       node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]");
     console.log("tessera-release runs `tessera release` on PATH with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");

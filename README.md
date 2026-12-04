@@ -213,7 +213,10 @@ It also runs BitGate's own list command for an operator's lists, with the same c
 in the BitGate checkout `BITGATE_CHECKOUT` names (left out, `~/Documents/GitHub/bitgate-lists`). Without `--yes` it is
 BitGate's dry run, and nothing is signed or sent. **With `--yes` BitGate signs the change and publishes it**, so `--yes`
 is passed only at the owner's word, each time. `--new`, with `add` only, starts a list that has no copy on the relays
-yet (an operator's first list); BitGate refuses it where a copy exists.
+yet (an operator's first list); BitGate refuses it where a copy exists. `bitgate-list new <list>
+[--namespace <ns>] [--relays <urls>] [--yes]` starts a list with no entry at all (an empty list, such as an empty
+blocked-people list published as the owner's); it takes no entry and not `--new`, and BitGate refuses it where a copy
+exists or no relay answered.
 
 And Tessera's own release command, for the kit's plugin, published by the official key:
 `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]`. It takes no other

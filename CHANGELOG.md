@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`sign-as … bitgate-list new <list>`: a list started with nothing in it** (`scripts/sign-as.mjs`). BitGate's new `bitgate lists new` starts an empty list, as for the owner's empty blocked-people list. sign-as passes it with a list's name and no entry, and only `--yes`, `--namespace` and `--relays`; it refuses an entry, `--new` (add's own flag) and anything else. The same checked key file, and the dry run unless `--yes`. Docs: sign-as's header and `--help`, and the README.
+
 - **The engine script sells as the Three.js kit does** (closed by `SELLING_OPEN`). Its Bag takes `createSelling` on the visitor's own sign-in address, and its presence takes `ownPaid` and `showsBought`. So an engine world's own visitor shows their paid things beside their proofs, and "Show what I bought" turns that off. Before, the script wired no selling, so a paid thing an engine world's visitor held went out without a proof and others drew nothing.
 
 - **Selling a thing of your own: `nswp make-item --price`** (docs/making-an-item.md, "Selling it"; protocol/10-identity.md, "Writing one"; closed by `SELLING_OPEN`).

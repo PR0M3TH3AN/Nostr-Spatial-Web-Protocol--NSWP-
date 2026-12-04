@@ -128,7 +128,7 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
   it("takes only add or remove, a list's name, one entry, and --yes, --namespace and --relays", () => {
     expect(bitgateArgs(["add", "worlds-blocked", COORD])).toEqual({ command: "bitgate-list", op: "add", word: "worlds-blocked", entry: COORD, flags: [], publishes: false });
     expect(signingArgs(["bitgate-list", "remove", "worlds-blocked", COORD, "--namespace", "bitportal", "--relays", "wss://a.example", "--yes"])).toMatchObject({ flags: ["--namespace", "bitportal", "--relays", "wss://a.example", "--yes"], publishes: true });
-    expect(bitgateArgs(["show", "worlds-blocked"]).refused).toMatch(/only add or remove/);
+    expect(bitgateArgs(["show", "worlds-blocked"]).refused).toMatch(/only add, remove or new/);
     expect(bitgateArgs(["add", "worlds-blocked", COORD, "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
     expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new"])).toMatchObject({ flags: ["--new"], publishes: false });
     expect(bitgateArgs(["add", "worlds-blocked", COORD, "--new", "--yes"])).toMatchObject({ flags: ["--new", "--yes"], publishes: true });
@@ -138,6 +138,25 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     expect(bitgateArgs(["add", "worlds-blocked", "--yes"]).refused).toMatch(/needs one entry/);
     expect(bitgateArgs(["add", "Worlds Blocked", COORD]).refused).toMatch(/a list's name/);
     expect(bitgateArgs(["add", "worlds-blocked", COORD, "--relays"]).refused).toMatch(/--relays needs a value/);
+  });
+
+  it("takes new: a list's name and no entry, with only --yes, --namespace and --relays", () => {
+    expect(bitgateArgs(["new", "people-blocked"])).toEqual({ command: "bitgate-list", op: "new", word: "people-blocked", entry: null, flags: [], publishes: false });
+    expect(signingArgs(["bitgate-list", "new", "people-blocked", "--namespace", "bitportal", "--relays", "wss://a.example", "--yes"])).toEqual({ command: "bitgate-list", op: "new", word: "people-blocked", entry: null, flags: ["--namespace", "bitportal", "--relays", "wss://a.example", "--yes"], publishes: true });
+    // An entry with it: refused, before and after its flags.
+    expect(bitgateArgs(["new", "people-blocked", COORD]).refused).toMatch(/new starts a list with no entry/);
+    expect(bitgateArgs(["new", "people-blocked", "--yes", COORD]).refused).toMatch(/new here takes only --yes, --namespace and --relays/);
+    // --new is add's own flag.
+    expect(bitgateArgs(["new", "people-blocked", "--new"]).refused).toMatch(/--new goes only with add/);
+    // A stray flag, and the key file.
+    expect(bitgateArgs(["new", "people-blocked", "--force"]).refused).toMatch(/new here takes only --yes, --namespace and --relays/);
+    expect(bitgateArgs(["new", "people-blocked", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
+    expect(bitgateArgs(["new", "people-blocked", "--relays"]).refused).toMatch(/--relays needs a value/);
+    expect(bitgateArgs(["new"]).refused).toMatch(/a list's name/);
+    expect(bitgateArgs(["new", "People Blocked"]).refused).toMatch(/a list's name/);
+    // add and remove are as they were.
+    expect(bitgateArgs(["add", "worlds-blocked", COORD])).toMatchObject({ op: "add", entry: COORD });
+    expect(bitgateArgs(["remove", "worlds-blocked"]).refused).toMatch(/needs one entry/);
   });
 
   it("runs BitGate's lists command with the checked key file: a dry run, or with --yes its publishing; never the key in what it says", () => {
@@ -160,8 +179,16 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     const startedSent = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new", "--yes"]);
     expect(startedSent.status, startedSent.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new", "--yes"]);
+    // An empty list started: no entry is handed on, as a dry run and with --yes.
+    const empty = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked"]);
+    expect(empty.status, empty.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key")]);
+    expect(empty.stdout).toMatch(/dry run\. Nothing was signed or sent/);
+    const emptySent = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked", "--yes"]);
+    expect(emptySent.status, emptySent.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key"), "--yes"]);
     const hex = bytesToHex(mine);
-    for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr]) expect(said.includes(hex)).toBe(false);
+    for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr, empty.stdout, empty.stderr, emptySent.stdout, emptySent.stderr]) expect(said.includes(hex)).toBe(false);
   });
 
   it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
