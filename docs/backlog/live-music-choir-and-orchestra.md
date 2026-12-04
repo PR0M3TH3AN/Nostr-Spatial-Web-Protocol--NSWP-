@@ -110,6 +110,25 @@ conductor's rules, a declared score, a stage) that anyone can take and use in an
 He also said "yes run npm ci" there, to the agents session's question after the flipped bit of the same day
 (`docs/fleet.md`, rule 19).
 
+## Into the kit, and captions everywhere, 2026-12-04 (his words, in the agents session)
+
+"Can we make sure that dynamic caption thing works by default for any performace in any world? Its awesome. And this
+performance process with chimera, the midi and data we drive all the faces and movements with should all be part of
+our kit."
+
+- **Captions on by default:** every choir shows the words being sung, following along and fading with distance, unless
+  a world turns them off (agents PR 48, live in the playground). The visitor's own switch, "Words of what is sung", on
+  by default beside the sound settings (`sound-words`, `sound.words`), comes with the kit's piece. In a headset the
+  words are drawn in the scene (asked of the agents session; not yet built).
+- **Into the kit:** the agents session's plan (its `docs/plans/music-in-the-kit.md`). Names settled by the
+  orchestrator: the module `nswp-sdk/music`; the formats in NSWP-18, "Performances" (performance, stage, instrument,
+  programme, and the director's `music.*` events); the skills under `perform`. Handed over smallest first, each as
+  its own PR to NSWP: the formats, the captions, the motion (with the body keep-out for the kit's own Docent), the
+  choir, making the parts, the programme.
+- **His archive's files:** the agents session is asking him whether worlds copy them (which needs his one plain yes
+  with the list, and his render library's licence set) or load them from his site when needed, checked against a hash
+  the world pins, as items are.
+
 ## It waits on
 
 Nothing of the owner's for the build. He answered on publishing the code a world needs to run agents the same day:
