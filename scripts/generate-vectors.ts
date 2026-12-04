@@ -3048,6 +3048,19 @@ const files: Record<string, unknown> = {
       world: { state: { holding: HELD }, sections: [], hand: [{ id: "item-use", label: "Fire", icon: "menu" }, { id: "item-second", label: "Homing dart", short: "Homing" }] },
       expect: bare({ state: { ...STATE, holding: HELD }, hand: [{ id: "item-second", label: "Homing dart", kind: "button", short: "Homing" }] }),
     },
+    // The buttons a world draws over its view (`buttons`): the boxes the client's lines keep clear of.
+    {
+      name: "the_buttons_it_draws",
+      why: "The buttons a world draws over its own view (Fire, Reload, the touch pad) go up as boxes of whole pixels of its page, eight at most; a box with a fraction, no width, a number past the limit or not a box at all is left out by itself.",
+      world: { sections: [], buttons: [{ x: 298, y: 638, width: 78, height: 78 }, { x: 244.5, y: 594, width: 54, height: 54 }, { x: 0, y: 0, width: 0, height: 10 }, { x: 0, y: 0, width: 10, height: 8193 }, "a box", { x: 244, y: 594, width: 54, height: 54 }] },
+      expect: bare({ buttons: [{ x: 298, y: 638, width: 78, height: 78 }, { x: 244, y: 594, width: 54, height: 54 }] }),
+    },
+    {
+      name: "the_buttons_eight_at_most",
+      why: "Past eight boxes the rest are not read.",
+      world: { sections: [], buttons: Array.from({ length: 10 }, (_, i) => ({ x: i, y: 0, width: 10, height: 10 })) },
+      expect: bare({ buttons: Array.from({ length: 8 }, (_, i) => ({ x: i, y: 0, width: 10, height: 10 })) }),
+    },
   ];
   for (const c of describing) expectEqual(`menu-words/describing ${c.name}`, cleanMenuWorld(c.world, c.opts), c.expect);
 

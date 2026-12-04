@@ -1255,7 +1255,13 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
 - **The bar's one order:** the place's own keys first (the main place, Home,
   joining the room: `BAR_FIRST`), then what is in hand does (Fire, Reload),
   then the rest, then what the visitor keeps there. The same under a
-  client's menu.
+  client's menu. Home is `home` (the visitor's own) or `go-home` (a place's
+  own way to its home): either leads.
+- **The lines said over the view keep clear of the item's buttons,** under a
+  client's menu as in a world's own: the world says where its buttons are
+  (`buttons` in its description, protocol/02-doors.md), and the client's
+  lines stand above them where they don't fit beside, and so above what is
+  held under them, its count and its sight. Nothing for a page to do.
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give

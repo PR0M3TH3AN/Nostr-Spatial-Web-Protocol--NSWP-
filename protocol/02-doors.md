@@ -617,12 +617,20 @@ Plain data. Nothing in it is run, and every word is shown as text.
   `state.holding` is set, and never one with the icon of its Home or its
   menu's mark (`home`, `menu`), the word "home", its own name, or the icon or
   words of a key of its own.
+- `buttons`: the buttons the world draws over its own view while the client
+  has the menu (an item's Fire and Reload under the thumb, the touch pad),
+  as at most eight boxes `{ x, y, width, height }` in whole pixels of the
+  world's page, from its top left. A client keeps the lines it says over the
+  view clear of them, standing above them where they don't fit beside, as the
+  world's own menu does: below them is what the visitor holds, its count and
+  its sight. Left out while there are none.
 
-**The bar.** A client lays its bar out as a world's own bar is laid out.
-What is in the hand comes first, since it is what the visitor is doing.
-Then come the client's own keys (Home), then the world's rows marked `bar`
-while the place has fewer than six keys in all, then the things the
-visitor keeps there themselves. When it is full, the world's `bar` rows
+**The bar.** A client lays its bar out as a world's own bar is laid out, in
+one order everywhere. The place's own keys come first: the main place, Home
+(the client's own, or a place's own way home, `go-home`) and joining the
+room. Then what is in the hand, then the client's other keys, then the
+world's rows marked `bar` while the place has fewer than six keys in all,
+then the things the visitor keeps there themselves. When it is full, the world's `bar` rows
 are left off, the last first. Nothing in the hand, nothing of the client's
 own and nothing the visitor keeps is left off: the bar scrolls past the
 edge of the screen instead. The tabs the visitor pinned follow. A client

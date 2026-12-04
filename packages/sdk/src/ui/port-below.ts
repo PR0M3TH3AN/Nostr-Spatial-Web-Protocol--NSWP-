@@ -22,6 +22,7 @@ import { ICONS, type IconName } from "./icons.js";
 import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
+import { addViewCover } from "../view-covers.js";
 
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export const WORLDS = "world:";
@@ -424,6 +425,18 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     if (coversTimer || !speaks) return;
     coversTimer = setTimeout(sayCovers, Math.max(50, coversAt + COVERS_MS - clock()));
   };
+  // The buttons the world draws over its view (core `MenuWorld.buttons`: an item's Fire and Reload, the touch pad), where
+  // they are in this page: so that the lines this page's menu says over the view keep clear of them, and so of what is
+  // held under them, as the world's own menu's lines do (ui/hud.ts, "The lines said over the bar keep clear"). Without
+  // it, three lines said by BitPortal's shell lay over Fire, the count and the sight on an upright phone (0.123.0).
+  const stopButtons = addViewCover(() => {
+    const boxes = speaks ? world?.buttons : undefined;
+    if (!boxes?.length || typeof frame.getBoundingClientRect !== "function") return [];
+    const f = frame.getBoundingClientRect();
+    if (!(f.width > 0 && f.height > 0)) return [];
+    const scale = frame.offsetWidth > 0 ? f.width / frame.offsetWidth : 1;
+    return boxes.map((b) => ({ x: f.left + b.x * scale, y: f.top + b.y * scale, width: b.width * scale, height: b.height * scale }));
+  }, "buttons");
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);
   const watchFrame = typeof ResizeObserver === "function" && typeof frame.getBoundingClientRect === "function" ? new ResizeObserver(onResize) : null;
@@ -812,6 +825,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (coversTimer) clearTimeout(coversTimer);
       if (typeof removeEventListener === "function") removeEventListener("resize", onResize);
       watchFrame?.disconnect();
+      stopButtons();
       watchers.clear();
       viewers.clear();
       sayers.clear();

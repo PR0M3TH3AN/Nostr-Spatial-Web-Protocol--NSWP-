@@ -25,7 +25,7 @@ import { OFFER_ROW } from "./offer.js";
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { SUMMON_KEY } from "./ui/summon.js";
-import { addViewCover } from "./view-covers.js";
+import { addViewCover, viewCovers } from "./view-covers.js";
 
 speakMenu(MENU_VERSION);
 
@@ -313,6 +313,17 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       for (const i of s.items) if (i.picture && named.has(i.id)) want(i.id, i.picture());
     }
   };
+  // The buttons this page draws over its own view (an item's Fire and Reload, the touch pad): said with the rest, so
+  // that the lines the client says over the view keep clear of them, and of what is held under them, as the kit's own
+  // menu's lines do (core `MenuWorld.buttons`). Looked at on the same slow tick as the rest, and said only as they change.
+  const buttonsOnView = (): { buttons?: { x: number; y: number; width: number; height: number }[] } => {
+    const px = (n: number) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
+    const boxes = viewCovers(["buttons"])
+      .map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) }))
+      .filter((b) => b.width > 0 && b.height > 0)
+      .slice(0, MENU_LIMITS.buttons);
+    return boxes.length ? { buttons: boxes } : {};
+  };
   let last = "";
   let lastAt = -Infinity;
   let waiting: ReturnType<typeof setTimeout> | null = null;
@@ -320,7 +331,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world = describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true);
+    const world: Record<string, unknown> = { ...describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;
