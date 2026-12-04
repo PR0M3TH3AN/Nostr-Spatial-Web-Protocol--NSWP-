@@ -66,10 +66,40 @@ conductor's rules, a declared score, a stage) that anyone can take and use in an
 - Which parts are reusable and which are the playground's own.
 - What rights the scores and recordings carry, since others are to take and use them.
 
+## Asked after he heard the choir, 2026-12-04 (in the agents session, his words whole)
+
+1. "the levels music should mute or fade while the player is near the performance so we dont get two things playing
+   at once"
+   - The orchestrator's reading: a fade of about a second each way, not a cut; the level's music comes back when the
+     singing ends or the visitor walks away; a visitor's own music playing above the world keeps it down as before.
+   - Found on the way: the kit's `sounds.stepBack` is one shared switch, so two holders can undo each other. Asked of
+     the builder: held by reason, counted.
+2. "also the front rows feet seem to be clipping through the platform"
+3. "can we start working on getting the musitions in as well playing interments? So we can cover any song added to
+   music.theologyinsignts.org? And we might need to tie in the game director so we can have dynamic performances that
+   can move through various songs once they are generated enough to play. And have the director say "we will be back
+   in a moment" or something between songs. Can these all be skills as well so others can mix and match this
+   functionality?"
+   - The agents session's plan: its `docs/plans/live-music.md`, section 10 (an orchestra of Docents each playing its
+     own part on a stand-in instrument; a programme as data, run by a director that starts each work when it is
+     ready, says a line between works and skips one that is not ready; every piece a skill).
+   - Settled by the orchestrator (rule 11): the files `performance.json`, `stage.json`, `instrument.json`,
+     `programme.json`; the skills `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`; a new skill category
+     `perform`, derived from a new capability `agents.performance` and placed last so no published skill's category
+     changes; the director's events told apart from a game's (`music.generating`, `music.ready`, `music.begun`,
+     `music.ended` where the names are one flat set).
+   - **"Any song added to" his site is the measure:** adding a work is data only. One build step takes a work's id
+     from the site's index and writes the world's files for it; a check runs it over every work the index lists and
+     names the ones that do not convert, and why.
+   - **Files:** FluidSynth (LGPL, its own unmodified file with its licence) and the MuseScore General instrument
+     slices (MIT) are other people's open work. The works themselves are his, and publishing them for others to
+     reuse waits on his one plain yes with the exact list.
+
 ## It waits on
 
-Whether the code a world needs to run agents may be published, and under what licence (asked of the owner
-2026-12-04). Until then the reusable parts are designed as declared data and skills, which are MIT by his word.
+Nothing of the owner's for the build. He answered on publishing the code a world needs to run agents the same day:
+"yes publish as MIT. i want it to work where ever". Publishing his site's works for others to reuse waits on his one
+plain yes with the exact list of files.
 
 ## It must not
 
