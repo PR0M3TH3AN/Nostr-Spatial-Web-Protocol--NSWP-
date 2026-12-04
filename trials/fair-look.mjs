@@ -116,17 +116,32 @@ try {
     await until(async () => (await ev(() => window.__nswpTest.play()))?.script === "running", 20000);
     check("desk: the blaster in hand", held.ok, held);
     // The first dart from the counter starts the round, and a dart on a target is a hit.
-    for (const name of ["fair-target-2", "fair-target-7", "fair-target-1"]) {
-      const at = await onScreen(name);
+    // Only targets that are up and still are clicked: one on its way up or down has moved by the time a dart arrives.
+    const upNow = () =>
+      ev(() => {
+        let top = window.__nswpTest.console.group;
+        while (top.parent) top = top.parent;
+        const up = [];
+        for (let i = 0; i < 10; i++) {
+          const t = top.getObjectByName(`fair-target-${i}`);
+          if (t && Math.abs(t.position.y - (i < 5 ? 1.25 : 2.0)) < 0.001) up.push(t.name);
+        }
+        return up;
+      });
+    const clicked = [];
+    for (let i = 0; i < 10 && !((await note("gallery"))?.hits >= 2); i++) {
+      const name = (await upNow())[i % 3];
+      const at = name ? await onScreen(name) : null;
       if (at) await page.mouse.click(at.x, at.y);
-      await page.waitForTimeout(900);
+      clicked.push(name ?? null);
+      await page.waitForTimeout(800);
     }
-    const gallery = await until(async () => ((await note("gallery"))?.hits >= 1 ? note("gallery") : null), 8000);
-    check("desk: a round runs at the gallery and a dart on a target is a hit", !!gallery && gallery.running === true, await note("gallery"));
+    const gallery = await note("gallery");
+    check("desk: a round runs at the gallery and a dart on a target is a hit", !!gallery && gallery.running === true && gallery.hits >= 1, { gallery, clicked, play: await ev(() => window.__nswpTest.play()) });
     await look("4-gallery-round", null, 90);
     // The cans: a real click on the middle can of the bottom row.
     await ev(() => window.__nswpTest.hold(""));
-    await look("5-cans", [6.1, -5.2], -90, -6);
+    await look("5-cans", [6.0, -6], -90, -6);
     const can = await onScreen("fair-can-1");
     if (can) await page.mouse.click(can.x, can.y);
     const cans = await until(async () => ((await note("cans"))?.down >= 1 ? note("cans") : null), 8000);
@@ -142,7 +157,7 @@ try {
     const { ctx, page, errors, until, look, onScreen, note } = await open("phone");
     await look("1-arrival", null, 0);
     await look("2-gallery", [-5.2, -6], 90);
-    await look("3-cans", [6.1, -5.2], -90, -6);
+    await look("3-cans", [6.0, -6], -90, -6);
     const can = await onScreen("fair-can-1");
     if (can) await page.touchscreen.tap(can.x, can.y);
     const cans = await until(async () => ((await note("cans"))?.down >= 1 ? note("cans") : null), 8000);
@@ -164,7 +179,7 @@ try {
     await page.waitForTimeout(800);
     await look("1-arrival", null, 0);
     await look("2-gallery", [-5.2, -6], 90);
-    await look("3-cans", [6.1, -5.2], -90);
+    await look("3-cans", [6.0, -6], -90);
     await look("4-prizes", [0, -11.5], 0);
     check("headset: no page errors", errors.length === 0, errors);
     await ctx.close();

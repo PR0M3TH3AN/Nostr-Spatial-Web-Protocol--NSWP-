@@ -27,9 +27,9 @@ const UP = 2.2;
 /** The cans: a shelf at this x, thrown at from behind a line. */
 const CANS_X = 9;
 const LINE_X = 6.4;
-const BALLS: [number, number] = [5.6, -6];
+const BALLS: [number, number] = [6.1, -5];
 const SHELF_TOP = 1.02;
-const CAN = { r: 0.045, h: 0.13 };
+const CAN = { r: 0.06, h: 0.17 };
 const BALL = 0.065;
 
 void startWorld({
@@ -234,13 +234,13 @@ void startWorld({
     fair.at([BALLS[0], 0, BALLS[1]]);
     fair.lathe([[0.2, 0], [0.2, 0.04], [0.06, 0.09], [0.05, 0.84], [0.24, 0.88], [0.24, 0.9], [0.0005, 0.9]], [0, 0, 0], 10, (row) => (row === 4 ? { glow: 0.6 } : { shade: 1 }));
     const tin = new MeshBuilder().at();
-    tin.tone = kit.soft.clone();
+    tin.tone = kit.soft.clone().lerp(kit.accent, 0.35);
     tin.light = kit.accent.clone();
     tin.lathe([[0.0005, 0], [CAN.r, 0], [CAN.r, CAN.h * 0.45], [CAN.r, CAN.h * 0.55], [CAN.r, CAN.h], [0.0005, CAN.h]], [0, 0, 0], 10, (row) => (row === 2 ? { glow: 0.8 } : { shade: 1 }));
     const tinShape = tin.geometry();
     const tinMetal = kit.alloy({ gloss: 0.8 });
     // Bottom row three, then two, then one. `on` is what each stands on: it falls when either goes.
-    const cans = ([[0, -0.14, []], [0, 0, []], [0, 0.14, []], [1, -0.07, [0, 1]], [1, 0.07, [1, 2]], [2, 0, [3, 4]]] as [number, number, number[]][]).map(([row, dz, on], i) => {
+    const cans = ([[0, -0.18, []], [0, 0, []], [0, 0.18, []], [1, -0.09, [0, 1]], [1, 0.09, [1, 2]], [2, 0, [3, 4]]] as [number, number, number[]][]).map(([row, dz, on], i) => {
       const mesh = new THREE.Mesh(tinShape, tinMetal);
       mesh.name = `fair-can-${i}`;
       const home = new THREE.Vector3(CANS_X, SHELF_TOP + row * CAN.h, gz + dz);
@@ -248,7 +248,7 @@ void startWorld({
       kit.scene.add(mesh);
       return { mesh, home, on, down: false, fall: 0 };
     });
-    const cansBoard = board([CANS_X + 0.4, 2.7, gz], 3);
+    const cansBoard = board([CANS_X + 2, 2.9, gz], 2.6);
     const toss = { thrown: 0, best: 0, resetAt: -1 };
     const standing = () => cans.filter((c) => !c.down).length;
     const showCans = () => {
@@ -418,6 +418,7 @@ void startWorld({
           if (!c.down || c.mesh.position.y <= 0.05) continue;
           c.fall += dt;
           c.mesh.position.x += dt * 0.9;
+          c.mesh.position.z += dt * (c.home.z - gz) * 4;
           c.mesh.position.y = Math.max(0.05, c.mesh.position.y - c.fall * dt * 9.8);
           c.mesh.rotation.z -= dt * 6;
         }
