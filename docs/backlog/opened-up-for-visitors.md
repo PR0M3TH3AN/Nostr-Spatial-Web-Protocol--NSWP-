@@ -15,7 +15,8 @@ His priority stands: close the loop first (`close-the-loop`). So:
 
 1. **Item files from their makers' sites** (`a-strangers-item-in-other-worlds`,
    `docs/plans/item-files-from-their-makers.md`): the stranger's item is drawn. The NSWP builder.
-2. **The microphone travels** (`the-microphone-travels`). The NSWP builder and BitPortal.
+2. **The microphone travels** (`the-microphone-travels`). The NSWP builder and BitPortal. The fault found on the way
+   is closed live in kit 0.127.0.
 3. **Then these, in the order a visitor would notice them.** Each is its own PR, or pair of PRs, from main; a piece
    that needs a design says so.
 
@@ -28,7 +29,7 @@ His priority stands: close the loop first (`close-the-loop`). So:
 | A person's card says more | Opening a card fetches that person's public profile, and their scores and achievements in other worlds | NSWP builder | not built |
 | Your look goes with you | A look, a size and a banner are sent to every world a visitor enters, without choosing at the Airlock each trip. The Airlock keeps a way to go plain | NSWP builder (NSWP-03, NSWP-05); BitPortal (the Airlock); BitLogin (the banner in what a world is told) | not built |
 | Door pictures shown | A stranger's door shows its picture as the visitor walks, for every world that is shown at all; a listed or saved world's picture comes from its own site where there is no copy. A world with a content warning stays behind a press | NSWP builder (door halls); BitPortal (`preview.ts`, the lobby, the room) | not built |
-| Strangers checked unasked | The doors page and a hall door's card check a stranger's site by themselves. 12 at once stays; the 48 a visit rises to a few hundred (BitPortal proposes the number, with what a hall of that size costs) | NSWP builder (`follow-hall`); BitPortal (`verify.ts`, the lobby) | not built |
+| Strangers checked unasked | The doors page and a hall door's card check a stranger's site by themselves. 12 at once stays; the 48 a visit is now 300 (settled 2026-12-04). And the pool of worlds no list names rises from 60 in all to 300 in all, three a key kept (the owner, 2026-12-04, asked "Raise the 60 … to 300 and keep 3 a key?": "Yes, 300"). Any address taken from an announcement and fetched unasked is held to the item-files bounds: https, a public name, the default port, no redirect followed | NSWP builder (`follow-hall`); BitPortal (`verify.ts`, the lobby) | not built |
 | Search asks relays | Any world can be found by its name: the device's own list first, then relays that answer searches | BitPortal | not built; say which relays answer a search today |
 | A private room travels | A visitor in a private room is in it in the next world too, as with the open room | NSWP builder; BitPortal (the Airlock) | not built; a design note first on what the next world's page is told |
 | Guests see ratings | A guest is shown doors' ratings | NSWP builder | not built |
