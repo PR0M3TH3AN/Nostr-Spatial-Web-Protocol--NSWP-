@@ -139,6 +139,20 @@ Each starts from what a visitor would do there, then what it needs.
 - **From the agents and the director, as its second stage:** a keeper at each stall who calls you over, hands you
   the blaster and says how you did, and fair-goers who stroll, queue and play, so the fair is alive with nobody else
   there. The director's rules pace it (a crowd gathers when someone is on a run). It needs gap 2.
+- **As a later stage, the bandstand as a venue** (the owner, 2026-12-04, to the agents session: Docent agents as a
+  choir and an orchestra, each with a conductor, as "general skills and reusable elements that anyone can take and
+  use in other worlds... a way to do live entertainment"). The Fair's bandstand is built for it from the start:
+  - **A stage of declared places:** a conductor's spot and rows of places for performers, as data, so any declared
+    set of performers can stand on it.
+  - **Ground for an audience:** benches in an arc facing it, room to stand behind them, and nothing between that
+    hides the stage from a seated headset.
+  - **Each voice heard from where it stands,** so walking round the choir changes what you hear.
+  - **A programme board:** what is on and when. A performance that starts by the clock (every quarter hour, say)
+    and plays the same from the same start is the same for everyone in the room with nothing said to the room,
+    though each page runs its own performers. That is the one way round gap 1 that costs nothing.
+  - **What it needs** is the agents session's to say (its plan will be `docs/plans/live-music.md` in its
+    repository); asked 2026-12-04. From the kit it will want a world's own sound placed in the scene, which I have
+    not found a call for.
 - **From items:** the prizes are hats (twelve are made; publishing them is the owner's step). Later a stranger's own
   item as a stall's prize, which is the loop's "shows something".
 - **Missing, and whose:** gaps 1, 3, 4, 5, 6, 7 (the kit); gap 2 for the second stage.
@@ -220,6 +234,14 @@ For the owner, through the orchestrator, when the graybox can be stood in:
    health, down three seconds). Recommended from the visitor's side: leave it on; it is a fair and the darts are
    foam, and a visitor who wants none of it can leave the room. To be asked only once he has stood in it.
 8. **Hats as prizes** need the twelve hats published, which is his step already (`docs/backlog/hats.md`).
+
+**Answered by the orchestrator, 2026-12-04:** 1, agreed, and put to the owner with the Fair as the
+recommendation. 2, a world's own trial is mine (`trials/<world>-….mjs`, sealed, no pictures in commits). 3, the line
+in `sites/sites.json` stays on my branch; the PR that lists the Fair there, in `scripts/served-sites.mjs` and in
+`sites/vercel-projects.json` is the last one, after the owner's yes. 4, passed to the NSWP builder. 5, and gaps 4
+and 5, passed to the builder as questions; gap 11 answered by the agents session (the director's conditions are as
+read; `ask`, `since`, `any`, `cancel` and a seeded `chance` are coming). 6 to 8 go to the owner when the graybox can
+be stood in. The Night Round's page is `docs/plans/worlds-night-round.md`.
 
 ## 7. The Fair's graybox, as built the same day
 
