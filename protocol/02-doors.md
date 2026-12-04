@@ -257,9 +257,9 @@ act on it:
   a live microphone into a room of strangers. A microphone never travels
   without joined.
 - **The destination trusts its arrival context, not the link.** It joins its
-  open room when the arrival says `joined`, and turns the microphone on when
-  it says `mic` and the browser allows that site a microphone at all
-  ([NSWP-03](03-arrival.md)). It says both to the visitor at once.
+  open room when the arrival says `joined`, and when it says `mic`, offers the
+  microphone one press away, beside leaving the room ([NSWP-03](03-arrival.md)).
+  It says both to the visitor at once.
 - **On the way home** nothing is asked, so joined goes along and a microphone
   goes only when the visitor had already said it may.
 
