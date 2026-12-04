@@ -19,8 +19,8 @@ word once there is something to stand in. Names here are working names.
 
 ## What a visitor does there
 
-Walks in from the snow at the south door, down a nave of black glass trees, toward a lit stage in the apse where a
-choir stands. Sits or stands, alone or with whoever is in the room, and listens: each voice comes from where its
+Arrives inside the shut south door and walks down a nave of black glass trees, toward a lit stage in the apse where
+a choir stands. Picks any seat on any pew, or stands, alone or with whoever is in the room, and listens: each voice comes from where its
 singer stands, and the hall answers every sound with a long tail. Between performances it is a place to be: to walk
 the aisles, look up, look out at the snow and the trees, and hear your own steps come back.
 
@@ -39,7 +39,7 @@ the south, the stage at the north.
 | **The vault** | the nave at 24 high, the aisles at 15 | a canopy of branch tips; over each tree a star-shaped opening of light |
 | **Side windows** | one a bay in each wall, between the aisle columns, six a side | 3.6 wide, 13 high, pointed as a parabola, sill at 1.2 |
 | **The apse** | a half-round at the north, centred (0, -21), radius 9 | the stage; a tall window of 5 by 15 behind it, a rose of 4.5 radius above |
-| **The door** | south wall, middle | the way in, and beside it the doors to other worlds |
+| **The door** | south wall, middle | shut, and it stays shut: nobody goes outside. A tree of light grows across its leaves. Beside it, inside, the doors to other worlds |
 | **Pews** | the nave from z = 16 to z = -6, either side of a middle aisle 3 wide | eleven rows, room to stand in both side aisles |
 | **Outside** | a snowfield 25 beyond every wall | snow falling; fir trees with lights beyond four windows a side |
 
@@ -126,12 +126,34 @@ A great stone church: a long tail, darker as it goes.
 ## Outside
 
 - **Snow:** one cloud of points round the hall, falling and drifting, drawn by its own small program so it costs the
-  same on every device. Seen through every window and the door.
+  same on every device. Seen through every window.
 - **A snowfield** to the horizon in place of the kit's lit grid outside; the kit's skyline and ringed world are left
   out here (`environment: { skyline: false, constellations: false }`), the stars stay.
 - **Fir trees with lights** beyond four windows a side, made by the same branching rule as the columns: the forest
   outside and the stone forest inside are one idea.
 - **It is December:** the hall is dressed for a Christmas performance. The Doxology is its first.
+
+## The owner's first look, 2026-12-04, and what it changed
+
+Standing in the graybox, his words: "Nice! Good start. Lets add more details and interesting patterns. Can we make
+the ceiling more ornate? And lets have no way to get to the outside. Keep the front door closed. And it would be
+cool if users could pick a spot to sit and listen on any of the benches."
+
+- **No way outside.** The south wall is whole; the doors in it are shut and do nothing. A visitor may stand only
+  inside the walls. The snow and the firs are for looking at through the windows.
+- **The vault.** Every branch now splits again into three twigs that reach it, each ending in a lamp. Where a tree
+  arrives, a rosette of 120 cells set as a sunflower's seeds, gold at its eye through cyan and violet to magenta at
+  its rim. A line of light runs the ridge; an arch of light crosses over every column and every window; between
+  them a net of ribs crosses as a leaf's veins do. A small sunflower sits on the ridge over each bay.
+- **More pattern.** The windows' glass is cut by the tracery rule (four lights below, two above, a sunflower eye at
+  the head). A thread of light winds up each trunk, one way on one tree and the other on the next. Veins run from
+  the nave's lines to each tree's foot, and a sunflower of 233 cells is set in the floor before the stage. Behind
+  the choir: an arch of gold round the window, rays from its head, and ten pipes of light stepping down either
+  side, as an organ's. A rose at each end of the hall. A half-tree against every pier of the walls.
+- **A seat on any bench.** Every pew has six lit cushions, 132 in all. Coming to rest on one takes it: the view is
+  lowered to a sitter's, a line says "Seated. Walk on to stand up.", and the cushion brightens. Walking on leaves
+  it. In a headset nothing is lowered; a visitor sits down themselves. This is as far as a world can go today: the
+  kit has no call that seats a visitor (`docs/backlog/game-worlds-kit-gaps.md`, and `seats-and-solid-things`).
 
 ## In each way of playing
 

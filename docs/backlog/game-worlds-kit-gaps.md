@@ -411,3 +411,27 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
 
 Already fixed the same day: the plugin's two skills that said the kit did less than it does (NSWP 1138).
 
+
+## 2026-12-04: a world can't seat a visitor (the Cathedral; the worlds session)
+
+- **Incident:** the owner, standing in the Cathedral's graybox: "it would be cool if users could pick a spot to sit
+  and listen on any of the benches."
+- **What a world has:** nothing that puts a visitor at a place, turns them, or lowers them. `seats-and-solid-things`
+  has the kit's half not started; the seat of `docs/plans/seated-mode.md` is a headset's and is parked.
+- **What the Cathedral does instead** (`sites/cathedral/src/main.ts`, "Sitting"; met in play, in its trial at a
+  desk, on a phone-sized screen and in the made-up headset):
+  - A seat is taken by coming to rest on its cushion for half a second, and left by walking on.
+  - The view is lowered by the kit's own crouch, which the world means for the visitor
+    (`controls.means([{ meaning: "crouch" }])`, then `mean("crouch", true)`): 0.45 m, at a desk and on a phone.
+  - In a headset nothing is lowered.
+- **What that costs a visitor:**
+  - A press on a seat can't take it. A thing named for a meaning only walks the visitor to within 2 m
+    (`MEAN_REACH`), and the world can't walk them the rest. So they must walk onto the cushion themselves.
+  - To make that possible the seat's own board is somewhere a visitor may stand, so they walk through the bench.
+  - They are left facing whichever way they came, and half a metre before or behind the seat.
+  - Others in the room would see a crouching Docent on a bench, not a seated one. Not seen: no session puts two
+    visitors in a room.
+  - They move at a crouch's pace until they are clear of the seat.
+- **Wanted:** a seat a world declares as data (where, which way it faces, how high), taken by one press in every way
+  of playing, the visitor placed and turned by the kit with its fade, the Docent drawn seated for everyone, and the
+  kit's own way to stand up. The pews of a hall and the benches of the Grove would then be the same thing.
