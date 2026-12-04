@@ -36,6 +36,7 @@ import type { PlayerSize } from "@nswp/core";
 import type { ItemBoxOptions } from "./item-box.js";
 import { devicesOut } from "./devices-out.js";
 import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner } from "./ui/identity.js";
+import type { FileFault } from "./file-hosts.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
@@ -434,6 +435,11 @@ export interface Presence {
   drawsModels(): boolean;
   /** How each member is being drawn: for tests. */
   lookInfo(): LookInfo[];
+  /**
+   * Why someone wearing a model of their own is drawn as their simple look because its file didn't come: its cause and
+   * host, for their card (`fileFaultLine`). Null where it came, is on its way, or isn't drawn for another reason.
+   */
+  lookFault(pubkey: string): FileFault | null;
   /**
    * Stop being in a room with one member: the connection to them is closed and not made again. To them, this
    * visitor has left. Someone who came by name stays blocked on this site when they come back; a guest is a new
@@ -937,6 +943,18 @@ export function createPresence(d: PresenceOptions): Presence {
     heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
     return true;
   };
+  /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
+  const redrawMine = async (item: string) => {
+    const described = d.items?.known(item);
+    if (!described || !d.items) return;
+    const model = await d.items.model(described, mineTints);
+    if (mine !== item) return;
+    mineModel?.removeFromParent();
+    mineModel = model;
+    mineSha = described.model.sha256;
+    placeMine();
+    await play?.held(described, model);
+  };
   const placeMine = (dt = 0) => {
     const now = hand();
     // Worked out whether or not this draws the thing: another engine draws it, and is told (`heldBob`).
@@ -1164,6 +1182,15 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   d.paid?.onChange(() => {
     for (const a of avatars.values()) regatePaid(a);
+  });
+  // An item's files may come now (the visitor let files come from where their makers keep them, or their own list
+  // arrived), or a newer note of it came: whatever of it is drawn as a box is drawn again, on everyone who has it.
+  d.items?.onChange?.((coordinate) => {
+    for (const a of avatars.values()) {
+      if (a.heldItem === coordinate) void showHeld(a, coordinate);
+      if (a.wornSaid?.item === coordinate) void showWorn(a, a.wornSaid);
+    }
+    if (mine === coordinate) void redrawMine(coordinate);
   });
 
   /** Put a member's figure together from how they look, in place of any they had. */
@@ -2283,6 +2310,13 @@ export function createPresence(d: PresenceOptions): Presence {
       return simpleKeys.has(pubkey);
     },
     drawsModels: () => drawsModels(),
+    lookFault(pubkey) {
+      const a = avatars.get(pubkey);
+      const m = a?.member.model;
+      if (!a || !m || a.model) return null;
+      const why = whyNot(a);
+      return why === "elsewhere" || why === "not-own" || why === "missing" || why === "refused" ? lookModels.fault(m) : null;
+    },
     lookInfo() {
       return [...avatars.values()].map((a) => {
         const m = a.member.model;

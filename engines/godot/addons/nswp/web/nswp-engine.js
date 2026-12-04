@@ -11820,10 +11820,10 @@ postMessage({ t: "started" });
     return ownOnly;
   }
   function setOwnHostsOnly(on3) {
-    ownHostsOnly();
+    const was = ownHostsOnly();
     ownOnly = on3;
     keep2(on3);
-    for (const fn of watchers3) fn();
+    if (was !== on3) for (const fn of watchers3) fn();
   }
   function onFileHostsChange(fn) {
     watchers3.add(fn);
@@ -11851,6 +11851,13 @@ postMessage({ t: "started" });
   function fileHosts() {
     return [.../* @__PURE__ */ new Set([...own?.hosts ?? [], ...FILE_HOSTS])];
   }
+  var pageHostName = () => {
+    try {
+      return globalThis.location?.hostname ?? "";
+    } catch {
+      return "";
+    }
+  };
   var pageOrigin = () => {
     try {
       const at = globalThis.location?.origin;
@@ -11891,25 +11898,53 @@ postMessage({ t: "started" });
     const useHint = !!hint2 && hintAsked(hint2, sha2562, origin) && (!own2 || onFileHost(hint2, hosts2));
     return [...new Set(useHint ? [hint2, ...at] : at)];
   }
+  var hostOf = (url) => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return "";
+    }
+  };
+  function fileFaultLine(fault) {
+    const at = fault.host || "where its maker keeps it";
+    switch (fault.cause) {
+      case "elsewhere":
+        return `Kept at ${at}, and you load files only from hosts you use. "Only load files from hosts I use", under People, turned off would fetch it.`;
+      case "not-own":
+        return "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there.";
+      case "missing":
+        return `Its file didn't come from ${at} just now. Its site may be down, or may not let other worlds read it.`;
+      case "wrong":
+        return `The file at ${at} isn't the one its maker signed.`;
+    }
+  }
+  function faultOf(sha2562, hint2, origin) {
+    const host = hostOf(hint2);
+    if (hint2 && !hintAsked(hint2, sha2562, origin)) return { cause: "not-own", host };
+    if (keptElsewhere(hint2)) return { cause: "elsewhere", host };
+    return { cause: "missing", host };
+  }
   async function fetchByHashSaying(sha2562, hint2, opts = {}) {
-    if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false };
+    if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: hostOf(hint2) } };
     const most = opts.most ?? Infinity;
     if (opts.viewer !== void 0) await learnFileHosts(opts.viewer, opts.hosts);
     const get = opts.fetchBytes ?? ((url) => fetchWithin(url, most));
-    let wrong = false;
+    let wrongAt = "";
     for (const url of addressesFor(sha2562, hint2)) {
       const bytes = await get(url).catch(() => null);
-      if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
-      if (bytes) wrong = true;
+      if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false, fault: null };
+      if (bytes && !wrongAt) wrongAt = url;
     }
-    return { bytes: null, wrong };
+    if (wrongAt) return { bytes: null, wrong: true, fault: { cause: "wrong", host: hostOf(wrongAt) } };
+    return { bytes: null, wrong: false, fault: faultOf(sha2562, hint2, pageOrigin()) };
   }
   async function fetchAtByHash(sha2562, url, opts = {}) {
-    if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false };
+    if (!/^[0-9a-f]{64}$/.test(sha2562)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: "" } };
     const most = opts.most ?? Infinity;
     const bytes = await (opts.fetchBytes ?? ((u) => fetchWithin(u, most)))(url).catch(() => null);
-    if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false };
-    return { bytes: null, wrong: !!bytes };
+    if (bytes && bytes.length <= most && bytesToHex(sha256(bytes)) === sha2562) return { bytes, wrong: false, fault: null };
+    const host = hostOf(url) || pageHostName();
+    return { bytes: null, wrong: !!bytes, fault: { cause: bytes ? "wrong" : "missing", host } };
   }
 
   // packages/sdk/src/room.ts
@@ -55384,6 +55419,14 @@ void main() {
     const viewer = opts.viewer ?? (() => arrival.identity()?.pubkey ?? null);
     const hosts2 = { ...opts.relays ? { relays: opts.relays } : {}, query, now };
     const refused = /* @__PURE__ */ new Set();
+    const faults = /* @__PURE__ */ new Map();
+    const askedBy = /* @__PURE__ */ new Map();
+    const askedFor = (sha, coordinate2) => {
+      if (!coordinate2) return;
+      let by = askedBy.get(sha);
+      if (!by) askedBy.set(sha, by = /* @__PURE__ */ new Set());
+      by.add(coordinate2);
+    };
     const described = /* @__PURE__ */ new Map();
     const settled = /* @__PURE__ */ new Map();
     const keep6 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
@@ -55441,15 +55484,21 @@ void main() {
       clearTimeout(late);
       return bytes && bytes.length <= most && await keptFileHash(bytes) === sha ? bytes : null;
     };
-    const file = (named2, most) => {
+    const file = (named2, most, coordinate2) => {
+      askedFor(named2.sha256, coordinate2);
       let got = files2.get(named2.sha256);
       if (!got) {
         const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
         const ownAt = ownFiles.get(`${named2.sha256} ${named2.url}`);
-        const asking = (ownAt ? fetchAtByHash(named2.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...fetchBytes })).then(({ bytes, wrong }) => {
-          if (bytes) refused.delete(named2.sha256);
-          else if (keptElsewhere(named2.url)) refused.add(named2.sha256);
-          else if (!wrong) forgetSoon(files2, named2.sha256, asking);
+        const asking = (ownAt ? fetchAtByHash(named2.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named2.sha256, named2.url, { most, viewer: viewer(), hosts: hosts2, ...fetchBytes })).then(({ bytes, wrong, fault }) => {
+          if (bytes) {
+            refused.delete(named2.sha256);
+            faults.delete(named2.sha256);
+          } else {
+            if (fault) faults.set(named2.sha256, fault);
+            if (fault?.cause === "elsewhere") refused.add(named2.sha256);
+            else if (!wrong) forgetSoon(files2, named2.sha256, asking);
+          }
           return bytes;
         }).catch(() => (forgetSoon(files2, named2.sha256, asking), null));
         got = asking;
@@ -55458,11 +55507,15 @@ void main() {
       return got;
     };
     onFileHostsChange(() => {
+      const tell2 = /* @__PURE__ */ new Set();
       for (const sha of refused) {
         files2.delete(sha);
         models2.delete(sha);
+        faults.delete(sha);
+        for (const c of askedBy.get(sha) ?? []) tell2.add(c);
       }
       refused.clear();
+      for (const c of tell2) changed(c);
     });
     const again = /* @__PURE__ */ new Map();
     const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
@@ -55565,11 +55618,13 @@ void main() {
       },
       modelBytes(named2) {
         if (!showsItems()) return Promise.resolve(null);
+        askedFor(named2.model.sha256, named2.id);
         let got = models2.get(named2.model.sha256);
         if (!got) {
           const sha = named2.model.sha256;
+          const coordinate2 = named2.id;
           const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept2) => {
-            const bytes = kept2 ?? await file(named2.model, ITEM_BUDGET.bytes);
+            const bytes = kept2 ?? await file(named2.model, ITEM_BUDGET.bytes, coordinate2);
             const read6 = bytes ? readGlb(bytes) : null;
             if (!bytes && !refused.has(sha)) forgetSoon(models2, sha, asking);
             if (!bytes || !read6?.ok) return null;
@@ -55584,15 +55639,16 @@ void main() {
       },
       async sound(item, name) {
         const named2 = item.sounds[name];
-        return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound) : null;
+        return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound, item.id) : null;
       },
       async thumb(item) {
-        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
+        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
       },
       elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
+      fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
       async script(item) {
         if (!item.script || !showsItems()) return null;
-        const bytes = await file(item.script, SCRIPT_LIMITS.bytes);
+        const bytes = await file(item.script, SCRIPT_LIMITS.bytes, item.id);
         try {
           return bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : null;
         } catch {
@@ -59656,10 +59712,12 @@ if (fuv.x <= 1.0) {
     const files2 = /* @__PURE__ */ new Map();
     const scenes = /* @__PURE__ */ new Map();
     const refusals = /* @__PURE__ */ new Map();
+    const faults = /* @__PURE__ */ new Map();
     onFileHostsChange(() => {
       for (const [sha, why] of refusals)
         if (why === "elsewhere") {
           refusals.delete(sha);
+          faults.delete(sha);
           for (const key of [...files2.keys()]) if (key.startsWith(sha)) files2.delete(key);
           for (const key of [...scenes.keys()]) if (key.startsWith(sha)) scenes.delete(key);
         }
@@ -59672,15 +59730,17 @@ if (fuv.x <= 1.0) {
       const key = keyOf(model2, budget);
       let got = files2.get(key);
       if (!got) {
-        const asking = fetchByHashSaying(model2.sha256, model2.url, { most: budget.bytes, viewer: viewer(), hosts: hosts2, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong }) => {
+        const asking = fetchByHashSaying(model2.sha256, model2.url, { most: budget.bytes, viewer: viewer(), hosts: hosts2, ...opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {} }).then(({ bytes: b, wrong, fault }) => {
           if (!b) {
-            if (keptElsewhere(model2.url)) refusals.set(model2.sha256, "elsewhere");
+            if (fault) faults.set(model2.sha256, fault);
+            if (fault?.cause === "elsewhere") refusals.set(model2.sha256, "elsewhere");
             else {
-              refusals.set(model2.sha256, wrong ? "refused" : "missing");
+              refusals.set(model2.sha256, wrong ? "refused" : fault?.cause === "not-own" ? "not-own" : "missing");
               if (!wrong) forgetSoon(files2, key, asking);
             }
             return null;
           }
+          faults.delete(model2.sha256);
           const read6 = readGlb(b, budget);
           if (!read6.ok) {
             refusals.set(model2.sha256, "refused");
@@ -59757,7 +59817,8 @@ if (fuv.x <= 1.0) {
         holder.userData.lookHeight = model2.height;
         return holder;
       },
-      why: (model2) => refusals.get(model2.sha256) ?? null
+      why: (model2) => refusals.get(model2.sha256) ?? null,
+      fault: (model2) => faults.get(model2.sha256) ?? null
     };
   }
   async function ownLookNote(opts = {}) {
@@ -60072,6 +60133,17 @@ if (fuv.x <= 1.0) {
       heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
       return true;
     };
+    const redrawMine = async (item) => {
+      const described = d.items?.known(item);
+      if (!described || !d.items) return;
+      const model2 = await d.items.model(described, mineTints);
+      if (mine !== item) return;
+      mineModel?.removeFromParent();
+      mineModel = model2;
+      mineSha = described.model.sha256;
+      placeMine();
+      await play2?.held(described, model2);
+    };
     const placeMine = (dt = 0) => {
       const now = hand();
       sway(dt, now >= 0);
@@ -60256,6 +60328,13 @@ if (fuv.x <= 1.0) {
     };
     d.paid?.onChange(() => {
       for (const a of avatars.values()) regatePaid(a);
+    });
+    d.items?.onChange?.((coordinate2) => {
+      for (const a of avatars.values()) {
+        if (a.heldItem === coordinate2) void showHeld(a, coordinate2);
+        if (a.wornSaid?.item === coordinate2) void showWorn(a, a.wornSaid);
+      }
+      if (mine === coordinate2) void redrawMine(coordinate2);
     });
     const dress = (a, look) => {
       const was = a.figure;
@@ -61246,6 +61325,13 @@ if (fuv.x <= 1.0) {
         return simpleKeys.has(pubkey);
       },
       drawsModels: () => drawsModels(),
+      lookFault(pubkey) {
+        const a = avatars.get(pubkey);
+        const m = a?.member.model;
+        if (!a || !m || a.model) return null;
+        const why = whyNot(a);
+        return why === "elsewhere" || why === "not-own" || why === "missing" || why === "refused" ? lookModels.fault(m) : null;
+      },
       lookInfo() {
         return [...avatars.values()].map((a) => {
           const m = a.member.model;
@@ -66861,8 +66947,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             proven: false,
             sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
             copy: item.id,
-            // Drawn as a plain box because the visitor keeps files to the hosts they use: said, with what to do.
-            text: items2.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere other than the hosts you use, so it is shown as a plain box. "Only load files from hosts I use", under People, turned off would fetch it.` : item.summary,
+            // Drawn as a plain box: why, by its cause (file-hosts.ts, `fileFaultLine`), after what its maker says of it.
+            text: ((fault) => fault ? `${item.summary ? `${item.summary} ` : ""}${fileFaultLine(fault)}` : item.summary)(items2.fault?.(item) ?? (items2.elsewhere?.(item) ? { cause: "elsewhere", host: "" } : null)),
             picture: "",
             color: "",
             now: [],
@@ -67105,6 +67191,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (holding2 === item) add(away());
         else if (worn === item) add(takeOff());
         else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change2(item, true) });
+      }
+      const known = chosen ? items2.known(chosen) : null;
+      if (known && ownHostsOnly() && items2.fault?.(known)?.cause === "elsewhere") {
+        add({
+          id: "bag-files-makers",
+          icon: "check",
+          label: "Load files from where their makers keep them",
+          short: "Load it",
+          act: () => {
+            setOwnHostsOnly(false);
+            say3(`Things people carry are fetched from where their makers keep them again. Each maker's site learns your address, and when you were near the thing. "Only load files from hosts I use", under People, turns it back.`);
+            refresh();
+          }
+        });
       }
       cardActs = shown5.slice(firstOfTheirs);
       if (holding2 && holding2 !== chosen) add(away());
@@ -67661,6 +67761,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/engine-items.ts
   var on = null;
   var models = /* @__PURE__ */ new Map();
+  var filesAt = 0;
+  function againFor(coordinate2) {
+    const item = engineItemStore().known(coordinate2);
+    if (!item) return;
+    let any = false;
+    for (const named2 of [item, ...item.sends]) {
+      if (models.get(named2.model.sha256) === "!") {
+        models.delete(named2.model.sha256);
+        any = true;
+      }
+    }
+    if (any) filesAt++;
+  }
   function want(named2) {
     if (models.has(named2.model.sha256)) return;
     models.set(named2.model.sha256, "");
@@ -67773,6 +67886,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presenting: () => world2.presenting
     });
     onEnginePresence(() => state.presses.refresh());
+    engineItemStore().onChange(againFor);
     addFrameStart(itemsHeard);
     addFramePart(itemsFrame);
     return JSON.stringify({ ok: true, rule });
@@ -67811,6 +67925,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rule: state.rule,
       held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob, at } : null,
       sight: state.wantSight && !!item?.aim && !presenting,
+      files: filesAt,
       ...now
     };
   }
@@ -68557,7 +68672,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               ...who3.recording ? ["Recording what they see"] : [],
               ...who3.sharing ? ["Sharing their screen"] : [],
               ...who3.music ? ["Sharing music"] : [],
-              ...presence3.isMuted(who3.pubkey) ? ["You have muted their voice"] : []
+              ...presence3.isMuted(who3.pubkey) ? ["You have muted their voice"] : [],
+              // Their own model, drawn as their simple look because its file didn't come: why, the Bag card's words.
+              ...((fault) => fault ? [`Their own model: ${fileFaultLine(fault)}`] : [])(presence3.lookFault?.(who3.pubkey) ?? null)
             ]
           };
         }
@@ -69545,7 +69662,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 24;
+  var VERSION = 25;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -69556,7 +69673,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
   };
   var tag = typeof document !== "undefined" ? document.currentScript : null;
-  var hostOf = (url) => {
+  var hostOf2 = (url) => {
     try {
       return url ? new URL(url, location.href).host : "";
     } catch {
@@ -69690,8 +69807,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!checked.ok) return checked.error.code;
     }
     const st = stateOf(state);
-    const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf(dest.url) || "another place";
-    leaveThen({ title: label, address: hostOf(dest.url) }, () => void portal.go(dest, st).catch(() => {
+    const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf2(dest.url) || "another place";
+    leaveThen({ title: label, address: hostOf2(dest.url) }, () => void portal.go(dest, st).catch(() => {
     }));
     return "";
   }
@@ -69699,14 +69816,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const place = arrival.mainPlace();
     if (!place) return false;
     const st = stateOf(state);
-    leaveThen({ title: place.title, address: hostOf(place.url) }, () => void portal.main(st));
+    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
     return true;
   }
   function home(state) {
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your home", address: hostOf(airlock) }, () => void portal.home(st));
+    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => void portal.home(st));
     return true;
   }
   function signIn(state) {
@@ -69723,7 +69840,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your doors", address: hostOf(airlock) }, () => void portal.doors(st));
+    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => void portal.doors(st));
     return true;
   }
   return __toCommonJS(engine_exports);

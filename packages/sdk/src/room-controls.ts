@@ -14,7 +14,7 @@ import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { signInFirst } from "./ui/sign-in-here.js";
-import { ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
+import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { chatSwitch, modelsSwitch, picturesSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
 import { showsPictures } from "./picture.js";
@@ -514,6 +514,8 @@ export function addRoomControls(
             ...(who.sharing ? ["Sharing their screen"] : []),
             ...(who.music ? ["Sharing music"] : []),
             ...(presence.isMuted(who.pubkey) ? ["You have muted their voice"] : []),
+            // Their own model, drawn as their simple look because its file didn't come: why, the Bag card's words.
+            ...((fault) => (fault ? [`Their own model: ${fileFaultLine(fault)}`] : []))(presence.lookFault?.(who.pubkey) ?? null),
           ],
         };
       },
