@@ -29,6 +29,14 @@
   score, kept in the browser, and played from there, with the conductor covering the wait in the world. No audio is
   kept on the world's host unless he wants a work to start at once. What is left to find out is how long the wait
   is and how to spend it well, not whether a phone can do it.
+- **Decided, and a host for the room (the owner, the same day):** "yeah id like to make that the main way to do it.
+  And if we are live with others in the room we allow the host to generate for everyone." So generating on the
+  device is the main way; and where people are in a room together, a host generates the parts once and gives them to
+  everyone there. To be designed in the plan before it is built: who the host is (the orchestrator's leaning: whoever
+  starts the performance, shown by name); how the parts travel (over the room, peer to peer, as files, never through
+  a host of ours; whether the kit's room can carry a file is to be found out, and is a kit ask if not); what a
+  receiving page believes (parts only from the named host, only for the work announced, within a size and format
+  bound, and the visitor may always make their own); late arrivals; the size of a room.
 - **A fact found the same day:** his `thesaurus-musicae-sacrae` checkout on this machine holds only a README; the
   pipeline that makes the choir isn't here. The agents session works from the published site's data.
 - **Who:** the agents session (`nswp-agents`: the skills, the conductor's rules, the score format, the first proof
