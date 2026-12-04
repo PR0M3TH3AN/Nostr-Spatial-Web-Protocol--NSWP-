@@ -58,6 +58,11 @@ var _held_info: Dictionary = {}
 var _held_player: AnimationPlayer = null
 ## Models that have been read, by the hash their file is named by: a node to copy for each use.
 var _models: Dictionary = {}
+## How many times the kit has said models that failed may come now (a frame's `files`, engine
+## version 25): when it grows, every box drawn for a failed model is drawn again.
+var files_at: int = 0
+## Whether the thing in hand is drawn as a box, its model having failed.
+var _held_marker: bool = false
 ## Things in the air or stuck, and their streaks of light, by key.
 var _things: Dictionary = {}
 var _trails: Dictionary = {}
@@ -121,6 +126,10 @@ func _process(delta: float) -> void:
 	_floors = []
 	if now.is_empty():
 		return
+	var files := int(now.get("files", 0))
+	if files != files_at:
+		files_at = files
+		_forget_failed()
 	_draw_held(now.get("held"), camera, delta, bool(now.get("sight", false)), size.x / maxf(1.0, size.y))
 	_draw_things(now.get("things", []))
 	_draw_trails(now.get("trails", []), camera)
@@ -188,6 +197,7 @@ func _draw_held(held: Variant, camera: Camera3D, delta: float, want_sight: bool,
 		_held = made
 		_held_id = id
 		_held_model = sha
+		_held_marker = is_marker(sha)
 		_held_player = _player_in(made)
 		made.add_to_group(Nswp.NOT_IN_PREVIEW_GROUP)
 		camera.add_child(made)
@@ -363,6 +373,21 @@ func _draw_trails(trails: Variant, camera: Camera3D) -> void:
 
 ## For whatever else draws an item here (`NswpPeople`, for what other people hold): something to
 ## draw for a model, as `_instance` gives it; its holder's colours; and its animations.
+## Whether a model is drawn as a box: it has no file, or its file failed a check.
+func is_marker(sha: String) -> bool:
+	return sha == "" or (_models.has(sha) and _models[sha] == null)
+
+
+## The kit said models that failed may come now: they are forgotten, to be asked for again, and the
+## thing in hand, if it is a box, is drawn again.
+func _forget_failed() -> void:
+	for sha: Variant in _models.keys():
+		if _models[sha] == null:
+			_models.erase(sha)
+	if _held_marker:
+		_held_id = ""
+
+
 func instance_of(sha: String, size: Variant) -> Node3D:
 	return _instance(sha, _size_of(size))
 

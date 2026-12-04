@@ -61,6 +61,25 @@ let on: {
 
 /** A model's checked bytes, as text an engine can take: by the hash its file is named by. "!" where it failed. */
 const models = new Map<string, string>();
+/**
+ * How many times files that failed may come now (`files` in each frame): grows when the item store says an item's
+ * files may come (the visitor let files come from where their makers keep them, or their own list arrived). The
+ * engine then forgets the boxes it drew and asks for those models again.
+ */
+let filesAt = 0;
+/** An item's files may come now: its failed models are forgotten here, to be fetched again, and the engine is told. */
+function againFor(coordinate: string): void {
+  const item = engineItemStore().known(coordinate);
+  if (!item) return;
+  let any = false;
+  for (const named of [item, ...item.sends]) {
+    if (models.get(named.model.sha256) === "!") {
+      models.delete(named.model.sha256);
+      any = true;
+    }
+  }
+  if (any) filesAt++;
+}
 
 /** Have a model's bytes fetched and checked, to be handed over when the engine asks. */
 function want(named: ModelNamed): void {
@@ -200,6 +219,7 @@ export function items(options?: string): string {
     presenting: () => world.presenting,
   });
   onEnginePresence(() => state.presses.refresh());
+  engineItemStore().onChange(againFor);
   addFrameStart(itemsHeard);
   addFramePart(itemsFrame);
   return JSON.stringify({ ok: true, rule });
@@ -252,6 +272,7 @@ function itemsFrame(): Record<string, unknown> {
     rule: state.rule,
     held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob, at } : null,
     sight: state.wantSight && !!item?.aim && !presenting,
+    files: filesAt,
     ...now,
   };
 }
@@ -260,6 +281,7 @@ function itemsFrame(): Record<string, unknown> {
  * A model's bytes, as base64, by the hash its file is named by (`held.model`, `things[].model`). They have been
  * fetched, checked against that hash and counted: the engine reads them as a binary glTF. "" while they are on
  * their way, and "!" where the file failed a check: then a plain box of the thing's size is drawn in its place.
+ * Where the frame's `files` has grown since, a box drawn for "!" is drawn again from what this gives now.
  */
 export function model(sha: unknown): string {
   return typeof sha === "string" ? (models.get(sha) ?? "") : "";

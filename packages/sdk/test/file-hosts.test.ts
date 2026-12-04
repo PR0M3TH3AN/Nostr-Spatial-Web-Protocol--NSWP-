@@ -2,7 +2,7 @@ import { buildItem, FILE_HOST_LIST_KIND, finalizeEvent, getPublicKey, type Filte
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addressesFor, fetchByHash, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly } from "../src/file-hosts.js";
+import { addressesFor, fetchByHash, fetchByHashSaying, fileFaultLine, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly } from "../src/file-hosts.js";
 import { createItemStore } from "../src/item-store.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { arriveWith, currentSettings, resetSettings } from "../src/settings.js";
@@ -202,5 +202,74 @@ describe("an item whose file is on its maker's site", () => {
     expect(kept.elsewhere(again)).toBe(true);
     setOwnHostsOnly(false);
     expect(kept.elsewhere(again)).toBe(false);
+  });
+});
+
+describe("why a file didn't come", () => {
+  const at = `https://maker.example/items/${hash}.glb`;
+  it("says one cause for each, with the host it is kept at or that sent the wrong file", async () => {
+    const said = async (hint: string, holds: Record<string, Uint8Array>) => (await fetchByHashSaying(hash, hint, { fetchBytes: network(holds).fetchBytes, viewer: null })).fault;
+    expect(await said(at, { [at]: bytes })).toBeNull();
+    // Its site didn't answer, or doesn't let other worlds read it: the page can't tell which.
+    expect(await said(at, {})).toEqual({ cause: "missing", host: "maker.example" });
+    // Named at an address that isn't the file's own: not by its hash, or not a public name on the default port.
+    expect(await said("https://maker.example/items/lantern.glb", {})).toEqual({ cause: "not-own", host: "maker.example" });
+    expect(await said(`https://maker.example:8443/items/${hash}.glb`, {})).toEqual({ cause: "not-own", host: "maker.example" });
+    expect(await said(`https://192.168.1.4/items/${hash}.glb`, {})).toEqual({ cause: "not-own", host: "192.168.1.4" });
+    // What came isn't the file its maker signed: the host that sent it, the maker's or a file host.
+    expect(await said(at, { [at]: utf8ToBytes("something else") })).toEqual({ cause: "wrong", host: "maker.example" });
+    expect(await said(at, { [`${GROVE}${hash}.glb`]: utf8ToBytes("something else") })).toEqual({ cause: "wrong", host: "grove.bitblocks.network" });
+    // Kept only somewhere the visitor chose not to load files from.
+    setOwnHostsOnly(true);
+    expect(await said(at, { [at]: bytes })).toEqual({ cause: "elsewhere", host: "maker.example" });
+    // An address that isn't the file's own is that, whatever the visitor chose: turning it off wouldn't fetch it.
+    expect(await said("https://maker.example/items/lantern.glb", {})).toEqual({ cause: "not-own", host: "maker.example" });
+  });
+
+  it("is said in the plan's words, the same on every card", () => {
+    expect(fileFaultLine({ cause: "elsewhere", host: "maker.example" })).toBe(`Kept at maker.example, and you load files only from hosts you use. "Only load files from hosts I use", under People, turned off would fetch it.`);
+    expect(fileFaultLine({ cause: "not-own", host: "maker.example" })).toBe("Its maker named its file at an address that isn't the file's own, so it isn't fetched from there.");
+    expect(fileFaultLine({ cause: "missing", host: "maker.example" })).toBe("Its file didn't come from maker.example just now. Its site may be down, or may not let other worlds read it.");
+    expect(fileFaultLine({ cause: "wrong", host: "grove.bitblocks.network" })).toBe("The file at grove.bitblocks.network isn't the one its maker signed.");
+    expect(fileFaultLine({ cause: "missing", host: "" })).toBe("Its file didn't come from where its maker keeps it just now. Its site may be down, or may not let other worlds read it.");
+  });
+
+  it("is kept by the item store for its card, and a box kept elsewhere is asked for again and its item told when the choice is turned off", async () => {
+    const lantern = finalizeEvent(buildItem({ d: "lantern", title: "Lantern", model: { url: at, sha256: hash }, size: [0.2, 0.4, 0.2], now: T })!, MAKER);
+    const net = relays([lantern]);
+    setOwnHostsOnly(true);
+    const files = network({ [at]: bytes });
+    const store = createItemStore({ relays: ["wss://one.example"], query: net.query.bind(net), fetchBytes: files.fetchBytes, viewer: () => null, keep: null });
+    const told: string[] = [];
+    store.onChange((c) => told.push(c));
+    const described = (await store.describe(`37303:${maker}:lantern`))!;
+    expect(store.fault(described)).toBeNull();
+    await store.modelBytes(described);
+    expect(store.fault(described)).toEqual({ cause: "elsewhere", host: "maker.example" });
+    expect(files.asked).toEqual([`${GROVE}${hash}.glb`]);
+    // Turned on again: nothing is told, as nothing more may come.
+    setOwnHostsOnly(true);
+    expect(told).toEqual([]);
+    // Turned off: the item that asked is told, so whatever drew it as a box draws it again, and it is asked at its maker's.
+    told.length = 0;
+    setOwnHostsOnly(false);
+    expect(told).toEqual([described.id]);
+    expect(store.fault(described)).toBeNull();
+    await store.modelBytes(described);
+    expect(files.asked.at(-1)).toBe(at);
+    // It came (if not as a model): there is no box to explain.
+    expect(store.fault(described)).toBeNull();
+  });
+
+  it("is kept for a person's own model too, with its host", async () => {
+    const { createLookModels } = await import("../src/look-models.js");
+    const looks = createLookModels({ fetchBytes: network({}).fetchBytes, viewer: () => null });
+    expect(await looks.bytes({ format: "glb", url: at, sha256: hash } as never)).toBeNull();
+    expect(looks.why({ sha256: hash })).toBe("missing");
+    expect(looks.fault({ sha256: hash })).toEqual({ cause: "missing", host: "maker.example" });
+    const other = bytesToHex(sha256(utf8ToBytes("another model")));
+    expect(await looks.bytes({ format: "glb", url: `https://maker.example:8443/items/${other}.glb`, sha256: other } as never)).toBeNull();
+    expect(looks.why({ sha256: other })).toBe("not-own");
+    expect(looks.fault({ sha256: other })).toEqual({ cause: "not-own", host: "maker.example" });
   });
 });

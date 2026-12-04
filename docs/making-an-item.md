@@ -65,7 +65,9 @@ The commands below are written as `nswp`.
    at the world's address that isn't in `dist/`. They go online when you
    upload `dist/`. Before you publish the item, `npm run check:live -- https://<your world>/`
    fetches each file your signed items name (`signed/items/`) as a world would, and says
-   whether each answers, is sent with that header, and is the file signed.
+   whether each answers, is sent with that header, and is the file signed. An
+   address no world would ask (not ending in the file's hash, or not https on a
+   public name and the default port) isn't fetched: it says why.
 
    **Where it is drawn.** In every world that allows it, its files are
    fetched from where you keep them, first at the address the description
@@ -74,8 +76,11 @@ The commands below are written as `nswp`.
    So keep them online, open, at that address. Each visitor's browser asks
    your site for them: your site learns their address, the time, and which
    world they are in, as visiting your world would. A visitor who chose
-   "Only load files from hosts I use" sees your item as a plain box, with a
-   line saying where it is kept.
+   "Only load files from hosts I use" sees your item as a plain box. Its card
+   says where it is kept, with one press to let it come. A box for any other
+   reason says that instead: an address that isn't the file's own, a site that
+   didn't answer or doesn't send the open header, or a file that isn't the one
+   signed.
 
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.

@@ -56,10 +56,11 @@ export function ownHostsOnly(): boolean {
 
 /** Keep other people's files to the hosts this visitor uses, or let them come from where their notes say again. */
 export function setOwnHostsOnly(on: boolean): void {
-  ownHostsOnly();
+  const was = ownHostsOnly();
   ownOnly = on;
   keep(on);
-  for (const fn of watchers) fn();
+  // Told only of a change: the same choice said again asks nothing afresh.
+  if (was !== on) for (const fn of watchers) fn();
 }
 
 /** The older name, turned round: true unless the visitor keeps files to their own hosts. */
@@ -123,6 +124,15 @@ export function learnFileHosts(pubkey: string | null, opts: FileHostsOptions = {
 export function fileHosts(): string[] {
   return [...new Set([...(own?.hosts ?? []), ...FILE_HOSTS])];
 }
+
+/** This page's own host name, or "": for a file the page itself serves, named by its path alone. */
+const pageHostName = (): string => {
+  try {
+    return globalThis.location?.hostname ?? "";
+  } catch {
+    return "";
+  }
+};
 
 /** This page's own origin, or "" where there is none to know (outside a browser). */
 const pageOrigin = (): string => {
@@ -196,26 +206,75 @@ export function addressesFor(sha256: string, hint: string, hosts: readonly strin
   return [...new Set(useHint ? [hint, ...at] : at)];
 }
 
+/**
+ * Why a file didn't come, as the Bag card and a person's card say it (docs/plans/item-files-from-their-makers.md,
+ * section 6): kept only somewhere the visitor chose not to load files from; named at an address that isn't the file's
+ * own (not by its hash, or not a public name on the default port); its site didn't answer, or doesn't let other
+ * worlds read it (a page can't tell those two apart); or what came isn't the file its maker signed.
+ */
+export type FileCause = "elsewhere" | "not-own" | "missing" | "wrong";
+
+/** Why a file didn't come, and the host it is kept at (or the one that sent the wrong file): "" where none is known. */
+export interface FileFault {
+  cause: FileCause;
+  host: string;
+}
+
 /** What asking for a file came to: its bytes, or null; and whether something came that wasn't it. */
 export interface Fetched {
   bytes: Uint8Array | null;
   /** Something came that was too big, or didn't have the hash: asking the same places again would get the same. */
   wrong: boolean;
+  /** Why it didn't come, where it didn't: null where it did. */
+  fault: FileFault | null;
+}
+
+/** An address's host name, or "". */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
+
+/** The words for why a file didn't come: one plain line, the same wherever a box is shown. */
+export function fileFaultLine(fault: FileFault): string {
+  const at = fault.host || "where its maker keeps it";
+  switch (fault.cause) {
+    case "elsewhere":
+      return `Kept at ${at}, and you load files only from hosts you use. "Only load files from hosts I use", under People, turned off would fetch it.`;
+    case "not-own":
+      return "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there.";
+    case "missing":
+      return `Its file didn't come from ${at} just now. Its site may be down, or may not let other worlds read it.`;
+    case "wrong":
+      return `The file at ${at} isn't the one its maker signed.`;
+  }
+}
+
+/** Why a file named at `hint` didn't come, where nothing wrong came: the first of the causes that holds. */
+function faultOf(sha256: string, hint: string, origin: string): FileFault {
+  const host = hostOf(hint);
+  if (hint && !hintAsked(hint, sha256, origin)) return { cause: "not-own", host };
+  if (keptElsewhere(hint)) return { cause: "elsewhere", host };
+  return { cause: "missing", host };
 }
 
 /** `fetchByHash`, saying whether something wrong came. */
 export async function fetchByHashSaying(sha256: string, hint: string, opts: FetchByHashOptions = {}): Promise<Fetched> {
-  if (!/^[0-9a-f]{64}$/.test(sha256)) return { bytes: null, wrong: false };
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: hostOf(hint) } };
   const most = opts.most ?? Infinity;
   if (opts.viewer !== undefined) await learnFileHosts(opts.viewer, opts.hosts);
   const get = opts.fetchBytes ?? ((url: string) => fetchWithin(url, most));
-  let wrong = false;
+  let wrongAt = "";
   for (const url of addressesFor(sha256, hint)) {
     const bytes = await get(url).catch(() => null);
-    if (bytes && bytes.length <= most && bytesToHex(hash(bytes)) === sha256) return { bytes, wrong: false };
-    if (bytes) wrong = true;
+    if (bytes && bytes.length <= most && bytesToHex(hash(bytes)) === sha256) return { bytes, wrong: false, fault: null };
+    if (bytes && !wrongAt) wrongAt = url;
   }
-  return { bytes: null, wrong };
+  if (wrongAt) return { bytes: null, wrong: true, fault: { cause: "wrong", host: hostOf(wrongAt) } };
+  return { bytes: null, wrong: false, fault: faultOf(sha256, hint, pageOrigin()) };
 }
 
 /**
@@ -224,11 +283,12 @@ export async function fetchByHashSaying(sha256: string, hint: string, opts: Fetc
  * is on no file host of anyone's. Nowhere else is asked.
  */
 export async function fetchAtByHash(sha256: string, url: string, opts: Pick<FetchByHashOptions, "most" | "fetchBytes"> = {}): Promise<Fetched> {
-  if (!/^[0-9a-f]{64}$/.test(sha256)) return { bytes: null, wrong: false };
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return { bytes: null, wrong: false, fault: { cause: "not-own", host: "" } };
   const most = opts.most ?? Infinity;
   const bytes = await (opts.fetchBytes ?? ((u: string) => fetchWithin(u, most)))(url).catch(() => null);
-  if (bytes && bytes.length <= most && bytesToHex(hash(bytes)) === sha256) return { bytes, wrong: false };
-  return { bytes: null, wrong: !!bytes };
+  if (bytes && bytes.length <= most && bytesToHex(hash(bytes)) === sha256) return { bytes, wrong: false, fault: null };
+  const host = hostOf(url) || pageHostName();
+  return { bytes: null, wrong: !!bytes, fault: { cause: bytes ? "wrong" : "missing", host } };
 }
 
 /**
