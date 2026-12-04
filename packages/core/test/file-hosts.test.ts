@@ -1,16 +1,50 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, getPublicKey, onFileHost, parseFileHostList } from "../src/index.js";
+import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, getPublicKey, hintProblem, onFileHost, parseFileHostList } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp core file hosts test key"));
 const me = getPublicKey(KEY);
 const H = "a".repeat(64);
 
 describe("file hosts", () => {
-  it("are left to the visitor's list by a link: only filesAnywhere off travels", () => {
+  it("are kept to the visitor's own hosts by a link only the stricter way: filesOwnHosts true travels, false never", () => {
+    expect(cleanSettings({ filesOwnHosts: true })).toEqual({ filesOwnHosts: true });
+    expect(cleanSettings({ filesOwnHosts: false })).toEqual({});
+    expect(cleanSettings({ filesOwnHosts: "yes" })).toEqual({});
+    // The old switch's words are read as they always were.
     expect(cleanSettings({ filesAnywhere: true })).toEqual({});
     expect(cleanSettings({ filesAnywhere: false })).toEqual({ filesAnywhere: false });
+  });
+
+  it("ask the address a note gives only where it names the file by its hash, on a public name and port 443", () => {
+    expect(hintProblem(`https://maker.example/items/${H}.glb`, H)).toBeNull();
+    expect(hintProblem(`https://maker.example/${H}`, H)).toBeNull();
+    expect(hintProblem(`https://maker.example:443/${H}.ogg`, H)).toBeNull();
+    const said: [string, string][] = [
+      [`https://maker.example/items/${H}.glb?x`, "address"],
+      [`https://maker.example/items/${H}.glb?`, "address"],
+      [`https://maker.example/items/${H}.glb#x`, "address"],
+      [`http://maker.example/items/${H}.glb`, "address"],
+      [`https://u:p@maker.example/items/${H}.glb`, "address"],
+      ["nonsense", "address"],
+      [`https://maker.example/items/${"b".repeat(64)}.glb`, "not-hash"],
+      [`https://maker.example/items/${H}.glb/x`, "not-hash"],
+      [`https://maker.example/items/x${H}.glb`, "not-hash"],
+      [`https://10.0.0.2/${H}.glb`, "name"],
+      [`https://[2001:db8::1]/${H}.glb`, "name"],
+      [`https://localhost/${H}.glb`, "name"],
+      [`https://nas/${H}.glb`, "name"],
+      [`https://box.local/${H}.glb`, "name"],
+      [`https://x.localhost/${H}.glb`, "name"],
+      [`https://svc.internal/${H}.glb`, "name"],
+      [`https://w.test/${H}.glb`, "name"],
+      [`https://home.arpa/${H}.glb`, "name"],
+      [`https://r.home.arpa/${H}.glb`, "name"],
+      [`https://maker.example:8443/${H}.glb`, "port"],
+    ];
+    for (const [url, why] of said) expect(hintProblem(url, H), url).toBe(why);
+    expect(hintProblem(`https://maker.example/${H}.glb`, "not a hash")).toBe("not-hash");
   });
 
   it("are https prefixes ending in a slash, with nothing else in them", () => {

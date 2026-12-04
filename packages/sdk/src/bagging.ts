@@ -570,8 +570,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           proven: false,
           sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}…`,
           copy: item.id,
-          // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
-          text: items.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
+          // Drawn as a plain box because the visitor keeps files to the hosts they use: said, with what to do.
+          text: items.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere other than the hosts you use, so it is shown as a plain box. "Only load files from hosts I use", under People, turned off would fetch it.` : item.summary,
           picture: "",
           color: "",
           now: [],

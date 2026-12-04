@@ -871,12 +871,10 @@ words carry their settings and nothing else of them: the same settings a
 link already carries into a world.
 
 **A switch that guards the visitor's privacy is not a comfort setting.**
-"Load people's files from anywhere" is turned on by the visitor's own
-press, for the one place they are in, and that place keeps it. Where a
-client draws the menu the row is still the world's, pressed through the
-client. A client never holds it and never says it: nothing above a world
-can turn it on, and `filesAnywhere: true` in a client's settings is
-dropped as a link's is (`false` is taken, as from a link). The same care
+"Only load files from hosts I use" (`filesOwnHosts`) is the stricter
+choice, and a client may say it on, as a link may: nothing above a world
+can turn it off. The older `filesAnywhere` is read as it always was and
+means nothing now. The same care
 holds for whether they see people's pictures and people's own models:
 those are the client's own rows, a client says each as the visitor set
 it, and never widens one on a world's word.

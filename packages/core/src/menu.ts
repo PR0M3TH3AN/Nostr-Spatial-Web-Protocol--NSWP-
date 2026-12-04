@@ -594,10 +594,9 @@ export function menuBytes(world: MenuWorld): number {
  * The visitor's settings as a client says them to a world: the settings that travel (settings.ts), and nothing a
  * link couldn't carry.
  *
- * "Load people's files from anywhere" is not among them. It is turned on by the visitor's own press for the one
- * place they are in, and that place keeps it: where a client draws the menu the row is still the world's, pressed
- * through the client. So nothing above a world can turn it on, and `filesAnywhere: true` from a client is dropped
- * exactly as a link's is. (`false` is still taken: turning it off is always safe.)
+ * Of where people's files come from, only the stricter choice is among them: `filesOwnHosts: true`, which keeps
+ * files to the visitor's own hosts. Nothing above a world can loosen it. The older `filesAnywhere` is read as it
+ * always was (`true` dropped, `false` kept) and no longer means anything to a world.
  */
 export type MenuSettings = TravelSettings;
 
