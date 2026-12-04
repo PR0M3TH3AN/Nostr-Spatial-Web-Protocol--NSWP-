@@ -247,7 +247,9 @@ https://portal.bitblocks.network/go/#to=<naddr1…>
 ```
 
 `<naddr1…>` is the address of your world's announcement (kind 37300), which
-`npm run check:live` prints under `Verified world.`. `#to=<your address, URL-encoded>`
+`npm run check:live` prints under `Verified world.`. You can have it before
+announcing too, from the signed note itself (it reads the file and sends nothing):
+`node vendor/nswp/nswp-cli.js address signed/world.event.json`. `#to=<your address, URL-encoded>`
 works too, or both, as `#to=<naddr1…>&url=<your address, URL-encoded>`. It
 looks the announcement up, checks your site's manifest and BitPortal's
 operators' lists, shows your world's card and offers Continue. A blocked world

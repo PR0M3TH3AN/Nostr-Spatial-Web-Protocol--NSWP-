@@ -63,7 +63,9 @@ The commands below are written as `nswp`.
    template, `npm run build` puts `items/` in `dist/items/` and writes that
    header for it, and `npm run check` fails if an item made there names a file
    at the world's address that isn't in `dist/`. They go online when you
-   upload `dist/`: open one in a browser before you publish the item.
+   upload `dist/`. Before you publish the item, `npm run check:live -- https://<your world>/`
+   fetches each file your signed items name (`signed/items/`) as a world would, and says
+   whether each answers, is sent with that header, and is the file signed.
 
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp check` fetches each file a world's signed items name, and the walk's small kit stops** (`packages/cli`, `item-files.ts`; docs/start.md step 8; docs/making-an-item.md step 3; the kit's plugin, `write-a-scene` and `make-an-item`; the stranger's walk, stage B, docs/plans/strangers-walk-1-stage-b.md, stops 7, 9 and 10). Run in a world's folder, `npm run check:live` now says, for each file in `signed/items/`, whether it answers, is sent with `Access-Control-Allow-Origin: *` and is the file signed, and fails if one isn't. `write-a-scene` says signing again is the agent's when the owner asked for the world to be made ready, as every page does. The start page says the `naddr` for "See your door" can be had before announcing (`nswp address signed/world.event.json`), and `make-item` names the template's own commands too.
+
 - **`sign-as` passes Tessera's `--topics`, and runs its stack publish** (`scripts/sign-as.mjs`; README, "Deploying the sites"). `tessera-release … --topics <a,b>` (one to eight lower-case topic words) and `tessera-stack-publish <slug>` (a slug and nothing else), each with the checked key in `TESSERA_SEC` alone, for the agents session's first skills. Both publish, only at the owner's word, and both run only a Tessera named by path in `SIGN_AS_TESSERA`, once it has passed a trial with a throwaway key against a stand-in nak (the key must reach nak out of its arguments).
 
 ## 0.126.0
