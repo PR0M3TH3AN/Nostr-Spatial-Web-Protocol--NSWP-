@@ -20,6 +20,7 @@ import type { ItemBoxOptions } from "./item-box.js";
 import type { ItemStore } from "./item-store.js";
 import { createItems, type Items } from "./items.js";
 import { createPresence, type Presence } from "./presence.js";
+import { hereAs } from "./ui/identity.js";
 
 /** What this world does with items, as its engine said: nothing, until it says. */
 const said = { rule: "none", scripts: false as boolean | ItemBoxOptions, relays: undefined as string[] | undefined, lists: {} as ItemLists };
@@ -131,7 +132,8 @@ export function enginePresence(): Presence | null {
     // the engine as a frame's `nudge`, applied when the engine says they are neither stepping nor turning.
     arrival: () => (arrivedBy ? { places: arrivedBy, moving: () => world.moving } : null),
     look: () => arrival.look(),
-    identity: () => arrival.identity(),
+    // Who they are, by the one gate (`hereAs`): a pass only while a signer this page has holds its key.
+    identity: () => hereAs(),
     onChange: () => {
       for (const fn of watchers) fn();
     },

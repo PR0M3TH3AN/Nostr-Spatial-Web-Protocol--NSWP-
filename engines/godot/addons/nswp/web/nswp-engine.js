@@ -14612,7 +14612,9 @@ postMessage({ t: "started" });
   }
   function hereAs() {
     const who2 = arrival.identity();
-    if (!who2 || !signerNamed()) return who2;
+    if (!who2) return void 0;
+    const handed = signerNow !== null && !signerMadeHere;
+    if (!signerNamed() && !handed) return void 0;
     const signer = worldSigner();
     return signer.state === "unlocked" && signer.pubkey === who2.pubkey ? who2 : void 0;
   }
@@ -61453,7 +61455,8 @@ if (fuv.x <= 1.0) {
       // the engine as a frame's `nudge`, applied when the engine says they are neither stepping nor turning.
       arrival: () => arrivedBy ? { places: arrivedBy, moving: () => world2.moving } : null,
       look: () => arrival.look(),
-      identity: () => arrival.identity(),
+      // Who they are, by the one gate (`hereAs`): a pass only while a signer this page has holds its key.
+      identity: () => hereAs(),
       onChange: () => {
         for (const fn of watchers8) fn();
       }
