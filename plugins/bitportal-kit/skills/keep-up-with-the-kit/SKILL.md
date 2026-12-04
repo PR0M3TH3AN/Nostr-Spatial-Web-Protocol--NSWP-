@@ -33,14 +33,15 @@ npm run check:live -- https://your-world.example/
 npm run update -- --check
 ```
 
-It says whether a newer kit is out, and changes none of the world's files. It fetches the newest template with git, so it needs the network, git, and the folder to be a git repository. It prints either `Up to date:` or `A newer kit is out.` with both versions.
+It says whether a newer kit is out, and changes none of the world's files. It fetches the newest template with git, so it needs the network, git, and the folder to be a git repository. It prints either `Up to date:` or `A newer kit is out.` with both versions. It always exits 0. To tell the two apart by exit code, run `node scripts/update.mjs --check --exit-code`: 10 where there is something to take in, 0 where not.
 
 ## Bringing it in
 
 Before you run it:
 
 - Tell the owner what it will replace (below). If `npm run check` says `src/plumbing/ differs from the template`, this world changed its plumbing, and the update replaces those changes. Ask the owner first.
-- It stops if the paths it replaces have changes that are not committed. If it does, tell the owner. Committing them, or putting them back with `git checkout -- <path>`, is their call.
+- It stops if the paths it replaces have changes that are not committed, unless they are exactly its own last output, still staged: then it goes on over them (it remembers the template commit it took, in the repository's git settings). If it stops, tell the owner what it listed. Committing them, or putting them back with `git checkout HEAD -- <path>`, is their call.
+- A world whose own copy of `scripts/update.mjs` is older than the template's update of 2026-12-04 still stops on its own uncommitted output. Tell the owner to commit the last update first.
 
 ```sh
 npm run update
@@ -59,13 +60,17 @@ What it never touches: `world.json`, `home.json`, `src/main.ts`, `src/scenes/`, 
 
 It replaces `RULES.md`, the kit's rules, with the newest, so they never fall behind the kit in `vendor/`. It never touches `AGENTS.md`, the owner's. A world from before `RULES.md` gets it added, and the update says once that `RULES.md` now wins over the rules its `AGENTS.md` still holds. Its `CLAUDE.md` is replaced only while it is still the template's own; where the owner changed it, the update says to add `Read RULES.md first.`
 
-It changes files in the folder. It commits nothing, builds nothing, uploads nothing and announces nothing.
+It changes files in the folder and stages them. It commits nothing, builds nothing, uploads nothing and announces nothing.
 
-Then, in this order:
+Where `RULES.md` has new or changed rules, its notes name them by their headings: read those parts of `RULES.md` before anything else, as they win over this skill and `AGENTS.md`.
+
+Its last lines say one order, ending with the commit. Follow it:
 
 ```sh
 npm install
 ```
+
+(only where it says the tools changed)
 
 ```sh
 npm run check
@@ -77,13 +82,15 @@ npm run look
 
 Fix every line marked `✘`. Look at the world: see `check-in-every-mode`.
 
+Then the commit, with the command its last line gives (for example `git commit -m "Kit 0.128.0"`, with `git add package-lock.json &&` before it where `npm install` changed that). Committing in the owner's folder is the owner's call where they haven't asked for the world to be made ready: say the command and what it commits.
+
 **HUMAN: put the new build online.** Uploading `dist/` is the owner's step, as always. Say so, and stop there.
 
 Taking the kit from somewhere other than the template's own repository is the owner's decision. The update script reads `NSWP_TEMPLATE` for that. Do not set it yourself.
 
 ## Letting it come by itself
 
-The template has a job, `.github/workflows/update-kit.yml`. Once a week it runs the update and opens a pull request when there is something newer, with what changed written in it. The owner reads it and merges it, or does not. Nothing is merged, built, uploaded or announced for them.
+The template has a job, `.github/workflows/update-kit.yml`. Once a week it runs the update, `npm install` and `npm run check`, and opens a pull request when there is something newer and both passed, with what changed written in it. The owner looks at the world, and merges it, or does not. Nothing is merged, built, uploaded or announced for them.
 
 For the job to open pull requests, the repository must allow it: "Allow GitHub Actions to create and approve pull requests", in the repository's Actions settings. **That setting is the owner's to change.**
 
