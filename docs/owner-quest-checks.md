@@ -883,3 +883,14 @@ draws with no errors; it did not reach the loft.
 - **Then your phone and your Quest,** the same.
 - **Say back:** any stretch where the world dragged or froze and where you were standing, the wait for all twelve on
   each device, and anything that sounded or looked wrong.
+
+## 42. Searching Cyberspace in your Quest (two minutes; live since 2026-12-04)
+
+On a phone, a tap on the search box lost the typing cursor at once, so nobody could search; fixed and live the same
+day (BitPortal 372), and the orchestrator searched "grove" on the live portal at phone size. In a headset the box
+takes a press, but typing a search there goes through the kit's own keyboard, which nobody has tried.
+
+- **In your Quest,** enter Cyberspace and point at the search box at the middle of the crossing; press the trigger.
+- **Look for:** the kit's keyboard coming up; typing a word with it; the search hall filling with what it found.
+- **Then on your phone:** tap the box, type, and see the same.
+- **Say back:** whether the keyboard came, whether typing worked, and anything on the phone that covered the panel.
