@@ -113,10 +113,35 @@ One set of distances in the kit, the same in every hall and every world:
 - In a headset, nothing slides fast near the eyes: the settling is small and slow there.
 - Under reduced motion it's a plain fade, with no drawing in and no settling.
 
-**The search hall** (BitPortal's scene) is built on this. Its doors arrive by the same steps as results come. The kit's
-hall can already stand only the doors it is given, and none before a search. Its end frame moving back needs the hall
-to say how long it is now, which it knows (where its last door stands). If BitPortal needs the hall to change its
-length while it stands, beyond what it does as pages come, it asks here.
+**The search hall** (BitPortal's scene) is built on this. BitPortal builds the empty hall (a feeder with no doors, so
+the end arch stands at the mouth), the panel's words, results standing along it, clearing, and late finds handed as
+later pages, so nothing standing jumps. What only the kit can do, asked by BitPortal on 2026-12-04, is section 5a.
+
+### 5a. What a hall hands a page for arriving (BitPortal's search hall)
+
+- **The option:** `createDoorHall({ …, arriving: true })`. Left out (false), a hall stands its doors as today, at
+  once. With it:
+  - **A first page appears nearest first.** Each door draws in and settles as in steps 1 and 2 (water from its first
+    frame), about 0.15 s after the one before it. The end arch travels back from where it stood to the end of what
+    stands, over the same time, eased.
+  - **A later page's doors appear the same way,** and the arch slides back to its new end rather than jumping.
+    Nothing already standing moves.
+  - **Where motion is turned down** (`motion()` false): doors and arch are in place at once.
+  - **The visitor and the floor never move.** The floor under the hall is as long as the arch's target from the
+    moment a page is taken, so nobody stands on an end that is still travelling.
+- **Starting again without making a new hall:** `hall.again()`. It forgets its pages and the doors standing (each
+  leaves backwards, as in step 4, under motion; at once without), asks the feeder for its first page again, and the arch
+  comes back toward the mouth. Then the new first page arrives as above. Cheaper than disposing and making a hall again,
+  and it keeps the hall's kept pictures. Making a hall again still works, and starts the reveal from the mouth.
+- **What `info()` adds, so a trial can wait for it:**
+  - `arriving: number`: the doors still drawing in or settling (0 once all stand);
+  - `end: { at: number; to: number }`: where the end arch stands now and where it is going, in metres along the hall
+    (`at === to` once it has arrived);
+  - `settled: boolean`: `arriving === 0 && end.at === end.to && !asking`. A trial waits for `settled`.
+  - The rest as today: `doors`, `gates`, `pictures`, `asking`, `state`, `says`, `to`.
+- **Built in step 4 of section 9** (the hall), with a trial: an empty hall, a first page arriving nearest first, a later
+  page with the arch sliding back, `again()` emptying and refilling, and motion off putting everything in place at once,
+  `settled` true at the end of each.
 
 ## 6. The fade and the hysteresis, in numbers (to be tried, not settled)
 
