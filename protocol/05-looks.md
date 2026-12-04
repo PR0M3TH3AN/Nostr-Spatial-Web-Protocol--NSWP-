@@ -208,7 +208,7 @@ which shows them the look in words and signs it at their press (below).
   page's order, then `model`, `height`, `thumb`, then `alt`; the content
   empty), shows it on its own page in words, a line a part against their
   current look, every colour as its six hex digits and never only as a
-  swatch, a model by its file's host and height, and the cost the first time.
+  swatch, an emoji as itself with its code points beside it, a model by its file's host and height, and the cost the first time.
   It signs only at the visitor's press there, publishes it to their own
   relays, and hands it back. So nothing is in the note that the visitor
   wasn't shown in words, and the look follows them even if the world drops
