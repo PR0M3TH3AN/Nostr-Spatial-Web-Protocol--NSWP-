@@ -112,10 +112,23 @@ still comes without touching a maker's site.
 | --- | --- |
 | `https` only, no user name or password | an address can't carry a login, or be asked over plain http |
 | **Named by its hash:** the path's last part is `<sha256>` and the extension, nothing after `?` or `#` (new: today any https address passes) | the address can name only the file. A maker can't make every visitor's page send a request of their choosing (a query, any path) to a site, the world's own included (the orchestrator's bound on 1111). An address that isn't hash-named is asked nowhere but the hosts, as today. Checked when asked, not when the note is read, so no item now published stops parsing |
+| **A public name, on the default port** (new): no IP address (v4 or v6), no `localhost`, no name of one label, nothing ending `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`, and no port but 443 | anyone can write a note, and with the address asked by default, a note could otherwise make every visitor's browser send a GET to a device on the visitor's own network (`https://192.168.1.1/…/<hash>.glb`, `https://localhost:8443/…`). No bytes would come back to the maker, but the request would be sent. An address that fails is asked nowhere but the hosts, with the "isn't the file's own" card line. Checked when asked, like the hash-named bound |
 | No cookies (`credentials: "omit"`), no referrer, no redirect followed | nothing of the visitor's goes with it, and it can't be sent on somewhere else |
 | Size: a model 2,000,000 bytes, a sound 150,000, a thumb 200,000, a script 64,000; per item 1 model, 1 thumb, 1 script, 12 sounds, 4 sent models | as now (core `glb.ts` 23-32, `item.ts` 28-29, `play.ts` 331, SDK `item-store.ts` 30-36) |
 | Bytes kept only if they hash right | a maker can't change a file once signed |
 | The locked box | an item's script runs in a sandboxed frame (`sandbox="allow-scripts"`) under `default-src 'none'`, its worker with `fetch`, `XMLHttpRequest`, `WebSocket` and `importScripts` taken away (core `item-box.ts` 26; SDK `item-box.ts` 46, 78). Its bytes are fetched by the page, never by the box. Nothing in it can reach the network, and that doesn't change |
+
+**The public-name bound, more plainly.**
+- **The default port only:** a hash-named file over https has no need of another port, and another port on a public
+  host is likelier to be some other service than a file. A maker serving from a bare address or an odd port would
+  see their item drawn nowhere but their own world, which https all but rules out already: a certificate is issued to
+  a name, almost never to an address.
+- **What it doesn't catch:** a public name that its owner points at a private address (DNS rebinding). That is left to
+  the browser's own protections for private networks, where it has them (Chrome has been adding them: asking the
+  device first, or the visitor). They aren't the kit's, and aren't counted on. It is said here so nobody thinks the
+  name check stops it.
+- **The world's own site isn't held to it:** a world served from a test name on the builder's own machine still asks
+  its own files there (the kit's local serving, `isTryingHost`).
 
 **One more that costs a visitor nothing: the world's name kept from the maker's site.** Recommended; section 4 says
 why.
@@ -124,6 +137,17 @@ why.
 - **What it costs:** one more page in each world's build and the template (`file-box.html`, with
   `connect-src https:` and nothing else), and one frame. A world without it, an older kit or another engine, asks
   directly as today.
+- **What goes through it, if he says build it:** from an opaque origin, even the world's own site is another site. So
+  the page's own site, the hosts on the visitor's list and the Grove are asked directly, as now. Only a maker's site
+  that is none of those goes through the box.
+- **What the box is handed, and hands back:**
+  - It is handed one address that has already passed every bound above, the file's hash, and its size.
+  - It asks that one address, with the same fetch options, and hands back the bytes or nothing. The page checks the
+    hash, as for any file.
+  - It checks the bounds again itself, takes words only from the page that frames it, and asks nothing else. A page
+    that frames it can't make it fetch anything the direct path wouldn't.
+- **What a maker's site must allow it:** `Access-Control-Allow-Origin: *`. That allows `null` too; a site that names
+  allowed origins one by one would have to name `null` as well.
 
 **Bounds that would narrow, so each is a question for the owner (section 10), not built:**
 - a cap on how many different sites one room can make a visitor's browser ask (question 1);
@@ -134,6 +158,28 @@ What there is today, for the questions:
 - each item may name up to 19 files, each on any site;
 - each file is asked for once a page, by its hash;
 - nothing caps fetches in flight or distinct sites.
+
+**What a maker's site must answer with.**
+- **The open header:** another world's page can read a file only if the maker's site sends
+  `Access-Control-Allow-Origin: *`. Without it the browser refuses the bytes to the page, and the item is a box
+  everywhere but the maker's own world.
+- **Who sends it already:**
+  - A world made from the template sends it for `/items/`: the build writes it in both header files. The orchestrator
+    asked the live Tide Clock with a Gallery `Origin`: 200, `access-control-allow-origin: *`.
+  - The Grove sends it for every file.
+  - A maker on any other host must set it themselves.
+- **Whether the page can tell "not allowed to read" from "didn't answer": it can't.**
+  - Measured: a site that answers 200 without the header and a site that doesn't answer both fail the page's fetch the
+    same way (`TypeError: Failed to fetch`).
+  - A second, `no-cors` fetch doesn't tell them apart either: it failed for both. The browser blocks an opaque answer
+    for a model file, and the closed site saw only the first request.
+  - So the card's one line covers both (section 6).
+- **Who tells the maker:**
+  - `nswp check` (`npm run check:live`), run in the world's folder, reads the headers itself. It says, for each file
+    the world's signed items name, whether it answers, whether it is sent with the open header, and whether it is the
+    file signed, and fails if one isn't (stage B, stop 7).
+  - `docs/making-an-item.md` step 3 says to run it before publishing. Both are on the branch with stage B's kit stops
+    (`stage-b-kit-stops`), not merged yet.
 
 ## 4. What a maker's site learns
 
@@ -185,8 +231,8 @@ The Bag card says which of these it is, in place of today's one line:
 | --- | --- |
 | The world doesn't allow it | "Not allowed here." (as now, `ITEM_REFUSED_WORDS`) |
 | The visitor's own choice | "Kept at `<host>`, and you load files only from hosts you use. 'Only load files from hosts I use', under People, turned off would fetch it." |
-| The address isn't the file's own (not hash-named) | "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there." |
-| The maker's site didn't answer | "Its file didn't come from `<host>` just now." (asked again after a moment, as now) |
+| The address isn't the file's own (not hash-named), or isn't a public name on the default port | "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there." |
+| The maker's site didn't answer, or doesn't let other worlds read it | "Its file didn't come from `<host>` just now. Its site may be down, or may not let other worlds read it." (asked again after a moment, as now). The page can't tell the two apart (section 3), so one line says both |
 | The wrong file came | "The file at `<host>` isn't the one its maker signed." |
 | Someone the visitor blocked holds it | nothing: they aren't in the visitor's room at all |
 
@@ -227,6 +273,11 @@ with the hash-named bound it was sent back for.
 - **Kit tests, one for each bound:**
   - a hash-named hint asked first;
   - a query, a fragment, another file name, `http:` and `user:pw@` not asked anywhere but the hosts;
+  - an IP address (v4 and v6), `localhost`, a one-label name, each of `.local`, `.localhost`, `.internal`, `.test` and
+    `.home.arpa`, and a port other than 443 not asked anywhere but the hosts, while the world's own test name still
+    asks its own files;
+  - the sandboxed page, if built: handed an address that fails a bound, it asks nothing; handed a good one, it hands
+    back bytes or nothing, and a wrong file is refused by the page;
   - an item refused by the world not fetched when held;
   - the stricter choice: only the hosts, with the right card line;
   - each card line by its cause;
@@ -237,6 +288,7 @@ with the hash-named bound it was sent back for.
   - held in the world, it is drawn, and the maker's site records `Origin: null` (if the sandboxed page is built), no
     cookie and no referrer;
   - with the stricter choice on, a box, and the card's line;
+  - the maker's site without the open header: a box, with the card's one line for both causes;
   - on a phone and in the made-up headset.
 - **The live look,** after the release, by the orchestrator: The Tide Clock's item, offered and held in its own world,
   is drawn.
