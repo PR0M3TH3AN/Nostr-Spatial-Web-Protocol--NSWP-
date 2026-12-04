@@ -32,6 +32,22 @@
   out of sight. Asked who changes Tessera, the owner answered on 2026-12-04: "Yes, builder fixes it". The NSWP
   builder sends that change to Tessera's repository (the owner's to merge), and `scripts/sign-as.mjs` gains
   `--topics` and a command for a set, both refusing a Tessera that hasn't the fix.
+- **Published, 2026-12-04, by the orchestrator with the official key** (the owner: "Yes publishing the first
+  skills", "MIT for skills. People can sell games using our skills"; "Yes, builder fixes it" of Tessera's key
+  handling, merged as Tessera PR 2). Through `scripts/sign-as.mjs` (NSWP 1119), which ran a scratch clone of Tessera
+  main e5d7aba named by path, proven first with a throwaway key; the owner's own Tessera checkout and its identity
+  were never used, and the draft was kept in a scratch config folder.
+  - `shooting` 0.2.0: archive sha256 `ad18b9e9…8a23` (as the preflight gave), release `20dfa084…`, listing
+    `91742617…`, topic `nswp-skill`, `cap skills` only.
+  - `taking-cover` 0.2.0: archive sha256 `a67c129c…dd2`, release `466e19b8…`, listing `3339b637…`, the same topic
+    and cap.
+  - The set `fighter-basics`: note `360679c2…`, address
+    `33603:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:fighter-basics`, both members pinned at
+    0.2.0 with those hashes; its tags are the plan's, word for word.
+  - On relay.damus.io, nos.lol and relay.primal.net, read back from each. relay.damus.io answered 503 while Tessera
+    published, so four of the five notes were sent there again afterwards, already signed, each verified first.
+  - Still to do: the agents session's own check (`fetchSet` from the three relays, then `readCarried`), then the
+    playground's `world.json` naming the set, as its own PR.
 - **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The
