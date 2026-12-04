@@ -461,15 +461,15 @@ void startWorld({
     };
     for (const side of [-1, 1]) BAYS.forEach((zc, bay) => {
       const X = side * (HALL.x - 0.33);
-      const c = GLASS[bay] === "clear" ? new THREE.Color(0x6f8fc4).multiplyScalar(0.16) : ramp(side < 0 ? WARM : COOL, bay / (BAYS.length - 1)).multiplyScalar(0.22);
+      const c = GLASS[bay] === "clear" ? new THREE.Color(0x6f8fc4).multiplyScalar(0.09) : ramp(side < 0 ? WARM : COOL, bay / (BAYS.length - 1)).multiplyScalar(0.12);
       wash([[X, 0.02, zc - WINDOW.half], [X, 0.02, zc + WINDOW.half], [X - side * 7, 0.02, zc + 3], [X - side * 7, 0.02, zc - 3]], [c, c, none, none]);
-      const w = c.clone().multiplyScalar(0.35);
+      const w = c.clone().multiplyScalar(0.3);
       for (const way of [-1, 1]) wash([[X, WINDOW.sill, zc + way * WINDOW.half], [X, WINDOW.top, zc + way * 0.5], [X, WINDOW.top, zc + way * 3.3], [X, WINDOW.sill, zc + way * 3.3]], [w, w, none, none]);
     });
     {
       const z = -HALL.z + 0.37;
       const c = new THREE.Color(0x9a4dff).multiplyScalar(0.1);
-      for (const way of [-1, 1]) wash([[way * 2.9, 2, z], [way * 1, 17, z], [way * 9, 17, z], [way * 9, 2, z]], [c, c, none, none]);
+      for (const way of [-1, 1]) wash([[way * 2.9, 2, z], [way * 1, 17, z], [way * 9, 17, z], [way * 9, 2, z]], [c, none, none, none]);
       const f = new THREE.Color(0xff5fd0).multiplyScalar(0.1);
       wash([[-7, 0.02, STAGE.front], [7, 0.02, STAGE.front], [9, 0.02, STAGE.pit + 4], [-9, 0.02, STAGE.pit + 4]], [f, f, none, none]);
     }
