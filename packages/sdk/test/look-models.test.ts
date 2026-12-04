@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
 import { beforeEach, describe, expect, it } from "vitest";
-import { forgetFileHosts, setFilesAnywhere } from "../src/file-hosts.js";
+import { forgetFileHosts, setOwnHostsOnly } from "../src/file-hosts.js";
 import { chooseLooks, worldDrawsModels, createLookModels, forgetModelsSwitch, lookBudget, ownLookNote, setShowsModels, showsModels } from "../src/look-models.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { arriveWith, currentSettings, resetSettings } from "../src/settings.js";
@@ -78,14 +78,19 @@ describe("people's own models, fetched and fitted", () => {
     expect(new THREE.Vector3(0, 0, 1).applyQuaternion(drawn.children[0]!.quaternion).z).toBeCloseTo(1, 5);
   });
 
-  it("isn't fetched from a host off the viewer's list, and says why", async () => {
-    const net = network({ "https://tracker.example/me.vrm": vrm });
+  it("is fetched from where its maker keeps it; with the visitor's stricter choice it isn't, and says why", async () => {
+    const at = `https://maker.example/looks/${sha}.vrm`;
+    const net = network({ [at]: vrm });
     const looks = createLookModels({ fetchBytes: net.fetchBytes, viewer: () => null });
-    expect(await looks.object(model({ url: "https://tracker.example/me.vrm" }))).toBeNull();
-    expect(net.asked.some((u) => u.startsWith("https://tracker.example/"))).toBe(false);
-    expect(looks.why(model())).toBe("elsewhere");
-    setFilesAnywhere(true);
-    expect(await looks.object(model({ url: "https://tracker.example/me.vrm" }))).not.toBeNull();
+    expect(await looks.object(model({ url: at }))).not.toBeNull();
+    expect(net.asked[0]).toBe(at);
+    setOwnHostsOnly(true);
+    const strict = network({ [at]: vrm });
+    const kept = createLookModels({ fetchBytes: strict.fetchBytes, viewer: () => null });
+    expect(await kept.object(model({ url: at }))).toBeNull();
+    expect(strict.asked.some((u) => u.startsWith("https://maker.example/"))).toBe(false);
+    expect(kept.why(model({ url: at }))).toBe("elsewhere");
+    setOwnHostsOnly(false);
   });
 
   it("is refused over a world's lower budget, or when it requires spring bones", async () => {

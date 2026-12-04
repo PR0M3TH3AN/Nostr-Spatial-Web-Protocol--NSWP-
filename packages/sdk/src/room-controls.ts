@@ -14,7 +14,7 @@ import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { signInFirst } from "./ui/sign-in-here.js";
-import { filesAnywhere, setFilesAnywhere } from "./file-hosts.js";
+import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { chatSwitch, modelsSwitch, picturesSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
 import { showsPictures } from "./picture.js";
@@ -451,21 +451,21 @@ export function addRoomControls(
   // Whether this visitor sees people's own models, where this world draws them (protocol/05-looks.md). Theirs, and it travels.
   if (presence.drawsModels())
     controls.add(modelsSwitch(controls));
-  // Where other people's files may be fetched from (protocol/17-items.md, "Where a file is fetched from"). Off, only
-  // from the file hosts on the visitor's own list. Theirs, and it goes with them.
+  // Where other people's files may be fetched from (protocol/17-items.md, "Where a file is fetched from"): from where
+  // their notes say, unless the visitor keeps them to the hosts they use. Theirs, and the stricter way goes with them.
   controls.add({
-    id: "files-anywhere",
+    id: "files-own-hosts",
     section: "people",
     icon: "link",
-    on: () => filesAnywhere(),
-    label: () => (filesAnywhere() ? "Load people's files from anywhere: on" : "Load people's files from anywhere: off"),
+    on: () => ownHostsOnly(),
+    label: () => (ownHostsOnly() ? "Only load files from hosts I use: on" : "Only load files from hosts I use: off"),
     short: "Files",
     act: () => {
-      setFilesAnywhere(!filesAnywhere());
+      setOwnHostsOnly(!ownHostsOnly());
       controls.say(
-        filesAnywhere()
-          ? "What people carry is fetched from wherever they keep it, in this place. The place that keeps a file learns your address, and when you were near it: anyone can choose that place. It stays off in other places until you turn it on there."
-          : "People's files are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box.",
+        ownHostsOnly()
+          ? "Things people carry are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box, and its card says where it is kept."
+          : "Things people carry are fetched from where their makers keep them. Each maker's site learns your address, and when you were near the thing, as visiting their world would.",
       );
     },
   });
@@ -514,6 +514,8 @@ export function addRoomControls(
             ...(who.sharing ? ["Sharing their screen"] : []),
             ...(who.music ? ["Sharing music"] : []),
             ...(presence.isMuted(who.pubkey) ? ["You have muted their voice"] : []),
+            // Their own model, drawn as their simple look because its file didn't come: why, the Bag card's words.
+            ...((fault) => (fault ? [`Their own model: ${fileFaultLine(fault)}`] : []))(presence.lookFault?.(who.pubkey) ?? null),
           ],
         };
       },

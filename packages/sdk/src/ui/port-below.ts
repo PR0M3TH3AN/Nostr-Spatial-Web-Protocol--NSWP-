@@ -308,9 +308,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     removeEventListener: (type, fn) => window.removeEventListener(type, fn),
   };
   const self = opts.origin ?? location.origin;
-  // "Load people's files from anywhere" is never said down, on or off: it is for one place, the visitor's own press
-  // on that place's own row, and that place keeps it. A client that said "off" with everything else would turn it
-  // off in every world it showed.
+  // The old "load people's files from anywhere" is never said down: it no longer means anything, and a client that
+  // said "off" with everything else would have kept every world it showed to the visitor's hosts. The stricter
+  // `filesOwnHosts` is said where the visitor chose it.
   // What is in hand is not said with the rest either: this page knows it only from the world, and saying it back
   // would be the world's own word returned to it. It is said when the visitor takes something up or puts it away
   // in this menu (`hold`, below), and once to the next page, in its first word (`heldAsTheyLeft`).

@@ -10,16 +10,16 @@
  * - a model is read and counted first (`readGlb` in the core): one with too much in it, or one that names
  *   anything outside itself, is not handed on at all.
  *
- * Fetching a file tells the place that keeps it the visitor's address. So a file is asked for by its hash, only
- * from file hosts on the visitor's own list (`fetchByHash`, file-hosts.ts): the address an item gives is a hint.
- * One kept only somewhere else is not fetched unless the visitor turned on loading files from anywhere, and the
- * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
+ * A file is asked for at the address its note names, where that address names the file by its hash on a public
+ * site, then by its hash on the visitor's own file hosts and the kit's (`fetchByHash`, file-hosts.ts). A visitor who
+ * keeps files to the hosts they use ("Only load files from hosts I use") sees one kept only elsewhere drawn as its
+ * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
 import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";
 import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { fetchAtByHash, fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
+import { fetchAtByHash, fetchByHashSaying, onFileHostsChange, type FileFault } from "./file-hosts.js";
 import { createItemKeep, noteFor, type ItemKeep } from "./item-keep.js";
 import { arrival } from "./index.js";
 import { createNoAnswer, NO_ANSWER_HOLD } from "./no-answer.js";
@@ -164,6 +164,11 @@ export interface ItemStore {
    */
   elsewhere(item: Pick<Item, "model" | "script">): boolean;
   /**
+   * Why this item is shown as a plain box, where its model or its script last didn't come: its cause and host, for the
+   * card's one line (`fileFaultLine`). Null where both came, or haven't been asked for yet.
+   */
+  fault(item: Pick<Item, "model" | "script">): FileFault | null;
+  /**
    * Be told when what is known of an item changes after it was described: a newer note came, or its maker deleted
    * it. Returns how to stop.
    */
@@ -211,6 +216,16 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   const hosts = { ...(opts.relays ? { relays: opts.relays } : {}), query, now };
   /** Files that didn't come, and whose own address is somewhere the visitor doesn't load files from. */
   const refused = new Set<string>();
+  /** Why each file that didn't come didn't, by its hash: cleared when it comes. */
+  const faults = new Map<string, FileFault>();
+  /** Which items asked for each file, by its hash: told when it may come now (`onFileHostsChange`). */
+  const askedBy = new Map<string, Set<string>>();
+  const askedFor = (sha: string, coordinate: string | undefined) => {
+    if (!coordinate) return;
+    let by = askedBy.get(sha);
+    if (!by) askedBy.set(sha, (by = new Set()));
+    by.add(coordinate);
+  };
   const described = new Map<string, Promise<Item | null>>();
   const settled = new Map<string, Item | null>();
   const keep = opts.keep === undefined ? pageItemKeep() : opts.keep;
@@ -286,19 +301,25 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     return bytes && bytes.length <= most && (await keptFileHash(bytes)) === sha ? bytes : null;
   };
   /** A file of an item's, once: fetched, and taken only if it is what its description promised. */
-  const file = (named: { url: string; sha256: string }, most: number): Promise<Uint8Array | null> => {
+  const file = (named: { url: string; sha256: string }, most: number, coordinate?: string): Promise<Uint8Array | null> => {
+    askedFor(named.sha256, coordinate);
     let got = files.get(named.sha256);
     if (!got) {
       const fetchBytes = opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {};
       const ownAt = ownFiles.get(`${named.sha256} ${named.url}`);
       const asking: Promise<Uint8Array | null> = (ownAt ? fetchAtByHash(named.sha256, ownAt, { most, ...fetchBytes }) : fetchByHashSaying(named.sha256, named.url, { most, viewer: viewer(), hosts, ...fetchBytes }))
-        .then(({ bytes, wrong }) => {
+        .then(({ bytes, wrong, fault }) => {
           // Nothing came: it is asked for again another time. Something came that is too big, or isn't what the
           // description promised: that is kept as refused, since asking again would get the same file. One kept
           // only somewhere the visitor doesn't load files from is kept as refused until their list or switch changes.
-          if (bytes) refused.delete(named.sha256);
-          else if (keptElsewhere(named.url)) refused.add(named.sha256);
-          else if (!wrong) forgetSoon(files, named.sha256, asking);
+          if (bytes) {
+            refused.delete(named.sha256);
+            faults.delete(named.sha256);
+          } else {
+            if (fault) faults.set(named.sha256, fault);
+            if (fault?.cause === "elsewhere") refused.add(named.sha256);
+            else if (!wrong) forgetSoon(files, named.sha256, asking);
+          }
           return bytes;
         })
         .catch(() => (forgetSoon(files, named.sha256, asking), null));
@@ -307,13 +328,19 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     }
     return got;
   };
-  // The visitor's list arrived, or they changed what they load: what was refused for where it is kept is asked for afresh.
+  // The visitor's list arrived, or they changed what they load: what was refused for where it is kept is asked for
+  // afresh, and every item that asked for it is told, so whatever drew it as a box draws it again. Turning the stricter
+  // choice on refuses nothing already drawn: only a file that didn't come is asked for again.
   onFileHostsChange(() => {
+    const tell = new Set<string>();
     for (const sha of refused) {
       files.delete(sha);
       models.delete(sha);
+      faults.delete(sha);
+      for (const c of askedBy.get(sha) ?? []) tell.add(c);
     }
     refused.clear();
+    for (const c of tell) changed(c);
   });
   /** Asked again on its own, an item that wasn't found: how many times so far. */
   const again = new Map<string, number>();
@@ -438,11 +465,13 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     },
     modelBytes(named) {
       if (!showsItems()) return Promise.resolve(null);
+      askedFor(named.model.sha256, (named as Partial<Item>).id);
       let got = models.get(named.model.sha256);
       if (!got) {
         const sha = named.model.sha256;
+        const coordinate = (named as Partial<Item>).id;
         const asking: Promise<{ bytes: Uint8Array; count: GlbCount } | null> = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept) => {
-          const bytes = kept ?? (await file(named.model, ITEM_BUDGET.bytes));
+          const bytes = kept ?? (await file(named.model, ITEM_BUDGET.bytes, coordinate));
           // Counted before anything that draws sees it, and refused if it names anything outside itself.
           const read = bytes ? readGlb(bytes) : null;
           // No file at all is forgotten with the file, so both are asked for again together.
@@ -459,15 +488,16 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     },
     async sound(item, name) {
       const named = item.sounds[name];
-      return named && showsItems() ? file(named, ITEM_BUDGET.sound) : null;
+      return named && showsItems() ? file(named, ITEM_BUDGET.sound, item.id) : null;
     },
     async thumb(item) {
-      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb) : null;
+      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
+    fault: (item) => [item.model, item.script].map((f) => (f ? faults.get(f.sha256) : undefined)).find((f) => !!f) ?? null,
     async script(item) {
       if (!item.script || !showsItems()) return null;
-      const bytes = await file(item.script, SCRIPT_LIMITS.bytes);
+      const bytes = await file(item.script, SCRIPT_LIMITS.bytes, item.id);
       try {
         return bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : null;
       } catch {

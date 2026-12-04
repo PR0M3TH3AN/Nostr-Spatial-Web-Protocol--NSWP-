@@ -277,7 +277,7 @@ and how the visitor is. An engine does only what only it can:
 |---|---|
 | `NSWP.items(options)` | Call once, after `menu`. `options` is JSON: `rule`, what the world's announcement says of items (`allowed`, which is what saying nothing means, or `play`); `items_only` and `items_refused`, its own lists of the items it takes, as its announcement says them ([NSWP-17, "A world's lists"](../protocol/17-items.md#a-worlds-lists); in Godot, `NswpItems.items_only` and `items_refused`); `box`, where the page serves the locked box (left out, `item-box.html` beside the page; `false` for none); `relays`. The Bag tab joins the menu. A paid thing someone holds or wears is in a frame's `people` only where the script has checked its proof ([NSWP-10](../protocol/10-identity.md), "A paid thing held or worn shows its proof"): the engine is handed it, or nothing, and never a proof. The Bag sells things on the visitor's own sign-in address, and a paid thing of theirs goes to the room only with its proof, and not at all where they turned "Show what I bought" off, as in the Three.js kit. Closed while the kit's `SELLING_OPEN` is false. |
 | `NSWP.frame(view)` | Every frame. `view` is JSON: `dt`; `head` and `turn`, where the visitor's view is and which way it faces (x, y, z, w); `floor`, how high the floor under them is; `fov`; `aspect`; `presenting`; `sighting`; and the engine's answers, `met` and `floors`. Returns what to draw. |
-| `NSWP.model(hash)` | A model's bytes as base64, by the hash its file is named by. They have been fetched, checked against that hash and counted. `""` while they are on their way; `"!"` where the file failed: draw a plain box of the thing's size. |
+| `NSWP.model(hash)` | A model's bytes as base64, by the hash its file is named by. They have been fetched, checked against that hash and counted. `""` while they are on their way; `"!"` where the file failed: draw a plain box of the thing's size. Ask again for each box you drew once a frame's `files` has grown. |
 | `NSWP.press(press)` | **What a press does, by the kit's one rule** (`pressOf`): call it for every press on the view, after casting your own ray. `press` is JSON: `way` (`click`, `touch`, `trigger` or `use`), `from` (the visitor's head, `[x, y, z]`) and `hit`, what the ray met: `panel`, `person`, `floor` as `true`; `door` as `{ door, at }` (your own number for it, and its foot); `meant` as `{ meaning, at }`; `item` as `{ heldMs, hand }`; `gate` as `{ far }`. Answers `{ does }`: `panel`, `mean`, `item`, `person`, `door`, `towards-door`, `gate`, `floor` or `nothing`. A door is gone through only within reach, and lit only where it would be; beyond, walk towards it. Measure nothing yourself. In Godot, `Nswp.press(way, hit, from)`. Since version 22. |
 | `NSWP.itemTap(press)` | The view was pressed: `from`, `dir` and `heldMs`. True if that was the item's first press, sent the way they pressed: do nothing else with it. A press held is still how they walk. Answered by the same rule as `NSWP.press`, and kept for engines built before it: a new engine calls `NSWP.press`. |
 | `NSWP.itemUse(toward)`, `NSWP.itemSecond()` | The item's two presses, from a control of the engine's own. |
@@ -297,6 +297,11 @@ What `frame` gives back:
   of it. Since engine version 23.
 - `sight`: whether they are holding the press that aims. Bring the item up
   to the eye and narrow the view, and say `sighting` once it is there.
+- `files`: a count that grows when models that failed may come now (the
+  visitor let files come from where their makers keep them, or their own
+  list of file hosts arrived). When it grows, forget each model `NSWP.model`
+  gave `"!"` for, and draw each box again from what it gives now. In
+  Godot, `NswpItems` and `NswpPeople` do this. Since engine version 25.
 - `things`: each thing in the air or stuck, the visitor's own and anyone
   else's in the room: `model`, `size`, `tints`, where it is (`at`, `turn`,
   `scale`), what it is stuck to (`on`: "world", or a person's key), and

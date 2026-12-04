@@ -454,7 +454,7 @@ function makeItem(path: string): number {
   else process.stdout.write(text);
   const say = outPath ? console.log : console.error;
   say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
-  say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: * so that any world can fetch it.`);
+  say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: *. Every world that allows the item fetches it from there.`);
   say(`  Then: nswp validate ${outPath ?? "<this description>"} --model ${path}, nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
   say(`  In a world made from the template, nswp is node vendor/nswp/nswp-cli.js, and its own way is: npm run try-item -- ${outPath ?? "<this description>"}, then npm run sign-item -- ${outPath ?? "<this description>"}.`);
   // Read as a reader would, unsigned: a reader doesn't look at the signature to see how a thing is held.

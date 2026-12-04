@@ -108,6 +108,14 @@ export interface TravelSettings {
    */
   filesAnywhere?: false;
   /**
+   * That other people's files are fetched only from the file hosts on the visitor's own list, the stricter choice
+   * (protocol/17-items.md, "Where a file is fetched from"). Files come from where their notes say by default (the
+   * owner, 2026-12-04). Only `true` travels: a link or a client can make it stricter, never looser. The older
+   * `filesAnywhere: false` above is still read, and no longer means anything: every visitor who never touched the old
+   * switch sent it.
+   */
+  filesOwnHosts?: true;
+  /**
    * Which tabs of the menu they keep on their bar, by name, in the order they pinned them: `PINS_MOST` at most.
    * An empty list is a choice too: they took them all off. A name a world has no tab for is simply not shown
    * there. Only they pin: a world never does it for them.
@@ -216,6 +224,8 @@ export function cleanSettings(input: unknown): TravelSettings {
   if (typeof s.items === "boolean") out.items = s.items;
   // Only off travels: on is the visitor's own press, in each place (protocol/11-the-visitors-console.md).
   if (s.filesAnywhere === false) out.filesAnywhere = false;
+  // Only the stricter choice travels: a link or a client can keep files to the visitor's own hosts, never loosen it.
+  if (s.filesOwnHosts === true) out.filesOwnHosts = true;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name): name is string => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";

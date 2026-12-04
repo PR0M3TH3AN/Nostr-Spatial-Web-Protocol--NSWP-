@@ -14,7 +14,7 @@ import { AVATAR_KIND, decodeNaddr, DEFAULT_RELAYS, glbJson, LOOK_BUDGET, LOOK_MO
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { fetchByHashSaying, keptElsewhere, onFileHostsChange, type FileHostsOptions } from "./file-hosts.js";
+import { fetchByHashSaying, onFileHostsChange, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 import { arrival } from "./index.js";
 import { askOwn } from "./relay-book.js";
 
@@ -37,7 +37,7 @@ export interface LookModelsOptions extends FileHostsOptions {
 }
 
 /** Why a model isn't drawn, for tests and for a person's card. */
-export type LookRefusal = "elsewhere" | "missing" | "refused" | "unreadable";
+export type LookRefusal = "elsewhere" | "not-own" | "missing" | "refused" | "unreadable";
 
 export interface LookModels {
   /** A model's bytes, checked, read and counted against `budget`. Null where any of that fails. */
@@ -46,6 +46,11 @@ export interface LookModels {
   object(model: LookModel, budget?: ModelBudget): Promise<THREE.Object3D | null>;
   /** Why the last try at this model came to nothing, or null if it came, or hasn't been tried. */
   why(model: Pick<LookModel, "sha256">): LookRefusal | null;
+  /**
+   * Why its file didn't come, with the host, as a person's card says it (`fileFaultLine`): null where it came, hasn't
+   * been tried, or came and couldn't be drawn.
+   */
+  fault(model: Pick<LookModel, "sha256">): FileFault | null;
 }
 
 const AGAIN_MS = 4000;
@@ -57,11 +62,13 @@ export function createLookModels(opts: LookModelsOptions = {}): LookModels {
   const files = new Map<string, Promise<{ bytes: Uint8Array; count: GlbCount } | null>>();
   const scenes = new Map<string, Promise<THREE.Object3D | null>>();
   const refusals = new Map<string, LookRefusal>();
+  const faults = new Map<string, FileFault>();
   onFileHostsChange(() => {
     // The viewer's list arrived, or they changed where they load files from: anything kept elsewhere is asked again.
     for (const [sha, why] of refusals)
       if (why === "elsewhere") {
         refusals.delete(sha);
+        faults.delete(sha);
         for (const key of [...files.keys()]) if (key.startsWith(sha)) files.delete(key);
         for (const key of [...scenes.keys()]) if (key.startsWith(sha)) scenes.delete(key);
       }
@@ -76,16 +83,19 @@ export function createLookModels(opts: LookModelsOptions = {}): LookModels {
     const key = keyOf(model, budget);
     let got = files.get(key);
     if (!got) {
-      const asking = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts, ...(opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {}) }).then(({ bytes: b, wrong }) => {
+      const asking = fetchByHashSaying(model.sha256, model.url, { most: budget.bytes, viewer: viewer(), hosts, ...(opts.fetchBytes ? { fetchBytes: opts.fetchBytes } : {}) }).then(({ bytes: b, wrong, fault }) => {
         if (!b) {
-          if (keptElsewhere(model.url)) refusals.set(model.sha256, "elsewhere");
+          if (fault) faults.set(model.sha256, fault);
+          if (fault?.cause === "elsewhere") refusals.set(model.sha256, "elsewhere");
           else {
-            refusals.set(model.sha256, wrong ? "refused" : "missing");
+            refusals.set(model.sha256, wrong ? "refused" : fault?.cause === "not-own" ? "not-own" : "missing");
             // Nothing came: asked again a little later. Something wrong came: asking again would get the same.
             if (!wrong) forgetSoon(files, key, asking);
           }
           return null;
         }
+        // It came: whatever is wrong with it now isn't where it is kept.
+        faults.delete(model.sha256);
         const read = readGlb(b, budget);
         if (!read.ok) {
           refusals.set(model.sha256, "refused");
@@ -169,6 +179,7 @@ export function createLookModels(opts: LookModelsOptions = {}): LookModels {
       return holder;
     },
     why: (model) => refusals.get(model.sha256) ?? null,
+    fault: (model) => faults.get(model.sha256) ?? null,
   };
 }
 

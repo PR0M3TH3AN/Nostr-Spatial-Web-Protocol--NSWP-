@@ -21,12 +21,12 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const world = () => {
+const world = (o: { modelAt?: string; soundAt?: string } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "item-files-check-"));
   dirs.push(dir);
   mkdirSync(join(dir, "signed", "items"), { recursive: true });
   const mug = JSON.parse(JSON.stringify(JSON.parse(readFileSync(join(root, "sites", "items", "items.json"), "utf8")).find((i: { d: string }) => i.d === "tin-mug")));
-  const input = { ...mug, model: { url: `https://my-world.example/items/${hex(model)}.glb`, sha256: hex(model) }, sounds: { pick: { url: `https://my-world.example/items/${hex(sound)}.ogg`, sha256: hex(sound) } } };
+  const input = { ...mug, model: { url: o.modelAt ?? `https://my-world.example/items/${hex(model)}.glb`, sha256: hex(model) }, sounds: { pick: { url: o.soundAt ?? `https://my-world.example/items/${hex(sound)}.ogg`, sha256: hex(sound) } } };
   const event = finalizeEvent(buildItem({ ...input, now: 1_800_000_000 })!, MAKER);
   writeFileSync(join(dir, "signed", "items", "mug.event.json"), JSON.stringify(event));
   return { dir, event };
@@ -72,5 +72,26 @@ describe("nswp check: the files a world's signed items name", () => {
     writeFileSync(join(dir, "signed", "items", "junk.event.json"), "not json");
     const checks = await checkItemFiles(dir, net({}));
     expect(new Set(checks.map((c) => c.note))).toEqual(new Set(["signed/items/mug.event.json"]));
+  });
+
+  it("holds each address to the bound a world holds it to, and fetches none that a world wouldn't ask", async () => {
+    const cases: [string, string][] = [
+      ["https://my-world.example/items/mug.glb", "its last part must be the file's own hash"],
+      [`https://my-world.example:8443/items/${hex(model)}.glb`, "it names a port, and worlds ask only the default one"],
+      [`https://localhost./items/${hex(model)}.glb`, "it isn't on a public name"],
+      [`https://192.168.1.4/items/${hex(model)}.glb`, "it isn't on a public name"],
+    ];
+    for (const [modelAt, why] of cases) {
+      const { dir } = world({ modelAt });
+      const asked: string[] = [];
+      const got = await checkItemFiles(dir, async (url) => (asked.push(url), { status: 200, header: () => "*", bytes: async () => (url.endsWith(".ogg") ? sound : model) }));
+      const m = got.find((c) => c.label === "model")!;
+      expect(m, modelAt).toMatchObject({ ok: false, status: null, matches: null });
+      expect(fileLine(m)).toContain(`isn't asked by worlds: ${why}`);
+      expect(fileLine(m)).toMatch(/Worlds fetch it only from file hosts, by its hash\.$/);
+      expect(asked, modelAt).not.toContain(modelAt);
+      // The sound beside it, named as worlds ask, is fetched and checked as before.
+      expect(got.find((c) => c.label === "sound pick")).toMatchObject({ ok: true, bound: null });
+    }
   });
 });

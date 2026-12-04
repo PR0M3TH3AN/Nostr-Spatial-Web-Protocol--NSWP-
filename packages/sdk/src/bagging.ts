@@ -15,6 +15,7 @@
  */
 import { canBeWorn, cleanSettings, decodeNaddr, ITEM_KIND, isTryingItem, itemAllowed, itemCoordinate, ITEM_REFUSED_WORDS, PINNED_ITEMS_MOST, type ItemLists, TINT_PALETTE, type HeldThrough, type WornThrough } from "@nswp/core";
 import type { Bag } from "./bag.js";
+import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
@@ -40,7 +41,7 @@ export interface BaggingOptions {
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
    */
-  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere">>;
+  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
   /**
    * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
    * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -570,8 +571,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           proven: false,
           sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}…`,
           copy: item.id,
-          // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
-          text: items.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
+          // Drawn as a plain box: why, by its cause (file-hosts.ts, `fileFaultLine`), after what its maker says of it.
+          text: ((fault) => (fault ? `${item.summary ? `${item.summary} ` : ""}${fileFaultLine(fault)}` : item.summary))(items.fault?.(item) ?? (items.elsewhere?.(item) ? { cause: "elsewhere" as const, host: "" } : null)),
           picture: "",
           color: "",
           now: [],
@@ -836,6 +837,21 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       if (holding === item) add(away());
       else if (worn === item) add(takeOff());
       else if (bag.canAdd()) add({ id: "bag-take", icon: "save", tone: "primary", label: `Put ${titleOf(item)} in my bag`, act: () => change(item, true) });
+    }
+    // Shown as a plain box because the visitor keeps files to the hosts they use: the way to let it come, in its card.
+    const known = chosen ? items.known(chosen) : null;
+    if (known && ownHostsOnly() && items.fault?.(known)?.cause === "elsewhere") {
+      add({
+        id: "bag-files-makers",
+        icon: "check",
+        label: "Load files from where their makers keep them",
+        short: "Load it",
+        act: () => {
+          setOwnHostsOnly(false);
+          say(`Things people carry are fetched from where their makers keep them again. Each maker's site learns your address, and when you were near the thing. "Only load files from hosts I use", under People, turns it back.`);
+          refresh();
+        },
+      });
     }
     cardActs = shown.slice(firstOfTheirs);
     // Something else is in their hand than the thing they are looking at: the way to put it away is still here.

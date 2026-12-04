@@ -14,6 +14,7 @@
  * is redrawn small, as a round badge, and that is all a world keeps of it.
  */
 import { cleanPicture } from "@nswp/core";
+import { mayFetchUnasked } from "./unasked.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 
 /** Where the preference is kept, for this site. */
@@ -146,7 +147,8 @@ const loaded = new Map<string, Promise<HTMLCanvasElement | null>>();
  */
 export function loadPicture(address: unknown): Promise<HTMLCanvasElement | null> {
   const url = cleanPicture(address);
-  if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+  // A person's own word, asked unasked: only on a public name and port (`mayFetchUnasked`), by fetch or by image.
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
   let asked = loaded.get(url);
   if (!asked) {
     asked = byFetch(url)
@@ -167,7 +169,8 @@ export function loadPicture(address: unknown): Promise<HTMLCanvasElement | null>
 export function loadPictureDots(address: unknown, width: number, height: number): Promise<HTMLCanvasElement | null> {
   const url = cleanPicture(address);
   const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
-  if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+  // A person's own word, asked unasked: only on a public name and port (`mayFetchUnasked`), by fetch or by image.
+  if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
   const key = `${w}x${h} ${url}`;
   let asked = loaded.get(key);
   if (!asked) {
