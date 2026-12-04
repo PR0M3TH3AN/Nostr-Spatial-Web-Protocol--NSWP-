@@ -1,16 +1,28 @@
 # Live music: a choir and an orchestra of Docent agents
 
-- **Asked:** 2026-12-04, by the owner, in the agents session (reported to the orchestrator by that session; his
-  words below are the parts it quoted, and the whole of them is to be added here when it sends them): "i want to
-  focus on some cool new skills... more geared towards entertainment." Docent agents as a choir and an orchestra,
-  each with a director, singing and playing any work on https://music.theologyinsights.org/ (his Thesaurus Musicae
-  Sacrae, which uses Chimera singers). Each performer moves by its own line, the whole thing data-driven, as
-  "general skills and reusable elements that anyone can take and use in other worlds... a way to do live
-  entertainment."
-- **His three answers, the same day** (as reported): audio, "stems now, live later" (parts rendered once per work,
-  each performer playing its own from where it stands, the format kept open for live Chimera or FluidSynth later);
-  art, code stand-ins first for the instruments and outfits, replaced by the artist's models later, by name; the
-  first proof, the Doxology, choir only.
+- **Asked:** 2026-12-04, by the owner, in the agents session. His words, whole, as he typed them: "ok i want to
+  focus on some cool new skills. This is gonna be more geared towards entertainment. I have a project called
+  /home/user/Documents/GitHub/thesaurus-musicae-sacrae and in it i am using Chimera to make individual singers in a
+  midi Choir. And id like to make this a series of skills that we can make NPC agents sing and play each instrument
+  i have on this sites archive. So we would need voices with individual docent agents all arranged in a choir with a
+  director and orchestra with a director. All moving according to their lines like they are singing or playing an
+  instrument. we would need models for their outfits and instruments and new animations that are triggered by their
+  music midi or voices. My goal is to be able to play and sing any song on this site
+  https://music.theologyinsights.org/ with a choir and orchestra of docent agents and have them be animated and
+  move based on the music they are individually playing or singing.  This way we can have live music in game for
+  events and stuff. All data driven. These need to be general skills and reusable elements that anyone can take and
+  use in other worlds. The end result will be a way to do live entertainment."
+- **His three answers, the same day,** each a choice the agents session put to him:
+  - **How the music sounds in a world** (a Chimera singer renders at about half real time on a laptop, so a choir
+    can't be made live on a visitor's device): "Stems now, live later": build on stems first, and keep the format
+    open so live synthesis can replace the stems for small groups later.
+  - **Who makes the instruments and outfits:** "Code stand-ins first": simple instruments and robes made from code,
+    described as data, so a whole performance works now; the artist's models replace them later, by name, with
+    nothing else changing.
+  - **The first performance:** "Doxology, choir only": OLD HUNDREDTH, four voices, no orchestra. It proves the
+    singers, their mouths and breathing, the choir's director, and everyone in the room in time.
+- **A fact found the same day:** his `thesaurus-musicae-sacrae` checkout on this machine holds only a README; the
+  pipeline that makes the choir isn't here. The agents session works from the published site's data.
 - **Who:** the agents session (`nswp-agents`: the skills, the conductor's rules, the score format, the first proof
   in the Agent Playground); the 3D artist later (instruments, outfits); the worlds session (a venue in a world of
   ours: the Fair's bandstand); the NSWP builder where the kit must carry sound placed per performer or keep a room
