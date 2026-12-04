@@ -78,7 +78,7 @@ surfaces. Every device gets the gloss; a device with less gets fewer levels of b
 | **A mirror floor** | everything that glows (windows, tubes, lamps, stars, the stage's light) drawn a second time upside down under a part-clear black floor, fading with depth. The black trees need no copy: black mirrors as black | yes | yes | yes |
 | **Glow round lights** | soft halos (the kit's `halo`) and a faint lit fan under each window, in place of bloom | fewer | yes | yes |
 | **Glass** | lit cells, a little see-through where a window looks out on trees | yes | yes | yes |
-| **Haze** | the kit's own drifting dust, and tall faint shafts under the vault's stars | dust only | yes | dust only |
+| **Haze** | the kit's own drifting dust, and three veils of faint light across the nave | dust only | yes | dust only |
 | **Branch levels** | | 2 | 3 | 2 |
 
 Budget: the kit's own (about 100,000 triangles, 50 draw calls). The hall is one mesh in the world's alloy, one of
@@ -105,6 +105,23 @@ toward the audience). The hall places that frame at (0, -15) facing south.
 - **The stage's shape is part of the sound:** the apse is a half-round behind the choir, as a shell.
 - **No performers until the owner answers** whether the agents' code may be put into a world in this repository.
   The stage is built to the format and marked with places.
+
+### Where the choir stands, and where sixty would
+
+Asked by the orchestrator, 2026-12-04, so the owner can see where his choir goes before it exists. In the hall's own
+metres; the stage's frame (+z toward the audience) is the same turned about, with its origin at the conductor.
+
+| Who | Where | Marked in the hall as |
+|---|---|---|
+| **The conductor** | a stand a step up at (0, -17.4), facing north to the choir, back to the nave | the stand, lit at its edge |
+| **Twelve singers** (the Doxology) | two rows of six on the first two risers, 1.76 m apart across, from x = -4.4 to 4.4; the front row 0.3 m up at z = -24.9, the second 0.6 m up at z = -26.0. Sopranos and altos in front (sopranos to the audience's left), tenors and basses behind | twelve gold rings |
+| **A choir of forty** | all four risers, 9, 10, 10 and 11 across, the back row 1.2 m up at z = -28.2; about 1.4 m a singer | forty small violet marks |
+| **An orchestra of nineteen** | on the flat between the risers and the conductor, in three arcs about the conductor at 2.3, 3.5 and 4.7 m: five, six and eight chairs | nineteen cyan marks |
+
+Sixty is the forty, the nineteen and the conductor. The risers are 14 m wide at the front and 16 at the back; the
+orchestra's ground is 14 by 6. Every singer on a riser stands above the heads of the row before. From any pew, seated
+or standing, the eye is above the pew in front (its back is 0.9 m high; a seated eye is about 1.15 m) and the first
+row of singers stands 0.3 m up, so the choir is seen whole from the nave.
 
 ## The acoustics
 
@@ -176,6 +193,29 @@ cool if users could pick a spot to sit and listen on any of the benches."
   lowered to a sitter's, a line says "Seated. Walk on to stand up.", and the cushion brightens. Walking on leaves
   it. In a headset nothing is lowered; a visitor sits down themselves. This is as far as a world can go today: the
   kit has no call that seats a visitor (`docs/backlog/game-worlds-kit-gaps.md`, and `seats-and-solid-things`).
+
+## The look, second pass (2026-12-04, from the orchestrator's read of the first pictures)
+
+Against the owner's picture, the first pass was flat colour and thin lines. What changed, all still by rule and with
+no pass over the picture:
+
+- **Darker and wetter.** The walls and vault are painted darker. Light now lies on things: a pool on the floor under
+  every window in its own colour, a wash on the wall beside it, a haze round each trunk's tubes, a glow behind the
+  choir and on the floor before the stage. Each is added light that falls away to nothing at its edge.
+- **Haze.** Three veils across the nave, blue above and magenta below, take the far end. They cover the whole view,
+  which is dear on a phone and in a headset, so they are drawn at a desk only; the other two keep the kit's dust.
+- **The floor's mirror fades with depth:** what stands low is held brightly, what stands high is almost gone, so it
+  reads as polished stone and not a second hall.
+- **A circuit carpet** down the nave: two rails, a spine, and traces leaving the spine by turns, each out at a
+  slant, along, and out again to a pad, each bearing one smaller.
+- **The glass is cut by three rules of growing things,** by bay from the door: honeycomb, clear, a sunflower's head,
+  a leaf with its veins, clear, honeycomb.
+- **Two bays a side are clear** almost to their heads, with a fir 11 m tall five metres beyond each, hung with
+  lights; smaller firs stand beyond the other windows. The snow is twice as thick and larger.
+- **The stage is marked** for twelve and for sixty (above), and the pews' backs are lower.
+
+Still to come: glow that truly spreads and a sky to mirror wait on a world being handed the renderer (an environment
+map); the acoustics wait on the room bus reaching main.
 
 ## In each way of playing
 
