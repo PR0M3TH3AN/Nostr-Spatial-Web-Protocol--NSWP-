@@ -19,7 +19,7 @@
 //   npm run build && npm run trial -- trials/held-under-shell.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, blasterNote } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -28,7 +28,7 @@ const WORLD = "https://grove.localhost";
 const ITEMS = "https://grove.bitblocks.network";
 const DIST = join(NSWP, "sites", "grove", "dist");
 if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
-const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
+const BLASTER = await blasterNote("held-under-shell");
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:${BLASTER.tags.find((t) => t[0] === "d")[1]}`;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".webp": "image/webp", ".txt": "text/plain" };
 const shots = join(SHOTS, "held-under-shell");
@@ -88,7 +88,7 @@ const visit = async (name, contextOptions, alone = false) => {
       await page.waitForTimeout(250);
     }
   };
-  await page.goto(alone ? `${WORLD}/` : `${CLIENT}/`, { timeout: 120000 });
+  await page.goto(alone ? `${WORLD}/` : `${CLIENT}/?main=${encodeURIComponent("Cyberspace")}`, { timeout: 120000 });
   const world = () => (alone ? page.mainFrame() : page.frames().find((f) => f.url().startsWith(WORLD)));
   await until(() => world()?.evaluate(() => window.__nswpTest?.state?.ready === true), 120000);
   if (!alone) await until(() => page.evaluate(() => window.__client.below.world?.sections.length > 0));
@@ -146,9 +146,10 @@ try {
     check(`phone: ${label} is clear of every said line`, !!b && under.length === 0, { button: b ?? null, under });
   }
   results["phone: the client's bar"] = seen.ids;
-  // The settled order (`BAR_FIRST`): the main place (the Grove's own, "Go to Cyberspace", where the client named none),
-  // the client's Home, then the world's Join. On a phone the hand's keys are under the thumb, not on the bar.
-  check("phone: the client's bar leads with the main place, then its Home, then the world's Join", JSON.stringify(seen.ids.slice(0, 3)) === JSON.stringify(["world:main", "home", "world:room-join"]), seen.ids);
+  // The settled order (`BAR_FIRST`): the client's own main place (a world under a client that has the menu leaves its
+  // own out, since NSWP 1092), the client's Home, then the world's Join. On a phone the hand's keys are under the
+  // thumb, not on the bar.
+  check("phone: the client's bar leads with its main place, then its Home, then the world's Join", JSON.stringify(seen.ids.slice(0, 3)) === JSON.stringify(["main", "home", "world:room-join"]), seen.ids);
   // A hostile world: one "button" over its whole view and past it. A stranger's world is framed with nobody asked.
   await v.world().evaluate(() => window.parent.postMessage({ nswp: "menu", world: { title: "The Grove", level: "full", keys: true, state: {}, target: [], loading: null, sections: [], buttons: [{ x: 0, y: 0, width: 8192, height: 8192 }] } }, "*"));
   await v.page.waitForTimeout(400);

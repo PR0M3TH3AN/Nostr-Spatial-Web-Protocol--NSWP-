@@ -34,3 +34,22 @@ export const siteRules = (dist, standIns = {}) => {
   }
   return rulesRead.get(key);
 };
+
+/**
+ * The dart blaster's note for a trial: its signed note (sites/items/dart-blaster.event.json) while that names the model
+ * sites/items/items.json describes. When the description names a newer model, not signed yet (the official key signs
+ * at the owner's word, after the release that carries the file), the description is signed here by a stand-in key
+ * made from `who`, and the trial says so: so a trial always meets the model this checkout serves. Nothing is published.
+ */
+export async function blasterNote(who) {
+  const { readFileSync } = await import("node:fs");
+  const signed = JSON.parse(readFileSync(join(ROOT, "sites", "items", "dart-blaster.event.json"), "utf8"));
+  const described = JSON.parse(readFileSync(join(ROOT, "sites", "items", "items.json"), "utf8")).find((i) => i.d === "dart-blaster");
+  const signedModel = signed.tags.find((t) => t[0] === "model")?.[3];
+  if (!described || signedModel === described.model.sha256) return signed;
+  const core = await import(`${ROOT}/packages/core/dist/index.js`);
+  const { createHash } = await import("node:crypto");
+  const standIn = new Uint8Array(createHash("sha256").update(`${who} stand-in maker`).digest());
+  console.log(`The blaster's signed note names model ${signedModel?.slice(0, 8)}…, and items.json ${described.model.sha256.slice(0, 8)}…, not signed yet: this trial signs items.json's description with a stand-in key.`);
+  return core.finalizeEvent(core.buildItem({ ...described, now: Math.floor(Date.now() / 1000) }), standIn);
+}
