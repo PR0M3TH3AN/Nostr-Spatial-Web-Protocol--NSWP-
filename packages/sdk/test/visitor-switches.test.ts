@@ -7,7 +7,8 @@ import { changeSettings, currentSettings, resetSettings } from "../src/settings.
 import { resetChat, showsChat } from "../src/ui/chat.js";
 import { createControls } from "../src/ui/model.js";
 import { mergeView } from "../src/ui/port-below.js";
-import { askDeskMoving, chatSwitch, deskMovingSwitch, forgetDeskMoving, modelsSwitch, picturesSwitch, VISITOR_SWITCHES } from "../src/visitor-switches.js";
+import { arrivesUnseen, askDeskMoving, chatSwitch, deskMovingSwitch, forgetArrivesUnseen, forgetDeskMoving, modelsSwitch, picturesSwitch, unseenSwitch, VISITOR_SWITCHES } from "../src/visitor-switches.js";
+import { arriveWith } from "../src/settings.js";
 import { cleanMenuWorld } from "@nswp/core";
 
 /**
@@ -23,6 +24,7 @@ const forgetAll = () => {
   resetPictures();
   resetChat();
   forgetDeskMoving();
+  forgetArrivesUnseen();
 };
 beforeEach(() => {
   kept.clear();
@@ -300,3 +302,28 @@ describe("the one-time question, how you move at a desk, asked by a client", () 
   });
 });
 
+describe("Arrive unseen (protocol/06-rooms.md, \"Arriving in the room\")", () => {
+  it("is off until they turn it on, a row of the visitor's own in Room, and says what it means", () => {
+    expect(arrivesUnseen()).toBe(false);
+    expect(VISITOR_SWITCHES).toContain("room-arrive-unseen");
+    const said: string[] = [];
+    const row = unseenSwitch((t) => said.push(t));
+    expect([row.id, row.section]).toEqual(["room-arrive-unseen", "room"]);
+    row.act?.();
+    expect(arrivesUnseen()).toBe(true);
+    expect(said[0]).toBe("Next time, you'll arrive out of the room: nobody sees you until you join.");
+    // Kept on this site, and said to the next world.
+    expect(kept.get("nswp:unseen")).toBe("1");
+    expect(currentSettings().unseen).toBe(true);
+  });
+
+  it("starts from what they arrived with, and takes their own client's word both ways", () => {
+    arriveWith({ unseen: true });
+    expect(arrivesUnseen()).toBe(true);
+    changeSettings({ unseen: false });
+    expect(arrivesUnseen()).toBe(false);
+    expect(kept.has("nswp:unseen")).toBe(false);
+    changeSettings({ unseen: true });
+    expect(arrivesUnseen()).toBe(true);
+  });
+});

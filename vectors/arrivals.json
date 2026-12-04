@@ -431,6 +431,38 @@
       }
     },
     {
+      "name": "arrive_unseen_from_a_link",
+      "description": "\"Arrive unseen\" (protocol/06-rooms.md, \"Arriving in the room\") from an arrival: only on. A link can make a visitor more private, never less; off comes only from their own client's word.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InVuc2VlbiI6dHJ1ZSwidGV4dCI6MS4xfX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1,
+            "unseen": true
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "arrive_unseen_off_from_a_link_dropped",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InVuc2VlbiI6ZmFsc2UsInRleHQiOjEuMX19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
       "name": "settings_keep_what_is_known_and_in_range",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InNvdW5kIjp7Im11c2ljIjo3LCJlZmZlY3RzIjotMiwidm9pY2VzIjoibG91ZCIsImJhc3MiOjF9LCJ0ZXh0Ijo5LCJ3cmlzdCI6ImFua2xlIiwidHVybiI6NjAsImZ1bGwiOiJ5ZXMiLCJ0aGVtZSI6ImRhcmsifX0",
       "expect": {

@@ -2721,6 +2721,36 @@
       }
     },
     {
+      "name": "settings_arrive_unseen",
+      "word": {
+        "nswp": "menu",
+        "settings": {
+          "unseen": true
+        }
+      },
+      "expect": {
+        "what": "settings",
+        "settings": {
+          "unseen": true
+        }
+      }
+    },
+    {
+      "name": "settings_arrive_seen_again",
+      "word": {
+        "nswp": "menu",
+        "settings": {
+          "unseen": false
+        }
+      },
+      "expect": {
+        "what": "settings",
+        "settings": {
+          "unseen": false
+        }
+      }
+    },
+    {
       "name": "press",
       "word": {
         "nswp": "menu",
