@@ -5,30 +5,20 @@ description: Use when asked for a game in a world where visitors hold items, suc
 
 # A game with items
 
-Read this before you promise the owner a game. Most of what a shooting game wants is **not reachable from a world's code yet**. The kit's guide is `docs/a-game-with-items.md` in the NSWP repository, and the gap is its backlog entry `play-from-a-worlds-code`. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
+Read this before you promise the owner a game: it says what a world's own code reaches today, and what it doesn't yet. The kit's guide is `docs/a-game-with-items.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
-## What a world's code cannot do today
+## What a world's code cannot do yet
 
 This is true of a world made from the template, and of the kit repository's own worlds too.
 
-- **It cannot hear where an item's shot landed, or what it reached.**
-- **It cannot give or take an item's supply** (darts, rounds).
-- **Its own bodies cannot hold and fire an item.**
-- **So a shot at a target from a headset's trigger or an intense desk's mouse cannot be counted.**
-- It cannot make one page decide for everyone (a referee). It cannot check scores, grant achievements, give or lend items, or offer things to pick up into a bag.
+- **Its own rule for what a hit does to a person.** Where an item's effect says `health`, the kit takes it from the person reached, always (below). A world can keep its own score or side beside it, from where things land (`ctx.play.onLanded`), never instead of it.
+- **Ask what the visitor holds or wears.** A stall can't say "pick up the blaster first".
+- **A thing named for a meaning, pressed in a headset.** A click or a tap on it works at a desk and on a phone; a headset's trigger doesn't press it yet. For anything a headset visitor must start, give them `ctx.grabbable` or a ring they walk into as well.
+- **A referee** (one page deciding for everyone), checking scores, or granting, giving or lending items.
 
-And a world made from the template has less still:
+And a world made from the template has one more: **the kit's own stick and buttons on a phone** (`controls.offer({ pad: true })`) are drawn by the kit repository's own worlds and not yet by the template's page. There, a world that wants them draws its own.
 
-- **No scores and no achievements.** `kit.scores.record(board, score)` and `kit.achievements.earn(id)` exist only in the kit repository's own worlds. The template's scene context has neither.
-- **No `things` on a meaning** until the template takes a kit newer than 0.110.0. See step 2 below.
-
-Do not invent a way round these. In particular:
-
-- The template's scene context (`src/plumbing/types.ts`) has no `play`, no presence, no scores. Do not add them.
-- You will find `createPlay`, `createScores` and `createAchievements` among the exports of `nswp-sdk/three` in `vendor/`. The plumbing already runs play for the visitor's own items. A world's code is not handed it. Do not make a second one, and do not change `src/plumbing/` to reach it.
-- Never run an item's script, and never fire an item a visitor holds.
-
-If the owner asks for one of these, say it is not built for a world's code yet, name `play-from-a-worlds-code`, and offer what is below.
+Do not invent a way round these. Never run an item's script, never fire an item a visitor holds, and do not change `src/plumbing/` to reach more. If the owner asks for one of these, say it is not built for a world's code yet, and offer what is below.
 
 ## What the kit does by itself
 
@@ -43,15 +33,17 @@ What is said to the room is only this: a thing was sent, it reached someone, som
 
 **The items rule.** `"items"` in `world.json` is the owner's to set: `none`, `allowed` or `play`. Do not set it for them. It changes what their world announces, and they must sign and announce again after it changes. The kit's guide says `play` is what makes items work. The template's README says `play` is "the same today" as `allowed`, and the template's plumbing runs item scripts under both. Tell the owner both, and let them choose.
 
-**Which items.** From the kit release after 0.114.0, `world.json` may also name the items it takes: `"items_only"` (only these items or makers) or `"items_refused"` (every item but these). Each entry is an item's coordinate `37303:<maker>:<name>`, or a maker's 64-hex key for all of their items. A refusal beats an allowing, an only-these list with nothing usable in it lets no item in, and `none` still refuses everything. These are the owner's to set too: they are signed into the announcement, at most 64 entries in each. A refused item does nothing in the world, and its holder sees "Not allowed here". The world's door says "Only some items here". `nswp sign-world` refuses a list longer than 64, any entry that is neither an item's coordinate nor a maker's key, and an `items_offered` item that the world's own rule or lists refuse: fix the list, never the check. Until the template vendors that release, its page doesn't hold visitors to these lists. Say so.
+**Which items.** From kit 0.115.0, `world.json` may also name the items it takes: `"items_only"` (only these items or makers) or `"items_refused"` (every item but these). Each entry is an item's coordinate `37303:<maker>:<name>`, or a maker's 64-hex key for all of their items. A refusal beats an allowing, an only-these list with nothing usable in it lets no item in, and `none` still refuses everything. These are the owner's to set too: they are signed into the announcement, at most 64 entries in each. A refused item does nothing in the world, and its holder sees "Not allowed here". The world's door says "Only some items here". `nswp sign-world` refuses a list longer than 64, any entry that is neither an item's coordinate nor a maker's key, and an `items_offered` item that the world's own rule or lists refuse: fix the list, never the check.
 
 ## What a world's code can do today
 
-In a world from the template, on kit 0.110.0, through `ctx.controls` and the scene:
+In a world from the template (its kit today is 0.127.0), through `ctx` and the scene:
 
 - **Run a round.** The kit has no round of its own: a round is your code. `ctx.controls.setPlaying(true)` steps the bar and the title aside while it runs, and `setPlaying(false)` brings them back. For the length of a round only, never a whole visit.
 - **Say what is happening** with `ctx.controls.say(...)`.
-- **Hear what a player means** with `ctx.controls.means(...)`: see `controls-in-every-mode` for what it hears on 0.110.0.
+- **Hear what a player means** with `ctx.controls.means(...)`: see `controls-in-every-mode` for what it hears.
+- **Items in play** (`ctx.play`), where `world.json` says `"items": "play"` and the world has rooms; `null` anywhere else. `ctx.play.onLanded(fn)` hears where every thing sent came to rest, and on what or whom, from every way of playing; `supply` and `refill` say how many of a thing a visitor carries; `bodyHolds` and `sendFor` give the world's own bodies an item to hold and fire. Nothing of it is said to the room.
+- **Scores and achievements:** `ctx.scores.record(board, score)` where `world.json` names `boards`, and `ctx.achievements.earn(id)` where it names `achievements`, each with its capability; `null` otherwise. A visitor's best is kept on their device; posting it is theirs.
 - **Let a thing be taken in a headset** with `ctx.grabbable(mesh, options)`. A thing held can be thrown (`release: "throw"`), can strike (`strikes`, `onStrike`) and can block (`blocks`, `onBlock`). Never make this the only way to play: most visitors have no grip.
 - **Your own interactions**, as "Your own interactions" in `RULES.md` says: pointer events on `ctx.renderer.domElement` on a flat screen, and `select` in VR. `src/scenes/game.ts` counts a light when the visitor walks close to it.
 - **Keep one visitor's progress** with `worldSaves()` from `nswp-sdk/three`. That is a save, not a score board.
@@ -105,21 +97,18 @@ export function targetPractice(controls: Controls, targets: object[], o: { secon
 
 What to know before you copy it:
 
-1. **It counts a click or a tap on a target, and nothing else.** That is the only way a world can hear a shot today: at a casual desk and on a phone. It does not count the held item's dart, and it does not count a headset's or an intense desk's shot. Say so to the owner.
-2. **`things`, and the listener's second argument, are on the kit's main and not released.** They are newer than kit 0.110.0. The guide says they reach the template with the next release. On 0.110.0 they are not in the kit's types. Check the world's kit before you use them:
+1. **It counts a click or a tap on a target.** That works at a casual desk and on a phone. With items in play, count the held item's darts instead from `ctx.play.onLanded`, by what each landed on: that hears every way of playing, a headset's trigger and an intense desk's mouse included.
+2. **`things`, and the listener's second argument, are in every kit from 0.111.0,** and the template's page gives a click or a tap on a thing (`controls.meanOn`). In a world made from an older template, check both before you use them:
    ```sh
    grep -n "things?:" vendor/nswp/sdk-types/means.d.ts
-   ```
-   If it prints nothing, this world's kit has no `things`. A click on a thing is also given by the world's page, not by the controls alone (`controls.meanOn`). In the kit repository's worlds the page does that. In the template, check that the plumbing does:
-   ```sh
    grep -n "meanOn" src/plumbing/boot.ts
    ```
-   If either prints nothing, count a target with the scene's own interactions (above), and keep the rest of the round as it is.
+   If either prints nothing, run `npm run update`, or count a target with the scene's own interactions (above).
 3. **A click on a named target is the world's.** The held item does not also fire at it.
-4. **`record` is yours to give.** In the kit repository's own worlds it is `kit.scores.record` for a board. In a world from the template there is no score board: leave `record` out, or keep the visitor's best as a save.
+4. **`record` is yours to give:** `ctx.scores.record` for a board `world.json` names (`kit.scores.record` in the kit repository's own worlds). With no board, leave `record` out, or keep the visitor's best as a save.
 5. **Call `leave()` when the visitor leaves the place,** so nothing more is heard.
 
-`setPlaying`, `say`, `means`, `on` and `done` are all in kit 0.110.0.
+`setPlaying`, `say`, `means`, `on` and `done` are in every kit from 0.110.0.
 
 ## Check it
 

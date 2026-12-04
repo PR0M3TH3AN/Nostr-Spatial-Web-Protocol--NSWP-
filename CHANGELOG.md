@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit's plugin says what a game's code reaches today** (`plugins/bitportal-kit/skills/a-game-with-items`, `controls-in-every-mode`, `bitportal-kit`). The skills said a world couldn't hear where a shot landed, give supply or have its bodies fire, that the template had no scores or achievements, and that the phone's stick, a meaning's `things` and `controls.offer` weren't released. All of those are in the kit (0.111.0 and later) and the template's `ctx.play`, `ctx.scores` and `ctx.achievements`. They now say so, with what is still missing: a world's own rule for a hit, asking what a visitor holds, a meaning pressed in a headset, and the template's page drawing the phone's stick.
+
 ## 0.127.0
 
 - **The kit's plugin, cut for kit 0.127.0** (`plugins/bitportal-kit/`, version 0.127.0): changed since kit 0.126.0: make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
