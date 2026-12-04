@@ -27,11 +27,15 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
    since kit 0.113.0).
 4. **Full screen and BitLogin's panel** (five minutes; live since kit
    0.88.0; the section near the end).
+- **35. The dart blaster in Cyberspace on your phone** (three minutes; live since kit 0.124.0; your phone, not
+  the desk). First of all of these: it is the fault you reported, and nobody has seen the fix on a real phone.
 
 **B. In your Quest 3S**
 
 - **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
   rebuilt with it), with a laptop in the same room.
+- **36. "Your look" in your room, in your Quest** (two minutes; live since kit 0.124.0): the card shows no small
+  picture of your Docent while the Docent itself stands beside the menu.
 - **32. The Agent Playground, on your phone and in your Quest**: live since 2026-12-03 at
   playground.bitblocks.network, with a door in your room. Nobody has seen it on a real phone or headset, or heard
   its agents speak.
@@ -757,3 +761,26 @@ long, or turned you).
 - **At a desk** (laptop), in The Foundry, take up the dart blaster from your Bag. It should sit low at the right, turned up a little towards the middle, the count over its sight, its grip running off the bottom edge behind the bar: the same place as in The Gallery and in Cyberspace.
 - **On your phone, held upright:** the same, smaller, low and right of the middle. Fire and Reload by your right thumb, with the bar below them. Neither the count nor the sight should be hidden by the bar or by the words the page says.
 - **Say back:** whether it sat in a different place or at a different size from The Gallery on the same device, and anything covering Fire, Reload or the count.
+
+## 35. The dart blaster in Cyberspace on your phone (three minutes; live since kit 0.124.0; your phone, held upright)
+
+You reported it on 2026-12-03: "the dart guns mobile controls are hidden behind the HUB bar". Kit 0.123.0 fixed it in
+a world opened by itself and not under BitPortal's shell, where the shell's message lines lay over the gun (NSWP 1077
+and BitPortal 346 are the fix). Tried only on a made-up phone screen.
+
+- **Open** portal.bitblocks.network on your phone, go into Cyberspace, and take the dart blaster from your Bag.
+- **Look for:** the count ("5 / 5") over the sight, Reload and Fire by your right thumb, and the message lines
+  standing above them, never over them. The bar at the foot reads Home, then Join.
+- **Then** walk through a door into The Gallery or The Grove, still under the shell, and look again.
+- **Say back:** anything covering Fire, Reload, the count or the sight, in either place, and what the bar reads.
+
+## 36. "Your look" in your room, in your Quest (two minutes; live since kit 0.124.0)
+
+In a headset BitPortal's room drew a small still of your Docent on the "Your look" card as well as standing the
+Docent beside the menu, because the room never told the kit it was in a headset (BitPortal 347). Tried only in a
+made-up headset.
+
+- **In your Quest,** in your room at portal.bitblocks.network, open the menu and press "Your look" with the trigger.
+- **Look for:** your Docent standing beside the menu, and no small picture of it on the card.
+- **Say back:** whether the card still shows a small picture, and whether anything else in the room behaves
+  differently from before in the headset (the bar, the keys on a controller).
