@@ -26,6 +26,7 @@ export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { SUMMON_KEY } from "./ui/summon.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
+import { askVouch, vouchAnswer, vouchGone } from "./ui/identity.js";
 
 speakMenu(MENU_VERSION);
 
@@ -91,7 +92,7 @@ export interface MenuAboveOptions {
    */
   playing?: (on: boolean) => void;
   /** For tests and other carriers: the page above. By default the one this page is framed by (client-frame.ts). */
-  above?: { framed(): boolean; sinceHere(): number | null; say(word: Record<string, unknown>): void; hear(fn: ((word: unknown) => void) | null): void };
+  above?: { framed(): boolean; sinceHere(): number | null; say(word: Record<string, unknown>): void; hear(fn: ((word: unknown, origin?: string) => void) | null): void };
   /** For tests: the size of this page's view, in pixels. By default the window's own. */
   view?: () => { w: number; h: number };
   /** For tests: where the visitor's keys are heard. By default this page's window. */
@@ -500,15 +501,21 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // What the client last said its menu covers of this page. Forgotten whenever who has the menu changes.
   let covers: MenuCovers | null = null;
   const viewSize = (): { w: number; h: number } => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
-  above.hear((data) => {
+  above.hear((data, origin) => {
     const word = readMenuWordDown(data);
     if (!word) return;
     if (word.what === "has") {
       if (word.has) takeSettings(word.settings);
-      return setHas(word.has);
+      setHas(word.has);
+      // A pass this page holds is asked of the client to vouch for (ui/identity.ts); one it vouched for goes with its menu.
+      if (word.has) askVouch((w) => above.say(w));
+      else vouchGone();
+      return;
     }
     // Nothing else is taken from a page that hasn't said it has the menu.
     if (!has) return;
+    // Its answer, weighed by the origin of the message it came in (the browser's, never the word's): ui/identity.ts.
+    if (word.what === "vouched") return void vouchAnswer(origin ?? "", word.id, word.yes);
     if (word.what === "settings") return void takeSettings(word.settings);
     if (word.what === "playing") return void hearPlaying(word.playing);
     // What of this page the client's menu covers. Kept, and answered when the world asks (`menu.cover`, `menu.bounds`).

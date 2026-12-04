@@ -591,6 +591,13 @@ with no pass for that key, the kit asks their signer for one
 where `arrival.identity()` finds it; `onHereAs(fn)` says when who they are
 here has changed.
 
+**Under a client that has the menu, it can vouch for the pass** (protocol/02-doors.md, "A pass the client vouches
+for"), so a visitor the client knows isn't a guest first. The world's end asks by itself once the client says it has
+the menu, and the room waits a moment for the answer (`MENU_VOUCH_WAIT_MS`). A client says whom it vouches for:
+`portBelow(frame, { vouch: (pass, origin) => pass.pubkey === signedInHere && presentingByName })`, true only for a
+pass it would itself hand that world now, and `below.revouch()` when the visitor it presents changes, which takes
+back a yes it no longer would give.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,

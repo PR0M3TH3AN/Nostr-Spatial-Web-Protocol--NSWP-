@@ -3132,6 +3132,11 @@ const files: Record<string, unknown> = {
     { name: "another_topic", word: { nswp: "screen", holds: true, filled: false }, expect: null },
     { name: "not_a_word", word: "menu", expect: null },
     { name: "a_worlds_word", word: { nswp: "menu", settings: { turn: 90 }, say: "Hello" }, expect: null },
+    // The client's answer to a `vouch` (protocol/02-doors.md, "A pass the client vouches for").
+    { name: "vouched_yes", word: { nswp: "menu", vouched: { id: arrivalPass.id, yes: true } }, expect: { what: "vouched", id: arrivalPass.id, yes: true } },
+    { name: "vouched_no", word: { nswp: "menu", vouched: { id: arrivalPass.id, yes: false } }, expect: { what: "vouched", id: arrivalPass.id, yes: false } },
+    { name: "vouched_needs_an_id_and_a_yes_or_no", word: { nswp: "menu", vouched: { id: "not-an-id", yes: true } }, expect: null },
+    { name: "vouched_is_the_clients_word", word: { nswp: "menu", vouched: { id: arrivalPass.id, yes: true }, vouch: { pass: arrivalPass } }, expect: null },
   ];
   for (const c of down) expectEqual(`menu-words/down ${c.name}`, readMenuWordDown(c.word), c.expect);
 
@@ -3173,6 +3178,11 @@ const files: Record<string, unknown> = {
     { name: "show_carries_nothing_but_the_id", word: { nswp: "menu", show: "figure", row: "big", again: 5, hold: true }, expect: { what: "show", show: "figure" } },
     { name: "show_is_not_the_summons", word: { nswp: "menu", key: "summon", show: "figure" }, expect: { what: "key", key: "summon" } },
     { name: "a_clients_word", word: { nswp: "menu", has: true, v: 1, settings: {} }, expect: null },
+    // A pass the world holds, asked of its client to vouch for: the pass event only, within the limit.
+    { name: "vouch", word: { nswp: "menu", vouch: { pass: arrivalPass } }, expect: { what: "vouch", pass: arrivalPass } },
+    { name: "vouch_needs_a_pass_with_an_id_and_a_key", word: { nswp: "menu", vouch: { pass: { ...arrivalPass, pubkey: "someone" } } }, expect: null },
+    { name: "vouch_too_long", word: { nswp: "menu", vouch: { pass: { ...arrivalPass, content: "x".repeat(MENU_LIMITS.vouchChars) } } }, expect: null },
+    { name: "vouch_is_the_worlds_word", word: { nswp: "menu", vouch: { pass: arrivalPass }, vouched: { id: arrivalPass.id, yes: true } }, expect: null },
   ];
   for (const c of up) expectEqual(`menu-words/up ${c.name}`, readMenuWordUp(c.word), c.expect);
 

@@ -62,6 +62,10 @@ export const MENU_LIMITS = {
   covers: 8192,
   /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
   buttons: 8,
+  /** Characters of the pass a world asks its client to vouch for (`vouch`), as JSON: as a pass travels in a room. */
+  vouchChars: 4000,
+  /** How many passes a world asks its client to vouch for in one page load, and a client answers: more are ignored. */
+  vouches: 4,
 } as const;
 
 /**
@@ -71,6 +75,13 @@ export const MENU_LIMITS = {
  * a world that gives up too soon shows its own menu under its client's (docs/plans/the-clients-menu.md, section 6).
  */
 export const MENU_WAIT_MS = 100;
+
+/**
+ * How long a world that holds a checked pass, under a client that has the menu, waits for the client's answer to its
+ * `vouch` before joining a room as a guest (it joins again as the visitor if a yes comes later): so that someone their
+ * client knows isn't shown as a guest for a moment first.
+ */
+export const MENU_VOUCH_WAIT_MS = 600;
 /**
  * How long a menu keeps an asking for a tab it doesn't have yet (`show`, or a world's own "show this tab"). A world
  * may ask for a tab of its own a moment before whoever draws the menu has heard of that tab; the menu comes up
@@ -666,7 +677,9 @@ export type MenuWordDown =
   | { what: "go"; go: "home" }
   | { what: "sign"; sign: "out" }
   | { what: "playing"; playing: boolean }
-  | { what: "covers"; covers: MenuCovers };
+  | { what: "covers"; covers: MenuCovers }
+  /** The client's answer to a `vouch`: for that pass's id, whether it vouches for it now. */
+  | { what: "vouched"; id: string; yes: boolean };
 
 /** What a world may say to a client. */
 export type MenuWordUp =
@@ -677,17 +690,20 @@ export type MenuWordUp =
   | { what: "picture"; id: string; picture: unknown }
   | { what: "save"; id: string; save: Blob; type: MenuSaveType }
   | { what: "making"; id: string }
-  | { what: "show"; show?: string };
+  | { what: "show"; show?: string }
+  /** A pass the world holds, asked of its client to vouch for: the pass event only, never its session key. */
+  | { what: "vouch"; pass: Record<string, unknown> };
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
-const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"] as const;
-const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"] as const;
+const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "vouched"] as const;
+const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show", "vouch"] as const;
+const HEX64 = /^[0-9a-f]{64}$/;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:
- * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers` that is there. A word with anything in it that only a world
+ * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `vouched` that is there. A word with anything in it that only a world
  * says is not read at all. Never throws.
  *
  * A `press` is given whatever its id: only the world knows what it last described, and it checks. A press may
@@ -738,12 +754,17 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
     const covers = cleanCovers(data.covers);
     return covers ? { what: "covers", covers } : null;
   }
+  // The client's answer to a `vouch` (protocol/02-doors.md, "A pass the client vouches for"): a pass's id, and yes or no.
+  if (data.vouched !== undefined) {
+    const v = data.vouched;
+    return isObject(v) && typeof v.id === "string" && HEX64.test(v.id) && typeof v.yes === "boolean" ? { what: "vouched", id: v.id, yes: v.yes } : null;
+  }
   return null;
 }
 
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `vouch` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the
@@ -783,6 +804,19 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
   if (data.show !== undefined) {
     const tab = id(data.show);
     return tab ? { what: "show", show: tab } : { what: "show" };
+  }
+  // A pass the world holds, which it asks its client to vouch for: the event only, within the limit. Whether it checks
+  // out for that frame's origin, and whose it is, only the client can say, and it checks.
+  if (data.vouch !== undefined) {
+    const pass = isObject(data.vouch) ? data.vouch.pass : undefined;
+    if (!isObject(pass) || typeof pass.id !== "string" || !HEX64.test(pass.id) || typeof pass.pubkey !== "string" || !HEX64.test(pass.pubkey)) return null;
+    let text = "";
+    try {
+      text = JSON.stringify(pass);
+    } catch {
+      return null;
+    }
+    return text.length <= MENU_LIMITS.vouchChars ? { what: "vouch", pass } : null;
   }
   return null;
 }

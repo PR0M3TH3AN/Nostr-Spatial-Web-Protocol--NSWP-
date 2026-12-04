@@ -20,7 +20,9 @@
     "save": 67108864,
     "saves": 12,
     "covers": 8192,
-    "buttons": 8
+    "buttons": 8,
+    "vouchChars": 4000,
+    "vouches": 4
   },
   "waits": {
     "MENU_WAIT_MS": 100,
@@ -3116,6 +3118,86 @@
         "say": "Hello"
       },
       "expect": null
+    },
+    {
+      "name": "vouched_yes",
+      "word": {
+        "nswp": "menu",
+        "vouched": {
+          "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+          "yes": true
+        }
+      },
+      "expect": {
+        "what": "vouched",
+        "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+        "yes": true
+      }
+    },
+    {
+      "name": "vouched_no",
+      "word": {
+        "nswp": "menu",
+        "vouched": {
+          "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+          "yes": false
+        }
+      },
+      "expect": {
+        "what": "vouched",
+        "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+        "yes": false
+      }
+    },
+    {
+      "name": "vouched_needs_an_id_and_a_yes_or_no",
+      "word": {
+        "nswp": "menu",
+        "vouched": {
+          "id": "not-an-id",
+          "yes": true
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "vouched_is_the_clients_word",
+      "word": {
+        "nswp": "menu",
+        "vouched": {
+          "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+          "yes": true
+        },
+        "vouch": {
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "",
+            "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+            "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+          }
+        }
+      },
+      "expect": null
     }
   ],
   "up": [
@@ -3504,6 +3586,178 @@
         "has": true,
         "v": 1,
         "settings": {}
+      },
+      "expect": null
+    },
+    {
+      "name": "vouch",
+      "word": {
+        "nswp": "menu",
+        "vouch": {
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "",
+            "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+            "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+          }
+        }
+      },
+      "expect": {
+        "what": "vouch",
+        "pass": {
+          "kind": 27300,
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "nswp:session",
+              "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+            ],
+            [
+              "nswp:origin",
+              "https://museum.example"
+            ],
+            [
+              "expiration",
+              "1794445200"
+            ],
+            [
+              "name",
+              "Alice"
+            ]
+          ],
+          "content": "",
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+          "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+        }
+      }
+    },
+    {
+      "name": "vouch_needs_a_pass_with_an_id_and_a_key",
+      "word": {
+        "nswp": "menu",
+        "vouch": {
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "",
+            "pubkey": "someone",
+            "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+            "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+          }
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "vouch_too_long",
+      "word": {
+        "nswp": "menu",
+        "vouch": {
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+            "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+          }
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "vouch_is_the_worlds_word",
+      "word": {
+        "nswp": "menu",
+        "vouch": {
+          "pass": {
+            "kind": 27300,
+            "created_at": 1794430800,
+            "tags": [
+              [
+                "nswp:session",
+                "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+              ],
+              [
+                "nswp:origin",
+                "https://museum.example"
+              ],
+              [
+                "expiration",
+                "1794445200"
+              ],
+              [
+                "name",
+                "Alice"
+              ]
+            ],
+            "content": "",
+            "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+            "sig": "b4fc196d12676d4b7150010ccab72e443879bec5916b7dff086580efaa06b9cacdd66ff75aa0d5c66ffdee39d5f611f1abdbd718f00c00ebb3ba1d7bb94a41b6"
+          }
+        },
+        "vouched": {
+          "id": "03f5d58b3d2126724d97ea1478140baf545a4b08bb8991a1f978a160314abd68",
+          "yes": true
+        }
       },
       "expect": null
     }

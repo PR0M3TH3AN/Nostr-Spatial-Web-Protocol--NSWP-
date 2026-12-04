@@ -15,7 +15,7 @@
  *
  * Nothing of the visitor's own tabs is ever said down: only their settings, and their presses on the world's rows.
  */
-import { cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
+import { verifyRoomPass, cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
 import { download } from "../save-file.js";
 import { changeSettings, currentSettings } from "../settings.js";
 import { ICONS, type IconName } from "./icons.js";
@@ -183,6 +183,14 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
 }
 
 export interface MenuBelowOptions {
+  /**
+   * Whether this client vouches for a pass the world in the frame holds (protocol/02-doors.md, "A pass the client
+   * vouches for"): asked only once the pass has checked out for that frame's own origin (`verifyRoomPass`, expiry
+   * included), with the pass's key and id and the frame's origin. True only where its key is the visitor signed in to
+   * this client now, and the client is presenting them to worlds by name now: the client vouches only for a pass it
+   * would itself hand this world now. Left out, it vouches for none, and says no.
+   */
+  vouch?: (pass: { pubkey: string; id: string }, origin: string) => boolean;
   /** The client's own controls: the visitor's own tabs, and the way home. */
   controls: Controls;
   /**
@@ -292,6 +300,12 @@ export interface MenuBelow {
    * the Bag's own, here. A world lets a thing's logic run unasked only for the very script named.
    */
   hold(item: string, how?: { tints?: Record<string, string>; script?: string }): Promise<boolean>;
+  /**
+   * The visitor this client presents to worlds may have changed (signed in, out, or as someone else): each pass it
+   * vouched for to the world in the frame (`vouch`) is asked about again, and one it no longer would vouch for is
+   * taken back (`vouched` no).
+   */
+  revouch(): void;
   dispose(): void;
 }
 
@@ -529,6 +543,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   // next page, or over a page that says nothing.
   let awaiting = opts.loaded === true;
   let early = false;
+  /** The passes the world in the frame asked about this load, each with the key vouched for (or null for no). */
+  const vouchedHere = new Map<string, string | null>();
+  let vouchesHere = 0;
   const onLoad = () => {
     if (leaving) clearTimeout(leaving);
     leaving = null;
@@ -555,6 +572,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       saidPlaying = false;
       pictures.clear();
       origin = typeof e.origin === "string" ? e.origin : "";
+      vouchedHere.clear();
+      vouchesHere = 0;
       speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
       if (speaks) {
         const settings = settingsNow();
@@ -597,6 +616,17 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       return changed();
     }
     if (word.what === "key") return void menu?.pressKey(word.key);
+    // A pass the world holds, asked to be vouched for: checked here for the frame's own origin, then the client's to
+    // say. One answer for each pass, and only so many a page load: a world can't ask about everyone.
+    if (word.what === "vouch") {
+      const id = typeof word.pass.id === "string" ? word.pass.id : "";
+      if (vouchedHere.has(id) || vouchesHere >= MENU_LIMITS.vouches) return;
+      vouchesHere++;
+      const checked = verifyRoomPass(word.pass, { origin });
+      const yes = checked.ok && opts.vouch?.({ pubkey: checked.value.pubkey, id }, origin) === true;
+      vouchedHere.set(id, yes ? checked.value.pubkey : null);
+      return void say({ vouched: { id, yes } });
+    }
     if (word.what === "show") return void shown(word.show);
     // Shown under the world's name: a world's words are never put in the client's mouth.
     if (word.what === "say") {
@@ -807,6 +837,14 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     },
     signOut() {
       say({ sign: "out" });
+    },
+    revouch() {
+      if (!speaks) return;
+      for (const [id, key] of [...vouchedHere]) {
+        if (key === null || opts.vouch?.({ pubkey: key, id }, origin) === true) continue;
+        vouchedHere.set(id, null);
+        say({ vouched: { id, yes: false } });
+      }
     },
     hold(item, how = {}) {
       if (!speaks) return Promise.resolve(false);

@@ -227,6 +227,8 @@ type TestHooks = {
   roomInfo?: () => unknown;
   /** How each person in the room is drawn: their own model or their simple look, and why (presence.lookInfo). */
   lookInfo?: () => unknown;
+  /** Who the visitor is here by the kit's one gate (`hereAs`): their key, or null for a guest. */
+  hereAs?: () => string | null;
   /** This visitor's size as their headset has read it (`Presence.sizeRead`). */
   sizeRead?: () => unknown;
   /** Where each controller's target ray and grip are in the world, and whether each is tracked: for trials. */
@@ -1725,6 +1727,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.ownHeld = () => presence.ownHeld;
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
+  hooks.hereAs = () => hereAs()?.pubkey ?? null;
   hooks.selfDocent = () => presence.selfDocent();
   hooks.sizeRead = () => presence.sizeRead;
   hooks.selfKey = () => presence.session?.self.pubkey ?? null;

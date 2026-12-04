@@ -646,6 +646,32 @@ A client keeps a description only as long as the page that sent it. At
 every load of the frame it is dropped, with its title, its tabs and its
 address, before the next page says anything.
 
+**A pass the client vouches for.** A world believes a visitor's pass only
+while their own signer says it is theirs ([NSWP-10](10-identity.md),
+"Checking a pass"), and until then they are a guest. Under a client that
+has the menu, a world that holds a checked pass may ask the client instead:
+`{ nswp: "menu", vouch: { pass } }`, the pass event only, never its session
+key, as JSON of at most 4,000 characters. The client answers
+`{ nswp: "menu", vouched: { id, yes } }`, with the pass's `id`.
+
+- **What yes means.** The client vouches only for a pass it would itself
+  hand this world now: the pass checks out for that frame's own origin
+  (expiry included); its key is the visitor signed in to the client; and the
+  client is presenting this visitor to worlds by name just now. Otherwise
+  it says no. A world that kept someone's pass from an earlier visit gets no
+  for it from a client that brought them without one.
+- **What a world takes.** A `vouched` only from a page whose origin it names
+  itself ([NSWP-03](03-arrival.md), "What a page believes of an arrival"),
+  by the message's own origin, and only for a pass it asked about. While the
+  answer is yes the visitor is who the pass says, in its room and menu; a
+  later no, or the client's menu going away, makes them a guest again. It is
+  held for that page load and no longer.
+- **Bounded.** One asking for each pass, and four in a page load at most; a
+  client answers no more than that.
+- **No guest first.** A world waiting on an answer joins a room only once it
+  comes, or after a short wait (600 ms), then as a guest; it joins again as
+  the visitor if a yes comes later.
+
 **Which tabs.** A world may fill the tabs that are its to fill: `travel`
 (its own doors), `room`, `people`, `camera`, `panels`, `view`, `scores`,
 `achievements`, its keeper's `guests` ("Who comes in"), `sound`, `help`,

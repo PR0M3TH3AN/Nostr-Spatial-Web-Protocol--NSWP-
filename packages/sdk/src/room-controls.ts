@@ -25,7 +25,7 @@ import { addFollowingControls, type Following, type FollowingHand } from "./foll
 import { createMessages } from "./messages.js";
 import type { PersonLines } from "./person-lines.js";
 import { addMessagingControls, type Messaging, type MessagingHand } from "./messaging.js";
-import { hereAs, onHereAs, signerNamed, unansweredWords, worldPeople, worldSigner } from "./ui/identity.js";
+import { hereAs, onHereAs, signerNamed, unansweredWords, whoSettled, worldPeople, worldSigner } from "./ui/identity.js";
 import type { Panel, Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
 import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
@@ -922,14 +922,13 @@ export function addRoomControls(
       refresh();
     }
   };
-  if (signerNamed()) {
-    worldSigner().onChange(() => void asWhoTheyAre());
-    // A pass from the signer arrives a moment after signing in: then the room sees them by name.
-    onHereAs(() => {
-      void asWhoTheyAre();
-      refresh();
-    });
-  }
+  if (signerNamed()) worldSigner().onChange(() => void asWhoTheyAre());
+  // Who they are here changed: a pass from the signer arrives a moment after signing in, or the client above vouched
+  // for theirs, or took that back. Then the room sees them as they now are. On every page, signer named or not.
+  onHereAs(() => {
+    void asWhoTheyAre();
+    refresh();
+  });
 
   controls.add(
     {
@@ -1003,6 +1002,8 @@ export function addRoomControls(
         }
         busy = true;
         try {
+          // Who they are, settled first: a pass being asked of the client above is answered, or the short wait ends.
+          await whoSettled();
           await presence.join(invited);
           controls.signal("join");
         } catch (err) {
@@ -1120,6 +1121,7 @@ export function addRoomControls(
           const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
           history.replaceState(history.state, "", `${location.pathname}${location.search}#room=${code}`);
           invited = code;
+          await whoSettled();
           await presence.join(code);
         }
         try {
@@ -1155,6 +1157,7 @@ export function addRoomControls(
     busy = true;
     void (async () => {
       try {
+        await whoSettled();
         await presence.join(carried.from === "refresh" ? invited : null);
         const heard = carried.mic ? await microphone() : false;
         // Joining can be done before the page has finished coming up. Words said then are words nobody reads, so

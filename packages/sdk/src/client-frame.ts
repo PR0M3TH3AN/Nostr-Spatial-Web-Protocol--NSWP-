@@ -102,9 +102,9 @@ let menuSpoken = 0;
 /** When this page said `here`, by its own clock, or null before it has. */
 let saidHereAt: number | null = null;
 /** The menu's words from the page above, for the world's end of the menu's port (menu-above.ts). */
-let menuHearer: ((word: unknown) => void) | null = null;
-/** Those that came before anything listened: a client answers a `here` at once, and a world is still starting. */
-let menuUnheard: unknown[] = [];
+let menuHearer: ((word: unknown, origin: string) => void) | null = null;
+/** Those that came before anything listened, with the origin each came from: a client answers a `here` at once, and a world is still starting. */
+let menuUnheard: { word: unknown; origin: string }[] = [];
 let met = false;
 const watchers = new Set<() => void>();
 /** The sign-in address the client shows a panel for, by its origin, or null. */
@@ -168,14 +168,16 @@ export function speakMenu(version: number): void {
 export const sinceHere = (): number | null => (saidHereAt === null ? null : performance.now() - saidHereAt);
 /**
  * Hear the menu's words from the page above, as they were sent: whoever listens reads them (`readMenuWordDown`).
- * One listener, the world's end of the port. It is given at once whatever came before it listened.
+ * One listener, the world's end of the port. It is given at once whatever came before it listened. With each word,
+ * the origin of the message it came in (the browser's own word for it, never anything the word says): for a word
+ * whose weight depends on who said it (`vouched`), checked against the sites the page names (`namedHere`).
  */
-export function hearClientMenu(fn: ((word: unknown) => void) | null): void {
+export function hearClientMenu(fn: ((word: unknown, origin: string) => void) | null): void {
   menuHearer = fn;
   if (!fn) return;
   const waiting = menuUnheard;
   menuUnheard = [];
-  for (const word of waiting) fn(word);
+  for (const { word, origin } of waiting) fn(word, origin);
 }
 /** Say one of the menu's words to the page above. Nothing about the visitor is ever in one. */
 export function sayToClient(word: Record<string, unknown>): void {
@@ -240,9 +242,9 @@ export function meetClient(): void {
     const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
     if (!said || typeof said !== "object") return;
     if (said.nswp === "menu") {
-      if (menuHearer) menuHearer(said);
+      if (menuHearer) menuHearer(said, e.origin);
       // Kept only for a page that speaks these words, and only a few: a client says little before a world listens.
-      else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push(said);
+      else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push({ word: said, origin: e.origin });
       return;
     }
     if (said.nswp === "sign-in" && typeof said.open === "boolean") {

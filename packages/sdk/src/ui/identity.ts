@@ -12,7 +12,7 @@
  * It is there only for a visitor who came through a client: with no Airlock
  * to go back to, there is nobody to ask.
  */
-import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
+import { encodeNpub, getPublicKey, MENU_LIMITS, MENU_VOUCH_WAIT_MS, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
 import { arrival, namedHere, portal, type GoOptions } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
@@ -49,10 +49,71 @@ export function signerNamed(): boolean {
 export function hereAs(): ReturnType<typeof arrival.identity> {
   const who = arrival.identity();
   if (!who) return undefined;
+  // A pass the client above vouched for, this page load, by a site this page names (`vouchAnswer`): believed at once.
+  if (vouchedYes !== null && who.pass.id === vouchedYes) return who;
   const handed = signerNow !== null && !signerMadeHere;
   if (!signerNamed() && !handed) return undefined;
   const signer = worldSigner();
   return signer.state === "unlocked" && signer.pubkey === who.pubkey ? who : undefined;
+}
+
+// ---- A pass the client above vouches for (protocol/02-doors.md, "A pass the client vouches for"). Held in memory
+// only, for this page load: a world that holds a checked pass, under a client that has the menu, asks it (`vouch`,
+// the pass event only), and believes the pass while the client's answer is yes, from a site this page names, for that
+// very pass. The client vouches only for a pass it would itself hand this world now.
+/** The pass ids asked about this page load: one asking each, and `MENU_LIMITS.vouches` at most. */
+const vouchesAsked = new Set<string>();
+/** The pass id the client vouched for, or null. */
+let vouchedYes: string | null = null;
+/** The pass id asked about and not yet answered, or null. */
+let vouchPending: string | null = null;
+const vouchSettledFns = new Set<() => void>();
+const vouchSettle = () => {
+  vouchPending = null;
+  for (const fn of [...vouchSettledFns]) fn();
+  vouchSettledFns.clear();
+};
+/**
+ * Ask the client above to vouch for the pass this page holds, once a client has said it has the menu: `say` sends the
+ * word up. Nothing where the page holds no checked pass, where that pass was asked about already, or past the limit.
+ */
+export function askVouch(say: (word: Record<string, unknown>) => void): void {
+  const who = arrival.identity();
+  if (!who) return;
+  const id = who.pass.id;
+  if (vouchesAsked.has(id) || vouchesAsked.size >= MENU_LIMITS.vouches) return;
+  vouchesAsked.add(id);
+  vouchPending = id;
+  say({ vouch: { pass: who.pass } });
+  // Not waited on for ever: past the limit the room joins as a guest, and joins again as them if a yes comes later.
+  if (typeof setTimeout === "function") setTimeout(() => (vouchPending === id ? vouchSettle() : undefined), MENU_VOUCH_WAIT_MS);
+}
+/**
+ * The client's answer (`vouched`), and the origin of the message it came in. Taken only from a site this page names
+ * (`namedHere`), and only for a pass this page asked about: anything else is ignored.
+ */
+export function vouchAnswer(origin: string, id: string, yes: boolean): void {
+  if (!namedHere(origin) || !vouchesAsked.has(id)) return;
+  const before = vouchedYes;
+  if (yes) vouchedYes = id;
+  else if (vouchedYes === id) vouchedYes = null;
+  if (vouchPending === id) vouchSettle();
+  if (before !== vouchedYes) for (const fn of [...hereWatchers]) fn();
+}
+/** The client's menu went away: what it vouched for goes with it. */
+export function vouchGone(): void {
+  const before = vouchedYes;
+  vouchedYes = null;
+  if (vouchPending) vouchSettle();
+  if (before !== null) for (const fn of [...hereWatchers]) fn();
+}
+/**
+ * Resolved once who the visitor is here is settled for a room to join with: at once, unless a pass is being asked
+ * about; then when the client answers, or after `MENU_VOUCH_WAIT_MS`. So someone their client knows isn't a guest first.
+ */
+export function whoSettled(): Promise<void> {
+  if (vouchPending === null) return Promise.resolve();
+  return new Promise((done) => void vouchSettledFns.add(done));
 }
 
 const hereWatchers = new Set<() => void>();

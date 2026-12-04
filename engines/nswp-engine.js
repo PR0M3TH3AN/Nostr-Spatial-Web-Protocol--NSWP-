@@ -7910,9 +7910,14 @@ ${roomName}`)));
     /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
     covers: 8192,
     /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
-    buttons: 8
+    buttons: 8,
+    /** Characters of the pass a world asks its client to vouch for (`vouch`), as JSON: as a pass travels in a room. */
+    vouchChars: 4e3,
+    /** How many passes a world asks its client to vouch for in one page load, and a client answers: more are ignored. */
+    vouches: 4
   };
   var MENU_WAIT_MS = 100;
+  var MENU_VOUCH_WAIT_MS = 600;
   var MENU_SHOW_KEEP_MS = 2e3;
   var LEAVE_MS = 1e3;
   var MENU_SAVE_MS = 1e4;
@@ -8229,7 +8234,8 @@ ${roomName}`)));
     return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
   }
   var isMenu = (data) => isObject(data) && data.nswp === "menu";
-  var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
+  var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show", "vouch"];
+  var HEX642 = /^[0-9a-f]{64}$/;
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
     if (!isMenu(data) || hasAny(data, UP_ONLY))
@@ -8275,6 +8281,10 @@ ${roomName}`)));
     if (data.covers !== void 0) {
       const covers = cleanCovers(data.covers);
       return covers ? { what: "covers", covers } : null;
+    }
+    if (data.vouched !== void 0) {
+      const v2 = data.vouched;
+      return isObject(v2) && typeof v2.id === "string" && HEX642.test(v2.id) && typeof v2.yes === "boolean" ? { what: "vouched", id: v2.id, yes: v2.yes } : null;
     }
     return null;
   }
@@ -9498,7 +9508,7 @@ postMessage({ t: "started" });
   var LOOK_HEIGHT = { least: 0.85, standard: 1.7, most: 2.55 };
   var LOOK_MODELS_AT_ONCE = 8;
   var LOOK_NOTE_LIMIT = 8e3;
-  var HEX642 = /^[0-9a-f]{64}$/;
+  var HEX643 = /^[0-9a-f]{64}$/;
   var URL_MOST = 500;
   function cleanUrl(input) {
     if (typeof input !== "string" || input.length > URL_MOST)
@@ -9531,12 +9541,12 @@ postMessage({ t: "started" });
     const url = cleanUrl(m?.[1]);
     const format = m?.[2];
     const sha2562 = m?.[3];
-    if (!url || format !== "vrm" && format !== "glb" || typeof sha2562 !== "string" || !HEX642.test(sha2562))
+    if (!url || format !== "vrm" && format !== "glb" || typeof sha2562 !== "string" || !HEX643.test(sha2562))
       return null;
     const out = { url, format, sha256: sha2562, height: lookHeight(tag2("height")?.[1]) };
     const t = tag2("thumb");
     const thumbUrl = cleanUrl(t?.[1]);
-    if (thumbUrl && typeof t?.[2] === "string" && HEX642.test(t[2]))
+    if (thumbUrl && typeof t?.[2] === "string" && HEX643.test(t[2]))
       out.thumb = { url: thumbUrl, sha256: t[2] };
     return out;
   }
@@ -10523,7 +10533,7 @@ postMessage({ t: "started" });
     if (!fn) return;
     const waiting3 = menuUnheard;
     menuUnheard = [];
-    for (const word of waiting3) fn(word);
+    for (const { word, origin } of waiting3) fn(word, origin);
   }
   function sayToClient(word) {
     if (framed()) say({ ...word, nswp: "menu" });
@@ -10565,8 +10575,8 @@ postMessage({ t: "started" });
       const said3 = e.data;
       if (!said3 || typeof said3 !== "object") return;
       if (said3.nswp === "menu") {
-        if (menuHearer) menuHearer(said3);
-        else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push(said3);
+        if (menuHearer) menuHearer(said3, e.origin);
+        else if (menuSpoken && menuUnheard.length < 32) menuUnheard.push({ word: said3, origin: e.origin });
         return;
       }
       if (said3.nswp === "sign-in" && typeof said3.open === "boolean") {
@@ -14608,10 +14618,48 @@ postMessage({ t: "started" });
   function hereAs() {
     const who2 = arrival.identity();
     if (!who2) return void 0;
+    if (vouchedYes !== null && who2.pass.id === vouchedYes) return who2;
     const handed = signerNow !== null && !signerMadeHere;
     if (!signerNamed() && !handed) return void 0;
     const signer = worldSigner();
     return signer.state === "unlocked" && signer.pubkey === who2.pubkey ? who2 : void 0;
+  }
+  var vouchesAsked = /* @__PURE__ */ new Set();
+  var vouchedYes = null;
+  var vouchPending = null;
+  var vouchSettledFns = /* @__PURE__ */ new Set();
+  var vouchSettle = () => {
+    vouchPending = null;
+    for (const fn of [...vouchSettledFns]) fn();
+    vouchSettledFns.clear();
+  };
+  function askVouch(say3) {
+    const who2 = arrival.identity();
+    if (!who2) return;
+    const id2 = who2.pass.id;
+    if (vouchesAsked.has(id2) || vouchesAsked.size >= MENU_LIMITS.vouches) return;
+    vouchesAsked.add(id2);
+    vouchPending = id2;
+    say3({ vouch: { pass: who2.pass } });
+    if (typeof setTimeout === "function") setTimeout(() => vouchPending === id2 ? vouchSettle() : void 0, MENU_VOUCH_WAIT_MS);
+  }
+  function vouchAnswer(origin, id2, yes) {
+    if (!namedHere(origin) || !vouchesAsked.has(id2)) return;
+    const before = vouchedYes;
+    if (yes) vouchedYes = id2;
+    else if (vouchedYes === id2) vouchedYes = null;
+    if (vouchPending === id2) vouchSettle();
+    if (before !== vouchedYes) for (const fn of [...hereWatchers]) fn();
+  }
+  function vouchGone() {
+    const before = vouchedYes;
+    vouchedYes = null;
+    if (vouchPending) vouchSettle();
+    if (before !== null) for (const fn of [...hereWatchers]) fn();
+  }
+  function whoSettled() {
+    if (vouchPending === null) return Promise.resolve();
+    return new Promise((done) => void vouchSettledFns.add(done));
   }
   var hereWatchers = /* @__PURE__ */ new Set();
   function onHereAs(fn) {
@@ -62287,14 +62335,18 @@ if (fuv.x <= 1.0) {
     let open3 = false;
     let covers = null;
     const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
-    above2.hear((data) => {
+    above2.hear((data, origin) => {
       const word = readMenuWordDown(data);
       if (!word) return;
       if (word.what === "has") {
         if (word.has) takeSettings(word.settings);
-        return setHas(word.has);
+        setHas(word.has);
+        if (word.has) askVouch((w) => above2.say(w));
+        else vouchGone();
+        return;
       }
       if (!has) return;
+      if (word.what === "vouched") return void vouchAnswer(origin ?? "", word.id, word.yes);
       if (word.what === "settings") return void takeSettings(word.settings);
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
@@ -68812,13 +68864,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         refresh();
       }
     };
-    if (signerNamed()) {
-      worldSigner().onChange(() => void asWhoTheyAre());
-      onHereAs(() => {
-        void asWhoTheyAre();
-        refresh();
-      });
-    }
+    if (signerNamed()) worldSigner().onChange(() => void asWhoTheyAre());
+    onHereAs(() => {
+      void asWhoTheyAre();
+      refresh();
+    });
     controls2.add(
       {
         id: "room-chat",
@@ -68885,6 +68935,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           }
           busy = true;
           try {
+            await whoSettled();
             await presence3.join(invited);
             controls2.signal("join");
           } catch (err) {
@@ -68999,6 +69050,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
             history.replaceState(history.state, "", `${location.pathname}${location.search}#room=${code}`);
             invited = code;
+            await whoSettled();
             await presence3.join(code);
           }
           try {
@@ -69026,6 +69078,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       busy = true;
       void (async () => {
         try {
+          await whoSettled();
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const heard = carried2.mic ? await microphone() : false;
           const early2 = 2500 - performance.now();

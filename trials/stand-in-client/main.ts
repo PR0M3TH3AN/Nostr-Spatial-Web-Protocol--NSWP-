@@ -19,8 +19,12 @@ const controls = createControls({ title: "A stand-in client" });
 // or hum of its own. The menu's own sounds (a press, the menu coming and going) are made here too, and a world
 // whose client has the menu doesn't make them as well.
 const sounds = createSounds({ theme: { music: null, hum: null } });
+// The visitor this stand-in presents to worlds by name, for a trial (`?vouch=<their key>`): it vouches for a pass of
+// theirs, and for no other. None given, it vouches for nothing.
+const vouchFor = new URL(location.href).searchParams.get("vouch");
 const below = portBelow(frame, {
   controls,
+  vouch: (pass) => !!vouchFor && pass.pubkey === vouchFor,
   // A world is told when their own music starts and stops here, so that its own steps back meanwhile.
   playing: () => sounds.jukebox.playing,
   // Until a client runs Following and Messages itself, it takes them from a world.
