@@ -139,8 +139,9 @@ tab signs out). A loop that leads a stranger into those is not closed.
   `/publish/`). Then stops 15 and 16 (template 209: `npm run look -- --hold <name>` takes a picture with a tried
   item in hand, which the orchestrator ran on the example lantern and looked at; a tried item stands in for an
   offered one on the builder's own machine; and the Bag is there under `npm run dev` while something is tried,
-  a fault of stop 12's own fix). **27 of the 28 are closed and merged; the last guide ones go live with the
-  next release. Still open:** stop 1 (`bitblocks.network` has no "Make a world" link). The account of the link
+  a fault of stop 12's own fix). **All 28 are closed and live (kit 0.126.0, 2026-12-04).** Stop 1 was the last: on the owner's "yes add the make a
+  world button", `bitblocks.network`'s front page has "Make a world", to `portal.bitblocks.network/start/` (bitblocks
+  PR 3, seen on the live page). The account of the link
   faults the walk's stop 12 led to is `docs/plans/what-a-page-believes-of-a-link.md`.
 - **Stage B: the owner's yes, 2026-12-04** ("Yes please continue as you recommend", to the orchestrator's
   recommendation to host the stranger's world on a free address and announce it to the live relays). The host
@@ -166,7 +167,8 @@ tab signs out). A loop that leads a stranger into those is not closed.
     the offer puts it in hand, and it is drawn as an empty outline (`a-strangers-item-in-other-worlds`).
   - **So the loop stands at:** builds, done; publishes, done; is found, done as far as a look can say (no person
     who is not us has looked); shows something, half (held, not drawn); sells and is paid, shut.
-- **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
+- **Stop 1, closed 2026-12-04:** `bitblocks.network` has its "Make a world" link (the owner's "yes add the make a
+  world button").
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
   today; with BitPortal as its own small PR. **Merged 2026-12-04, not live** (BitPortal 345): the line is said
