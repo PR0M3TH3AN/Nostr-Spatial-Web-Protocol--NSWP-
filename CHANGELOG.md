@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`mayFetchUnasked` is exported** from `nswp-sdk` and `nswp-sdk/ui`: whether an address someone else wrote (a picture, a site) may be fetched with nobody's press, by the kit's one rule (NSWP 1141), for a client's own page and a maker's code.
 - **Other people's footsteps are heard** (SDK `presence.ts`; `sound.ts`, `stepFrom`; `sound-store.ts`, `OTHERS_STEPS`, `stepsHeard`, `stepHeardFrom`; docs/controls-kit.md, Sound; docs/backlog/game-worlds-kit-gaps.md, the seventh ask of 2026-12-04). Before, a visitor heard only their own steps. Now each person walking makes a step each stride, from where they are: quieter and duller the further off, to their side, at the visitor's effects volume, and in the place's room. Only the nearest four walking within 15 metres are heard, so a full hall costs what four people do; none from someone seated or standing still, or whose voice the visitor muted.
 
 ## 0.128.0

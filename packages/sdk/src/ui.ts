@@ -9,6 +9,8 @@ export { createControls, type Controls, type ControlsCover, type ControlsMoving,
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
 // A "Sign in" row for a tab that says to sign in, doing what You's sign-in row does (ui/sign-in-here.ts).
 export { signInHere } from "./ui/sign-in-here.js";
+// Whether an address someone else wrote may be fetched with nobody's press (a picture, a site): for a client's own page.
+export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 // A door's details in the menu, with "Travel here" (door-controls.ts).
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
