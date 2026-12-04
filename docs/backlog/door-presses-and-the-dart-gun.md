@@ -10,7 +10,8 @@
   the engine script and Godot, and BitPortal's hall doors answering only within reach (BitPortal 342). Looked at live by
   the orchestrator, a fresh signed-out guest in Cyberspace: from the arrival point a hall door is not lit, a quick click
   doesn't open it, a press held 600 ms doesn't open it. Still to come: BitPortal's walk page asking the kit's `pressOf`
-  in place of its own order, and the template's own press order.
+  in place of its own order. The template's own press order merged in template 199 (2026-12-04), riding its next
+  vendored kit.
 
 ## What was found (read on 2026-12-03, kit a2247ac2, BitPortal f3f9d8a)
 
