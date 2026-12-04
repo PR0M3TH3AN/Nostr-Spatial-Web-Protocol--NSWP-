@@ -89,7 +89,11 @@ browser gives the word. Never by what the arrival says: a link writes that.
 The world waits for that word up to `CLIENT_WORD_MS`
 (1.5 s) while it draws, then asks the browser, shows the microphone on, and
 says so. A client says it with `portBelow(frame, { room: (place) => … })`:
-its own record for the place, asked once for each page, never a link's word.
+its own record for the place, asked once for each page that speaks the
+menu, never a link's word. `place` is `{ origin, path }`: the page's origin
+as the browser gave it with its `here`, and the path its `here` said (`at`),
+so a client can tell its own pages (its Airlock) from a world's. Return
+`{ joined: true, mic: true }` or null; anything else is said as nothing.
 
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
