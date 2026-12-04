@@ -25,7 +25,9 @@
   was told this was fixed; it is not, there. With the NSWP builder as one PR ahead of its other kit work: which
   side owns each of the three, the kit's part fixed, an exact ask for BitPortal's, and a trial that fails on that
   picture.
-- **Merged 2026-12-04, not live (NSWP 1077, main 7e90edce):** re-sent with a framed world's boxes clipped to its
+- **Live since kit 0.124.0** (2026-12-04), with BitPortal's Home row (346). Not yet seen on a real phone: the
+  owner's to look at, in Cyberspace under the shell, upright.
+- **Merged 2026-12-04 (NSWP 1077, main 7e90edce):** re-sent with a framed world's boxes clipped to its
   own frame and the lines never lifted past half the view (`SAYS_LIFT_MOST = 0.5`, ui/says-place.ts). The
   orchestrator's run at that head: the SDK folder 1,412 passed, `trials/held-under-shell.mjs` all passed, its
   hostile-box case among them; both pictures looked at. On an upright phone under a client's menu the count, the
