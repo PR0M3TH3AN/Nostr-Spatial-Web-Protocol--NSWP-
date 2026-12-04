@@ -15,6 +15,7 @@ is how they stay one system, written down on 2026-11-21 when the owner said:
 | **Bitunlock** | The selling service: listings, payments, receipts | Everything in its own code and its own releases |
 | **BitBrowser** | A headset browser of our own (a fork) | Everything in its own code; nothing of payments or identity (`browser/spec.md`, section 2a) |
 | **NSWP-Agents Agent** (started 2026-11-23) | `nswp-agents` (a private repository): the agent brain, its memory and its decision and voice adapters, from the owner's design pack kept there under `docs/plans/agent-platform/` | Everything in its own code. No note kinds of its own (rule 11), no keys given to a world, and nothing in another session's folder. Not a priority (the owner, 2026-11-23) |
+| **Worlds** ("Worlds: gameplay and level design", started 2026-12-04, at the owner's word: "a new agent for developing worlds and gameplay and level design. It should understand our kit and our NCP/AI agent system. Our director system and our item systems.") | This repository, in its own worktree: worlds and levels under `sites/<world>/`, its design pages `docs/plans/worlds-…`, and asks in `docs/backlog/`. Never `packages/`, `engines/`, `scripts/`, `protocol/`, `plugins/`, `sites/shared/` or another repository | How an experience it is making plays; where the kit, the agents or items stop it, it writes the gap down (`docs/backlog/game-worlds-kit-gaps.md`) for the session whose code it is, and does not work round it |
 
 The owner works through the orchestrator (2026-11-21: "id like to work
 through you directly"): they say what they want, it is written as a brief
@@ -136,6 +137,13 @@ the same way. The orchestrator says what is live.
     BitLogin's full check and BitBrowser's builds take the same file. A
     run that waited is not a slow run, and a run made outside the lock
     while another holds it is the thing this rule is for: don't.
+    **A whole test folder is a heavy run** (2026-12-04): kit 0.127.0, which
+    closed a live fault, was stopped at its gate by three tests timing out
+    with the load at 26 on 8 cores, while two sessions ran their unit tests
+    beside it outside the lock. A single test file may run bare; a folder of
+    them, a build of everything, or an e2e run takes the lock. And when the
+    orchestrator says "the release has begun", nothing but reading and
+    writing happens on this machine until "the release is done".
     **And the orchestrator does not run what the author already ran on the
     same commit:** it runs the gate and the trial the change is about, and
     the trials without the graphics card only where the change touches
