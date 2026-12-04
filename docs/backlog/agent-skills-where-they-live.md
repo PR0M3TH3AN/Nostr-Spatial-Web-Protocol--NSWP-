@@ -12,7 +12,9 @@
   runner) with the orchestrator; then the NSWP builder (the kit's reader
   and keeper), Tessera (the listing), and BitGate and BitFeed (operators'
   lists for skills).
-- **State:** briefed 2026-12-03 to the agents session, for a design. The
+- **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
+  nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
+  built or published. Briefed that day to the agents session. The
   owner, on the recommendation below: "Yes, have the agents session draft
   the design. Lets make this the standered as we continue to build out
   our skill library." So it is the standard: every skill written from now
@@ -87,3 +89,37 @@ exactly the skill or refused.
 Run a stranger's code, let a skill's words reach a model unchecked, or
 make any one server, ours included, the place a skill must be fetched
 from.
+
+## The design, in short (nswp-agents `docs/plans/skills-standard.md`, 2026-12-03)
+
+Verified from Tessera's own source, not assumed:
+
+- **A skill is a Tessera plugin, read as it is:** a listing and, for each
+  version, a release that can't be replaced. A world skill is at most
+  40 KiB, so its bytes ride inside the signed release itself: the note is
+  the skill, and no file host is needed.
+- **A set is a Tessera stack** with every member pinned to a version and
+  its hash. Its order is the order a decider is shown.
+- **One thing of ours:** a block in the plugin's own extension place,
+  `extensions["network.bitblocks.nswp"]` (`skill`, `contract`,
+  `category`, `needs`), and the topics `nswp-skill` and `nswp-skill-set`.
+  No new kind and no second format.
+- **A contract, 1.0,** that a skill is written against: the values, lists,
+  events and actions a place gives. Where to go is worked out by the
+  place's senses and a skill only chooses among spots.
+- **Of the 69 skills there are:** 2 are data now, about 50 can become
+  data, about a dozen stay code (the kit's senses and body at tick rate,
+  and the runner's own speech).
+- **A world carries its copy:** its build fetches the pinned set, checks
+  every signature and hash, and bundles the signed notes; a mismatch is
+  refused and never run; the world serves its copy so it is a place to
+  get a skill back from.
+- **The library:** a public archive of the signed notes, and a daily job,
+  holding no key, that puts back what relays dropped.
+- **What a skill says of itself to be found:** title, overview, a category
+  worked out from its actions, tags, maker, what it needs, its contract.
+
+**The owner's, not assumed:** publishing the first proof (shooting, taking
+cover, the set `fighter-basics`) with the official key; where the library
+is kept and who runs its daily job; the licence a skill carries.
+
