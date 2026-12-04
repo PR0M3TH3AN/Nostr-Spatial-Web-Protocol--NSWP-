@@ -226,8 +226,9 @@ export function arrival(): string {
 /**
  * Call once when the page comes up. `options` is JSON: `airlock` is the
  * Airlock to send a visitor through when they arrived without one of their
- * own, and `signer` the sign-in address offered to a visitor no client
- * brought. Returns what `arrival()` returns.
+ * own, `signer` the sign-in address offered to a visitor no client
+ * brought, and `main` (`{ title, url }`, on the Airlock's site) the main place
+ * offered to them. Returns what `arrival()` returns.
  */
 export function start(options?: string): string {
   const o = read(options);
@@ -238,6 +239,14 @@ export function start(options?: string): string {
       configure({ defaultSigner: o.signer });
     } catch {
       /* not an https address: none is offered */
+    }
+  }
+  // The main place offered to someone no client brought, the first row of Travel ("Go to Cyberspace").
+  if (o.main !== undefined) {
+    try {
+      configure({ defaultMain: o.main as never });
+    } catch {
+      /* not a plain title and an https address on the Airlock's site: none is offered */
     }
   }
   return arrival();

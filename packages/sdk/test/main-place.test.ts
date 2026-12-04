@@ -59,4 +59,20 @@ describe("the main place, by how the visitor came", () => {
     configure({ defaultMain: null });
     expect(arrival.mainPlace()).toBeUndefined();
   });
+
+  it("is an engine's to name in start(), held to the same rule, and none where it isn't kept", async () => {
+    const engine = await import("../src/engine.js");
+    const start = (o: unknown) => {
+      try {
+        engine.start(JSON.stringify(o));
+      } catch {
+        /* what start() returns needs a page; what it configured is what is checked here */
+      }
+    };
+    start({ airlock: AIRLOCK, main: CYBERSPACE });
+    expect(arrival.mainPlace()).toEqual(CYBERSPACE);
+    configure({ defaultMain: null });
+    start({ airlock: AIRLOCK, main: { title: "Cyberspace", url: "https://elsewhere.example/walk/" } });
+    expect(arrival.mainPlace()).toBeUndefined();
+  });
 });

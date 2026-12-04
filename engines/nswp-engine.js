@@ -69530,6 +69530,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } catch {
       }
     }
+    if (o.main !== void 0) {
+      try {
+        configure({ defaultMain: o.main });
+      } catch {
+      }
+    }
     return arrival2();
   }
   function go(destination, state) {
