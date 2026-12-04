@@ -8,7 +8,9 @@
 //   - the window the press asks for is its own signer's `/connect/`, never the arrival's;
 //   - and the same arrival's Airlock is still the one Home leads to (a link may say which Airlock brought someone).
 // Then a world whose page names that site (`__nswpTrial.trustedClients`, a trial's stand-in named by the page): the
-// arrival's signer is believed, and the press asks its `/connect/`.
+// arrival's signer is believed, and the press asks its `/connect/`. Then a page that names no signer
+// (`__nswpTrial.signer: ""`), opened with an arrival naming only an Airlock on a site it doesn't name: no Sign in row, no
+// "Change how you look" row, nothing framed, and Home kept.
 // Every request off the world's own site is counted, and refused but for a signer's two pages, stood in at any site
 // (a hidden signer that says nobody is signed in, as trials/sign-in-here.mjs has it, and a sign-in window that asks
 // nothing): so what the page asks for is what is measured. Stand-ins: those two pages, every relay (closed).
@@ -49,13 +51,13 @@ const check = (name, ok, got) => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 mkdirSync(SHOTS, { recursive: true });
-const open = async (trusted) => {
+const open = async (trusted, o = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript((t) => {
-    window.__nswpTrial = { gate: true, ...(t ? { trustedClients: [t] } : {}) };
+  await ctx.addInitScript(([t, none]) => {
+    window.__nswpTrial = { gate: true, ...(t ? { trustedClients: [t] } : {}), ...(none ? { signer: "" } : {}) };
     const media = window.matchMedia.bind(window);
     window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
-  }, trusted ? OTHER : null);
+  }, [trusted ? OTHER : null, !!o.noSigner]);
   const asked = [];
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
@@ -75,7 +77,7 @@ const open = async (trusted) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const ev = (fn, a) => page.evaluate(fn, a);
-  const fragment = core.encodeArrival({ airlock: `${OTHER}/go/`, signer: `${OTHER}/` });
+  const fragment = core.encodeArrival({ airlock: `${OTHER}/go/`, ...(o.noSigner ? {} : { signer: `${OTHER}/` }) });
   await page.goto(`${WORLD}/#nswp=${fragment}`, { timeout: 120000 });
   for (let i = 0; i < 400; i++) {
     if (await ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none").catch(() => false)) break;
@@ -121,6 +123,22 @@ try {
     results["named by the page: what the press asked for"] = press;
     check("named by the page: the arrival's signer is believed, and the press asks its window", press.pressed && windows.length > 0 && windows.every((u) => u === `${OTHER}/connect/`), press);
     check("named by the page: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+  {
+    const v = await open(false, { noSigner: true });
+    await v.page.waitForTimeout(1500);
+    await v.ev(() => window.__nswpTest.hud.setOpen(true, "you"));
+    await v.page.waitForTimeout(800);
+    const buttons = await v.page.locator("nswp-hud").getByRole("button").allInnerTexts().catch(() => []);
+    const you = await v.ev(() => (window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items ?? []).map((i) => i.id));
+    const home = await v.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "travel")?.items.find((i) => i.id === "home") ?? null);
+    results["names no signer, from an Airlock it doesn't name: the You tab"] = { you, buttons: buttons.map((b) => b.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 30) };
+    check("names no signer: no Sign in row and no Look row in You", !you.includes("signer") && !you.includes("identity") && !you.includes("figure") && !buttons.some((b) => /Sign in|Change how you look/.test(b)), { you, buttons });
+    check("names no signer: nothing framed or opened for signing, anywhere", !v.asked.some((u) => /\/(signer|connect)\//.test(u)), v.asked);
+    check("names no signer: Home is kept, towards the Airlock that brought them", !!home && home.label === "Go home", home);
+    check("names no signer: no page errors", v.errors.length === 0, v.errors);
+    await v.page.screenshot({ path: join(SHOTS, "sign-in-address-no-signer.png") });
     await v.ctx.close();
   }
 } finally {

@@ -539,10 +539,15 @@ export const portal = {
     return portal.ask("look", opts);
   },
 
-  /** To the visitor's own client for something that is theirs, and back here. */
+  /**
+   * To the visitor's own client for something that is theirs, and back here: only a client on a site this page names
+   * (`namedHere`), since who they are and how they look are offered only where the page names it
+   * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
+   * may still be their way home.
+   */
   async ask(what: "identity" | "look", opts: GoOptions = {}): Promise<boolean> {
     const airlock = portal.airlockFor(opts);
-    if (!airlock) return false;
+    if (!airlock || (!opts.airlock && !namedHere(airlock))) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
     const here = await portal.here();
     if (opts.xrSession) {

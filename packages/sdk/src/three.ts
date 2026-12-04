@@ -26,7 +26,7 @@ import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
-import type { GoOptions } from "./index.js";
+import { portal, type GoOptions } from "./index.js";
 
 export { createPresence, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions } from "./presence.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
@@ -497,7 +497,9 @@ export async function addViewControls(
   // Who they are here, and the way to sign in: their own client's to ask, so this leaves for it and comes back
   // (ui/identity.ts). A world that has put its own control there keeps it, and a place with no client to go back
   // to (a client's own room, a world opened by itself with no Airlock named) has none.
-  if (!controls.has("identity") && identityHost()) {
+  // Who they are and how they look are offered only towards a client on a site this page names (`identityHost`): the
+  // figure and identity rows hide themselves for any other. The page's own sign-in is offered whatever brought them.
+  if (!controls.has("identity") && portal.airlockFor() !== null) {
     const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
     controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));

@@ -50,7 +50,7 @@ import { portAbove, type MenuAbove } from "./menu-above.js";
 import { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { mountMenu } from "./ui/hud.js";
 import { portHere } from "./ui/port.js";
-import { createControls, type Controls } from "./ui/model.js";
+import { createControls, type Controls, type UiAction } from "./ui/model.js";
 
 const read = (text: unknown): Record<string, unknown> => {
   try {
@@ -295,6 +295,19 @@ export function roomChanged(state: string): void {
  * "intense": as they arrived, or as they chose here before), and `mouse`
  * whether there is a mouse to move the intense way with.
  */
+/**
+ * An engine world's two rows for who the visitor is and how they look: only towards a client on a site this page names
+ * (`identityHost`), and never as a second sign-in where a signer was named. Each tells the engine (`figure`,
+ * `identity`). The page's own sign-in rows are offered whatever brought them.
+ */
+export function whoRows(tell: (type: "figure" | "identity") => void): UiAction[] {
+  return [
+    { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell("figure") },
+    // Where their client named a signer there is one sign-in, and it is that one: this row would be a second.
+    { id: "identity", section: "you", icon: "you", label: () => identityWords().label, short: () => identityWords().short, hidden: () => identityHost() === null || signerNamed(), act: () => tell("identity") },
+  ];
+}
+
 export function menu(options?: string): string {
   if (filled) return JSON.stringify({ moving, mouse: hasMouse() });
   filled = true;
@@ -377,12 +390,10 @@ export function menu(options?: string): string {
         else c.say("Your browser didn't let BitLogin open. Allow this site to open windows, and press again.");
       }),
   });
-  if (identityHost()) {
+  if (portal.airlockFor() !== null) {
     c.addSection(identitySection());
     c.add(
-      { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => tell({ type: "figure" }) },
-      // Where their client named a signer there is one sign-in, and it is that one, below: this row would be a second.
-      { id: "identity", section: "you", icon: "you", label: () => identityWords().label, short: () => identityWords().short, hidden: () => signerNamed(), act: () => tell({ type: "identity" }) },
+      ...whoRows((type) => tell({ type })),
       // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
       // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
       signerAction(c, { presenting: () => vr.presenting }),

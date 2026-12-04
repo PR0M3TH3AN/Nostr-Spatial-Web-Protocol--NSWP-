@@ -30,7 +30,7 @@
 import { checkDestination, KIT_VERSION, type PortalDestination } from "@nswp/core";
 import { createEngineCrossing, type EngineCrossing } from "./engine-crossing.js";
 import { earlyMenu, loadingLine, onMenu, play as playCue, roomChanged, tellEngine } from "./engine-menu.js";
-import { hereAs } from "./ui/identity.js";
+import { hereAs, identityHost } from "./ui/identity.js";
 import { arrival as arrivals, configure, portal, startingForm, type GoOptions } from "./index.js";
 
 export { bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who } from "./engine-menu.js";
@@ -320,7 +320,8 @@ export function home(state?: string): boolean {
  * they came through no client.
  */
 export function signIn(state?: string): boolean {
-  if (portal.airlockFor() === null) return false;
+  // Only towards a client on a site this page names (`identityHost`): false for any other.
+  if (identityHost() === null) return false;
   void portal.signIn(stateOf(state));
   return true;
 }
@@ -332,7 +333,7 @@ export function signIn(state?: string): boolean {
  * then, or from a button of your own. A world never edits a look itself.
  */
 export function changeLook(state?: string): boolean {
-  if (portal.airlockFor() === null) return false;
+  if (identityHost() === null) return false;
   void portal.changeLook(stateOf(state));
   return true;
 }

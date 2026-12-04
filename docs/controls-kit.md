@@ -615,8 +615,10 @@ a client's on its own default Airlock's site, or on a site it names with
 you set it). An arrival's word for any other address is dropped and the page
 offers its own, and a page that names no signer frames none
 (protocol/03-arrival.md, "What a page believes of an arrival"). The same list
-decides whether an arrival's main place is offered. `NSWP.start` takes
-`trustedClients` too.
+decides whether an arrival's main place is offered, and whether "Change how
+you look" and the guest's "Sign in" (`portal.ask`, `figureAction`,
+`identityAction`) lead to the client that brought them: only to one it names.
+`NSWP.start` takes `trustedClients` too.
 
 A signer that was named and says nothing is loaded once more by the kit
 before anyone is told. After that the row reads "bitlogin.network didn't
