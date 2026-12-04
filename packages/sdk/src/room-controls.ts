@@ -4,7 +4,7 @@
  * renderer, so it is the same in a world drawn with Three.js and in one made with another engine.
  */
 import * as THREE from "three";
-import { clientRoomWord, mayShareScreen, screenNotHere } from "./client-frame.js";
+import { askClientForMic, clientRoomWord, clientSpokeMenu, mayShareScreen, micLentHere, screenNotHere } from "./client-frame.js";
 import { namedHere } from "./index.js";
 import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
@@ -176,6 +176,8 @@ export function addRoomControls(
   const sounds = opts.sharedMusic === false ? null : (opts.sounds ?? null);
   let invited = roomNameFromHash(location.hash);
   let busy = false;
+  /** This page is about to load again to take up the microphone its client just lent it: the room is kept with it on. */
+  let reloadingForMic = false;
   let last = invited
     ? "You were invited to a private room. Joining shows your IP address to the others in it."
     : "Joining lets you see and hear others here. It shows your IP address to them.";
@@ -334,7 +336,8 @@ export function addRoomControls(
   // What a refresh needs to put the visitor back among the people they were with.
   const remember = () => {
     try {
-      if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
+      if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
+      else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
       else if (!busy) sessionStorage.removeItem(JOINED_KEY());
     } catch {
       /* no storage: a refresh leaves the room, as before */
@@ -1034,7 +1037,28 @@ export function addRoomControls(
         if (presence.micOn) {
           await presence.setMicrophone(null);
           controls.signal("micOff");
-        } else if (await microphone()) controls.signal("micOn");
+          return refresh();
+        }
+        // In a client's frame that may not have lent this page the microphone, the client is asked first, so the
+        // browser is never asked for what it would refuse (protocol/02-doors.md, "The client has the menu"). A client
+        // that lends it now, on this press, has the page load again to take it up: the room is kept with the microphone
+        // on, and where they stood is kept as on any refresh (stay.ts). A headset session ends with any load; the way
+        // back in is offered first.
+        if (micLentHere() !== true && clientSpokeMenu()) {
+          const answer = await askClientForMic();
+          if (answer === "again") {
+            reloadingForMic = true;
+            remember();
+            tell("Turning your microphone on: this place loads again to take it up.");
+            setTimeout(() => location.reload(), 300);
+            return;
+          }
+          if (answer === "no") {
+            tell("Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
+            return refresh();
+          }
+        }
+        if (await microphone()) controls.signal("micOn");
         else tell("The microphone is blocked or unavailable.");
         refresh();
       },
@@ -1165,13 +1189,16 @@ export function addRoomControls(
         const word = carried.from === "there" ? await clientRoomWord(namedHere) : null;
         await presence.join(carried.from === "refresh" ? invited : null);
         const open = carried.mic || word?.mic === true;
-        const heard = open ? await microphone() : false;
+        // A frame the browser says has no microphone isn't asked for one unpressed: it is offered, one press away,
+        // and that press asks the client.
+        const lent = micLentHere() !== false;
+        const heard = open && lent ? await microphone() : false;
         if (heard) refresh();
         // Joining can be done before the page has finished coming up. Words said then are words nobody reads, so
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(carriedWords(word?.mic ? { from: carried.from, mic: true } : carried, heard));
+        tell(carriedWords(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic ? { from: carried.from, mic: true } : carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {

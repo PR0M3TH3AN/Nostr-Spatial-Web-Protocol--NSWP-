@@ -237,6 +237,19 @@ export interface MenuBelowOptions {
    */
   look?: (place: { origin: string; path: string }) => { look: string | null; avatar?: string | null } | undefined;
   /**
+   * The microphone, lent to the frame (protocol/02-doors.md, "The client has the menu"). A world asks for it
+   * (`mic: "wanted"`) when the visitor presses its microphone row and the frame may not have it. The answer:
+   * - `yours` where `lent()` says the frame has it already;
+   * - `again` where this page's own user activation shows a real press, and `lend()` has lent it: this page sets the
+   *   frame's `allow` (it owns the frame's attributes), turns its own switch on and keeps its own record that the
+   *   microphone is on there. The world loads again to take it up, and this page's `room` says so in its first word;
+   * - `no` otherwise: no press seen (a world can ask whenever it likes, and only a press of the visitor's lends the
+   *   microphone), no way to lend it (this option left out), or `lend()` failed.
+   */
+  mic?: { lent(): boolean; lend(): void | Promise<void> };
+  /** For tests: whether this page has the visitor's user activation now. By default `navigator.userActivation.isActive`. */
+  activation?: () => boolean;
+  /**
    * The frame's first page had already finished loading when this was made. Say so if it may have: a `here` is
    * told apart from the next page's by whether a load is still waiting for one (below).
    */
@@ -515,6 +528,20 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     broughtByShow = false;
   };
 
+  /** The answer to a world asking for the microphone (`mic` in the options). The activation is read before anything waits. */
+  const micAnswer = async (): Promise<"yours" | "again" | "no"> => {
+    const lender = opts.mic;
+    if (!lender) return "no";
+    try {
+      if (lender.lent()) return "yours";
+      const active = opts.activation ? opts.activation() : (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive === true;
+      if (!active) return "no";
+      await lender.lend();
+      return "again";
+    } catch {
+      return "no";
+    }
+  };
   /** Only to the page that said `here`: never to whatever is in the frame now. */
   const say = (word: Record<string, unknown>) => {
     if (!speaks || !origin) return;
@@ -628,6 +655,14 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
     if (word.what === "key") return void menu?.pressKey(word.key);
     if (word.what === "show") return void shown(word.show);
+    if (word.what === "mic") {
+      // Read now, as the word comes: the visitor's press in the frame is this page's activation too, for a moment.
+      const asked = origin;
+      void micAnswer().then((answer) => {
+        if (origin === asked) say({ mic: answer });
+      });
+      return;
+    }
     // Shown under the world's name: a world's words are never put in the client's mouth.
     if (word.what === "say") {
       const text = `${world?.title || new URL(origin).host}: ${word.say}`;

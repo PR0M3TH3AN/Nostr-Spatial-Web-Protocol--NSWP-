@@ -31,6 +31,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
+import type { MenuMicAnswer } from "@nswp/core";
 
 /** Whether this page is inside another. */
 export const framed = (): boolean => {
@@ -146,8 +147,53 @@ export function clientRoomWord(named: (origin: string) => boolean, waitMs: numbe
   });
 }
 
+/** Whether a client above has said it has the menu (its first `has`): the page that may lend this one the microphone. */
+export const clientSpokeMenu = (): boolean => firstHas !== null;
+
+/**
+ * Whether this page may use the microphone, as the browser says (the frame's `allow` and the site's own rules): true or
+ * false where the browser says (Chrome, and so the Quest's browser), null where it has no way to say.
+ */
+export function micLentHere(): boolean | null {
+  try {
+    const doc = globalThis.document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean }; permissionsPolicy?: { allowsFeature(f: string): boolean } } | undefined;
+    const policy = doc?.permissionsPolicy ?? doc?.featurePolicy;
+    return policy ? policy.allowsFeature("microphone") === true : null;
+  } catch {
+    return null;
+  }
+}
+
+let micAnswer: ((answer: MenuMicAnswer) => void) | null = null;
+/**
+ * Ask the client above for the microphone (`mic: "wanted"`), at the visitor's press of this page's microphone row, where
+ * the frame may not have it (protocol/02-doors.md, "The client has the menu"). Resolves with the client's answer, or null
+ * where none came within `waitMs` or there is no frame. Whether the visitor pressed, the client tells for itself.
+ */
+export function askClientForMic(waitMs: number = CLIENT_WORD_MS): Promise<MenuMicAnswer | null> {
+  if (!framed()) return Promise.resolve(null);
+  micAnswer?.("no");
+  return new Promise((ok) => {
+    const late = setTimeout(() => {
+      micAnswer = null;
+      ok(null);
+    }, waitMs);
+    micAnswer = (answer) => {
+      clearTimeout(late);
+      micAnswer = null;
+      ok(answer);
+    };
+    sayToClient({ mic: "wanted" });
+  });
+}
+/** Told by the page's menu (menu-above.ts) that the client answered. Only an answer that was asked for is taken. */
+export function heardClientMic(answer: MenuMicAnswer): void {
+  micAnswer?.(answer);
+}
+
 /** For tests: forget the client's first word and its origin. */
 export function forgetClientWord(): void {
+  micAnswer = null;
   firstHas = null;
   parentOrigin = "";
   hasWatchers.clear();

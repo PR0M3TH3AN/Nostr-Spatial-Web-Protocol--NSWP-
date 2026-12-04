@@ -25,8 +25,14 @@ let roomRecord = new URL(location.href).searchParams.get("room") === "1";
 // A trial's look for the visitor (`?look=<inline look>`, or `?look=plain`): said in every page's first word, as a
 // client says how its visitor is seen on every load.
 const lookSaid = new URL(location.href).searchParams.get("look");
+// A trial's microphone to lend (`?lend=1`): the frame is lent it by adding it to its `allow`, as a client that owns its
+// frame's attributes does, on a world's asking at the visitor's own press (the kit's port tells the press). The world
+// loads again to take it up.
+const lends = new URL(location.href).searchParams.get("lend") === "1";
+const lent = () => /(^|;)\s*microphone\b/.test(frame.getAttribute("allow") ?? "");
 const below = portBelow(frame, {
   controls,
+  ...(lends ? { mic: { lent, lend: () => void (lent() || frame.setAttribute("allow", `${frame.getAttribute("allow") ?? ""}; microphone *`)) } } : {}),
   ...(lookSaid ? { look: () => (lookSaid === "plain" ? { look: null } : { look: lookSaid }) } : {}),
   room: () => (roomRecord ? ((roomRecord = false), { joined: true, mic: true }) : null),
   // A world is told when their own music starts and stops here, so that its own steps back meanwhile.

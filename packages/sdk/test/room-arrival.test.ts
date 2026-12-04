@@ -34,7 +34,9 @@ describe("arriving still among people", () => {
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
     expect(src).toMatch(/const carried = carriedOver\(opts\.arrived, kept\);/);
     expect(src).toMatch(/kept = wasRefreshed\(\) \? sessionStorage\.getItem\(JOINED_KEY\(\)\) : null;/);
-    const at = src.indexOf("const heard = open ? await microphone() : false;");
+    const at = src.indexOf("const heard = open && lent ? await microphone() : false;");
+    // A frame the browser says has no microphone is never asked for it unpressed: offered, one press away.
+    expect(src).toMatch(/const lent = micLentHere\(\) !== false;/);
     expect(at).toBeGreaterThan(0);
     // Opened only on this page's own record (a refresh), or the client's word from its own record: never the arrival's `mic`.
     // The client's word is waited for before the join, so they join as they will be seen (the look it says).
@@ -90,5 +92,21 @@ describe("the client's word about the room they came from", () => {
     expect(src).toMatch(/import \{ namedHere \} from "\.\/index\.js";/);
     const frame = readFileSync(join(import.meta.dirname, "../src/client-frame.ts"), "utf8");
     expect(frame).not.toMatch(/airlock/i);
+  });
+});
+
+describe("the microphone row in a client's frame that may not have lent it", () => {
+  it("asks the client first, loads again on its lending with the room kept on, and says no plainly", () => {
+    const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
+    const at = src.indexOf('id: "room-mic"');
+    expect(at).toBeGreaterThan(0);
+    const row = src.slice(at, src.indexOf("},\n    },", at));
+    expect(row).toMatch(/if \(micLentHere\(\) !== true && clientSpokeMenu\(\)\) \{\n\s*const answer = await askClientForMic\(\);/);
+    // Lent now: the room is kept with the microphone on for the load that takes it up, and nothing asks the browser first.
+    expect(row).toMatch(/if \(answer === "again"\) \{\n\s*reloadingForMic = true;\n\s*remember\(\);/);
+    expect(row.indexOf("location.reload()")).toBeGreaterThan(row.indexOf("reloadingForMic = true"));
+    expect(row.indexOf("location.reload()")).toBeLessThan(row.indexOf("await microphone()"));
+    expect(row).toMatch(/if \(answer === "no"\) \{\n\s*tell\("Your microphone is off here: the page this place is shown in didn't lend it\./);
+    expect(src).toMatch(/if \(reloadingForMic\) sessionStorage\.setItem\(JOINED_KEY\(\), "mic"\);/);
   });
 });

@@ -1,0 +1,158 @@
+// The first press of Mic in a client's frame that wasn't lent the microphone (protocol/02-doors.md, "The client has the
+// menu"; room-controls.ts, the microphone row; ui/port-below.ts, `mic`): the world asks its client (`mic: "wanted"`), the
+// client lends it only on the visitor's own press and answers `again`, and the world loads again, keeping the room with
+// the microphone on and where they stood. Visits, each in the stand-in client's frame (trials/stand-in-client, `?lend=1`),
+// framed without `microphone` in its `allow`, arrived joined, the trial naming no client:
+//   P. this checkout's Gallery as built: a real press of Mic on the client's bar (a raw mouse press, never a scripted
+//      one) lends it, the world loads again once, in the room, with the microphone on and said so, where they stood,
+//      and the browser never refused the world a microphone on the way;
+//   U. the same, with no press: the world asks on its own (a script in the world's frame, 8 s after the trial last
+//      touched anything, past the browser's some 5 s of activation); nothing is lent, and the answer is `no`;
+//   T. a stranger's world: a world made from the template, as built with this checkout's kit vendored in it, under the
+//      stand-in client served as the portal it names: a real press lends it, and it is on after the world loads again.
+// What is real: the worlds as built, their rules, the kit in them, a real Chrome and its made-up microphone. Stand-ins:
+// the client, every relay (answered here, nothing reaching anywhere). No name resolves but these, served here.
+//
+//   npm run build && npm run trial -- trials/mic-press.mjs
+//   TEMPLATE_DIST=<a template's dist, built with this checkout vendored> (left out, ../nswp-world-template/dist)
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, siteRules } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
+const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
+
+const CLIENT = "https://client.localhost";
+const WORLD = "https://gallery.localhost";
+const DIST = join(NSWP, "sites", "gallery", "dist");
+const PORTAL = "https://portal.bitblocks.network";
+const STRANGER = "https://stranger.localhost";
+const TDIST = process.env.TEMPLATE_DIST || join(NSWP, "..", "nswp-world-template", "dist");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
+if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
+if (!existsSync(join(TDIST, "app.js"))) throw new Error(`Build a template world first, with this checkout vendored in it: ${TDIST}`);
+const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
+const clientJs = bundle.outputFiles[0].text;
+// Framed without the microphone: the client lends it only when asked, on a press.
+const clientPage = (client, world) => `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
+<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
+<iframe id="view" src="${world}/#nswp=${core.encodeArrival({ airlock: `${client}/go/`, joined: true })}" allow="xr-spatial-tracking *; autoplay *; fullscreen 'none'"></iframe>
+<script type="module" src="/app.js"></script>`;
+
+const relay = [];
+const subs = new Set();
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+const visit = async (name, { press, stranger = false }) => {
+  const client = stranger ? PORTAL : CLIENT;
+  const world = stranger ? STRANGER : WORLD;
+  const dist = stranger ? TDIST : DIST;
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
+  // In the world's frame only: what its client answers about the microphone, and, for U, the world asking on its own,
+  // long after the trial last touched the page (a browser's activation lasts some 5 s). Nothing here presses anything.
+  await ctx.addInitScript(({ world, unpressed }) => {
+    window.__nswpTrial = {};
+    if (location.origin !== world || window.parent === window) return;
+    window.__micHeard = [];
+    addEventListener("message", (e) => {
+      if (e.source === window.parent && e.data?.nswp === "menu" && typeof e.data.mic === "string") window.__micHeard.push(e.data.mic);
+    });
+    window.__askLater = () => setTimeout(() => window.parent.postMessage({ nswp: "menu", mic: "wanted" }, "*"), 8000);
+  }, { world });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "EVENT") { const e = m[1]; if (!(e.kind >= 20000 && e.kind < 30000)) relay.push(e); ws.send(JSON.stringify(["OK", e.id, true, ""])); for (const s of subs) if (s.filters.some((f) => matches(f, e))) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch {} }
+    else if (m[0] === "REQ") { const filters = m.slice(2); for (const e of relay) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e])); ws.send(JSON.stringify(["EOSE", m[1]])); subs.add({ ws, id: m[1], filters }); }
+    else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
+  }));
+  const loads = [];
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === client) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(client, world) });
+    if (url.origin !== world) return route.abort();
+    if (url.pathname === "/" || url.pathname === "/index.html") loads.push(url.pathname);
+    const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  const refused = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => /microphone/i.test(m.text()) && m.type() === "error" && refused.push(m.text().slice(0, 200)));
+  await page.goto(`${client}/?lend=1`, { timeout: 120000 });
+  const worldFrame = () => page.frames().find((f) => f.url().startsWith(world)) ?? null;
+  // In the room, from the client's side: what the world tells its menu.
+  const room = () => page.evaluate(() => window.__client?.below?.world?.state?.room ?? null).catch(() => null);
+  let joined = null;
+  for (let i = 0; i < 400 && !joined?.joined; i++) {
+    joined = await room();
+    if (!joined?.joined) await page.waitForTimeout(300);
+  }
+  // Where they stand before: a walk away from where the world starts them, so a kept stand is told from its start. Read
+  // from the tab's own record (stay.ts), which the world keeps every second.
+  const keptStand = () => worldFrame()?.evaluate(() => JSON.parse(sessionStorage.getItem("nswp:stood:/") ?? "null")).catch(() => null) ?? null;
+  let before = null;
+  if (!stranger && press) {
+    const start = await keptStand();
+    await worldFrame()?.evaluate(() => window.__nswpTest.step(4, 4)).catch(() => {});
+    await page.waitForTimeout(3500);
+    before = { start, walked: await keptStand() };
+  }
+  if (!press) {
+    await worldFrame()?.evaluate(() => window.__askLater()).catch(() => {});
+  } else {
+    // The client's own bar, as the visitor sees it: Mic, pressed with the mouse.
+    const mic = page.getByRole("button", { name: /microphone on|^Mic$/i }).first();
+    await mic.waitFor({ timeout: 30000 });
+    const box = await mic.boundingBox();
+    await page.waitForTimeout(6000);
+    if (before) before.walked = await keptStand();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  // The world asks, the client answers, the world loads again (P, T), or nothing (U): then the room's state.
+  await page.waitForTimeout(press ? 4000 : 12000);
+  let after = null;
+  for (let i = 0; i < 120; i++) {
+    after = await room();
+    if (after?.mic === true || (!press && i > 4)) break;
+    await page.waitForTimeout(300);
+  }
+  const f = worldFrame();
+  const heard = await f?.evaluate(() => window.__micHeard ?? null).catch(() => null);
+  const nav = await f?.evaluate(() => performance.getEntriesByType("navigation")[0]?.type ?? null).catch(() => null);
+  const stood = !stranger && press ? { stood: await f?.evaluate(() => window.__nswpTest?.state?.stood ?? null).catch(() => null), kept: await keptStand() } : null;
+  const said = await page.evaluate(() => window.__client?.below?.world?.sections?.find((s) => s.id === "room")?.note ?? null).catch(() => null);
+  const allowAfter = await page.evaluate(() => document.getElementById("view").getAttribute("allow"));
+  await ctx.close();
+  return { name, joined: !!joined?.joined, mic: after?.mic ?? null, said, heard, nav, loads: loads.length, before, stood, allowAfter, refused, errors };
+};
+
+const P = await visit("P, a press, the Gallery", { press: true });
+const U = await visit("U, no press, the Gallery", { press: false });
+const T = await visit("T, a press, a stranger's world", { press: true, stranger: true });
+results.visits = [P, U, T];
+const near = (a, b) => a !== null && b !== null && Math.abs(a - b) < 0.75;
+check("P: a press lends it: the world loads again once, in the room with the microphone on, and says so", P.joined && P.mic === true && P.nav === "reload" && P.loads === 2 && /microphone; *microphone \*|microphone \*/.test(P.allowAfter ?? "") && /Your microphone is on\./.test(P.said ?? ""), P);
+const moved = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) > 0.75;
+check("P: where they stood is kept through the load", P.stood?.stood === true && moved(P.before?.start, P.before?.walked) && near(P.stood?.kept?.x ?? null, P.before?.walked?.x ?? null) && near(P.stood?.kept?.z ?? null, P.before?.walked?.z ?? null), P);
+check("P: the browser never refused the world a microphone", P.refused.length === 0, P.refused);
+check("U: the world asking unpressed is answered no, and nothing is lent", U.joined && U.mic === false && JSON.stringify(U.heard) === '["no"]' && U.loads === 1 && !/microphone/.test(U.allowAfter ?? ""), U);
+check("T: a stranger's world: a press lends it, and it is on after the world loads again", T.joined && T.mic === true && T.loads === 2 && /Your microphone is on\./.test(T.said ?? ""), T);
+check("no page errors", [P, U, T].every((v) => v.errors.length === 0), [P, U, T].map((v) => v.errors));
+await browser.close();
+console.log(JSON.stringify(results, null, 1));
+if (fail.length) {
+  console.error(`mic-press: ${fail.length} failed: ${fail.join("; ")}`);
+  process.exit(1);
+}
+console.log("mic-press: as expected");

@@ -129,6 +129,51 @@ describe("how the visitor is seen, in the client's first word", () => {
   });
 });
 
+describe("a world asking for the microphone", () => {
+  // Lets the answer, said after a promise, be seen.
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+  const ask = async (more: Partial<MenuBelowOptions>) => {
+    const c = make({ more });
+    c.here();
+    c.from({ nswp: "menu", mic: "wanted" });
+    await settle();
+    return c.words().filter((w) => "mic" in w);
+  };
+
+  it("answers yours where the frame has it already, whatever the activation, and lends nothing", async () => {
+    let lends = 0;
+    expect(await ask({ mic: { lent: () => true, lend: () => void lends++ }, activation: () => false })).toEqual([{ nswp: "menu", mic: "yours" }]);
+    expect(lends).toBe(0);
+  });
+
+  it("lends it and answers again only during the visitor's own press", async () => {
+    let lends = 0;
+    expect(await ask({ mic: { lent: () => false, lend: async () => void lends++ }, activation: () => true })).toEqual([{ nswp: "menu", mic: "again" }]);
+    expect(lends).toBe(1);
+    // A world asking unpressed: nothing lent.
+    expect(await ask({ mic: { lent: () => false, lend: () => void lends++ }, activation: () => false })).toEqual([{ nswp: "menu", mic: "no" }]);
+    expect(lends).toBe(1);
+  });
+
+  it("answers no where the client can't lend it, or lending it failed", async () => {
+    expect(await ask({ activation: () => true })).toEqual([{ nswp: "menu", mic: "no" }]);
+    expect(await ask({ mic: { lent: () => false, lend: () => { throw new Error("no frame"); } }, activation: () => true })).toEqual([{ nswp: "menu", mic: "no" }]);
+  });
+
+  it("answers no page but the one that asked, and nothing to a page that hasn't said here", async () => {
+    const c = make({ more: { mic: { lent: () => false, lend: () => {} }, activation: () => true } });
+    c.from({ nswp: "menu", mic: "wanted" });
+    await settle();
+    expect(c.words().some((w) => "mic" in w)).toBe(false);
+    c.here();
+    c.from({ nswp: "menu", mic: "wanted" }, "https://elsewhere.example");
+    await settle();
+    expect(c.words().some((w) => "mic" in w)).toBe(false);
+  });
+});
+
 describe("meeting the page in the frame", () => {
   it("answers a world that speaks the words at once, with the visitor's settings, to that world's origin only", () => {
     const c = make();

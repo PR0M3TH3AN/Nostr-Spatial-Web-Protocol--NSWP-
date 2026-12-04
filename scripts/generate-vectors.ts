@@ -3144,6 +3144,13 @@ const files: Record<string, unknown> = {
     { name: "covers_said_wrongly", word: { nswp: "menu", covers: 64 }, expect: null },
     { name: "a_word_with_covers_in_it_is_a_clients", word: { nswp: "menu", covers: { top: 0, bottom: 0, left: 0, right: 0 }, say: "Hello" }, expect: null },
     { name: "a_word_with_show_in_it_is_a_worlds", word: { nswp: "menu", open: true, show: "figure" }, expect: null },
+    // The client's answer when a world asked for the microphone (protocol/02-doors.md, "The client has the menu").
+    { name: "mic_yours", word: { nswp: "menu", mic: "yours" }, expect: { what: "mic", mic: "yours" } },
+    { name: "mic_again", word: { nswp: "menu", mic: "again" }, expect: { what: "mic", mic: "again" } },
+    { name: "mic_no", word: { nswp: "menu", mic: "no" }, expect: { what: "mic", mic: "no" } },
+    { name: "mic_carries_nothing_else", word: { nswp: "menu", mic: "again", allow: "microphone", at: "/" }, expect: { what: "mic", mic: "again" } },
+    { name: "mic_wanted_is_a_worlds", word: { nswp: "menu", mic: "wanted" }, expect: null },
+    { name: "mic_said_wrongly", word: { nswp: "menu", mic: true }, expect: null },
     { name: "another_topic", word: { nswp: "screen", holds: true, filled: false }, expect: null },
     { name: "not_a_word", word: "menu", expect: null },
     { name: "a_worlds_word", word: { nswp: "menu", settings: { turn: 90 }, say: "Hello" }, expect: null },
@@ -3187,6 +3194,10 @@ const files: Record<string, unknown> = {
     { name: "a_picture_with_a_tab_in_it_is_a_clients", word: { nswp: "menu", picture: "a picture", id: "card:your-look", tab: "your-look" }, expect: null },
     { name: "show_carries_nothing_but_the_id", word: { nswp: "menu", show: "figure", row: "big", again: 5, hold: true }, expect: { what: "show", show: "figure" } },
     { name: "show_is_not_the_summons", word: { nswp: "menu", key: "summon", show: "figure" }, expect: { what: "key", key: "summon" } },
+    // The visitor pressed the world's microphone row, and the frame may not have it: the world asks its client.
+    { name: "mic_wanted", word: { nswp: "menu", mic: "wanted" }, expect: { what: "mic", mic: "wanted" } },
+    { name: "mic_wanted_carries_nothing_else", word: { nswp: "menu", mic: "wanted", pressed: true, at: 12 }, expect: { what: "mic", mic: "wanted" } },
+    { name: "mic_answers_are_a_clients", word: { nswp: "menu", mic: "yours" }, expect: null },
     { name: "a_clients_word", word: { nswp: "menu", has: true, v: 1, settings: {} }, expect: null },
   ];
   for (const c of up) expectEqual(`menu-words/up ${c.name}`, readMenuWordUp(c.word), c.expect);
