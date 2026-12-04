@@ -392,11 +392,22 @@ func _aim(from: Vector2, to: Vector2) -> void:
 		_facing = atan2(-away.x, -away.y)
 
 
-## Whether a door is near enough to choose from where they stand: within ten feet, as in
-## every world. Further off it is not lit, and a press on it is a few steps towards it.
-func _in_reach(door: Node3D) -> bool:
-	var away := door.global_position - global_position
-	return Vector2(away.x, away.z).length() <= float(Nswp.kit.doorReach)
+## What a press on `what` does, by the kit's one rule (`Nswp.press`): a door is gone through only
+## from within reach, and a door further off is walked towards. This engine measures nothing and
+## orders nothing itself.
+func _press_on(way: String, what: Object, floor: bool) -> Dictionary:
+	var hit := {}
+	if what is NswpPortal:
+		var foot := (what as Node3D).global_position
+		hit["door"] = {"door": 0, "at": [foot.x, foot.y, foot.z]}
+	if floor:
+		hit["floor"] = true
+	return Nswp.press(way, hit, _head())
+
+
+## Whether a door is lit when pointed at: only where a press on it would go through.
+func _door_lit(door: Node3D) -> bool:
+	return str(_press_on("click", door, false).get("does", "")) == "door"
 
 
 ## A tap or a click, moving the casual way. A door within reach is gone through. A door too
@@ -408,12 +419,13 @@ func _tap(at: Vector2) -> void:
 	var what: Object = hit.collider
 	_point(what)
 	var spot: Vector3 = hit.position
-	if what is NswpPortal:
-		if _in_reach(what as Node3D):
-			(what as NswpPortal).enter()
-			return
+	var does := str(_press_on("click", what, hit.normal.y >= 0.6).get("does", "nothing"))
+	if does == "door":
+		(what as NswpPortal).enter()
+		return
+	if does == "towards-door":
 		spot = (what as Node3D).global_position
-	elif hit.normal.y < 0.6:
+	elif does != "floor":
 		# A wall, not somewhere to stand.
 		return
 	var now := Time.get_ticks_msec()
@@ -439,7 +451,11 @@ func _tap(at: Vector2) -> void:
 ## F, or a click, moving the intense way. A door is not gone through this way: moving the
 ## intense way, a doorway is walked into.
 func _use() -> void:
-	used.emit(_under(get_viewport().get_visible_rect().size / 2.0))
+	var what := _under(get_viewport().get_visible_rect().size / 2.0)
+	# Asked first: by the kit's rule a door is never pressed this way, so a door, near or far, is not used.
+	if what is NswpPortal and str(_press_on("use", what, false).get("does", "nothing")) == "nothing":
+		return
+	used.emit(what)
 
 
 func _ray(at: Vector2) -> Dictionary:
@@ -462,7 +478,7 @@ func _under(at: Vector2) -> Object:
 ## leads: the same card, the same size, wherever the door is.
 func _point(what: Object) -> void:
 	# A door too far off to choose is not something pointed at.
-	if what is NswpPortal and not _in_reach(what as Node3D):
+	if what is NswpPortal and not _door_lit(what as Node3D):
 		what = null
 	if what == _aimed:
 		return
@@ -1155,11 +1171,30 @@ func _hands_frame(delta: float) -> Vector3:
 		# A hand pointing at the console points at nothing behind it.
 		var hit := {} if on_console.has(slot) else _hand_hit(slot, pads)
 		var what: Object = null if hit.is_empty() else hit.collider
-		if what is NswpPortal and _in_reach(what as Node3D):
-			pointed = what
+		if what is NswpPortal:
 			var pressed := float(pad.get("trigger", 0.0)) > 0.5
+			var does := str(_press_on("trigger", what, false).get("does", "nothing"))
+			if does == "door":
+				pointed = what
 			if pressed and not _trigger_was[clampi(slot, 0, 1)] and not bool(meant.get("intense", false)):
-				(what as NswpPortal).enter()
+				if does == "door":
+					(what as NswpPortal).enter()
+				elif does == "towards-door":
+					# Too far off to choose: the step a press on the floor at its foot would make, just
+					# inside reach, made the headset's way (a jump, faded for someone who fades).
+					var head := _head()
+					var foot := (what as Node3D).global_position
+					var away := Vector2(foot.x - head.x, foot.z - head.z)
+					var short := float(Nswp.kit.doorReach) * 0.9
+					if away.length() > short:
+						var by := away.normalized() * (away.length() - short)
+						var body := global_position + Vector3(by.x, 0.0, by.y)
+						var went := by.length()
+						var land := func() -> void:
+							global_position = body
+							velocity = Vector3.ZERO
+							Nswp.moved(went)
+						_jump_to(land, fade)
 		_trigger_was[clampi(slot, 0, 1)] = float(pad.get("trigger", 0.0)) > 0.5
 	_point(pointed)
 	# The hands, where they are; and a line from the one choosing a step.
