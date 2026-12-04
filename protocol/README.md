@@ -25,6 +25,7 @@ and says plainly what is built and what is only proposed.
 | **Keep score,** and show who else has | [15](15-scores.md) | [10](10-identity.md) |
 | **Mark what a visitor did,** and let them show it | [16](16-achievements.md) | [15](15-scores.md) |
 | **Let visitors carry things in,** or make things to carry | [17](17-items.md) | [01](01-worlds.md) |
+| **Put on a performance:** agents singing and playing, a programme of works | [18](18-performances.md) | [11](11-the-visitors-console.md) |
 | **Draw people** your own way | [05](05-looks.md), "What a world may change" | |
 | **Know why** it is built this way | [`spec.md`](../spec.md) | |
 | **Build a browser,** or see where a browser could take this | [`browser/spec.md`](../browser/spec.md): a plan, not part of the protocol | [02](02-doors.md), [10](10-identity.md) |
@@ -50,6 +51,7 @@ and says plainly what is built and what is only proposed.
 | [15 Scores](15-scores.md) | A score a visitor made in a world, posted when they say to, and the board it stands on: claims, with the people a reader knows listed first | Implemented as claims; BitLogin's signer has its side (live since 2026-11-20) | 37306 |
 | [16 Achievements](16-achievements.md) | Something a visitor did that a world marks, shown as theirs when they say to: claims, like scores | Implemented as claims; BitLogin's signer has its side (live since 2026-11-20) | 37307 |
 | [17 Items](17-items.md) | Things a person carries from world to world, what they may do, and how a world lets them reach the people in it | Decided; built for Three.js worlds: descriptions, the bag, holding, an item's own logic, things sent out, hits, muting | 37303, 37308 |
+| [18 Performances](18-performances.md) | Agents singing and playing from a work's data: each performer's line and words, the stage, the instruments, a programme and its director's events, and the words on the visitor's screen | Proposed; built in one world outside the kit | |
 
 ## What "status" means
 
