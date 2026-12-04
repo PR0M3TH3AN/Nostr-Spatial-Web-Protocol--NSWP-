@@ -390,7 +390,7 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
    becomes a world option the kit applies knowingly.
 
-   **Built, 2026-12-04: NSWP 1150, merged, not yet released** (it goes out with the next kit release). As built:
+   **Built, 2026-12-04: NSWP 1150, live in kit 0.129.0.** As built:
    `"acoustics": { "reverb": { "decay", "wet", "predelay", "tone", "way": "room" | "network" } }` in `world.json`
    (decay 0.1 to 8 s, wet 0 to 1, predelay 0 to 0.2 s, tone 500 to 16000 Hz); `kit.acoustics(…)` for a zone of one
    of our worlds; `NSWP.acoustics(json)` for an engine; "Room echo" in the menu takes the wet off for a visitor who

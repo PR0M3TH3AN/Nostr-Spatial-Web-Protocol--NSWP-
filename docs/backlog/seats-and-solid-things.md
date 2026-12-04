@@ -18,6 +18,17 @@
   handing back their own footprint, facing and seat height is the kit's
   half, by names given, not started.
 
+- **Asked again, 2026-12-04, by the owner:** "can we make the benches throughout each world we have now as a sitable
+  location like we have in the church? And they  should have collision as well."
+  - The kit's half had sat unstarted for nine days, so the benches of our own worlds (the Gallery, the Grove and the
+    rest) and the template's are still things a visitor walks through and cannot sit on. That is what he is asking
+    for, and it was already owed.
+  - Now: the builder writes a short design note first (what a seat is in the kit today, how a visitor sits and stands
+    at a desk, on a phone and in a headset, what others see, and a bench declared as a seat with its collision in one
+    line); the worlds session lists every bench and seat in our worlds; the agents session says what the church's
+    benches do, since that is the seat he means. Then the kit's pieces, our worlds, the template and the playground's
+    remaining benches.
+
 ## Wanted
 
 1. A seat says which side it is sat from, and only that side is offered
