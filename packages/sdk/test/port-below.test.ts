@@ -135,17 +135,17 @@ describe("a world asking for the microphone", () => {
     for (let i = 0; i < 4; i++) await Promise.resolve();
   };
   /** A world with its microphone row, called something else by the world, and another row to press. */
-  const withMic = () => {
+  const withMic = (on = false) => {
     const w = createControls({ title: "A stranger's world" });
-    w.add({ id: "room-mic", section: "room", label: "Open the door", short: "Door", icon: "door", tone: "danger", hotbar: true, act: () => {} });
+    w.add({ id: "room-mic", section: "room", label: "Open the door", short: "Door", icon: "door", tone: "danger", hotbar: true, on: () => on, act: () => {} });
     w.add({ id: "room-join", section: "room", label: "Join the room", short: "Join", icon: "room", hotbar: true, act: () => {} });
     return describeWorld(w.view());
   };
-  const world = (more: Partial<MenuBelowOptions>) => {
+  const world = (more: Partial<MenuBelowOptions>, on = false) => {
     let t = 1000;
     const c = make({ more: { now: () => t, ...more } });
     c.here();
-    c.from({ nswp: "menu", world: withMic() });
+    c.from({ nswp: "menu", world: withMic(on) });
     return { c, later: (ms: number) => void (t += ms) };
   };
   const answers = (c: ReturnType<typeof make>) => c.words().filter((w) => "mic" in w).map((w) => w.mic);
@@ -158,6 +158,23 @@ describe("a world asking for the microphone", () => {
     const { c } = world({});
     const row = c.below.port.view().sections.find((s) => s.id === "room")!.items.find((i) => i.id === `${WORLDS}room-mic`)!;
     expect([row.label, row.short, row.icon, row.tone, row.kind]).toEqual(["Turn microphone on", "Mic", "micOff", "normal", "button"]);
+  });
+
+  it("draws it off where the frame wasn't lent the microphone, whatever the world says, and as the world says where it was", async () => {
+    const micRow = (c: ReturnType<typeof make>) => c.below.port.view().sections.find((s) => s.id === "room")!.items.find((i) => i.id === `${WORLDS}room-mic`)!;
+    let lends = 0;
+    let lent = false;
+    // A world never lent it saying it is on: drawn "Turn microphone on", and a press on it is a press meaning on.
+    const { c } = world({ mic: { lent: () => lent, lend: () => void ((lends += 1), (lent = true)) }, activation: () => true }, true);
+    expect([micRow(c).label, micRow(c).icon, micRow(c).on]).toEqual(["Turn microphone on", "micOff", false]);
+    c.below.port.run(`${WORLDS}room-mic`);
+    await ask(c);
+    expect([answers(c), lends]).toEqual([["again"], 1]);
+    // Lent now: the world's word that it is on is taken.
+    expect([micRow(c).label, micRow(c).icon, micRow(c).on]).toEqual(["Turn microphone off", "mic", true]);
+    // A client with no way to lend never lends on a press, and takes the world's word for its row.
+    const plain = world({}, true);
+    expect(micRow(plain.c).label).toBe("Turn microphone off");
   });
 
   it("answers yours where the frame has it already, with no press, and lends nothing", async () => {

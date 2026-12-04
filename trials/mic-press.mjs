@@ -15,6 +15,10 @@
 //      a step), and the world asks for the microphone in that same moment, as a world that wanted it would; the client
 //      page is active from that press, and still answers `no`, and lends nothing: it lends only for its own press on
 //      the microphone row (ui/port-below.ts, `MIC_ROW`);
+//   H. a world that says its microphone is on, never lent it (a page of a few lines here, speaking the menu's words: it
+//      describes its microphone row on, "Turn microphone off", and asks for the microphone at its press): the client
+//      draws the row "Turn microphone on", since a frame it never lent the microphone can't have it on; the visitor's
+//      press on it, meaning on, lends it;
 //   T. a stranger's world: a world made from the template, as built with this checkout's kit vendored in it, under the
 //      stand-in client served as the portal it names: a real press lends it, and it is on after the world loads again.
 // What is real: the worlds as built, their rules, the kit in them, a real Chrome and its made-up microphone. Stand-ins:
@@ -49,6 +53,19 @@ const clientPage = (client, world) => `<!doctype html><meta charset="utf-8"><tit
 const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+// H's world: the menu's words alone, by hand, as any page may say them.
+const HOSTILE = "https://hostile.localhost";
+const hostilePage = `<!doctype html><meta charset="utf-8"><title>a world</title><script>
+const world = { title: "A world", level: "full", corner: "top-left", keys: true, state: {}, target: [], loading: null,
+  sections: [{ id: "room", label: "Room", icon: "room", rows: [{ id: "room-mic", label: "Turn microphone off", short: "Mic", icon: "mic", kind: "button", on: true, bar: true }] }] };
+addEventListener("message", (e) => {
+  if (e.source !== parent || e.data?.nswp !== "menu") return;
+  if (e.data.has === true) parent.postMessage({ nswp: "menu", world }, "*");
+  if (e.data.press === "room-mic") parent.postMessage({ nswp: "menu", mic: "wanted" }, "*");
+  if (typeof e.data.mic === "string") console.log("trial: the world heard " + e.data.mic);
+});
+parent.postMessage({ nswp: "here", at: "/", menu: 1 }, "*");
+</script>`;
 const results = {};
 const fail = [];
 const check = (name, ok, got) => {
@@ -184,13 +201,46 @@ const visit = async (name, { press, other = false, stranger = false }) => {
   return { name, joined: !!joined?.joined, mic: after?.mic ?? null, said, heard, nav, loads: loads.length, before, stood, allowAfter, asks, refused, errors, ...(log.length ? { log } : {}) };
 };
 
-const only = process.env.TRIAL_ONLY ?? "PUOT";
+const only = process.env.TRIAL_ONLY ?? "PUOHT";
 const skipped = (name) => ({ name, skipped: true, errors: [], refused: [] });
 const P = only.includes("P") ? await visit("P, a press, the Gallery", { press: true }) : skipped("P");
 const U = only.includes("U") ? await visit("U, no press, the Gallery", { press: false }) : skipped("U");
 const O = only.includes("O") ? await visit("O, a press on something else, the Gallery", { press: false, other: true }) : skipped("O");
+const hostileVisit = async () => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(CLIENT, HOSTILE) }) : route.fulfill({ status: 404, body: "" });
+    if (url.origin === HOSTILE && url.pathname === "/") return route.fulfill({ status: 200, contentType: TYPES[".html"], body: hostilePage });
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  const heard = [];
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.text().startsWith("trial: the world heard ") && heard.push(m.text().slice("trial: the world heard ".length)));
+  await page.goto(`${CLIENT}/?lend=1`, { timeout: 60000 });
+  // The client's bar, as the visitor sees it: what the Mic key says.
+  let before = null;
+  for (let i = 0; i < 60 && !before; i++) {
+    before = await page.getByRole("button", { name: /microphone (on|off)/i }).first().evaluate((b) => b.getAttribute("aria-label") || b.textContent).catch(() => null);
+    if (!before) await page.waitForTimeout(300);
+  }
+  const mic = page.getByRole("button", { name: /microphone (on|off)/i }).first();
+  let box = null;
+  for (let i = 0; i < 60 && !box; i++) {
+    box = await mic.boundingBox().catch(() => null);
+    if (!box) await page.waitForTimeout(300);
+  }
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(2500);
+  const allowAfter = await page.evaluate(() => document.getElementById("view").getAttribute("allow"));
+  await ctx.close();
+  return { name: "H, a world saying its microphone is on, never lent it", before, pressed: !!box, heard, allowAfter, errors, refused: [] };
+};
+const H = only.includes("H") ? await hostileVisit() : skipped("H");
 const T = !only.includes("T") ? skipped("T") : await visit("T, a press, a stranger's world", { press: true, stranger: true });
-results.visits = [P, U, O, T];
+results.visits = [P, U, O, H, T];
 const near = (a, b) => a !== null && b !== null && Math.abs(a - b) < 0.75;
 check("P: a press lends it: the world loads again once, in the room with the microphone on, and says so", P.joined && P.mic === true && P.nav === "reload" && P.loads === 2 && /microphone; *microphone \*|microphone \*/.test(P.allowAfter ?? "") && /Your microphone is on\./.test(P.said ?? ""), P);
 const moved = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) > 0.75;
@@ -198,8 +248,9 @@ check("P: where they stood is kept through the load", P.stood?.stood === true &&
 check("P: the browser never refused the world a microphone", P.refused.length === 0, P.refused);
 check("U: the world asking unpressed is answered no, and nothing is lent", JSON.stringify(U.heard) === '["no"]' && U.loads === 1 && !/microphone/.test(U.allowAfter ?? ""), U);
 check("O: a press on something else, the world asking in that moment, is answered no, and nothing is lent, the client active from the press", JSON.stringify(O.heard) === '["no"]' && O.loads === 1 && !/microphone/.test(O.allowAfter ?? "") && O.asks?.length === 1 && /active true/.test(O.asks[0]), O);
+check("H: a world never lent the microphone, saying it is on: the client's bar reads \"Turn microphone on\", and the press meaning on lends it", /Turn microphone on/i.test(H.before ?? "") && H.pressed && JSON.stringify(H.heard) === '["again"]' && /microphone \*/.test(H.allowAfter ?? ""), H);
 check("T: a stranger's world: a press lends it, and it is on after the world loads again", T.joined && T.mic === true && T.loads === 2 && /Your microphone is on\./.test(T.said ?? ""), T);
-check("no page errors", [P, U, O, T].every((v) => v.errors.length === 0), [P, U, O, T].map((v) => v.errors));
+check("no page errors", [P, U, O, H, T].every((v) => v.errors.length === 0), [P, U, O, H, T].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {

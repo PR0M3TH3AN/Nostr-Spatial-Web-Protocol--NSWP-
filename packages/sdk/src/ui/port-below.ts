@@ -47,12 +47,17 @@ export const MIC_ROW = "room-mic";
 /** How long after the visitor pressed the world's microphone row its asking for the microphone is taken as that press. */
 export const MIC_PRESS_MS = 3000;
 
-const itemOf = (row: MenuRow, sent?: unknown, from?: string): UiItemView => ({
+/**
+ * A world's row as the menu draws it. `micLent` is whether this client has lent the frame the microphone: a world that
+ * wasn't lent it can't have it on, so its microphone row is drawn off whatever it says (`on` is the world's word, and a
+ * row reading "Turn microphone off" whose press lends it would turn it on against what the visitor meant).
+ */
+const itemOf = (row: MenuRow, sent?: unknown, from?: string, micLent = true): UiItemView => ({
   ...(from ? { from } : {}),
   id: `${WORLDS}${row.id}`,
-  label: row.id === MIC_ROW ? (row.on ? "Turn microphone off" : "Turn microphone on") : row.label,
-  icon: row.id === MIC_ROW ? (row.on ? "mic" : "micOff") : iconOf(row.icon),
-  on: row.on ?? null,
+  label: row.id === MIC_ROW ? (row.on && micLent ? "Turn microphone off" : "Turn microphone on") : row.label,
+  icon: row.id === MIC_ROW ? (row.on && micLent ? "mic" : "micOff") : iconOf(row.icon),
+  on: row.id === MIC_ROW ? row.on === true && micLent : (row.on ?? null),
   tone: row.id === MIC_ROW ? "normal" : (row.tone ?? "normal"),
   key: "",
   short: row.id === MIC_ROW ? "Mic" : (row.short ?? row.label),
@@ -101,7 +106,7 @@ const cardOf = (card: MenuCard, sent?: unknown, latest?: () => unknown): UiCard 
  *   visitor's pinned tabs follow.
  * - The look is the visitor's own. A world's colour doesn't tint the menu.
  */
-export function mergeView(base: UiView, world: MenuWorld | null, from: { address: string; pins: readonly string[]; pictures?: ReadonlyMap<string, unknown> }): UiView {
+export function mergeView(base: UiView, world: MenuWorld | null, from: { address: string; pins: readonly string[]; pictures?: ReadonlyMap<string, unknown>; micLent?: boolean }): UiView {
   if (!world) return base;
   const order = (id: string) => {
     const i = STANDARD_TABS.indexOf(id);
@@ -114,7 +119,7 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     const standard = standardTab(said.id);
     // In a tab the menu has its own name for, a world's rows carry the world's name, and stand below the menu's own.
     const whose = world.title || from.address;
-    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined));
+    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined, from.micLent !== false));
     for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]!);
     const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
     const card = said.card ? cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)) : null;
@@ -502,6 +507,13 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   const SHOW_REST_MS = 2000;
   const SHOW_REST_MOST_MS = 60_000;
   let pressedAt = -Infinity;
+  const micLentNow = (): boolean => {
+    try {
+      return opts.mic ? opts.mic.lent() : true;
+    } catch {
+      return false;
+    }
+  };
   /** When the visitor last pressed the world's microphone row in this page's menu or bar (`MIC_ROW`). */
   let micPressedAt = -Infinity;
   let showRestUntil = -Infinity;
@@ -779,7 +791,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   };
 
   const port: WorldPort = {
-    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures }),
+    // Whether the frame has the microphone, as this client lent it: only a client that lends it can say it hasn't. One
+    // that has no way to lend it never lends on a press, so it takes the world's word for its row.
+    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow() }),
     subscribe(fn) {
       viewers.add(fn);
       return () => void viewers.delete(fn);
