@@ -179,6 +179,16 @@ export interface Sounds {
   readonly room: RoomBus;
   /** The place sounds like this now: `acoustics` as a world.json says it. A nave and a crypt may each say their own. */
   setAcoustics(acoustics: unknown): void;
+  /** The sound context everything here is made in: a world's own nodes must be made in it to join. */
+  readonly context: BaseAudioContext;
+  /**
+   * Where a world's own sound goes in, to be heard as the place's (a choir of its own singers, each through its own
+   * panner; a machine's hum): it rings with the room's echo and passes the one limiter, as the kit's own sounds do.
+   * "music" is heard at the visitor's music volume, and steps back while their own music plays, as the place's music
+   * does; "effects" at their effects volume. "All sound off" silences both. Connect nodes made in `context` to it;
+   * never to the context's own destination, where nothing of the visitor's rules them.
+   */
+  input(layer: "music" | "effects"): AudioNode;
   /** How loud everything going out is right now, from 0. For tests. */
   loudness(): number;
   /**
@@ -905,6 +915,8 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       return !!humAddress;
     },
     room,
+    context: ctx,
+    input: (layer) => (layer === "music" ? placeMusic : effects),
     setAcoustics(acoustics) {
       room.set(cleanAcoustics(acoustics).reverb);
       changed();

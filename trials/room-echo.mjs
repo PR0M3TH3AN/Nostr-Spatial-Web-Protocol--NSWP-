@@ -2,8 +2,10 @@
 // kit's own room bus in a real Chrome's Web Audio, rendered offline, and measured as a room's echo is measured
 // (Schroeder's backward integration, fitted from -5 to -35 dB). For a dry room, a hall (2 s) and a stone cathedral
 // (4.5 s), each the truest way ("room": a made answer to a clap through a convolver) and the cheaper way ("network":
-// four delays feeding each other). And what a minute of a cathedral costs to render each way, as a share of one
-// processor on this machine (a headset's is slower: say the share, don't take it as the headset's).
+// four delays feeding each other). And what it costs to render, as a share of one processor on this machine (a
+// headset's is slower: say the share, don't take it as the headset's): a minute of a cathedral each way, and a hall's
+// real load, 12 and 60 voices at once each through its own panner (HRTF, as three.js's PositionalAudio), dry and each
+// way, so what the echo adds is plain.
 //
 // What is real: the kit's room bus and core's made answer, a real Chrome. Nothing is fetched (every host is refused)
 // and nothing is heard (it is rendered offline).
@@ -50,6 +52,16 @@ try {
   for (const way of ["room", "network"]) {
     const m = got[`a minute, ${way}`];
     check(m.share < 0.1, `a minute of a cathedral, ${way}: rendered in ${Math.round(m.renderMs)} ms, ${(m.share * 100).toFixed(2)}% of one processor here`);
+  }
+  // A hall's real load: many voices at once, each through its own panner. What the echo adds over a dry room is the
+  // bus's own cost; the panners cost the same either way.
+  for (const voices of [12, 60]) {
+    const dry = got[`${voices} voices, dry`];
+    for (const way of ["room", "network"]) {
+      const r = got[`${voices} voices, ${way}`];
+      // Its loudest is said, not held to 1: many voices together pass it here, and the page's one limiter is after this.
+      check(r.share < 0.5, `${voices} voices, ${way}: ${(r.share * 100).toFixed(1)}% of one processor here (dry ${(dry.share * 100).toFixed(1)}%, the echo adds ${((r.share - dry.share) * 100).toFixed(1)} points); loudest before the limiter ${r.peak.toFixed(2)}`);
+    }
   }
 } finally {
   await browser.close();

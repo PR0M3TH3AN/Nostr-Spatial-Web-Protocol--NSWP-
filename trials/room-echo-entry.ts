@@ -30,6 +30,40 @@ async function clap(reverb: Reverb | null, seconds: number, heard = true): Promi
   return { rt60: tailEnergy > 0 ? measuredDecay(echo, RATE) : null, peak, tailEnergy, renderMs };
 }
 
+/**
+ * A hall's real load: `voices` people singing at once, each a sound of its own through its own panner, as a voice in a
+ * room is (three.js's PositionalAudio: HRTF), all into the room. Rendered for `seconds`; what it took, against how long
+ * it lasts, is the share of one processor it needs.
+ */
+async function crowd(reverb: Reverb | null, voices: number, seconds: number): Promise<{ renderMs: number; share: number; peak: number }> {
+  const ctx = new OfflineAudioContext(2, Math.round(seconds * RATE), RATE);
+  const bus = createRoomBus(ctx, reverb);
+  bus.output.connect(ctx.destination);
+  for (let i = 0; i < voices; i++) {
+    // A voice near enough: a tone that wavers, a little different for each, standing round the listener.
+    const voice = ctx.createOscillator();
+    voice.type = "sawtooth";
+    voice.frequency.value = 110 + ((i * 37) % 330);
+    const vibrato = ctx.createOscillator();
+    vibrato.frequency.value = 4.5 + (i % 5) * 0.3;
+    const depth = ctx.createGain();
+    depth.gain.value = 3;
+    vibrato.connect(depth).connect(voice.frequency);
+    const level = ctx.createGain();
+    level.gain.value = 0.6 / Math.sqrt(voices);
+    const panner = new PannerNode(ctx, { panningModel: "HRTF", distanceModel: "inverse", refDistance: 1, positionX: Math.cos(i) * (2 + (i % 7)), positionY: 1.6, positionZ: Math.sin(i) * (2 + (i % 7)) });
+    voice.connect(level).connect(panner).connect(bus.input);
+    voice.start(0);
+    vibrato.start(0);
+  }
+  const t0 = performance.now();
+  const out = await ctx.startRendering();
+  const renderMs = performance.now() - t0;
+  let peak = 0;
+  for (let c = 0; c < 2; c++) for (const v of out.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+  return { renderMs, share: renderMs / (seconds * 1000), peak };
+}
+
 const rooms: [string, Reverb | null, number][] = [
   ["dry", null, 1],
   ["hall, room", { decay: 2, wet: 1, predelay: 0, tone: 6000, way: "room" }, 3],
@@ -47,6 +81,13 @@ const rooms: [string, Reverb | null, number][] = [
   for (const way of ["room", "network"] as const) {
     const r = await clap({ decay: 4.5, wet: 0.35, predelay: 0.03, tone: 5000, way }, 60);
     out[`a minute, ${way}`] = { renderMs: r.renderMs, share: r.renderMs / 60_000 };
+  }
+  // A hall's load: 12 and 60 voices at once, dry and each way, for 20 seconds.
+  const hall = (way: "room" | "network"): Reverb => ({ decay: 4.5, wet: 0.35, predelay: 0.03, tone: 5000, way });
+  for (const voices of [12, 60]) {
+    out[`${voices} voices, dry`] = await crowd(null, voices, 20);
+    out[`${voices} voices, room`] = await crowd(hall("room"), voices, 20);
+    out[`${voices} voices, network`] = await crowd(hall("network"), voices, 20);
   }
   return out;
 })();

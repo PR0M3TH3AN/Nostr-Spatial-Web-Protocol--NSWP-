@@ -631,6 +631,26 @@ export function events(): string {
   return out;
 }
 
+/**
+ * What the place sounds like as a room (core `acoustics.ts`). With `acoustics` (JSON, as a world.json says it, or
+ * "null" for a dry room), it changes, as a world drawn in Three.js does with `kit.acoustics`: a nave, then a crypt.
+ * Returns the room's echo now, as JSON (`{ "reverb": { decay, wet, predelay, tone, way } }` or `{ "reverb": null }`).
+ * The kit's own sounds and the people's voices ring with it. An engine that plays sound of its own through its own
+ * audio (Godot does) can't join this page's room: it gives its own reverb these numbers, so the two rooms agree.
+ */
+export function acoustics(options?: string): string {
+  if (typeof options === "string" && sounds) {
+    let said: unknown = null;
+    try {
+      said = JSON.parse(options);
+    } catch {
+      said = null;
+    }
+    sounds.setAcoustics(said);
+  }
+  return JSON.stringify({ reverb: sounds?.room.reverb ?? null });
+}
+
 /** Play one of the kit's cues by name (`kit().cues`): the world's own sound for it, or the default. */
 export function play(cue: string): void {
   if ((CUES as readonly string[]).includes(cue)) sounds?.play(cue as Cue);

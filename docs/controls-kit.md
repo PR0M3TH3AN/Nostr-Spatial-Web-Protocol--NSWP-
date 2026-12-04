@@ -1613,10 +1613,20 @@ close. Say it in world.json, and the kit hears the place through it:
 - `way` is `"room"` (the default: the sound through a made answer to a
   clap, the truest) or `"network"` (four delays feeding each other: cheaper
   on a headset's processor, a little less smooth).
-- **What rings:** the place's cues, its music, and the voices of the people
-  in it. **What doesn't:** the visitor's own music, and the kit's own
-  sounds for the menu, a press, a microphone and the room's comings and
-  goings (`DRY_CUES`).
+- **What rings and what doesn't:**
+
+  | Rings with the room's echo | Heard dry |
+  |---|---|
+  | The visitor's own footsteps, jumps and landings; walking into something | The menu opening and closing, a press, a hover |
+  | What items do: a thing's own sounds, fired, landing, set down (heard from where it happened) | A microphone on and off |
+  | Picking up and putting down (`grab`, `drop`) | Someone joining or leaving the room |
+  | Going through a door, and arriving | The kit saying something (`notice`), and a fault (`error`) |
+  | A line written in the room, heard from where its writer stands | The visitor's own music |
+  | People's voices, and music they share | |
+  | The place's music and its hum | |
+  | The world's own sound, given to `kit.audio` | |
+
+  Other people's footsteps are not made by the kit today.
 - Nothing is fetched: the room's answer is made in the page from these
   numbers (core `roomImpulse`), the same for every visitor.
 - **The visitor's own:** "Room echo", under Sound, shown only where the
@@ -1628,6 +1638,14 @@ close. Say it in world.json, and the kit hears the place through it:
   sounds, `sounds.setAcoustics(…)`; `createSounds({ acoustics })` at the
   start, and `sounds.room.input` is where voices go in (presence puts them
   there by itself).
+- **A world's own sound rings too** (a choir of its own singers, each
+  through its own panner; an organ; a bell): make its nodes in
+  `kit.audio.context` and connect them to `kit.audio.music` (heard at the
+  visitor's music volume, stepping back while their own music plays) or
+  `kit.audio.effects` (at their effects volume). Either rings with the
+  room's echo, passes the one limiter, and goes quiet at "All sound off".
+  Never connect to the context's own destination: nothing of the
+  visitor's would rule it, and it would be the one dry thing in the hall.
 - A builder's check: core `acousticsProblems(world.acoustics)` says each
   number out of its bounds.
 

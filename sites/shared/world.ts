@@ -72,6 +72,13 @@ export interface WorldKit {
    */
   acoustics(acoustics: unknown): void;
   /**
+   * Where this world's own sound goes in, to be heard as the place's (`sounds.input`): `music` at the visitor's music
+   * volume (a choir, an organ), `effects` at their effects volume (a machine, a bell). Make nodes in `context` and
+   * connect them here: they ring with the room's echo, pass the one limiter, and go quiet at "All sound off". Never
+   * connect to the context's own destination: nothing of the visitor's would rule it.
+   */
+  audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
+  /**
    * This world's scores (protocol/15-scores.md), where it names boards in its configuration; null where it names
    * none. `scores.record(board, score)` keeps a visitor's best on the device. Posting it is theirs to do, from
    * the Scores tab the kit adds to the menu.
@@ -716,6 +723,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     acoustics(acoustics) {
       sounds.setAcoustics(acoustics);
     },
+    audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
     sound(cue) {
       sounds.play(cue);
       state.sounded = [...((state.sounded as string[] | undefined) ?? []), cue].slice(-12);
