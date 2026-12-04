@@ -92,6 +92,11 @@ and what the menu asks for; then the causes fixed; then the check kept so it can
   the live portal at 0.122.0, with every relay refused (each socket the page opened was closed at once and never
   reached a relay): 209 sockets in the first minute, then 16, 55 and 16; 296 in four minutes. The 16 a minute is
   BitPortal asking the block lists again each minute, which stops after ten tries. No longer a runaway.
-- **Not yet seen:** the like-for-like run of BitPortal's soak against the live portal; and the owner's own machine,
-  where the fault was felt.
+- **Like for like, by BitPortal (its PR 341):** the same ten-minute standing-still soak, a desk, nos.lol refused.
+  At kit 0.120.0 on stand-in relays: 156 sockets opened in minute 2 (144 to nos.lol from the item store), 33 to 36
+  REQs every minute without end, listeners 973 rising to 7,153, 8 of 10 checks. At kit 0.122.0 on the live portal,
+  read only, a guest with no key: 38 sockets in minute 1, then none; no REQs after minute 1 but 12 in minute 6, the
+  room's five-minute re-read of the operators' lists; listeners 65 to 65; 10 of 10 checks. The soak is now a check
+  before each release, with a live mode that only reads.
+- **Not yet seen:** the owner's own machine, where the fault was felt.
 
