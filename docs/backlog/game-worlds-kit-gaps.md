@@ -336,3 +336,39 @@ met in play or only read in the source.
 - **The plugin's game skill says less than the kit does** (read):
   `plugins/bitportal-kit/skills/a-game-with-items/SKILL.md:14` says a world can't hear where a shot landed;
   `kit.play.onLanded` is what the gallery is built on. An agent that follows the skill builds the click-only game.
+
+## 2026-12-04: what the Cathedral's graybox met (the worlds session)
+
+A graybox of the owner's cyber cathedral (`docs/plans/worlds-cathedral.md`): a nave of branching columns, glowing
+windows, a stage for the choir, snow outside. Built as a world of ours on kit 0.127.0, on the branch
+`worlds-cathedral-graybox` (`sites/cathedral/src/main.ts`), looked at by `trials/cathedral-look.mjs`. None of it is
+briefed; no names are given.
+
+- **A world can't say what its hall sounds like** (met: there was nothing to write). The owner: "echo/reverb for
+  any sounds".
+  - **Making:** a hall with a five-second tail for footsteps, the kit's cues, people's voices and a choir.
+  - **What a world has:** `kit.sound(cue)` and a `sounds` theme of files. Nothing of the kit's sound itself is
+    handed to a world's code, and people's voices are placed by the page (`packages/sdk/src/presence.ts`), out of a
+    world's reach. So the graybox is silent of any echo.
+  - **Wanted:** acoustics a world declares as data (the plan proposes `acoustics: { tail, early, dark, wet }`),
+    applied by the kit to every sound it plays there, and the same hall handed to a world's own sound (a
+    performance) to play into.
+- **The kit's ringed world can't be left out** (met in play: the picture `cathedral-desk-4-east-window.png`).
+  `environment` can leave out the skyline, the dust and the figures among the stars, and place and size the ringed
+  world; it can't remove it. In a snowy night outside a cathedral's window it hangs in view. **Wanted:**
+  `planet: false`.
+- **What gave the mirror floor, for the next maker** (met; it worked): the kit's ground is an opaque plane at y = 0
+  drawn early (`packages/sdk/src/environment.ts:374`, `renderOrder = -2`). A copy of everything that glows, turned
+  upside down, drawn straight after it with `depthFunc: THREE.GreaterDepth`, no depth written and added light, shows
+  on the floor as a reflection in one pass, at a desk, on a phone and in the made-up headset. It depends on that
+  draw order staying as it is: if the kit moves its ground's order, every such floor goes dark. **Wanted:** that
+  order named as something a world may count on, or a reflection of the kit's own.
+- **A headset's frame count says nothing of a world alone** (met in the trial): the hall is 11 draw calls and about
+  18,000 triangles at a desk and on a phone; in the made-up headset `__nswpTest.drawn()` gave 80 calls and about
+  61,000 triangles, which takes in the kit's own hands, rays, menu button and each eye. The trial prints it and
+  does not judge it. **Wanted:** the count split into the world's and the kit's, so a world can be held to its
+  budget in a headset.
+- **A world's code is not told what device it is building for** (read; not yet met, since the graybox has one level
+  of branching everywhere). `controls.moving()` says how the visitor plays now and changes when a headset goes on;
+  the levels of a generated hall are chosen once, as it is built. **Wanted:** a word at build time for "a phone",
+  "a headset's own browser" and "a desk", or a budget the kit hands a world.
