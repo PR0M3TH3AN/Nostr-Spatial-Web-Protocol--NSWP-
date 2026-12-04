@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The engine script sells as the Three.js kit does** (closed by `SELLING_OPEN`). Its Bag takes `createSelling` on the visitor's own sign-in address, and its presence takes `ownPaid` and `showsBought`. So an engine world's own visitor shows their paid things beside their proofs, and "Show what I bought" turns that off. Before, the script wired no selling, so a paid thing an engine world's visitor held went out without a proof and others drew nothing.
+
 - **Selling a thing of your own: `nswp make-item --price`** (docs/making-an-item.md, "Selling it"; protocol/10-identity.md, "Writing one"; closed by `SELLING_OPEN`).
   - `make-item` takes `--price <sats>` (whole sats, 1 or more), `--days <n>`, `--shop <percent>` and `--terms <file>`, the platform's own signed terms note. The platform, its rate, the selling service and what the maker keeps are read from it, never fixed in the kit. The description gains `sale`; `sign-item` writes its tags with the maker's own share under the signing key.
   - `validate` says the sale as a buyer's kit reads it: "for sale through d011…, 1,000 sats: you keep 82%, a shop that sells it 10%".

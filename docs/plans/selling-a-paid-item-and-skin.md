@@ -178,7 +178,8 @@ section 5.6).
   `member.proofs`), the check before drawing (`createPaidShown`, handed to presence as `paid`), the proof carried
   beside a receipt from the sign-in address (`proof` on `bought` and `receipt`; `selling.own`), and "Show what I
   bought" (`showsBought`, a Bag row). The engine script makes the same check in its own presence, so an engine and
-  Godot are told a thing on someone, or nothing. Tried end to end against the sandbox in
+  Godot are told a thing on someone, or nothing; and its Bag sells on the visitor's own sign-in address, so its own
+  visitor's paid things go to the room beside their proofs, as in the Three.js kit. Tried end to end against the sandbox in
   `trials/proof-in-a-world.mjs`: bought, seen beside its proof, this run's own receipt cancelled, and put away.
 - A person may turn showing their proofs off for themselves (decided in 7.3). Then their kit sends neither the
   `proof:` nor the `hold:` or `wear:` of a paid thing, and nobody sees them holding or wearing it; they still see it
