@@ -69,17 +69,17 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
    - GitHub Pages works only as the site of a repository named `<owner>.github.io`, or on a custom domain, never as a project site at `<owner>.github.io/<repo>/`. From a branch it needs the empty `.nojekyll` the build writes; with GitHub Actions the upload step needs `include-hidden-files: true`, or `/.well-known/` isn't served. It reads neither header file, so the page goes without its content rules and items are only shapes there.
 
    Then set `url` to that address, and `d` and `title`, in `world.json` (see `start-a-world`). Set `d` before step 2. Until the world is online, `npm run check` says the address doesn't answer yet.
-2. **HUMAN: make the key.** It is saved outside the folder, and it is a secret.
+2. **You, when the owner asked for the world to be made ready (else ask them): make the key.** It sends nothing. It is saved outside the folder, named after `d` (`~/.config/nswp/<d>.key`), so `d` is final first; to keep it elsewhere, `NSWP_KEY_FILE` names its path, set again for every command that signs.
    ```sh
    npm run keygen
    ```
-   Do not run this. Do not look for the key file, read it or print it. Tell the owner to back it up: it cannot be recovered, and whoever holds it can speak for the world.
+   Do not look for the key file, read it or print it. Tell the owner where it is and to back it up: it cannot be recovered, and whoever holds it can speak for the world.
 3. **You: take the world's picture.** A world must have one. It needs Google Chrome installed, and it stops while `url` is still the placeholder.
    ```sh
    npm run preview
    ```
    It writes the picture into `previews/` and rewrites `world.json` to name it. List anything about one visitor in the scene's `hideFromPreview`, so it stays out.
-4. **HUMAN: sign.**
+4. **You, when the owner asked for the world to be made ready (else ask them): sign.** It sends nothing.
    ```sh
    npm run sign
    ```

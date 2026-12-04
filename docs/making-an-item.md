@@ -26,6 +26,14 @@ The commands below are written as `nswp`.
    nswp keygen ~/keys/nswp-items.key
    ```
 
+   **No model yet?** `docs/examples/held-item/` has a tiny one to start from:
+   `lantern.glb` (2.9 KB, two parts, its body's colour the holder's to
+   choose) and the script that made it, which needs nothing but Node:
+   `node docs/examples/held-item/make-lantern.mjs`. Copy it and change the
+   shape. A thing that is held is laid out as NSWP-17 measures it ("Where it
+   is held from"): in metres, +y up, its front toward -z, and its origin the
+   middle of its base.
+
 2. **A description from the model.** `make-item` takes a GLB file and writes a
    description:
 
@@ -126,7 +134,8 @@ The commands below are written as `nswp`.
 
 9. **Holding it.** In BitPortal, the Bag tab puts an item in your bag by its
    address (`naddr1…`, as `sign-item` and `nswp address` say it), and "Hold" puts it in your hand in any world whose
-   items rule lets it (`allowed` or `play`, NSWP-17).
+   items rule lets it (`allowed` or `play`, NSWP-17). A guest can do it too, with no sign-in: BitPortal makes every
+   visitor a guest account at their sign-in address, and the bag is that account's.
 
 ## The budget
 
@@ -261,6 +270,9 @@ its Hat row offers them beside the hats already in a bag, and one press puts one
 them: it shows only the dart blaster (the owner's word).
 
 ## Selling it
+
+**Not open yet: nothing in this section can be done today.** Selling is closed in the kit (`SELLING_OPEN`), and the
+sign-in address's half of buying is built and not yet live (NSWP-10). This says how it will go.
 
 To sell it, add its price to the description and sign it as you already do. BitPortal sells it, and pays you at
 each sale. You keep what the platform's terms leave you: 92% at its 8% today. Selling isn't open yet: until the owner

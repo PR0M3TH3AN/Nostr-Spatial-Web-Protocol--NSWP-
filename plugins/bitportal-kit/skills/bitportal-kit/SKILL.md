@@ -59,23 +59,30 @@ Two skills name things newer than 0.110.0: `a-game-with-items` and `controls-in-
 | A game in a world where visitors hold items | `a-game-with-items` |
 | Input for play that works in a headset, at a desk and on a phone | `controls-in-every-mode` |
 
-## The human's steps
+## Making ready, and the human's steps
 
-These are never yours. When you reach one, stop, say plainly that it is the owner's step, and give them the exact command to run themselves.
+**Making ready is yours when the owner asked for it.** Making a key and signing a world or an item send nothing, so you run them when the owner asked for the world or the item to be made ready, and ask first otherwise:
 
 | Step | In a world from the template | With the `nswp` tool directly |
 |---|---|---|
 | Make a key | `npm run keygen` | `node vendor/nswp/nswp-cli.js keygen <key-file>` |
 | Sign a world | `npm run sign` | `node vendor/nswp/nswp-cli.js sign-world <input.json> --key-file <f> --out <file>` |
+| Sign an item | `npm run sign-item -- <input.json>` | `node vendor/nswp/nswp-cli.js sign-item <input.json> --key-file <f> --out <file>` |
+
+The key is named after `d` (`~/.config/nswp/<d>.key`) unless `NSWP_KEY_FILE` names another path, which is then set for every command that signs.
+
+**The human's steps are never yours.** When you reach one, stop, say plainly what will be sent and where, and give the owner the exact command to run themselves:
+
+| Step | In a world from the template | With the `nswp` tool directly |
+|---|---|---|
 | Sign a list of worlds | | `node vendor/nswp/nswp-cli.js sign-list <input.json> --key-file <f> --out <file>` |
-| Sign an item | | `node vendor/nswp/nswp-cli.js sign-item <input.json> --key-file <f> --out <file>` |
 | Publish to relays | `npm run announce -- --yes` | `node vendor/nswp/nswp-cli.js publish <event.json>` |
 | Put the site online | Upload `dist/` to their host. No command is given: how to upload is each host's own | The same |
 | Accept terms | A host's, a relay's or any service's terms are the owner's to accept | The same |
 
 Rules that go with these:
 
-- Never read, print, move or create a key file. The key lives outside the world's folder.
+- Never read, print or move a key file, and make one only with `keygen`, at the path the owner named, outside the world's folder.
 - Never ask for a secret key in chat. If the owner pastes something that starts with `nsec`, stop and tell them it is their secret key and must not be put in any file.
 - Publishing is public and cannot be taken back. A published note can be replaced by a newer one, never removed.
 - Never change `url` or `d` in `world.json` once the world is signed, unless the owner asks for exactly that.
