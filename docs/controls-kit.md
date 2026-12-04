@@ -205,8 +205,10 @@ input.grabbable(mesh, { release: "return" });
   where your page serves the kit's hand files, copied from
   `packages/sdk/assets/hands/` beside it as its sounds are (the reference
   worlds use `"/hands/kit/"`). A Quest's controllers are then drawn as a
-  see-through hand holding a see-through controller, whose fingers follow the
-  trigger, grip and thumb. About 490 KB, fetched on the first Quest
+  see-through hand round a see-through controller's handle, as the owner posed
+  it, whose fingers follow the trigger, grip and thumb; a thing
+  held is put on the hand's palm by its own grip, so its grip is where the
+  real handle is. About 490 KB, fetched on the first Quest
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).

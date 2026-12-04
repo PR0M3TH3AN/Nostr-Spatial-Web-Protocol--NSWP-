@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The visitor's hands round the controller's handle, as the owner posed them** (SDK `assets/hands/hand-left.glb` and `hand-right.glb`, from bitportal-art 4580d36, PR 7; `PROVENANCE.md`; docs/controls-kit.md). The hand now sits round the handle where it stood off beside it, and `fingers-open` is the hand round the controller with the squeeze not pressed. Clip names, joints, triangles and sizes are unchanged. A thing held moves with the palm node 40 mm across in grip space, onto the handle's line, and still points where the controller's ray does: the dart blaster along the ray (0°), its roll about the ray 1.4° (was 4.9°); the lantern still upright. presence's `ownHeld` says where a held thing's grip is in grip space and its roll about the ray, for checks of hand files; trials/held-own-hand.mjs reads them with the kit's files or others (`HANDS`), with pictures from the headset's view.
 ## 0.131.0
 
 - **The kit's plugin, cut for kit 0.131.0** (`plugins/bitportal-kit/`, version 0.131.0): nothing in it changed since kit 0.130.0, so there is nothing new to publish.
