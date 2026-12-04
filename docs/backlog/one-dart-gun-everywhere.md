@@ -25,7 +25,13 @@
   was told this was fixed; it is not, there. With the NSWP builder as one PR ahead of its other kit work: which
   side owns each of the three, the kit's part fixed, an exact ask for BitPortal's, and a trial that fails on that
   picture.
-- **Traced 2026-12-04 (NSWP 1077, sent back once, not merged):** the place was right; the shell's lines were what
+- **Merged 2026-12-04, not live (NSWP 1077, main 7e90edce):** re-sent with a framed world's boxes clipped to its
+  own frame and the lines never lifted past half the view (`SAYS_LIFT_MOST = 0.5`, ui/says-place.ts). The
+  orchestrator's run at that head: the SDK folder 1,412 passed, `trials/held-under-shell.mjs` all passed, its
+  hostile-box case among them; both pictures looked at. On an upright phone under a client's menu the count, the
+  sight, Reload and Fire are clear and the bar reads the main place, Home, Join. Still to come: a release, then
+  the owner's own phone.
+- **Traced 2026-12-04 (NSWP 1077, sent back once):** the place was right; the shell's lines were what
   hid the gun, since the kit lifts lines above thumb buttons it finds in its own page and under a shell the
   buttons are in the framed world's page. The fix: a world says its buttons (`buttons`, at most eight boxes) and
   the client's lines stand above them. Sent back because, as written, a framed world could move the client's
