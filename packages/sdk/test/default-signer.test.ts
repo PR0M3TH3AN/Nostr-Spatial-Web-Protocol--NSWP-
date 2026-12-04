@@ -19,7 +19,7 @@ describe("where a visitor signs in, by how they came", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    configure({ defaultSigner: null });
+    configure({ defaultSigner: null, trustedClients: null });
   });
 
   it("offers nobody a signer where the world names none", () => {
@@ -31,17 +31,26 @@ describe("where a visitor signs in, by how they came", () => {
     expect(arrival.signer()).toBe("https://signin.example/");
   });
 
-  it("keeps to their client's word for someone a client brought", () => {
-    configure({ defaultSigner: "https://signin.example/" });
+  // A client the page names (`trustedClients`): an arrival's word for where to sign in is believed only from one
+  // (protocol/03-arrival.md, "What a page believes of an arrival"; signer-place.test.ts has the rest).
+  it("keeps to their client's word for someone a client brought, where the page names that client", () => {
+    configure({ defaultSigner: "https://signin.example/", trustedClients: ["https://client.example", "https://theirs.example"] });
     kept.set("nswp:return-airlock", "https://client.example/go/");
     kept.set("nswp:signer", "https://theirs.example/");
     expect(arrival.signer()).toBe("https://theirs.example/");
   });
 
-  it("gives a client that named none its own way, not the world's", () => {
-    configure({ defaultSigner: "https://signin.example/" });
+  it("gives a client that named none its own way, not the world's, where the page names that client", () => {
+    configure({ defaultSigner: "https://signin.example/", trustedClients: ["https://client.example"] });
     kept.set("nswp:return-airlock", "https://client.example/go/");
     expect(arrival.signer()).toBeUndefined();
+  });
+
+  it("from a client the page doesn't name, offers the world's own, whatever the arrival said", () => {
+    configure({ defaultSigner: "https://signin.example/" });
+    kept.set("nswp:return-airlock", "https://client.example/go/");
+    kept.set("nswp:signer", "https://theirs.example/");
+    expect(arrival.signer()).toBe("https://signin.example/");
   });
 
   it("takes only an https address, and none at all when told so", () => {

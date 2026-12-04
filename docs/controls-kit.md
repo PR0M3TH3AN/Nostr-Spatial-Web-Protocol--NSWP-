@@ -608,12 +608,22 @@ the view: their picture and name under "Signed in as", for a few seconds, and
 that fills that card in its own room (`card` on the section) gets the same
 badge. Nothing is shown to a guest who never signed in.
 
+**Whose sign-in.** A page offers a sign-in only at an address it names: its
+own signer (`configure({ defaultSigner })`, `"signer"` in a world's files), or
+a client's on its own default Airlock's site, or on a site it names with
+`configure({ trustedClients: ["https://beta.client.example"] })` (empty unless
+you set it). An arrival's word for any other address is dropped and the page
+offers its own, and a page that names no signer frames none
+(protocol/03-arrival.md, "What a page believes of an arrival"). The same list
+decides whether an arrival's main place is offered. `NSWP.start` takes
+`trustedClients` too.
+
 A signer that was named and says nothing is loaded once more by the kit
 before anyone is told. After that the row reads "bitlogin.network didn't
 answer. Press to ask again", and a press does (`signer.retry()`).
 
 ```js
-const signer = worldSigner();        // the page's one signer: where the visitor's client said, or beside its Airlock
+const signer = worldSigner();        // the page's one signer: its own, or a client's this page names; none where it offers none
 // or, for a site that isn't a world: createWorldSigner({ at: { signer, window } })
 signer.state;                        // "none" (no client offers one), "locked", "unlocked"
 signer.onChange(() => {});

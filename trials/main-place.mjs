@@ -38,9 +38,11 @@ mkdirSync(SHOTS, { recursive: true });
 const open = async (device, main) => {
   const phone = device === "phone";
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
-  await ctx.addInitScript(() => {
-    window.__nswpTrial = { gate: true };
-  });
+  // The stand-in client is named by the page (its trial word, on this machine only): a page believes an arrival's
+  // main place only from a client it names.
+  await ctx.addInitScript((client) => {
+    window.__nswpTrial = { gate: true, trustedClients: [client] };
+  }, CLIENT);
   if (!phone) await ctx.addInitScript(() => {
     const media = window.matchMedia.bind(window);
     window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
@@ -109,6 +111,10 @@ try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
     try {
       await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+      // Here the world's own site stands in for its client: named by the page, as above.
+      await ctx.addInitScript((client) => {
+        window.__nswpTrial = { trustedClients: [client] };
+      }, WORLD);
       const here = { title: "Cyberspace", url: `${WORLD}/` };
       const inner = `${WORLD}/#nswp=${core.encodeArrival({ airlock: `${WORLD}/go/`, main: here })}`;
       await ctx.route("**/*", (route) => {

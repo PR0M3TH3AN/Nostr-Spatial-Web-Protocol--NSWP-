@@ -68,6 +68,8 @@ let defaultAirlock: string | undefined;
 let defaultSigner: string | undefined;
 /** The main place this world offers a visitor no client brought: its home client's (protocol/03-arrival.md, "The main place"). */
 let defaultMain: MainPlace | undefined;
+/** The sites of clients this page names itself, beyond its own signer's and its default Airlock's (`configure({ trustedClients })`). */
+let trustedClients: string[] = [];
 let cached: { context: Arrival | null; warnings: Issue[] } | undefined;
 
 export function configure(opts: {
@@ -84,6 +86,13 @@ export function configure(opts: {
    * address on the site of `defaultAirlock`. Null for none.
    */
   defaultMain?: { title: string; url: string } | null;
+  /**
+   * The sites of clients this page names, whose word in an arrival it believes for a sign-in address and a main place's
+   * name, beside its own signer's site and its default Airlock's (protocol/03-arrival.md, "What a page believes of an
+   * arrival"). https addresses; each is taken as its site. Empty unless a page sets it: a trial's stand-in, or a
+   * client's second address (a beta), named by the page and never by an arrival. Null for none.
+   */
+  trustedClients?: readonly string[] | null;
 }): void {
   if (opts.defaultAirlock !== undefined) {
     const chk = checkDestination(opts.defaultAirlock);
@@ -105,6 +114,38 @@ export function configure(opts: {
       defaultSigner = opts.defaultSigner;
     }
   }
+  if (opts.trustedClients !== undefined) {
+    const sites = (opts.trustedClients ?? []).map((a) => {
+      const chk = checkDestination(a);
+      if (!chk.ok) throw new Error(`nswp-sdk: trustedClients must be https addresses (${chk.error.code})`);
+      return new URL(chk.value.url).origin;
+    });
+    trustedClients = [...new Set(sites)];
+  }
+}
+
+/**
+ * Whether this page names the site of `address` itself: its own signer's, its default Airlock's, or a client's in
+ * `trustedClients`. An arrival is written by a link, and anyone can write a link: what it says of where to sign in, or
+ * of a main place's name, is believed only from a site the page names (protocol/03-arrival.md, "What a page believes
+ * of an arrival").
+ */
+export function namedHere(address: string | null | undefined): boolean {
+  if (!address) return false;
+  let site: string;
+  try {
+    site = new URL(address).origin;
+  } catch {
+    return false;
+  }
+  const own = [defaultSigner, defaultAirlock].flatMap((a) => {
+    try {
+      return a ? [new URL(a).origin] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [...own, ...trustedClients].includes(site);
 }
 
 function session(): Storage | null {
@@ -284,9 +325,12 @@ export const arrival = {
    */
   signer(): string | undefined {
     try {
+      // Each by itself, and only from a site this page names (`namedHere`): any other address an arrival gives for
+      // signing in is dropped, and the page goes on with its own.
       const named = session()?.getItem(SIGNER_KEY);
-      if (named) return named;
-      if (session()?.getItem(RETURN_KEY)) return undefined;
+      if (named && namedHere(named)) return named;
+      const back = session()?.getItem(RETURN_KEY);
+      if (!named && back && namedHere(back)) return undefined;
     } catch {
       /* storage may be unavailable: then nobody brought them, as far as can be told */
     }
@@ -301,11 +345,13 @@ export const arrival = {
   mainPlace(): MainPlace | undefined {
     try {
       const kept = session()?.getItem(MAIN_KEY);
-      if (kept) {
-        const main = readMainPlace(JSON.parse(kept) as unknown, session()?.getItem(RETURN_KEY) ?? undefined);
+      const back = session()?.getItem(RETURN_KEY) ?? undefined;
+      // Believed only from an Airlock on a site this page names (`namedHere`): from any other, no main place is offered.
+      if (kept && back && namedHere(back)) {
+        const main = readMainPlace(JSON.parse(kept) as unknown, back);
         if (main) return main;
       }
-      if (session()?.getItem(RETURN_KEY)) return undefined;
+      if (back) return undefined;
     } catch {
       /* storage may be unavailable: then nobody brought them, as far as can be told */
     }
