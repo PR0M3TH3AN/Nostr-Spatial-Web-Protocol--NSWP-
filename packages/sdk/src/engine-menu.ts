@@ -100,7 +100,7 @@ const meet = (c: Controls): KeptMenu => {
       musicAbove = on;
       sounds?.stepBack(on);
     },
-    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true }),
+    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
     help: () => helpSaid,
     // The engine does the going: it may have a headset session to end first.
     home: () => tell({ type: arrival.atHome() ? "doors" : "home" }),
@@ -336,6 +336,8 @@ export function menu(options?: string): string {
     seed: title,
     ...(typeof o.kit === "string" && o.kit ? { kit: o.kit } : {}),
     ...(o.sounds && typeof o.sounds === "object" ? { theme: o.sounds as SoundTheme } : {}),
+    // What the place sounds like as a room, as a world.json says it: its echo (core `cleanAcoustics`).
+    ...(o.acoustics !== undefined ? { acoustics: o.acoustics } : {}),
   }));
   addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
   s.stepBack(musicAbove);

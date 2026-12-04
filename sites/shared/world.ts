@@ -66,6 +66,12 @@ export interface WorldKit {
    */
   sound(cue: "grab" | "drop" | "notice" | "press" | "land"): void;
   /**
+   * Change what the place sounds like as a room, as the visitor goes from one part of it to another: a nave's long
+   * echo, a crypt's short one, none outside. `acoustics` as a world.json says it (`{ reverb: { decay, wet, predelay,
+   * tone, way } }`), or null for a dry room. What was ringing fades out as the new room begins.
+   */
+  acoustics(acoustics: unknown): void;
+  /**
    * This world's scores (protocol/15-scores.md), where it names boards in its configuration; null where it names
    * none. `scores.record(board, score)` keeps a visitor's best on the device. Posting it is theirs to do, from
    * the Scores tab the kit adds to the menu.
@@ -133,6 +139,13 @@ export interface WorldConfig {
    * music or null for none. Whatever it doesn't name keeps the kit's default.
    */
   sounds?: SoundTheme;
+  /**
+   * What this place sounds like as a room: `acoustics` from its world.json, such as
+   * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
+   * voices of the people in it are heard with that echo; the visitor's own music and the menu's sounds stay dry, and
+   * the visitor may turn it off ("Room echo"). Left out, a dry room.
+   */
+  acoustics?: unknown;
   /** False where this world wants no music shared between visitors. Each still hears their own. */
   sharedMusic?: boolean;
   /**
@@ -505,7 +518,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // is a file of this build's own, fetched only then, so a world whose client draws it never fetches it.
   // What this world says of the things every place has and only it can run (the description's `state`). Each is
   // filled in further down, as the part that runs it starts: asked before then, it isn't so.
-  const facts: { room?: () => MenuState["room"]; named?: () => boolean; guest?: () => boolean; signIn?: () => MenuState["signIn"]; holding?: () => string; items?: ItemsRule; hum?: () => boolean } = {};
+  const facts: { room?: () => MenuState["room"]; named?: () => boolean; guest?: () => boolean; signIn?: () => MenuState["signIn"]; holding?: () => string; items?: ItemsRule; hum?: () => boolean; echo?: () => boolean } = {};
   // The visitor's own music, playing in the client's page above: this world's own steps back while it does. It may
   // be said before this world's sounds are made, so it is kept until they are.
   let musicAbove = false;
@@ -525,6 +538,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       holding: facts.holding?.() ?? "",
       ...(facts.items ? { items: facts.items } : {}),
       hum: facts.hum?.() ?? false,
+      echo: facts.echo?.() ?? false,
     }),
     // The client's own "Sign out here" was pressed: what signs for them here is locked, and they are a guest again.
     signOut: () => {
@@ -581,11 +595,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const gateRows = gate ? addGateControls(controls, gate, { presenting: () => renderer.xr.isPresenting, here: () => presence?.session?.members.flatMap((m) => (m.identity ? [m.identity] : [])) ?? [], follows: () => worldPeople().follows() }) : null;
   // Sound: the kit's cues unless this world names its own, the place's music, and the visitor's own. Their volumes
   // are theirs, kept for this site.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds } });
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}) });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   addSoundControls(controls, sounds, { quiet: (cue) => above.has && MENU_CUES.includes(cue) });
   facts.hum = () => sounds.hasHum;
+  facts.echo = () => !!sounds.room.reverb;
   stepBack = (on) => sounds.stepBack(on);
   stepBack(musicAbove);
   hooks.sounds = sounds;
@@ -698,6 +713,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     head,
     controls,
     alloy,
+    acoustics(acoustics) {
+      sounds.setAcoustics(acoustics);
+    },
     sound(cue) {
       sounds.play(cue);
       state.sounded = [...((state.sounded as string[] | undefined) ?? []), cue].slice(-12);

@@ -724,6 +724,25 @@ export function createPresence(d: PresenceOptions): Presence {
   const changed = () => d.onChange?.();
   const listener = new THREE.AudioListener();
   d.camera.add(listener);
+  // The voices of the people here are heard in the place's room, with its echo, where it has one (room-echo.ts, the
+  // world's `acoustics`): a choir in a cathedral rings as its stone would have it. In a dry room they go straight out,
+  // as they always have. Only where the room is in this same sound context: one in another can't be joined to.
+  let voicesInRoom = false;
+  const placeVoices = () => {
+    const room = d.sounds?.room;
+    const want = !!room?.reverb && room.input.context === listener.context;
+    if (want === voicesInRoom) return;
+    voicesInRoom = want;
+    const out = listener.getInput();
+    try {
+      out.disconnect();
+    } catch {
+      /* not joined to anything yet */
+    }
+    out.connect(want ? room!.input : ((listener.getFilter() as AudioNode | null) ?? listener.context.destination));
+  };
+  placeVoices();
+  d.sounds?.onChange?.(() => placeVoices());
 
   // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
   // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
