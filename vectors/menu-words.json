@@ -2563,6 +2563,61 @@
       }
     },
     {
+      "name": "has_a_look",
+      "word": {
+        "nswp": "menu",
+        "has": true,
+        "v": 1,
+        "settings": {},
+        "look": "{\"s\":\"guest-word-look\",\"light\":\"#47f561\"}",
+        "avatar": "naddr1qqrkgetxv96kcaqzyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdg022ufs"
+      },
+      "expect": {
+        "what": "has",
+        "has": true,
+        "v": 1,
+        "settings": {},
+        "look": "{\"s\":\"guest-word-look\",\"light\":\"#47f561\"}",
+        "avatar": "naddr1qqrkgetxv96kcaqzyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdg022ufs"
+      }
+    },
+    {
+      "name": "has_plain",
+      "word": {
+        "nswp": "menu",
+        "has": true,
+        "v": 1,
+        "settings": {},
+        "look": null,
+        "avatar": null
+      },
+      "expect": {
+        "what": "has",
+        "has": true,
+        "v": 1,
+        "settings": {},
+        "look": null,
+        "avatar": null
+      }
+    },
+    {
+      "name": "has_an_unreadable_look",
+      "word": {
+        "nswp": "menu",
+        "has": true,
+        "v": 1,
+        "settings": {},
+        "look": "not a look",
+        "avatar": "naddr1qq8x27rpd4cxcefdd46hxet4d5q3xamnwvaz7tmjv4kxz7fwv4uxzmtsd3jsygqpk5msuwtcgvqu8c68kqfsyehtkqzut3s5r0jc9cevmf7rvu59ccpsgqqqjx6qpfzls0"
+      },
+      "expect": {
+        "what": "has",
+        "has": true,
+        "v": 1,
+        "settings": {}
+      }
+    },
+    {
       "name": "has_no_version",
       "word": {
         "nswp": "menu",

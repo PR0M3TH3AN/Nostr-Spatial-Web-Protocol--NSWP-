@@ -37,7 +37,8 @@ describe("arriving still among people", () => {
     const at = src.indexOf("const heard = open ? await microphone() : false;");
     expect(at).toBeGreaterThan(0);
     // Opened only on this page's own record (a refresh), or the client's word from its own record: never the arrival's `mic`.
-    expect(src).toMatch(/const word = carried\.from === "there" \? await clientRoomWord\(namedHere\) : null;\n\s*const open = carried\.mic \|\| word\?\.mic === true;/);
+    // The client's word is waited for before the join, so they join as they will be seen (the look it says).
+    expect(src).toMatch(/const word = carried\.from === "there" \? await clientRoomWord\(namedHere\) : null;\n\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n\s*const open = carried\.mic \|\| word\?\.mic === true;/);
     expect(src.indexOf("if (heard) refresh();", at)).toBeGreaterThan(at);
     expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(carriedWords(", at));
   });
