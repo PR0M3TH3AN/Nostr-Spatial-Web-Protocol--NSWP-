@@ -62022,7 +62022,7 @@ if (fuv.x <= 1.0) {
     "bl-files"
   ];
   var ASKS_FIRST = "bl-asks";
-  var VISITORS_ROWS = ["back", "home", "go-home", "doors", "list"];
+  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
   var rowOf = (item, onBar) => ({
