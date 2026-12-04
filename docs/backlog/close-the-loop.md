@@ -136,7 +136,12 @@ tab signs out). A loop that leads a stranger into those is not closed.
   good `announce` prints; "Not open yet" on selling; the plugin's README; `docs/README.md` telling guides from
   working notes; three wrong lines put right), and BitPortal's 2 and 18 (BitPortal 354, tried on a preview at
   the host: Cyberspace's own page and title, readable without a browser; the line on `/doors/` and
-  `/publish/`). **Still open:** 15 and 16 (tooling), and stop 1. After those, a second walk by a fresh walker.
+  `/publish/`). Then stops 15 and 16 (template 209: `npm run look -- --hold <name>` takes a picture with a tried
+  item in hand, which the orchestrator ran on the example lantern and looked at; a tried item stands in for an
+  offered one on the builder's own machine; and the Bag is there under `npm run dev` while something is tried,
+  a fault of stop 12's own fix). **27 of the 28 are closed and merged; the last guide ones go live with the
+  next release. Still open:** stop 1 (`bitblocks.network` has no "Make a world" link). The account of the link
+  faults the walk's stop 12 led to is `docs/plans/what-a-page-believes-of-a-link.md`.
 - **Stage B: the owner's yes, 2026-12-04** ("Yes please continue as you recommend", to the orchestrator's
   recommendation to host the stranger's world on a free address and announce it to the live relays). The host
   and address, chosen as the start page's table has it: Vercel, `https://the-tide-clock.vercel.app/`, a new
