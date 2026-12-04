@@ -256,6 +256,12 @@ the same way. The orchestrator says what is live.
     the safe answer. It is recommended only with its reason and what the
     visitor loses each time, and only after asking whether open by default
     with a switch would do.
+    - **User experience comes first** (the owner, 2026-12-04, after correcting the same habit four times in a day:
+      "please try to remember this. User experience is most important."). Every design answer and every
+      recommendation begins from what the visitor meets and whether it is the smoothest it can be. One that says
+      "asked once per world", "off by default", "held until pressed" or "capped" for privacy's sake is written
+      again as working by default, with its privacy cost said to him as a plain sentence and not built as a
+      restriction.
     - **Nothing a visitor already chose is asked again world by world** (the owner, 2026-12-04, after the
       orchestrator proposed a yes for each stranger's world before it was handed the microphone: "Bitportal is 1
       place. … if a user turns on their mic, it should not matter what world they go to. The wanted their mic on. So
