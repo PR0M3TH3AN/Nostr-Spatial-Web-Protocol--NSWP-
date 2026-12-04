@@ -13,7 +13,8 @@
     "./menu-above": "./src/menu-above.ts",
     "./bag": "./src/bag-entry.ts",
     "./terminal": "./src/terminal.ts",
-    "./keep-open": "./src/keep-open.ts"
+    "./keep-open": "./src/keep-open.ts",
+    "./music": "./src/music.ts"
   },
   "peerDependencies": {
     "three": ">=0.170.0"
