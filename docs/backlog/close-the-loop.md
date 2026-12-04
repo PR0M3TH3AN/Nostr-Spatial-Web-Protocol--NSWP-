@@ -102,7 +102,10 @@ tab signs out). A loop that leads a stranger into those is not closed.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
-  today; with BitPortal as its own small PR.
+  today; with BitPortal as its own small PR. **Merged 2026-12-04, not live** (BitPortal 345): the line is said
+  1.2 s after arriving, since a said line goes up to the shell at once and the new title up to 400 ms later (the
+  orchestrator's first reading of the cause, the order of two statements, was wrong); its trial now holds the
+  block lists unanswered until inside, so it is met on purpose (32 of 32 in the orchestrator's run at load 30).
 
 ## It must not
 
