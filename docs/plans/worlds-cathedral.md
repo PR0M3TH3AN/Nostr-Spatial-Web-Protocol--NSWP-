@@ -118,10 +118,32 @@ A great stone church: a long tail, darker as it goes.
   from those numbers (no file to fetch), and every sound it plays in that world goes through it: its own cues,
   footsteps, the voices of people in the room, a visitor's own music. And it hands the hall to a world's own sound
   (a performance) as something to play into, so the choir is in the same hall as the footsteps.
-- **Today a world cannot do this.** Its code is given `kit.sound(cue)` and nothing of the kit's sound itself; the
+- **On kit 0.128.0 a world cannot do this.** Its code is given `kit.sound(cue)` and nothing of the kit's sound itself; the
   voices are placed by the page, out of a world's reach. This is a kit gap, with this hall as the incident, to be
   written in `docs/backlog/game-worlds-kit-gaps.md` when the graybox meets it. The orchestrator has asked the NSWP
   builder what a world can give today.
+
+### The hall's numbers, against the builder's room bus (2026-12-04)
+
+The NSWP builder has written what this section asked for, and it is with the orchestrator for review, not on main:
+a world's echo on every sound, declared in world.json as `"acoustics": { "reverb": { "decay", "wet", "predelay",
+"tone", "way" } }`, each bounded; `kit.acoustics(…)` to change it as the visitor walks; and `kit.audio = { context,
+music, effects }` for a world's own sound, which is what a choir plays into. So the proposal above gives way to
+that shape, and these are the hall's numbers for it, to be set by ear once it can be heard:
+
+| Where | decay | wet | predelay | tone | Why |
+|---|---|---|---|---|---|
+| **The nave and aisles** (the world.json's own) | 5 s | 0.33 | 80 ms | dark | a great stone church: the first return is from a wall 14 m off, and the highs go first |
+| **The front, from the last pew to the stage** (`kit.acoustics` as the visitor comes into it) | 4 s | 0.26 | 40 ms | a little brighter | near the choir the voices themselves are heard, and the hall behind them |
+| **Seated in a pew** | as the nave | | | | where most listening is done; nothing changes on sitting |
+
+- **One change only, and a slow one:** between the nave's and the front's, over about a second, at the line where
+  the pews end (z = -7). A hall is one room; it should never be heard to switch.
+- **`tone` and `way`:** I have the words and not their values or bounds; "dark" and "a little brighter" are to be
+  turned into the builder's numbers when the piece is on main.
+- **The choir** goes into `kit.audio.music` (each singer's own source at its own place, then the hall), so it is in
+  the same room as a visitor's footsteps (`effects`) and the people beside them.
+- **Until it is on main** the graybox declares nothing and is heard dry.
 
 ## Outside
 
