@@ -30,6 +30,7 @@ import type { Controls } from "./ui/model.js";
 import { meaningBindings } from "@nswp/core";
 import { currentForm } from "./form.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
+import { addViewCover } from "./view-covers.js";
 
 export interface ItemControlsOptions {
   /** What is in play now (`presence.play`), or null in a world with no items. */
@@ -161,6 +162,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   if (typeof document !== "undefined") document.addEventListener("pointerlockchange", onLock);
   if (typeof addEventListener === "function") addEventListener("keydown", onKey);
   refresh();
+  // The thumb buttons over the view: the kit's own, so what the visitor holds keeps clear of them (view-covers.ts).
+  const stopCover = addViewCover(() => thumbs.info().buttons.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
   return {
     refresh,
     tap(ray, heldMs, pointerType) {
@@ -179,6 +182,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     dispose() {
       if (watching) clearInterval(watching);
       stopSignals();
+      stopCover();
       thumbs.dispose();
       controls.remove("item-thumbs");
       o.dom?.removeEventListener("mousedown", onDown);

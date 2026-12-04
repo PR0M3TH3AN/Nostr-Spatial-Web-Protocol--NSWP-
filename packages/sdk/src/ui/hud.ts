@@ -40,6 +40,7 @@ import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } fr
 import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
+import { addViewCover } from "../view-covers.js";
 
 export interface Hud {
   /** The element on the page. */
@@ -2165,6 +2166,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   setTimeout(() => host.classList.remove("arriving"), 1200);
   draw();
 
+  let stopCover = () => {};
   const hud: Hud = {
     element: host,
     get tab() {
@@ -2234,8 +2236,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) removeEventListener(type, onTouch, watching);
       hold.cancel();
       host.remove();
+      stopCover();
     },
   };
+  // What the bar covers of the view, at its foot: the kit's own, so what the visitor holds keeps clear of it with nothing
+  // for the page to pass (view-covers.ts). What comes and goes over the view (a hint, the words about what is pointed
+  // at) is let be.
+  stopCover = addViewCover(() => (typeof innerHeight === "number" ? hud.bounds().filter((b) => b.y + b.height >= innerHeight - 24) : []), "bar");
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };
