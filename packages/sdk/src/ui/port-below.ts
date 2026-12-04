@@ -435,7 +435,15 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     const f = frame.getBoundingClientRect();
     if (!(f.width > 0 && f.height > 0)) return [];
     const scale = frame.offsetWidth > 0 ? f.width / frame.offsetWidth : 1;
-    return boxes.map((b) => ({ x: f.left + b.x * scale, y: f.top + b.y * scale, width: b.width * scale, height: b.height * scale }));
+    // Each clipped to the frame's own rectangle in this page: a world speaks only for pixels it draws. One that clips to
+    // nothing is dropped.
+    return boxes.flatMap((b) => {
+      const x0 = Math.max(f.left, f.left + b.x * scale);
+      const y0 = Math.max(f.top, f.top + b.y * scale);
+      const x1 = Math.min(f.right, f.left + (b.x + b.width) * scale);
+      const y1 = Math.min(f.bottom, f.top + (b.y + b.height) * scale);
+      return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }] : [];
+    });
   }, "buttons");
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);

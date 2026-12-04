@@ -41,6 +41,9 @@ import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
+import { saysLift } from "./says-place.js";
+/** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
+export { SAYS_LIFT_MOST } from "./says-place.js";
 
 export interface Hud {
   /** The element on the page. */
@@ -2254,20 +2257,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // The lines said over the bar keep clear of an item's thumb buttons, and so of what is held under them, its count
   // and its sight (the owner, 2026-12-03: "hidden behind the HUB bar"; BitPortal measured three lines said over Reload,
   // half of Fire and the count). Where they fit beside the buttons they stay where they are; where they don't, they
-  // stand above them. Looked at a few times a second, as the buttons come and go.
+  // stand above them, never higher than half the view (`SAYS_LIFT_MOST`, ui/says-place.ts): the buttons can be a framed
+  // world's, and a world's word never takes the client's lines out of sight. Looked at a few times a second, as the
+  // buttons come and go.
   let saysPlace = "";
   const keepSaysClear = () => {
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-    const buttons = viewCovers(["buttons"]);
-    let place = "";
-    if (buttons.length) {
-      const left = Math.min(...buttons.map((b) => b.x));
-      const top = Math.min(...buttons.map((b) => b.y));
-      const from = says.getBoundingClientRect().left || 12;
-      const wide = Math.min(innerWidth * 0.8, 360);
-      // Beside them where the lines fit as they are; else above them, the whole width they have.
-      if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
-    }
+    const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+    const place = lift === null ? "" : `${lift}`;
     if (place === saysPlace) return;
     saysPlace = place;
     says.style.bottom = place ? `${place}px` : "";

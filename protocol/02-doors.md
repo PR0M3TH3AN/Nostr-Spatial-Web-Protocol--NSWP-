@@ -623,7 +623,12 @@ Plain data. Nothing in it is run, and every word is shown as text.
   world's page, from its top left. A client keeps the lines it says over the
   view clear of them, standing above them where they don't fit beside, as the
   world's own menu does: below them is what the visitor holds, its count and
-  its sight. Left out while there are none.
+  its sight. Left out while there are none. A world speaks only for what it
+  draws, and its words are never trusted to move the client's own: a client
+  clips each box to the world's frame, dropping one that falls outside it,
+  and never moves its lines out of the lower half of the view for them. Where
+  clearing the buttons would take the lines higher, they stay where they
+  always stand.
 
 **The bar.** A client lays its bar out as a world's own bar is laid out, in
 one order everywhere. The place's own keys come first: the main place, Home

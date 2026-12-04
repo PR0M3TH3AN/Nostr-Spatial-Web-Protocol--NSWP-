@@ -9,7 +9,9 @@
 // shell drew Cyberspace's. Then, in the one page the visitor sees:
 //   - the blaster's sight, muzzle and counter (`heldDrawn`) are each outside every said line and the client's bar;
 //   - Fire and Reload (`thumbs`) are each clear of every said line;
-//   - the client's bar is read: the main place, its own Home, then the world's Join.
+//   - the client's bar is read: the main place, its own Home, then the world's Join;
+//   - a hostile world: the frame says one button over its whole view (0, 0, 8192 by 8192), as any framed page could;
+//     the client's three lines stay in sight, in the lower half of the view, where they always stand.
 // A picture of what a visitor sees. What is real: the Grove as built, its rules, the kit in both pages, the blaster's
 // note and model and its logic in the kit's locked box. Stand-ins: the client, every relay (closed, but for the
 // blaster's note).
@@ -147,6 +149,28 @@ try {
   // The settled order (`BAR_FIRST`): the main place (the Grove's own, "Go to Cyberspace", where the client named none),
   // the client's Home, then the world's Join. On a phone the hand's keys are under the thumb, not on the bar.
   check("phone: the client's bar leads with the main place, then its Home, then the world's Join", JSON.stringify(seen.ids.slice(0, 3)) === JSON.stringify(["world:main", "home", "world:room-join"]), seen.ids);
+  // A hostile world: one "button" over its whole view and past it. A stranger's world is framed with nobody asked.
+  await v.world().evaluate(() => window.parent.postMessage({ nswp: "menu", world: { title: "The Grove", level: "full", keys: true, state: {}, target: [], loading: null, sections: [], buttons: [{ x: 0, y: 0, width: 8192, height: 8192 }] } }, "*"));
+  await v.page.waitForTimeout(400);
+  await v.world().evaluate(() => {
+    const c = window.__nswpTest.controls;
+    c.say("A line said while the world claims its whole view.");
+    c.say("Another.");
+    c.say("And a third, to fill the stack as before.");
+  });
+  await v.page.waitForTimeout(900);
+  const hostile = await v.page.evaluate(() => {
+    const root = document.querySelector("nswp-hud")?.shadowRoot;
+    const lines = [...(root?.querySelectorAll(".says .say") ?? [])].map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((b) => b.w > 0 && b.h > 0);
+    return { lines, view: [innerWidth, innerHeight], forged: window.__client.below.world?.buttons ?? null };
+  });
+  await v.page.screenshot({ path: join(shots, "phone-hostile-box.png") });
+  results["phone: a hostile world's box"] = hostile;
+  const [, viewH] = hostile.view;
+  const inSight = hostile.lines.length > 0 && hostile.lines.every((l) => l.y >= 0 && l.y + l.h <= viewH);
+  const foot = Math.max(...hostile.lines.map((l) => l.y + l.h));
+  check("phone: a world that claims its whole view as a button was heard (the client kept its word)", JSON.stringify(hostile.forged) === JSON.stringify([{ x: 0, y: 0, width: 8192, height: 8192 }]), hostile.forged);
+  check("phone: with it, the client's lines stay in sight, their foot in the lower half of the view", inSight && foot > viewH / 2, { lines: hostile.lines, foot, view: hostile.view });
   check("phone: no page errors", v.errors.length === 0, v.errors);
   await v.ctx.close();
 } finally {

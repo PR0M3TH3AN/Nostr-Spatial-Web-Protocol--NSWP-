@@ -62483,6 +62483,19 @@ if (fuv.x <= 1.0) {
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
 
+  // packages/sdk/src/ui/says-place.ts
+  var SAYS_LIFT_MOST = 0.5;
+  function saysLift(buttons, view2, from) {
+    if (!buttons.length || !(view2.h > 0)) return null;
+    const left = Math.min(...buttons.map((b) => b.x));
+    const top = Math.min(...buttons.map((b) => b.y));
+    const wide = Math.min(view2.w * 0.8, 360);
+    if (left - from - 8 >= wide) return null;
+    const lift = Math.ceil(view2.h - top + 8);
+    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * SAYS_LIFT_MOST) return null;
+    return lift;
+  }
+
   // packages/sdk/src/ui/hud.ts
   var T = MARK3.tile;
   var A = MARK3.arch;
@@ -64271,15 +64284,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let saysPlace = "";
     const keepSaysClear = () => {
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-      const buttons = viewCovers(["buttons"]);
-      let place = "";
-      if (buttons.length) {
-        const left = Math.min(...buttons.map((b) => b.x));
-        const top = Math.min(...buttons.map((b) => b.y));
-        const from = says.getBoundingClientRect().left || 12;
-        const wide = Math.min(innerWidth * 0.8, 360);
-        if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
-      }
+      const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+      const place = lift === null ? "" : `${lift}`;
       if (place === saysPlace) return;
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";

@@ -5,6 +5,7 @@ import { resetSettings } from "../src/settings.js";
 import { barInOrder, createControls } from "../src/ui/model.js";
 import { portBelow, WORLDS } from "../src/ui/port-below.js";
 import { addViewCover, viewCovers } from "../src/view-covers.js";
+import { SAYS_LIFT_MOST, saysLift } from "../src/ui/says-place.js";
 
 /**
  * The dart blaster under a client's menu on an upright phone (docs/backlog/one-dart-gun-everywhere.md, "Not so under a
@@ -102,10 +103,51 @@ describe("a client keeps its lines clear of the buttons the world draws", () => 
     half.dispose();
   });
 
+  it("clipped to the frame: a world speaks only for pixels it draws; a box wholly outside its frame is dropped", () => {
+    // The frame is set in 20 from the left and 50 from the top, 390 by 844, in a wider page.
+    const at = { left: 20, top: 50, width: 390, height: 844 };
+    const outside = client([{ x: 500, y: 100, width: 60, height: 60 }], { at });
+    expect(viewCovers(["buttons"])).toEqual([]);
+    outside.dispose();
+    const half = client([{ x: 350, y: 800, width: 80, height: 80 }], { at });
+    expect(viewCovers(["buttons"])).toEqual([{ x: 370, y: 850, w: 40, h: 44 }]);
+    half.dispose();
+  });
+
+  it("a world's box over its whole view is clipped to its frame, and the client's lines stay where they always stand", () => {
+    const hostile = client([{ x: 0, y: 0, width: MENU_LIMITS.covers, height: MENU_LIMITS.covers }]);
+    expect(viewCovers(["buttons"])).toEqual([{ x: 0, y: 0, w: 390, h: 844 }]);
+    expect(saysLift(viewCovers(["buttons"]), { w: 390, h: 844 }, 12)).toBeNull();
+    hostile.dispose();
+  });
+
   it("none where the world says none", () => {
     const below = client(undefined);
     expect(viewCovers(["buttons"])).toEqual([]);
     below.dispose();
+  });
+});
+
+describe("how high a menu's lines may go to clear the buttons, in every page", () => {
+  const VIEW = { w: 390, h: 844 };
+  const box = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x, y: b.y, w: b.width, h: b.height });
+
+  it("just above the highest button, where the lines don't fit beside them", () => {
+    expect(saysLift([box(FIRE), box(RELOAD)], VIEW, 12)).toBe(844 - RELOAD.y + 8);
+  });
+
+  it("where they fit beside the buttons, where they always stand", () => {
+    expect(saysLift([box({ x: 380, y: 640, width: 8, height: 8 })], { w: 1280, h: 800 }, 12)).toBeNull();
+    expect(saysLift([], VIEW, 12)).toBeNull();
+  });
+
+  it("never higher than half the view: past it, where they always stand, over a button rather than out of sight", () => {
+    expect(SAYS_LIFT_MOST).toBe(0.5);
+    // A stack that tops out just inside the lower half is cleared; one that reaches above it is not.
+    expect(saysLift([box({ x: 300, y: 844 / 2 + 8, width: 76, height: 300 })], VIEW, 12)).toBe(Math.ceil(844 / 2));
+    expect(saysLift([box({ x: 300, y: 844 / 2 - 10, width: 76, height: 300 })], VIEW, 12)).toBeNull();
+    expect(saysLift([box({ x: 0, y: 0, width: 390, height: 844 })], VIEW, 12)).toBeNull();
+    expect(saysLift([box({ x: 0, y: -5000, width: 390, height: 9000 })], VIEW, 12)).toBeNull();
   });
 });
 
