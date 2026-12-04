@@ -25,7 +25,13 @@
   Tessera version can't be replaced. The packages named no licence, so the agents session stopped, and the owner
   was asked. **His answer, 2026-12-04: "MIT for skills. People can sell games using our skills."** So each
   skill we publish is MIT and carries its own LICENSE. Not answered in words: where the library lives beyond
-  Tessera.
+  Tessera. The packages are MIT since nswp-agents 31, and the orchestrator's own preflight gives the same two
+  archive hashes as the agents session's (ad18b9e9… and a67c129c…). **Publishing is held on one thing:** Tessera
+  hands a signing key to its helper (`nak`) on the command line, which other accounts on a machine can read
+  while it runs; so nothing is published through Tessera with the official key until Tessera hands the key over
+  out of sight. Asked who changes Tessera, the owner answered on 2026-12-04: "Yes, builder fixes it". The NSWP
+  builder sends that change to Tessera's repository (the owner's to merge), and `scripts/sign-as.mjs` gains
+  `--topics` and a command for a set, both refusing a Tessera that hasn't the fix.
 - **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The
