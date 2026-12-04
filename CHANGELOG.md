@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The client's main place is the first row of every Travel tab** (`main` in the arrival; protocol/03-arrival.md, protocol/11-the-visitors-console.md). The owner: "lets make the cyberspace the main world. And all travel tab UIs need to have it as the top link." The kit names no client: a client says its main place, a title and an address, beside its Airlock (`main`), and a world opened by its own address offers its home client's (`configure({ defaultMain })`, `main` in sites.json; `o.main` for engines).
+  - **The row:** "Go to Cyberspace" (`Go to <title>`), first in Travel and first on the bar, then Home as it was. Where the page is that place already, the same first row is a plain line, "You are in Cyberspace". Going shows where it leads as Home does, its title and host (`portal.main()`).
+  - **Held to its client:** the title is plain text, at most 80 characters, with nothing that hides or reorders text, and the address is on the same site as the Airlock it came with. Anything else is dropped whole (`readMainPlace`), since a link can write the arrival.
+  - **Engines:** `NSWP.main()` (engine version 24), the menu's row telling the engine `{ type: "main" }`, and Godot's `Nswp.go_main()`.
+
 - **The held thing sits in one place, the kit's, in every world; and the bar has one order** (docs/backlog/one-dart-gun-everywhere.md; docs/controls-kit.md). The owner: "Consistency is a big priority for me", and of his two pictures, "like cyberspace for the gun position".
   - **Where it sits:** `HELD_HOLD`, low at the right, turned up towards the middle, the grip running off the foot of the view behind the bar; `HELD_HOLD_TOUCH` on a touch screen held upright. The kit chooses, from the form it knows and this page's own size (a frame's, under a client). Our worlds' page used to pass what covers the view, and the whole thing was lifted above the bar: The Gallery's higher place. BitPortal passed nothing: Cyberspace's. Now no page passes anything.
   - **What matters on it stays clear:** its sight, muzzle and counter are kept 8 px clear of every bar and button (`clearParts`). It is moved up by no more than 0.06 of the view (`HELD_NUDGE_MOST`), then drawn smaller, down to 0.6 (`HELD_SMALLEST`), never carried towards the middle.

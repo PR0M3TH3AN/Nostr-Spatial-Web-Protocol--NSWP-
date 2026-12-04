@@ -31,6 +31,7 @@ engine can pass to a page:
 | `NSWP.start(options)` | Call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one. Returns the arrival. |
 | `NSWP.arrival()` | How they arrived, as JSON: `arrived`, `entry`, `immersive`, `home`, `joined`, `mic`, `moving`, `blocked`, `look`, `guest`, `name`, `pubkey`, `canGoHome`. |
 | `NSWP.go(destination, state)` | Through a door. `destination` is JSON with `url`, and `naddr` and `entryPoint` if the door has them, and `title`: what the door is called, for the sign in the crossing's room. Returns `""`, or one word for why not. The room shuts round them first, and then the page is left. |
+| `NSWP.main(state)` | To their client's main place ("Go to Cyberspace"), the first row of the Travel tab, ahead of home. False where there is none. The menu offers it and tells the engine `{ type: "main" }`; in Godot, `Nswp.go_main()`. Since version 24. |
 | `NSWP.home(state)` | To their own start. False if there is no way there. |
 | `NSWP.doors(state)` | To their doors, for a world that is someone's home. |
 | `NSWP.changeLook(state)` | To their own client, to change how they look, and back here wearing it. The menu offers it under "You" and sends a `figure` event when it is pressed. A world never edits a look. |
@@ -212,7 +213,7 @@ draws its own) sees the early console go as they open. A page with no room
 | `NSWP.cover()` | What of the view the kit's menu covers just now, as JSON: `{ top, bottom, left, right }` in CSS pixels from each edge. The world's own menu, or what its client says it covers where a client has the menu. Keep an interface of your own clear of it. Since version 20. |
 | `NSWP.bounds()` | The boxes the menu draws over the view just now, as JSON: a list of `{ x, y, width, height }`. Finer than `cover()`. Since version 20. |
 | `NSWP.view()` | Everything in the visitor's console, as JSON, for an engine that draws some of it in an interface of its own. |
-| `NSWP.run(id)` | Press one of them by its id: `home`, `fullscreen`, `sound-music`, `jump`. The same button, with the visitor's own settings and home. |
+| `NSWP.run(id)` | Press one of them by its id: `main`, `home`, `fullscreen`, `sound-music`, `jump`. The same button, with the visitor's own settings and home. |
 | `NSWP.open(on)` | Bring the console up, or put it away, from a button of the engine's own. |
 | `NSWP.presence(level)` | How the controls are drawn: `full`; `quiet`, the same HUD with the keyboard the world's; or `hidden`, nothing at all, for an engine with an interface of its own. |
 | `NSWP.playing(on)` | A round is being played (`"1"`) or is over (`"0"`): the bar and the world's name step aside while it is, one small mark in the corner opens everything else, and they are back the moment it ends (spec §21.3). On a phone the bar stays. Godot: `Nswp.set_playing(true)`. For the length of a round, never a whole visit. |
