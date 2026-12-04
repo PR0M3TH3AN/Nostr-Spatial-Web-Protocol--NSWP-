@@ -40,7 +40,7 @@ export interface BaggingOptions {
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
    */
-  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying">> & Partial<Pick<Items, "model" | "elsewhere">>;
+  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere">>;
   /**
    * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
    * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -228,6 +228,25 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /** The thing being taken in hand just now: fetched and checked, which can take a moment. */
   let taking = "";
   const say = (text: string) => controls.say(text);
+  /**
+   * Things to ask about, marked as rows are built and as "Your look" is drawn: never asked from inside a draw, but
+   * once each by one queued task after it. The store answers a thing not found from what it kept for a while
+   * (`ITEM_ASK_AGAIN.hold`), so a menu drawn every 400 ms starts no query of its own.
+   */
+  const wanted = new Set<string>();
+  let wantQueued = false;
+  const want = (item: string) => {
+    if (items.known(item)) return;
+    wanted.add(item);
+    if (wantQueued) return;
+    wantQueued = true;
+    queueMicrotask(() => {
+      wantQueued = false;
+      const now = [...wanted];
+      wanted.clear();
+      for (const thing of now) void items.describe(thing).then((found) => found && soon());
+    });
+  };
   // What draws the pictures, with what the device kept of them shown first (kept-stills.ts).
   const previews = opts.previews ? keptStills(opts.previews, { ...(opts.keep !== undefined ? { keep: opts.keep } : {}), ...(items.thumb ? { thumb: (item) => items.thumb!(item) } : {}), ...(items.elsewhere ? { refused: (item) => items.elsewhere!({ model: item.model, script: null }) } : {}) }) : null;
   const still = (item: string) => (): CanvasImageSource | null => {
@@ -508,7 +527,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     // The things they keep on their bar: each a key there, its picture its face. One press holds it, as on its tile;
     // on the one in their hand, puts it away. Where things can't be held here, dimmed, and still there.
     for (const item of pinned ?? []) {
-      if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      want(item);
       add({
         id: `bag-kept-${item.split(":")[1]!.slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
         kept: true,
@@ -586,7 +605,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     };
     /** The things offered here, as tiles: one press holds one (`pressThing`). */
     const offerTiles = (offered: string[]): void => {
-      for (const item of offered) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+      for (const item of offered) want(item);
       add(
         ...offered.map(
           (item): UiAction => ({
@@ -825,7 +844,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     // ---- Everything they have, as the things themselves, side by side.
     const listed = has.slice(0, pages * PAGE);
     // What each is called is asked for a page at a time, for the things on show.
-    for (const item of listed) if (!items.known(item)) void items.describe(item).then((found) => found && soon());
+    for (const item of listed) want(item);
     add(
       ...listed.map(
         (item): UiAction => ({
@@ -859,7 +878,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     }
     // ---- Housekeeping, last: looked for again when they ask, since something put in at their home a moment ago is there then.
     housekeeping();
-    add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => void bag.load(true).then(refresh) });
+    // Looked for again at their press: the bag, and every thing shown in it that wasn't found (the store's hold let go).
+    add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => (items.lookAgain?.(listed.filter((item) => !items.known(item))), void bag.load(true).then(refresh)) });
     if (bag.canChange()) add({ id: "bag-add", icon: "save", label: () => (opts.presenting?.() && opts.keyboard?.() ? "Put in an item by its address" : "Put in the item I copied"), short: "Add", act: () => void fromCopy() });
   };
 
@@ -974,7 +994,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       const out: { item: string; title: string; price?: string; bought?: true }[] = [];
       for (const item of bag.items() ?? []) {
         if (!items.known(item)) {
-          void items.describe(item);
+          want(item);
           continue;
         }
         if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
@@ -988,7 +1008,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       for (const item of offered) {
         if (mine.has(item) || out.some((o) => o.item === item)) continue;
         if (!items.known(item)) {
-          void items.describe(item);
+          want(item);
           continue;
         }
         if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
