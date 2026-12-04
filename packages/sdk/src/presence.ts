@@ -330,6 +330,12 @@ export interface Presence {
    */
   heldOnView(): { x: number; y: number; w: number; h: number } | null;
   /**
+   * For tests: the held thing as it is drawn in a flat screen's view: the hash its model was made from (fetched and
+   * checked against it), and where its parts that matter fall on the page, in pixels. Null with nothing in hand, or in
+   * a headset.
+   */
+  heldDrawn(): { model: string; parts: { part: "sight" | "muzzle" | "counter"; x: number; y: number }[] } | null;
+  /**
    * Aim along the sight of what is in hand, at a desk, or stop: it is brought up to the eye, and they see as much
    * narrower as the item asks (never narrower than a little under half). Nothing happens for an item with no sight.
    */
@@ -801,6 +807,8 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The last hold asked for, so the next waits its turn. */
   let holdTurn: Promise<unknown> = Promise.resolve();
   let mineModel: THREE.Object3D | null = null;
+  /** The hash the held model was made from, for a trial (`heldDrawn`). */
+  let mineSha = "";
   let mineTints: Record<string, string> = {};
   /** The hat this visitor wears, its colours and what is drawn for it; and the last put on asked for, so the next waits its turn. */
   let myHat: { item: string; tints: Record<string, string>; model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string; title: string } | null = null;
@@ -2009,6 +2017,7 @@ export function createPresence(d: PresenceOptions): Presence {
       put();
       mine = item;
       mineModel = model;
+      mineSha = described.model.sha256;
       placeMine();
       session?.setHolding(told(item));
       sayProofs();
@@ -2068,6 +2077,25 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     get heldBob() {
       return [bob.x, bob.y] as [number, number];
+    },
+    heldDrawn() {
+      if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+      d.camera.updateMatrixWorld(true);
+      mineModel.updateMatrixWorld(true);
+      const described = mine ? (d.items?.known(mine) ?? null) : null;
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      const named: ["sight" | "muzzle" | "counter", readonly number[] | null | undefined][] = [
+        ["sight", described?.aim?.at],
+        ["muzzle", described?.muzzle],
+        ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null],
+      ];
+      const p = new THREE.Vector3();
+      const parts = named.flatMap(([part, at]) => {
+        if (!at || at.length !== 3) return [];
+        p.set(at[0]!, at[1]!, at[2]!).applyMatrix4(mineModel!.matrixWorld).project(d.camera);
+        return [{ part, x: Math.round(((p.x + 1) / 2) * innerWidth), y: Math.round(((1 - p.y) / 2) * innerHeight) }];
+      });
+      return { model: mineSha, parts };
     },
     heldOnView() {
       if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
