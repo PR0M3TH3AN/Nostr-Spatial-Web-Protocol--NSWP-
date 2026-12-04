@@ -58,23 +58,45 @@ added since: a control, a setting that travels, a better default.
 npm run update -- --check
 ```
 
-says whether a newer kit is out, and changes nothing.
+says whether a newer kit is out, and changes nothing. For a script,
+`node scripts/update.mjs --check --exit-code` exits 10 where there is
+something to take in and 0 where not (`npm run update -- --check` always
+exits 0: npm would wrap any other exit in an error).
 
 ```bash
 npm run update
 ```
 
-takes it in. It replaces what the template owns (`vendor/`, `src/plumbing/`,
-`scripts/`, and the update job) from the template's own repository, and
-leaves everything of yours alone: `world.json`, `home.json`, your scenes,
-your pictures and sounds. Then `npm install`, `npm run check`, look at the
-world, build and upload as you always do. Nothing is built, uploaded or
+takes it in. It replaces what the template owns (`RULES.md`, `vendor/`,
+`src/plumbing/`, `scripts/`, and the update job) from the template's own
+repository, and leaves everything of yours alone: `world.json`, `home.json`,
+your scenes, your pictures and sounds. Where `RULES.md` has new or changed
+rules, it names them by their headings: read those first.
+
+It ends with one order, and the command for its last step:
+
+1. `npm install`, where the tools it needs changed;
+2. `npm run check`;
+3. look at the world;
+4. commit what it changed (it leaves its changes staged, not committed),
+   for example `git commit -m "Kit 0.128.0"`.
+
+Then build and upload as you always do. Nothing is built, uploaded or
 announced for you.
+
+Until you commit, a second `npm run update` knows the first one's changes as
+its own and goes on over them: it remembers which template commit it took,
+in the repository's own git settings. Anything else changed in what the
+template owns stops it, with how to commit or put back each file
+(`git checkout HEAD -- <path>`). This is from the template's update of
+2026-12-04 on: an older world's own copy of the script still stops on its
+own uncommitted output, so commit that first.
 
 **Or let it come to you.** The template has a job
 (`.github/workflows/update-kit.yml`) that runs this once a week and opens a
 pull request when there is something newer, with what changed written in it.
-You read it and merge it, or don't. To let it open pull requests, turn on
+It runs `npm install` and `npm run check` before it opens the pull request.
+You look at the world, and merge it, or don't. To let it open pull requests, turn on
 "Allow GitHub Actions to create and approve pull requests" in the
 repository's Actions settings.
 
