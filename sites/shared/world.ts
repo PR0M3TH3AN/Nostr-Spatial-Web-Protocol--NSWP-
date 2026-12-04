@@ -251,6 +251,8 @@ type TestHooks = {
   /** Kept for older scripts: go through the first door. */
   goThroughPortal(): Promise<void>;
   roomInfo?: () => unknown;
+  /** How this visitor is seen now (`arrival.look`, `arrival.avatar`), and how many times it changed after the page came up. */
+  seenAs?: () => { look: string | null; avatar: string | null; changed: number };
   /** Mute someone's voice, or not, by their key in the room (`Presence.mute`): what the visitor's own press does. */
   mute?: (pubkey: string, on: boolean) => void;
   /** How each person in the room is drawn: their own model or their simple look, and why (presence.lookInfo). */
@@ -1500,7 +1502,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
   const cancelledLists = SELLING_OPEN || trialSelling ? createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) }) : undefined;
   const paidShown = cancelledLists ? createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, open: true, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) }) : undefined;
-  const presence = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  const presence = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
   playNow = presence.play;
   // The kit's own stick and buttons on a touch screen, while a place's pad is taken (controls.offer({ pad })): each
   // button its meaning, and the held item's own press where something is held.
@@ -1760,6 +1762,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
   }
   hooks.roomInfo = () => presence.info();
+  let lookChanged = 0;
+  arrival.onLook(() => void lookChanged++);
+  hooks.seenAs = () => ({ look: arrival.look() ?? null, avatar: arrival.avatar() ?? null, changed: lookChanged });
   hooks.mute = (pubkey, on) => presence.mute(pubkey, on);
   hooks.ownHeld = () => presence.ownHeld;
   hooks.wearing = () => presence.wearing;

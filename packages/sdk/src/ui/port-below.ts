@@ -15,7 +15,7 @@
  *
  * Nothing of the visitor's own tabs is ever said down: only their settings, and their presses on the world's rows.
  */
-import { cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
+import { type MenuRoomWord, cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
 import { download } from "../save-file.js";
 import { changeSettings, currentSettings } from "../settings.js";
 import { ICONS, type IconName } from "./icons.js";
@@ -222,6 +222,20 @@ export interface MenuBelowOptions {
    * world is told anything.
    */
   playing?: () => boolean;
+  /**
+   * This client's own record that the visitor was in the open room with their microphone on where they came from
+   * (protocol/02-doors.md, "Staying joined"), for the place now in the frame (its origin, and the path its `here`
+   * said): `{ joined: true, mic: true }`, or null. Asked once for each page that speaks the menu, and said in that
+   * page's first word only. Never from a link: a world believes it only from a client it names itself.
+   */
+  room?: (place: { origin: string; path: string }) => MenuRoomWord | null;
+  /**
+   * How the visitor is seen, said in each page's first word (protocol/05-looks.md, "Your look goes with you"):
+   * `{ look, avatar? }` with their look in its inline form and their look note's naddr, `{ look: null }` where they
+   * chose to be seen plain, or undefined to say nothing (the world keeps what it has). Asked once for each page that
+   * speaks the menu, with the same `place` as `room`.
+   */
+  look?: (place: { origin: string; path: string }) => { look: string | null; avatar?: string | null } | undefined;
   /**
    * The frame's first page had already finished loading when this was made. Say so if it may have: a `here` is
    * told apart from the next page's by whether a load is still waiting for one (below).
@@ -562,7 +576,23 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
         // What they held where they were: said in this first word only, and then forgotten.
         const held = heldAsTheyLeft;
         heldAsTheyLeft = undefined;
-        say({ has: true, v: menuVersionOf(data), settings: held === undefined ? settings : { ...settings, holding: held } });
+        // And the client's own record of the room they came from: in this first word only.
+        const place = { origin, path: typeof (data as { at?: unknown }).at === "string" ? ((data as { at?: string }).at ?? "") : "" };
+        let room: MenuRoomWord | null = null;
+        try {
+          room = opts.room?.(place) ?? null;
+        } catch {
+          room = null;
+        }
+        // And how they are seen: a look and its note, or plain (null), or nothing said.
+        let seen: { look: string | null; avatar?: string | null } | undefined;
+        try {
+          seen = opts.look?.(place);
+        } catch {
+          seen = undefined;
+        }
+        const looks = seen && (seen.look === null || typeof seen.look === "string") ? (seen.look === null ? { look: null, avatar: null } : { look: seen.look, ...(typeof seen.avatar === "string" ? { avatar: seen.avatar } : {}) }) : {};
+        say({ has: true, v: menuVersionOf(data), settings: held === undefined ? settings : { ...settings, holding: held }, ...(room?.joined === true && room.mic === true ? { room: { joined: true, mic: true } } : {}), ...looks });
         // What the menu covers of this world's view, with the answer: a new page has been told nothing of it.
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);

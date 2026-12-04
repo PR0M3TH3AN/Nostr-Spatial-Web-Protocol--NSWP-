@@ -13,8 +13,10 @@
  * Both sides read with these functions, so a world and a client built from different copies of the kit agree on
  * what a word means. The examples are `vectors/menu-words.json`.
  */
-import { cleanItemsRule, type ItemsRule } from "./constants.js";
+import { AVATAR_KIND, cleanItemsRule, type ItemsRule } from "./constants.js";
 import { cleanSettings, type TravelSettings } from "./settings.js";
+import { decodeLook } from "./avatar.js";
+import { decodeNaddr } from "./nip19.js";
 
 /** The version of these words this code speaks: what a world says as `menu` in its `here`, and a client as `v`. */
 export const MENU_VERSION = 1;
@@ -657,9 +659,44 @@ function cleanCovers(input: unknown): MenuCovers | null {
   return { top, bottom, left, right, ...(sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {}) };
 }
 
+/**
+ * A client's own word, in its first `has` to a world it brought a visitor to, that they were in the open room where
+ * they came from with their microphone on (protocol/02-doors.md, "Staying joined"): from the client's own record of
+ * what that place reported, never from a link. A world believes it only from a client it names itself (its default
+ * Airlock's site, its signer's, its listed clients), and only beside an arrival that says `joined`; then it opens the
+ * microphone without a press.
+ */
+export interface MenuRoomWord {
+  joined: true;
+  mic: true;
+}
+
+/** Whether text is an naddr of a look note (kind 37301): what an arrival's `avatar` is. */
+const naddrOfLook = (text: string): boolean => {
+  try {
+    return decodeNaddr(text).kind === AVATAR_KIND;
+  } catch {
+    return false;
+  }
+};
+
 /** What a client may say to a world. */
 export type MenuWordDown =
-  | { what: "has"; has: true; v: number; settings: MenuSettings }
+  | {
+      what: "has";
+      has: true;
+      v: number;
+      settings: MenuSettings;
+      room?: MenuRoomWord;
+      /**
+       * How the visitor is seen here, from their own client, in its first word (protocol/05-looks.md, "Your look goes
+       * with you"): their look in its inline form (spec §4.2), or null where they chose to be seen plain. Absent where the
+       * client said nothing of it, which changes nothing: an older client says nothing.
+       */
+      look?: string | null;
+      /** Their look note (kind 37301) as an naddr, beside the look: null where plain, absent where nothing was said. */
+      avatar?: string | null;
+    }
   | { what: "has"; has: false }
   | { what: "settings"; settings: MenuSettings }
   | { what: "press"; press: string; field?: string; file?: undefined }
@@ -683,7 +720,7 @@ export type MenuWordUp =
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
-const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"] as const;
+const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"] as const;
 const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
@@ -700,7 +737,14 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
   if (data.has === true) {
     const v = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-    return v ? { what: "has", has: true, v, settings: cleanMenuSettings(data.settings) } : null;
+    if (!v) return null;
+    // The room, only as both words say it: anything else in it, or either missing, is no word about the room at all.
+    const room = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } as MenuRoomWord } : {};
+    // The look and its note, cleaned as an arrival's are: null is plain, said on purpose; anything unreadable is as if
+    // nothing were said, so it changes nothing.
+    const look = data.look === null ? { look: null } : typeof data.look === "string" && decodeLook(data.look).ok ? { look: data.look } : {};
+    const avatar = data.avatar === null ? { avatar: null } : typeof data.avatar === "string" && naddrOfLook(data.avatar) ? { avatar: data.avatar } : {};
+    return { what: "has", has: true, v, settings: cleanMenuSettings(data.settings), ...room, ...look, ...avatar };
   }
   if (data.has === false) return { what: "has", has: false };
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;

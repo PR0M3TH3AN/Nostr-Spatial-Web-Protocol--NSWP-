@@ -4,7 +4,8 @@
  * renderer, so it is the same in a world drawn with Three.js and in one made with another engine.
  */
 import * as THREE from "three";
-import { mayShareScreen, screenNotHere } from "./client-frame.js";
+import { clientRoomWord, mayShareScreen, screenNotHere } from "./client-frame.js";
+import { namedHere } from "./index.js";
 import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
@@ -1157,14 +1158,20 @@ export function addRoomControls(
     busy = true;
     void (async () => {
       try {
+        // Their own client's word first, up to `CLIENT_WORD_MS`: it says how they are seen (the look, decided as it comes,
+        // index.ts), so they are joined as they will be seen; and, from its own record that their microphone was on
+        // where they were (never a link's), the microphone is opened here at once, the browser asked now, and shown on
+        // the bar before anything is said.
+        const word = carried.from === "there" ? await clientRoomWord(namedHere) : null;
         await presence.join(carried.from === "refresh" ? invited : null);
-        const heard = carried.mic ? await microphone() : false;
+        const open = carried.mic || word?.mic === true;
+        const heard = open ? await microphone() : false;
         if (heard) refresh();
         // Joining can be done before the page has finished coming up. Words said then are words nobody reads, so
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(carriedWords(carried, heard));
+        tell(carriedWords(word?.mic ? { from: carried.from, mic: true } : carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
@@ -1185,7 +1192,10 @@ export function addRoomControls(
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
 export interface Carried {
   from: "there" | "refresh";
-  /** Their microphone is opened here at once: only on a refresh of this page, as this page kept it. */
+  /**
+   * Their microphone is opened here at once: on a refresh of this page, as this page kept it; or arriving from
+   * another world where their own client's word said it was on there (`clientRoomWord`).
+   */
   mic: boolean;
   /** Their microphone is offered here, one press away (Mic, beside Leave), and not opened. */
   offerMic?: boolean;

@@ -190,21 +190,6 @@
       "name": "import.viewCovers",
       "reason": "A trial's hook in our page (hooks.viewCovers). The kit's own bar, thumb buttons, touch pad and a client's menu say what they cover themselves, in both pages: the template's page passes nothing for it.",
       "accepted": "2026-12-04"
-    },
-    {
-      "name": "kit.acoustics",
-      "reason": "New on WorldKit in kit 0.129.0 (NSWP 1150, 1157). The template's ctx takes it in with the first template PR after kit 0.129.0 is vendored, tracked in docs/backlog/game-worlds-kit-gaps.md, the template ask (item 6); that PR takes this line back out.",
-      "accepted": "2026-12-04"
-    },
-    {
-      "name": "kit.audio",
-      "reason": "New on WorldKit in kit 0.129.0 (NSWP 1150, 1157). The template's ctx takes it in with the first template PR after kit 0.129.0 is vendored, tracked in docs/backlog/game-worlds-kit-gaps.md, the template ask (item 6); that PR takes this line back out.",
-      "accepted": "2026-12-04"
-    },
-    {
-      "name": "kit.holdMusicBack",
-      "reason": "New on WorldKit in kit 0.129.0 (NSWP 1150, 1157). The template's ctx takes it in with the first template PR after kit 0.129.0 is vendored, tracked in docs/backlog/game-worlds-kit-gaps.md, the template ask (item 6); that PR takes this line back out.",
-      "accepted": "2026-12-04"
     }
   ]
 }

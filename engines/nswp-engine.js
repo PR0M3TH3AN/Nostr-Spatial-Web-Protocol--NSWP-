@@ -96,7 +96,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.129.0";
+  var KIT_VERSION = "0.130.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8234,6 +8234,13 @@ ${roomName}`)));
       return null;
     return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
   }
+  var naddrOfLook = (text2) => {
+    try {
+      return decodeNaddr(text2).kind === AVATAR_KIND;
+    } catch {
+      return false;
+    }
+  };
   var isMenu = (data) => isObject(data) && data.nswp === "menu";
   var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
@@ -8242,7 +8249,12 @@ ${roomName}`)));
       return null;
     if (data.has === true) {
       const v2 = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-      return v2 ? { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings) } : null;
+      if (!v2)
+        return null;
+      const room3 = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
+      const look = data.look === null ? { look: null } : typeof data.look === "string" && decodeLook(data.look).ok ? { look: data.look } : {};
+      const avatar = data.avatar === null ? { avatar: null } : typeof data.avatar === "string" && naddrOfLook(data.avatar) ? { avatar: data.avatar } : {};
+      return { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings), ...room3, ...look, ...avatar };
     }
     if (data.has === false)
       return { what: "has", has: false };
@@ -10568,6 +10580,45 @@ postMessage({ t: "started" });
       return null;
     }
   };
+  var parentOrigin = "";
+  var CLIENT_WORD_MS = 1500;
+  var firstHas = null;
+  var hasWatchers = /* @__PURE__ */ new Set();
+  var hasWaiters = /* @__PURE__ */ new Set();
+  function heardClientHas(room3, origin = parentOrigin, seen = {}) {
+    if (firstHas) return;
+    const said3 = seen.look !== void 0;
+    const look = { said: said3, look: said3 ? seen.look ?? null : null, avatar: said3 && seen.look !== null ? seen.avatar ?? null : null };
+    firstHas = { room: room3?.joined === true && room3.mic === true ? { joined: true, mic: true } : null, look, origin };
+    for (const fn of [...hasWaiters]) fn();
+    for (const fn of [...hasWatchers]) fn();
+  }
+  function onClientHas(fn) {
+    if (firstHas) {
+      fn(firstHas.look, firstHas.origin);
+      return () => {
+      };
+    }
+    const once = () => {
+      hasWatchers.delete(once);
+      if (firstHas) fn(firstHas.look, firstHas.origin);
+    };
+    hasWatchers.add(once);
+    return () => void hasWatchers.delete(once);
+  }
+  function clientRoomWord(named2, waitMs = CLIENT_WORD_MS) {
+    const answer = () => firstHas?.room && firstHas.origin && firstHas.origin !== "null" && named2(firstHas.origin) ? firstHas.room : null;
+    if (firstHas || !framed()) return Promise.resolve(answer());
+    return new Promise((ok) => {
+      const done = () => {
+        clearTimeout(late);
+        hasWaiters.delete(done);
+        ok(answer());
+      };
+      const late = setTimeout(done, waitMs);
+      hasWaiters.add(done);
+    });
+  }
   var framedBy = () => {
     try {
       const above2 = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -10661,6 +10712,7 @@ postMessage({ t: "started" });
     metAt = screenClock();
     addEventListener("message", (e) => {
       if (e.source !== window.parent) return;
+      parentOrigin = typeof e.origin === "string" ? e.origin : "";
       const said3 = e.data;
       if (!said3 || typeof said3 !== "object") return;
       if (said3.nswp === "menu") {
@@ -10721,16 +10773,23 @@ postMessage({ t: "started" });
       return "";
     }
   };
-  function mayFetchUnasked(url, host = pageHost(), page = pageHref()) {
+  var pageBase = () => {
+    try {
+      return globalThis.document?.baseURI || pageHref();
+    } catch {
+      return pageHref();
+    }
+  };
+  function mayFetchUnasked(url, host = pageHost(), page = pageHref(), base = page ? pageBase() || page : "") {
     if (typeof url !== "string" || !url) return false;
     let resolved;
     try {
-      resolved = page ? new URL(url, page) : new URL(url);
+      resolved = base ? new URL(url, base) : new URL(url);
     } catch {
       return false;
     }
     try {
-      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return !resolved.username && !resolved.password;
     } catch {
     }
     const problem = publicAddressProblem(resolved.href);
@@ -12534,10 +12593,17 @@ postMessage({ t: "started" });
               this.redraw(peer);
             }
           } else if (e.data.startsWith("look:")) {
-            const said3 = decodeLook(e.data.slice(5));
-            if (said3.ok) {
-              peer.said = said3.value;
-              this.redraw(peer);
+            if (e.data === "look:") {
+              if (peer.said) {
+                delete peer.said;
+                this.redraw(peer);
+              }
+            } else {
+              const said3 = decodeLook(e.data.slice(5));
+              if (said3.ok) {
+                peer.said = said3.value;
+                this.redraw(peer);
+              }
             }
           } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
           else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
@@ -13044,6 +13110,25 @@ postMessage({ t: "started" });
       say3();
     }
     /**
+     * Say how this visitor looks now, or null for plain (protocol/05-looks.md, "Your look goes with you"): where their
+     * client's word came after they had joined. Said a few times, and to anyone who comes in later. A page from before
+     * this kit ignores a plain one, and keeps the look it had until they join again.
+     */
+    setLook(look) {
+      const mine = look ? decodeLook(look) : null;
+      const next = mine?.ok ? look : null;
+      if (next === this.look) return;
+      this.look = next;
+      this.self.look = seenLook(this.self, mine?.ok ? mine.value : void 0);
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.look !== next) return;
+        this.tellAll(`look:${next ?? ""}`);
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
      * Say this visitor's size, or null for none (docs/plans/docent-figure.md, phase 2): their standing eye height, their
      * reach and whether they are seated, and nothing else. Said a few times, and to anyone who comes in later.
      */
@@ -13397,6 +13482,48 @@ postMessage({ t: "started" });
   var MAIN_KEY = "nswp:main-place";
   var LOOK_KEY = "nswp:look";
   var AVATAR_KEY = "nswp:avatar";
+  var lookWatchers = /* @__PURE__ */ new Set();
+  function seenAs(look, avatar) {
+    let was = null;
+    let wasAvatar = null;
+    try {
+      was = session()?.getItem(LOOK_KEY) ?? null;
+      wasAvatar = session()?.getItem(AVATAR_KEY) ?? null;
+      if (look) session()?.setItem(LOOK_KEY, look);
+      else session()?.removeItem(LOOK_KEY);
+      if (look && avatar) session()?.setItem(AVATAR_KEY, avatar);
+      else session()?.removeItem(AVATAR_KEY);
+    } catch {
+    }
+    if (was === (look || null) && wasAvatar === (look && avatar ? avatar : null)) return;
+    for (const fn of [...lookWatchers]) {
+      try {
+        fn();
+      } catch (err) {
+        console.error("nswp-sdk look watcher failed", err);
+      }
+    }
+  }
+  function waitForClientLook(held2) {
+    let decided = false;
+    const late = held2 ? setTimeout(() => {
+      if (decided) return;
+      decided = true;
+      seenAs(held2.look, held2.avatar);
+    }, CLIENT_WORD_MS) : void 0;
+    onClientHas((word, origin) => {
+      if (word.said && namedHere(origin)) {
+        decided = true;
+        clearTimeout(late);
+        return seenAs(word.look, word.avatar);
+      }
+      if (!decided && held2) {
+        decided = true;
+        clearTimeout(late);
+        seenAs(held2.look, held2.avatar);
+      }
+    });
+  }
   var PASS_KEY = "nswp:pass";
   var HOME_KEY = "nswp:at-home";
   var defaultAirlock;
@@ -13475,6 +13602,7 @@ postMessage({ t: "started" });
       if (!raw) {
         cached = { context: null, warnings: [] };
         arriveAs(void 0);
+        if (framed()) waitForClientLook(null);
         return cached;
       }
       history.replaceState(history.state, "", `${location.pathname}${location.search}${stripArrivalParam(location.hash)}`);
@@ -13503,12 +13631,11 @@ postMessage({ t: "started" });
         } catch {
         }
       }
+      const viaAirlock = cached.context?.airlock ? { look: cached.context.look, avatar: cached.context.avatar } : null;
+      if (framed()) waitForClientLook(viaAirlock);
+      else if (viaAirlock) seenAs(viaAirlock.look, viaAirlock.avatar);
       if (cached.context) {
         try {
-          if (cached.context.look) session()?.setItem(LOOK_KEY, cached.context.look);
-          else session()?.removeItem(LOOK_KEY);
-          if (cached.context.avatar) session()?.setItem(AVATAR_KEY, cached.context.avatar);
-          else session()?.removeItem(AVATAR_KEY);
           const { pass, sessionKey, device } = cached.context;
           if (pass && sessionKey && verifyRoomPass(pass, { origin: location.origin, ...device ? { device } : {} }).ok) session()?.setItem(PASS_KEY, JSON.stringify({ pass, sessionKey, ...device ? { device } : {} }));
           else session()?.removeItem(PASS_KEY);
@@ -13528,6 +13655,15 @@ postMessage({ t: "started" });
       } catch {
         return void 0;
       }
+    },
+    /**
+     * Be told when how this visitor is seen changes after the page came up (`look`, `avatar`): their client's first word,
+     * under a client, said after the page had begun (protocol/05-looks.md, "Your look goes with you"). Returns how to
+     * stop. Whoever draws them, or told a room how they look, says it again.
+     */
+    onLook(fn) {
+      lookWatchers.add(fn);
+      return () => void lookWatchers.delete(fn);
     },
     /**
      * Their look note (kind 37301), as the arrival named it (an `naddr`), where they came as themselves with one: it
@@ -60257,6 +60393,12 @@ if (fuv.x <= 1.0) {
     };
     placeVoices();
     d.sounds?.onChange?.(() => placeVoices());
+    d.onLookChange?.(() => {
+      if (!session2) return;
+      const look = typeof d.look === "function" ? d.look() : d.look;
+      session2.setLook(look ?? null);
+      changed();
+    });
     const stepTurn = new Quaternion();
     const stepRight = new Vector3();
     const stepToward = new Vector3();
@@ -61928,6 +62070,7 @@ if (fuv.x <= 1.0) {
       // the engine as a frame's `nudge`, applied when the engine says they are neither stepping nor turning.
       arrival: () => arrivedBy ? { places: arrivedBy, moving: () => world2.moving } : null,
       look: () => arrival.look(),
+      onLookChange: (fn) => arrival.onLook(fn),
       // Who they are, by the one gate (`hereAs`): a pass only while a signer this page has holds its key.
       identity: () => hereAs(),
       onChange: () => {
@@ -62768,7 +62911,10 @@ if (fuv.x <= 1.0) {
       const word = readMenuWordDown(data);
       if (!word) return;
       if (word.what === "has") {
-        if (word.has) takeSettings(word.settings);
+        if (word.has) {
+          takeSettings(word.settings);
+          heardClientHas(word.room ?? null, void 0, { ...word.look !== void 0 ? { look: word.look } : {}, ...word.avatar !== void 0 ? { avatar: word.avatar } : {} });
+        }
         return setHas(word.has);
       }
       if (!has) return;
@@ -69553,12 +69699,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       busy = true;
       void (async () => {
         try {
+          const word = carried2.from === "there" ? await clientRoomWord(namedHere) : null;
           await presence3.join(carried2.from === "refresh" ? invited : null);
-          const heard = carried2.mic ? await microphone() : false;
+          const open3 = carried2.mic || word?.mic === true;
+          const heard = open3 ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(carriedWords(carried2, heard));
+          tell2(carriedWords(word?.mic ? { from: carried2.from, mic: true } : carried2, heard));
         } catch (err) {
           tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
         } finally {

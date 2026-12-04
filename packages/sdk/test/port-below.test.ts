@@ -77,6 +77,58 @@ describe("a round being played, above a world", () => {
   });
 });
 
+describe("the client's own record of the room, in its first word", () => {
+  it("is said once to each page that speaks the menu, asked with that page's origin and path, and only as both words", () => {
+    const asked: { origin: string; path: string }[] = [];
+    let record: { joined: true; mic: true } | null = { joined: true, mic: true };
+    const c = make({ more: { room: (place) => (asked.push(place), record) } });
+    c.here();
+    expect(c.sent[0]).toEqual({ word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: true } }, to: WORLD });
+    expect(asked).toEqual([{ origin: WORLD, path: "/" }]);
+    // Said in the first word only: nothing after it carries the room.
+    expect(c.words().slice(1).some((w) => "room" in w)).toBe(false);
+    // The next page in the frame is asked again; the client's record, taken once, says nothing now.
+    record = null;
+    c.load();
+    c.here();
+    expect(c.words().filter((w) => w.has === true).map((w) => "room" in w)).toEqual([true, false]);
+    // A page that doesn't speak the menu is never asked.
+    c.load();
+    c.here(0);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("says nothing of the room where the client's record throws or is anything but both words", () => {
+    const odd = make({ more: { room: () => ({ joined: true, mic: false }) as never } });
+    odd.here();
+    expect(odd.sent[0]!.word).toEqual({ nswp: "menu", has: true, v: 1, settings: {} });
+    const thrown = make({ more: { room: () => { throw new Error("no storage"); } } });
+    thrown.here();
+    expect(thrown.sent[0]!.word).toEqual({ nswp: "menu", has: true, v: 1, settings: {} });
+  });
+});
+
+describe("how the visitor is seen, in the client's first word", () => {
+  it("says a look and its note, plain as null, or nothing, as the client's own option answers for each page", () => {
+    const look = '{"s":"guest-first-look","light":"#47f561"}';
+    let answer: { look: string | null; avatar?: string | null } | undefined = { look, avatar: "naddr1x" };
+    const c = make({ more: { look: () => answer } });
+    c.here();
+    expect(c.sent[0]!.word).toMatchObject({ has: true, look, avatar: "naddr1x" });
+    answer = { look: null };
+    c.load();
+    c.here();
+    expect(c.words().filter((w) => w.has === true)[1]).toMatchObject({ look: null, avatar: null });
+    answer = undefined;
+    c.load();
+    c.here();
+    const third = c.words().filter((w) => w.has === true)[2]!;
+    expect(["look" in third, "avatar" in third]).toEqual([false, false]);
+    // Only in a page's first word.
+    expect(c.words().filter((w) => w.has !== true).some((w) => "look" in w)).toBe(false);
+  });
+});
+
 describe("meeting the page in the frame", () => {
   it("answers a world that speaks the words at once, with the visitor's settings, to that world's origin only", () => {
     const c = make();

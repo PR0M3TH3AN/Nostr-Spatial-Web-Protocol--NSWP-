@@ -77,6 +77,37 @@ Two sections come with the kit and need no account.
 light. Selecting one stands a column of light over them for a few seconds, so
 they can be found in a crowd. `addRoomControls` fills it.
 
+**Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
+given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
+a visitor who came joined is in the open room at once, and told so. Their
+microphone is offered one press away, never opened on the arrival's word. It
+is opened without a press only on their own client's word, said in its first
+word over the menu's port (`room: { joined: true, mic: true }`), from a
+client this page names itself (`namedHere`: its default Airlock's site, its
+signer's, or one in `configure({ trustedClients })`), by the origin the
+browser gives the word. Never by what the arrival says: a link writes that.
+The world waits for that word up to `CLIENT_WORD_MS`
+(1.5 s) while it draws, then asks the browser, shows the microphone on, and
+says so. A client says it with `portBelow(frame, { room: (place) => … })`:
+its own record for the place, asked once for each page that speaks the
+menu, never a link's word. `place` is `{ origin, path }`: the page's origin
+as the browser gave it with its `here`, and the path its `here` said (`at`),
+so a client can tell its own pages (its Airlock) from a world's. Return
+`{ joined: true, mic: true }` or null; anything else is said as nothing.
+
+**Your look goes with you** (protocol/05-looks.md): `arrival.look()` and
+`arrival.avatar()` are how the visitor is seen. At the top of a tab only an
+Airlock's arrival sets or clears them, and a reload or a link inside the
+world keeps them. Under a client, its first word rules on every load: the
+kit waits for it up to `CLIENT_WORD_MS` (1.5 s), only for the look, believes
+it only from a client the page names (`namedHere`), and takes the Airlock
+arrival's look where no word comes in time. A word that comes later still
+wins: `arrival.onLook(fn)` tells you, and a presence given
+`onLookChange: (fn) => arrival.onLook(fn)` tells the room again. A client
+says it with `portBelow(frame, { look: (place) => ({ look, avatar }) })`, or
+`{ look: null }` for plain, or undefined to say nothing. The banner is on the
+visitor's pass, and is there wherever the pass is.
+
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
 `addCameraControls` adds it.
@@ -370,8 +401,10 @@ scene.add(hall.group);
   https address on a public name and the default port (core
   `publicAddressProblem`, `mayFetchUnasked`), with no redirect followed and
   nothing of the visitor's sent. An address is read as the browser reads it,
-  against your page's own: `//name/…` goes to another site, and is held to
-  the rule. One that can't be had leaves the
+  against your document's base address (your page's own, unless a `<base>`
+  says otherwise): `//name/…`, or a relative one under a `<base>` on another
+  site, goes to that site, and is held to the rule. An address with a name or
+  password in it is refused, on your own site too. One that can't be had leaves the
   doorway as it stands. On your own machine (`isTryingHost`) local names
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.

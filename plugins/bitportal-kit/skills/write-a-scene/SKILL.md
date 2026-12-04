@@ -78,7 +78,8 @@ Each of these is under "Writing a scene" in `RULES.md`. Read that section whole.
 - **Everything works by pointing and selecting.** Never make a stick, a grip or a button the only way to do something a visitor needs. In VR listen for `select` only.
 - **Buttons come from `ctx.controls`.** `ctx.controls.add({ id, section, label, icon, act })` appears on a flat screen and in a headset. HTML buttons cannot be reached in a headset.
 - **Text a visitor must read belongs in the scene**: `textSprite()` from `nswp-sdk/three`.
-- **Sound goes through `ctx.sounds.play(cue)`.** No `<audio>` tags, no audio contexts of your own, nothing from another site.
+- **Sound goes through `ctx.sounds.play(cue)`.** No `<audio>` tags, no audio contexts of your own, nothing from another site. Sound of the world's own (a choir, an organ, a machine) is made in `ctx.audio.context` and connected to `ctx.audio.music` or `ctx.audio.effects`, never to the context's destination, so it is at the visitor's own volume and in the room's echo.
+- **A room that sounds like one**: `"acoustics": { "reverb": { "decay": 4.5 } }` in `world.json` (a hall 2, stone 4 to 6 seconds); `ctx.acoustics(…)` changes it as the visitor walks; `ctx.holdMusicBack(reason)` steps the place's music back for a performance and returns how to bring it up. "Room echo" is the visitor's to turn off.
 - **Progress is a save**: `worldSaves()` from `nswp-sdk/three`. Never put a key, a password or anything about another person in a save.
 - **A scene that differs each visit** still has one preview picture. Say so to the owner, and remove `rooms` from `capabilities`.
 

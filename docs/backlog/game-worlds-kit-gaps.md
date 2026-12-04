@@ -390,7 +390,7 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
    becomes a world option the kit applies knowingly.
 
-   **Built, 2026-12-04: NSWP 1150, merged, not yet released** (it goes out with the next kit release). As built:
+   **Built, 2026-12-04: NSWP 1150, live in kit 0.129.0.** As built:
    `"acoustics": { "reverb": { "decay", "wet", "predelay", "tone", "way": "room" | "network" } }` in `world.json`
    (decay 0.1 to 8 s, wet 0 to 1, predelay 0 to 0.2 s, tone 500 to 16000 Hz); `kit.acoustics(…)` for a zone of one
    of our worlds; `NSWP.acoustics(json)` for an engine; "Room echo" in the menu takes the wet off for a visitor who
@@ -426,6 +426,8 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    And (kit 0.129.0's release, 2026-12-04): the template's `ctx` takes in what our worlds' `WorldKit` gained in 0.129.0,
    `acoustics` (and world.json's `acoustics`), `audio` and `holdMusicBack`, in the first template PR after kit 0.129.0
    is vendored. Until then `scripts/template-parity.json` lists the three as exceptions; that PR takes them back out.
+   **Done:** template PR 217 brought the three across and hands presence the sounds always; NSWP's parity change took
+   the three exceptions out, and from it a name new since the last release is owed, not failed.
 7. **Other people's footsteps** (the orchestrator, of the cathedral's echo: "A hall where you hear only your own steps
    is half a hall, and it is true of every room, not only this one"). The kit makes no sound for anyone else walking.
    Wanted: presence plays a step from where each walking person is, through the room's bus so it rings where the place

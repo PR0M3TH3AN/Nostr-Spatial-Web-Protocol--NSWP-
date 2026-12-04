@@ -851,3 +851,35 @@ should use by default.
 - **One singer's time:** press "Clear all for this work", untick Alto, Tenor and Bass, press "Make selected parts",
   and time the sopranos alone (three singers).
 - **Say back:** the two times, which device, and whether the screen stayed on.
+
+## 40. Taking a seat in your Quest (three minutes; once the kit release with sitting is live)
+
+Not ready yet: the kit has no seat today. This is written down now so it is asked the day sitting ships
+(`docs/backlog/seats-and-solid-things.md`; the builder's design, to be `docs/plans/seats.md`).
+
+- **Standing in your room, in the headset,** press a bench (the trigger on it).
+- **Look for:** you are walked to its front and never through it or from behind; a fade, then you are placed on the
+  seat and turned to face out; your own view is not lowered (your head is where it is); "Stand up" is the first key
+  on the bar, and walking stands you up too.
+- **With a second visitor** (a phone or a laptop in the same room): they see your Docent seated on the bench, legs
+  bent, not standing in it and not crouching.
+- **Say back:** whether your view felt unchanged, whether the second visitor saw you seated, and anything you could
+  walk through that should be solid.
+
+## 41. The choir in the live playground (ten minutes; live on the playground since 2026-12-04)
+
+Twelve Docents sing the Doxology, each its own part, made on your device and kept in the browser. It went live
+without anyone measuring what making the parts does to the frame rate (the one measure was taken on an overloaded
+machine and shows nothing), so your walk is the measure. The orchestrator's own look saw only that the live page
+draws with no errors; it did not reach the loft.
+
+- **Open** https://playground.bitblocks.network/ at a desk first, and walk to the choir loft.
+- **Press** "Sing the Doxology" at the loft's desk. The first time, the parts are made: two at a time, four while you
+  stand in the loft.
+- **Look for:** whether you can still walk and look about smoothly while they are made; how long before all twelve
+  sing; the level's own music fading down while you are near them singing and coming back when you walk away; the
+  choir obeying your music volume and "All sound off"; the front row's feet on the platform, not through it.
+- **Then reload and press again:** the parts are kept, so they should be ready in seconds.
+- **Then your phone and your Quest,** the same.
+- **Say back:** any stretch where the world dragged or froze and where you were standing, the wait for all twelve on
+  each device, and anything that sounded or looked wrong.

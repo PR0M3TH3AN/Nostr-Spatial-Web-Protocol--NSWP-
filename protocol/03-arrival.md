@@ -40,7 +40,7 @@ The value is the base64url encoding, without padding, of a JSON object:
 | `immersive` | `true` when the visitor left a headset session to make this trip. The world offers the way back into one before anything else ([NSWP-02](02-doors.md)). It says what they were doing, not who they are |
 | `home` | `true` when this world is where the visitor starts, and their own client has brought them home ([NSWP-07](07-homes.md)). The world offers the way to their doors, since the way home leads nowhere new |
 | `joined` | `true` when the visitor was in a room where they came from and stays among people here. The world joins its **open** room without asking again, tells them so at once, and puts leaving where joining was ([NSWP-02](02-doors.md), "Staying joined"). |
-| `mic` | `true` when their microphone was on and they have told their client it may stay on as they travel. Read only with `joined`. The world offers the microphone, one press away beside leaving the room, and says that it is off here. |
+| `mic` | `true` when their microphone was on and they have told their client it may stay on as they travel. Read only with `joined`. The world offers the microphone, one press away beside leaving the room, and says that it is off here. It opens it only on its client's own word in the menu's first word ([NSWP-02](02-doors.md), "Staying joined"), never on this flag. |
 | `moving` | `"intense"` when the visitor was moving the intense way where they came from: at a desk, the mouse looks and keys walk; in a headset, they walk and turn smoothly. A world that offers the two ways starts them in it, on the device they arrive on ([NSWP-02](02-doors.md), "How a visitor moves"). Left out, or `"casual"`, means the casual way. A preference, and theirs to change. |
 | `form` | `"touch"` or `"desk"`: what the visitor was using a flat screen with where they came from. A world that lays itself out differently for the two starts them the same way, where their device can do both, and works it out for itself otherwise. A preference, and theirs to change by using the other ([NSWP-11](11-the-visitors-console.md)). A headset is `immersive`. |
 | `settings` | The visitor's settings where they came from: `sound` (`off`, `effects`, `music`, `voices`, `hum`, `echo`), `text`, `motion`, `wrist`, `turn`, `hand`, `narrow`, `full`, `intense`, `look`, `fov`, `pictures`, `chat`, `pins`, `pinnedItems`, and `filesOwnHosts` as `true` only (the stricter choice; a link may turn it on, never off), and the older `filesAnywhere`, read as `false` only and meaning nothing now. A world starts from them in place of what it remembered. A reader keeps what it knows and is in range and ignores the rest. Preferences ([NSWP-11](11-the-visitors-console.md), "Settings that travel"). |
@@ -68,8 +68,12 @@ Rules for the world that reads it:
 - The return address, the main place, the look and the pass are kept for the
   browser tab's session and no longer. A world opened by its own address, with
   no arrival, may offer its home client's main place, as it offers that
-  client's Airlock and signer. Arriving again without a look or a pass clears the
-  one that was kept: each arrival says afresh how the visitor wants to be seen.
+  client's Airlock and signer. Arriving again without a pass clears the one
+  that was kept. The look is set or cleared only by an arrival from an Airlock
+  (one that says `airlock`): each crossing says afresh how the visitor wants to
+  be seen, and any other arrival, a reload or a link inside the world leaves the
+  look the tab has. Under a client, its own first word rules ([NSWP-05](05-looks.md),
+  "Your look goes with you").
 
 ### What a page believes of an arrival
 
