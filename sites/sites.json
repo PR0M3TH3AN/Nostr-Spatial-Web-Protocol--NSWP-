@@ -13,6 +13,7 @@
     "arcade": { "d": "arcade", "url": "https://arcade.bitblocks.network/", "category": "game", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars", "saves", "scores", "achievements"], "items": "allowed" },
     "observatory": { "d": "observatory", "url": "https://observatory.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
     "workshop": { "d": "workshop", "url": "https://workshop.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
+    "fair": { "d": "fair", "url": "https://fair.bitblocks.network/", "category": "game", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars", "scores", "achievements"], "items": "play" },
     "library": { "d": "library", "url": "https://library.bitblocks.network/", "category": "site", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" }
   },
   "elsewhere": {

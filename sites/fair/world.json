@@ -1,0 +1,53 @@
+{
+  "d": "fair",
+  "title": "The Fair",
+  "url": "https://fair.bitblocks.network/",
+  "summary": "A night fair of stalls. Win a hat and wear it everywhere.",
+  "description": "A graybox: a shooting gallery played with the dart blaster, cans to knock down with a ball, a green in the middle, and a prize shelf.",
+  "modes": [
+    "immersive-vr",
+    "inline-3d"
+  ],
+  "capabilities": [
+    "webxr",
+    "spatial-portals",
+    "rooms",
+    "voice",
+    "avatars",
+    "scores",
+    "achievements"
+  ],
+  "items": "play",
+  "items_offered": [
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster",
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:party",
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:crown"
+  ],
+  "comfort": {
+    "locomotion": "teleport",
+    "intensity": "medium",
+    "seated": "supported"
+  },
+  "inputs": [
+    "controllers",
+    "hands",
+    "gaze",
+    "keyboard-mouse",
+    "touch"
+  ],
+  "perf": "mobile",
+  "topics": [
+    "game",
+    "fair",
+    "play"
+  ],
+  "languages": [
+    "en"
+  ],
+  "status": "beta",
+  "audience": "general",
+  "category": "game",
+  "entryPoints": [
+    "main-entrance"
+  ]
+}
