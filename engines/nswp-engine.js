@@ -8242,10 +8242,7 @@ ${roomName}`)));
       return null;
     if (data.has === true) {
       const v2 = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-      if (!v2)
-        return null;
-      const room3 = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
-      return { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings), ...room3 };
+      return v2 ? { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings) } : null;
     }
     if (data.has === false)
       return { what: "has", has: false };
