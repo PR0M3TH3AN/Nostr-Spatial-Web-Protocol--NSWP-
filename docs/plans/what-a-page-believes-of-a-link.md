@@ -2,7 +2,8 @@
 
 Written 2026-12-04, after kit 0.125.0 went live on all ten sites. Everything below was found and closed on
 2026-12-04, in kit 0.124.0 and 0.125.0. It was kept out of the public record until both releases were live. Nothing
-here is open on a live site of ours today.
+here is open on a live site of ours today. A world someone else built on an older kit keeps the older behaviour until
+its builder brings in 0.125.0 or newer (`npm run update`).
 
 The backlog entry is `docs/backlog/what-a-page-believes-of-a-link.md`. The protocol says the rule in
 `protocol/03-arrival.md`, "What a page believes of an arrival", and `protocol/10-identity.md`, "Where it is, is
