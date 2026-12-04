@@ -104,6 +104,10 @@ tab signs out). A loop that leads a stranger into those is not closed.
   never exists, no longer tells it "will show as verified", and says whether the address answers yet (never a
   failure; `--offline` asks nothing). Tried by the orchestrator on four addresses. The kit-docs halves of 3, 4
   and 14 are to follow as one docs PR.
+- **Found on the way, not a stop:** in a headset BitPortal's room still draws the small view on the "Your look"
+  card beside the Docent, and keeps a second view alive for it: its page never tells the kit how the visitor
+  plays (`controls.setMoving`), traced by the builder 2026-12-04. Live today, in BitPortal only; with BitPortal
+  as a one-line PR. A kit ask written down from it: a page that forgets it should be told.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live

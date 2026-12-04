@@ -31,7 +31,8 @@
   the client's lines stand above them. Sent back because, as written, a framed world could move the client's
   lines anywhere, off the screen included: the boxes are to be clipped to the world's frame and the lines never
   lifted out of the lower half of the view (`SAYS_LIFT_MOST`). The bar's order under the shell: BitPortal's Home
-  row takes the id `home` (BitPortal 346), and the kit also leads with `go-home`.
+  row takes the id `home` (BitPortal 346, merged 2026-12-04, not live; its Cyberspace trial 33 of 33 in the
+  orchestrator's run, with a check that the bar's first key there is Home), and the kit also leads with `go-home`.
 - **His answer** (2026-12-03), asked which of his two pictures' places is to
   be the one everywhere: "like cyberspace for the gun position". So: low at
   the right, turned up towards the middle, the grip running off the foot of
