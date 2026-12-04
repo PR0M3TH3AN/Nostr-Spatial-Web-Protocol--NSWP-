@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.122.0
+
+- **The kit's plugin, cut for kit 0.122.0** (`plugins/bitportal-kit/`, version 0.122.0): nothing in it changed since kit 0.121.0, so there is nothing new to publish.
 - **The engine script is built only where its module paths are the repository's own** (`scripts/build-engine.mjs`, `scripts/engine-paths.mjs`). A checkout whose node_modules linked into another checkout wrote that machine's paths into 70 of its comment lines (`// ../../../../home/…/.claude/worktrees/…/node_modules/…`). Now the build refuses to write, and `--check` fails, where any module path reaches above the repository, into a home or temporary folder, onto a drive or into a worktree. A test holds the committed script and its Godot copy to it.
 - **A "no answer" from the relays is kept, held and let go slowly: nothing asks again from inside a draw** (`NO_ANSWER_HOLD`; docs/controls-kit.md). The owner's Cyberspace hitched the whole machine after a couple of minutes, with a relay refusing.
   - **Items:** an item not found used to be forgotten at once, so every draw of "Your look" (every 400 ms) asked the relays again for each of twelve hats. Now its "not found" is held: 30 s, doubled each time, at most 10 min (`ITEM_ASK_AGAIN.hold`). Its own two tries after 5 s and 10 s are as before. "Look again" in the Bag asks afresh (`lookAgain`).
