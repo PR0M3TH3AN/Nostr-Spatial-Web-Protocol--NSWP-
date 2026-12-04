@@ -41,7 +41,9 @@
 - `agent-skills-where-they-live` (the standard: a skill is a signed note
   naming its files by hash; a set is a second signed note).
 - `books-and-shelves` (books bound to notes, read page by page; shelves
-  with a fixed number of places).
+  with a fixed number of places). The owner, the same day: "kinda a
+  practical use of the earlyer book concept in the backlog". So this is
+  the first real use that design is made for.
 - Cyberspace's search and halls, and BitFeed's ranking, for how a search
   fills a place.
 - `item-allow-and-block-lists`: a blocked skill or maker is on no shelf.
