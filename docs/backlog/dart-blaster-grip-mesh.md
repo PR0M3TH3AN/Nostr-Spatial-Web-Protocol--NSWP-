@@ -8,7 +8,11 @@
   file, its grips and the generator, `scripts/blaster-model.mjs` and
   `scripts/make-items.mjs`); the orchestrator (signing the item's note
   again as the official key, and publishing it).
-- **State:** briefed 2026-12-03.
+- **Approved by the owner, 2026-12-04:** "yes dart blaster looks good" (the 3D artist's new grip, bitportal-art
+  branch `dart-blaster-grip`). With the NSWP builder: the model made by the artist's script into `sites/items/`,
+  its description made again unsigned, as one PR; then one new note signed and published by the orchestrator with
+  the official key, once the release carrying the file is live.
+- **State:** briefed 2026-12-03; the grip made and pictured by the 3D artist the same day.
 
 ## What the pictures show
 
