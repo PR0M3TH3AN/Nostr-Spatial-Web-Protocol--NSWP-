@@ -10,8 +10,8 @@
 - **Who:** the NSWP builder (the kit: placing a held thing is the kit's,
   for every page and engine); BitPortal (the room and Cyberspace); the
   agents session (the playground); the template.
-- **State:** briefed 2026-12-03. One question is with the owner: which
-  worlds showed a different model.
+- **State:** briefed 2026-12-03. One question is with the owner: which of
+  his two pictures' places is to be the one everywhere.
 
 ## The answer to "why" (read 2026-12-03: kit a2247ac2, BitPortal f3f9d8a, template 70ce9a6, playground 922c364)
 
@@ -49,6 +49,26 @@ and keeps the newest. On 2026-12-03 the newest (`ff5f1b05`, model
 - a world whose relays, or whose kept copy on that device, hold only an
   older signed note. Four older notes exist under the same address, three
   naming other models.
+
+## His two pictures, and his reading (2026-12-03)
+
+He sent the dart blaster in hand at a desk in The Gallery and in
+Cyberspace, and said: "maybe its just the location on the screen and the
+issue with the guns grip mesh. It needs better 3d mesh for grip.
+Consistency is a big priority for me." So the question of a different
+model is answered: it is the same model, placed differently.
+
+- **In The Gallery** it stands large at the right of the middle of the
+  view, clear of the bar, its whole grip showing.
+- **In Cyberspace** it sits low at the right, turned up towards the
+  middle, its grip below the edge of the view and behind the bar.
+- **The bar's order differs too.** The Gallery: Fire 1, Reload 2, Home 3,
+  Join 4. Cyberspace: Home 1, Join 2, Fire 3, Reload 4. The same key
+  fires in one world and goes home in the other. Settled by the
+  orchestrator (rule 11) the same day: the place's own rows keep their
+  slots (the main place, Home, Join), and the held thing's rows come
+  after them, in every world and under every client.
+- **The grip's mesh** is its own entry: `dart-blaster-grip-mesh`.
 
 ## Wanted
 
