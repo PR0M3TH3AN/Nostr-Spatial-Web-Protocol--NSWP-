@@ -6,7 +6,9 @@
 - `below.wear`, `selling.given`, and `showsBought` travelling in the client's settings;
 - **the orchestrator's own change: the word carries the proof, never the receipt.**
 
-**Proposed here, for the orchestrator's names:** the two points in "Asked of the orchestrator", below.
+**Settled after** (rule 11, the orchestrator, 2026-12-03, on PR 1031's two questions): `paid` is always a list on the
+word that carries the setting, and a thing whose proof can't be checked for want of a list in date is held and said to
+nobody. Both are written in "Settled on PR 1031's questions", below.
 **Written by:** the NSWP builder, 2026-12-03, for BitPortal's session.
 
 ## In one paragraph
@@ -66,10 +68,15 @@ Since pull request C the Hold and Wear rows are the shell's own. So:
 
 ## The word
 
-- **Shell to world:** `paid: { item, proof }`.
+- **Shell to world:** `paid: [{ item, proof }]`, always a list, on the word that carries the setting. It is never a
+  word of its own:
+  - `{ nswp: "menu", settings: { holding: … }, paid: [{ item, proof }] }`;
+  - `{ nswp: "menu", has: true, settings: { … }, paid: [{ item, proof }, { item, proof }] }`.
   - `item` is the thing's coordinate.
   - `proof` is the proof word (`<end>.<mark>.<signature>`).
-  - It rides on the same word as the `holding` or `wearing` setting naming that item (see "Asked of the orchestrator", 1).
+  - Each entry is kept only if the same word's settings name the same item as `holding` or `wearing`. An entry naming
+    anything else is dropped without a word, and so is a third.
+  - A settings word that changes neither holding nor wearing carries no `paid`.
 - **When it is sent:**
   - Only where the visitor's own press in the shell's Bag or Your look takes up or puts on that thing.
   - It is sent again to the next world, with what was in hand as that world's first word says it (`heldAsTheyLeft`).
@@ -134,18 +141,21 @@ Since pull request C the Hold and Wear rows are the shell's own. So:
 
   Real presses, no page clock, no revoke needed.
 
-## Asked of the orchestrator
+## Settled on PR 1031's questions (the orchestrator, rule 11, 2026-12-03)
 
-1. **`paid` rides on the word that carries the setting,** not as a word of its own before it:
-   `{nswp:"menu", settings:{holding:…}, paid:{item, proof}}`. The same goes for `has: true` with `settings`, where it
-   may be a list of at most two (in hand, on the head). Why: the next world's first word is `has`, so a separate word
-   "just before" it would come before the world has heard the client has the menu. On one word, "beside the setting
-   naming the same item" can't be split or reordered.
-2. **Where no cancelled list in date can be had** (`readProof` refuses `no-list`), the visitor's own thing:
-   - **Proposed:** held, so they see it, and said to nobody. Others would draw nothing without a list anyway, so nothing is lost. It is said with its proof as soon as a list in date comes.
-   - **The other way:** refuse to hold it at all, as `readProof` reads.
-
-   Every other refusal (not signed, another holder or thing, run out, cancelled) refuses it either way.
+1. **`paid` rides on the word that carries the setting, and on `has: true`.** It is never a word of its own, and it is
+   always a list of at most two, so there is one reader (the shape is in "The word", above). Why: the next world's
+   first word is `has`, so a separate word "just before" it would come before the world has heard the client has the
+   menu. On one word, "beside the setting naming the same item" can't be split or reordered.
+2. **No cancelled list in date** (`readProof` refuses `no-list`): the visitor's own thing is **held**, seen by them,
+   and said to nobody until a list in date comes. It is their own thing, and a relay or service being away must not
+   take it out of their hand. Others draw nothing without a list anyway, so nothing false is shown.
+   - "Said to nobody" covers everything of that thing: no `hold:` or `wear:`, no `proof:`, and nothing its play would
+     send to the room while it is unsaid.
+   - The kit asks for the list again by `createCancelled`'s own freshness (no new timer of the world's). It retells
+     through `retellPaid` the moment a list in date says the mark isn't on it.
+   - A list in date that names the mark takes it out of their hand, as every other refusal does (not signed, another
+     holder or thing, run out).
 
 ## Order
 
