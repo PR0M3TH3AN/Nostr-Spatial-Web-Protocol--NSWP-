@@ -106,8 +106,9 @@ by listing, as it does today.
 
 **Since the Bag became the shell's own** (the client's menu, step 2, pull request C), the Hold and Wear rows above are
 the client's already, and holding crosses as the `holding` setting, not a press. `selling-in-the-clients-menu.md` is
-the plan for BitPortal from here: one word, `paid`, beside `holding` or `wearing`, in place of `sold` and `receipt`.
-Proposed, for the orchestrator's names (2026-12-03).
+the plan for BitPortal from here: `paid: {item, proof}` beside `holding` or `wearing`, in place of `sold` and `receipt`.
+Settled by the orchestrator (2026-12-03), with its own change: a world under a client is handed the proof, never the
+receipt.
 
 **Elsewhere: one question on BitLogin's panel, per thing per world.**
 
