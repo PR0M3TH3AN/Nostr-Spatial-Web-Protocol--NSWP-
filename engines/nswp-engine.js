@@ -8991,7 +8991,7 @@ ${roomName}`)));
     if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
       return "not-hash";
     const host = u.hostname.toLowerCase();
-    if (host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
       return "name";
     if (u.port !== "")
       return "port";

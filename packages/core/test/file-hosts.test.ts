@@ -42,6 +42,24 @@ describe("file hosts", () => {
       [`https://home.arpa/${H}.glb`, "name"],
       [`https://r.home.arpa/${H}.glb`, "name"],
       [`https://maker.example:8443/${H}.glb`, "port"],
+      // A trailing dot is the same name to a resolver (found by the orchestrator, NSWP 1127).
+      [`https://localhost./${H}.glb`, "name"],
+      [`https://LOCALHOST./${H}.glb`, "name"],
+      [`https://printer.local./${H}.glb`, "name"],
+      [`https://a.internal./${H}.glb`, "name"],
+      [`https://maker.example./${H}.glb`, "name"],
+      [`https://127.0.0.1./${H}.glb`, "name"],
+      // An address a browser reads as an IP in other ways.
+      [`https://192.168.1.1/${H}.glb`, "name"],
+      [`https://2130706433/${H}.glb`, "name"],
+      [`https://0x7f.1/${H}.glb`, "name"],
+      [`https://[::1]/${H}.glb`, "name"],
+      [`https://router/${H}.glb`, "name"],
+      [`https://maker.example:1/${H}.glb`, "port"],
+      [`https://maker.example/${H}.glb?q`, "address"],
+      [`https://user@maker.example/${H}.glb`, "address"],
+      [`http://maker.example/${H}.glb`, "address"],
+      [`https://maker.example/other.glb`, "not-hash"],
     ];
     for (const [url, why] of said) expect(hintProblem(url, H), url).toBe(why);
     expect(hintProblem(`https://maker.example/${H}.glb`, "not a hash")).toBe("not-hash");
