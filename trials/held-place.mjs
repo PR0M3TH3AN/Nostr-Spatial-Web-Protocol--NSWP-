@@ -16,7 +16,7 @@
 //   npm run build && npm run trial -- trials/held-place.mjs [desk|phone|headset]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, SHOTS, siteRules, blasterNote } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4394`;
@@ -27,7 +27,7 @@ const GROVE = join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-const BLASTER = JSON.parse(readFileSync(join(NSWP, "sites", "items", "dart-blaster.event.json"), "utf8"));
+const BLASTER = await blasterNote("held-place");
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:${BLASTER.tags.find((t) => t[0] === "d")[1]}`;
 const MODEL = BLASTER.tags.find((t) => t[0] === "model")[3];
 const CLEAR = 8;
