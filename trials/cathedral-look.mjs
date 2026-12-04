@@ -105,8 +105,12 @@ try {
     // lowered by the kit's own crouch; in a headset nothing is, and only the seat is told.
     await ev(() => (window.__nswpTest.teleport(-1.83, 15.6), window.__nswpTest.face(0, 2)));
     const sat = await until(() => ev(() => (window.__nswpTest.state.seat >= 0 ? { seat: window.__nswpTest.state.seat, crouch: window.__nswpTest.crouch?.() ?? null } : null)), 6000);
-    await page.waitForTimeout(600);
-    const down = await ev(() => window.__nswpTest.crouch?.() ?? null);
+    // The view is lowered over the frames that follow: waited for, since a slow page draws few of them.
+    const down = await until(async () => { const c = await ev(() => window.__nswpTest.crouch?.() ?? null); return c?.down === true && c.drop > 0.3 ? c : null; }, 12000) ?? (await ev(() => window.__nswpTest.crouch?.() ?? null));
+    // How fast this page draws, for what it is worth: printed, never judged (a scripted Chrome draws without a graphics card).
+    const f0 = await ev(() => window.__nswpTest.framesDrawn());
+    await page.waitForTimeout(2000);
+    results[`${way}: frames a second here (not judged)`] = ((await ev(() => window.__nswpTest.framesDrawn())) - f0) / 2;
     check(`${way}: coming to rest on a cushion takes that seat`, !!sat && sat.seat >= 0, sat);
     if (way !== "headset") check(`${way}: seated, the view is lowered`, !!down && down.down === true && down.drop > 0.3, down);
     await look(["11-seated", null, 0, 2]);

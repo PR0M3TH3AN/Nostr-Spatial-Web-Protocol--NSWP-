@@ -449,7 +449,8 @@ void startWorld({
 
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
-    // under each window, a wash on the wall beside it, a haze round each trunk's tubes, a glow behind the choir.
+    // under each window, a faint wash on the wall beside it, a glow behind the choir. Kept low: the hall is dark, and
+    // the light is what lies on it.
     const spread = { at: [] as number[], tint: [] as number[] };
     const none = new THREE.Color(0);
     const wash = (pts: [V3, V3, V3, V3], tints: [THREE.Color, THREE.Color, THREE.Color, THREE.Color], into = spread): void => {
@@ -460,27 +461,23 @@ void startWorld({
     };
     for (const side of [-1, 1]) BAYS.forEach((zc, bay) => {
       const X = side * (HALL.x - 0.33);
-      const c = GLASS[bay] === "clear" ? new THREE.Color(0x6f8fc4).multiplyScalar(0.16) : ramp(side < 0 ? WARM : COOL, bay / (BAYS.length - 1)).multiplyScalar(0.26);
+      const c = GLASS[bay] === "clear" ? new THREE.Color(0x6f8fc4).multiplyScalar(0.16) : ramp(side < 0 ? WARM : COOL, bay / (BAYS.length - 1)).multiplyScalar(0.22);
       wash([[X, 0.02, zc - WINDOW.half], [X, 0.02, zc + WINDOW.half], [X - side * 7, 0.02, zc + 3], [X - side * 7, 0.02, zc - 3]], [c, c, none, none]);
-      const w = c.clone().multiplyScalar(0.8);
+      const w = c.clone().multiplyScalar(0.35);
       for (const way of [-1, 1]) wash([[X, WINDOW.sill, zc + way * WINDOW.half], [X, WINDOW.top, zc + way * 0.5], [X, WINDOW.top, zc + way * 3.3], [X, WINDOW.sill, zc + way * 3.3]], [w, w, none, none]);
     });
-    for (const [x, z] of trees) {
-      const c = new THREE.Color(CYAN).multiplyScalar(0.11);
-      for (const [ax, az] of [[1, 0], [0, 1]] as const) for (const way of [-1, 1]) wash([[x, 0.1, z], [x, 9, z], [x + way * ax * 1.5, 9, z + way * az * 1.5], [x + way * ax * 1.5, 0.1, z + way * az * 1.5]], [c, c, none, none]);
-    }
     {
       const z = -HALL.z + 0.37;
-      const c = new THREE.Color(0x9a4dff).multiplyScalar(0.24);
-      for (const way of [-1, 1]) wash([[way * 2.6, 2, z], [way * 0.4, 17, z], [way * 11, 17, z], [way * 11, 2, z]], [c, c, none, none]);
-      const f = new THREE.Color(0xff5fd0).multiplyScalar(0.16);
+      const c = new THREE.Color(0x9a4dff).multiplyScalar(0.1);
+      for (const way of [-1, 1]) wash([[way * 2.9, 2, z], [way * 1, 17, z], [way * 9, 17, z], [way * 9, 2, z]], [c, c, none, none]);
+      const f = new THREE.Color(0xff5fd0).multiplyScalar(0.1);
       wash([[-7, 0.02, STAGE.front], [7, 0.02, STAGE.front], [9, 0.02, STAGE.pit + 4], [-9, 0.02, STAGE.pit + 4]], [f, f, none, none]);
     }
-    // And the air itself: three veils across the nave, blue above and magenta below, so the far end is taken by haze.
+    // And the air itself: two veils across the nave, blue above and magenta below, so the far end is taken by haze.
     // Whole-screen light is dear on a phone and in a headset, so they are shown only at a desk.
     const veils = { at: [] as number[], tint: [] as number[] };
-    for (const z of [-3.5, -12.5, -21]) {
-      const [low, mid, high] = [new THREE.Color(0x4a1238).multiplyScalar(0.3), new THREE.Color(0x2a1c52).multiplyScalar(0.3), new THREE.Color(0x16306e).multiplyScalar(0.34)];
+    for (const z of [-9, -21]) {
+      const [low, mid, high] = [new THREE.Color(0x4a1238).multiplyScalar(0.13), new THREE.Color(0x2a1c52).multiplyScalar(0.13), new THREE.Color(0x16306e).multiplyScalar(0.16)];
       wash([[-HALL.x, 0, z], [HALL.x, 0, z], [HALL.x, 9, z], [-HALL.x, 9, z]], [low, low, mid, mid], veils);
       wash([[-HALL.x, 9, z], [HALL.x, 9, z], [HALL.x, HALL.ridge, z], [-HALL.x, HALL.ridge, z]], [mid, mid, high, high], veils);
     }
