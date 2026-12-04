@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { carriedOver, carriedWords } from "../src/room-controls.js";
+import { clientRoomWord, forgetClientWord, heardClientHas } from "../src/client-frame.js";
 
 describe("arriving still among people", () => {
   it("joins as before, and offers the microphone without opening it", () => {
@@ -33,9 +34,60 @@ describe("arriving still among people", () => {
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
     expect(src).toMatch(/const carried = carriedOver\(opts\.arrived, kept\);/);
     expect(src).toMatch(/kept = wasRefreshed\(\) \? sessionStorage\.getItem\(JOINED_KEY\(\)\) : null;/);
-    const at = src.indexOf("const heard = carried.mic ? await microphone() : false;");
+    const at = src.indexOf("const heard = open ? await microphone() : false;");
     expect(at).toBeGreaterThan(0);
+    // Opened only on this page's own record (a refresh), or the client's word from its own record: never the arrival's `mic`.
+    expect(src).toMatch(/const word = carried\.from === "there" \? await clientRoomWord\(namedHere\) : null;\n\s*const open = carried\.mic \|\| word\?\.mic === true;/);
     expect(src.indexOf("if (heard) refresh();", at)).toBeGreaterThan(at);
-    expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(carriedWords(carried, heard));", at));
+    expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(carriedWords(", at));
+  });
+
+  it("with the client's own word that the microphone was on there: says it is on, or that the browser didn't allow it", () => {
+    expect(carriedWords({ from: "there", mic: true }, true)).toBe("You are still in the room, as you were where you came from: others here can see and hear you. Your microphone is on. Leave is where Join was.");
+    expect(carriedWords({ from: "there", mic: true }, false)).toBe("You are still in the room, as you were where you came from: others here can see you. Your microphone is off here: the browser didn't allow it. Leave is where Join was.");
+  });
+});
+
+describe("the client's word about the room they came from", () => {
+  // The page names its own clients (index.ts, `namedHere`): its default Airlock's site, its signer's, its named ones.
+  const named = (origin: string) => origin === "https://portal.bitblocks.network";
+
+  it("is believed only from a client the page names, by the browser's word for its origin, and only the first", async () => {
+    try {
+      forgetClientWord();
+      // From a page this world doesn't name, though it says the same words: nothing.
+      heardClientHas({ joined: true, mic: true }, "https://evil.example");
+      // Outside a frame it is answered at once, with what was heard.
+      expect(await clientRoomWord(named)).toBeNull();
+      // A second word changes nothing: the first was the client's one say.
+      heardClientHas({ joined: true, mic: true }, "https://portal.bitblocks.network");
+      expect(await clientRoomWord(named)).toBeNull();
+      forgetClientWord();
+      heardClientHas({ joined: true, mic: true }, "https://portal.bitblocks.network");
+      expect(await clientRoomWord(named)).toEqual({ joined: true, mic: true });
+      // A name that only begins like it, a sandboxed page, or none: nothing.
+      for (const origin of ["https://portal.bitblocks.network.evil.example", "null", ""]) {
+        forgetClientWord();
+        heardClientHas({ joined: true, mic: true }, origin);
+        expect(await clientRoomWord(named), origin).toBeNull();
+      }
+      // The client said nothing of the room.
+      forgetClientWord();
+      heardClientHas(null, "https://portal.bitblocks.network");
+      expect(await clientRoomWord(named)).toBeNull();
+      // Half a word is none.
+      forgetClientWord();
+      heardClientHas({ joined: true, mic: false } as never, "https://portal.bitblocks.network");
+      expect(await clientRoomWord(named)).toBeNull();
+    } finally {
+      forgetClientWord();
+    }
+  });
+
+  it("is judged by the kit's own list of the clients a page names, not by anything an arrival says", () => {
+    const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
+    expect(src).toMatch(/import \{ namedHere \} from "\.\/index\.js";/);
+    const frame = readFileSync(join(import.meta.dirname, "../src/client-frame.ts"), "utf8");
+    expect(frame).not.toMatch(/airlock/i);
   });
 });

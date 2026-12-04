@@ -72,6 +72,57 @@ export const mayShareScreen = (inFrame: boolean = framed()): boolean | null => {
   }
 };
 
+/** The origin of the page above, as the browser gave it with its last word: "" before any. */
+let parentOrigin = "";
+
+/**
+ * How long a world waits for its client's first word before going on without it, in milliseconds: a client answers
+ * a world's `here` at once, so this is the longest a busy machine takes to carry it. What waits is only what the word
+ * decides (the microphone's carry, the look): the world draws and the visitor moves meanwhile, and a word that comes
+ * later still counts where it can.
+ */
+export const CLIENT_WORD_MS = 1500;
+/** The client's first `has`, once heard: its word about the room, and the origin it came from by the browser's word. */
+let firstHas: { room: { joined: true; mic: true } | null; origin: string } | null = null;
+const hasWaiters = new Set<() => void>();
+
+/**
+ * Told by the page's menu (menu-above.ts) that the client said it has the menu, with its word about the room. Only the
+ * first is kept, with the page above's origin as the browser gave it: a client says its own record once, as it brings
+ * a visitor in.
+ */
+export function heardClientHas(room: { joined: true; mic: true } | null | undefined, origin: string = parentOrigin): void {
+  if (firstHas) return;
+  firstHas = { room: room?.joined === true && room.mic === true ? { joined: true, mic: true } : null, origin };
+  for (const fn of [...hasWaiters]) fn();
+}
+
+/**
+ * The client's word about the room this visitor came from: `{ joined, mic }` where the page above said, in its first
+ * word, that their microphone was on there, and `named` takes its origin (a world believes it only from a client it
+ * names itself: index.ts, `namedHere`; never from an arrival, which a link writes). Null where it said nothing, isn't
+ * named, or hasn't spoken within `waitMs`. Null at once outside a frame.
+ */
+export function clientRoomWord(named: (origin: string) => boolean, waitMs: number = CLIENT_WORD_MS): Promise<{ joined: true; mic: true } | null> {
+  const answer = () => (firstHas?.room && firstHas.origin && firstHas.origin !== "null" && named(firstHas.origin) ? firstHas.room : null);
+  if (firstHas || !framed()) return Promise.resolve(answer());
+  return new Promise((ok) => {
+    const done = () => {
+      clearTimeout(late);
+      hasWaiters.delete(done);
+      ok(answer());
+    };
+    const late = setTimeout(done, waitMs);
+    hasWaiters.add(done);
+  });
+}
+
+/** For tests: forget the client's first word and its origin. */
+export function forgetClientWord(): void {
+  firstHas = null;
+  parentOrigin = "";
+}
+
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */
 export const framedBy = (): string => {
   try {
@@ -237,6 +288,9 @@ export function meetClient(): void {
   metAt = screenClock();
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== window.parent) return;
+    // Who the page above is, by the browser's own word: what a client says that opens anything is believed only from
+    // a client this page names itself (`clientRoomWord`).
+    parentOrigin = typeof e.origin === "string" ? e.origin : "";
     const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
     if (!said || typeof said !== "object") return;
     if (said.nswp === "menu") {

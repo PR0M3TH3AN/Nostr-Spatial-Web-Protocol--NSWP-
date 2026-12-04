@@ -77,6 +77,37 @@ describe("a round being played, above a world", () => {
   });
 });
 
+describe("the client's own record of the room, in its first word", () => {
+  it("is said once to each page that speaks the menu, asked with that page's origin and path, and only as both words", () => {
+    const asked: { origin: string; path: string }[] = [];
+    let record: { joined: true; mic: true } | null = { joined: true, mic: true };
+    const c = make({ more: { room: (place) => (asked.push(place), record) } });
+    c.here();
+    expect(c.sent[0]).toEqual({ word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: true } }, to: WORLD });
+    expect(asked).toEqual([{ origin: WORLD, path: "/" }]);
+    // Said in the first word only: nothing after it carries the room.
+    expect(c.words().slice(1).some((w) => "room" in w)).toBe(false);
+    // The next page in the frame is asked again; the client's record, taken once, says nothing now.
+    record = null;
+    c.load();
+    c.here();
+    expect(c.words().filter((w) => w.has === true).map((w) => "room" in w)).toEqual([true, false]);
+    // A page that doesn't speak the menu is never asked.
+    c.load();
+    c.here(0);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("says nothing of the room where the client's record throws or is anything but both words", () => {
+    const odd = make({ more: { room: () => ({ joined: true, mic: false }) as never } });
+    odd.here();
+    expect(odd.sent[0]!.word).toEqual({ nswp: "menu", has: true, v: 1, settings: {} });
+    const thrown = make({ more: { room: () => { throw new Error("no storage"); } } });
+    thrown.here();
+    expect(thrown.sent[0]!.word).toEqual({ nswp: "menu", has: true, v: 1, settings: {} });
+  });
+});
+
 describe("meeting the page in the frame", () => {
   it("answers a world that speaks the words at once, with the visitor's settings, to that world's origin only", () => {
     const c = make();

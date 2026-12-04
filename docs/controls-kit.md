@@ -77,6 +77,20 @@ Two sections come with the kit and need no account.
 light. Selecting one stands a column of light over them for a few seconds, so
 they can be found in a crowd. `addRoomControls` fills it.
 
+**Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
+given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
+a visitor who came joined is in the open room at once, and told so. Their
+microphone is offered one press away, never opened on the arrival's word. It
+is opened without a press only on their own client's word, said in its first
+word over the menu's port (`room: { joined: true, mic: true }`), from a
+client this page names itself (`namedHere`: its default Airlock's site, its
+signer's, or one in `configure({ trustedClients })`), by the origin the
+browser gives the word. Never by what the arrival says: a link writes that.
+The world waits for that word up to `CLIENT_WORD_MS`
+(1.5 s) while it draws, then asks the browser, shows the microphone on, and
+says so. A client says it with `portBelow(frame, { room: (place) => … })`:
+its own record for the place, asked once for each page, never a link's word.
+
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
 `addCameraControls` adds it.
