@@ -190,6 +190,21 @@
       "name": "import.viewCovers",
       "reason": "A trial's hook in our page (hooks.viewCovers). The kit's own bar, thumb buttons, touch pad and a client's menu say what they cover themselves, in both pages: the template's page passes nothing for it.",
       "accepted": "2026-12-04"
+    },
+    {
+      "name": "kit.acoustics",
+      "reason": "A place's acoustics for a zone (NSWP 1150). New in kit 0.129.0, and the template's page can only take it once it has that kit: its `ctx` gets it in the first template PR after 0.129.0 is vendored (docs/backlog/game-worlds-kit-gaps.md, the template ask). Take this line out with that PR.",
+      "accepted": "2026-12-04"
+    },
+    {
+      "name": "kit.audio",
+      "reason": "The place's audio inputs, for a world's own sound (NSWP 1150). New in kit 0.129.0, and the template's page can only take it once it has that kit: its `ctx` gets it in the first template PR after 0.129.0 is vendored (docs/backlog/game-worlds-kit-gaps.md, the template ask). Take this line out with that PR.",
+      "accepted": "2026-12-04"
+    },
+    {
+      "name": "kit.holdMusicBack",
+      "reason": "The place's music held back by reason (NSWP 1157). New in kit 0.129.0, and the template's page can only take it once it has that kit: its `ctx` gets it in the first template PR after 0.129.0 is vendored (docs/backlog/game-worlds-kit-gaps.md, the template ask). Take this line out with that PR.",
+      "accepted": "2026-12-04"
     }
   ]
 }
