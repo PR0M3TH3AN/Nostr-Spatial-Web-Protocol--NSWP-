@@ -7,7 +7,11 @@
   user."
 - **Who:** BitPortal (Cyberspace's scene). The NSWP builder only if the
   kit's hall of doors draws the titles.
-- **State:** briefed 2026-12-03.
+- **State:** **merged 2026-12-04, not live** (BitPortal 344, main c3d6616; rides the next release). The box is a
+  low lectern at the middle of the crossing, two faces leaning back from a top edge at 1.15 m; each hall's title
+  lies on the floor at its mouth; nothing is overhead. The orchestrator's own run at that head: crossing trial 7 of
+  7, and the desk pictures looked at. Still the owner's to say: whether the box is walked around or through (it
+  can be walked through, as before).
 
 ## Wanted
 
