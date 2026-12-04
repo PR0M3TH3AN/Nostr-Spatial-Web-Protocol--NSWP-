@@ -35,9 +35,9 @@ Check the world before you start, and say to the owner what it lacks. Do not wor
 - **Script asks the protocol names that are not built:** glowing, changing its own state, saying what happened to the world in its own words. NSWP-17 lists what a script may ask (`ITEM_ASKS`): play, clip, send, show and reload. Do not write a script that asks for anything else.
 - **Nobody but the owner sees a tried item.** Trying it shows it in their own world on their own machine, and nowhere else. Until it is signed and published, nobody else has seen it held. Where the world can't try it, nobody has seen it held at all: say so plainly.
 
-## 1. HUMAN: a key
+## 1. A key: yours to make when the owner asked for the item to be made ready, else theirs
 
-Signing needs a publisher key. The owner makes it, at a path of their own outside every repository. Do not run this, and never read, print or look for the file.
+Signing needs a publisher key, at a path the owner chooses outside every repository. Making it sends nothing. Never read, print or look for the file.
 
 ```sh
 node vendor/nswp/nswp-cli.js keygen <key-file>
@@ -159,9 +159,9 @@ You can't see it held yourself. Ask the owner what they saw.
 
 The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
 
-## 8. HUMAN: sign
+## 8. Sign: yours when the owner asked for the item to be made ready, else theirs
 
-Signing needs no network and publishes nothing. Never run it for the owner: the key decides who made the item, everywhere.
+Signing needs no network and publishes nothing. Sign with the key the owner named, never one you choose: the key decides who made the item, everywhere.
 
 Where the world has `npm run sign-item` (above), it signs with the world's own key (the one `npm run sign` uses), or with another key of the owner's:
 

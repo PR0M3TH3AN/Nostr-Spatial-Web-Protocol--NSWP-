@@ -15,20 +15,18 @@ to the kit.
 Not in it yet: agents, a world's HUD, looks, a world's own server and levels. `skills/bitportal-kit/SKILL.md` says so
 to the agent.
 
-Where the three new skills stop, because the kit does:
+Where the skills stop, because the kit does:
 
-- An item can't be tried, or its description checked, before it is signed and published
-  (`docs/backlog/items-made-by-strangers.md`).
 - A world's own code can't hear where an item's shot landed, give or take its supply, or have its own bodies fire;
   and a world made from the template has no scores or achievements (`docs/backlog/play-from-a-worlds-code.md`).
-- A meaning's `things` and `controls.offer` are on the kit's main and not released: the template's kit 0.110.0 has
-  neither. Each skill gives a command that says whether a world's own copy of the kit has them.
 
-Every signing, publishing, key-making and uploading step is the human's: a skill stops there and hands over the exact
-command. Items stay signed notes published to relays; they are not shared through Tessera.
+Making a key and signing a world or an item are the agent's when its person asked for the world or item to be made
+ready, since none of them sends anything. Publishing, uploading and accepting terms are the human's: a skill stops
+there, says what will be sent and where, and hands over the exact command. Items stay signed notes published to relays; they are not shared through Tessera.
 
-It is not published anywhere. Saving it to Tessera, even as a private draft, is signed with a key and is the owner's
-word.
+An agent loads it from this folder: the plugin is `plugins/bitportal-kit/`, and each skill is a plain Markdown file under
+`skills/` that an agent with no plugin loader can read as it is. Saving it to Tessera, even as a private draft, is signed with a key
+and is the owner's word.
 
 The gate holds every name a skill uses to the kit and the template (`npm run plugin:check`; a name used on purpose
 though the kit hasn't it is written down in `names-not-kit.json`, with why). `npm run plugin:pack` writes it as
