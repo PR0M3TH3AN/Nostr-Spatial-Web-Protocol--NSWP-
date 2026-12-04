@@ -148,7 +148,10 @@ tab signs out). A loop that leads a stranger into those is not closed.
   project under the owner's account. A fresh agent, as the same stranger, brings the world up to date with
   today's template and makes it ready from public pages only; the upload, the announcement and the item's
   publishing are the orchestrator's hands, by the commands the public pages give. Its findings are to land as
-  `docs/plans/strangers-walk-1-stage-b.md`.
+  `docs/plans/strangers-walk-1-stage-b.md`. One thing a stranger with a new account at that host would not meet:
+  under the owner's account a new project is behind his sign-in at every address, its public one too. Asked, he
+  answered "Yes open what you need." (2026-12-04): that one project was switched to the host's standard setting,
+  its public address open and its previews still protected; no other project was touched.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live

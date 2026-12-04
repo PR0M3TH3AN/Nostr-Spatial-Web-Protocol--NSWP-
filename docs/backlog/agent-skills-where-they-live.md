@@ -22,8 +22,10 @@
   **The owner, 2026-12-04: "Yes publishing the first skills."** So the first three (shooting, taking cover,
   `fighter-basics`) go out with the official key, signed by the orchestrator through `sign-as`; the agents
   session writes the exact steps and the hashes first (`docs/plans/skills-first-proof.md` in nswp-agents), since a
-  Tessera version can't be replaced. Not answered in words: where the library lives beyond Tessera, and the
-  licence; they go out under what the packages and the repository already name, and he is told which.
+  Tessera version can't be replaced. The packages named no licence, so the agents session stopped, and the owner
+  was asked. **His answer, 2026-12-04: "MIT for skills. People can sell games using our skills."** So each
+  skill we publish is MIT and carries its own LICENSE. Not answered in words: where the library lives beyond
+  Tessera.
 - **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The
