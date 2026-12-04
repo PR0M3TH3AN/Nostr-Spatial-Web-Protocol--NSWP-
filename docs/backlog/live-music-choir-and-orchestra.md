@@ -110,11 +110,31 @@ conductor's rules, a declared score, a stage) that anyone can take and use in an
 He also said "yes run npm ci" there, to the agents session's question after the flipped bit of the same day
 (`docs/fleet.md`, rule 19).
 
+## The choir's movement and words, 2026-12-04 (his words, in the agents session, in the order sent)
+
+1. "while they are waiting to sing, can they have an idle animation (different for each) where they look relaxed and
+   look around or at each other?"
+2. "and they should choose to move their hands by their sides or out in front like they are now. So they are not all
+   doing the same thing all the time."
+3. "the choir agents arms clip through their hips and body in different was and when they move their pose from front
+   to back. There should be spaces where the arms can not go. like through the agents hips"
+4. "also while they are singing they still all have the same hands in front pose"
+5. "also when the palyer is near the music being sung, can we have the lyrics being sung shown and followed along on
+   the players screen. Have it fade in and out based on how far they are from the music. Like dynamic captions."
+6. "also, any available instrument and musition should not pop in or out just because its not used in a song. They
+   should all stay and just sit or stand quietly to wait until their part is ready for them to play. So the organist
+   should not dissapear for Doxology."
+
+Where each stands: 1 to 5 are live in the playground (agents PRs 47 and 48, deployed 2026-12-04): each singer's own
+idle, six hand ways chosen again at each phrase, the arms kept out of the body in the shared figure so every Docent
+has it, and the words on the screen fading with distance (not yet drawn in a headset). 6 is built on the agents
+session's second-stage branch, every musician staying on the stage for every work; it comes with that stage.
+
 ## Into the kit, and captions everywhere, 2026-12-04 (his words, in the agents session)
 
 "Can we make sure that dynamic caption thing works by default for any performace in any world? Its awesome. And this
 performance process with chimera, the midi and data we drive all the faces and movements with should all be part of
-our kit."
+our kit. This is really really cool."
 
 - **Captions on by default:** every choir shows the words being sung, following along and fading with distance, unless
   a world turns them off (agents PR 48, live in the playground). The visitor's own switch, "Words of what is sung", on
