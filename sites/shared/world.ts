@@ -367,6 +367,8 @@ declare global {
     __nswpTrial?: {
       /** A trial's stand-in clients, named by this page on the builder's own machine (`configure({ trustedClients })`). */
       trustedClients?: string[];
+      /** A trial of a page that names no signer, on the builder's own machine: `""` is none, as a template world's `"signer": ""`. */
+      signer?: string;
       gate?: boolean;
       looks?: { formats: string[]; height?: [number, number]; dress?: "own" };
       /**
@@ -444,7 +446,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const siteMain = (sites as { main?: { title: string; url: string } }).main;
   // A trial's stand-in clients are named by this page, on the builder's own machine only: never by an arrival.
   const trialClients = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.trustedClients) ? window.__nswpTrial.trustedClients : null;
-  configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}), ...(trialClients ? { trustedClients: trialClients } : {}) });
+  const trialSigner = isLocalHost(location.hostname) && typeof window.__nswpTrial?.signer === "string" ? window.__nswpTrial.signer : undefined;
+  configure({ defaultAirlock: sites.airlock, defaultSigner: trialSigner ?? sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}), ...(trialClients ? { trustedClients: trialClients } : {}) });
 
   const emulate = new URLSearchParams(location.search).get("xr") === "emulate";
   const state: Record<string, unknown> = { world: cfg.title, arrival: context, arrivalWarnings: warnings, emulate, xr: "idle", ready: false };

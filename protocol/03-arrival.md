@@ -86,7 +86,10 @@ itself: an Airlock the page names is kept while a `signer` beside it on
 another site is dropped. A `signer` that isn't believed is dropped, and the
 page offers its own; a `main` from an Airlock it doesn't name is not offered
 at all; and a page that names no signer, for a visitor nothing it names
-brought, offers none and frames nothing. A client above the page in a frame
+brought, offers none and frames nothing. Who the visitor is and how they look,
+which a page sends them to their own client to change, are offered only
+towards an Airlock on a site the page names, and nothing is said of any other
+as the place they set out from. Any Airlock may still be their way home. A client above the page in a frame
 is a different thing: it speaks through the port ([NSWP-02](02-doors.md),
 "The client has the menu"), whose words are known by their own origin.
 
