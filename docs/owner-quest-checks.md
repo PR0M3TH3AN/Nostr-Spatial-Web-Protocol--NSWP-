@@ -894,3 +894,17 @@ takes a press, but typing a search there goes through the kit's own keyboard, wh
 - **Look for:** the kit's keyboard coming up; typing a word with it; the search hall filling with what it found.
 - **Then on your phone:** tap the box, type, and see the same.
 - **Say back:** whether the keyboard came, whether typing worked, and anything on the phone that covered the panel.
+
+## 43. Full screen kept going to and from a stranger's world (five minutes; live since 2026-12-04)
+
+You asked why The Tide Clock dropped you out of full screen. The portal kept the screen only for our ten sites; since
+BitPortal 373 it shows any world it lets you through to whose site allows it. Tried with stand-in worlds on this
+machine (16 checks) and the portal's own page seen live; not yet walked into The Tide Clock by anyone.
+
+- **At a desk,** open https://portal.bitblocks.network/, press "Full screen", walk into Cyberspace and go through The
+  Tide Clock's door. Then come back by your Home key.
+- **Look for:** full screen kept both ways; the world drawn and playable; the one line "BitPortal never asks you to
+  sign in or pay inside a world." the first time only.
+- **Then in your Quest:** the same, and enter VR inside The Tide Clock (nobody has tried entering VR in a stranger's
+  world inside the portal).
+- **Say back:** anywhere full screen dropped, anything covered or blank, and whether VR started.
