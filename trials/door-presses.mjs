@@ -128,11 +128,21 @@ try {
     const sz = dz + along;
     await ev(([x, z]) => window.__nswpTest.teleport(x, z), [sx, sz]);
     const yaw = (Math.atan2(-(dx - sx), -(dz - sz)) * 180) / Math.PI;
-    await ev(([y]) => window.__nswpTest.face(y, 0), [yaw]);
-    await new Promise((r) => setTimeout(r, 500));
-    const now = (await ev(() => window.__nswpTest.hall())).standing[k];
+    // Faced, and faced again until the heading holds: a page that has just loaded may still be turning them its own
+    // way (where they arrived facing), and a door measured mid-turn can be off the screen when it is pressed.
+    let now = null;
+    for (let t = 0; t < 10; t++) {
+      await ev(([y]) => window.__nswpTest.face(y, 0), [yaw]);
+      await new Promise((r) => setTimeout(r, 500));
+      const held = Math.abs((await ev(() => window.__nswpTest.heading())) - yaw) < 0.5;
+      now = (await ev(() => window.__nswpTest.hall())).standing[k];
+      const size = await ev(() => [innerWidth, innerHeight]);
+      if (held && now.screen && now.screen[0] > 8 && now.screen[0] < size[0] - 8 && now.screen[1] > 8 && now.screen[1] < size[1] - 8) break;
+    }
     const where = await ev(() => window.__nswpTest.where());
-    return { screen: now.screen, foot: [dx, dz], far: Math.hypot(dx - where[0], dz - where[1]) };
+    const size = await ev(() => [innerWidth, innerHeight]);
+    const shown = !!now.screen && now.screen[0] > 8 && now.screen[0] < size[0] - 8 && now.screen[1] > 8 && now.screen[1] < size[1] - 8;
+    return { screen: shown ? now.screen : null, seenAt: now.screen, foot: [dx, dz], far: Math.hypot(dx - where[0], dz - where[1]) };
   };
   const farFrom = async (ev, foot) => {
     const w = await ev(() => window.__nswpTest.where());
