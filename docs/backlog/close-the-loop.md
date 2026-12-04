@@ -103,7 +103,15 @@ tab signs out). A loop that leads a stranger into those is not closed.
   of its own; the build writes `.nojekyll` for GitHub Pages; `check` says a made-up address (`.example`, `.test`)
   never exists, no longer tells it "will show as verified", and says whether the address answers yet (never a
   failure; `--offline` asks nothing). Tried by the orchestrator on four addresses. The kit-docs halves of 3, 4
-  and 14 are to follow as one docs PR.
+  and 14 are to follow as one docs PR. Stops 5, 6, 7, 10, 11, 17 and 25 (template 202, merged 2026-12-04):
+  `access` explained; `*.log` ignored; `npm run dev` prints its own process id; `preview` changes one line of
+  `world.json` and leaves the rest as written (tried by the orchestrator on the stranger's own file); the README
+  says to take the picture again after the scene changes, how a world gives an item away, and tips ("not yet").
+- **Stop 12 is the kit's, and wider than the stop:** with no sign-in address named (`"signer": ""` too) a page
+  falls back to a signer beside its default Airlock, `portal.bitblocks.network/signer/`, which is 404 live and
+  refuses framing (the builder, 2026-12-04). Wanted, narrowly: no address named and no client that brought the
+  visitor, nothing is framed; nothing else about who may be offered as a sign-in changes in that PR, and who can
+  cause which frame is written down before and after. After the docs halves, then stop 12 in the template.
 - **Found on the way, not a stop:** in a headset BitPortal's room still draws the small view on the "Your look"
   card beside the Docent, and keeps a second view alive for it: its page never tells the kit how the visitor
   plays (`controls.setMoving`), traced by the builder 2026-12-04. Live today, in BitPortal only; with BitPortal
