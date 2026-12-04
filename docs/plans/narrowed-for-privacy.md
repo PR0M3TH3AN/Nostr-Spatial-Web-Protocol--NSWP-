@@ -351,4 +351,11 @@ keys are recorded as "not requested".
 
 ## The owner's answers
 
-None yet. Each is written here with his words and the date, and the work that follows goes into `docs/backlog/`.
+Each is written here with his words and the date, and the work that follows goes into `docs/backlog/`. The rows put
+to him are on his waiting page (27 of them: the seven item-files questions and 20 from this list).
+
+- **The microphone travels (kit 7, BitPortal 9), 2026-12-04:** "if the user turned microphone on, it should carry
+  between worlds. Try to think about the user experience. Not just close it down to the most narrow possible option."
+  Open it: `docs/backlog/the-microphone-travels.md`. The orchestrator had recommended keeping it; after his second
+  sentence it went back over its other "keep" recommendations and changed five (strangers' door pictures, the caps on
+  checking strangers' sites, asking again after 7 or 30 days, what was bought elsewhere, and four of the small ones).
