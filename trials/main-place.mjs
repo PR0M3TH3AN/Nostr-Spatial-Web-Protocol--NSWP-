@@ -8,7 +8,10 @@
 //   - an arrival whose main place is on another site than its Airlock has no such row;
 //   - what the phone's bar leaves off for it, and a picture of each;
 //   - standing there, framed as BitPortal's shell frames its walk page: a world whose own address (the frame's, not
-//     the top page's) is the main place shows the same first row as a plain line, "You are in Cyberspace".
+//     the top page's) is the main place shows the same first row as a plain line, "You are in Cyberspace";
+//   - under a client that has the menu (the stand-in client, trials/stand-in-client, with a main place of its own), the
+//     world leaves out its own main place as it does its Home: Travel reads the client's main place, the client's Home,
+//     then the world's rows, and "Go to Cyberspace" isn't there at all.
 // What is real: the Gallery as built, the kit in it, the arrival read as any is. Stand-ins: the client (its Airlock and
 // its main place, on portal.example), and every relay (closed).
 //
@@ -141,6 +144,41 @@ try {
       }
       const row = frame ? await frame.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "travel")?.items.find((i) => i.id === "main") ?? null) : null;
       check("framed: standing in the main place, its first row is a plain line", !!row && row.kind === "line" && row.label === "You are in Cyberspace", { row, framed: !!frame });
+    } finally {
+      await ctx.close();
+    }
+  }
+  // Under a client that has the menu: the world's own main place is left out, and the client's stands first, once.
+  {
+    const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
+    const MENU_CLIENT = "https://client.localhost";
+    const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
+    const clientJs = bundle.outputFiles[0].text;
+    const clientPage = `<!doctype html><meta charset="utf-8"><title>stand-in client</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="view" src="${WORLD}/"></iframe><script type="module" src="/app.js"></script>`;
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+    try {
+      await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+      await ctx.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+        if (url.origin === MENU_CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage });
+        if (url.origin !== WORLD) return route.abort();
+        const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+        if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": MENU_CLIENT })(url.pathname), body: readFileSync(on) });
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${MENU_CLIENT}/?main=${encodeURIComponent("Stand-in square")}`, { timeout: 120000 });
+      let travel = null;
+      for (let i = 0; i < 400; i++) {
+        travel = await page.evaluate(() => window.__client.below.world ? window.__client.below.port.view().sections.find((s) => s.id === "travel")?.items.map((it) => ({ id: it.id, label: typeof it.label === "string" ? it.label : "" })) ?? null : null).catch(() => null);
+        if (travel && travel.some((t) => t.id.startsWith("world:"))) break;
+        await page.waitForTimeout(300);
+      }
+      results["under a client with the menu: Travel"] = travel;
+      const ids = (travel ?? []).map((t) => t.id);
+      check("under a client with the menu: Travel reads the client's main place, its Home, then the world's rows", ids[0] === "main" && ids[1] === "home" && ids.slice(2).every((id) => id.startsWith("world:")) && ids.length > 2, travel);
+      check("under a client with the menu: the world's own main place isn't there at all", !(travel ?? []).some((t) => t.id === "world:main" || /Cyberspace/.test(t.label)), travel);
     } finally {
       await ctx.close();
     }
