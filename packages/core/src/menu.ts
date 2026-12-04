@@ -58,8 +58,10 @@ export const MENU_LIMITS = {
   save: 64 * 1024 * 1024,
   /** How many a world may hand up in answer to one press. */
   saves: 12,
-  /** Pixels, for any number in what a client says its menu covers of a world's view. */
+  /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
   covers: 8192,
+  /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
+  buttons: 8,
 } as const;
 
 /**
@@ -275,6 +277,22 @@ export interface MenuWorld {
    * Left out while nothing in hand does anything, and on a touch screen, where the world draws them under the thumb.
    */
   hand?: MenuRow[];
+  /**
+   * The buttons this world draws over its own view, where a client's menu is above it: an item's thumb buttons (Fire,
+   * Reload) and the touch pad, each a box in pixels of the world's page, from its top left. A client keeps the lines it
+   * says over the view clear of them, as the world's own menu does (the owner, 2026-12-03: "hidden behind the HUB
+   * bar"; BitPortal's picture at 0.123.0: three lines said by the shell over Fire, the count and the sight). Eight at
+   * most. Left out while there are none.
+   */
+  buttons?: MenuBox[];
+}
+
+/** A box in pixels of a page, from its top left: whole numbers, within `MENU_LIMITS.covers`. */
+export interface MenuBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface MenuReadOptions {
@@ -552,6 +570,12 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     return [row];
   });
   if (hand.length) world.hand = hand;
+  // The buttons it draws over its view: boxes of whole pixels within the limit, eight at most. One with no width or
+  // no height, or not a box, is left out by itself.
+  const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap((b): MenuBox[] =>
+    isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : [],
+  );
+  if (buttons.length) world.buttons = buttons;
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 

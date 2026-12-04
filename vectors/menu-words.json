@@ -19,7 +19,8 @@
     "fileName": 255,
     "save": 67108864,
     "saves": 12,
-    "covers": 8192
+    "covers": 8192,
+    "buttons": 8
   },
   "waits": {
     "MENU_WAIT_MS": 100,
@@ -2109,6 +2110,231 @@
             "label": "Homing dart",
             "kind": "button",
             "short": "Homing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_buttons_it_draws",
+      "why": "The buttons a world draws over its own view (Fire, Reload, the touch pad) go up as boxes of whole pixels of its page, eight at most; a box with a fraction, no width, a number past the limit or not a box at all is left out by itself.",
+      "world": {
+        "sections": [],
+        "buttons": [
+          {
+            "x": 298,
+            "y": 638,
+            "width": 78,
+            "height": 78
+          },
+          {
+            "x": 244.5,
+            "y": 594,
+            "width": 54,
+            "height": 54
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 10
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 8193
+          },
+          "a box",
+          {
+            "x": 244,
+            "y": 594,
+            "width": 54,
+            "height": 54
+          }
+        ]
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "items": "allowed",
+          "hum": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [],
+        "buttons": [
+          {
+            "x": 298,
+            "y": 638,
+            "width": 78,
+            "height": 78
+          },
+          {
+            "x": 244,
+            "y": 594,
+            "width": 54,
+            "height": 54
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_buttons_eight_at_most",
+      "why": "Past eight boxes the rest are not read.",
+      "world": {
+        "sections": [],
+        "buttons": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 8,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 9,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          }
+        ]
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "items": "allowed",
+          "hum": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [],
+        "buttons": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 2,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 3,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 4,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 5,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 6,
+            "y": 0,
+            "width": 10,
+            "height": 10
+          },
+          {
+            "x": 7,
+            "y": 0,
+            "width": 10,
+            "height": 10
           }
         ]
       }

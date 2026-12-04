@@ -29,7 +29,7 @@ describe("the bar's one order", () => {
   });
 
   it("keeps the leading keys in their own order whatever order they were added in, and a led key never leads them", () => {
-    expect(BAR_FIRST).toEqual(["main", "home", "room-join"]);
+    expect(BAR_FIRST).toEqual(["main", "home", "go-home", "room-join"]);
     const keys = [{ id: "x" }, { id: "room-join" }, { id: "item-use", lead: true }, { id: "home" }, { id: "main", lead: true }];
     expect(barInOrder(keys).map((k) => k.id)).toEqual(["home", "room-join", "item-use", "main", "x"]);
   });

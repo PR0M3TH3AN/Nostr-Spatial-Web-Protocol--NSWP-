@@ -7907,8 +7907,10 @@ ${roomName}`)));
     save: 64 * 1024 * 1024,
     /** How many a world may hand up in answer to one press. */
     saves: 12,
-    /** Pixels, for any number in what a client says its menu covers of a world's view. */
-    covers: 8192
+    /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
+    covers: 8192,
+    /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
+    buttons: 8
   };
   var MENU_WAIT_MS = 100;
   var MENU_SHOW_KEEP_MS = 2e3;
@@ -8185,6 +8187,9 @@ ${roomName}`)));
     });
     if (hand.length)
       world2.hand = hand;
+    const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap((b) => isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []);
+    if (buttons.length)
+      world2.buttons = buttons;
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -16669,7 +16674,7 @@ ${e.o.says}`;
     return { fraction, words: words2 };
   }
   var hubs = /* @__PURE__ */ new WeakMap();
-  var BAR_FIRST = ["main", "home", "room-join"];
+  var BAR_FIRST = ["main", "home", "go-home", "room-join"];
   function barInOrder(keys) {
     const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
     const hand = keys.filter((k) => k.lead);
@@ -62104,6 +62109,11 @@ if (fuv.x <= 1.0) {
         for (const i of s.items) if (i.picture && named2.has(i.id)) want2(i.id, i.picture());
       }
     };
+    const buttonsOnView = () => {
+      const px = (n) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
+      const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
+      return boxes.length ? { buttons: boxes } : {};
+    };
     let last = "";
     let lastAt = -Infinity;
     let waiting3 = null;
@@ -62111,7 +62121,7 @@ if (fuv.x <= 1.0) {
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = describeWorld(view2, opts.state?.(), opts.help?.() ?? "", opts.own === true);
+      const world2 = { ...describeWorld(view2, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
@@ -62472,6 +62482,19 @@ if (fuv.x <= 1.0) {
   };
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
+
+  // packages/sdk/src/ui/says-place.ts
+  var SAYS_LIFT_MOST = 0.5;
+  function saysLift(buttons, view2, from) {
+    if (!buttons.length || !(view2.h > 0)) return null;
+    const left = Math.min(...buttons.map((b) => b.x));
+    const top = Math.min(...buttons.map((b) => b.y));
+    const wide = Math.min(view2.w * 0.8, 360);
+    if (left - from - 8 >= wide) return null;
+    const lift = Math.ceil(view2.h - top + 8);
+    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * SAYS_LIFT_MOST) return null;
+    return lift;
+  }
 
   // packages/sdk/src/ui/hud.ts
   var T = MARK3.tile;
@@ -64261,15 +64284,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let saysPlace = "";
     const keepSaysClear = () => {
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-      const buttons = viewCovers(["buttons"]);
-      let place = "";
-      if (buttons.length) {
-        const left = Math.min(...buttons.map((b) => b.x));
-        const top = Math.min(...buttons.map((b) => b.y));
-        const from = says.getBoundingClientRect().left || 12;
-        const wide = Math.min(innerWidth * 0.8, 360);
-        if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
-      }
+      const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+      const place = lift === null ? "" : `${lift}`;
       if (place === saysPlace) return;
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";
