@@ -108,6 +108,27 @@ describe("the client's own record of the room, in its first word", () => {
   });
 });
 
+describe("how the visitor is seen, in the client's first word", () => {
+  it("says a look and its note, plain as null, or nothing, as the client's own option answers for each page", () => {
+    const look = '{"s":"guest-first-look","light":"#47f561"}';
+    let answer: { look: string | null; avatar?: string | null } | undefined = { look, avatar: "naddr1x" };
+    const c = make({ more: { look: () => answer } });
+    c.here();
+    expect(c.sent[0]!.word).toMatchObject({ has: true, look, avatar: "naddr1x" });
+    answer = { look: null };
+    c.load();
+    c.here();
+    expect(c.words().filter((w) => w.has === true)[1]).toMatchObject({ look: null, avatar: null });
+    answer = undefined;
+    c.load();
+    c.here();
+    const third = c.words().filter((w) => w.has === true)[2]!;
+    expect(["look" in third, "avatar" in third]).toEqual([false, false]);
+    // Only in a page's first word.
+    expect(c.words().filter((w) => w.has !== true).some((w) => "look" in w)).toBe(false);
+  });
+});
+
 describe("meeting the page in the frame", () => {
   it("answers a world that speaks the words at once, with the visitor's settings, to that world's origin only", () => {
     const c = make();

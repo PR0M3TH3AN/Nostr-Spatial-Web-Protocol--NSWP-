@@ -504,7 +504,7 @@ export class RoomSession {
     status: new Set(),
     unreached: new Set(),
   };
-  private readonly look: string | null;
+  private look: string | null;
   /** The world's origin: the only place a pass shown here may have been made for. */
   private readonly origin: string;
   /** The world's address, which the room's topic is made from. */
@@ -935,11 +935,19 @@ export class RoomSession {
             this.redraw(peer);
           }
         } else if (e.data.startsWith("look:")) {
-          // How this member looks. Anything unreadable is ignored.
-          const said = decodeLook(e.data.slice(5));
-          if (said.ok) {
-            peer.said = said.value;
-            this.redraw(peer);
+          // How this member looks. Nothing after it is plain again (their client said so after they had joined);
+          // anything unreadable is ignored.
+          if (e.data === "look:") {
+            if (peer.said) {
+              delete peer.said;
+              this.redraw(peer);
+            }
+          } else {
+            const said = decodeLook(e.data.slice(5));
+            if (said.ok) {
+              peer.said = said.value;
+              this.redraw(peer);
+            }
           }
         } else if (e.data.startsWith("id:")) this.checkPass(peer, e.data.slice(3));
         else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
@@ -1517,6 +1525,26 @@ export class RoomSession {
           /* that connection is closing */
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Say how this visitor looks now, or null for plain (protocol/05-looks.md, "Your look goes with you"): where their
+   * client's word came after they had joined. Said a few times, and to anyone who comes in later. A page from before
+   * this kit ignores a plain one, and keeps the look it had until they join again.
+   */
+  setLook(look: string | null): void {
+    const mine = look ? decodeLook(look) : null;
+    const next = mine?.ok ? look! : null;
+    if (next === this.look) return;
+    this.look = next;
+    this.self.look = seenLook(this.self, mine?.ok ? mine.value : undefined);
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.look !== next) return;
+      this.tellAll(`look:${next ?? ""}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

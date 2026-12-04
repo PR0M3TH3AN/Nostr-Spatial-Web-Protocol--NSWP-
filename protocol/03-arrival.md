@@ -68,8 +68,12 @@ Rules for the world that reads it:
 - The return address, the main place, the look and the pass are kept for the
   browser tab's session and no longer. A world opened by its own address, with
   no arrival, may offer its home client's main place, as it offers that
-  client's Airlock and signer. Arriving again without a look or a pass clears the
-  one that was kept: each arrival says afresh how the visitor wants to be seen.
+  client's Airlock and signer. Arriving again without a pass clears the one
+  that was kept. The look is set or cleared only by an arrival from an Airlock
+  (one that says `airlock`): each crossing says afresh how the visitor wants to
+  be seen, and any other arrival, a reload or a link inside the world leaves the
+  look the tab has. Under a client, its own first word rules ([NSWP-05](05-looks.md),
+  "Your look goes with you").
 
 ### What a page believes of an arrival
 

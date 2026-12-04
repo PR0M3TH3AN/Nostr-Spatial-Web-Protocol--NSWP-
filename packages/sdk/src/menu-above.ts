@@ -513,7 +513,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
         takeSettings(word.settings);
         // The client's own word about the room they came from: kept for the room's controls, which believe it only
         // from a client this page names (client-frame.ts, `clientRoomWord`).
-        heardClientHas(word.room ?? null);
+        heardClientHas(word.room ?? null, undefined, { ...(word.look !== undefined ? { look: word.look } : {}), ...(word.avatar !== undefined ? { avatar: word.avatar } : {}) });
       }
       return setHas(word.has);
     }

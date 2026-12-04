@@ -1158,10 +1158,12 @@ export function addRoomControls(
     busy = true;
     void (async () => {
       try {
-        await presence.join(carried.from === "refresh" ? invited : null);
-        // Their own client's word, from its own record that their microphone was on where they were (never a link's):
-        // then it is opened here at once, the browser asked now, and shown on the bar before anything is said.
+        // Their own client's word first, up to `CLIENT_WORD_MS`: it says how they are seen (the look, decided as it comes,
+        // index.ts), so they are joined as they will be seen; and, from its own record that their microphone was on
+        // where they were (never a link's), the microphone is opened here at once, the browser asked now, and shown on
+        // the bar before anything is said.
         const word = carried.from === "there" ? await clientRoomWord(namedHere) : null;
+        await presence.join(carried.from === "refresh" ? invited : null);
         const open = carried.mic || word?.mic === true;
         const heard = open ? await microphone() : false;
         if (heard) refresh();

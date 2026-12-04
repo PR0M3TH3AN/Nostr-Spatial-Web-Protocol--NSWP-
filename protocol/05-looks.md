@@ -145,6 +145,40 @@ everywhere. A client therefore keeps nothing and sends nothing until the
 visitor makes a look, and its Airlock offers the choice on every trip: go as
 yourself, or go plain.
 
+## Your look goes with you
+
+A look, once chosen, is sent to every world a visitor enters, without
+choosing again at the Airlock each trip. The Airlock keeps the way to go
+plain, and that is the visitor's switch.
+
+- **Through an Airlock,** the arrival carries the look, or nothing for plain
+  ([NSWP-03](03-arrival.md)). Only an Airlock's arrival sets or clears it. A
+  reload, a link inside the world, or another arrival keeps the look the tab
+  already has.
+- **Under a client** that shows the world in its frame, the client says the
+  look in its first word over the menu's port ([NSWP-02](02-doors.md), "The
+  client has the menu"), on every load: `look` in its inline form with
+  `avatar`, its look note, beside it; or `look: null` for plain, which clears
+  the kept one. A client that says nothing of it changes nothing.
+- **The client's word rules under a client.** An arrival's look never
+  overrides it. The world waits for the word up to 1.5 seconds, only for the
+  look: it draws and the visitor moves meanwhile, and nobody else sees them
+  before they join a room, which waits for the word too. Without the word in
+  time, it takes the Airlock arrival's look. A word that comes later still wins,
+  and a room they are in is told the new look.
+- **Believed only from a client the world names itself** (its own default
+  Airlock's site, its signer's, or a client it lists), by the origin the browser
+  gives the word. Never by what an arrival says: a link writes that.
+- **What a world learns** is the same look it would have had through the
+  Airlock, now on every visit under a client instead of only after a crossing.
+  Not the visitor's name: that is their pass's ([NSWP-10](10-identity.md)). The
+  banner is on the pass, and is there wherever the pass is.
+
+In a room, a look said again after joining is taken as the new look, and
+`look:` with nothing after it is plain again ([NSWP-06](06-rooms.md)). A page
+from before this ignores a plain one, and keeps the old look until the visitor
+joins again.
+
 ## Changing a look
 
 A look is the visitor's, kept by their own client, and it is the same in

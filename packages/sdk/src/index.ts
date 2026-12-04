@@ -39,6 +39,7 @@ import { arriveWith, currentSettings } from "./settings.js";
 import { resumeFullscreen } from "./ui/fullscreen.js";
 import { devicesOut } from "./devices-out.js";
 import { leavingOnPurpose } from "./leaving.js";
+import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
 
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
@@ -61,6 +62,64 @@ const SIGNER_KEY = "nswp:signer";
 const MAIN_KEY = "nswp:main-place";
 const LOOK_KEY = "nswp:look";
 const AVATAR_KEY = "nswp:avatar";
+
+/** Those told when how the visitor is seen changes (`arrival.onLook`). */
+const lookWatchers = new Set<() => void>();
+/**
+ * How to be seen on this visit, kept for the tab (protocol/05-looks.md, "Your look goes with you"): a look and its
+ * note, or plain (null). Whoever draws the visitor or tells a room is told when it changes.
+ */
+function seenAs(look: string | null | undefined, avatar: string | null | undefined): void {
+  let was: string | null = null;
+  let wasAvatar: string | null = null;
+  try {
+    was = session()?.getItem(LOOK_KEY) ?? null;
+    wasAvatar = session()?.getItem(AVATAR_KEY) ?? null;
+    if (look) session()?.setItem(LOOK_KEY, look);
+    else session()?.removeItem(LOOK_KEY);
+    // Their look note goes with the look: going plain sends none, and so leaves any model behind.
+    if (look && avatar) session()?.setItem(AVATAR_KEY, avatar);
+    else session()?.removeItem(AVATAR_KEY);
+  } catch {
+    /* storage may be unavailable */
+  }
+  if (was === (look || null) && wasAvatar === (look && avatar ? avatar : null)) return;
+  for (const fn of [...lookWatchers]) {
+    try {
+      fn();
+    } catch (err) {
+      console.error("nswp-sdk look watcher failed", err);
+    }
+  }
+}
+
+/**
+ * Under a client (this page in a frame), the look waits for the client's first word, which says it on every load: up
+ * to `CLIENT_WORD_MS`, while the world draws and the visitor moves. A word from a client this page names, with a
+ * look or plain, rules; a fragment's look never overrides it. Without that word in time, the Airlock arrival's look
+ * (`held`) is taken; a word that comes later still wins.
+ */
+function waitForClientLook(held: { look?: string | undefined; avatar?: string | undefined } | null): void {
+  let decided = false;
+  const late = held ? setTimeout(() => {
+    if (decided) return;
+    decided = true;
+    seenAs(held.look, held.avatar);
+  }, CLIENT_WORD_MS) : undefined;
+  onClientHas((word, origin) => {
+    if (word.said && namedHere(origin)) {
+      decided = true;
+      clearTimeout(late);
+      return seenAs(word.look, word.avatar);
+    }
+    // Said nothing of it, or isn't a client this page names: the Airlock arrival's word, at once.
+    if (!decided && held) {
+      decided = true;
+      clearTimeout(late);
+      seenAs(held.look, held.avatar);
+    }
+  });
+}
 const PASS_KEY = "nswp:pass";
 const HOME_KEY = "nswp:at-home";
 
@@ -177,6 +236,8 @@ export const arrival = {
     if (!raw) {
       cached = { context: null, warnings: [] };
       arriveAs(undefined);
+      // A reload, or a link inside the world: the look the tab has is kept, and under a client its first word rules.
+      if (framed()) waitForClientLook(null);
       return cached;
     }
     history.replaceState(history.state, "", `${location.pathname}${location.search}${stripArrivalParam(location.hash)}`);
@@ -214,14 +275,14 @@ export const arrival = {
         /* storage may be unavailable */
       }
     }
-    // Arriving through an Airlock says how to be seen on this visit: with a look, or plain.
+    // Arriving through an Airlock says how to be seen on this visit: with a look, or plain. Only an Airlock's arrival
+    // (`airlock` said) sets or clears it: any other fragment leaves it as it is, and a reload keeps it. Under a client
+    // the client's own first word rules, and the Airlock's waits for it (`waitForClientLook`).
+    const viaAirlock = cached.context?.airlock ? { look: cached.context.look, avatar: cached.context.avatar } : null;
+    if (framed()) waitForClientLook(viaAirlock);
+    else if (viaAirlock) seenAs(viaAirlock.look, viaAirlock.avatar);
     if (cached.context) {
       try {
-        if (cached.context.look) session()?.setItem(LOOK_KEY, cached.context.look);
-        else session()?.removeItem(LOOK_KEY);
-        // And their look note, where they came as themselves with one: going plain sends none, and so leaves any model behind.
-        if (cached.context.avatar) session()?.setItem(AVATAR_KEY, cached.context.avatar);
-        else session()?.removeItem(AVATAR_KEY);
         // And whether by name. A pass made for another site, or one that has run out, is not kept. One made by a
         // headset's own key is kept with the grant behind it, and is the identity's only while that holds.
         const { pass, sessionKey, device } = cached.context;
@@ -245,6 +306,16 @@ export const arrival = {
     } catch {
       return undefined;
     }
+  },
+
+  /**
+   * Be told when how this visitor is seen changes after the page came up (`look`, `avatar`): their client's first word,
+   * under a client, said after the page had begun (protocol/05-looks.md, "Your look goes with you"). Returns how to
+   * stop. Whoever draws them, or told a room how they look, says it again.
+   */
+  onLook(fn: () => void): () => void {
+    lookWatchers.add(fn);
+    return () => void lookWatchers.delete(fn);
   },
 
   /**

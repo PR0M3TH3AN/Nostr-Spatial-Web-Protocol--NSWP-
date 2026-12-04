@@ -45,6 +45,7 @@ import {
   decodeArrival,
   decodeLook,
   decodeNaddr,
+  encodeLook,
   encodeArrival,
   encodeNaddr,
   finalizeEvent,
@@ -724,6 +725,9 @@ for (const v of arrivalVectors) {
 
 // ---------------------------------------------------------- portals and naddr
 const museumNaddr = encodeNaddr({ kind: WORLD_KIND, pubkey: PK1, identifier: "example-museum", relays: ["wss://relay.example"] });
+/** A look and its look note's address, as a client says them in its first word. */
+const WORD_LOOK = encodeLook({ ...generatedLook("guest-word-look"), light: "#47f561" }, "guest-word-look");
+const WORD_AVATAR = encodeNaddr({ kind: 37301, pubkey: PK1, identifier: "default" });
 const naddrVectors = [
   { pointer: { kind: WORLD_KIND, pubkey: PK1, identifier: "example-museum", relays: ["wss://relay.example"] }, naddr: museumNaddr },
   { pointer: { kind: WORLD_KIND, pubkey: PK2, identifier: "tiny" }, naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: PK2, identifier: "tiny" }) },
@@ -3088,6 +3092,11 @@ const files: Record<string, unknown> = {
     { name: "has_the_room_they_came_from", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: true } }, expect: { what: "has", has: true, v: 1, settings: {}, room: { joined: true, mic: true } } },
     { name: "has_half_a_room", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: "yes", extra: 1 } }, expect: { what: "has", has: true, v: 1, settings: {} } },
     { name: "has_no_room_without_the_microphone", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true } }, expect: { what: "has", has: true, v: 1, settings: {} } },
+    // How the visitor is seen, from their own client (protocol/05-looks.md, "Your look goes with you"): a look and its
+    // note; plain, said on purpose; and nothing for anything unreadable, which changes nothing.
+    { name: "has_a_look", word: { nswp: "menu", has: true, v: 1, settings: {}, look: WORD_LOOK, avatar: WORD_AVATAR }, expect: { what: "has", has: true, v: 1, settings: {}, look: WORD_LOOK, avatar: WORD_AVATAR } },
+    { name: "has_plain", word: { nswp: "menu", has: true, v: 1, settings: {}, look: null, avatar: null }, expect: { what: "has", has: true, v: 1, settings: {}, look: null, avatar: null } },
+    { name: "has_an_unreadable_look", word: { nswp: "menu", has: true, v: 1, settings: {}, look: "not a look", avatar: museumNaddr }, expect: { what: "has", has: true, v: 1, settings: {} } },
     { name: "has_no_version", word: { nswp: "menu", has: true, settings: {} }, expect: null },
     { name: "has_no_longer", word: { nswp: "menu", has: false }, expect: { what: "has", has: false } },
     { name: "settings", word: { nswp: "menu", settings: { sound: { music: 0.25 }, turn: 45 } }, expect: { what: "settings", settings: { sound: { music: 0.25 }, turn: 45 } } },

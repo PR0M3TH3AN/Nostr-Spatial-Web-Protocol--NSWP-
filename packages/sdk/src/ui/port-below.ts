@@ -230,6 +230,13 @@ export interface MenuBelowOptions {
    */
   room?: (place: { origin: string; path: string }) => MenuRoomWord | null;
   /**
+   * How the visitor is seen, said in each page's first word (protocol/05-looks.md, "Your look goes with you"):
+   * `{ look, avatar? }` with their look in its inline form and their look note's naddr, `{ look: null }` where they
+   * chose to be seen plain, or undefined to say nothing (the world keeps what it has). Asked once for each page that
+   * speaks the menu, with the same `place` as `room`.
+   */
+  look?: (place: { origin: string; path: string }) => { look: string | null; avatar?: string | null } | undefined;
+  /**
    * The frame's first page had already finished loading when this was made. Say so if it may have: a `here` is
    * told apart from the next page's by whether a load is still waiting for one (below).
    */
@@ -570,13 +577,22 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
         const held = heldAsTheyLeft;
         heldAsTheyLeft = undefined;
         // And the client's own record of the room they came from: in this first word only.
+        const place = { origin, path: typeof (data as { at?: unknown }).at === "string" ? ((data as { at?: string }).at ?? "") : "" };
         let room: MenuRoomWord | null = null;
         try {
-          room = opts.room?.({ origin, path: typeof (data as { at?: unknown }).at === "string" ? ((data as { at?: string }).at ?? "") : "" }) ?? null;
+          room = opts.room?.(place) ?? null;
         } catch {
           room = null;
         }
-        say({ has: true, v: menuVersionOf(data), settings: held === undefined ? settings : { ...settings, holding: held }, ...(room?.joined === true && room.mic === true ? { room: { joined: true, mic: true } } : {}) });
+        // And how they are seen: a look and its note, or plain (null), or nothing said.
+        let seen: { look: string | null; avatar?: string | null } | undefined;
+        try {
+          seen = opts.look?.(place);
+        } catch {
+          seen = undefined;
+        }
+        const looks = seen && (seen.look === null || typeof seen.look === "string") ? (seen.look === null ? { look: null, avatar: null } : { look: seen.look, ...(typeof seen.avatar === "string" ? { avatar: seen.avatar } : {}) }) : {};
+        say({ has: true, v: menuVersionOf(data), settings: held === undefined ? settings : { ...settings, holding: held }, ...(room?.joined === true && room.mic === true ? { room: { joined: true, mic: true } } : {}), ...looks });
         // What the menu covers of this world's view, with the answer: a new page has been told nothing of it.
         saidCovers = "";
         if (coversTimer) clearTimeout(coversTimer);

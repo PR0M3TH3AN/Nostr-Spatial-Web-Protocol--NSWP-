@@ -82,8 +82,15 @@ let parentOrigin = "";
  * later still counts where it can.
  */
 export const CLIENT_WORD_MS = 1500;
-/** The client's first `has`, once heard: its word about the room, and the origin it came from by the browser's word. */
-let firstHas: { room: { joined: true; mic: true } | null; origin: string } | null = null;
+/** What a client's first `has` says of how the visitor is seen: `said` false where it said nothing of it. */
+export interface ClientLookWord {
+  said: boolean;
+  look: string | null;
+  avatar: string | null;
+}
+/** The client's first `has`, once heard: its word about the room and the look, and the origin it came from. */
+let firstHas: { room: { joined: true; mic: true } | null; look: ClientLookWord; origin: string } | null = null;
+const hasWatchers = new Set<() => void>();
 const hasWaiters = new Set<() => void>();
 
 /**
@@ -91,10 +98,32 @@ const hasWaiters = new Set<() => void>();
  * first is kept, with the page above's origin as the browser gave it: a client says its own record once, as it brings
  * a visitor in.
  */
-export function heardClientHas(room: { joined: true; mic: true } | null | undefined, origin: string = parentOrigin): void {
+export function heardClientHas(room: { joined: true; mic: true } | null | undefined, origin: string = parentOrigin, seen: { look?: string | null; avatar?: string | null } = {}): void {
   if (firstHas) return;
-  firstHas = { room: room?.joined === true && room.mic === true ? { joined: true, mic: true } : null, origin };
+  // The look is said only where the client said it (an older client says nothing, and nothing changes); its note goes
+  // with it, and is cleared with it.
+  const said = seen.look !== undefined;
+  const look: ClientLookWord = { said, look: said ? (seen.look ?? null) : null, avatar: said && seen.look !== null ? (seen.avatar ?? null) : null };
+  firstHas = { room: room?.joined === true && room.mic === true ? { joined: true, mic: true } : null, look, origin };
   for (const fn of [...hasWaiters]) fn();
+  for (const fn of [...hasWatchers]) fn();
+}
+
+/**
+ * Be told once the client's first word has come (or at once, if it has), with what it said of the look and the origin
+ * it came from: a world takes it only from a client it names (index.ts, `namedHere`). Returns how to stop.
+ */
+export function onClientHas(fn: (look: ClientLookWord, origin: string) => void): () => void {
+  if (firstHas) {
+    fn(firstHas.look, firstHas.origin);
+    return () => {};
+  }
+  const once = () => {
+    hasWatchers.delete(once);
+    if (firstHas) fn(firstHas.look, firstHas.origin);
+  };
+  hasWatchers.add(once);
+  return () => void hasWatchers.delete(once);
 }
 
 /**
@@ -121,6 +150,7 @@ export function clientRoomWord(named: (origin: string) => boolean, waitMs: numbe
 export function forgetClientWord(): void {
   firstHas = null;
   parentOrigin = "";
+  hasWatchers.clear();
 }
 
 /** The address of the page this one is shown inside, where the browser says; "" where it doesn't, or outside a frame. */

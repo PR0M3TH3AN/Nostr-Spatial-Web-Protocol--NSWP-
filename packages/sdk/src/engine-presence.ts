@@ -132,6 +132,7 @@ export function enginePresence(): Presence | null {
     // the engine as a frame's `nudge`, applied when the engine says they are neither stepping nor turning.
     arrival: () => (arrivedBy ? { places: arrivedBy, moving: () => world.moving } : null),
     look: () => arrival.look(),
+    onLookChange: (fn) => arrival.onLook(fn),
     // Who they are, by the one gate (`hereAs`): a pass only while a signer this page has holds its key.
     identity: () => hereAs(),
     onChange: () => {

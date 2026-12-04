@@ -153,6 +153,11 @@ export interface PresenceOptions {
    */
   look?: string | (() => string | undefined);
   /**
+   * Be told when `look` says something new after the page came up (usually `arrival.onLook`: the visitor's client's
+   * first word, under a client). The room they are in is told again; the next one is joined with it.
+   */
+  onLookChange?: (fn: () => void) => () => void;
+  /**
    * Who the visitor is, if they came by name (protocol/10-identity.md):
    * usually `() => arrival.identity()`. Asked each time a room is joined.
    * Left out, they are a guest.
@@ -750,6 +755,13 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   placeVoices();
   d.sounds?.onChange?.(() => placeVoices());
+  // How they are seen, changed after they joined (their client's word came late): the room is told again.
+  d.onLookChange?.(() => {
+    if (!session) return;
+    const look = typeof d.look === "function" ? d.look() : d.look;
+    session.setLook(look ?? null);
+    changed();
+  });
   /** For other people's footsteps: which way the visitor faces, their right, and the way to someone walking. */
   const stepTurn = new THREE.Quaternion();
   const stepRight = new THREE.Vector3();
