@@ -38,8 +38,9 @@ const server = await new Promise((ok) => {
 const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
-// Sound may start without a press here: it is what is counted.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+// Sealed before anything runs: no name resolves but this machine's own address. Sound may start without a press here:
+// it is what is counted.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 const visitor = async (name) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 500 } });
   // The relays: this script's stand-in, for every wss address.
@@ -49,8 +50,11 @@ const visitor = async (name) => {
     else if (m[0] === "REQ") { const filters = m.slice(2); for (const e of relay) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e])); ws.send(JSON.stringify(["EOSE", m[1]])); subs.add({ ws, id: m[1], filters }); }
     else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
   }));
-  // Nothing else leaves this machine.
-  await ctx.route(/^https:\/\/(?!.*:\d+\/)/, (r) => (new URL(r.request().url()).origin === SITE ? r.continue() : r.abort()));
+  // Nothing else leaves this machine: anything but this world's own address is refused.
+  await ctx.route("**/*", (r) => {
+    const url = new URL(r.request().url());
+    return url.protocol === "data:" || url.protocol === "blob:" || url.origin === SITE ? r.continue() : r.abort();
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 160)}`));
@@ -66,8 +70,6 @@ await ada.join();
 await ada.page.waitForTimeout(1500);
 await ben.join();
 for (let i = 0; i < 30; i++) { if ((await ben.ev(() => window.__nswpTest.roomInfo().length)) > 0) break; await ben.page.waitForTimeout(500); }
-// Ben's sounds running, as after a first press.
-await ben.ev(() => window.__nswpTest.sounds && Promise.resolve(window.THREE?.AudioContext?.getContext?.().resume?.()));
 const heard = () => ben.ev(() => window.__nswpTest.sounds.stepsFrom);
 const adaKey = await ben.ev(() => window.__nswpTest.roomInfo()[0]?.pubkey);
 const [bx, bz] = await ben.ev(() => window.__nswpTest.where());
@@ -81,7 +83,7 @@ const walk = async (x, z, metres, pace = 1, dx = 0, dz = -1) => {
   }
   await ben.page.waitForTimeout(800);
 };
-const r = { adaKey: adaKey?.slice(0, 8) };
+const r = { adaKey: adaKey?.slice(0, 8), soundsRunning: await ben.ev(() => !!window.__nswpTest.sounds && typeof window.__nswpTest.sounds.stepsFrom === "number") };
 // Ada stands 4 m to Ben's side.
 await ada.ev(([a, b]) => window.__nswpTest.teleport(a, b), [bx + 4, bz]);
 await ben.page.waitForTimeout(2000);
@@ -115,6 +117,6 @@ r.errors = [...ada.errors, ...ben.errors];
 console.log(JSON.stringify(r, null, 1));
 await browser.close();
 server.close();
-const ok = r.standingStill === 0 && r.walking6m >= 5 && r.walking6m <= 9 && r.aJump === 0 && r.walkingMuted === 0 && r.walkingTo13m >= 8 && r.walkingTo13m <= 13 && r.walkingFrom18m === 0 && r.errors.length === 0;
+const ok = r.soundsRunning && r.standingStill === 0 && r.walking6m >= 5 && r.walking6m <= 9 && r.aJump === 0 && r.walkingMuted === 0 && r.walkingTo13m >= 8 && r.walkingTo13m <= 13 && r.walkingFrom18m === 0 && r.errors.length === 0;
 if (!ok) { console.error("others-steps: not as expected"); process.exit(1); }
 console.log("others-steps: as expected");
