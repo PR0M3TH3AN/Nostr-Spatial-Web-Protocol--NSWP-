@@ -60,6 +60,8 @@ const context = async (named, stranger = false) => {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === client) {
       if (url.pathname === "/app.js") return route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs });
+      // Only its own page: its signer's (a world names the signer beside its Airlock) isn't here.
+      if (url.pathname !== "/") return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
       // The page frames the world at the address the visit gives (`?frame=`), the client's script told the look by `?look=`.
       const frame = url.searchParams.get("frame") ?? `${world}/`;
       const look = url.searchParams.get("look");

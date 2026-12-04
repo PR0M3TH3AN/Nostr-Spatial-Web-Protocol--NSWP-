@@ -326,7 +326,12 @@ the orchestrator to ask its dispatcher what had gone wrong there
   keys, then passes wrongly (2026-11-23: two runs said a framed world could
   start a headset session from a press above it). Such trials press with a
   mouse at a place on the screen and read only the console:
-  `trials/README.md`, under Rules.
+  `trials/README.md`, under Rules. Playwright's WebSocket routing
+  (`routeWebSocket`) counts too: each time a page opens a socket it is made
+  active (2026-12-04: the Gallery's relay reconnects made the client page
+  above it active every ten seconds with nothing pressed, and the first runs
+  of `trials/mic-press.mjs` lent a microphone unpressed). A trial of
+  something unpressed routes no sockets and calls nothing into the page.
 - **Memory holds lessons, never the state of things.** What is live, what is
   waiting and who is doing what go stale in hours. They are read from the
   board, the repository and the live sites each time. A rule is read again

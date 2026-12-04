@@ -3270,6 +3270,68 @@
       "expect": null
     },
     {
+      "name": "mic_yours",
+      "word": {
+        "nswp": "menu",
+        "mic": "yours"
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "yours"
+      }
+    },
+    {
+      "name": "mic_again",
+      "word": {
+        "nswp": "menu",
+        "mic": "again"
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "again"
+      }
+    },
+    {
+      "name": "mic_no",
+      "word": {
+        "nswp": "menu",
+        "mic": "no"
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "no"
+      }
+    },
+    {
+      "name": "mic_carries_nothing_else",
+      "word": {
+        "nswp": "menu",
+        "mic": "again",
+        "allow": "microphone",
+        "at": "/"
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "again"
+      }
+    },
+    {
+      "name": "mic_wanted_is_a_worlds",
+      "word": {
+        "nswp": "menu",
+        "mic": "wanted"
+      },
+      "expect": null
+    },
+    {
+      "name": "mic_said_wrongly",
+      "word": {
+        "nswp": "menu",
+        "mic": true
+      },
+      "expect": null
+    },
+    {
       "name": "another_topic",
       "word": {
         "nswp": "screen",
@@ -3674,6 +3736,38 @@
         "what": "key",
         "key": "summon"
       }
+    },
+    {
+      "name": "mic_wanted",
+      "word": {
+        "nswp": "menu",
+        "mic": "wanted"
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "wanted"
+      }
+    },
+    {
+      "name": "mic_wanted_carries_nothing_else",
+      "word": {
+        "nswp": "menu",
+        "mic": "wanted",
+        "pressed": true,
+        "at": 12
+      },
+      "expect": {
+        "what": "mic",
+        "mic": "wanted"
+      }
+    },
+    {
+      "name": "mic_answers_are_a_clients",
+      "word": {
+        "nswp": "menu",
+        "mic": "yours"
+      },
+      "expect": null
     },
     {
       "name": "a_clients_word",

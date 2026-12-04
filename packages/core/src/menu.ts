@@ -671,6 +671,19 @@ export interface MenuRoomWord {
   mic: true;
 }
 
+/**
+ * A client's answer to a world that asked for the microphone (`mic: "wanted"`, said up when the visitor pressed its
+ * microphone row and the frame may not have it): protocol/02-doors.md, "The client has the menu".
+ * - `yours`: the frame was lent the microphone already; the world opens it as it would anywhere.
+ * - `again`: the client has just lent it, on the visitor's own press. The frame takes that up only when it loads again,
+ *   so the world reloads itself, keeping where they stood, and the client's first word to the new page says the room
+ *   and the microphone (`room`), which opens it without another press.
+ * - `no`: not lent, and not lending it: no press of the visitor's was seen, or the client has no way to lend it. The world
+ *   says the microphone is off here, and asks the browser for nothing.
+ */
+export type MenuMicAnswer = "yours" | "again" | "no";
+const MIC_ANSWERS: readonly MenuMicAnswer[] = ["yours", "again", "no"];
+
 /** Whether text is an naddr of a look note (kind 37301): what an arrival's `avatar` is. */
 const naddrOfLook = (text: string): boolean => {
   try {
@@ -705,7 +718,8 @@ export type MenuWordDown =
   | { what: "go"; go: "home" }
   | { what: "sign"; sign: "out" }
   | { what: "playing"; playing: boolean }
-  | { what: "covers"; covers: MenuCovers };
+  | { what: "covers"; covers: MenuCovers }
+  | { what: "mic"; mic: MenuMicAnswer };
 
 /** What a world may say to a client. */
 export type MenuWordUp =
@@ -716,7 +730,8 @@ export type MenuWordUp =
   | { what: "picture"; id: string; picture: unknown }
   | { what: "save"; id: string; save: Blob; type: MenuSaveType }
   | { what: "making"; id: string }
-  | { what: "show"; show?: string };
+  | { what: "show"; show?: string }
+  | { what: "mic"; mic: "wanted" };
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
@@ -726,7 +741,7 @@ const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolea
 
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:
- * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers` that is there. A word with anything in it that only a world
+ * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic` that is there. A word with anything in it that only a world
  * says is not read at all. Never throws.
  *
  * A `press` is given whatever its id: only the world knows what it last described, and it checks. A press may
@@ -784,12 +799,15 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
     const covers = cleanCovers(data.covers);
     return covers ? { what: "covers", covers } : null;
   }
+  // The client's answer to a world that asked for the microphone: one of three words and nothing else. `mic` is said
+  // both ways, so it is read by what it says: "wanted" is a world's, and is no answer.
+  if (data.mic !== undefined) return (MIC_ANSWERS as readonly unknown[]).includes(data.mic) ? { what: "mic", mic: data.mic as MenuMicAnswer } : null;
   return null;
 }
 
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the
@@ -830,6 +848,10 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
     const tab = id(data.show);
     return tab ? { what: "show", show: tab } : { what: "show" };
   }
+  // The visitor pressed the world's microphone row, and the world may not have the microphone in this frame: it asks
+  // its client (protocol/02-doors.md, "The client has the menu"). It carries nothing else. Whether the visitor really
+  // pressed, the client tells for itself, from its own page's activation: a world can say this whenever it likes.
+  if (data.mic !== undefined) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
   return null;
 }
 

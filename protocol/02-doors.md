@@ -275,6 +275,38 @@ act on it:
   else that frames the world is not believed about it.
   A client that says nothing, or a world that has waited 1.5 seconds without
   its word, offers the microphone in one press, as above.
+- **The first press in a frame that wasn't lent the microphone.** A client
+  lends its own grant to a frame by naming `microphone` in the frame's
+  `allow`, and the browser reads that only when the frame loads. So where
+  the browser says the frame may not have it (or can't say), and a client
+  has the menu, the world's microphone row asks the client first:
+  `{ "nswp": "menu", "mic": "wanted" }` up, and nothing asked of the
+  browser meanwhile. The client answers down: `"yours"` where the frame has
+  it already; `"again"` where it has just lent it, which it does only for
+  a press it saw itself: the visitor's own press, a moment before, on the
+  world's microphone row (`room-mic`) in the client's own menu or bar, and
+  its page still active from it. One press lends once. The client draws
+  that row in its own words and icon ("Turn microphone on"), whatever the
+  world calls it, so what the visitor pressed is what it says; and draws it
+  off wherever it hasn't lent the frame the microphone, whatever the world
+  says of it, since a frame never lent it can't have it on. Activation
+  alone is never enough: a press anywhere in a frame makes the page above
+  it active too, for a moment, so a world could ask after any press (a
+  step, a door) and be lent it. Otherwise `"no"`. In a headset the world
+  draws its own console and the client sees no press there, so the answer
+  is `"no"`, and the world says to leave VR for a moment and turn it on in
+  the client's menu: one press more than at a desk, where a client that
+  frames a world with the visitor's microphone switch on lends it from the
+  start and nothing is asked. On `again` the world keeps the room with the microphone on, as it
+  does for a refresh, and loads again: where they stood is kept as on any
+  refresh, the microphone is opened on the new page without another press,
+  and a headset session ends, as any load ends one, with the way back in
+  offered first. On `no` it says the microphone is off here and that the
+  page it is shown in didn't lend it. No answer within 1.5 seconds, or no
+  client, and it asks the browser as before. A frame the browser says has no
+  microphone is never asked for one unpressed: the microphone is offered.
+  A client keeps its own record of where it lent the microphone, from its
+  own `allow` and its own `again`, never from what a frame reports.
 - **On the way home** nothing is asked, so joined goes along and a microphone
   goes only when the visitor had already said it may.
 

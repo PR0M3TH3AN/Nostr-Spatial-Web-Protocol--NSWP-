@@ -71,7 +71,9 @@ const visit = async (name, { room, named, stranger = false }) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === client) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(client, world) });
+    // The stand-in client is only its own page: its signer's (a world names the signer beside its Airlock) isn't here,
+    // and serving the client there put a client, and a world, in every sign-in frame.
+    if (url.origin === client) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(client, world) }) : route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     if (url.origin !== world) return route.abort();
     const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });

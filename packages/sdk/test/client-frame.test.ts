@@ -155,3 +155,34 @@ describe("a world that speaks the menu's words", () => {
     expect(now.sinceHere()).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("asking the client for the microphone", () => {
+  it("says it wants it, takes the client's answer, and gives up after the wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const asked = frame.askClientForMic(1500);
+      expect(sent("menu")).toEqual([{ mic: "wanted", nswp: "menu" }]);
+      frame.heardClientMic("again");
+      expect(await asked).toBe("again");
+      // An answer nobody asked for is no answer.
+      frame.heardClientMic("yours");
+      const late = frame.askClientForMic(1500);
+      vi.advanceTimersByTime(1500);
+      expect(await late).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("knows a client spoke the menu only once its first has has come, and says where the browser can't tell", () => {
+    expect(frame.clientSpokeMenu()).toBe(false);
+    frame.heardClientHas(null, "https://client.example");
+    expect(frame.clientSpokeMenu()).toBe(true);
+    vi.stubGlobal("document", { featurePolicy: { allowsFeature: (f: string) => f !== "microphone" } });
+    expect(frame.micLentHere()).toBe(false);
+    vi.stubGlobal("document", { featurePolicy: { allowsFeature: () => true } });
+    expect(frame.micLentHere()).toBe(true);
+    vi.stubGlobal("document", {});
+    expect(frame.micLentHere()).toBeNull();
+  });
+});

@@ -14,7 +14,7 @@
  * This file is not the menu and doesn't load it. It is small, and is what lets a framed world never fetch the menu.
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
-import { framed, hearClientMenu, heardClientHas, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { framed, hearClientMenu, heardClientHas, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
 import { plainPress } from "./means.js";
 import { loadPicture } from "./picture.js";
 import { changeSettings, currentSettings } from "./settings.js";
@@ -523,6 +523,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "playing") return void hearPlaying(word.playing);
     // What of this page the client's menu covers. Kept, and answered when the world asks (`menu.cover`, `menu.bounds`).
     if (word.what === "covers") return void (covers = word.covers);
+    // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
+    if (word.what === "mic") return void heardClientMic(word.mic);
     // Only for something this world last described: a press is by id, and nothing else can be pressed from above.
     if (word.what === "press") {
       const row = named.get(word.press);
