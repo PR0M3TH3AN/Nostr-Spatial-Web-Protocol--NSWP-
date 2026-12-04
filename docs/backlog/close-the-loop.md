@@ -130,8 +130,13 @@ tab signs out). A loop that leads a stranger into those is not closed.
   same in the start page, NSWP-08, the template and the plugin, written from BitPortal's facts; a last step
   "See your door"; `nswp check` prints the link under "Verified world.", tried by the orchestrator on the
   live starter world); stop 9's rule in the template's RULES.md (template 208); and the template's room by the
-  kit's one gate (template 207). **Still open:** the small kit-docs stops (8, 9's kit side, 13, 23, 24, 26, 27,
-  28), 15 and 16 (tooling), BitPortal's 2 and 18 (built, tried on a preview, in review), and stop 1.
+  kit's one gate (template 207). Then, the same day: the small kit-docs stops 8, 9, 13, 23, 24, 26, 27 and 28
+  (NSWP 1099: the key's name and `NSWP_KEY_FILE`; one rule for an agent on keys in the start page and the plugin;
+  an example model and the script that makes it, which the orchestrator ran and compared byte for byte; what a
+  good `announce` prints; "Not open yet" on selling; the plugin's README; `docs/README.md` telling guides from
+  working notes; three wrong lines put right), and BitPortal's 2 and 18 (BitPortal 354, tried on a preview at
+  the host: Cyberspace's own page and title, readable without a browser; the line on `/doors/` and
+  `/publish/`). **Still open:** 15 and 16 (tooling), and stop 1. After those, a second walk by a fresh walker.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
