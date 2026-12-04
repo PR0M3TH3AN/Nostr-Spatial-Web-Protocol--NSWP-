@@ -95,6 +95,19 @@ as the browser gave it with its `here`, and the path its `here` said (`at`),
 so a client can tell its own pages (its Airlock) from a world's. Return
 `{ joined: true, mic: true }` or null; anything else is said as nothing.
 
+**The first press of Mic in a frame not lent the microphone** (protocol/02-doors.md,
+"Staying joined"): the room's Mic row asks the client (`mic: "wanted"`) where
+the browser says the frame may not have it, and a client has the menu. On the
+client's `again` the world keeps the room with the microphone on and loads
+again, keeping where they stood (`createStay`), and the microphone is open on
+the new page with no second press; on `no` it says the page it is shown in
+didn't lend it. A client answers with `portBelow(frame, { mic: { lent, lend } })`:
+`lent()` says whether the frame's `allow` names the microphone now; `lend()`
+names it there (the client owns its frame's attributes), turns its own switch
+on and keeps its own record. The kit calls `lend()` only during the client
+page's own user activation, the visitor's press: a world can ask whenever it
+likes, and is answered `no` unpressed. Left out, every ask is answered `no`.
+
 **Your look goes with you** (protocol/05-looks.md): `arrival.look()` and
 `arrival.avatar()` are how the visitor is seen. At the top of a tab only an
 Airlock's arrival sets or clears them, and a reload or a link inside the

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The first press of Mic in a frame that wasn't lent the microphone: one press, no refusal** (core `menu.ts`, `mic` up as `wanted` and down as `yours`, `again` or `no`, vectors from the generator; SDK `client-frame.ts`: `askClientForMic`, `micLentHere`, `clientSpokeMenu`; `menu-above.ts`; `room-controls.ts`, the Mic row; `ui/port-below.ts`, the `mic` option; protocol/02-doors.md, "Staying joined"; docs/controls-kit.md). Where the browser says the frame may not have the microphone and a client has the menu, the world asks it first and asks the browser for nothing meanwhile. The client lends it only during its own page's user activation, the visitor's press, and answers `again`: the world keeps the room with the microphone on and loads again, where they stood kept, and the microphone is on with no second press. Unpressed, it answers `no`, and the world says so. A frame with no microphone is never asked for one unpressed on arrival: it is offered. trials/mic-press.mjs: a press in the Gallery and in a template world, and an unpressed ask refused.
 ## 0.130.0
 
 - **The kit's plugin, cut for kit 0.130.0** (`plugins/bitportal-kit/`, version 0.130.0): changed since kit 0.129.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

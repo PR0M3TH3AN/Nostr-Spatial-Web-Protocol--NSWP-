@@ -275,6 +275,26 @@ act on it:
   else that frames the world is not believed about it.
   A client that says nothing, or a world that has waited 1.5 seconds without
   its word, offers the microphone in one press, as above.
+- **The first press in a frame that wasn't lent the microphone.** A client
+  lends its own grant to a frame by naming `microphone` in the frame's
+  `allow`, and the browser reads that only when the frame loads. So where
+  the browser says the frame may not have it (or can't say), and a client
+  has the menu, the world's microphone row asks the client first:
+  `{ "nswp": "menu", "mic": "wanted" }` up, and nothing asked of the
+  browser meanwhile. The client answers down: `"yours"` where the frame has
+  it already; `"again"` where it has just lent it, which it does only during
+  its own page's user activation, the visitor's press (a press in a frame
+  is its ancestors' too, for a moment, and a world can't make one); or
+  `"no"`. On `again` the world keeps the room with the microphone on, as it
+  does for a refresh, and loads again: where they stood is kept as on any
+  refresh, the microphone is opened on the new page without another press,
+  and a headset session ends, as any load ends one, with the way back in
+  offered first. On `no` it says the microphone is off here and that the
+  page it is shown in didn't lend it. No answer within 1.5 seconds, or no
+  client, and it asks the browser as before. A frame the browser says has no
+  microphone is never asked for one unpressed: the microphone is offered.
+  A client keeps its own record of where it lent the microphone, from its
+  own `allow` and its own `again`, never from what a frame reports.
 - **On the way home** nothing is asked, so joined goes along and a microphone
   goes only when the visitor had already said it may.
 
