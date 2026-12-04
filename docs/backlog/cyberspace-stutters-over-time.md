@@ -4,9 +4,9 @@
   optimized with all the Nostr features going on?"
 - **Who:** BitPortal (Cyberspace's page: a soak trial first); the NSWP builder if the cause is in the kit's hall of
   doors (`createDoorHall`, `followHall`).
-- **State:** reported again on 2026-12-03 at kit 0.120.0, standing still (the last section): briefed to BitPortal.
-  Earlier: measured (BitPortal's soak trial, its PR 321), and the kit's half, the hall of doors, fixed in 0.115.1
-  ("The kit's half" below).
+- **State:** **the cause found and fixed in the kit, live since kit 0.122.0** (2026-12-04; the last section). Earlier:
+  the hall of doors' half fixed in 0.115.1. BitPortal's standing-still soak becomes a check before each release, and it
+  is to run once against the live portal for the like-for-like numbers.
 
 ## What is known
 
@@ -65,4 +65,33 @@ What is new in it:
 Wanted now: the soak trial gains a standing-still case of ten minutes, on the live relays read-only as well as
 stand-ins, recording the tab's memory, the graphics process's memory, sockets opened and closed each minute, timers,
 and what the menu asks for; then the causes fixed; then the check kept so it can't come back.
+
+## The cause, the fix, and the live look (2026-12-04, kit 0.122.0)
+
+- **The cause, in the kit, found twice over:** by the NSWP builder reading the code and by BitPortal's ten-minute
+  standing-still soak with a wrapped WebSocket naming each caller. For a hat, an item or a person's name that no relay
+  answers for, the page asked again without end:
+  - the item store forgot a not-found answer, and the menu's rows asked for it again at every draw (the menu redraws
+    every 400 ms, and the Bag's rows rebuild with the menu shut too);
+  - people's names: an empty answer told the watchers, whose rebuild asked again;
+  - relay discovery was asked again each time it found nothing;
+  - a relay that refused was the only one asked;
+  - each asking left four handlers on its socket.
+- **Measured before, at kit 0.120.0:** the builder, in The Gallery with twelve missing hats and every relay refusing:
+  4,551 sockets in two minutes with the menu shut, 8,134 with it open on "Your look". BitPortal, a guest standing still
+  in Cyberspace with nos.lol refusing: about 180 new sockets every minute without end, about 660 more listeners a
+  minute, the heap about 1 MB more a minute; graphics level.
+- **The fix (NSWP 1059):** a no-answer is held (30 seconds, doubling, at most ten minutes) for items, people's names and
+  relay discovery; nothing asks from inside a draw; "Look again" and opening a person ask afresh; a relay that refused is
+  never asked alone; a socket's handlers come off when its asking ends. In the builder's same trial: 52 sockets in two
+  minutes, menu shut or open; standing still five minutes: 0, 76, 0, 39, 0, 0 sockets a minute, listeners level.
+- **A slip caught before it shipped:** the first PR's built engine script carried seventy comment lines of a path on
+  this machine, from a scratch checkout whose modules were linked from elsewhere. The orchestrator's own engine check
+  failed on it; it was rebuilt in the repository's own tree, and the build now refuses any path from outside it.
+- **The live look, by the orchestrator, after the release:** a fresh signed-out guest standing still in Cyberspace on
+  the live portal at 0.122.0, with every relay refused (each socket the page opened was closed at once and never
+  reached a relay): 209 sockets in the first minute, then 16, 55 and 16; 296 in four minutes. The 16 a minute is
+  BitPortal asking the block lists again each minute, which stops after ten tries. No longer a runaway.
+- **Not yet seen:** the like-for-like run of BitPortal's soak against the live portal; and the owner's own machine,
+  where the fault was felt.
 
