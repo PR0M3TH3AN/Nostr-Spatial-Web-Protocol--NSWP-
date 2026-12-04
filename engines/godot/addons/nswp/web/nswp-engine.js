@@ -96,7 +96,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.128.0";
+  var KIT_VERSION = "0.129.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10766,8 +10766,26 @@ postMessage({ t: "started" });
       return "";
     }
   };
-  function mayFetchUnasked(url, host = pageHost()) {
-    const problem = publicAddressProblem(url);
+  var pageHref = () => {
+    try {
+      return globalThis.location?.href ?? "";
+    } catch {
+      return "";
+    }
+  };
+  function mayFetchUnasked(url, host = pageHost(), page = pageHref()) {
+    if (typeof url !== "string" || !url) return false;
+    let resolved;
+    try {
+      resolved = page ? new URL(url, page) : new URL(url);
+    } catch {
+      return false;
+    }
+    try {
+      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+    } catch {
+    }
+    const problem = publicAddressProblem(resolved.href);
     if (!problem) return true;
     return problem !== "address" && !!host && isTryingHost(host);
   }

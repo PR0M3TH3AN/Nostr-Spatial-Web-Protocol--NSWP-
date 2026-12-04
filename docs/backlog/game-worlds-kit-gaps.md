@@ -390,7 +390,7 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
    becomes a world option the kit applies knowingly.
 
-   **Built, 2026-12-04: NSWP 1150, merged, not yet released** (it goes out with the next kit release). As built:
+   **Built, 2026-12-04: NSWP 1150, live in kit 0.129.0.** As built:
    `"acoustics": { "reverb": { "decay", "wet", "predelay", "tone", "way": "room" | "network" } }` in `world.json`
    (decay 0.1 to 8 s, wet 0 to 1, predelay 0 to 0.2 s, tone 500 to 16000 Hz); `kit.acoustics(…)` for a zone of one
    of our worlds; `NSWP.acoustics(json)` for an engine; "Room echo" in the menu takes the wet off for a visitor who
@@ -423,6 +423,11 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    (`src/plumbing/boot.ts`, `sounds` inside the `itemsRule === "none" ? {} : { … }` spread), so a template world with
    items off hears nobody's steps, and its room's voices aren't placed in the room's echo. When the template takes the
    next release in, pass `sounds` to `createPresence` always, and say so in that PR.
+   And (kit 0.129.0's release, 2026-12-04): the template's `ctx` takes in what our worlds' `WorldKit` gained in 0.129.0,
+   `acoustics` (and world.json's `acoustics`), `audio` and `holdMusicBack`, in the first template PR after kit 0.129.0
+   is vendored. Until then `scripts/template-parity.json` lists the three as exceptions; that PR takes them back out.
+   **Done:** template PR 217 brought the three across and hands presence the sounds always; NSWP's parity change took
+   the three exceptions out, and from it a name new since the last release is owed, not failed.
 7. **Other people's footsteps** (the orchestrator, of the cathedral's echo: "A hall where you hear only your own steps
    is half a hall, and it is true of every room, not only this one"). The kit makes no sound for anyone else walking.
    Wanted: presence plays a step from where each walking person is, through the room's bus so it rings where the place
@@ -456,3 +461,24 @@ Already fixed the same day: the plugin's two skills that said the kit did less t
 - **Wanted:** a seat a world declares as data (where, which way it faces, how high), taken by one press in every way
   of playing, the visitor placed and turned by the kit with its fade, the Docent drawn seated for everyone, and the
   kit's own way to stand up. The pews of a hall and the benches of the Grove would then be the same thing.
+
+## 2026-12-04: the room's echo falls away with the voice (the Cathedral's choir; the worlds and agents sessions)
+
+- **Incident:** the Cathedral declares a five-second echo (NSWP 1150's room bus), and the agents session's choir is
+  to sing into it through `kit.audio.music`, each singer placed by its own panner. The owner, of the choir: "in the
+  church it should be aware that it needs reverb ... heard from the back".
+- **What happens today** (read: `packages/sdk/src/room-echo.ts`; not heard, no choir is in a world yet): the bus has
+  one way in. Whatever goes in is heard dry and is also what the echo is made from. A singer's panner lowers its
+  voice with distance before the bus, so the echo of that voice is lowered by the same amount. From the back pew,
+  41 m from the choir's first row, the direct voice is about 11 dB down (the choir's own fall-off, its `heardTo` of
+  80 m) and so is its echo: the hall sounds smaller the further back a visitor sits. In a real nave the echo is
+  nearly as loud at the back as at the front, and only the direct voice falls away.
+- **What it costs until mended:** the agents session will halve the choir's fall-off in a world that has a room
+  (about 6 dB down at the back pew), so the echo isn't starved; the voices are then too present at the back and
+  placed less surely. A compromise, and said as one.
+- **Wanted, proposed by the agents session:** a second way into the room that feeds only the echo, beside `music`
+  and `effects` (a send). A world's own sound then goes panned and distanced into `music`, heard dry, and at its
+  source's own level into the send, heard as the hall. Direct sound falls off and the hall stays. The names are the
+  orchestrator's to give (`kit.audio.send`, say). The same would serve other people's voices and steps, which the
+  page places before the bus in the same way.
+- **Whose:** the NSWP builder (the room bus); then the agents session's choir, written for it the moment it exists.

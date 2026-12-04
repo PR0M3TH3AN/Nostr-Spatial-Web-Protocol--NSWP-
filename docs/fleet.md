@@ -198,6 +198,22 @@ the same way. The orchestrator says what is live.
       commit the owner is asked for: it holds keys and money. Between
       commits it checks narrowly, as everyone does.
     - After a release, the live trials run once against the live sites.
+    - **Said again, 2026-12-04, and the drift taken back out** (the owner: "we have alot waiting on tests. Can we
+      expedite some things or bypass tests if they are not critical?"). Four days after this rule, nine runs stood
+      queued behind one check that had held the machine's lock for 26 minutes, and the orchestrator had itself
+      added "run the whole folder" to several kinds of pull request. So:
+      - **A quick lane.** A run expected to finish in under two minutes (a type check, a test file or a whole test
+        folder, one short trial) takes a second lock and never waits behind a long run:
+        `BITBLOCKS_HEAVY_LOCK=$HOME/.cache/bitblocks-quick.lock sh scripts/heavy.sh <command>`. One quick run at a
+        time. On a quiet machine the whole gate's tests take about half a minute.
+      - **No hold of the heavy lock over ten minutes.** A soak, a timing or a long measure is split so each hold is
+        under ten, the lock let go between parts, and is not run for every pull request: only where the change
+        could move what it measures, or when the orchestrator or the owner asks.
+      - **Whole folders are not required for any pull request.** The author may run one in the quick lane where
+        they judge it worth it; otherwise the release's gate catches it, and a stopped release costs ten minutes.
+      - **A look is judged by a picture,** not a trial.
+      - **What keeps its full checks:** sign-in, keys and money (BitLogin before main, BitUnlock before a deploy),
+        and anything that changes what a page believes from a link, a frame or the port, which keeps its one trial.
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial
@@ -256,6 +272,19 @@ the same way. The orchestrator says what is live.
     the safe answer. It is recommended only with its reason and what the
     visitor loses each time, and only after asking whether open by default
     with a switch would do.
+    - **User experience comes first** (the owner, 2026-12-04, after correcting the same habit four times in a day:
+      "please try to remember this. User experience is most important."). Every design answer and every
+      recommendation begins from what the visitor meets and whether it is the smoothest it can be. One that says
+      "asked once per world", "off by default", "held until pressed" or "capped" for privacy's sake is written
+      again as working by default, with its privacy cost said to him as a plain sentence and not built as a
+      restriction.
+    - **Nothing a visitor already chose is asked again world by world** (the owner, 2026-12-04, after the
+      orchestrator proposed a yes for each stranger's world before it was handed the microphone: "Bitportal is 1
+      place. … if a user turns on their mic, it should not matter what world they go to. The wanted their mic on. So
+      it should stay on." And: "again, if the user wants priacy then they should use a VPN, not connect to live rooms
+      and keep their mic off"). Privacy is the visitor's own to arrange, with what they control: a VPN, not joining a
+      live room, a microphone left off. Ours is to make those controls real (a microphone that is off cannot be
+      turned on by a world; a room is joined only by the visitor) and to add no prompt beyond them in privacy's name.
 
 19. **A release is built from packages installed afresh, and a vendored copy is checked against its source's live
     site** (the orchestrator, 2026-12-04, after one flipped bit). A checkout's `node_modules`, installed once and
