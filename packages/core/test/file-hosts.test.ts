@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, getPublicKey, hintProblem, onFileHost, parseFileHostList } from "../src/index.js";
+import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, getPublicKey, hintProblem, onFileHost, publicAddressProblem, parseFileHostList } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp core file hosts test key"));
 const me = getPublicKey(KEY);
@@ -15,6 +15,29 @@ describe("file hosts", () => {
     // The old switch's words are read as they always were.
     expect(cleanSettings({ filesAnywhere: true })).toEqual({});
     expect(cleanSettings({ filesAnywhere: false })).toEqual({ filesAnywhere: false });
+  });
+
+  it("hold any address someone else wrote to https, no name or password, a public name and the default port: the hint's own rule without the hash", () => {
+    expect(publicAddressProblem("https://pictures.example/a.webp")).toBeNull();
+    expect(publicAddressProblem("https://pictures.example:443/a.webp?x#y")).toBeNull();
+    const said: [unknown, string][] = [
+      ["http://pictures.example/a.webp", "address"],
+      ["https://u:p@pictures.example/a.webp", "address"],
+      ["https://u@pictures.example/a.webp", "address"],
+      ["nonsense", "address"],
+      [null, "address"],
+      ["https://10.0.0.2/a.webp", "name"],
+      ["https://127.0.0.1/a.webp", "name"],
+      ["https://[::1]/a.webp", "name"],
+      ["https://localhost/a.webp", "name"],
+      ["https://localhost./a.webp", "name"],
+      ["https://pictures.example./a.webp", "name"],
+      ["https://nas/a.webp", "name"],
+      ["https://box.local/a.webp", "name"],
+      ["https://w.test/a.webp", "name"],
+      ["https://pictures.example:8443/a.webp", "port"],
+    ];
+    for (const [url, problem] of said) expect(publicAddressProblem(url as string), String(url)).toBe(problem);
   });
 
   it("ask the address a note gives only where it names the file by its hash, on a public name and port 443", () => {

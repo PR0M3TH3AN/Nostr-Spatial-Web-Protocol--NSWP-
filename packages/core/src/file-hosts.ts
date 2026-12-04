@@ -64,33 +64,45 @@ export type HintProblem = "address" | "not-hash" | "name" | "port";
 const NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
 
 /**
- * Whether the address an item's note gives beside a file's hash may be asked at all (protocol/17-items.md, "Where a
- * file is fetched from"). Checked when it is asked, never when the note is read, so no note now published stops
- * parsing:
- * - `address`: not `https`, a name or password in it, or anything after a `?` or `#`;
- * - `not-hash`: its last part isn't the hash, with or without an extension (`<sha256>.glb`), so it names something
- *   other than the file;
+ * Whether an address someone else wrote (an item's file, a door's picture, a site to check, a frame's picture) may be
+ * fetched unasked at all: the one rule for every such fetch in the kit. Null where it may; else why not:
+ * - `address`: not `https`, a name or password in it, or not an address;
  * - `name`: not a public name: an IP address (in any of the ways a browser reads one), `localhost`, a name of one
  *   label, one ending `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`, or any name ending in a dot;
  * - `port`: a port other than 443.
- * An address with a problem is asked nowhere but the hosts, by the hash.
+ * It costs a visitor nothing: no public site is written so. Fetch such an address with no redirect followed, so it
+ * can't send the browser on to anywhere these would refuse.
  */
-export function hintProblem(hint: string, sha256: string): HintProblem | null {
-  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
+export function publicAddressProblem(url: string): "address" | "name" | "port" | null {
+  if (typeof url !== "string") return "address";
   let u: URL;
   try {
-    u = new URL(hint);
+    u = new URL(url);
   } catch {
     return "address";
   }
   if (u.protocol !== "https:" || u.username || u.password) return "address";
-  const last = u.pathname.split("/").pop() ?? "";
-  if (!/^[0-9a-f]{64}$/.test(sha256) || !new RegExp(`^${sha256}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
   const host = u.hostname.toLowerCase();
   // A trailing dot is the same name to a resolver (`localhost.`, `printer.local.`), and no real address is written so.
   if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host)) return "name";
   if (u.port !== "") return "port";
   return null;
+}
+
+/**
+ * Whether the address an item's note gives beside a file's hash may be asked at all (protocol/17-items.md, "Where a
+ * file is fetched from"): `publicAddressProblem`'s rule, nothing after a `?` or `#` (`address`), and its last part the
+ * hash, with or without an extension (`not-hash`: `<sha256>.glb`), so it names nothing but the file. Checked when it
+ * is asked, never when the note is read, so no note now published stops parsing. An address with a problem is asked
+ * nowhere but the hosts, by the hash.
+ */
+export function hintProblem(hint: string, sha256: string): HintProblem | null {
+  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
+  const problem = publicAddressProblem(hint);
+  if (problem === "address") return "address";
+  const last = new URL(hint).pathname.split("/").pop() ?? "";
+  if (!/^[0-9a-f]{64}$/.test(sha256) || !new RegExp(`^${sha256}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
+  return problem;
 }
 
 /** Whether an address is inside one of these file hosts. */

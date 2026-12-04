@@ -261,6 +261,30 @@ describe("a hall of doors", () => {
     expect(hallPicturesInfo().kept).toBe(hallPicturesInfo().idle);
   });
 
+  it("fetches a picture only on a public name and port, with no redirect followed: one that fails leaves the doorway as it was", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const local = ["https://127.0.0.1/", "https://pictures.local/", "https://pictures.example:8443/", "https://nas/", "https://pictures.example./", "http://pictures.example/"];
+    const at = (i: number) => (i % 2 ? `${local[(i >> 1) % local.length]}${i}.webp` : pictureAt(i));
+    const f = feeder({ doorOf: (i) => door(i, { picture: { url: at(i), sha256: bytesToHex(sha256(bytesOf(at(i)))) } }) });
+    const asked: [string, RequestInit | undefined][] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => (asked.push([String(url), init]), { ok: true, arrayBuffer: async () => bytesOf(String(url)).buffer })) as unknown as typeof fetch;
+    const hall = createDoorHall({ feed: f.feed, fetch: fetchFn });
+    for (let along = 0; along <= 30; along += 1) {
+      hall.update(0.016, head(along));
+      await settled(hall);
+    }
+    expect(asked.length).toBeGreaterThan(0);
+    for (const [url, init] of asked) {
+      expect(url.startsWith("https://pictures.example/"), url).toBe(true);
+      expect(init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+    }
+    // The doors whose pictures weren't asked for still stand, showing their own doorway.
+    const standing = hall.gates().map((gate) => hall.doorOf(gate)!.picture!.url);
+    expect(standing.some((url) => !url.startsWith("https://pictures.example/"))).toBe(true);
+    expect(hall.info().pictures).toBeLessThan(hall.info().gates);
+    hall.dispose();
+  });
+
   it("decodes a picture off the page's thread, at a hall window's size, the right way up, and lets the bitmap go with the texture", async () => {
     const { decodePanorama } = await import("../src/three.js");
     const { HALL_PICTURE_SIZE } = await import("../src/door-hall.js");
