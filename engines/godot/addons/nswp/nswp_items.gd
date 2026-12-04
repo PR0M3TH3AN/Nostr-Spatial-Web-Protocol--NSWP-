@@ -192,20 +192,16 @@ func _draw_held(held: Variant, camera: Camera3D, delta: float, want_sight: bool,
 		made.add_to_group(Nswp.NOT_IN_PREVIEW_GROUP)
 		camera.add_child(made)
 	_tint(_held, held.get("tints", {}))
-	# Where a hand would hold it: about a third of the height of the view, to the right and clear
-	# of the bar; smaller and above the bar on a screen taller than it is wide. The same places
-	# as in a Three.js world.
-	var box := _size_of(held.get("size"))
-	var acts := bool(held.get("acts", false))
-	if _fov_base < 0.0 and _sight_k <= 0.002:
-		pass
-	var base_fov := camera.fov if _fov_base < 0.0 else _fov_base
-	var tall1 := tan(deg_to_rad(base_fov / 2.0))
-	var narrow := aspect < 1.0
-	var far := clampf(box.y / (2.0 * tall1 * (0.24 if narrow else (0.4 if acts else 0.3))), 0.4, 0.95)
-	var tall := tall1 * far
-	var wide := tall * aspect
-	var hip := Vector3(wide * 0.5 if narrow else minf(wide * 0.6, wide - box.x * 0.6), -tall * 0.56 if narrow else -tall * 0.99, -far)
+	# Where it sits is the kit's, as in every world (`held.at`: its base's place in the camera's own
+	# space and its turn, its sway in step with their walking in it): drawn there, and nothing worked
+	# out here. A kit older than engine version 23 says no place: then the low right of the view.
+	var place: Variant = held.get("at")
+	var hip := Vector3(0.2, -0.25, -0.5)
+	var turn := Vector3.ZERO
+	if typeof(place) == TYPE_DICTIONARY and typeof(place.get("position")) == TYPE_ARRAY and (place.position as Array).size() == 3:
+		hip = Vector3(float(place.position[0]), float(place.position[1]), float(place.position[2]))
+		if typeof(place.get("turn")) == TYPE_ARRAY and (place.turn as Array).size() == 3:
+			turn = Vector3(float(place.turn[0]), float(place.turn[1]), float(place.turn[2]))
 	var aim: Variant = held.get("aim")
 	var has_sight := typeof(aim) == TYPE_DICTIONARY and typeof(aim.get("at")) == TYPE_ARRAY and (aim.at as Array).size() == 3
 	_sight_want = want_sight and has_sight
@@ -225,13 +221,10 @@ func _draw_held(held: Variant, camera: Camera3D, delta: float, want_sight: bool,
 				_end_sight(camera)
 	else:
 		_held.position = hip
-	# It sways a little in step with their walking, as the kit says: not while it is up at the eye, and
-	# never where it is aimed, which is worked out from the view.
-	var bob: Variant = held.get("bob")
-	if typeof(bob) == TYPE_ARRAY and (bob as Array).size() == 2:
-		_held.position += Vector3(float(bob[0]), float(bob[1]), 0.0) * far * (1.0 - _sight_k)
-	# Something that is pointed is turned a little toward the middle, as a hand holds it.
-	_held.rotation = Vector3(0.0, 0.1 * (1.0 - _sight_k) if acts else 0.0, 0.0)
+	# Turned as the kit holds it, a little toward the middle; straight while raised to the eye. Its
+	# order of turns is the kit's (x, then y, then z).
+	_held.rotation_order = EULER_ORDER_XYZ
+	_held.rotation = turn * (1.0 - _sight_k)
 
 
 func _end_sight(camera: Camera3D) -> void:

@@ -87,11 +87,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "import.HELD_HOLD_TOUCH",
-      "reason": "The kit's touch pad (step 6, NSWP 857): the held thing's hold while it is up. Waits for the release that vendors 857.",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "import.createTouchPad",
       "reason": "The kit's touch pad (step 6, NSWP 857). Waits for the release that vendors 857, then the template's page makes it as ours does.",
       "accepted": "2026-12-02"
@@ -190,6 +185,11 @@
       "name": "import.addLookEditor",
       "reason": "\"Your look\" (the Docent's phase 3) is offered by a client's page, BitPortal's, never a world's own: a world's own page keeps \"Change how you look\" (NSWP-05, \"Changing a look\"; the plan's question 1, answered (a)). Our page offers it only to a trial on this machine (__nswpTrial.lookEditor). Not one for the template to bring across.",
       "accepted": "2026-12-03"
+    },
+    {
+      "name": "import.viewCovers",
+      "reason": "A trial's hook in our page (hooks.viewCovers). The kit's own bar, thumb buttons, touch pad and a client's menu say what they cover themselves, in both pages: the template's page passes nothing for it.",
+      "accepted": "2026-12-04"
     }
   ]
 }

@@ -33,7 +33,7 @@ import { addFramePart, addFrameStart, base64, engineWorld, num, read, three, typ
 import { addItemControls, type ItemControls } from "./item-controls.js";
 import type { ModelNamed } from "./item-store.js";
 import { paintHealth, type Play, type PlaySnapshot } from "./play.js";
-import type { Presence } from "./presence.js";
+import { heldPlaceInView, type Presence } from "./presence.js";
 import { hereAs, onHereAs } from "./ui/identity.js";
 
 
@@ -242,9 +242,15 @@ function itemsFrame(): Record<string, unknown> {
   for (const thing of now.things) if (!models.has(thing.model)) models.set(thing.model, "!");
   if (state.overlay) paint(state.overlay, now.own, state.accent, presenting);
   const tints = state.presence.tints;
+  // Where it sits in the view, by the kit's one rule (`heldPlaceInView`), the same as in a world drawn in Three.js: the
+  // engine draws it there, as a child of its camera, and works out nothing of its own. Its sway in step with their
+  // walking is in it.
+  const placed = item ? heldPlaceInView({ fov: state.world.camera.fov, aspect: state.world.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 }, item) : null;
+  const bob = state.presence.heldBob;
+  const at = placed ? { position: placed.base.map((n, k) => Math.round((n + (k < 2 ? (bob[k] ?? 0) * placed.depth : 0)) * 10000) / 10000), turn: placed.turn } : null;
   return {
     rule: state.rule,
-    held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob: state.presence.heldBob } : null,
+    held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob, at } : null,
     sight: state.wantSight && !!item?.aim && !presenting,
     ...now,
   };

@@ -287,7 +287,13 @@ What `frame` gives back:
   fitted to that box, standing on the middle of its base, its front toward
   -Z), `tints` (a colour for each material named `tint:<slot>` or
   `tint_<slot>`), `aim` (where its sight is and how far it asks to zoom),
-  and `acts`.
+  `acts`, and `at`: where to draw it, `{ position: [x, y, z], turn: [x, y,
+  z] }`, its base's place in the camera's own space (x right, y up, -z
+  ahead) and its turn (radians, turned x, then y, then z), with its sway in
+  step with their walking in it. Draw it there as a child of the camera:
+  it is the kit's one place (the owner's "like cyberspace for the gun
+  position"), kept clear of the menu's bar, and an engine works out none
+  of it. Since engine version 23.
 - `sight`: whether they are holding the press that aims. Bring the item up
   to the eye and narrow the view, and say `sighting` once it is there.
 - `things`: each thing in the air or stuck, the visitor's own and anyone

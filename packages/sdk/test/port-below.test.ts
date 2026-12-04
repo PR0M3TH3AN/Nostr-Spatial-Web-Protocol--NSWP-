@@ -301,9 +301,9 @@ describe("what is in the visitor's hand, above a world", () => {
     expect((said.sections as { id: string }[]).some((s) => s.id === "bag")).toBe(false);
   });
 
-  it("leads the client's bar, ahead of the client's Home, and stands at the head of the visitor's Bag", () => {
+  it("comes after the place's own leading keys (Home, then the world's Join), as on every world's own bar, and stands at the head of the visitor's Bag", () => {
     const { view } = drawn();
-    expect(view.hotbar.map((i) => [i.id, i.key])).toEqual([[`${WORLDS}item-use`, "1"], [`${WORLDS}item-second`, "2"], ["home", "3"], [`${WORLDS}room-join`, "4"], [`${WORLDS}jump`, "5"]]);
+    expect(view.hotbar.map((i) => [i.id, i.key])).toEqual([["home", "1"], [`${WORLDS}room-join`, "2"], [`${WORLDS}item-use`, "3"], [`${WORLDS}item-second`, "4"], [`${WORLDS}jump`, "5"]]);
     expect(view.sections.find((s) => s.id === "bag")!.items.map((i) => i.id)).toEqual([`${WORLDS}item-use`, `${WORLDS}item-second`, "bag-item"]);
     // In the Bag they stand under the world's name, as a world's rows do in any tab both fill.
     expect(view.sections.find((s) => s.id === "bag")!.items[0]!.from).toBe("The Gallery");
@@ -317,17 +317,17 @@ describe("what is in the visitor's hand, above a world", () => {
   it("never carries the icon of the client's Home or its menu's mark, nor the word Home", () => {
     for (const use of [{ icon: "home" }, { icon: "menu" }, { label: "Home" }, { label: "Fire" , short: "Go home" }, { label: "HOME, sweet home" }]) {
       const ids = barIds({ as: { use } });
-      expect(ids.slice(0, 2), JSON.stringify(use)).toEqual([`${WORLDS}item-second`, "home"]);
+      expect(ids.slice(0, 3), JSON.stringify(use)).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-second`]);
     }
     // A word that only begins as "home" does: it is not the word.
-    expect(barIds({ as: { use: { label: "Homing dart" } } })[0]).toBe(`${WORLDS}item-use`);
+    expect(barIds({ as: { use: { label: "Homing dart" } } })[2]).toBe(`${WORLDS}item-use`);
   });
 
   it("never carries the client's own name, or the icon or the words of one of the client's own keys", () => {
     // The client is called "The client" (its controls' title), and here keeps a key of its own with the Bag's icon.
-    expect(barIds({ as: { use: { label: "Fire for the client" } } })[0]).toBe(`${WORLDS}item-second`);
-    expect(barIds({ ownKey: { icon: "bag" }, as: { use: { icon: "bag" } } })[0]).toBe(`${WORLDS}item-second`);
-    expect(barIds({ ownKey: { label: "Wallet", short: "Wallet" }, as: { second: { label: "Wallet" } } }).slice(0, 2)).toEqual([`${WORLDS}item-use`, "home"]);
+    expect(barIds({ as: { use: { label: "Fire for the client" } } })[2]).toBe(`${WORLDS}item-second`);
+    expect(barIds({ ownKey: { icon: "bag" }, as: { use: { icon: "bag" } } })[2]).toBe(`${WORLDS}item-second`);
+    expect(barIds({ ownKey: { label: "Wallet", short: "Wallet" }, as: { second: { label: "Wallet" } } }).slice(0, 3)).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`]);
   });
 
   it("is pressed from the client's bar as any row of the world's is", () => {
@@ -337,13 +337,14 @@ describe("what is in the visitor's hand, above a world", () => {
   });
 
   it("when the bar is full, leaves off the world's other keys first, and never the hand, the client's keys or what is kept", () => {
-    // Six in all for the place: the hand's two, Home and three of the world's; the world's last, Jump, is left off.
+    // Six in all for the place: Home, the world's Join, the hand's two and two of the world's others; the world's
+    // last, Jump, is left off.
     const full = drawn({ more: 2 }).view.hotbar.map((i) => i.id);
-    expect(full).toEqual([`${WORLDS}item-use`, `${WORLDS}item-second`, "home", `${WORLDS}room-join`, `${WORLDS}world-0`, `${WORLDS}world-1`]);
-    // A client with five keys of its own and two things kept: the hand, its keys and what is kept, and none of the
-    // world's other keys. Nine in all: the bar scrolls.
+    expect(full).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`, `${WORLDS}item-second`, `${WORLDS}world-0`, `${WORLDS}world-1`]);
+    // A client with five keys of its own and two things kept: its leading keys, the hand, its other keys and what is
+    // kept, and none of the world's other keys. Ten in all: the bar scrolls.
     const crowded = drawn({ own: 4, kept: 2 }).view.hotbar.map((i) => i.id);
-    expect(crowded).toEqual([`${WORLDS}item-use`, `${WORLDS}item-second`, "home", "own-0", "own-1", "own-2", "own-3", "kept-0", "kept-1"]);
+    expect(crowded).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`, `${WORLDS}item-second`, "own-0", "own-1", "own-2", "own-3", "kept-0", "kept-1"]);
   });
 });
 

@@ -165,3 +165,72 @@ export function clearOf(view: HeldViewShape & { width: number; height: number },
   }
   return up;
 }
+
+/**
+ * The most a held thing is moved up to keep what matters on it clear of what is pressed, as a share of the view's
+ * height. It is never moved further towards the middle of the view than this: where that isn't enough (a small or
+ * short view), it is drawn smaller instead, down to `HELD_SMALLEST` of its size (the owner chose the low place,
+ * 2026-12-03: "like cyberspace for the gun position").
+ */
+export const HELD_NUDGE_MOST = 0.06;
+/** The smallest a held thing is drawn to keep what matters on it clear: a share of its size where it is held. */
+export const HELD_SMALLEST = 0.6;
+
+/** A point of a held thing, in its own space as the kit draws it: stood on the middle of its base, pointing to -z. */
+export type HeldPart = readonly [number, number, number];
+
+/**
+ * Where a point of a held thing falls on the view, as shares of it, held by `hold`: its base in the place
+ * `placeInView` gives its middle, turned by the hold's turn (x, then y, then z, as three.js turns a thing).
+ */
+export function partOnView(view: HeldViewShape, hold: ViewHold, size: HeldSize, part: HeldPart): { across: number; down: number } {
+  const at = placeInView(view, hold, size);
+  const [ax, ay, az] = hold.turn;
+  let [x, y, z] = part;
+  // Turned as three.js's Euler "XYZ" turns a point: z first, then y, then x.
+  [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+  [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+  [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+  return shareOfView(view, { x: at.x + x, y: at.y - size.tall / 2 + y, z: at.z + z });
+}
+
+/**
+ * The hold moved the least it can so the parts of a held thing that matter (its sight, its muzzle, its counter) are
+ * clear of each of `covers` (the bar, the thumb buttons, a client's bar above the world), on a view `width` by
+ * `height` pixels. The rest of it may run behind them: a grip off the foot of the view, behind the bar, is meant.
+ *
+ * Up first, by no more than `HELD_NUDGE_MOST` of the view's height; where that won't do, smaller, down to `HELD_SMALLEST`
+ * of its size, its highest part kept where that most put it, so the rest draws in towards it. Nothing of it reaches
+ * further towards the middle of the view than that.
+ */
+export function clearParts(view: HeldViewShape & { width: number; height: number }, hold: ViewHold, size: HeldSize, parts: readonly HeldPart[], covers: readonly HeldCover[]): ViewHold {
+  const { width, height } = view;
+  const near = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
+  if (!near.length || !parts.length || width <= 0 || height <= 0) return hold;
+  const covered = (h: ViewHold) =>
+    parts.some((p) => {
+      const s = partOnView(view, h, size, p);
+      const x = s.across * width;
+      const y = s.down * height;
+      return near.some((c) => x > c.x - HELD_CLEAR && x < c.x + c.w + HELD_CLEAR && y > c.y - HELD_CLEAR && y < c.y + c.h + HELD_CLEAR);
+    });
+  if (!covered(hold)) return hold;
+  const STEPS = 12;
+  for (let k = 1; k <= STEPS; k++) {
+    const up = { ...hold, down: hold.down - (HELD_NUDGE_MOST * k) / STEPS };
+    if (!covered(up)) return up;
+  }
+  // Smaller, with its highest part (most often its counter) kept where the most it may move put it: the rest of it
+  // draws in towards that, up and clear, and nothing of it reaches further towards the middle of the view.
+  const lifted = { ...hold, down: hold.down - HELD_NUDGE_MOST };
+  const topOf = (h: ViewHold) => Math.min(...parts.map((p) => partOnView(view, h, size, p).down));
+  const top = topOf(lifted);
+  let smaller = lifted;
+  for (let k = 1; k <= 8; k++) {
+    const share = 1 - ((1 - HELD_SMALLEST) * k) / 8;
+    smaller = { ...lifted, widest: hold.widest * share, tallest: hold.tallest * share, depth: hold.depth / share };
+    for (let i = 0; i < 3; i++) smaller = { ...smaller, down: smaller.down + (top - topOf(smaller)) };
+    if (!covered(smaller)) return smaller;
+  }
+  return smaller;
+}
