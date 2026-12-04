@@ -111,8 +111,10 @@ After any later change to `world.json` or `home.json`: sign, check, upload and a
 ## Getting listed
 
 - A lobby's curator can list any site, with their own description, without the site doing anything. The door says who listed it.
-- There is no message for asking, and no queue. Announcing a world is the request: it puts the world where every curator can read it.
-- A rating gets a world treated properly. It does not get it listed. BitPortal shows worlds its operator has put on a list, whatever they say about themselves.
+- There is no message for asking in the protocol, and no queue. Announcing a world is the request: it puts the world where every curator can read it. BitPortal's lobby also has "Ask for a door", a public GitHub issue to be put on its own list; a world doesn't need it to be shown.
+- A rating gets a world treated properly. It does not get it listed.
+- **Found in Cyberspace (BitPortal), with nobody asked,** when: its own site vouches (the manifest names its key and `d`, with no `"listing": "deny"`); BitPortal's operators' block lists of worlds and people have been read and name neither the world nor its maker; it isn't for adults (an adult audience, or a content warning with no audience, keeps it out); and it is within BitPortal's limits (today: the newest 500 announcements, at most 3 unlisted worlds a key and 60 in all, sites asked 12 a page and 48 a visit; BitPortal's [README](https://github.com/PR0M3TH3AN/bitportal#readme) has them, and they may change). So an announced, verified world can be missing for a while: that is the limits, not a fault.
+- **To see the door,** tell the owner to open `https://portal.bitblocks.network/go/#to=<naddr1…>` (the naddr `npm run check:live` prints under `Verified world.`). It checks the one world whatever the limits, shows its card and offers Continue. Or type the world's domain into Cyberspace's search box.
 - Never set `audience` to `kids` or `general` to get a world listed. It is the owner's word, and it must be true.
 
 ## A list of worlds

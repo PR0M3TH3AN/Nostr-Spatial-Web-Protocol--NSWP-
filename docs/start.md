@@ -215,6 +215,62 @@ person before running it, saying what will be sent and where.
 After changing `world.json` or `home.json`: sign, check, upload, announce
 again.
 
+### 8. See your door
+
+This link checks your one world, whatever the limits above:
+
+```
+https://portal.bitblocks.network/go/#to=<naddr1…>
+```
+
+`<naddr1…>` is the address of your world's announcement (kind 37300), which
+`npm run check:live` prints under `Verified world.`. `#to=<your address, URL-encoded>`
+works too, or both, as `#to=<naddr1…>&url=<your address, URL-encoded>`. It
+looks the announcement up, checks your site's manifest and BitPortal's
+operators' lists, shows your world's card and offers Continue. A blocked world
+gets "This door is blocked", and while the lists are still being read it waits
+and asks again by itself.
+
+Then see it as a visitor would, in Cyberspace:
+
+- the Search arm, straight ahead past the box: with nothing typed, the
+  visitor's own worlds, then strangers' worlds, newest first;
+- the Feed arm, to the right ("From someone you don't follow");
+- doors stand as one walks down the hall, twelve at a time.
+
+The quickest check is to type your world's domain into the search box: it
+matches title, summary, description, host name, hashtags and languages.
+
+## How your world is found in Cyberspace
+
+Cyberspace is BitPortal's place for finding worlds
+(`https://portal.bitblocks.network/walk/cyberspace/`). **A world gets a door
+there without asking anyone** when all of this holds:
+
+- its own site vouches: `/.well-known/nswp.json` names its key and its `d`,
+  and doesn't say `"listing": "deny"`;
+- BitPortal's operators' block lists, of worlds and of people, have been read
+  and name neither the world nor its maker;
+- it isn't for adults (an adult `audience`, or a content warning with no
+  audience, keeps it out);
+- it is within the limits below.
+
+A site's vouch, once checked, is kept on a visitor's device for a day. In the
+lobby (`/doors/`), strangers' worlds show only after the visitor presses
+"Check their sites".
+
+**The limits, so silence isn't taken for failure.** They are today's and may
+change; BitPortal's [README](https://github.com/PR0M3TH3AN/bitportal#readme) has them. The pool is the newest 500
+world announcements. Of worlds no list names: at most 3 a key and 60 in all,
+newest first. Sites are asked 12 at a time (a page of the hall) and at most 48
+in one visit. So an announced, verified world can be missing when its key has
+three newer unlisted worlds, when sixty newer strangers' worlds are ahead of
+it, when 500 newer announcements have pushed it out, or when a visit's 48
+checks are spent before its page comes near (then it shows on a later visit).
+
+**"Ask for a door"** (the form on `/doors/`, a public GitHub issue) asks to be
+put on BitPortal's own list. It isn't needed to be shown.
+
 ## How a world is checked
 
 A client never takes a world's word alone. It reads the announcement from
