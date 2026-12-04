@@ -25,11 +25,13 @@ const standIns = () => {
   URL.revokeObjectURL = () => {};
 };
 // The hall's module, and three.js with it, loaded once before the tests, under the same stand-ins: loading it took over
-// a second on a busy machine, and was counted against the first test's five.
+// a second on a busy machine, and was counted against the first test's five. The hook waits on that import and
+// nothing else, and the import is the work: three.js and the hall's own modules. At a load of 26 it took more than a
+// hook's ten seconds (kit 0.127.0's first gate), so it has 60, said here.
 beforeAll(async () => {
   standIns();
   await import("../src/door-hall.js");
-});
+}, 60_000);
 beforeEach(() => {
   salt++;
   standIns();

@@ -224,10 +224,14 @@ export function stackArgs(args) {
 }
 
 /**
+ * `proven` is for tests alone, in this process: a Tessera already proven (`{ at }`), so a test of what is passed and
+ * refused doesn't run the whole trial with child processes each time. Nothing outside a test reaches it: `main` never
+ * passes it, and no setting or variable does.
+ *
  * Run Tessera's release command as the checked key: the key in `TESSERA_SEC` and nowhere else, its configured identity
  * never used. Its exit, or 1 where the folder isn't a plugin of that version or there is no `tessera` to run.
  */
-export function runTessera(asked, key, { env = process.env, core } = {}) {
+export function runTessera(asked, key, { env = process.env, core, proven } = {}) {
   const dir = resolve(asked.dir);
   const manifest = join(dir, "plugin.json");
   if (!existsSync(manifest)) return (console.error(`sign-as: ${dir} has no plugin.json: it isn't a plugin's folder. Nothing was published.`), 1);
@@ -238,7 +242,7 @@ export function runTessera(asked, key, { env = process.env, core } = {}) {
     return (console.error(`sign-as: ${manifest} isn't JSON. Nothing was published.`), 1);
   }
   if (version !== asked.version) return (console.error(`sign-as: ${manifest} says version ${JSON.stringify(version)}, and --version says ${asked.version}. Nothing was published.`), 1);
-  const safe = tesseraChecked(env);
+  const safe = proven ?? tesseraChecked(env);
   if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
   const ran = spawnSync(process.execPath, [safe.at, "release", dir, ...asked.flags], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.status !== 0) return ran.status ?? 1;
@@ -351,8 +355,8 @@ function tesseraEnv(env, key) {
 }
 
 /** Run Tessera's stack publish as the checked key, the key handed as for a release. Its exit, or 1 with no `tessera`. */
-export function runTesseraStack(asked, key, { env = process.env, core } = {}) {
-  const safe = tesseraChecked(env);
+export function runTesseraStack(asked, key, { env = process.env, core, proven } = {}) {
+  const safe = proven ?? tesseraChecked(env);
   if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
   const ran = spawnSync(process.execPath, [safe.at, "stack", "publish", asked.slug], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.status !== 0) return ran.status ?? 1;
@@ -361,7 +365,7 @@ export function runTesseraStack(asked, key, { env = process.env, core } = {}) {
 }
 
 /** Run BitGate's list command with the checked key file. Its exit, or 1 where the checkout isn't there. */
-function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
+export function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
   const checkout = bitgateCheckout(home, env);
   const bin = join(checkout, "packages", "cli", "src", "bin.js");
   if (!existsSync(bin)) return (console.error(`sign-as: there is no BitGate command at ${bin}. Set BITGATE_CHECKOUT to a BitGate checkout.`), 1);
