@@ -34,11 +34,20 @@ widened, and it was not put to the owner.
   sensitive permissions are asked on first use). The headset, a gamepad and sound are handed to every world.
 - **What the shell believes from a framed stranger** stays as it is for any world: nothing it says is shown in the
   portal's own voice or as a name, and it cannot move the portal's own lines.
+- **Only shown worlds ever stand inside the portal's page** (BitPortal's finding, the same day). Once the rule is
+  any https site, a framed world can send the frame anywhere and draw anything, under the portal's address and
+  inside its bar: the look of a sign-in or a pay screen in our own chrome. So the shell checks every place the frame
+  arrives at, by the browser's word for its origin, and takes out at once anything that is not a world it shows
+  doors to; a page it cannot prove is covered until it answers and cleared if it does not. The bar names the world
+  and its site at all times, and signing in, paying and the wallet happen only in the shell's own panel, never in
+  the frame. The cost: a link from a world to an ordinary site leaves full screen. What remains: a dishonest world
+  that passed the lists can still draw something misleading on its own site, as it can today outside the shell.
 
 ## The owner's question
 
 The shell page's content rule must change from our ten sites to any https site, since strangers' sites cannot be
-listed when the portal is built. That is a change to a live content rule, which is his word.
+listed when the portal is built. That is a change to a live content rule, which is his word. It was first put to
+him without the point above, and corrected the same hour.
 
 ## It must not
 
