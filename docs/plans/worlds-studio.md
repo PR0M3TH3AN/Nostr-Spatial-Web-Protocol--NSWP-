@@ -153,9 +153,18 @@ Each starts from what a visitor would do there, then what it needs.
   - **A wait that is part of the show.** The parts are made on the visitor's device and kept there, or made once
     by a host for the room (`docs/backlog/live-music-choir-and-orchestra.md`), so the venue has somewhere for
     performers to file in and tune while that happens, and the board says "back in a moment" with the conductor.
-  - **What it needs** is the agents session's to say (its plan will be `docs/plans/live-music.md` in its
-    repository); asked 2026-12-04. From the kit it will want a world's own sound placed in the scene: people's
-    voices are placed today (`packages/sdk/src/presence.ts`), and I found no call for a world's own.
+  - **What a performance asks of a venue** (the agents session, 2026-12-04; its plan is `docs/plans/live-music.md`
+    in its repository):
+    - **Places as data,** in the stage's own frame with +z toward the audience: named rows, each with how far back
+      and how high (a riser); for each part a row and a span across in metres; one conductor's spot. The world
+      places the stage where its bandstand is.
+    - **Room:** a choir of twelve is about 7.4 m across and 2.5 m deep with one riser; an orchestra of seven to
+      twenty wants another 4 to 6 m in front. Twenty to twenty-five Docents is its working ceiling until a phone
+      says otherwise.
+    - **Sound:** each performer is its own source at its own place, heard from the visitor's head. The performance
+      does this itself; a world gives nothing for it but where the stage stands. (So no kit call is wanted for it.)
+    - **The start:** one moment for everyone, corrected on each device against the world's own host's clock; a
+      programme is a list of works by id.
 - **From items:** the prizes are hats (twelve are made; publishing them is the owner's step). Later a stranger's own
   item as a stall's prize, which is the loop's "shows something".
 - **Missing, and whose:** gaps 1, 3, 4, 5, 6, 7 (the kit); gap 2 for the second stage.

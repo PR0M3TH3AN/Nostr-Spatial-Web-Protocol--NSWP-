@@ -91,7 +91,7 @@ In the level's own frame: metres, x east, z south, the middle of the green at (0
 ```
 
 - **Tall:** the gallery's three walls, a wagon in the east, the back of the prize shelf, a ticket booth by the gate.
-- **Low** (a body crouched close behind is hidden; question 2): the gallery's counter, the four benches round the
+- **Low** (to hide a body crouched close behind; today it does not, see "Answered" below): the gallery's counter, the four benches round the
   green, six crates along the midway and beside the stalls, the cans' shelf.
 - **The crossing that matters:** from the last crate to the bandstand is six metres of open ground inside the
   `ring` route and under the `bandstand` post's eyes. It is crossed while the sentry looks the other way (a noise)
@@ -131,8 +131,9 @@ mean the same thing.
 | `out` | the visitor is within 1.5 m of the way out | |
 | `caught` | a keeper is within 1.2 m of the visitor with sight of them | that keeper |
 
-Sight and hearing are the arena's own (what a body itself knows, never where the visitor really is); the world
-relays them. **A dart is the visitor's one tool:** it harms nobody here, and where it lands is a noise.
+Sight and hearing are the arena's own (what a body itself knows, never where the visitor really is). The visitor
+is a body in the arena, as the yard's player is: the world's page moves that body to where the visitor is, the arena
+decides who sees, hears and reaches it, and the world raises what it decided as these events. **A dart is the visitor's one tool:** it harms nobody here, and where it lands is a noise.
 
 **What the world can be asked to do, by name:** `newNight`, `sendSentry` (`post`), `sendPatrol` (`route`),
 `sendSquad` (`size`, `gate`), `lamps` (`on`), `endNight` (`won`).
@@ -150,9 +151,10 @@ export const NIGHT_ROUND: DirectorDecl = {
     { id: "night-2", when: "night", if: [{ value: { is: 2 } }], do: [{ call: "sendSentry", with: { post: "bandstand" } }, { call: "sendSentry", with: { post: "north" } }, { call: "sendPatrol", with: { route: "ring" } }, { call: "sendPatrol", with: { route: "midway" } }, { tell: "Two keepers posted, two walking." }] },
     { id: "night-3-on", when: "night", if: [{ value: { atLeast: 3 } }], do: [{ call: "sendSentry", with: { post: "bandstand" } }, { call: "sendSentry", with: { post: "north" } }, { call: "sendSentry", with: { post: "gallery" } }, { call: "sendPatrol", with: { route: "ring" } }, { call: "sendPatrol", with: { route: "midway" } }, { call: "sendPatrol", with: { route: "back" } }, { tell: "Three keepers posted, three walking." }] },
 
-    // ---- Heard: the one who heard goes to look, and is back on its round in fifteen seconds.
-    { id: "heard", when: "heard", if: [{ count: "alert", atMost: 0 }], rest: 6, do: [{ count: "alert", set: 1 }, { forget: ["guard", "patrol"], from: "who" }, { raise: "back-to-rounds", after: 15 }], why: "a noise nobody in sight explains" },
-    { id: "back-to-rounds", when: "back-to-rounds", if: [{ count: "alert", atMost: 1 }], do: [{ count: "alert", set: 0 }, { teach: "guard", to: { tag: "sentry" } }, { teach: "patrol", to: { tag: "patrol" } }] },
+    // ---- Heard: the one who heard goes to look (its own `listen`), and the fair is calm again in fifteen seconds.
+    // `listen` takes the keeper to the sound; `guard` and `patrol`, still learned, take it back by themselves.
+    { id: "heard", when: "heard", if: [{ count: "alert", atMost: 0 }], rest: 6, do: [{ count: "alert", set: 1 }, { raise: "back-to-rounds", after: 15 }], why: "a noise nobody in sight explains" },
+    { id: "back-to-rounds", when: "back-to-rounds", if: [{ count: "alert", atMost: 1 }], do: [{ count: "alert", set: 0 }] },
 
     // ---- Seen: that keeper comes; six seconds in sight is the alarm.
     { id: "in-sight", when: "seen", do: [{ flag: "inSight", set: true }, { count: "seen", add: 1 }] },
@@ -183,7 +185,7 @@ export const NIGHT_ROUND: DirectorDecl = {
 | `back-to-rounds` fires fifteen seconds after a noise even if the visitor was seen meanwhile | the `alert` count guards it | `cancel` |
 | The routes of a night | a rule for each night | `chance`, seeded: a night draws its routes, and a run replays |
 | "The way out is watched once the lantern is gone" | a second rule on `took` keyed on the night | fine as it is |
-| A keeper sent back to its own post or route | `teach` to a tag; a keeper pulled off by `who` can't be sent back alone, since the later event has no `who` | a raised event that keeps its `who` (not among the five; question 5) |
+| A keeper sent back to its own post or route | each keeper its own tag ("round-north"), since a later event has no `who` | `who` on a raise (`who: "who"` or an id), which the agents session will add with the five |
 
 ## With others in the room
 
@@ -225,6 +227,24 @@ For the orchestrator:
 
 7. Is a second level of the Fair mine to graybox by hand (unload and build, in the world's own code) before
    `levels-in-one-world` is designed? I recommend yes for a graybox, written down as an incident.
+
+## Answered by the agents session, 2026-12-04 (from its main, 66680be)
+
+1. **The Fair after hours: agreed.**
+2. **A finding: today a keeper sees a visitor crouched behind low cover.** Sight is blocked only by tall walls
+   (`src/arena/map.ts`); low cover stops shots. For stealth that is a gap. The mend is small (`sees()` treating a
+   crouched body close behind low cover as hidden from beyond it; `behindCover` exists), and the agents session
+   builds it with the keeper level.
+3. **The visitor is a body in the arena,** so seen, heard and caught are the arena's own. Written in above.
+4. **A headset's step is seen rightly and makes no sound:** footsteps are sounds moving fighters make, and a body
+   put somewhere made none. Agreed: the world raises one noise where the step lands. So the table's "a step longer
+   than 3 m" stands, as the world's own event.
+5. **A raised event does not keep its `who` today.** Coming with the five additions; until then a keeper has a tag
+   of its own.
+6. **`listen` is enough** for going to look and coming back, while `guard` and `patrol` are still learned. The
+   rules above no longer take them away on a noise; they are taught again only after `seen` took them.
+
+Question 7 is the orchestrator's and is open.
 
 ## Not seen by anyone
 
