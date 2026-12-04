@@ -1017,11 +1017,12 @@ addBagControls(controls, {
   - `addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement })`
     for the two presses, and a call to its `trigger(hand)` where you handle
     a headset's trigger, after your own console.
-- Where you handle a press on the view yourself, call
-  `itemControls.tap(raycaster.ray, heldMs)` after your own panels and before
-  anything else: it returns true when the press was the item's (a tap, with
-  something in hand that does something), and you do nothing more with it.
-  A press held (`TAP_MS` or longer) is still yours, for walking.
+- Where you handle a press on the view yourself, ask `pressOf(way, hit)`
+  (below, "One rule decides every press") with `item: { heldMs }` where
+  something in hand does something. Where it answers `item`, call
+  `itemControls.tap(raycaster.ray, heldMs)`: it returns true when the press
+  was the item's, and you do nothing more with it. A press held (`TAP_MS`
+  or longer) is still yours, for walking or a door.
 - Pass `sight: (on) => presence.setSighting(on)` to `addItemControls` for
   aiming along an item's sight, and `theme` to `createPresence` so that how
   a visitor is shown is in your world's colour.
@@ -1619,6 +1620,27 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   who means to go from where they stand.
 - **Moving the intense way, a doorway is walked into.** F and a click use
   panels and buttons, never a door.
+- **One rule decides every press: `pressOf(way, hit)`** in `@nswp/core`.
+  A page casts its own ray and hands over what it met (a panel, a thing
+  given a meaning, the held thing, someone, a door and how far it is, a
+  shut gate, the floor). The answer says what the press does, in one order
+  for every world and engine: a panel, a meant thing, the held thing's
+  first press, someone, a door within `PRESS.doorReach`, a shut gate within
+  reach, a door beyond reach (towards it), the floor. Measure distances
+  with `floorFar` (over the floor, head to the door's foot) and light a door
+  only where `doorLit(far)`. A thing you don't name is nothing: a door is
+  never guessed, so a page that forgets to mark one fails shut. An engine
+  asks the same through `NSWP.press` ([other-engines.md](other-engines.md)).
+
+**How a door is opened, with an item in hand or not:**
+
+| How they press | Nothing in hand | Something in hand that fires (the dart blaster) |
+|---|---|---|
+| A quick click (casual, at a desk) | Within reach: through the door. Beyond: a few steps towards it | It fires, near door or far. Hold the press to go through a near door |
+| A held click (past `PRESS.tapMs`, 320 ms) | As a quick click | As with nothing in hand |
+| A tap on a touch screen | Within reach: through the door. Beyond: a few steps towards it | As with nothing in hand: a touch never fires. Fire is the thumb's button |
+| F, or a click, moving the intense way | Never a door: walk into the doorway | The same: walk into the doorway |
+| A headset's trigger | Within reach: through the door. Beyond: a jump towards it, landing just inside reach | The holding hand's trigger fires. The other hand's trigger is as with nothing in hand |
 
 ### Running and jumping, however they move
 

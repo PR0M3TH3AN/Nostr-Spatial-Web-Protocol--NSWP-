@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One rule decides every press: `pressOf(way, hit)`** (@nswp/core; docs/controls-kit.md, "How a door is opened"; docs/backlog/door-presses-and-the-dart-gun.md). The owner: "doors cant be clicked on unless closer. These things need to be really consistent across all worlds."
+  - A page hands over what its ray met, and the kit says what the press does, in one order: a panel, a meant thing, the held thing's first press, someone, a door within `PRESS.doorReach`, a shut gate within reach, a door beyond reach (towards it), the floor. "use" is a panel, then someone, then nothing.
+  - `PRESS` (`doorReach` 3.05, `meanReach` 2, `tapMs` 320) holds the numbers; `DOOR_REACH`, `MEAN_REACH` and `TAP_MS` are still exported. `floorFar` is the one way to measure, and `doorLit` says when a door lights.
+  - A hit the page doesn't name is nothing, so a page that forgets to mark a door fails shut.
+  - Our worlds' page asks it for a click, a tap, "use" and a headset's trigger. A headset's trigger on a far door now jumps towards it, landing just inside reach, where it used to step to the floor under the ray. And a shut gate within reach now comes before a far door on a flat screen too.
+  - The engine script answers `NSWP.press` (engine VERSION 22), and `NSWP.itemTap` by the same rule. Godot asks it for a tap, for lighting a door, for "use" and for each hand's trigger, and measures nothing itself (`_in_reach` is gone).
+  - **A fault fixed:** a press on a hall door beyond reach threw a TypeError in our worlds' page (`gates[any]`, where the number was into every door, a hall's included), so the walk towards it never happened.
+
 ## 0.122.0
 
 - **The kit's plugin, cut for kit 0.122.0** (`plugins/bitportal-kit/`, version 0.122.0): nothing in it changed since kit 0.121.0, so there is nothing new to publish.

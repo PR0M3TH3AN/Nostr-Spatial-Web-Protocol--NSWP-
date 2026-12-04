@@ -18,7 +18,7 @@
  * and Escape is never one. The number row is the bar's (1 to 6) unless `choose` is meant; then it chooses, and the
  * bar's keys wait until it isn't.
  */
-import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey, type Meaning, type PlayingWay } from "@nswp/core";
+import { CHOOSE_KEYS, isMeaning, MEANINGS, meaningsOfKey, type Meaning, type PlayingWay, PRESS } from "@nswp/core";
 
 /** What a meaning is told: a press, `true`; a hold, `true` down and `false` up; an amount, its number; a choice, its number. */
 export type MeantValue = boolean | number;
@@ -43,7 +43,7 @@ export const CLICKED_MEANINGS: readonly Meaning[] = ["use", "interact", "take", 
  * the visitor walks there first (a step or two short of it), and it is meant if they got there. `fire` reaches
  * anything in view.
  */
-export const MEAN_REACH = 2;
+export const MEAN_REACH = PRESS.meanReach;
 
 /**
  * The most things one meaning may be said of (`MeaningSaid.things`). Every pointer move over the place looks at each
