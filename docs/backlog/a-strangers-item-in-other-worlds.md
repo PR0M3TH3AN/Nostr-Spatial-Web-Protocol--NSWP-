@@ -3,7 +3,8 @@
 - **Found:** 2026-12-04, by the orchestrator, in stage B of the stranger's walk (`close-the-loop`): the first item
   made by someone who is not us, published and offered in their own live world.
 - **Who:** the NSWP builder (the kit's half, ruled below); the owner (the wider question).
-- **State:** the kit's half is with the builder. The wider question is the owner's and not asked yet in a way he can
+- **State:** the kit's half built 2026-12-04 (branch `own-origin-hints`: `onPageOrigin` in `file-hosts.ts`, NSWP-17,
+  the guide and the plugin say it), not merged. The wider question is the owner's and not asked yet in a way he can
   answer in a word: it is put below.
 
 ## What was seen

@@ -58,12 +58,25 @@ The commands below are written as `nswp`.
 
 3. **Its files, online.** The model, and any sounds and script, must be at
    https addresses under the `--host` you gave, sent with
-   `Access-Control-Allow-Origin: *` so that any world can fetch them. Their
-   SHA-256 must match what the description says. In a world made from the
+   `Access-Control-Allow-Origin: *`. Their SHA-256 must match what the
+   description says. In a world made from the
    template, `npm run build` puts `items/` in `dist/items/` and writes that
    header for it, and `npm run check` fails if an item made there names a file
    at the world's address that isn't in `dist/`. They go online when you
    upload `dist/`: open one in a browser before you publish the item.
+
+   **Where it is drawn, and where it is an outline.** A file is asked for only
+   where the visitor already goes ([NSWP-17](../protocol/17-items.md#where-a-file-is-fetched-from)),
+   since fetching it tells the place that keeps it who is looking:
+   - **In your own world,** with its files on your world's own site (`--host
+     https://<your world>/items/`), it is drawn for every visitor. The page
+     always asks its own site.
+   - **In someone else's world,** it is drawn where the visitor's own file
+     hosts have the file, or where they have turned on "Load people's files
+     from anywhere". Otherwise it is held and seen as a plain outline, and its
+     card says it is kept somewhere they don't load files from. The starter
+     items are drawn everywhere because their files are on the kit's own file
+     host, which every visitor's list has.
 
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.

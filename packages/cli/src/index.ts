@@ -444,7 +444,7 @@ function makeItem(path: string): number {
   else process.stdout.write(text);
   const say = outPath ? console.log : console.error;
   say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
-  say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: * so that any world can fetch it.`);
+  say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: *. It is drawn in the world whose site keeps it; in others, where the visitor's file hosts have it (NSWP-17, "Where a file is fetched from").`);
   say(`  Then: nswp validate ${outPath ?? "<this description>"} --model ${path}, nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
   // Read as a reader would, unsigned: a reader doesn't look at the signature to see how a thing is held.
   const guessed = heldGuessed(parseItem({ ...buildItem({ ...input, now: 0, maker: "0".repeat(64) })!, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);

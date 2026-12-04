@@ -266,10 +266,11 @@ maker keeps as many as they like in one place. Where most viewers will
 fetch them from is a file host they already use: see "Where a file is
 fetched from".
 
-**A file is served so that any world can fetch it:** with
-`Access-Control-Allow-Origin: *`, since each viewer fetches it from the
-world they are in. It is named by its hash and never changes, so it can be
-kept for ever by whoever fetched it.
+**A file is served open:** with `Access-Control-Allow-Origin: *`, since
+each viewer fetches it from the world they are in. Which worlds do fetch it
+from there is "Where a file is fetched from", below: the maker's own, and
+others only where the viewer allows. It is named by its hash and never
+changes, so it can be kept for ever by whoever fetched it.
 
 ### Where a file is fetched from
 
@@ -289,6 +290,11 @@ viewer's own list**, and the address beside each hash is a hint:
   at most, from the newest list really signed by their key), then the
   kit's short default list (`FILE_HOSTS`: hosts BitBlocks runs). A guest
   has only the default list.
+- **A hint on the page's own site is always asked, first.** The viewer
+  is loading the page from that origin already (scheme, host and port the
+  same), so asking it for a file tells nobody anything new. So an item a
+  world offers with its files on the world's own site is drawn there, for
+  every visitor, whatever their list.
 - **Each host on the list is asked for the hash itself.** The hint is
   used too where it is inside one of those hosts, and is tried first.
   Whatever comes is taken only if its bytes have the hash.
@@ -310,7 +316,7 @@ for everyone keeps the files on such a host. The starter items are kept
 in the first of the kit's own, `https://grove.bitblocks.network/items/`.
 
 As built: `fetchByHash(sha256, hint)` in the kit, with the list as
-`fileHosts()`; every file of an item (its model, its sounds, its script,
+`fileHosts()` and the page's own site by `onPageOrigin(hint)`; every file of an item (its model, its sounds, its script,
 the things it sends out) is fetched this way, in every engine, since the
 page fetches for all of them.
 

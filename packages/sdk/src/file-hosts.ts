@@ -4,8 +4,9 @@
  *
  * The viewer's list is the file hosts their own sign-in address keeps their files on (their kind 10063 list, read
  * from relays by their key), then the kit's default (`FILE_HOSTS`). Each is asked for the hash itself, at
- * `<host><sha256><ext>`. The address an item gives for a file is only a hint: it is used when it is inside one of
- * those hosts, or when the viewer turned on "Load people's files from anywhere" (`files-anywhere`). Whatever
+ * `<host><sha256><ext>`. The address an item gives for a file is only a hint: it is used when it is on this page's
+ * own site (which the visitor is loading the page from already, so asking it tells nobody anything new), inside
+ * one of those hosts, or when the viewer turned on "Load people's files from anywhere" (`files-anywhere`). Whatever
  * comes is still taken only if its bytes have the hash.
  *
  * A guest has no list of their own: only `FILE_HOSTS`.
@@ -116,12 +117,38 @@ export function fileHosts(): string[] {
   return [...new Set([...(own?.hosts ?? []), ...FILE_HOSTS])];
 }
 
+/** This page's own origin, or "" where there is none to know (outside a browser). */
+const pageOrigin = (): string => {
+  try {
+    const at = globalThis.location?.origin;
+    return at && at !== "null" ? at : "";
+  } catch {
+    return "";
+  }
+};
+
 /**
- * Whether the place a file says it is kept is somewhere this viewer doesn't load files from: off their list, with
- * `files-anywhere` off. Such a file is still asked for by its hash from the hosts on their list.
+ * Whether an address is on this page's own site (its origin: scheme, host and port), with nothing hidden in it. The
+ * visitor is loading the page from there already, so asking it for a file tells nobody anything new
+ * (protocol/17-items.md, "Where a file is fetched from").
  */
-export function keptElsewhere(hint: string): boolean {
-  return !filesAnywhere() && !onFileHost(hint, fileHosts());
+export function onPageOrigin(url: string, origin: string = pageOrigin()): boolean {
+  if (!origin) return false;
+  try {
+    const u = new URL(url);
+    return !u.username && !u.password && u.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the place a file says it is kept is somewhere this viewer doesn't load files from: not this page's own
+ * site, off their list, with `files-anywhere` off. Such a file is still asked for by its hash from the hosts on
+ * their list.
+ */
+export function keptElsewhere(hint: string, origin: string = pageOrigin()): boolean {
+  return !filesAnywhere() && !onPageOrigin(hint, origin) && !onFileHost(hint, fileHosts());
 }
 
 export interface FetchByHashOptions {
@@ -151,10 +178,13 @@ async function fetchWithin(url: string, most: number): Promise<Uint8Array | null
   }
 }
 
-/** The addresses a file is asked for at, in order: the hint first where it is on the list (or anything goes), then each listed host. */
-export function addressesFor(sha256: string, hint: string, hosts: readonly string[] = fileHosts(), anywhereOn: boolean = filesAnywhere()): string[] {
+/**
+ * The addresses a file is asked for at, in order: the hint first where it is on this page's own site, on the list, or
+ * anything goes; then each listed host.
+ */
+export function addressesFor(sha256: string, hint: string, hosts: readonly string[] = fileHosts(), anywhereOn: boolean = filesAnywhere(), origin: string = pageOrigin()): string[] {
   const at = hosts.map((host) => fileAt(host, sha256, hint));
-  const useHint = !!hint && (anywhereOn || onFileHost(hint, hosts));
+  const useHint = !!hint && (anywhereOn || onPageOrigin(hint, origin) || onFileHost(hint, hosts));
   return [...new Set(useHint ? [hint, ...at] : at)];
 }
 

@@ -11805,8 +11805,25 @@ postMessage({ t: "started" });
   function fileHosts() {
     return [.../* @__PURE__ */ new Set([...own?.hosts ?? [], ...FILE_HOSTS])];
   }
-  function keptElsewhere(hint2) {
-    return !filesAnywhere() && !onFileHost(hint2, fileHosts());
+  var pageOrigin = () => {
+    try {
+      const at = globalThis.location?.origin;
+      return at && at !== "null" ? at : "";
+    } catch {
+      return "";
+    }
+  };
+  function onPageOrigin(url, origin = pageOrigin()) {
+    if (!origin) return false;
+    try {
+      const u = new URL(url);
+      return !u.username && !u.password && u.origin === origin;
+    } catch {
+      return false;
+    }
+  }
+  function keptElsewhere(hint2, origin = pageOrigin()) {
+    return !filesAnywhere() && !onPageOrigin(hint2, origin) && !onFileHost(hint2, fileHosts());
   }
   var FETCH_MS = 3e4;
   async function fetchWithin(url, most) {
@@ -11821,9 +11838,9 @@ postMessage({ t: "started" });
       return null;
     }
   }
-  function addressesFor(sha2562, hint2, hosts2 = fileHosts(), anywhereOn = filesAnywhere()) {
+  function addressesFor(sha2562, hint2, hosts2 = fileHosts(), anywhereOn = filesAnywhere(), origin = pageOrigin()) {
     const at = hosts2.map((host) => fileAt(host, sha2562, hint2));
-    const useHint = !!hint2 && (anywhereOn || onFileHost(hint2, hosts2));
+    const useHint = !!hint2 && (anywhereOn || onPageOrigin(hint2, origin) || onFileHost(hint2, hosts2));
     return [...new Set(useHint ? [hint2, ...at] : at)];
   }
   async function fetchByHashSaying(sha2562, hint2, opts = {}) {

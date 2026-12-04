@@ -163,7 +163,9 @@ npm run look -- --hold lantern
 
 ## 7. HUMAN: put its files online
 
-The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
+The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`. Uploading is the owner's step.
+
+Tell the owner where it will be drawn. In their own world, with its files on that world's own site, it is drawn for every visitor. In someone else's world it is drawn only where the visitor's own file hosts have the file, or the visitor has turned on "Load people's files from anywhere"; otherwise it is a plain outline. That is the protocol (NSWP-17, "Where a file is fetched from"), not a fault.
 
 ## 8. Sign: yours when the owner asked for the item to be made ready, else theirs
 

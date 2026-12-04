@@ -2,7 +2,7 @@ import { buildItem, FILE_HOST_LIST_KIND, finalizeEvent, getPublicKey, type Filte
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addressesFor, fetchByHash, fileHosts, filesAnywhere, forgetFileHosts, keptElsewhere, learnFileHosts, onFileHostsChange, setFilesAnywhere } from "../src/file-hosts.js";
+import { addressesFor, fetchByHash, fileHosts, filesAnywhere, forgetFileHosts, keptElsewhere, learnFileHosts, onFileHostsChange, onPageOrigin, setFilesAnywhere } from "../src/file-hosts.js";
 import { createItemStore } from "../src/item-store.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { arriveWith, currentSettings, resetSettings } from "../src/settings.js";
@@ -62,6 +62,35 @@ describe("where someone else's files are fetched from", () => {
     const big = network({ [hint]: bytes });
     expect(await fetchByHash(hash, hint, { fetchBytes: big.fetchBytes, viewer: null, most: 4 })).toBeNull();
     expect(await fetchByHash("not a hash", hint, { fetchBytes: big.fetchBytes })).toBeNull();
+  });
+
+  it("always asks a hint on this page's own site, first: the visitor is loading the page from there already", async () => {
+    // The stranger's walk, stage B: a maker's item offered in their own world, its file on that world's own site.
+    const SITE = "https://the-tide-clock.vercel.app";
+    const hint = `${SITE}/items/${hash}.glb`;
+    expect(addressesFor(hash, hint, [GROVE], false, SITE)).toEqual([hint, `${GROVE}${hash}.glb`]);
+    expect(keptElsewhere(hint, SITE)).toBe(false);
+    // Anywhere else, as before: not asked, and kept elsewhere.
+    expect(addressesFor(hash, hint, [GROVE], false, "https://grove.bitblocks.network")).toEqual([`${GROVE}${hash}.glb`]);
+    expect(keptElsewhere(hint, "https://grove.bitblocks.network")).toBe(true);
+    expect(keptElsewhere(hint, "")).toBe(true);
+    // The origin whole: scheme, host and port; nothing hidden in the address.
+    expect(onPageOrigin(hint, SITE)).toBe(true);
+    for (const other of [`http://the-tide-clock.vercel.app/items/${hash}.glb`, `${SITE}:8443/items/${hash}.glb`, `https://evil.the-tide-clock.vercel.app/items/${hash}.glb`, `https://user:pw@the-tide-clock.vercel.app/items/${hash}.glb`, "not an address", ""]) expect(onPageOrigin(other, SITE), other).toBe(false);
+    // From the page itself (its own location), the fetch asks there first and takes it only with the hash.
+    Object.defineProperty(globalThis, "location", { value: { origin: SITE }, configurable: true });
+    try {
+      const net = network({ [hint]: bytes });
+      expect(await fetchByHash(hash, hint, { fetchBytes: net.fetchBytes, viewer: null })).toEqual(bytes);
+      expect(net.asked).toEqual([hint]);
+      const liar = network({ [hint]: utf8ToBytes("something else"), [`${GROVE}${hash}.glb`]: bytes });
+      expect(await fetchByHash(hash, hint, { fetchBytes: liar.fetchBytes, viewer: null })).toEqual(bytes);
+      expect(liar.asked).toEqual([hint, `${GROVE}${hash}.glb`]);
+      expect(keptElsewhere(hint)).toBe(false);
+    } finally {
+      delete (globalThis as { location?: unknown }).location;
+    }
+    expect(keptElsewhere(hint)).toBe(true);
   });
 
   it("reads the viewer's own file host list (kind 10063), newest and really theirs, and asks those first", async () => {
