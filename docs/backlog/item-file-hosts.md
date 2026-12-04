@@ -5,7 +5,10 @@
   looks. Not asked by the owner: found.
 - **Who:** the BitPortal session (the kit: every world, the template, other
   engines). It comes before own models: it is a hole in what is live now.
-- **State:** building (this pull request)
+- **State:** built 2026-11-22, live since. **Overruled by the owner as the default, 2026-12-04**
+  (`a-strangers-item-in-other-worlds`): he had taken "an item kept on its maker's site is seen in every world" as
+  done, and this rule, set by the orchestrator and never put to him, had ended it. It stays as a visitor's own
+  stricter choice.
 
 ## What happens today
 

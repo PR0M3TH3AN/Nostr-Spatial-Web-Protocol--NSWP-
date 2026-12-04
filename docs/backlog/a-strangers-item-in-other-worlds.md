@@ -3,8 +3,8 @@
 - **Found:** 2026-12-04, by the orchestrator, in stage B of the stranger's walk (`close-the-loop`): the first item
   made by someone who is not us, published and offered in their own live world.
 - **Who:** the NSWP builder (the kit's half, ruled below); the owner (the wider question).
-- **State:** the kit's half is with the builder. The wider question is the owner's and not asked yet in a way he can
-  answer in a word: it is put below.
+- **State:** decided by the owner on 2026-12-04 (below): files come from their makers' own sites, in any world
+  where the item is allowed; nothing is hosted by us. A design first, by the NSWP builder, then the build.
 
 ## What was seen
 
@@ -40,6 +40,19 @@ anywhere", which is nearly everyone. Three ways it could be drawn, each with wha
   sign-in address's). The holder always sees their own things, and others see them only if they share a host.
 - **As now, said plainly:** a stranger's item is an outline until a visitor allows files from anywhere, and the menu
   says why beside the outline, with the switch.
+
+## The owner's decision, 2026-12-04
+
+Told what the 2026-11-22 rule was for, he first said "so i thought we already had this fugured out … where items
+could be stored on any worlds site but still accessable to anyone in any other world", then decided: "using files
+from someone elses computer requires the address of the user. This is a fact of the internet right? Im not going to
+host others items. Their worlds can host items they make and anyone on anyworld if they are allowed should be able
+to use them", and of the work: "yes design this carfuly. I thought this was already all done."
+
+So: no host of ours takes copies of other people's files. An item's file is asked for at the address its note
+names, on its maker's own site, in any world where the item is allowed. The 2026-11-22 rule
+(`item-file-hosts`) becomes the visitor's own stricter choice, not the default. The bounds that protect a visitor
+stay. The NSWP builder writes the design first (`docs/plans/item-files-from-their-makers.md`), then builds it.
 
 ## It must not
 
