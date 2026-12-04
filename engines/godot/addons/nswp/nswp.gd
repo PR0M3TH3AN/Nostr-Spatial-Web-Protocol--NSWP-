@@ -376,6 +376,18 @@ func item_tap(from: Vector3, dir: Vector3, held_ms: int) -> bool:
 	return bool(_js.itemTap(JSON.stringify({"from": [from.x, from.y, from.z], "dir": [dir.x, dir.y, dir.z], "heldMs": held_ms})))
 
 
+## What a press does, by the kit's one rule (`NSWP.press`): the same order as every world's, so
+## this engine keeps none of its own. `way` is "click", "touch", "trigger" or "use"; `hit` is what
+## the ray met (`door` as {"door": n, "at": [x, y, z]}, the door's foot; `person`, `panel`,
+## `floor` as true); `from` is where their head is. Answers {"does": ...}, with "door" where it is
+## about one. Without the kit (outside a browser) nothing is a door's press.
+func press(way: String, hit: Dictionary, from: Vector3) -> Dictionary:
+	if _js == null:
+		return {"does": "floor" if bool(hit.get("floor", false)) else "nothing"}
+	var said: Variant = JSON.parse_string(str(_js.press(JSON.stringify({"way": way, "hit": hit, "from": [from.x, from.y, from.z]}))))
+	return said if typeof(said) == TYPE_DICTIONARY else {"does": "nothing"}
+
+
 ## The first press of the thing in the visitor's hand, and its second, from a control of the
 ## world's own. False if nothing in their hand does anything.
 func item_use() -> bool:

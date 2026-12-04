@@ -20,7 +20,7 @@
  * On a flat screen the ring to aim by, the mark of a hit, how the visitor is and their item's counter are drawn
  * by the page, over the canvas, as the menu is. In a headset they are the engine's to draw, from the same numbers.
  */
-import { cleanItemLists, SELLING_OPEN } from "@nswp/core";
+import { cleanItemLists, floorFar, isMeaning, pressOf, SELLING_OPEN, type PressHit } from "@nswp/core";
 import * as THREE from "three";
 import { createBag } from "./bag.js";
 import { addBagControls } from "./bag-pictures.js";
@@ -270,7 +270,53 @@ export function itemTap(press?: string): boolean {
   const from = three(p.from);
   const dir = three(p.dir);
   if (!on || !from || !dir) return false;
-  return on.presses.tap({ origin: new THREE.Vector3().fromArray(from), direction: new THREE.Vector3().fromArray(dir).normalize() }, num(p.heldMs, 0));
+  // The kit's one rule (`pressOf`): a quick click is the held thing's, a touch never is. Kept for engines built before
+  // `NSWP.press`, which says the whole of what a press does.
+  const heldMs = num(p.heldMs, 0);
+  if (pressOf(p.way === "touch" ? "touch" : "click", on.play.does?.use ? { item: { heldMs } } : {}).does !== "item") return false;
+  return on.presses.tap({ origin: new THREE.Vector3().fromArray(from), direction: new THREE.Vector3().fromArray(dir).normalize() }, heldMs);
+}
+
+/**
+ * What a press does (`pressOf`, @nswp/core), for an engine that cast its own ray: the same rule as every world's, so
+ * no engine keeps an order of its own. `press` is JSON:
+ * - `way`: `click`, `touch`, `trigger` or `use`;
+ * - `from`: where the visitor's head is, `[x, y, z]`, for measuring how far a door or a thing is;
+ * - `hit`: what the ray met: `panel`, `person` and `floor` as true; `meant` as `{ meaning, at }`; `item` as
+ *   `{ heldMs, hand }`; `door` as `{ door, at }`, the door's own number and its foot `[x, y, z]`; `gate` as `{ far }`,
+ *   along the ray. A door or a thing may say `far` itself instead of `at`.
+ *
+ * Answers JSON: `{ does }`, one of `panel`, `mean` (with `walk`), `item`, `person`, `door`, `towards-door` (each with
+ * `door`), `gate`, `floor` or `nothing`. A hit it can't read is nothing: an unmarked thing is never taken for a door.
+ */
+export function press(json?: string): string {
+  const p = read(json);
+  const way = (["click", "touch", "trigger", "use"] as const).find((w) => w === p.way);
+  if (!way) return JSON.stringify({ does: "nothing" });
+  const from = three(p.from);
+  const h = (p.hit && typeof p.hit === "object" ? p.hit : {}) as Record<string, unknown>;
+  const farOf = (o: unknown): number | null => {
+    const r = o && typeof o === "object" ? (o as Record<string, unknown>) : null;
+    if (!r) return null;
+    if (typeof r.far === "number" && Number.isFinite(r.far)) return r.far;
+    const at = three(r.at);
+    return at && from ? floorFar({ x: from[0], z: from[2] }, { x: at[0], z: at[2] }) : null;
+  };
+  const hit: PressHit = {};
+  if (h.panel === true) hit.panel = true;
+  if (h.person === true) hit.person = true;
+  if (h.floor === true) hit.floor = true;
+  const meant = h.meant as Record<string, unknown> | undefined;
+  const meantFar = farOf(meant);
+  if (meant && isMeaning(meant.meaning) && meantFar !== null) hit.meant = { meaning: meant.meaning, far: meantFar };
+  const item = h.item as Record<string, unknown> | undefined;
+  if (item && typeof item === "object") hit.item = { ...(typeof item.heldMs === "number" ? { heldMs: item.heldMs } : {}), ...(item.hand === true ? { hand: true } : {}) };
+  const door = h.door as Record<string, unknown> | undefined;
+  const doorFar = farOf(door);
+  if (door && Number.isInteger(door.door) && (door.door as number) >= 0 && doorFar !== null) hit.door = { door: door.door as number, far: doorFar };
+  const gateFar = farOf(h.gate);
+  if (gateFar !== null) hit.gate = { far: gateFar };
+  return JSON.stringify(pressOf(way, hit));
 }
 
 /** The item's first press, from a control of the engine's own (a trigger in a headset). `toward` is where to send what it sends out, or nothing for where they look. */

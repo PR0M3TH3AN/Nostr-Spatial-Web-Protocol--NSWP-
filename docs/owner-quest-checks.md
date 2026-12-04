@@ -736,3 +736,18 @@ line. Say if you see it.
 
 **Say back:** each line that failed, in any words, and anything that felt wrong that isn't on the list.
 
+## 33. A far door in a headset, and the blaster's trigger (three minutes; once the kit release carrying the one press rule is live)
+
+**Where:** the Grove, or any of our worlds with a door you can stand well away from (more than about four big steps).
+
+- **Far off, nothing in hand:** point either hand at the door from across the room and pull the trigger. You should
+  not go through. You should jump towards it and land a little way short of it, facing the way you were. The door
+  should not light up while you point at it from there.
+- **Close by:** point at it from a step or two away. It lights up, and the trigger takes you through.
+- **With the dart blaster in one hand:** from across the room, that hand's trigger fires a dart and you stay put; the
+  other hand's trigger jumps you towards the door, as above. Close by, the blaster's hand fires; the other hand's
+  trigger takes you through.
+
+**Say back:** whether a far door ever took you through, and whether the jump towards it felt right (too short, too
+long, or turned you).
+
