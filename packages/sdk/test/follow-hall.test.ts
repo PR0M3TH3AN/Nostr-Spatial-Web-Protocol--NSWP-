@@ -128,6 +128,21 @@ describe("what people thought, and whether a site vouches", () => {
     hall.dispose();
   });
 
+  it("asks no site on a local name or another port, even at the press: someone else's word, with no redirect followed", async () => {
+    const asked: [string, RequestInit | undefined][] = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => (asked.push([String(url), init]), { ok: true, text: async () => "{}" })) as unknown as typeof fetch;
+    const at = ["https://world-0.local/", "https://world-1.example:8443/", "https://192.168.1.4/", "https://world-3.example/"];
+    const { hall, follow } = await followed([at.map((url, i) => ({ ...doorAt(i, { announcement: announce(i, { url }) }), destination: { url } }))], { fetchFn });
+    for (const [i, url] of at.entries()) {
+      const gate = hall.gates().find((g) => hall.doorOf(g)!.label === `World ${i}`)!;
+      expect(follow.checked(gate)?.world, url).toBeTruthy();
+      expect(await follow.checkSite(gate), url).toBe(false);
+    }
+    expect(asked.map(([url]) => url)).toEqual(["https://world-3.example/.well-known/nswp.json"]);
+    expect(asked[0]![1]).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+    hall.dispose();
+  });
+
   it("checks a site only at the visitor's press, once, and keeps the answer a day", async () => {
     let clock = 1_000_000;
     const urls: string[] = [];

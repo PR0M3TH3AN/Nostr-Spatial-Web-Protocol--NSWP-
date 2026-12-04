@@ -8976,26 +8976,34 @@ ${roomName}`)));
     return `${host}${sha2562}${fileExtension(hint2)}`;
   }
   var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-  function hintProblem(hint2, sha2562) {
-    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+  function publicAddressProblem(url) {
+    if (typeof url !== "string")
       return "address";
     let u;
     try {
-      u = new URL(hint2);
+      u = new URL(url);
     } catch {
       return "address";
     }
     if (u.protocol !== "https:" || u.username || u.password)
       return "address";
-    const last = u.pathname.split("/").pop() ?? "";
-    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
-      return "not-hash";
     const host = u.hostname.toLowerCase();
     if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
       return "name";
     if (u.port !== "")
       return "port";
     return null;
+  }
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    const problem = publicAddressProblem(hint2);
+    if (problem === "address")
+      return "address";
+    const last = new URL(hint2).pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    return problem;
   }
   function onFileHost(url, hosts2) {
     let href;
@@ -10631,6 +10639,20 @@ postMessage({ t: "started" });
     saver = next;
   }
 
+  // packages/sdk/src/unasked.ts
+  var pageHost = () => {
+    try {
+      return globalThis.location?.hostname ?? "";
+    } catch {
+      return "";
+    }
+  };
+  function mayFetchUnasked(url, host = pageHost()) {
+    const problem = publicAddressProblem(url);
+    if (!problem) return true;
+    return problem !== "address" && !!host && isTryingHost(host);
+  }
+
   // packages/sdk/src/settings.ts
   var arrived = {};
   var parts = /* @__PURE__ */ new Map();
@@ -10776,7 +10798,7 @@ postMessage({ t: "started" });
   var loaded = /* @__PURE__ */ new Map();
   function loadPicture(address) {
     const url = cleanPicture(address);
-    if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+    if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
     let asked2 = loaded.get(url);
     if (!asked2) {
       asked2 = byFetch(url).catch(() => null).then((got) => got ?? byImage(url)).catch(() => null);
@@ -10787,7 +10809,7 @@ postMessage({ t: "started" });
   function loadPictureDots(address, width, height) {
     const url = cleanPicture(address);
     const [w, h] = [Math.max(1, Math.min(64, Math.round(width))), Math.max(1, Math.min(64, Math.round(height)))];
-    if (!url || !showsPictures() || typeof document === "undefined") return Promise.resolve(null);
+    if (!url || !showsPictures() || typeof document === "undefined" || !mayFetchUnasked(url)) return Promise.resolve(null);
     const key = `${w}x${h} ${url}`;
     let asked2 = loaded.get(key);
     if (!asked2) {

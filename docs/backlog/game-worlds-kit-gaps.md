@@ -372,3 +372,66 @@ briefed; no names are given.
   of branching everywhere). `controls.moving()` says how the visitor plays now and changes when a headset goes on;
   the levels of a generated hall are chosen once, as it is built. **Wanted:** a word at build time for "a phone",
   "a headset's own browser" and "a desk", or a budget the kit hands a world.
+
+## 2026-12-04: asked of the kit, each confirmed from the source by the builder (the orchestrator's queue)
+
+From the worlds session's first read as a maker, the cathedral the owner asked for (`cyber-cathedral`), and the
+live-music plan (`live-music-choir-and-orchestra`). In the order they are to be built, after item-files part 2:
+
+1. **A world's acoustics on every sound** (the owner, of the cathedral: "echo/reverb for any sounds"). Today there are
+   two separate outputs and nothing to route: the kit's own sounds go bus, master, limiter, destination
+   (`sound.ts`), and voices and shared music go through three's own listener straight to the destination
+   (`presence.ts`); the engine menu makes a context of its own; panel videos are outside Web Audio. No reverb exists
+   anywhere. **The ask:** one room bus for the page (dry plus a reverb send) that both paths pass through; a world
+   declares `acoustics: { reverb: { seconds, wet } }` in `world.json` and on `WorldKit` and `ctx`; the impulse is made
+   in the page, no file; the visitor's own levels still rule each source, with a "Room echo" row to take the wet off;
+   a cheaper delay network as the option where a convolver is too heavy. Each voice keeps its own place, dry, with one
+   shared tail. Measured on a phone and a Quest before any number is promised. About two days, one kit PR and its
+   template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
+   becomes a world option the kit applies knowingly.
+2. **A thing named for a meaning is not pressed by a headset's trigger.** The click's handler stops while presenting
+   (`sites/shared/world.ts`), and the headset's `select` builds its press without `meant`; the template's page the
+   same. "Press the bell to start" has no headset way but `grabbable` or a ring to walk into. A VR gap: every flat
+   function works in a headset. One helper in both pages and the engine's select, with a made-up-headset trial.
+3. **A world's code can't ask what its visitor holds or wears.** Presence has both; neither `WorldKit` nor the
+   template's `ctx` hands them on. **The ask:** `holding()`, `wearing()`, `onHoldingChange(fn)`, and `NSWP.holding()`
+   for engines. About half a day.
+4. **A world can't give its own rule for what a hit does to a person.** The kit always takes from its own health
+   (five, down three seconds) and says so to the room; NSWP-17 says "where a world has no rule of its own", and no
+   way for a world to have one exists. **The ask:** an option that skips the kit's health while the world still
+   hears every hit.
+5. **Files over the room.** Between peers the room opens only the `pose` data channel (unordered, no retransmits)
+   and audio tracks. For a concert's host to give everyone in the room the parts their device generated (about
+   0.65 MB a singer, 8 MB a choir of twelve, 21 MB with an orchestra): a reliable, ordered channel per member, with
+   chunking, a size bound per transfer set by the receiver, and the sender being the member's checked session. A
+   design first, saying what else would use it and what a receiver must never accept.
+6. **The template lags:** its README still says "play" is "the same today" as "allowed"; its page does not make the
+   touch pad or crouch, though `template-parity` has had them written down since 2026-12-02; and
+   `/.well-known/nswp/skills/` is served without the open header that lets another site's page read signed notes.
+
+Already fixed the same day: the plugin's two skills that said the kit did less than it does (NSWP 1138).
+
+
+## 2026-12-04: a world can't seat a visitor (the Cathedral; the worlds session)
+
+- **Incident:** the owner, standing in the Cathedral's graybox: "it would be cool if users could pick a spot to sit
+  and listen on any of the benches."
+- **What a world has:** nothing that puts a visitor at a place, turns them, or lowers them. `seats-and-solid-things`
+  has the kit's half not started; the seat of `docs/plans/seated-mode.md` is a headset's and is parked.
+- **What the Cathedral does instead** (`sites/cathedral/src/main.ts`, "Sitting"; met in play, in its trial at a
+  desk, on a phone-sized screen and in the made-up headset):
+  - A seat is taken by coming to rest on its cushion for half a second, and left by walking on.
+  - The view is lowered by the kit's own crouch, which the world means for the visitor
+    (`controls.means([{ meaning: "crouch" }])`, then `mean("crouch", true)`): 0.45 m, at a desk and on a phone.
+  - In a headset nothing is lowered.
+- **What that costs a visitor:**
+  - A press on a seat can't take it. A thing named for a meaning only walks the visitor to within 2 m
+    (`MEAN_REACH`), and the world can't walk them the rest. So they must walk onto the cushion themselves.
+  - To make that possible the seat's own board is somewhere a visitor may stand, so they walk through the bench.
+  - They are left facing whichever way they came, and half a metre before or behind the seat.
+  - Others in the room would see a crouching Docent on a bench, not a seated one. Not seen: no session puts two
+    visitors in a room.
+  - They move at a crouch's pace until they are clear of the seat.
+- **Wanted:** a seat a world declares as data (where, which way it faces, how high), taken by one press in every way
+  of playing, the visitor placed and turned by the kit with its fade, the Docent drawn seated for everyone, and the
+  kit's own way to stand up. The pews of a hall and the benches of the Grove would then be the same thing.
