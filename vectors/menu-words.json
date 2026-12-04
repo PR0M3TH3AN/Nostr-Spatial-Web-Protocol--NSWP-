@@ -130,7 +130,8 @@
           "signIn": "ready",
           "holding": "37303:abababababababababababababababababababababababababababababababab:lantern",
           "items": "play",
-          "hum": true
+          "hum": true,
+          "echo": true
         },
         "target": [
           "A painting",
@@ -210,7 +211,8 @@
           "signIn": "ready",
           "holding": "37303:abababababababababababababababababababababababababababababababab:lantern",
           "items": "play",
-          "hum": true
+          "hum": true,
+          "echo": true
         },
         "target": [
           "A painting",
@@ -297,7 +299,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -333,7 +336,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -447,7 +451,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -505,7 +510,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -578,7 +584,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -664,7 +671,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -732,7 +740,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -790,7 +799,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -854,7 +864,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -928,7 +939,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1005,7 +1017,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1128,7 +1141,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1213,7 +1227,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1330,7 +1345,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1393,7 +1409,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [
           "A door"
@@ -1457,7 +1474,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1536,7 +1554,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1616,7 +1635,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1679,7 +1699,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1747,7 +1768,8 @@
           "signIn": "none",
           "holding": "",
           "items": "none",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": {
@@ -1795,7 +1817,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1871,7 +1894,8 @@
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -1954,7 +1978,8 @@
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2004,7 +2029,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2051,7 +2077,8 @@
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2099,7 +2126,8 @@
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2173,7 +2201,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2282,7 +2311,8 @@
           "signIn": "none",
           "holding": "",
           "items": "allowed",
-          "hum": false
+          "hum": false,
+          "echo": false
         },
         "target": [],
         "loading": null,
@@ -2351,7 +2381,7 @@
         "rows": [
           60
         ],
-        "bytes": 3105
+        "bytes": 3118
       }
     },
     {
@@ -2380,7 +2410,7 @@
           0,
           0
         ],
-        "bytes": 11531
+        "bytes": 11544
       }
     },
     {
@@ -2417,7 +2447,7 @@
           0,
           0
         ],
-        "bytes": 630
+        "bytes": 643
       }
     },
     {
@@ -3180,7 +3210,8 @@
             "signIn": "none",
             "holding": "",
             "items": "allowed",
-            "hum": false
+            "hum": false,
+            "echo": false
           },
           "target": [],
           "loading": null,
