@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bitportal-kit",
-  "version": "0.129.0",
-  "description": "Teaches a coding agent to build, check and keep up a 3D world on the BitPortal / NSWP kit from the world template, to make items and a game with them, and says which steps are the human's. Cut for kit 0.129.0."
+  "version": "0.130.0",
+  "description": "Teaches a coding agent to build, check and keep up a 3D world on the BitPortal / NSWP kit from the world template, to make items and a game with them, and says which steps are the human's. Cut for kit 0.130.0."
 }
