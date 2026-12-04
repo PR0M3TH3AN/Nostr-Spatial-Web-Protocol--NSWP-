@@ -281,3 +281,58 @@ owner, 2026-12-02: "I agree to all. Yes".
 "down" face among the Docent's face pictures; coordinates round the
 face's ring for a bar; a radius for each bone in the Docent's file. The
 names of anything the kit reads are given when the artist proposes them.
+
+## 2026-12-04: what the Fair's graybox met (the worlds session)
+
+A graybox of a night fair (`docs/plans/worlds-studio.md`, the first pick): a shooting gallery played with the dart
+blaster a visitor holds, cans to knock down with a ball, a prize shelf. Built as a world of ours on kit 0.126.0, on
+the branch `worlds-fair-graybox` (`sites/fair/src/main.ts`), looked at by `trials/fair-look.mjs` at a desk, on a
+phone-sized screen and in a made-up headset. None of it is briefed; no names are given. Each says whether it was
+met in play or only read in the source.
+
+- **A thrown thing stops in the air wherever a visitor couldn't stand, and falls through whatever is there to the
+  visitor's floor** (`packages/sdk/src/input.ts:732` and `:739`; read, and built round; the throw itself was not
+  tried, even in the made-up headset).
+  - **Making:** the cans. A ball taken with the grip and thrown at cans on a shelf.
+  - **What it cost:** a stall can't stand behind a counter, since a ball thrown over the counter drops at its edge.
+    The cans stand on a bare shelf in open ground instead. The shelf's own no-standing strip is 12 cm deep, so a
+    visitor can walk to within a hand of the cans, and my code counts a ball within 28 cm of a can as a hit. A
+    ball that reaches the shelf falls through it.
+  - **Wanted:** a thrown thing meets the world's solid shapes as a dart does, and the world is told where it came
+    to rest and on what, as `kit.play.onLanded` tells it of a dart.
+- **No throw at a casual desk or on a phone** (known: the controls guide, "Not built"; met in play).
+  - **What it cost:** there the cans are a press on a can, with no skill in it. And the press had to be `fire`:
+    it is the only meaning a click gives from where the visitor stands; every other walks them up to the thing
+    first (`MEAN_REACH`, 2 m), which at a throwing line is the wrong thing. What a click on a can does with the
+    blaster in hand was not tried.
+  - **Wanted:** the table's own throw at a desk and on a phone; or a meaning's `things` able to say "from here".
+- **A world's code is not told what its visitor holds or wears** (read: `WorldKit` in `sites/shared/world.ts:44`
+  has neither; the page's presence has `holding` and `wearing`).
+  - **What it cost:** the gallery's board says "Take the blaster from the counter" to someone already holding it,
+    the block that stands in for it on the counter can't go once it is taken, and a visitor with empty hands
+    clicking at targets is told nothing.
+  - **Wanted:** what is in hand and what is worn, and a word when either changes, on `kit` and the template's
+    `ctx`. The visitor's own page only, as now.
+- **A thing that comes into view is not solid to a dart for up to a second and a half** (read:
+  `packages/sdk/src/play.ts:637`, the solid shapes are looked for again every 1.5 s, and nothing unseen is one;
+  designed round before it was tried).
+  - **What it cost:** a gallery's targets can't pop up by being shown. The Fair's sink below the ground and rise.
+  - **Wanted:** a world able to say a thing is solid from the moment it is shown.
+- **A thing a world names for a meaning is not selected in a headset** (read: the press's handler stops while
+  presenting, `sites/shared/world.ts:1208`; not tried).
+  - **What it cost:** no bell to press to start a round. The gallery starts on the visitor's first dart, which
+    turned out the better start; but in a headset the cans have only the throw, and nothing else in the Fair can
+    be pressed.
+  - **Wanted:** the ray and the trigger of the hand that holds nothing give a named thing's meaning.
+- **A round's first second says three lines at once** (met in play; the picture
+  `fair-desk-4-gallery-round.png` of the first run): the kit's "Playing: the bar comes back when the round ends.",
+  the world's "Go: 30 seconds." and the achievement's three-line "Achievement: … It is kept on this device. Show it
+  as yours from Achievements, in the menu." They stand over the lower left of the view for the opening of a
+  thirty-second round. The world's own line is mine to drop. **Wanted:** an achievement earned mid-round said in a
+  few words, with the rest kept for when the round ends.
+- **A new world of ours is not only its folder** (met): it builds only with a line in `sites/sites.json`; a first
+  build needs `--before-pictures`; the local sites service serves `main`, so a branch's world is seen only through a
+  trial. Nothing to fix; written so the next maker knows.
+- **The plugin's game skill says less than the kit does** (read):
+  `plugins/bitportal-kit/skills/a-game-with-items/SKILL.md:14` says a world can't hear where a shot landed;
+  `kit.play.onLanded` is what the gallery is built on. An agent that follows the skill builds the click-only game.
