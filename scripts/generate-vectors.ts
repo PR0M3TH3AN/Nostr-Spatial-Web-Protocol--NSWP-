@@ -631,10 +631,10 @@ const arrivalVectors = [
   },
   {
     name: "with_settings_that_travel",
-    value: encodeArrival({ entry: "main-entrance", settings: { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, fade: false, full: true } }),
+    value: encodeArrival({ entry: "main-entrance", settings: { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true, echo: false }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, fade: false, full: true } }),
     expect: {
       valid: true,
-      decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, fade: false, full: true } },
+      decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true, echo: false }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, fade: false, full: true } },
       warnings: [],
     },
   },
@@ -2828,7 +2828,7 @@ const files: Record<string, unknown> = {
 
 // ---- The client has the menu (protocol/02-doors.md): the words between a framed world and the page above it.
 {
-  const STATE = { room: { has: false, joined: false, mic: null, count: 0 }, headset: { supported: false, presenting: false }, named: false, guest: false, signIn: "none", holding: "", items: "allowed", hum: false };
+  const STATE = { room: { has: false, joined: false, mic: null, count: 0 }, headset: { supported: false, presenting: false }, named: false, guest: false, signIn: "none", holding: "", items: "allowed", hum: false, echo: false };
   const bare = (over: Record<string, unknown> = {}) => ({ title: "", level: "full", keys: true, state: STATE, target: [], loading: null, sections: [], ...over });
   const row = (id: string, more: Record<string, unknown> = {}) => ({ id, label: `Row ${id}`, ...more });
   const kept = (id: string, more: Record<string, unknown> = {}) => ({ id, label: `Row ${id}`, kind: "button", ...more });
@@ -2844,7 +2844,7 @@ const files: Record<string, unknown> = {
         level: "quiet",
         corner: "top-right",
         keys: true,
-        state: { room: { has: true, joined: true, mic: false, count: 3 }, headset: { supported: true, presenting: false }, named: true, guest: true, signIn: "ready", holding: "37303:" + "ab".repeat(32) + ":lantern", items: "play", hum: true },
+        state: { room: { has: true, joined: true, mic: false, count: 3 }, headset: { supported: true, presenting: false }, named: true, guest: true, signIn: "ready", holding: "37303:" + "ab".repeat(32) + ":lantern", items: "play", hum: true, echo: true },
         target: ["A painting", "Oil on board, 1911"],
         loading: { fraction: 0.4, words: "The east wing" },
         sections: [
@@ -2856,7 +2856,7 @@ const files: Record<string, unknown> = {
         title: "The Gallery",
         level: "quiet",
         keys: true,
-        state: { room: { has: true, joined: true, mic: false, count: 3 }, headset: { supported: true, presenting: false }, named: true, guest: true, signIn: "ready", holding: "37303:" + "ab".repeat(32) + ":lantern", items: "play", hum: true },
+        state: { room: { has: true, joined: true, mic: false, count: 3 }, headset: { supported: true, presenting: false }, named: true, guest: true, signIn: "ready", holding: "37303:" + "ab".repeat(32) + ":lantern", items: "play", hum: true, echo: true },
         target: ["A painting", "Oil on board, 1911"],
         loading: { fraction: 0.4, words: "The east wing" },
         sections: [

@@ -36,6 +36,13 @@ export const CUES = [
 ] as const;
 export type Cue = (typeof CUES)[number];
 
+/**
+ * The cues that are the kit speaking, not something happening in the place: the menu, a press, the room's comings and
+ * goings, a microphone. They are heard dry, never in the room's echo (room-echo.ts): a press in a cathedral is still
+ * just a press.
+ */
+export const DRY_CUES: readonly Cue[] = ["hover", "press", "menuOpen", "menuClose", "join", "leave", "micOn", "micOff", "notice", "error"];
+
 /** One piece of a default cue: a tone that may slide, or a breath of filtered noise. Times in seconds. */
 export type CuePart =
   | { kind: "tone"; wave: "sine" | "triangle" | "square"; from: number; to?: number; at: number; dur: number; gain: number }
@@ -342,9 +349,14 @@ export interface SoundLevels {
   shared: number;
   /** Whether the room's hum is heard: the steady sound under the music, where a place has one. */
   hum: boolean;
+  /**
+   * Whether the room's echo is heard, where a world has one (`acoustics.reverb` in its world.json): the visitor's own
+   * "Room echo". On unless they turned it off, and it goes with them, as their volumes do.
+   */
+  echo: boolean;
 }
 
-export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true };
+export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
 /** The steps a volume goes through when its control is pressed. */
 export const LEVEL_STEPS = [0, 0.35, 0.7, 1] as const;
 export const LEVEL_WORDS = ["off", "low", "medium", "high"] as const;
@@ -361,6 +373,7 @@ export function cleanLevels(input: unknown): SoundLevels {
     hearShared: i.hearShared === true,
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
     hum: i.hum !== false,
+    echo: i.echo !== false,
   };
 }
 

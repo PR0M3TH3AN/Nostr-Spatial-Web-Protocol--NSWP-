@@ -26,6 +26,7 @@ var NSWP = (() => {
     DOCENT_POSE_FLOATS: () => DOCENT_POSE_FLOATS,
     KIT: () => KIT,
     VERSION: () => VERSION,
+    acoustics: () => acoustics,
     arrival: () => arrival2,
     board: () => board,
     bounds: () => bounds,
@@ -5452,8 +5453,8 @@ var NSWP = (() => {
     if (!input || typeof input !== "object" || Array.isArray(input))
       return null;
     const { eye, reach, sitting } = input;
-    const within2 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-    if (!within2(eye, SIZE_LIMITS.eye) || !within2(reach, SIZE_LIMITS.reach))
+    const within3 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+    if (!within3(eye, SIZE_LIMITS.eye) || !within3(reach, SIZE_LIMITS.reach))
       return null;
     return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
   }
@@ -5512,6 +5513,8 @@ var NSWP = (() => {
       }
       if (typeof from.hum === "boolean")
         sound.hum = from.hum;
+      if (typeof from.echo === "boolean")
+        sound.echo = from.echo;
       if (Object.keys(sound).length)
         out.sound = sound;
     }
@@ -8089,7 +8092,8 @@ ${roomName}`)));
       signIn: MENU_SIGN_IN.includes(s.signIn) ? s.signIn : "none",
       holding: id(s.holding) ?? "",
       items: cleanItemsRule(s.items),
-      hum: s.hum === true
+      hum: s.hum === true,
+      echo: s.echo === true
     };
   }
   var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
@@ -9034,6 +9038,69 @@ ${roomName}`)));
     return hosts2;
   }
 
+  // packages/core/dist/acoustics.js
+  var REVERB_LIMITS = {
+    decay: { least: 0.1, most: 8 },
+    wet: { least: 0, most: 1, usual: 0.3 },
+    predelay: { least: 0, most: 0.2, usual: 0.02 },
+    tone: { least: 500, most: 16e3, usual: 6e3 }
+  };
+  var within2 = (v2, least, most, usual) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : usual;
+  function cleanAcoustics(input) {
+    const raw = input && typeof input === "object" ? input.reverb : void 0;
+    if (!raw || typeof raw !== "object" || typeof raw.decay !== "number" || !Number.isFinite(raw.decay))
+      return { reverb: null };
+    const L2 = REVERB_LIMITS;
+    return {
+      reverb: {
+        decay: within2(raw.decay, L2.decay.least, L2.decay.most, L2.decay.least),
+        wet: within2(raw.wet, L2.wet.least, L2.wet.most, L2.wet.usual),
+        predelay: within2(raw.predelay, L2.predelay.least, L2.predelay.most, L2.predelay.usual),
+        tone: within2(raw.tone, L2.tone.least, L2.tone.most, L2.tone.usual),
+        way: raw.way === "network" ? "network" : "room"
+      }
+    };
+  }
+  var IMPULSE_MOST_SECONDS = 8;
+  function rng(seed) {
+    let s = seed >>> 0 || 1;
+    return () => {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+  function roomImpulse(sampleRate, reverb) {
+    const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
+    const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
+    const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
+    const length = pre + tail;
+    const fall = 6.907755 / (decay * sampleRate);
+    const ears = [new Float32Array(length), new Float32Array(length)];
+    for (let ear = 0; ear < 2; ear++) {
+      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+      const out = ears[ear];
+      let dull = 0;
+      let energy = 0;
+      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+      for (let i = 0; i < tail; i++) {
+        const corner = reverb.tone * (1 - 0.75 * (i / tail));
+        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+        dull += k * (next() * 2 - 1 - dull);
+        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+        out[pre + i] = v2;
+        energy += v2 * v2;
+      }
+      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+      for (let i = pre; i < length; i++)
+        out[i] *= scale;
+    }
+    return ears;
+  }
+
   // packages/core/dist/play.js
   var GRAVITY = 9.8;
   var PLAY_LIMITS = {
@@ -9276,8 +9343,8 @@ ${roomName}`)));
     }
     if (name === "send") {
       const o = a[1] && typeof a[1] === "object" ? a[1] : {};
-      const within2 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
-      return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within2(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within2(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within2(o.lift, -0.5, 0.5, 0), spread: within2(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
+      const within3 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
+      return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within3(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within3(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within3(o.lift, -0.5, 0.5, 0), spread: within3(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
     }
     return null;
   }
@@ -9502,8 +9569,8 @@ postMessage({ t: "started" });
       joints: joints.size,
       morphs
     };
-    const within2 = parts3 > 0 && parts3 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-    return within2 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
+    const within3 = parts3 > 0 && parts3 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+    return within3 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
   }
 
   // packages/core/dist/look-model.js
@@ -17257,6 +17324,119 @@ ${e.o.says}`;
     }
   }
 
+  // packages/sdk/src/room-echo.ts
+  var BUTTERWORTH_DB = -3.0103;
+  var NETWORK_DELAYS = [0.0297, 0.0371, 0.0411, 0.0437];
+  function createRoomBus(ctx, reverb = null) {
+    const input = ctx.createGain();
+    const output = ctx.createGain();
+    const dry = ctx.createGain();
+    input.connect(dry).connect(output);
+    let made = null;
+    let now = null;
+    let heard = true;
+    const wetLevel = () => now && heard ? now.wet : 0;
+    const build = (r) => {
+      const pre = ctx.createDelay(1);
+      pre.delayTime.value = r.predelay;
+      const dull = ctx.createBiquadFilter();
+      dull.type = "lowpass";
+      dull.frequency.value = r.tone;
+      dull.Q.value = BUTTERWORTH_DB;
+      const wet = ctx.createGain();
+      wet.gain.value = 0;
+      const nodes = [pre, dull, wet];
+      input.connect(pre);
+      if (r.way === "room") {
+        const echo = ctx.createConvolver();
+        echo.normalize = false;
+        const [left, right] = roomImpulse(ctx.sampleRate, r);
+        const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
+        buffer.copyToChannel(left, 0);
+        buffer.copyToChannel(right, 1);
+        echo.buffer = buffer;
+        pre.connect(echo).connect(dull);
+        nodes.push(echo);
+      } else {
+        const a = Math.exp(-2 * Math.PI * r.tone / ctx.sampleRate);
+        const shared2 = ctx.createGain();
+        shared2.gain.value = -2 / NETWORK_DELAYS.length;
+        nodes.push(shared2);
+        const lines = NETWORK_DELAYS.map((d) => {
+          const delay = ctx.createDelay(0.1);
+          delay.delayTime.value = d;
+          const back = ctx.createGain();
+          back.gain.value = Math.pow(10, -3 * d / r.decay);
+          const damp2 = ctx.createIIRFilter([1 - a], [1, -a]);
+          pre.connect(delay);
+          delay.connect(damp2).connect(back);
+          back.connect(delay);
+          back.connect(shared2);
+          nodes.push(delay, back, damp2);
+          return { delay, back };
+        });
+        for (const l of lines) shared2.connect(l.delay);
+        const sum = ctx.createGain();
+        sum.gain.value = 0.25;
+        for (const l of lines) l.back.connect(sum);
+        sum.connect(dull);
+        nodes.push(sum);
+      }
+      dull.connect(wet).connect(output);
+      return { nodes, wet };
+    };
+    const takeApart = (m) => {
+      for (const n of m.nodes) {
+        try {
+          n.disconnect();
+        } catch {
+        }
+      }
+      try {
+        input.disconnect(m.nodes[0]);
+      } catch {
+      }
+    };
+    const fadeTo = (m, level2) => {
+      const t = ctx.currentTime;
+      m.wet.gain.cancelScheduledValues(t);
+      m.wet.gain.setTargetAtTime(level2, t, 0.15);
+    };
+    const bus = {
+      input,
+      output,
+      get reverb() {
+        return now;
+      },
+      get heard() {
+        return heard;
+      },
+      set(r) {
+        const old = made;
+        now = r;
+        made = r ? build(r) : null;
+        if (made) fadeTo(made, wetLevel());
+        if (old) {
+          fadeTo(old, 0);
+          setTimeout(() => takeApart(old), 1e3);
+        }
+      },
+      setHeard(on3) {
+        heard = on3;
+        if (made) fadeTo(made, wetLevel());
+      },
+      dispose() {
+        if (made) takeApart(made);
+        made = null;
+        input.disconnect();
+        dry.disconnect();
+        output.disconnect();
+      }
+    };
+    if (reverb) bus.set(reverb);
+    return bus;
+  }
+
   // packages/sdk/src/sound-store.ts
   var CUES = [
     "step",
@@ -17286,6 +17466,7 @@ ${e.o.says}`;
     // someone in the room wrote something: heard from where they stand
     "error"
   ];
+  var DRY_CUES = ["hover", "press", "menuOpen", "menuClose", "join", "leave", "micOn", "micOff", "notice", "error"];
   var tone = (from, to, at, dur, gain, wave = "sine") => ({
     kind: "tone",
     wave,
@@ -17450,7 +17631,7 @@ ${e.o.says}`;
     const i = Math.floor(random() * (count3 - 1));
     return i >= last ? i + 1 : i;
   }
-  var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true };
+  var DEFAULT_LEVELS = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
   var LEVEL_STEPS = [0, 0.35, 0.7, 1];
   var LEVEL_WORDS = ["off", "low", "medium", "high"];
   var unit = (v2, fallback) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(1, Math.max(0, v2)) : fallback;
@@ -17463,7 +17644,8 @@ ${e.o.says}`;
       voices: unit(i.voices, DEFAULT_LEVELS.voices),
       hearShared: i.hearShared === true,
       shared: unit(i.shared, DEFAULT_LEVELS.shared),
-      hum: i.hum !== false
+      hum: i.hum !== false,
+      echo: i.echo !== false
     };
   }
   function levelStep(v2) {
@@ -17617,7 +17799,7 @@ ${e.o.says}`;
     if (came) write(levelsKey, levels);
     const stopReporting = reportSettings(
       "sound",
-      () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum } }),
+      () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo } }),
       // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
       (now) => {
         if (!now.sound || disposed) return;
@@ -17642,7 +17824,15 @@ ${e.o.says}`;
     const effects = ctx.createGain();
     const placeMusic = ctx.createGain();
     const ownMusic = ctx.createGain();
-    for (const g of [effects, placeMusic, ownMusic]) g.connect(master);
+    const placeOut = ctx.createGain();
+    const room3 = createRoomBus(ctx, cleanAcoustics(o.acoustics).reverb);
+    const ui = ctx.createGain();
+    effects.connect(placeOut);
+    placeMusic.connect(placeOut);
+    placeOut.connect(room3.input);
+    room3.output.connect(limiter);
+    ownMusic.connect(master);
+    ui.connect(master);
     const humGain = ctx.createGain();
     humGain.connect(placeMusic);
     const listeners = /* @__PURE__ */ new Set();
@@ -17660,7 +17850,10 @@ ${e.o.says}`;
     const apply = () => {
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
+      placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
       effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+      ui.gain.setTargetAtTime(levels.effects, t, 0.05);
+      room3.setHeard(levels.echo);
       placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || elsewhere ? 0.1 : 1), t, 0.4);
       ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
       humGain.gain.setTargetAtTime(levels.hum ? 1 : 0, t, 0.3);
@@ -17793,7 +17986,7 @@ ${e.o.says}`;
       const now = at;
       const stepped = cue === "step" ? stepShape(foot++) : null;
       const shape = stepped ? { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
-      const out = shape ? shaped2(shape) : effects;
+      const out = shape ? shaped2(shape) : DRY_CUES.includes(cue) ? ui : effects;
       const files2 = own2.get(cue) ?? fromKit.get(cue);
       if (files2?.length) {
         const which = nextVariant(files2.length, lastVariant.get(cue) ?? -1);
@@ -18205,6 +18398,13 @@ ${e.o.says}`;
       get hasHum() {
         return !!humAddress;
       },
+      room: room3,
+      context: ctx,
+      input: (layer) => layer === "music" ? placeMusic : effects,
+      setAcoustics(acoustics2) {
+        room3.set(cleanAcoustics(acoustics2).reverb);
+        changed();
+      },
       async decode(bytes) {
         try {
           const buffer = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -18247,6 +18447,9 @@ ${e.o.says}`;
         juke.audio?.pause();
         if (juke.url) URL.revokeObjectURL(juke.url);
         master.disconnect();
+        placeOut.disconnect();
+        ui.disconnect();
+        room3.dispose();
       }
     };
   }
@@ -18364,6 +18567,16 @@ ${e.o.says}`;
         hidden: () => !(opts.hasHum ? opts.hasHum() : sounds2.hasHum),
         label: () => sounds2.levels.hum ? "The room's hum: on" : "The room's hum: off",
         act: () => sounds2.setLevels({ hum: !sounds2.levels.hum })
+      },
+      // The room's echo, where this place has one: the visitor's own to turn off, whatever the world says.
+      {
+        id: "sound-echo",
+        section: "sound",
+        icon: "sound",
+        on: () => sounds2.levels.echo,
+        hidden: () => !(opts.hasEcho ? opts.hasEcho() : !!sounds2.room?.reverb),
+        label: () => sounds2.levels.echo ? "Room echo: on" : "Room echo: off",
+        act: () => sounds2.setLevels({ echo: !sounds2.levels.echo })
       },
       // ---- The visitor's own music. What is playing and where in it, with a bar to move along; the song before, play
       // and pause, the song after; a little way back and on, for a menu that draws no bar (a headset's console); how it
@@ -59966,6 +60179,21 @@ if (fuv.x <= 1.0) {
     const changed = () => d.onChange?.();
     const listener = new AudioListener();
     d.camera.add(listener);
+    let voicesInRoom = false;
+    const placeVoices = () => {
+      const room3 = d.sounds?.room;
+      const want2 = !!room3?.reverb && room3.input.context === listener.context;
+      if (want2 === voicesInRoom) return;
+      voicesInRoom = want2;
+      const out = listener.getInput();
+      try {
+        out.disconnect();
+      } catch {
+      }
+      out.connect(want2 ? room3.input : listener.getFilter() ?? listener.context.destination);
+    };
+    placeVoices();
+    d.sounds?.onChange?.(() => placeVoices());
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
@@ -64185,8 +64413,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         else root.insertBefore(says, chat);
       }
       sizeSheet(view2, (s) => {
-        const within2 = new Set(s.card?.draw ? s.card.acts ?? [] : []);
-        return [s.card ? drawCard2(s.card, lay(s.items.filter((i) => within2.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within2.has(i.id)))];
+        const within3 = new Set(s.card?.draw ? s.card.acts ?? [] : []);
+        return [s.card ? drawCard2(s.card, lay(s.items.filter((i) => within3.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within3.has(i.id)))];
       });
       menu2.setAttribute("aria-expanded", String(open3));
       quiet.setAttribute("aria-expanded", String(open3));
@@ -64523,7 +64751,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         musicAbove = on3;
         sounds?.stepBack(on3);
       },
-      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true }),
+      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
       help: () => helpSaid,
       // The engine does the going: it may have a headset session to end first.
       home: () => tell({ type: arrival.atHome() ? "doors" : "home" })
@@ -64680,7 +64908,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const s = sounds = createSounds({
       seed: title,
       ...typeof o.kit === "string" && o.kit ? { kit: o.kit } : {},
-      ...o.sounds && typeof o.sounds === "object" ? { theme: o.sounds } : {}
+      ...o.sounds && typeof o.sounds === "object" ? { theme: o.sounds } : {},
+      // What the place sounds like as a room, as a world.json says it: its echo (core `cleanAcoustics`).
+      ...o.acoustics !== void 0 ? { acoustics: o.acoustics } : {}
     });
     addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
     s.stepBack(musicAbove);
@@ -64881,6 +65111,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const out = JSON.stringify(queue);
     queue.length = 0;
     return out;
+  }
+  function acoustics(options) {
+    if (typeof options === "string" && sounds) {
+      let said3 = null;
+      try {
+        said3 = JSON.parse(options);
+      } catch {
+        said3 = null;
+      }
+      sounds.setAcoustics(said3);
+    }
+    return JSON.stringify({ reverb: sounds?.room.reverb ?? null });
   }
   function play(cue) {
     if (CUES.includes(cue)) sounds?.play(cue);
@@ -65895,18 +66137,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       sheetAt(x, y) {
         const L2 = sheetLayout;
         if (!L2) return null;
-        const within2 = (b, dx = 0, dy = 0) => x >= b.x - dx && x < b.x - dx + b.w && y >= b.y - dy && y < b.y - dy + b.h;
+        const within3 = (b, dx = 0, dy = 0) => x >= b.x - dx && x < b.x - dx + b.w && y >= b.y - dy && y < b.y - dy + b.h;
         for (const side of ["left", "right"]) {
           const M = SHEET_LOOK.tabs.more;
           if (L2.more[side] && y < (L2.tabs[0]?.y ?? 0) + (L2.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L2.width - 1 - M.width)) return `tabs-${side}`;
         }
-        for (const t of L2.tabs) if (within2(t, L2.tabsScroll)) return t.id;
+        for (const t of L2.tabs) if (within3(t, L2.tabsScroll)) return t.id;
         if (L2.rowsAt && y >= L2.rowsAt.y + 1 && y < L2.rowsAt.y + L2.rowsAt.h) {
           const scroll = Math.max(0, Math.min(d.rowsScroll, L2.rowsContent - L2.rowsAt.h));
-          for (const b of L2.rows) if (b.item && b.kind !== "line" && within2(b, 0, scroll)) return b.id;
+          for (const b of L2.rows) if (b.item && b.kind !== "line" && within3(b, 0, scroll)) return b.id;
           return null;
         }
-        for (const b of [L2.pin, L2.close]) if (b && within2(b)) return b.id;
+        for (const b of [L2.pin, L2.close]) if (b && within3(b)) return b.id;
         return null;
       },
       barAt(x, y) {
@@ -69662,7 +69904,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 25;
+  var VERSION = 26;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

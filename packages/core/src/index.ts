@@ -32,6 +32,7 @@ export * from "./achievement.js";
 export * from "./item.js";
 export * from "./held.js";
 export * from "./file-hosts.js";
+export * from "./acoustics.js";
 export * from "./bag.js";
 export * from "./item-lists.js";
 export * from "./stock.js";
