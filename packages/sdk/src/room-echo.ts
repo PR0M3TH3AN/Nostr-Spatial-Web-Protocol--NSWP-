@@ -6,7 +6,8 @@
  *          └─ predelay ─ echo ─ dull ─ wet ─ (on) ──┘
  *
  * The echo is the room's made answer to a clap played through a convolver ("room"), or, more cheaply, four delays
- * that feed each other through a mixing of all four ("network"). Without a reverb the bus is a plain wire: nothing
+ * that feed each other ("network": each into itself and, through one shared sum at minus a half, into all four, a
+ * Householder mixing that keeps their energy). Without a reverb the bus is a plain wire: nothing
  * else is made, and nothing costs anything. The visitor's own levels are set before it, and "Room echo" off takes the
  * echo away whatever the world says.
  */
@@ -26,6 +27,9 @@ export interface RoomBus {
   readonly heard: boolean;
   dispose(): void;
 }
+
+/** A low pass flat to its corner, in the decibels Web Audio reads a low pass's Q in. */
+const BUTTERWORTH_DB = -3.0103;
 
 /** The four delays of the cheaper network, in seconds: far enough apart that none lines up with another. */
 const NETWORK_DELAYS = [0.0297, 0.0371, 0.0411, 0.0437] as const;
@@ -48,7 +52,8 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
     const dull = ctx.createBiquadFilter();
     dull.type = "lowpass";
     dull.frequency.value = r.tone;
-    dull.Q.value = 0.5;
+    // A low pass's Q is in decibels here: -3.01 is flat to the corner (Butterworth), with no peak above it.
+    dull.Q.value = BUTTERWORTH_DB;
     const wet = ctx.createGain();
     wet.gain.value = 0;
     const nodes: AudioNode[] = [pre, dull, wet];
@@ -65,36 +70,29 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
       pre.connect(echo).connect(dull);
       nodes.push(echo);
     } else {
-      // Four delays, each feeding all four back through a mixing that keeps their energy (a 4 by 4 Hadamard, a half
-      // each), each loop turned down so that it falls by 60 dB over `decay`, and dulled as it goes round.
+      // Four delays, each loop turned down so that it falls by 60 dB over `decay`, and dulled as it goes round by a
+      // one-pole low pass, which never lifts any frequency: a filter with a peak (a biquad's) made the loop ring up and
+      // run away (measured, trials/room-echo.mjs). Each feeds itself, and all four through one shared sum at minus a
+      // half: the Householder mixing (I - 2/N), which keeps their energy. A Hadamard of sixteen gains, the same on
+      // paper, ran away in Chrome at a loop gain of 0.9.
+      const a = Math.exp((-2 * Math.PI * r.tone) / ctx.sampleRate);
+      const shared = ctx.createGain();
+      shared.gain.value = -2 / NETWORK_DELAYS.length;
+      nodes.push(shared);
       const lines = NETWORK_DELAYS.map((d) => {
         const delay = ctx.createDelay(0.1);
         delay.delayTime.value = d;
         const back = ctx.createGain();
         back.gain.value = Math.pow(10, (-3 * d) / r.decay);
-        const damp = ctx.createBiquadFilter();
-        damp.type = "lowpass";
-        damp.frequency.value = r.tone;
-        damp.Q.value = 0.5;
+        const damp = ctx.createIIRFilter([1 - a], [1, -a]);
         pre.connect(delay);
         delay.connect(damp).connect(back);
+        back.connect(delay);
+        back.connect(shared);
         nodes.push(delay, back, damp);
         return { delay, back };
       });
-      const H = [
-        [1, 1, 1, 1],
-        [1, -1, 1, -1],
-        [1, 1, -1, -1],
-        [1, -1, -1, 1],
-      ];
-      lines.forEach((from, i) =>
-        lines.forEach((to, j) => {
-          const mix = ctx.createGain();
-          mix.gain.value = 0.5 * H[i]![j]!;
-          from.back.connect(mix).connect(to.delay);
-          nodes.push(mix);
-        }),
-      );
+      for (const l of lines) shared.connect(l.delay);
       // Heard from all four, a quarter each, so the network is no louder than the room's way.
       const sum = ctx.createGain();
       sum.gain.value = 0.25;

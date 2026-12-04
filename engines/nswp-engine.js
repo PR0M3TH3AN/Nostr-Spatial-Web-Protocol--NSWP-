@@ -17325,6 +17325,7 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/room-echo.ts
+  var BUTTERWORTH_DB = -3.0103;
   var NETWORK_DELAYS = [0.0297, 0.0371, 0.0411, 0.0437];
   function createRoomBus(ctx, reverb = null) {
     const input = ctx.createGain();
@@ -17341,7 +17342,7 @@ ${e.o.says}`;
       const dull = ctx.createBiquadFilter();
       dull.type = "lowpass";
       dull.frequency.value = r.tone;
-      dull.Q.value = 0.5;
+      dull.Q.value = BUTTERWORTH_DB;
       const wet = ctx.createGain();
       wet.gain.value = 0;
       const nodes = [pre, dull, wet];
@@ -17357,34 +17358,24 @@ ${e.o.says}`;
         pre.connect(echo).connect(dull);
         nodes.push(echo);
       } else {
+        const a = Math.exp(-2 * Math.PI * r.tone / ctx.sampleRate);
+        const shared2 = ctx.createGain();
+        shared2.gain.value = -2 / NETWORK_DELAYS.length;
+        nodes.push(shared2);
         const lines = NETWORK_DELAYS.map((d) => {
           const delay = ctx.createDelay(0.1);
           delay.delayTime.value = d;
           const back = ctx.createGain();
           back.gain.value = Math.pow(10, -3 * d / r.decay);
-          const damp2 = ctx.createBiquadFilter();
-          damp2.type = "lowpass";
-          damp2.frequency.value = r.tone;
-          damp2.Q.value = 0.5;
+          const damp2 = ctx.createIIRFilter([1 - a], [1, -a]);
           pre.connect(delay);
           delay.connect(damp2).connect(back);
+          back.connect(delay);
+          back.connect(shared2);
           nodes.push(delay, back, damp2);
           return { delay, back };
         });
-        const H = [
-          [1, 1, 1, 1],
-          [1, -1, 1, -1],
-          [1, 1, -1, -1],
-          [1, -1, -1, 1]
-        ];
-        lines.forEach(
-          (from, i) => lines.forEach((to, j) => {
-            const mix = ctx.createGain();
-            mix.gain.value = 0.5 * H[i][j];
-            from.back.connect(mix).connect(to.delay);
-            nodes.push(mix);
-          })
-        );
+        for (const l of lines) shared2.connect(l.delay);
         const sum = ctx.createGain();
         sum.gain.value = 0.25;
         for (const l of lines) l.back.connect(sum);
