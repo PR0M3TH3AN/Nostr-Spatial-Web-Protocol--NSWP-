@@ -6,7 +6,7 @@
 - **Who:** the NSWP builder (the kit's Travel tab, in the Three.js page,
   the engine script, Godot and the template); BitPortal (the shell's own
   Travel tab, and what "main" changes in the portal).
-- **State:** briefed 2026-12-03. One question is with the owner (below).
+- **State:** briefed 2026-12-03. Its one question is answered (below).
 
 ## What stands already
 
@@ -35,12 +35,12 @@
   hasn't said otherwise: the landing page (already), the portal's bare
   address, and coming back with nowhere remembered.
 
-## The question for the owner
+## The question, and his answer
 
-"Not home" is read here as: Cyberspace is the first row, in the place
-Home has today. Whether Home (the visitor's own chosen home world) stays
-as the row below it, or leaves the Travel tab, is his to say. Until he
-does, Home stays, second: nothing is taken away on a guess.
+Asked the same day: with Cyberspace first, does Home stay as the row below
+it? **Answered 2026-12-03:** "We dont need "Home" and "Room"... Make the
+"Room" the new home." So Home stays, as one row, second, and it leads to
+the Room (`the-room-is-home`). No menu has both a Home and a Room row.
 
 ## It must not
 
