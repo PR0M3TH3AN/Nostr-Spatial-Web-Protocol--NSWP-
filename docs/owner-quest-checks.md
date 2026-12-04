@@ -851,3 +851,17 @@ should use by default.
 - **One singer's time:** press "Clear all for this work", untick Alto, Tenor and Bass, press "Make selected parts",
   and time the sopranos alone (three singers).
 - **Say back:** the two times, which device, and whether the screen stayed on.
+
+## 40. Taking a seat in your Quest (three minutes; once the kit release with sitting is live)
+
+Not ready yet: the kit has no seat today. This is written down now so it is asked the day sitting ships
+(`docs/backlog/seats-and-solid-things.md`; the builder's design, to be `docs/plans/seats.md`).
+
+- **Standing in your room, in the headset,** press a bench (the trigger on it).
+- **Look for:** you are walked to its front and never through it or from behind; a fade, then you are placed on the
+  seat and turned to face out; your own view is not lowered (your head is where it is); "Stand up" is the first key
+  on the bar, and walking stands you up too.
+- **With a second visitor** (a phone or a laptop in the same room): they see your Docent seated on the bench, legs
+  bent, not standing in it and not crouching.
+- **Say back:** whether your view felt unchanged, whether the second visitor saw you seated, and anything you could
+  walk through that should be solid.
