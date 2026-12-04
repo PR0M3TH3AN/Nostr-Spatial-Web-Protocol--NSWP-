@@ -10773,16 +10773,23 @@ postMessage({ t: "started" });
       return "";
     }
   };
-  function mayFetchUnasked(url, host = pageHost(), page = pageHref()) {
+  var pageBase = () => {
+    try {
+      return globalThis.document?.baseURI || pageHref();
+    } catch {
+      return pageHref();
+    }
+  };
+  function mayFetchUnasked(url, host = pageHost(), page = pageHref(), base = page ? pageBase() || page : "") {
     if (typeof url !== "string" || !url) return false;
     let resolved;
     try {
-      resolved = page ? new URL(url, page) : new URL(url);
+      resolved = base ? new URL(url, base) : new URL(url);
     } catch {
       return false;
     }
     try {
-      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return !resolved.username && !resolved.password;
     } catch {
     }
     const problem = publicAddressProblem(resolved.href);
