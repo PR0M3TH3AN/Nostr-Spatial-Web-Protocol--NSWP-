@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`sign-as` passes Tessera's `--topics`, and runs its stack publish** (`scripts/sign-as.mjs`; README, "Deploying the sites"). `tessera-release … --topics <a,b>` (one to eight lower-case topic words) and `tessera-stack-publish <slug>` (a slug and nothing else), each with the checked key in `TESSERA_SEC` alone, for the agents session's first skills. Both publish, only at the owner's word, and both run only a Tessera named by path in `SIGN_AS_TESSERA`, once it has passed a trial with a throwaway key against a stand-in nak (the key must reach nak out of its arguments).
+
 ## 0.126.0
 
 - **The kit's plugin, cut for kit 0.126.0** (`plugins/bitportal-kit/`, version 0.126.0): changed since kit 0.125.0: its README, add-the-kit-to-an-existing-site, bitportal-kit, check-in-every-mode, doors-and-announcing, make-an-item, start-a-world. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
