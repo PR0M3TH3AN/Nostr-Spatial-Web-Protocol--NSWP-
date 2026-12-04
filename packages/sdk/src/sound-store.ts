@@ -313,6 +313,36 @@ export function stepShape(foot: number, random: () => number = Math.random): Ste
   };
 }
 
+/**
+ * Other people's footsteps (presence.ts): heard from the nearest `most` people walking, within `far` metres, and from
+ * nobody standing still. Four, because a few people's steps can each be told apart and placed by ear, and more blur
+ * into a patter that says nothing more while costing more: four people walking make about eight steps a second, each a
+ * few sound nodes for a fraction of a second, the same however many are in the room (a hall of sixty, a choir of
+ * twelve walking on). Fifteen metres, because a step is quiet: by then it is near the floor every sound made by
+ * somebody keeps (`HEARD.floor`), and a far step at that floor is noise. Walking is a pace of at least `pace` metres a
+ * second, kept up for `settle` seconds: a seated person leaning, or a head turning, isn't walking.
+ */
+export const OTHERS_STEPS = { most: 4, far: 15, pace: 0.4, settle: 0.25 } as const;
+
+/** Of those walking, by how far off each is, which are heard: the nearest few within reach. Returns their indexes. */
+export function stepsHeard(distances: readonly number[], most: number = OTHERS_STEPS.most, far: number = OTHERS_STEPS.far): number[] {
+  return distances
+    .map((d, i) => ({ d, i }))
+    .filter((x) => Number.isFinite(x.d) && x.d <= far)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, Math.max(0, most))
+    .map((x) => x.i);
+}
+
+/**
+ * A step someone else takes, as it is heard from where they are: the step's own variety (its foot, its level, its
+ * pitch) at the level, dullness and side of a sound made there (`heardFrom`).
+ */
+export function stepHeardFrom(step: StepShape, place: SoundPlace): StepShape {
+  const there = heardFrom(place);
+  return { gain: Math.round(step.gain * there.gain * 1000) / 1000, rate: step.rate, cutoff: Math.min(step.cutoff, there.cutoff), pan: there.pan };
+}
+
 /** Which of several to play next: any but the one just played, so nothing is heard twice running. */
 export function nextVariant(count: number, last: number, random: () => number = Math.random): number {
   if (count <= 1) return 0;

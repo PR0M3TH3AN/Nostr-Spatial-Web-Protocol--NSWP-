@@ -36,6 +36,7 @@ import {
   nextVariant,
   pieceName,
   stepShape,
+  stepHeardFrom,
   heardFrom,
   type SoundPlace,
   type StepShape,
@@ -134,6 +135,14 @@ export interface Sounds {
   moved(metres: number): void;
   /** They walked into something. */
   bump(): void;
+  /**
+   * Someone else took a step, heard from where they are (`from`): quieter and duller the further off, to their side,
+   * at the visitor's effects volume, and silent where the world silenced its steps. Not spaced with the visitor's own
+   * steps: whoever calls it keeps each person's own pace (presence.ts does, for the nearest few walking).
+   */
+  stepFrom(from: SoundPlace): void;
+  /** How many of other people's steps have been heard (`stepFrom`). For tests. */
+  readonly stepsFrom: number;
   /**
    * They jumped: two footsteps back to back, a little louder than a step (`JUMP_STEPS`). The world's own `step`
    * sound where it named one, silent where it silenced it, and at the visitor's own volume for effects.
@@ -432,7 +441,8 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   const sound = (cue: Cue, at: number, from?: SoundPlace, louder = 1) => {
     const now = at;
     const stepped = cue === "step" ? stepShape(foot++) : null;
-    const shape = stepped ? { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
+    // A step made by somebody else is heard from where they are, with a step's own variety.
+    const shape = stepped ? (from ? stepHeardFrom(stepped, from) : { ...stepped, gain: stepped.gain * louder }) : from ? heardFrom(from) : null;
     const out = shape ? shaped(shape) : effects;
     const files = own.get(cue) ?? fromKit.get(cue);
     if (files?.length) {
@@ -462,6 +472,8 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   };
 
   let walked = 0;
+  /** Other people's steps heard: for tests. */
+  let stepsFrom = 0;
   const moved = (metres: number) => {
     if (!(metres > 0.0005)) return;
     if (metres > JUMP) {
@@ -840,6 +852,15 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     play,
     moved,
     bump: () => play("bump"),
+    stepFrom(from) {
+      if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
+      if (theme.cues.step === null) return; // the world silenced its steps: other people's too
+      stepsFrom++;
+      sound("step", ctx.currentTime, from);
+    },
+    get stepsFrom() {
+      return stepsFrom;
+    },
     jumped,
     get levels() {
       return levels;
