@@ -18959,6 +18959,41 @@ ${word}`;
     };
   }
 
+  // packages/sdk/src/shows-bought.ts
+  var KEY6 = "nswp:shows-bought";
+  var watchers6 = /* @__PURE__ */ new Set();
+  var shown3 = null;
+  function showsBought() {
+    if (shown3 !== null) return shown3;
+    let kept2 = null;
+    try {
+      kept2 = globalThis.localStorage?.getItem(KEY6) ?? null;
+    } catch {
+    }
+    shown3 = kept2 !== "off";
+    return shown3;
+  }
+  function setShowsBought(on3) {
+    showsBought();
+    if (shown3 === on3) return;
+    shown3 = on3;
+    try {
+      if (on3) globalThis.localStorage?.removeItem(KEY6);
+      else globalThis.localStorage?.setItem(KEY6, "off");
+    } catch {
+    }
+    for (const fn of [...watchers6]) {
+      try {
+        fn();
+      } catch {
+      }
+    }
+  }
+  function onBoughtChange(fn) {
+    watchers6.add(fn);
+    return () => void watchers6.delete(fn);
+  }
+
   // node_modules/three/build/three.core.js
   /**
    * @license
@@ -55008,8 +55043,8 @@ void main() {
     thumb: 2e5
   };
   var ITEMS_KEY = "nswp:items";
-  var watchers6 = /* @__PURE__ */ new Set();
-  var shown3 = null;
+  var watchers7 = /* @__PURE__ */ new Set();
+  var shown4 = null;
   var keep5 = (on3) => {
     try {
       if (on3) globalThis.localStorage?.removeItem(ITEMS_KEY);
@@ -55018,27 +55053,27 @@ void main() {
     }
   };
   function showsItems() {
-    if (shown3 !== null) return shown3;
+    if (shown4 !== null) return shown4;
     const came = arrivedSettings().items;
     let kept2 = null;
     try {
       kept2 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown3 = came ?? kept2 !== "off";
-    if (came !== void 0) keep5(shown3);
-    reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown3 && setShowsItems(now.items)));
-    return shown3;
+    shown4 = came ?? kept2 !== "off";
+    if (came !== void 0) keep5(shown4);
+    reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
+    return shown4;
   }
   function setShowsItems(on3) {
     showsItems();
-    shown3 = on3;
+    shown4 = on3;
     keep5(on3);
-    for (const fn of watchers6) fn();
+    for (const fn of watchers7) fn();
   }
   function onItemsChange(fn) {
-    watchers6.add(fn);
-    return () => void watchers6.delete(fn);
+    watchers7.add(fn);
+    return () => void watchers7.delete(fn);
   }
   var pageKeep = null;
   function pageItemKeep() {
@@ -57590,7 +57625,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/blocks.ts
   var BLOCK_LIMIT = 500;
-  var KEY6 = "nswp:blocked";
+  var KEY7 = "nswp:blocked";
   var HEX4 = /^[0-9a-f]{64}$/;
   function cleanBlocked(input) {
     if (!Array.isArray(input)) return [];
@@ -57623,15 +57658,15 @@ if (fuv.x <= 1.0) {
   };
   function loadBlocked(storage = local()) {
     try {
-      return cleanBlocked(JSON.parse(storage?.getItem(KEY6) ?? "[]"));
+      return cleanBlocked(JSON.parse(storage?.getItem(KEY7) ?? "[]"));
     } catch {
       return [];
     }
   }
   function storeBlocked(list, storage = local()) {
     try {
-      if (list.length) storage?.setItem(KEY6, JSON.stringify(cleanBlocked(list)));
-      else storage?.removeItem(KEY6);
+      if (list.length) storage?.setItem(KEY7, JSON.stringify(cleanBlocked(list)));
+      else storage?.removeItem(KEY7);
     } catch {
     }
   }
@@ -61009,8 +61044,12 @@ if (fuv.x <= 1.0) {
   var said2 = { rule: "none", scripts: false, relays: void 0, lists: {} };
   var store = null;
   var presence = null;
+  var ownSelling = null;
+  function setEngineSelling(selling) {
+    ownSelling = selling;
+  }
   var arrivedBy = null;
-  var watchers7 = /* @__PURE__ */ new Set();
+  var watchers8 = /* @__PURE__ */ new Set();
   function engineItemStore() {
     return store ?? (store = createItems(said2.relays?.length ? { relays: said2.relays } : {}));
   }
@@ -61022,7 +61061,7 @@ if (fuv.x <= 1.0) {
     return said2.rule;
   }
   function onEnginePresence(fn) {
-    watchers7.add(fn);
+    watchers8.add(fn);
   }
   var docentAsked = false;
   function askDocent() {
@@ -61052,7 +61091,8 @@ if (fuv.x <= 1.0) {
       // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
       // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof. Closed while the
       // kit's SELLING_OPEN is false, as all selling is: then every thing is drawn as always.
-      ...SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }) } : {},
+      // And this visitor's own: said to the room only with its proof, and not at all where they don't show what they bought.
+      ...SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }), ownPaid: (item) => ownSelling?.own(item) ?? null, showsBought } : {},
       // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
       // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
       get figure() {
@@ -61088,7 +61128,7 @@ if (fuv.x <= 1.0) {
       look: () => arrival.look(),
       identity: () => arrival.identity(),
       onChange: () => {
-        for (const fn of watchers7) fn();
+        for (const fn of watchers8) fn();
       }
     });
     const made = presence;
@@ -65944,36 +65984,79 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const days = thing.term / 86400;
     return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
   }
-
-  // packages/sdk/src/shows-bought.ts
-  var KEY7 = "nswp:shows-bought";
-  var watchers8 = /* @__PURE__ */ new Set();
-  var shown4 = null;
-  function showsBought() {
-    if (shown4 !== null) return shown4;
-    let kept2 = null;
-    try {
-      kept2 = globalThis.localStorage?.getItem(KEY7) ?? null;
-    } catch {
-    }
-    shown4 = kept2 !== "off";
-    return shown4;
-  }
-  function setShowsBought(on3) {
-    showsBought();
-    if (shown4 === on3) return;
-    shown4 = on3;
-    try {
-      if (on3) globalThis.localStorage?.removeItem(KEY7);
-      else globalThis.localStorage?.setItem(KEY7, "off");
-    } catch {
-    }
-    for (const fn of [...watchers8]) {
-      try {
-        fn();
-      } catch {
+  function createSelling(o) {
+    const open3 = o.open ?? SELLING_OPEN;
+    const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
+    const answered = /* @__PURE__ */ new Map();
+    const asking = /* @__PURE__ */ new Set();
+    const listeners = /* @__PURE__ */ new Set();
+    const changed = () => {
+      for (const fn of [...listeners]) {
+        try {
+          fn();
+        } catch {
+        }
       }
-    }
+    };
+    const forSale = (thing) => {
+      if (!open3) return null;
+      const note = o.note(thing);
+      if (!note) return null;
+      const read6 = readThingForSale(note, thing, { ...o.issuers ? { issuers: o.issuers } : {}, ...o.platform ? { platform: o.platform } : {} });
+      return read6.ok ? read6.thing : null;
+    };
+    const check2 = (thing, event) => {
+      const me = o.me();
+      if (!event || !me) return null;
+      const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
+      return r.ok ? { until: r.receipt.expiresAt } : null;
+    };
+    const key = (thing) => `${o.me() ?? ""} ${thing}`;
+    const ask = (thing) => {
+      const signer = o.signer();
+      const k = key(thing);
+      if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
+      asking.add(k);
+      void signer.have(thing).then((r) => answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => answered.set(k, null)).finally(() => {
+        asking.delete(k);
+        changed();
+      });
+    };
+    return {
+      answer(thing) {
+        const sale = forSale(thing);
+        if (!sale) return { is: "free" };
+        const k = key(thing);
+        if (!answered.has(k)) {
+          ask(thing);
+          return { is: "not-known", thing: sale };
+        }
+        const got = answered.get(k) ?? null;
+        const held2 = check2(thing, got?.event ?? null);
+        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+      },
+      own(thing) {
+        const a = this.answer(thing);
+        if (a.is === "free") return null;
+        return { proof: a.is === "yours" ? a.proof : null };
+      },
+      async buy(thing) {
+        const sale = forSale(thing);
+        if (!sale) return { ok: false, said: "That isn't for sale." };
+        const signer = o.signer();
+        if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
+        const got = await signer.buy(thing).catch(() => null);
+        const held2 = check2(thing, got?.event ?? null);
+        if (!got || !held2) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
+        answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
+        changed();
+        return { ok: true, said: `${sale.name} is yours, in every world.` };
+      },
+      onChange(fn) {
+        listeners.add(fn);
+        return () => void listeners.delete(fn);
+      }
+    };
   }
 
   // packages/sdk/src/bagging.ts
@@ -67183,9 +67266,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presses: null
     };
     const bag = createBag({ me, ...relays?.length ? { relays } : {} });
+    const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me, open: true }) : void 0;
+    setEngineSelling(selling ?? null);
     const bagging = addBagControls2(controls2, {
       bag,
       items: engineItemStore(),
+      ...selling ? { selling } : {},
       me,
       rule: () => rule,
       itemLists: () => lists2,
@@ -67200,6 +67286,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presenting: () => world2.presenting
     });
     onHereAs(() => bagging.refresh());
+    selling?.onChange(() => presence3.retellPaid());
+    onBoughtChange(() => presence3.retellPaid());
     state.presses = addItemControls(controls2, {
       play: () => play2,
       holdingHand: () => -1,

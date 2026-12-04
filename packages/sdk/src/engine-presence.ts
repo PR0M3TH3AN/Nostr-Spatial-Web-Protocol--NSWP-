@@ -10,6 +10,8 @@
 import { cleanItemLists, cleanItemsRule, type ItemLists, ENTRY_PLACES_LEAST, entryPlaces, pickEntryPlace, type EntryPlace, SELLING_OPEN } from "@nswp/core";
 import { createCancelled } from "./cancelled.js";
 import { createPaidShown } from "./paid-shown.js";
+import type { Selling } from "./selling.js";
+import { showsBought } from "./shows-bought.js";
 import * as THREE from "three";
 import { engineParts } from "./engine-menu.js";
 import { addFramePart, engineWorld } from "./engine-world.js";
@@ -23,6 +25,13 @@ import { createPresence, type Presence } from "./presence.js";
 const said = { rule: "none", scripts: false as boolean | ItemBoxOptions, relays: undefined as string[] | undefined, lists: {} as ItemLists };
 let store: Items | null = null;
 let presence: Presence | null = null;
+/** This visitor's own things for sale (the Bag's, engine-items.ts): what the room is told of a paid one they hold or wear. */
+let ownSelling: Selling | null = null;
+
+/** The Bag's selling, once it is made: a paid thing this visitor holds or wears goes to the room only with its proof. */
+export function setEngineSelling(selling: Selling | null): void {
+  ownSelling = selling;
+}
 /** The places of the entry point the visitor arrived by, as the engine gave them (`entryPlace`), for stepping them aside. */
 let arrivedBy: EntryPlace[] | null = null;
 const watchers = new Set<() => void>();
@@ -87,7 +96,8 @@ export function enginePresence(): Presence | null {
     // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
     // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof. Closed while the
     // kit's SELLING_OPEN is false, as all selling is: then every thing is drawn as always.
-    ...(SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }) } : {}),
+    // And this visitor's own: said to the room only with its proof, and not at all where they don't show what they bought.
+    ...(SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }), ownPaid: (item: string) => ownSelling?.own(item) ?? null, showsBought } : {}),
     // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
     // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
     get figure() {
