@@ -202,6 +202,32 @@ the same way. The orchestrator says what is live.
     files' tests: kit 0.108.0's first preparation stopped at the gate on
     four such errors from a timer (`own.cover is not a function`), with
     every test passing and the narrow check clean.
+    A third, 2026-12-04: **a change to an item's model or note runs both test
+    folders whole.** The dart blaster's new grip went in on the narrow check
+    ("1 file related") and two tests that read `sites/items/` from disk
+    stopped kit 0.126.0 at its gate. Anything under `sites/items/`, or a
+    script that makes a model, runs `packages/core/test` and
+    `packages/sdk/test` whole; and a new model's note is signed before the
+    release (signing sends nothing) and published after its file is live.
+18. **Nothing is narrowed for privacy's sake without the owner's word** (the
+    owner, 2026-12-04: "in the future do not narrow functionality to protect
+    privacy without explicitly asking me and telling me the reality of what
+    that action will mean for the usability of the world. If users want
+    privacy they can use a VPN."). A change that makes a world, a client or a
+    service do less for a visitor in order to protect their privacy (a file
+    not fetched, a picture or a site held until pressed, something not
+    shown, a cap, a switch off by default) is not a session's to decide, nor
+    the orchestrator's. It is written as a question for him, saying plainly
+    what visitors would no longer see or do, and the wider behaviour stands
+    until he answers. It came from a rule the orchestrator set on 2026-11-22
+    and never put to him (an item's files fetched only from hosts the visitor
+    already uses), which ended something he took as done: an item kept on
+    its maker's site, seen in every world. This is about privacy trade-offs.
+    A way for someone to be impersonated, phished or robbed is still closed
+    at once, with what it costs said to him the same day; and a bound that
+    takes nothing from a visitor (no cookies sent, a file checked by its
+    hash) is a bound, not a narrowing. What is narrowed today is listed in
+    `docs/plans/narrowed-for-privacy.md`, for him to decide each.
 
 ## What a bigger fleet taught us
 

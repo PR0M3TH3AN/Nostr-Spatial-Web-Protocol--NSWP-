@@ -152,6 +152,20 @@ tab signs out). A loop that leads a stranger into those is not closed.
   under the owner's account a new project is behind his sign-in at every address, its public one too. Asked, he
   answered "Yes open what you need." (2026-12-04): that one project was switched to the host's standard setting,
   its public address open and its previews still protected; no other project was touched.
+- **Stage B, done 2026-12-04, by the public pages' own commands:**
+  - **Made ready** by a fresh agent as the same stranger (`docs/plans/strangers-walk-1-stage-b.md`, NSWP 1106): the
+    world brought from kit 0.123.0 to 0.125.0 with one command, its item's file put in `items/`, its real address
+    set, its picture and notes made again. Ten new stops written down.
+  - **Published:** `dist/` uploaded to `https://the-tide-clock.vercel.app/` and `npm run announce -- --yes` run by
+    the orchestrator, on the owner's yes: both notes taken by all four relays; `check:live` then said "Verified
+    world."
+  - **Found:** the orchestrator's read-only look at the live portal as a fresh guest: the world's own door
+    (`/go/#to=<naddr>`) shows "The Tide Clock, Verified for this site" with Continue; in Cyberspace it is in the
+    Feed's strangers 26 seconds in, once the block lists are read (found 15: the fourteen starter worlds and it).
+  - **Shows something of its own:** the item's note published (all four relays); in the live world a press on
+    the offer puts it in hand, and it is drawn as an empty outline (`a-strangers-item-in-other-worlds`).
+  - **So the loop stands at:** builds, done; publishes, done; is found, done as far as a look can say (no person
+    who is not us has looked); shows something, half (held, not drawn); sells and is paid, shut.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live

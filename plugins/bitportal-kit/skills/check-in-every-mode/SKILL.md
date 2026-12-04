@@ -23,6 +23,8 @@ npm run check
 npm run look -- --around
 ```
 
+`npm run look -- --hold <name>` takes it with an item `npm run try-item` is trying in hand (see `make-an-item`).
+
 **3. The page, in a browser on this machine.**
 
 ```sh

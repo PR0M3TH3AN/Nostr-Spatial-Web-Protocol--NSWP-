@@ -1,6 +1,6 @@
 {
   "kind": 37303,
-  "created_at": 1796266668,
+  "created_at": 1796389719,
   "tags": [
     [
       "d",
@@ -16,9 +16,9 @@
     ],
     [
       "model",
-      "https://grove.bitblocks.network/items/4630d73db3924854409bf75232eb3320064bcf60c40d067966186e4367856085.glb",
+      "https://grove.bitblocks.network/items/330892dd94524ea99b23916b61c646ba7e66f44db65f419e172b9d40f7e7d594.glb",
       "glb",
-      "4630d73db3924854409bf75232eb3320064bcf60c40d067966186e4367856085"
+      "330892dd94524ea99b23916b61c646ba7e66f44db65f419e172b9d40f7e7d594"
     ],
     [
       "size",
@@ -208,6 +208,6 @@
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "ff5f1b052fcf9872555b00cee7e9a3168dd947c64b6d460007ab2fa1b5ae86e7",
-  "sig": "77f9a09fbf6ae4059a980f0e8db3c5ec4b253a48c479dcf67945e622caceb86d9aed5ab2c8558eeb7e3a90d77fbe2a50e11cce83b3678e0f8229252b21446b60"
+  "id": "6aabc38d5f129a73cd0a92b6619ef91373e6bb206ab3cd25f6fce74b471b9fbd",
+  "sig": "d5acf2ffe5779ae4c5b2c2e59a725e648a9be793f85873633fc133db4bd1173028a675eaf4ed0d9ef5b2f791414ae0dfe8afc630f95536cfe7d09323975d624e"
 }

@@ -153,7 +153,13 @@ Then the owner holds it: with `npm run dev` running, their world's Bag shows it 
 - `npm run build` leaves `try/` out.
 - `npm run try-item -- --clear` tries nothing.
 
-You can't see it held yourself. Ask the owner what they saw.
+To see it held yourself, where the world's `scripts/look.mjs` has `--hold` (`grep -c -- '--hold' scripts/look.mjs` says 1 or more), take a picture with it in hand, and look at `look.png`. It needs Google Chrome installed. Where it doesn't have it, ask the owner what they saw.
+
+```sh
+npm run look -- --hold lantern
+```
+
+`lantern` is the item's `d`. If the world gives the item away (`items_offered` in `world.json`, and `ctx.offerItem` in its scene), a tried item whose `d` is that coordinate's last part stands in for it on this machine. A press on the thing that offers it holds the tried one, so the owner can try the offer before anything is signed or published. `try-item` says when it does.
 
 ## 7. HUMAN: put its files online
 
