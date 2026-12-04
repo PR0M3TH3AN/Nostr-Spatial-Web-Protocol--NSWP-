@@ -8,6 +8,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - **Items:** an item not found used to be forgotten at once, so every draw of "Your look" (every 400 ms) asked the relays again for each of twelve hats. Now its "not found" is held: 30 s, doubled each time, at most 10 min (`ITEM_ASK_AGAIN.hold`). Its own two tries after 5 s and 10 s are as before. "Look again" in the Bag asks afresh (`lookAgain`).
   - **Nothing asked from inside a draw:** the Bag's hat lists, its rows and the things on its bar, and a thing someone else holds, are marked and asked once after.
   - **People's names:** a profile asking with no relay answering told Following and Messages, which rebuilt and asked again, as fast as the relays failed. Now no relay answering holds those people the same way, a person being asked isn't asked twice, and a list is told only when a profile arrived or changed. Opening someone asks afresh.
+  - **Relays** (BitPortal's ten-minute soak, a guest standing still with nos.lol refusing: about 180 sockets and 660 listeners more every minute):
+    - **Discovery is held too:** an empty or failed ask of the relay monitors (NIP-66) was kept nowhere, so every asking no relay answered asked them again, three more sockets each time. Now it is held as any "no answer" is.
+    - **A relay that refused is never asked alone:** where no relay is thought to be working, the best few are asked (`RELAY_PICK.least`), never only the best one.
+    - **A socket's listeners come off as its asking ends** (`queryRelays`): they were left on every socket the browser kept a while as it closed.
 
 - **`sign-as … bitgate-list new <list>`: a list started with nothing in it** (`scripts/sign-as.mjs`). BitGate's new `bitgate lists new` starts an empty list, as for the owner's empty blocked-people list. sign-as passes it with a list's name and no entry, and only `--yes`, `--namespace` and `--relays`; it refuses an entry, `--new` (add's own flag) and anything else. The same checked key file, and the dry run unless `--yes`. Docs: sign-as's header and `--help`, and the README.
 
