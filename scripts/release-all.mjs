@@ -1,9 +1,9 @@
-// Every public site, moved together: the seven reference worlds, the Starter Home, The Foundry (the Godot example)
+// Every public site, moved together: our eight worlds, the Starter Home, The Foundry (the Godot example)
 // and BitPortal.
 //
 // Each of them is a site of its own with its own copy of the kit, so nothing keeps them alike but deploying them
 // alike. This is the one command for that. It refuses to start unless all three repositories are on the same
-// kit, and it deploys all ten sites or says exactly which it did before it stopped.
+// kit, and it deploys all eleven sites or says exactly which it did before it stopped.
 //
 //   npm run release:all            say what would be deployed, and why not if it can't be. Changes nothing.
 //   npm run release:all -- --go    do it. Deploying is the owner's to approve, each time: run this on their word.
@@ -28,7 +28,7 @@ const go = process.argv.includes("--go");
 const portal = join(root, "..", "bitportal");
 const template = join(root, "..", "nswp-world-template");
 const projects = JSON.parse(readFileSync(join(root, "sites", "vercel-projects.json"), "utf8"));
-const WORLDS = ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library"];
+const WORLDS = ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "cathedral"];
 /** How many deployments this makes: the worlds, the Starter Home, The Foundry, BitPortal. */
 const NEEDED = WORLDS.length + 3;
 /**

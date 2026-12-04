@@ -28,7 +28,7 @@ async function namesRenderer(file: string): Promise<string[]> {
 
 describe("the kit's entries", () => {
   it("are these, each a file of the kit's own", () => {
-    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open"]);
+    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open", "./music"]);
   });
 
   for (const entry of [".", "./ui", "./menu", "./menu-above", "./bag", "./keep-open"]) {
