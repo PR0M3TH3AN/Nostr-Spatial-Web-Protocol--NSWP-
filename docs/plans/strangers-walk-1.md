@@ -40,6 +40,8 @@ step of the loop; where the fix most likely lives; a fix in one line.
 - **Guessed:** that BitPortal's row was the way. Right.
 - **Cost:** one extra page. **Loop:** builds. **Fix lives:** public site (`bitblocks.network`).
 - **Fix:** one link in "for builders": "Make a world" to `portal.bitblocks.network/start/`.
+- **Closed 2026-12-04:** the link is on the live front page (bitblocks PR 3), on the owner's "yes add the make a world
+  button".
 
 ### 2. Without a browser, Cyberspace is an empty page with the wrong name
 
