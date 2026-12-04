@@ -12,6 +12,15 @@
   runner) with the orchestrator; then the NSWP builder (the kit's reader
   and keeper), Tessera (the listing), and BitGate and BitFeed (operators'
   lists for skills).
+- **Built so far, nothing published (2026-12-04, nswp-agents 13 to 28):** two skills brought to the standard
+  (shooting, taking cover) and the set `fighter-basics`; the reader, true to the archives Tessera really packs;
+  and the build side: a world's build fetches its pinned set from any sources (a relay, another world's carried
+  copy, a folder), every note checked on its own copy, a listing required for each member, the build failing
+  by name on any member it can't have as pinned; it keeps the notes with `skills.lock.json`, and at load reads
+  its carried copy again, refusing a member missing, changed, or whose listing isn't the one locked. Tried
+  from fixtures and a local relay only. Not wired into the playground's build until a set is published.
+  **Waiting on the owner:** his word to publish the first three with the official key, where the library
+  lives, and the licence.
 - **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The
