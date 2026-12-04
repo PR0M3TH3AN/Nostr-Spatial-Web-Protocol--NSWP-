@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.126.0
+
+- **The kit's plugin, cut for kit 0.126.0** (`plugins/bitportal-kit/`, version 0.126.0): changed since kit 0.125.0: its README, add-the-kit-to-an-existing-site, bitportal-kit, check-in-every-mode, doors-and-announcing, make-an-item, start-a-world. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A tried item seen in hand without a browser, and tried as a world's gift** (docs/making-an-item.md, step 6; the kit's plugin, `make-an-item` and `check-in-every-mode`; the stranger's walk, docs/plans/strangers-walk-1.md, stops 15 and 16). The template's `npm run look -- --hold <name>` takes the picture with the tried item in hand. A tried item stands in for one the world offers by the same name, on the builder's own machine, so the offer can be pressed before anything is published (template PR 209).
 
 - **The dart blaster's new grip, made and not yet signed** (`scripts/blaster-model.mjs`, `sites/items/`; docs/backlog/dart-blaster-grip-mesh.md). The 3D artist's generator, approved by the owner: a rounded handle with a pad let into each side, a trigger whose faces turn outward, and a guard that is whole when the magazine is away. The model's file is `330892dd…`, served by the Grove at `/items/`. Its description changes only in the model it names: the same size, sight, muzzle, grips and tints. Worlds draw the new grip once its note is signed and published again; until then they draw the old one. The held-place trials sign the description with a stand-in key while the signed note names an older model.
