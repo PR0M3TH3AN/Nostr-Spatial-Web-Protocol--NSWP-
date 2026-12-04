@@ -257,6 +257,18 @@ the same way. The orchestrator says what is live.
     visitor loses each time, and only after asking whether open by default
     with a switch would do.
 
+19. **A release is built from packages installed afresh, and a vendored copy is checked against its source's live
+    site** (the orchestrator, 2026-12-04, after one flipped bit). A checkout's `node_modules`, installed once and
+    kept, had one bit wrong in one file for two weeks. Every release built there carried it, the release's own list
+    of hashes described the wrong build faithfully, and an app that vendored it served the file live. It was found
+    only by asking why a local build's id differed from the live one. So:
+    - Whoever cuts a release runs `npm ci` from the lockfile first, under the lock, and never builds one from a
+      `node_modules` that was merely there.
+    - A release that others vendor is compared with its own live deployment file by file before anyone vendors it,
+      and an app that vendors shows each file's hash against that live site, not only against the release's list.
+    - When two builds of one commit differ, the differing file and byte are found before any explanation is
+      accepted. "The build environment differs" is a guess until then.
+
 ## What a bigger fleet taught us
 
 The owner runs a fleet of about fifty sessions on another project, and sent
