@@ -624,3 +624,49 @@ Each found by a session reading or testing before anything was built on it.
 - **BitLogin** (branches, off main): the place of a sale; the wallet's road as a design; the wallet's opening made
   cheap, waiting on one answer before it goes to main at the owner's word.
 
+
+## 18. Stage 3 read: ecash checking, and what is settled (2026-12-03)
+
+BitUnlock wrote its design for checking locked tokens
+(`docs/LOCKED_TOKEN_CHECKING.md`, its main) and BitLogin read it against
+its own `docs/locked-tokens.md`. Nothing of stage 3 is built. What the
+orchestrator settled, and what is the owner's:
+
+- **Names, as BitUnlock proposed (rule 11):** the switch `ECASH_SHARES`;
+  the route `POST /v1/orders/:id/ecash`; the tables `ecash_profiles`,
+  `ecash_legs`, `ecash_proofs`, `ecash_taken`; its refusal codes;
+  `BITUNLOCK_ECASH_PUBKEY` and `BITUNLOCK_ECASH_MINTS`; 7 days for a shown
+  token and for the second copy; at most 16 legs, 64 proofs, 64 KiB.
+- **Agreed as written:** the seven checks, each its own refusal (the leg,
+  the mint, the keyset, the exact amount, a strict lock with no way back,
+  the mint's own proof of signing, never seen before); no asking a mint
+  whether a token is spent before a sale; a second sealed copy to each
+  recipient, then the proofs dropped.
+- **Beside, not first:** the wallet sends each token to its recipient and
+  shows the same proofs to BitUnlock side by side. Showing BitUnlock
+  first would make delivery depend on it being up.
+- **The wallet checks before it signs:** each token's lock is checked
+  against BitUnlock's own rule before the swap that makes it, because a
+  token made wrong is the one case where money moves and no receipt
+  follows. The wallet keeps each token until BitUnlock has taken it, and
+  shows it again after any failure, for 7 days.
+- **A shown token is taken for 7 days after its quote runs out,** even
+  where the listing changed or the maker was stopped: the buyer has
+  already paid.
+- **The fee's mint:** Minibits alone, as BitPortal's.
+- **One exact example shared by both:** BitUnlock's published examples
+  include a token made by the wallet's own library with the wallet's own
+  settings, so a library's default can't get every real token refused.
+
+**The owner's, not assumed either way:**
+
+1. A real token that was made wrong, so the recipient was paid and the
+   buyer has no receipt: does the operator grant one, or nothing? (The
+   check above should make it near impossible. BitLogin leans to a grant
+   once the recipient confirms what they collected.)
+2. Whether Minibits keeps the extra tag a lock carries. It can only be
+   tried with a few real sats, at his word.
+
+**Order:** BitUnlock's first five steps may be built now, in its sandbox
+with pretend sats and every switch off. Its sixth waits for BitLogin's
+wallet sending at one mint, which comes after collecting.
