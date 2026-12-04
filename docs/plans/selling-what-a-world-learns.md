@@ -104,6 +104,11 @@ by listing, as it does today.
   BitPortal's shell is the one client today, so this is its work and the kit's menu model's. The kit's own menu,
   outside BitPortal, has no such row: it uses `show`.
 
+**Since the Bag became the shell's own** (the client's menu, step 2, pull request C), the Hold and Wear rows above are
+the client's already, and holding crosses as the `holding` setting, not a press. `selling-in-the-clients-menu.md` is
+the plan for BitPortal from here: one word, `paid`, beside `holding` or `wearing`, in place of `sold` and `receipt`.
+Proposed, for the orchestrator's names (2026-12-03).
+
 **Elsewhere: one question on BitLogin's panel, per thing per world.**
 
 - **The request:** **`show`**, `{t:"show", id, listing}`, beside `have`. Answered with today's `receipt` or `none`.
