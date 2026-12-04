@@ -632,6 +632,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `want`, with `family`: `"https://*.<registrable domain>"`, the world's own | `state`, with `familyTaken` true or false: whether the visitor's sign-in will be for every world under that domain, so it carries from one to the next. Asked once, before the first sign-in. A signer takes it only for a family it knows, judged by the browser's own origin; one that doesn't know the word says nothing of it, which is "not offered" |
 | `want`, with `family` and `guest: true` | `state`, with `guest` true or false once unlocked: that a visitor nobody is signed in as be given the family's guest account, made and kept by the signer, and unlocked as it. One per browser per family: it asks for the one there is, never for a second. A signer that doesn't know the word makes none and says nothing of it |
 | `propose`, with `event`: `kind`, `content`, `tags`, of kind 0, 5 or 10002 | `asking` at once; then, under the same `id`, `signed` with the whole signed note, or `refused` ("Asking the person", below) |
+| `look`, with `look`: the parts of a look by [NSWP-05](05-looks.md)'s lists, and `model` where they wear one of their own | `asking` at once; then, under the same `id`, `signed` with the look the signer built and signed, or `refused`, with `why` where the world can be told something true: `guest`, `parts`, `model` or `slow` ("Asking the person", below) |
 | `wallet` | `asking` at once; then, under the same `id`, `wallet` with `uri`, or `refused` ("Asking the person", below) |
 | `pay`, with `invoice`: a Lightning invoice the world made | `asking` at once; then, under the same `id`, `paid`, with `preimage` where there is one, or `refused` ("Asking the person", below) |
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
@@ -754,16 +755,19 @@ and the signer remembers a world the visitor allowed (BitLogin's
 `signer.wallet`; 0.65.0: `signer.pay`). BitLogin's half is built and not
 yet live. One thing in the kit uses it: deleting your own post (0.66.0,
 "Posting from a world"). Nothing asks for a wallet, a payment or a file
-yet (`signer.saveFile`, `signer.pickFile`: 0.67.0).
+yet (`signer.saveFile`, `signer.pickFile`: 0.67.0). `look` (a look
+signed once) is written here and in NSWP-05; BitLogin is building its half,
+and the kit doesn't send it yet.
 
 Some things a visitor should be asked each time, in words, by their own
 sign-in address, and never have done for them on a world's say: a change
-to their profile, a deletion, a change to their relay list, a payment,
-and a wallet for a world to spend with. `sign` refuses the first three and
+to their profile, a deletion, a change to their relay list, a change to
+their look, a payment, and a wallet for a world to spend with. `sign` refuses the first three and
 always will. A world can put them to the visitor instead:
 
 1. At the visitor's press, the world sends `propose` (a note of kind 0, 5
-   or 10002), `pay` (a Lightning invoice it made) or `wallet`.
+   or 10002), `look` (the parts of a look), `pay` (a Lightning invoice it
+   made) or `wallet`.
 2. The signer answers `asking` at once, or `refused`. It has signed
    nothing: it holds the question for the sign-in address's own page.
 3. On `asking`, the world has that page shown, exactly as for signing in:
@@ -785,6 +789,24 @@ always will. A world can put them to the visitor instead:
 - **One question at a time, and not for long.** The sign-in address keeps
   one, for five minutes, and a few a minute at most; a new one ends the
   one before. A world waits no longer than that.
+- **A look is put by its parts, never as a note** (`look`). A world names
+  the parts the visitor chose, each from [NSWP-05](05-looks.md)'s lists, and a
+  model of their own by that page's rules; nothing else is read, and an
+  unknown key is dropped unseen. The signer writes every tag itself (kind
+  37301, `d` `default`), shows the look on its own page in words, every colour
+  as its six hex digits, and signs and publishes it to the visitor's own
+  relays at their press: [NSWP-05](05-looks.md), "Changing a look". Why not
+  `propose` with kind 37301: a look a world could write tag by tag is a mark
+  it could follow a visitor by, and `propose` takes a whole note the world
+  wrote. A look carries **no site mark**, as a follow list doesn't: it goes to
+  every world, and a mark would tell each one where it was last changed. A
+  world checks what comes back as above, except the mark: really signed, by
+  the key signed in here, kind 37301 with `d` `default`, and exactly the parts
+  and model it asked for. Refused, with `why` where something true can be
+  said: `guest` (a guest keeps a look on the device; there is nothing to
+  publish), `parts` (a value off a list), `model` (a model that breaks a rule)
+  or `slow` (asked too often). Not drawn in a headset until the VR way below
+  draws it: there, the visitor changes it on their sign-in address's own page.
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world

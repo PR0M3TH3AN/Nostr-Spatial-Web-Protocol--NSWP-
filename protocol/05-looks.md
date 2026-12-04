@@ -1,6 +1,6 @@
 # NSWP-05: Looks
 
-**Status:** Implemented for the generated and simple tiers; the model tier is written, read, handed round a room and drawn by the reference kit standing still (walking it, and other engines, are being built) · **Kinds:** 37301 · **Schema:** [`look`](../schemas/look.schema.json) · **Vectors:** [`looks`](../vectors/looks.json) · **Code:** [`avatar.ts`](../packages/core/src/avatar.ts), SDK [`figure.ts`](../packages/sdk/src/figure.ts)
+**Status:** Implemented for the generated and simple tiers; the model tier is written, read, handed round a room and drawn by the reference kit standing still (walking it, and other engines, are being built); a look signed once through the visitor's signer (`look`, [NSWP-10](10-identity.md)) and read by key is written, not built · **Kinds:** 37301 · **Schema:** [`look`](../schemas/look.schema.json) · **Vectors:** [`looks`](../vectors/looks.json) · **Code:** [`avatar.ts`](../packages/core/src/avatar.ts), SDK [`figure.ts`](../packages/sdk/src/figure.ts)
 
 A look is how a person appears to others in a room. It is a few choices from
 short closed lists and three colours. It is data, never a file: nothing is
@@ -140,6 +140,15 @@ world can see for them.
 | A guest with a chosen look | Inline in the arrival context ([NSWP-03](03-arrival.md)) | Nothing |
 | People already in a room | Each tells the others, inline ([NSWP-06](06-rooms.md)) | Nothing |
 
+**Read by key.** A signed-in person's look may also be read from relays by
+their key: their avatar event, kind 37301 with `d` `default`, the newest. So
+a look follows its owner to a world opened without their client, and to
+another device. What the visitor's own client says for this trip still wins
+(the arrival's look and `avatar`, or its first word: "Your look goes with
+you", below). A visitor who went plain for this trip sent no look, and a
+world doesn't look one up for them: plain is their choice for the trip, not
+a gap to fill.
+
 **The cost.** A look that is the same everywhere makes its wearer recognisable
 everywhere. A client therefore keeps nothing and sends nothing until the
 visitor makes a look, and its Airlock offers the choice on every trip: go as
@@ -182,14 +191,44 @@ joins again.
 ## Changing a look
 
 A look is the visitor's, kept by their own client, and it is the same in
-every world that doesn't dress its visitors its own way. So it is changed in
-one place: their client.
+every world that doesn't dress its visitors its own way. So it is changed only
+by them: in their client, or from a world's editor through their own signer,
+which shows them the look in words and signs it at their press (below).
 
-- **A world never edits a look and never sends one back.** No part of a look
+- **A world never writes a look and never sends one back.** No part of a look
   travels on a link out of a world. A look a world could write would be a
   mark it could put on a visitor and then follow them by, from world to
   world, without their knowing. This is why a look is not one of the
   settings that travel ([NSWP-11](11-the-visitors-console.md)).
+- **A world may offer an editor that saves through the visitor's signer**
+  (`look`, [NSWP-10](10-identity.md), "Asking the person"). It names the parts
+  the visitor chose, and only parts: each one of this page's lists, a model
+  by the rules of ["A model of your own"](#a-model-of-your-own). It writes no
+  tag. The signer builds the note itself (`d` `default`, the parts in this
+  page's order, then `model`, `height`, `thumb`, then `alt`; the content
+  empty), shows it on its own page in words, a line a part against their
+  current look, every colour as its six hex digits and never only as a
+  swatch, a model by its file's host and height, and the cost the first time.
+  It signs only at the visitor's press there, publishes it to their own
+  relays, and hands it back. So nothing is in the note that the visitor
+  wasn't shown in words, and the look follows them even if the world drops
+  it.
+  - **No site mark.** A look travels to every world, and a mark on it would
+    tell each of them which world it was last changed in.
+  - **A guest is refused** (`why: "guest"`): a guest has no key worth a
+    public look, and their look stays on the device, as before.
+  - **A value off a list is refused** (`why: "parts"`), never dropped
+    unsaid: an editor that sent something wrong learns it, and the visitor
+    is never shown a look that differs from what the editor showed them.
+- **The lists are a signer's too.** A signer that builds a look keeps its own
+  copy of this page's lists and refuses anything off them, so a new value is
+  a change here, in the vectors, and in every signer that builds looks.
+- **Colours are not snapped to a palette.** Three colours carry enough to
+  tell one person from another, but a published look is signed by its
+  owner's key: anyone who sees it already knows whose it is, and the colours
+  tell a world nothing the key doesn't. The case where they would, a guest,
+  is refused. What protects the visitor instead is the signer showing every
+  colour exactly and a press for every change.
 - **A world offers the way to change it.** The console has "Change how you
   look" under "You" in every world. Pressing it leaves for the visitor's own
   client with a door back to the world and `who=look`
@@ -301,6 +340,10 @@ member's note round a room (`avatar`, [NSWP-06](06-rooms.md)) and draws it at
 its wearer's height with their mark above it, standing as a whole; walking a
 VRM, a model's own clips, other engines and the reference client are being
 built (`docs/plans/own-models.md`). Publishing
-an avatar event from a client: the reference editor keeps looks on the device only. The
+an avatar event from a client: the reference editor keeps looks on the device only.
+A look signed once through the signer (`look`, above, and NSWP-10): BitLogin is
+building its half (its `docs/look-signed-once.md`), unused until a world sends
+`look`; the kit's editor saving through it, and reading a look by key, are not
+built. The
 lists themselves are a first proposal (Q25). Background and reasoning:
 [`spec.md`](../spec.md) §4.2.

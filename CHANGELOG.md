@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A look signed once, written into the protocol** (protocol/05-looks.md, "How a look reaches a world" and "Changing a look"; protocol/10-identity.md, `look` and "Asking the person"), to BitLogin's names (its docs/look-signed-once.md, approved 2026-12-03). A world may offer an editor that saves through the visitor's signer: it sends `look` with the parts only, and the signer builds the note, shows it in words, every colour exactly, and signs and publishes it at the visitor's press, with no site mark. The answers are `signed`, or `refused` with `why` (`guest`, `parts`, `model`, `slow`). A signed-in person's look may be read from relays by key, newest first; the client's word for the trip still wins, and a visitor who went plain isn't looked up. Colours are not snapped, and the text says why. Words only: nothing in the kit sends `look` yet.
 ## 0.130.0
 
 - **The kit's plugin, cut for kit 0.130.0** (`plugins/bitportal-kit/`, version 0.130.0): changed since kit 0.129.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
