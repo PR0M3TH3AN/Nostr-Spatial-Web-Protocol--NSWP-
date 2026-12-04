@@ -1,3 +1,5 @@
+import { PRESS } from "@nswp/core";
+
 /**
  * The standard doorway's opening, in metres. In a file of its own so that
  * anything can read it without bringing a renderer along: the Three.js kit
@@ -14,7 +16,7 @@ export const PORTAL_SIGN_HEIGHT = PORTAL_HEIGHT + 0.72;
  * not lit when pointed at and a press on it does not go through, so nobody crosses a world by a stray click on a
  * door at the far end of it. Walking into a doorway always goes through.
  */
-export const DOOR_REACH = 3.05;
+export const DOOR_REACH = PRESS.doorReach;
 /**
  * The least distance between the middles of two doors, in metres: a door's own width and a clear metre of wall.
  * Nearer than this, two doors' frames, signs and marks run into each other, and someone pointing from across a

@@ -27,7 +27,7 @@ import type * as THREE from "three";
 import type { Play } from "./play.js";
 import { plainPress } from "./means.js";
 import type { Controls } from "./ui/model.js";
-import { meaningBindings } from "@nswp/core";
+import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
 
@@ -45,7 +45,7 @@ export interface ItemControlsOptions {
 }
 
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
-export const TAP_MS = 320;
+export const TAP_MS = PRESS.tapMs;
 
 export interface ItemControls {
   /** Call when what is held, or what it does, may have changed. */

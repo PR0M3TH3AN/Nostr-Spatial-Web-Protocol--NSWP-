@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One rule decides every press: `pressOf(way, hit)`** (@nswp/core; docs/controls-kit.md, "How a door is opened"; docs/backlog/door-presses-and-the-dart-gun.md). The owner: "doors cant be clicked on unless closer. These things need to be really consistent across all worlds."
+  - A page hands over what its ray met, and the kit says what the press does, in one order: a panel, a meant thing, the held thing's first press, someone, a door within `PRESS.doorReach`, a shut gate within reach, a door beyond reach (towards it), the floor. "use" is a panel, then someone, then nothing.
+  - `PRESS` (`doorReach` 3.05, `meanReach` 2, `tapMs` 320) holds the numbers; `DOOR_REACH`, `MEAN_REACH` and `TAP_MS` are still exported. `floorFar` is the one way to measure, and `doorLit` says when a door lights.
+  - A hit the page doesn't name is nothing, so a page that forgets to mark a door fails shut.
+  - Our worlds' page asks it for a click, a tap, "use" and a headset's trigger. A headset's trigger on a far door now jumps towards it, landing just inside reach, where it used to step to the floor under the ray. And a shut gate within reach now comes before a far door on a flat screen too.
+  - The engine script answers `NSWP.press` (engine VERSION 22), and `NSWP.itemTap` by the same rule. Godot asks it for a tap, for lighting a door, for "use" and for each hand's trigger, and measures nothing itself (`_in_reach` is gone).
+  - **A fault fixed:** a press on a hall door beyond reach threw a TypeError in our worlds' page (`gates[any]`, where the number was into every door, a hall's included), so the walk towards it never happened.
+
 - **The engine script sells as the Three.js kit does** (closed by `SELLING_OPEN`). Its Bag takes `createSelling` on the visitor's own sign-in address, and its presence takes `ownPaid` and `showsBought`. So an engine world's own visitor shows their paid things beside their proofs, and "Show what I bought" turns that off. Before, the script wired no selling, so a paid thing an engine world's visitor held went out without a proof and others drew nothing.
 
 - **Selling a thing of your own: `nswp make-item --price`** (docs/making-an-item.md, "Selling it"; protocol/10-identity.md, "Writing one"; closed by `SELLING_OPEN`).
