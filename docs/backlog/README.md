@@ -257,3 +257,4 @@ urgent (a live fault), it goes first.
 | [docent-accessories-own-material](docent-accessories-own-material.md) | The Docent's head accessories draw with the painted body's material, so a program is picked again twice a Docent a frame | NSWP builder (kit) | asked |
 | [describe-before-a-line](describe-before-a-line.md) | A page's new name goes up to its client before a line it says in the same moment | NSWP builder (kit) | asked |
 | [forgotten-setmoving](forgotten-setmoving.md) | A page that never calls `controls.setMoving` gets a warning once in a headset | NSWP builder (kit) | asked (the plan written; not built) |
+| [what-a-page-believes-of-a-link](what-a-page-believes-of-a-link.md) | A page believes a link's sign-in address, main place, way to change who and how you look, and pass only from a site it names | NSWP builder (kit) | live (kit 0.124.0 and 0.125.0); `vouch` / `vouched` shelved until a client needs it |
