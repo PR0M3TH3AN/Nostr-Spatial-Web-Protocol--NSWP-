@@ -94,6 +94,21 @@ conductor's rules, a declared score, a stage) that anyone can take and use in an
    - **Files:** FluidSynth (LGPL, its own unmodified file with its licence) and the MuseScore General instrument
      slices (MIT) are other people's open work. The works themselves are his, and publishing them for others to
      reuse waits on his one plain yes with the exact list.
+4. "can we somehow make the singing skill aware if its room? Like this large open playground doesent need reverb but in
+   the church it should be aware that it needs reverb. And  we probably need to make the distance they can be heard
+   from larger so in the church they can be heard from the back"
+   - The orchestrator's reading: the skill does not carry a reverb of its own; it sings into the place's room, and the
+     place says what it sounds like (the kit's `acoustics`, NSWP 1150: none in the open playground, a long tail in the
+     cathedral). How far a singer is heard is the place's to say too, so a choir fills a hall to its back row and does
+     not carry across an open yard. The agents session is building it on its second-stage branch.
+5. "also can we have more slight diferences in their movements based on their notes they are singing? So if they are
+   singing a higher or louder note the move in a way that a human would. Also we need some arm movement. What do you
+   recomend? It should be driven by the performance. Not scripted"
+   - Built on the agents session's second-stage branch as its own recommendation (each singer's expression and arms
+     from its own notes); he has not yet said he likes it. His to see.
+
+He also said "yes run npm ci" there, to the agents session's question after the flipped bit of the same day
+(`docs/fleet.md`, rule 19).
 
 ## It waits on
 
