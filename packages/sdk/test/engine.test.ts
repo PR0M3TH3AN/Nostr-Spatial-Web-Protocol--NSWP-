@@ -60,7 +60,7 @@ describe("what another engine takes from the kit", () => {
     // The script hands it on, and says it changed what its functions give.
     const engine = await import("../src/engine.js");
     expect(typeof engine.gate).toBe("function");
-    expect(engine.VERSION).toBe(21);
+    expect(engine.VERSION).toBe(22);
   });
 
   it("has the Godot addon take the gate from the kit's script, and open it outside a browser only in the editor", () => {
@@ -206,17 +206,40 @@ describe("crossing into a world made in another engine", () => {
       engine.ready();
       engine.failed("no");
     }).not.toThrow();
-    expect(engine.VERSION).toBe(21);
+    expect(engine.VERSION).toBe(22);
   });
   it("says a round is being played, as text, and the Godot addon says it through the kit's script", async () => {
     const engine = await import("../src/engine.js");
     expect(typeof engine.playing).toBe("function");
     // Before there is a menu, nothing to step aside: nothing throws.
     expect(() => [engine.playing("1"), engine.playing("0"), engine.playing(true), engine.playing("nonsense")]).not.toThrow();
-    expect(engine.VERSION).toBe(21);
+    expect(engine.VERSION).toBe(22);
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func set_playing\(on: bool\) -> void:$/m);
     expect(addon).toContain(`_js.playing("1" if on else "0")`);
+  });
+  it("says what a press does by the kit's one rule (`pressOf`), measuring a door from the head over the floor, and Godot asks it", async () => {
+    const engine = await import("../src/engine.js");
+    const ask = (o: unknown) => JSON.parse(engine.press(JSON.stringify(o)));
+    // A door 2 m off goes through; 7 m off is walked towards; up and down don't count.
+    expect(ask({ way: "click", from: [0, 1.6, 0], hit: { door: { door: 3, at: [0, 0, -2] }, floor: true } })).toEqual({ does: "door", door: 3 });
+    expect(ask({ way: "click", from: [0, 1.6, 0], hit: { door: { door: 3, at: [0, 9, -7] }, floor: true } })).toEqual({ does: "towards-door", door: 3 });
+    expect(ask({ way: "trigger", from: [0, 1.6, 0], hit: { door: { door: 0, far: 7 }, item: { hand: true } } })).toEqual({ does: "item" });
+    expect(ask({ way: "use", from: [0, 1.6, 0], hit: { door: { door: 0, at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
+    // What it can't read is nothing: no way, a door with no number or no distance, a meaning it doesn't know.
+    expect(ask({ way: "poke", hit: { door: { door: 0, far: 1 } } })).toEqual({ does: "nothing" });
+    expect(ask({ way: "click", hit: { door: { at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
+    expect(ask({ way: "click", hit: { door: { door: 0, at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
+    expect(ask({ way: "click", from: [0, 0, 0], hit: { meant: { meaning: "wave", at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
+    expect(JSON.parse(engine.press("not json"))).toEqual({ does: "nothing" });
+    expect(engine.VERSION).toBe(22);
+    // Godot asks it for a tap, for lighting, for "use" and for a headset's trigger, and measures nothing itself.
+    const addon = godot("nswp.gd");
+    expect(addon).toMatch(/^func press\(way: String, hit: Dictionary, from: Vector3\) -> Dictionary:$/m);
+    expect(addon).toContain("_js.press(JSON.stringify(");
+    const visitor = godot("nswp_visitor.gd");
+    expect(visitor).not.toContain("_in_reach");
+    expect(visitor.match(/_press_on\("(click|use|trigger)"/g)?.length).toBeGreaterThanOrEqual(4);
   });
   it("says what of the view the kit's menu covers, and the boxes it draws, as text: nothing before there is a menu", async () => {
     const engine = await import("../src/engine.js");
@@ -224,7 +247,7 @@ describe("crossing into a world made in another engine", () => {
     expect(typeof engine.bounds).toBe("function");
     expect(JSON.parse(engine.cover())).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
     expect(JSON.parse(engine.bounds())).toEqual([]);
-    expect(engine.VERSION).toBe(21);
+    expect(engine.VERSION).toBe(22);
     // The Godot addon takes both from the kit's script, and has an answer outside a browser too.
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func cover\(\) -> Dictionary:$/m);

@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One rule decides every press: `pressOf(way, hit)`** (@nswp/core; docs/controls-kit.md, "How a door is opened"; docs/backlog/door-presses-and-the-dart-gun.md). The owner: "doors cant be clicked on unless closer. These things need to be really consistent across all worlds."
+  - A page hands over what its ray met, and the kit says what the press does, in one order: a panel, a meant thing, the held thing's first press, someone, a door within `PRESS.doorReach`, a shut gate within reach, a door beyond reach (towards it), the floor. "use" is a panel, then someone, then nothing.
+  - `PRESS` (`doorReach` 3.05, `meanReach` 2, `tapMs` 320) holds the numbers; `DOOR_REACH`, `MEAN_REACH` and `TAP_MS` are still exported. `floorFar` is the one way to measure, and `doorLit` says when a door lights.
+  - A hit the page doesn't name is nothing, so a page that forgets to mark a door fails shut.
+  - Our worlds' page asks it for a click, a tap, "use" and a headset's trigger. A headset's trigger on a far door now jumps towards it, landing just inside reach, where it used to step to the floor under the ray. And a shut gate within reach now comes before a far door on a flat screen too.
+  - The engine script answers `NSWP.press` (engine VERSION 22), and `NSWP.itemTap` by the same rule. Godot asks it for a tap, for lighting a door, for "use" and for each hand's trigger, and measures nothing itself (`_in_reach` is gone).
+  - **A fault fixed:** a press on a hall door beyond reach threw a TypeError in our worlds' page (`gates[any]`, where the number was into every door, a hall's included), so the walk towards it never happened.
+
 - **The engine script is built only where its module paths are the repository's own** (`scripts/build-engine.mjs`, `scripts/engine-paths.mjs`). A checkout whose node_modules linked into another checkout wrote that machine's paths into 70 of its comment lines (`// ../../../../home/…/.claude/worktrees/…/node_modules/…`). Now the build refuses to write, and `--check` fails, where any module path reaches above the repository, into a home or temporary folder, onto a drive or into a worktree. A test holds the committed script and its Godot copy to it.
 - **A "no answer" from the relays is kept, held and let go slowly: nothing asks again from inside a draw** (`NO_ANSWER_HOLD`; docs/controls-kit.md). The owner's Cyberspace hitched the whole machine after a couple of minutes, with a relay refusing.
   - **Items:** an item not found used to be forgotten at once, so every draw of "Your look" (every 400 ms) asked the relays again for each of twelve hats. Now its "not found" is held: 30 s, doubled each time, at most 10 min (`ITEM_ASK_AGAIN.hold`). Its own two tries after 5 s and 10 s are as before. "Look again" in the Bag asks afresh (`lookAgain`).

@@ -71,6 +71,7 @@ var NSWP = (() => {
     play: () => play,
     playing: () => roundPlaying,
     presence: () => presence2,
+    press: () => press,
     previewFaces: () => previewFaces,
     previewViews: () => previewViews,
     ready: () => ready,
@@ -6881,8 +6882,8 @@ ${roomName}`)));
   function pickEntryPlace(places, others = [], canStand = () => true) {
     if (!places.length)
       return -1;
-    const near = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
-    const standing = places.map((p, i) => ({ i, room: near(p), ok: safe(canStand, p) })).filter((p) => p.ok);
+    const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+    const standing = places.map((p, i) => ({ i, room: near2(p), ok: safe(canStand, p) })).filter((p) => p.ok);
     if (!standing.length)
       return 0;
     const clear = standing.find((p) => p.room >= ENTRY_CLEAR);
@@ -8211,8 +8212,8 @@ ${roomName}`)));
     if (data.settings !== void 0)
       return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
     if (data.press !== void 0) {
-      const press = id(data.press);
-      if (!press)
+      const press2 = id(data.press);
+      if (!press2)
         return null;
       if (data.file !== void 0) {
         if (data.field !== void 0)
@@ -8222,13 +8223,13 @@ ${roomName}`)));
         if (!file || !kind)
           return null;
         const name = menuFileName(file.name);
-        return { what: "press", press, file, kind, ...name ? { name } : {} };
+        return { what: "press", press: press2, file, kind, ...name ? { name } : {} };
       }
       if (data.field === void 0)
-        return { what: "press", press };
+        return { what: "press", press: press2 };
       if (typeof data.field !== "string" || data.field.length > MENU_LIMITS.field * 4 || UNSEEN_BUT_LINES.test(data.field) || count(data.field) > MENU_LIMITS.field)
         return null;
-      return { what: "press", press, field: data.field };
+      return { what: "press", press: press2, field: data.field };
     }
     if (typeof data.open === "boolean") {
       const tab = data.open && data.tab !== void 0 ? id(data.tab) : null;
@@ -8607,8 +8608,8 @@ ${roomName}`)));
         bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
     });
     const does = object("does", o.does);
-    for (const press of ["use", "second"])
-      cut(`does.${press}`, does[press], ITEM_LIMITS.label);
+    for (const press2 of ["use", "second"])
+      cut(`does.${press2}`, does[press2], ITEM_LIMITS.label);
     if (o.aim !== void 0) {
       const a = o.aim;
       if (!isObject2(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1))
@@ -8737,10 +8738,10 @@ ${roomName}`)));
         return null;
       tags.push(["effect", e.of, e.state, String(-e.take)]);
     }
-    for (const press of ["use", "second"]) {
-      const label = cleanLine(o.does?.[press] ?? "", ITEM_LIMITS.label);
+    for (const press2 of ["use", "second"]) {
+      const label = cleanLine(o.does?.[press2] ?? "", ITEM_LIMITS.label);
       if (label)
-        tags.push(["does", press, label]);
+        tags.push(["does", press2, label]);
     }
     if (o.aim) {
       const ok = Array.isArray(o.aim.at) && o.aim.at.length === 3 && o.aim.at.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres) && typeof o.aim.zoom === "number" && o.aim.zoom > 0 && o.aim.zoom <= 1;
@@ -10124,6 +10125,52 @@ postMessage({ t: "started" });
     });
   }
 
+  // packages/core/dist/press.js
+  var PRESS = {
+    /**
+     * How near a visitor must be to choose a door from where they stand: ten feet. Further off, a door is not lit when
+     * pointed at, and a press on it is a few steps towards it. Walking into a doorway always goes through.
+     */
+    doorReach: 3.05,
+    /** How near a thing a world gave a meaning must be for a press to mean it at once: further off, it is walked to first. `fire` reaches anything in view. */
+    meanReach: 2,
+    /** A press shorter than this is a tap, and may be the held thing's; one held longer is the visitor walking, choosing someone or going through a door. */
+    tapMs: 320
+  };
+  var near = (far, reach) => typeof far === "number" && Number.isFinite(far) && far >= 0 && far <= reach;
+  var isDoor = (d) => !!d && typeof d === "object" && Number.isInteger(d.door) && d.door >= 0 && typeof d.far === "number";
+  function pressOf(way, hit) {
+    const h = hit && typeof hit === "object" ? hit : {};
+    if (h.panel === true)
+      return { does: "panel" };
+    if (way === "use")
+      return h.person === true ? { does: "person" } : { does: "nothing" };
+    if ((way === "click" || way === "touch") && h.meant && typeof h.meant.meaning === "string") {
+      return { does: "mean", walk: h.meant.meaning !== "fire" && !near(h.meant.far, PRESS.meanReach) };
+    }
+    if (h.item) {
+      if (way === "click" && (typeof h.item.heldMs !== "number" || h.item.heldMs < PRESS.tapMs))
+        return { does: "item" };
+      if (way === "trigger" && h.item.hand === true)
+        return { does: "item" };
+    }
+    if (h.person === true)
+      return { does: "person" };
+    const door2 = isDoor(h.door) ? h.door : null;
+    if (door2 && near(door2.far, PRESS.doorReach))
+      return { does: "door", door: door2.door };
+    if (h.gate && near(h.gate.far, PRESS.doorReach))
+      return { does: "gate" };
+    if (door2)
+      return { does: "towards-door", door: door2.door };
+    if (h.floor === true)
+      return { does: "floor" };
+    return { does: "nothing" };
+  }
+  function floorFar(from, to) {
+    return Math.hypot(to.x - from.x, to.z - from.z);
+  }
+
   // packages/sdk/src/ui/theme.ts
   var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
   var UI_PRESETS = [
@@ -11160,7 +11207,7 @@ postMessage({ t: "started" });
     let looked = false;
     const nameOf = (pubkey) => profiles.get(pubkey)?.name || shortNpub(pubkey);
     const say3 = (text2) => controls2.say(text2);
-    const press = (pubkey, name, adding) => {
+    const press2 = (pubkey, name, adding) => {
       const now = async () => {
         const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
         say3(done.said);
@@ -11190,7 +11237,7 @@ postMessage({ t: "started" });
       if (key === me) return say3("That is your own key.");
       chosen = key;
       await profiles.fetch([key], { fresh: true });
-      press(key, nameOf(key), true);
+      press2(key, nameOf(key), true);
     };
     const refresh = () => {
       for (const id2 of shown5) controls2.remove(id2);
@@ -11264,7 +11311,7 @@ postMessage({ t: "started" });
       if (chosen) {
         const them = chosen;
         const following = follows.includes(them);
-        add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press(them, nameOf(them), !following) });
+        add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press2(them, nameOf(them), !following) });
         add(...opts.more?.({ pubkey: them, name: nameOf(them) }) ?? []);
       }
       const named2 = follows.filter((k) => profiles.get(k)?.name).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
@@ -11316,7 +11363,7 @@ postMessage({ t: "started" });
         void profiles.fetch([pubkey], { fresh: true });
         refresh();
       },
-      press,
+      press: press2,
       profiles
     };
   }
@@ -15521,7 +15568,7 @@ postMessage({ t: "started" });
     const section = opts.section ?? "travel";
     const signIn2 = opts.signIn ?? (() => controls2.run("signer"));
     let saidFor = "";
-    const press = (listing) => {
+    const press2 = (listing) => {
       const offer = gate2.offers.find((o) => o.listing === listing) ?? gate2.offers[0];
       if (gate2.signedIn && guestHere(controls2)) return signInFirst(controls2, "Sign in to buy.");
       if (!gate2.signedIn) {
@@ -15565,7 +15612,7 @@ postMessage({ t: "started" });
           return gate2.signedIn ? "Ask again what this costs" : "Sign in, to show what you hold";
         },
         hidden: () => !showing2() || !offer() && (i > 0 || gate2.offers.length > 0),
-        act: () => press(offer()?.listing)
+        act: () => press2(offer()?.listing)
       });
     }
     const refresh = () => {
@@ -15580,7 +15627,7 @@ postMessage({ t: "started" });
     gate2.onChange(refresh);
     refresh();
     addOwnersScreen(controls2, gate2, opts);
-    return { refresh, press };
+    return { refresh, press: press2 };
   }
   var SCREEN_MOST = 40;
   function addOwnersScreen(controls2, gate2, opts) {
@@ -15874,6 +15921,7 @@ postMessage({ t: "started" });
 
   // packages/sdk/src/means.ts
   var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+  var MEAN_REACH = PRESS.meanReach;
   var MEANT_THINGS_MOST = 200;
   var ctrlCrouching = /* @__PURE__ */ new Set();
   var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
@@ -16960,7 +17008,7 @@ ${e.o.says}`;
   var PORTAL_HEIGHT = 2.1;
   var PORTAL_SPRING = PORTAL_HEIGHT - PORTAL_WIDTH / 2;
   var PORTAL_SIGN_HEIGHT = PORTAL_HEIGHT + 0.72;
-  var DOOR_REACH = 3.05;
+  var DOOR_REACH = PRESS.doorReach;
   var DOOR_SPACING = 2.5;
 
   // packages/sdk/src/file-store.ts
@@ -17214,10 +17262,10 @@ ${e.o.says}`;
   }
   function musicFade(metres) {
     if (!(metres >= 0)) return 0;
-    const near = 2;
-    if (metres <= near) return 1;
+    const near2 = 2;
+    if (metres <= near2) return 1;
     if (metres >= MUSIC_RANGE) return 0;
-    const t = (metres - near) / (MUSIC_RANGE - near);
+    const t = (metres - near2) / (MUSIC_RANGE - near2);
     return (1 - t) * (1 - t);
   }
   function seeded(seed) {
@@ -25059,23 +25107,23 @@ ${word}`;
     	 * @param {boolean} [reversedDepth=false] - Whether to use a reversed depth.
     	 * @return {Matrix4} A reference to this matrix.
     	 */
-    makePerspective(left, right, top, bottom, near, far, coordinateSystem = WebGLCoordinateSystem, reversedDepth = false) {
+    makePerspective(left, right, top, bottom, near2, far, coordinateSystem = WebGLCoordinateSystem, reversedDepth = false) {
       const te = this.elements;
-      const x = 2 * near / (right - left);
-      const y = 2 * near / (top - bottom);
+      const x = 2 * near2 / (right - left);
+      const y = 2 * near2 / (top - bottom);
       const a = (right + left) / (right - left);
       const b = (top + bottom) / (top - bottom);
       let c, d;
       if (reversedDepth) {
-        c = near / (far - near);
-        d = far * near / (far - near);
+        c = near2 / (far - near2);
+        d = far * near2 / (far - near2);
       } else {
         if (coordinateSystem === WebGLCoordinateSystem) {
-          c = -(far + near) / (far - near);
-          d = -2 * far * near / (far - near);
+          c = -(far + near2) / (far - near2);
+          d = -2 * far * near2 / (far - near2);
         } else if (coordinateSystem === WebGPUCoordinateSystem) {
-          c = -far / (far - near);
-          d = -far * near / (far - near);
+          c = -far / (far - near2);
+          d = -far * near2 / (far - near2);
         } else {
           throw new Error("THREE.Matrix4.makePerspective(): Invalid coordinate system: " + coordinateSystem);
         }
@@ -25112,7 +25160,7 @@ ${word}`;
     	 * @param {boolean} [reversedDepth=false] - Whether to use a reversed depth.
     	 * @return {Matrix4} A reference to this matrix.
     	 */
-    makeOrthographic(left, right, top, bottom, near, far, coordinateSystem = WebGLCoordinateSystem, reversedDepth = false) {
+    makeOrthographic(left, right, top, bottom, near2, far, coordinateSystem = WebGLCoordinateSystem, reversedDepth = false) {
       const te = this.elements;
       const x = 2 / (right - left);
       const y = 2 / (top - bottom);
@@ -25120,15 +25168,15 @@ ${word}`;
       const b = -(top + bottom) / (top - bottom);
       let c, d;
       if (reversedDepth) {
-        c = 1 / (far - near);
-        d = far / (far - near);
+        c = 1 / (far - near2);
+        d = far / (far - near2);
       } else {
         if (coordinateSystem === WebGLCoordinateSystem) {
-          c = -2 / (far - near);
-          d = -(far + near) / (far - near);
+          c = -2 / (far - near2);
+          d = -(far + near2) / (far - near2);
         } else if (coordinateSystem === WebGPUCoordinateSystem) {
-          c = -1 / (far - near);
-          d = -near / (far - near);
+          c = -1 / (far - near2);
+          d = -near2 / (far - near2);
         } else {
           throw new Error("THREE.Matrix4.makeOrthographic(): Invalid coordinate system: " + coordinateSystem);
         }
@@ -37263,13 +37311,13 @@ ${word}`;
      * @param {number} [near=0.1] - The camera's near plane.
      * @param {number} [far=2000] - The camera's far plane.
      */
-    constructor(fov2 = 50, aspect2 = 1, near = 0.1, far = 2e3) {
+    constructor(fov2 = 50, aspect2 = 1, near2 = 0.1, far = 2e3) {
       super();
       this.isPerspectiveCamera = true;
       this.type = "PerspectiveCamera";
       this.fov = fov2;
       this.zoom = 1;
-      this.near = near;
+      this.near = near2;
       this.far = far;
       this.focus = 10;
       this.aspect = aspect2;
@@ -37446,8 +37494,8 @@ ${word}`;
      * camera properties.
      */
     updateProjectionMatrix() {
-      const near = this.near;
-      let top = near * Math.tan(DEG2RAD * 0.5 * this.fov) / this.zoom;
+      const near2 = this.near;
+      let top = near2 * Math.tan(DEG2RAD * 0.5 * this.fov) / this.zoom;
       let height = 2 * top;
       let width = this.aspect * height;
       let left = -0.5 * width;
@@ -37460,8 +37508,8 @@ ${word}`;
         height *= view2.height / fullHeight;
       }
       const skew = this.filmOffset;
-      if (skew !== 0) left += near * skew / this.getFilmWidth();
-      this.projectionMatrix.makePerspective(left, left + width, top, top - height, near, this.far, this.coordinateSystem, this.reversedDepth);
+      if (skew !== 0) left += near2 * skew / this.getFilmWidth();
+      this.projectionMatrix.makePerspective(left, left + width, top, top - height, near2, this.far, this.coordinateSystem, this.reversedDepth);
       this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
     }
     toJSON(meta) {
@@ -37652,7 +37700,7 @@ ${word}`;
      * @param {number} [near=0.1] - The camera's near plane.
      * @param {number} [far=2000] - The camera's far plane.
      */
-    constructor(left = -1, right = 1, top = 1, bottom = -1, near = 0.1, far = 2e3) {
+    constructor(left = -1, right = 1, top = 1, bottom = -1, near2 = 0.1, far = 2e3) {
       super();
       this.isOrthographicCamera = true;
       this.type = "OrthographicCamera";
@@ -37662,7 +37710,7 @@ ${word}`;
       this.right = right;
       this.top = top;
       this.bottom = bottom;
-      this.near = near;
+      this.near = near2;
       this.far = far;
       this.updateProjectionMatrix();
     }
@@ -37967,28 +38015,28 @@ ${word}`;
      * @param {number} far - The camera's far plane.
      * @param {WebGLCubeRenderTarget} renderTarget - The cube render target.
      */
-    constructor(near, far, renderTarget) {
+    constructor(near2, far, renderTarget) {
       super();
       this.type = "CubeCamera";
       this.renderTarget = renderTarget;
       this.coordinateSystem = null;
       this.activeMipmapLevel = 0;
-      const cameraPX = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraPX = new PerspectiveCamera(fov, aspect, near2, far);
       cameraPX.layers = this.layers;
       this.add(cameraPX);
-      const cameraNX = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraNX = new PerspectiveCamera(fov, aspect, near2, far);
       cameraNX.layers = this.layers;
       this.add(cameraNX);
-      const cameraPY = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraPY = new PerspectiveCamera(fov, aspect, near2, far);
       cameraPY.layers = this.layers;
       this.add(cameraPY);
-      const cameraNY = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraNY = new PerspectiveCamera(fov, aspect, near2, far);
       cameraNY.layers = this.layers;
       this.add(cameraNY);
-      const cameraPZ = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraPZ = new PerspectiveCamera(fov, aspect, near2, far);
       cameraPZ.layers = this.layers;
       this.add(cameraPZ);
-      const cameraNZ = new PerspectiveCamera(fov, aspect, near, far);
+      const cameraNZ = new PerspectiveCamera(fov, aspect, near2, far);
       cameraNZ.layers = this.layers;
       this.add(cameraNZ);
     }
@@ -40431,9 +40479,9 @@ ${word}`;
      * @param {number} [near=0] - All results returned are further away than near. Near can't be negative.
      * @param {number} [far=Infinity] - All results returned are closer than far. Far can't be lower than near.
      */
-    constructor(origin, direction, near = 0, far = Infinity) {
+    constructor(origin, direction, near2 = 0, far = Infinity) {
       this.ray = new Ray(origin, direction);
-      this.near = near;
+      this.near = near2;
       this.far = far;
       this.camera = null;
       this.layers = new Layers();
@@ -42540,7 +42588,7 @@ ${word}`;
      * @param {Vector3} [options.position=origin] - The position of the internal cube camera that renders the scene.
      * @return {WebGLCubeRenderTarget} The resulting PMREM.
      */
-    fromScene(scene, sigma = 0, near = 0.1, far = 100, options = {}) {
+    fromScene(scene, sigma = 0, near2 = 0.1, far = 100, options = {}) {
       const {
         size = 256,
         position = _origin
@@ -42562,7 +42610,7 @@ ${word}`;
       renderer.autoClearDepth = true;
       renderer.autoClearStencil = true;
       if (background === null) scene.background = renderer.getClearColor(_clearColor);
-      const cubeCamera = new CubeCamera(near, far, sourceTarget);
+      const cubeCamera = new CubeCamera(near2, far, sourceTarget);
       cubeCamera.position.copy(position);
       cubeCamera.update(renderer, scene);
       renderer.autoClear = autoClear;
@@ -56220,7 +56268,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   }
   function inPalette(look, palette) {
     const colours = palette.map((c) => new Color(c));
-    const near = (hex) => {
+    const near2 = (hex) => {
       const c = new Color(hex);
       let best = colours[0] ?? c;
       let far = Infinity;
@@ -56230,7 +56278,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       }
       return `#${best.getHexString()}`;
     };
-    return { ...look, color: near(look.color), accent: near(look.accent), light: near(look.light) };
+    return { ...look, color: near2(look.color), accent: near2(look.accent), light: near2(look.light) };
   }
   var plainPicture = null;
   function docentPlainPicture() {
@@ -57637,23 +57685,23 @@ if (fuv.x <= 1.0) {
     const half = Math.tan(view2.fov * Math.PI / 360);
     const at = placeInView(view2, hold, size);
     const shown5 = shownSize(size, hold.turn);
-    const near = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
-    const w = shown5.wide / (2 * near * half * view2.aspect);
-    const h = shown5.tall / (2 * near * half);
+    const near2 = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
+    const w = shown5.wide / (2 * near2 * half * view2.aspect);
+    const h = shown5.tall / (2 * near2 * half);
     return { left: hold.across - w / 2, top: hold.down - h / 2, right: hold.across + w / 2, foot: hold.down + h / 2 };
   }
   var HELD_CLEAR = 8;
   function clearOf(view2, hold, size, covers) {
     const { width, height } = view2;
-    const near = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
-    if (!near.length || width <= 0 || height <= 0) return hold;
+    const near2 = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
+    if (!near2.length || width <= 0 || height <= 0) return hold;
     const box = (h) => {
       const b2 = heldBox(view2, h, size);
       return { left: b2.left * width, top: b2.top * height, right: b2.right * width, foot: Math.min(b2.foot * height, height) };
     };
     const meets = (h) => {
       const b2 = box(h);
-      return near.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
+      return near2.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
     };
     let inTheWay = meets(hold);
     if (!inTheWay.length) return hold;
@@ -60990,16 +61038,16 @@ if (fuv.x <= 1.0) {
         const docents = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
-          const near = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
-          for (const m of a.materials) m.material.opacity = m.opacity * near;
-          a.near = near;
+          const near2 = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+          for (const m of a.materials) m.material.opacity = m.opacity * near2;
+          a.near = near2;
           a.materials[0].material.tick?.(performance.now() / 1e3);
           if (a.beam?.visible && performance.now() > (a.beamUntil ?? 0)) a.beam.visible = false;
           if (a.bubble) {
             const t = performance.now();
             if (t > (a.bubbleUntil ?? 0)) dropBubble(a);
             else {
-              a.bubble.material.opacity = near * Math.min(1, (t - (a.bubbleFrom ?? t)) / 160, ((a.bubbleUntil ?? t) - t) / 600);
+              a.bubble.material.opacity = near2 * Math.min(1, (t - (a.bubbleFrom ?? t)) / 160, ((a.bubbleUntil ?? t) - t) / 600);
               a.bubble.position.y = (a.picture ? 0.78 : 0.5) + (a.lift ?? 0);
             }
           }
@@ -61013,7 +61061,7 @@ if (fuv.x <= 1.0) {
           if (a.model) {
             a.model.position.set(a.head.position.x, a.head.position.y - STANDING_EYES, a.head.position.z);
             a.model.rotation.set(0, euler.y, 0);
-            a.model.visible = near > 0.5;
+            a.model.visible = near2 > 0.5;
           }
           const hands2 = [a.target.left, a.target.right];
           hands2.forEach((t, i) => {
@@ -62886,14 +62934,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       picker.click();
       return true;
     };
-    const press = (item) => item.kind === "file" ? fileRow(item) : controls2.run(item.id);
+    const press2 = (item) => item.kind === "file" ? fileRow(item) : controls2.run(item.id);
     const copyRow = (item) => {
       const text2 = item.copy ?? "";
       void (text2 && navigator.clipboard ? navigator.clipboard.writeText(text2) : Promise.reject(new Error("nothing to copy with"))).then(
         () => controls2.say("Copied."),
         () => controls2.say(text2 ? `It couldn't be copied here. It is: ${text2}`.slice(0, 200) : "There is nothing to copy.")
       );
-      press(item);
+      press2(item);
     };
     const fields = /* @__PURE__ */ new Map();
     const typingNow = () => {
@@ -63570,7 +63618,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               el("kbd", { class: "num mono" }, item.key)
             );
             b.style.setProperty("--i", String(i));
-            b.addEventListener("click", () => press(item));
+            b.addEventListener("click", () => press2(item));
             return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
           }),
           ...view2.pins.length && view2.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
@@ -63631,7 +63679,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const drawSwatch = (item) => {
         const b = el("button", { class: "swatch", type: "button", "aria-label": item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
         b.style.setProperty("--c", item.color);
-        b.addEventListener("click", () => press(item));
+        b.addEventListener("click", () => press2(item));
         return b;
       };
       const drawTile = (item) => {
@@ -63650,7 +63698,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           el("span", {}, item.label),
           ...item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []
         );
-        b.addEventListener("click", () => press(item));
+        b.addEventListener("click", () => press2(item));
         return b;
       };
       const drawRow = (item) => {
@@ -63662,7 +63710,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
           item.key ? el("kbd", { class: "mono" }, item.key) : null
         );
-        b.addEventListener("click", () => item.kind === "copy" ? copyRow(item) : press(item));
+        b.addEventListener("click", () => item.kind === "copy" ? copyRow(item) : press2(item));
         return b;
       };
       const drawFile = (item, whose) => el("div", { class: "takes" }, drawRow(item), whose ? el("p", { class: "to" }, `The file you choose goes to ${whose}.`) : null);
@@ -63851,7 +63899,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (key === "menu") return void (view2.keys.menu && view2.presence !== "hidden" && setOpen2(!open3));
       if (!/^[1-9]$/.test(key) || !view2.keys.hotbar || view2.presence !== "full") return;
       const item = view2.hotbar.find((i) => i.key === key);
-      if (item) return void press(item);
+      if (item) return void press2(item);
       const pin = view2.pins.find((p) => p.key && p.key === key);
       if (pin) openPin(pin.id);
     };
@@ -63874,7 +63922,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       if (chatOnly || !view2.keys.hotbar || view2.presence !== "full") return;
       const item = view2.hotbar.find((i) => i.key === e.key);
-      if (item) return press(item);
+      if (item) return press2(item);
       const pin = view2.pins.find((p) => p.key && p.key === e.key);
       if (pin) openPin(pin.id);
     };
@@ -64224,9 +64272,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       hidden: () => portal.airlockFor() === null,
       act: () => tell({ type: atHome ? "doors" : "home" })
     });
-    const backOffer = (o2, press) => {
+    const backOffer = (o2, press2) => {
       headsetOffer?.remove();
-      headsetOffer = offerHeadset(c.view().title || "this world", press, () => {
+      headsetOffer = offerHeadset(c.view().title || "this world", press2, () => {
         headsetOffer?.remove();
         headsetOffer = null;
       }, o2);
@@ -67098,7 +67146,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const pad = root.querySelector(".pad");
     const first = root.querySelector(".first");
     const second2 = root.querySelector(".second");
-    const press = (button, act) => {
+    const press2 = (button, act) => {
       button.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -67111,8 +67159,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
       button.addEventListener("contextmenu", (e) => e.preventDefault());
     };
-    press(first, () => o.use());
-    press(second2, () => o.second());
+    press2(first, () => o.use());
+    press2(second2, () => o.second());
     let showing2 = { side: "" };
     let attached = false;
     return {
@@ -67157,7 +67205,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/item-controls.ts
-  var TAP_MS = 320;
+  var TAP_MS = PRESS.tapMs;
   function addItemControls(controls2, o) {
     let shown5 = "";
     let menuOpen = false;
@@ -67421,12 +67469,43 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function model(sha) {
     return typeof sha === "string" ? models.get(sha) ?? "" : "";
   }
-  function itemTap(press) {
-    const p = read3(press);
+  function itemTap(press2) {
+    const p = read3(press2);
     const from = three(p.from);
     const dir = three(p.dir);
     if (!on || !from || !dir) return false;
-    return on.presses.tap({ origin: new Vector3().fromArray(from), direction: new Vector3().fromArray(dir).normalize() }, num4(p.heldMs, 0));
+    const heldMs = num4(p.heldMs, 0);
+    if (pressOf(p.way === "touch" ? "touch" : "click", on.play.does?.use ? { item: { heldMs } } : {}).does !== "item") return false;
+    return on.presses.tap({ origin: new Vector3().fromArray(from), direction: new Vector3().fromArray(dir).normalize() }, heldMs);
+  }
+  function press(json) {
+    const p = read3(json);
+    const way = ["click", "touch", "trigger", "use"].find((w) => w === p.way);
+    if (!way) return JSON.stringify({ does: "nothing" });
+    const from = three(p.from);
+    const h = p.hit && typeof p.hit === "object" ? p.hit : {};
+    const farOf = (o) => {
+      const r = o && typeof o === "object" ? o : null;
+      if (!r) return null;
+      if (typeof r.far === "number" && Number.isFinite(r.far)) return r.far;
+      const at = three(r.at);
+      return at && from ? floorFar({ x: from[0], z: from[2] }, { x: at[0], z: at[2] }) : null;
+    };
+    const hit = {};
+    if (h.panel === true) hit.panel = true;
+    if (h.person === true) hit.person = true;
+    if (h.floor === true) hit.floor = true;
+    const meant = h.meant;
+    const meantFar = farOf(meant);
+    if (meant && isMeaning(meant.meaning) && meantFar !== null) hit.meant = { meaning: meant.meaning, far: meantFar };
+    const item = h.item;
+    if (item && typeof item === "object") hit.item = { ...typeof item.heldMs === "number" ? { heldMs: item.heldMs } : {}, ...item.hand === true ? { hand: true } : {} };
+    const door2 = h.door;
+    const doorFar = farOf(door2);
+    if (door2 && Number.isInteger(door2.door) && door2.door >= 0 && doorFar !== null) hit.door = { door: door2.door, far: doorFar };
+    const gateFar = farOf(h.gate);
+    if (gateFar !== null) hit.gate = { far: gateFar };
+    return JSON.stringify(pressOf(way, hit));
   }
   function itemUse(toward) {
     if (!on?.play.does?.use) return false;
@@ -69110,7 +69189,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 21;
+  var VERSION = 22;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
