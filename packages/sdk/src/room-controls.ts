@@ -1148,7 +1148,7 @@ export function addRoomControls(
     /* no storage */
   }
   refresh();
-  const carried = opts.arrived?.joined ? { mic: !!opts.arrived.mic, from: "there" as const } : kept ? { mic: kept === "mic", from: "refresh" as const } : null;
+  const carried = carriedOver(opts.arrived, kept);
   // A private room is entered by its link, never by a hint: arriving joined means the open room, and a visitor
   // holding an invitation who wasn't in the room is still asked.
   if (carried && (carried.from === "refresh" || !invited)) {
@@ -1157,13 +1157,12 @@ export function addRoomControls(
       try {
         await presence.join(carried.from === "refresh" ? invited : null);
         const heard = carried.mic ? await microphone() : false;
+        if (heard) refresh();
         // Joining can be done before the page has finished coming up. Words said then are words nobody reads, so
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(
-          `You are still in the room${carried.from === "there" ? ", as you were where you came from" : ""}: others here can see you${heard ? " and hear you" : ""}.${carried.mic && !heard ? " Your microphone is off here: the browser didn't allow it." : ""} Leave is where Join was.`,
-        );
+        tell(carriedWords(carried, heard));
       } catch (err) {
         tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
@@ -1179,6 +1178,32 @@ export function addRoomControls(
     messaging,
     travelling: () => ({ joined: !!presence.session && !presence.roomName, mic: !!presence.session && !presence.roomName && presence.micOn, blocked: presence.newlyBlocked() }),
   };
+}
+
+/** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
+export interface Carried {
+  from: "there" | "refresh";
+  /** Their microphone is opened here at once: only on a refresh of this page, as this page kept it. */
+  mic: boolean;
+  /** Their microphone is offered here, one press away (Mic, beside Leave), and not opened. */
+  offerMic?: boolean;
+}
+
+/**
+ * Whether a visitor arrives still among people (protocol/02-doors.md, "Staying joined"). Coming from another world, they
+ * join the open room, and a microphone is offered, one press away, never opened. A refresh of this page keeps what
+ * this page kept for the tab, their own microphone included.
+ */
+export function carriedOver(arrived: { joined?: boolean; mic?: boolean } | null | undefined, kept: string | null): Carried | null {
+  if (arrived?.joined) return { from: "there", mic: false, ...(arrived.mic === true ? { offerMic: true } : {}) };
+  return kept ? { from: "refresh", mic: kept === "mic" } : null;
+}
+
+/** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
+export function carriedWords(carried: Carried, heard: boolean): string {
+  const there = carried.from === "there" ? ", as you were where you came from" : "";
+  if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
+  return `You are still in the room${there}: others here can see you.${carried.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
 }
 
 /**

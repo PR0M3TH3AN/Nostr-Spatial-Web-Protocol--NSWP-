@@ -16712,7 +16712,7 @@ ${e.o.says}`;
     return { fraction, words: words2 };
   }
   var hubs = /* @__PURE__ */ new WeakMap();
-  var BAR_FIRST = ["main", "home", "go-home", "room-join"];
+  var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
   function barInOrder(keys) {
     const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
     const hand = keys.filter((k) => k.lead);
@@ -69030,18 +69030,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     } catch {
     }
     refresh();
-    const carried2 = opts.arrived?.joined ? { mic: !!opts.arrived.mic, from: "there" } : kept2 ? { mic: kept2 === "mic", from: "refresh" } : null;
+    const carried2 = carriedOver(opts.arrived, kept2);
     if (carried2 && (carried2.from === "refresh" || !invited)) {
       busy = true;
       void (async () => {
         try {
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const heard = carried2.mic ? await microphone() : false;
+          if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(
-            `You are still in the room${carried2.from === "there" ? ", as you were where you came from" : ""}: others here can see you${heard ? " and hear you" : ""}.${carried2.mic && !heard ? " Your microphone is off here: the browser didn't allow it." : ""} Leave is where Join was.`
-          );
+          tell2(carriedWords(carried2, heard));
         } catch (err) {
           tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
@@ -69056,6 +69055,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       messaging,
       travelling: () => ({ joined: !!presence3.session && !presence3.roomName, mic: !!presence3.session && !presence3.roomName && presence3.micOn, blocked: presence3.newlyBlocked() })
     };
+  }
+  function carriedOver(arrived3, kept2) {
+    if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
+    return kept2 ? { from: "refresh", mic: kept2 === "mic" } : null;
+  }
+  function carriedWords(carried2, heard) {
+    const there = carried2.from === "there" ? ", as you were where you came from" : "";
+    if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
+    return `You are still in the room${there}: others here can see you.${carried2.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried2.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
   }
 
   // packages/sdk/src/engine-people.ts
