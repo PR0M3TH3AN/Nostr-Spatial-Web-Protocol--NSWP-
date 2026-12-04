@@ -120,6 +120,10 @@ tab signs out). A loop that leads a stranger into those is not closed.
   them).
 - **Kit 0.124.0, live 2026-12-04,** carries the template's changes above to the Starter Home, and BitPortal's
   line fix, Home row and headset card fix (345 to 347). The stops' guide pages are still to come.
+- **Kit 0.125.0, live 2026-12-04,** carries stop 12 (template 204: on a plain local address no sign-in frame is
+  loaded, and the console says why once) and a page icon for every template world (template 205: the 404 for
+  `/favicon.ico` the walk saw beside stop 12) to the Starter Home. Next from the builder: the guide halves of
+  stops 14, 3 and 4, then the being-found paragraph.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live

@@ -6,7 +6,13 @@
 - **Who:** the NSWP builder (the kit's Travel tab, in the Three.js page,
   the engine script, Godot and the template); BitPortal (the shell's own
   Travel tab, and what "main" changes in the portal).
-- **BitPortal's part merged 2026-12-04, not live** (BitPortal 350): its Airlock names Cyberspace as `main` in every
+- **Live everywhere since kit 0.125.0** (2026-12-04): under BitPortal's shell, in the room, and in a world opened
+  by itself, "Go to Cyberspace" is the first row of Travel and the first key on the bar, with Home second; a
+  world under a client leaves out its own `main` row (NSWP 1092), so the client's stands first, once. Looked at
+  live by the orchestrator, read only: The Grove reached through BitPortal's own Airlock under the shell reads
+  "Go to Cyberspace", Home, then the world's doors; the bar Cyberspace, Home, Join. Left: BitPortal drops its
+  `worldHasMain()` hiding, now unused, and the Room as home (`the-room-is-home`).
+- **BitPortal's part merged 2026-12-04** (BitPortal 350): its Airlock names Cyberspace as `main` in every
   arrival it writes; the shell has its own "Go to Cyberspace" row and the room has it first; in Cyberspace itself
   nothing links to where they stand and Home is first. The orchestrator's run: its trial 10 of 10; the bar under
   the shell reads Cyberspace, Home, Join. One thing left, settled and with the builder for the same release: in
