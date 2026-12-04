@@ -88,6 +88,8 @@ void startWorld({
     // Everything that glows in a colour of its own (glass, tubes, stars, marks): one mesh, lit by nothing, and drawn
     // a second time upside down under the floor as its reflection.
     const lights = new MeshBuilder().at();
+    // What glows and is not mirrored: a cushion lies on a bench, and the floor below sees the bench's underside.
+    const unmirrored = new MeshBuilder().at();
     // What is outside: the snowfield and the fir trees.
     const outside = new MeshBuilder().at();
     hall.at();
@@ -394,7 +396,7 @@ void startWorld({
         for (let j = 0; j < SEATS; j++) {
           const sx = side * (PEWS.from + ((j + 0.5) * long) / SEATS);
           seats.push([sx, z - 0.02]);
-          lights.quad([sx - 0.25, 0.492, z - 0.2], [sx + 0.25, 0.492, z - 0.2], [sx + 0.25, 0.492, z + 0.16], [sx - 0.25, 0.492, z + 0.16], { color: new THREE.Color(0xff3fa8).multiplyScalar(0.3 + 0.08 * ((j + r) % 2)) }, [0, 1, 0]);
+          unmirrored.quad([sx - 0.25, 0.492, z - 0.2], [sx + 0.25, 0.492, z - 0.2], [sx + 0.25, 0.492, z + 0.16], [sx - 0.25, 0.492, z + 0.16], { color: new THREE.Color(0xff3fa8).multiplyScalar(0.3 + 0.08 * ((j + r) % 2)) }, [0, 1, 0]);
         }
       }
     }
@@ -445,7 +447,9 @@ void startWorld({
     mirror.renderOrder = -1;
     const outsideMesh = new THREE.Mesh(outside.geometry(), lit);
     outsideMesh.name = "cathedral-outside";
-    kit.scene.add(lightsMesh, mirror, outsideMesh);
+    const unmirroredMesh = new THREE.Mesh(unmirrored.geometry(), lit);
+    unmirroredMesh.name = "cathedral-cushions";
+    kit.scene.add(lightsMesh, mirror, outsideMesh, unmirroredMesh);
 
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
