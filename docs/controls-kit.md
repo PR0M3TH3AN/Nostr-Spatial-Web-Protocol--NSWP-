@@ -95,6 +95,19 @@ as the browser gave it with its `here`, and the path its `here` said (`at`),
 so a client can tell its own pages (its Airlock) from a world's. Return
 `{ joined: true, mic: true }` or null; anything else is said as nothing.
 
+**Your look goes with you** (protocol/05-looks.md): `arrival.look()` and
+`arrival.avatar()` are how the visitor is seen. At the top of a tab only an
+Airlock's arrival sets or clears them, and a reload or a link inside the
+world keeps them. Under a client, its first word rules on every load: the
+kit waits for it up to `CLIENT_WORD_MS` (1.5 s), only for the look, believes
+it only from a client the page names (`namedHere`), and takes the Airlock
+arrival's look where no word comes in time. A word that comes later still
+wins: `arrival.onLook(fn)` tells you, and a presence given
+`onLookChange: (fn) => arrival.onLook(fn)` tells the room again. A client
+says it with `portBelow(frame, { look: (place) => ({ look, avatar }) })`, or
+`{ look: null }` for plain, or undefined to say nothing. The banner is on the
+visitor's pass, and is there wherever the pass is.
+
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
 `addCameraControls` adds it.

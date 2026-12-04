@@ -22,8 +22,12 @@ const sounds = createSounds({ theme: { music: null, hum: null } });
 // A trial's own record that the visitor was in the room with their microphone on where they came from (`?room=1`):
 // said in the first word to the first page only, as a real client takes its record once.
 let roomRecord = new URL(location.href).searchParams.get("room") === "1";
+// A trial's look for the visitor (`?look=<inline look>`, or `?look=plain`): said in every page's first word, as a
+// client says how its visitor is seen on every load.
+const lookSaid = new URL(location.href).searchParams.get("look");
 const below = portBelow(frame, {
   controls,
+  ...(lookSaid ? { look: () => (lookSaid === "plain" ? { look: null } : { look: lookSaid }) } : {}),
   room: () => (roomRecord ? ((roomRecord = false), { joined: true, mic: true }) : null),
   // A world is told when their own music starts and stops here, so that its own steps back meanwhile.
   playing: () => sounds.jukebox.playing,
