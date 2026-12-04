@@ -25,6 +25,13 @@
   was told this was fixed; it is not, there. With the NSWP builder as one PR ahead of its other kit work: which
   side owns each of the three, the kit's part fixed, an exact ask for BitPortal's, and a trial that fails on that
   picture.
+- **Traced 2026-12-04 (NSWP 1077, sent back once, not merged):** the place was right; the shell's lines were what
+  hid the gun, since the kit lifts lines above thumb buttons it finds in its own page and under a shell the
+  buttons are in the framed world's page. The fix: a world says its buttons (`buttons`, at most eight boxes) and
+  the client's lines stand above them. Sent back because, as written, a framed world could move the client's
+  lines anywhere, off the screen included: the boxes are to be clipped to the world's frame and the lines never
+  lifted out of the lower half of the view (`SAYS_LIFT_MOST`). The bar's order under the shell: BitPortal's Home
+  row takes the id `home` (BitPortal 346), and the kit also leads with `go-home`.
 - **His answer** (2026-12-03), asked which of his two pictures' places is to
   be the one everywhere: "like cyberspace for the gun position". So: low at
   the right, turned up towards the middle, the grip running off the foot of
