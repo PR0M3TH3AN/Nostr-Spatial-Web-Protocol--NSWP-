@@ -81,10 +81,11 @@ const check = (name, ok, got) => {
 
 // A hang ends the trial: it holds the machine's lock while it runs (the orchestrator, 2026-12-04: a visit waiting on a
 // locator's own 30 s timeout, sixty times over, held it for forty minutes).
+// Not holding the process open itself: a run that ends, ends; one that hangs is held open by its browser, and stopped.
 setTimeout(() => {
   console.error("mic-press: over nine minutes, stopped: something waited with no end");
   process.exit(2);
-}, 9 * 60 * 1000);
+}, 9 * 60 * 1000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 const visit = async (name, { press, other = false, stranger = false }) => {
   const client = stranger ? PORTAL : CLIENT;
