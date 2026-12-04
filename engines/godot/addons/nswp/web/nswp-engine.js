@@ -61705,8 +61705,14 @@ if (fuv.x <= 1.0) {
         const turn = mineModel.getWorldQuaternion(new Quaternion());
         const front = new Vector3(0, 0, -1).applyQuaternion(turn);
         const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn);
-        const ray = new Vector3(0, 0, -1).applyQuaternion(d.controllers[i].getWorldQuaternion(new Quaternion()));
-        return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+        const rayTurn = d.controllers[i].getWorldQuaternion(new Quaternion());
+        const ray = new Vector3(0, 0, -1).applyQuaternion(rayTurn);
+        const side = handed === "left" || handed === "right" ? handed : null;
+        const gripSpace = side ? gripOf(side) : null;
+        const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new Vector3(...handGrip.at))).multiplyScalar(1e3).toArray().map((n) => Math.round(n * 10) / 10) : null;
+        const across = (v3) => v3.clone().sub(ray.clone().multiplyScalar(v3.dot(ray))).normalize();
+        const roll = Math.round(across(heldUp).angleTo(across(new Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
+        return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
       },
       setSighting(on3) {
         sightWant = on3 && !!mine && !d.renderer.xr.isPresenting;

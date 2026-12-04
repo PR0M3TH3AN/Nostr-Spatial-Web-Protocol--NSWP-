@@ -324,7 +324,7 @@ export interface Presence {
    * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
    * nothing held.
    */
-  readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null } | null;
+  readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; inGrip: number[] | null; roll: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null } | null;
   /**
    * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
    * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
@@ -2208,8 +2208,16 @@ export function createPresence(d: PresenceOptions): Presence {
       const turn = mineModel.getWorldQuaternion(new THREE.Quaternion());
       const front = new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
       const heldUp = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
-      const ray = new THREE.Vector3(0, 0, -1).applyQuaternion(d.controllers[i]!.getWorldQuaternion(new THREE.Quaternion()));
-      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round((front.angleTo(ray) * 1800) / Math.PI) / 10, tilt: Math.round((heldUp.angleTo(new THREE.Vector3(0, 1, 0)) * 1800) / Math.PI) / 10, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+      const rayTurn = d.controllers[i]!.getWorldQuaternion(new THREE.Quaternion());
+      const ray = new THREE.Vector3(0, 0, -1).applyQuaternion(rayTurn);
+      // Where the thing's grip is in the controller's grip space (mm), and how far it is rolled about the ray from the
+      // controller's own up: what a hand file's palm node, moved, moves (the artist's numbers are in grip space too).
+      const side = handed === "left" || handed === "right" ? handed : null;
+      const gripSpace = side ? gripOf(side) : null;
+      const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new THREE.Vector3(...handGrip.at))).multiplyScalar(1000).toArray().map((n) => Math.round(n * 10) / 10) : null;
+      const across = (v: THREE.Vector3) => v.clone().sub(ray.clone().multiplyScalar(v.dot(ray))).normalize();
+      const roll = Math.round((across(heldUp).angleTo(across(new THREE.Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800) / Math.PI) / 10;
+      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round((front.angleTo(ray) * 1800) / Math.PI) / 10, tilt: Math.round((heldUp.angleTo(new THREE.Vector3(0, 1, 0)) * 1800) / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
     setSighting(on) {
       sightWant = on && !!mine && !d.renderer.xr.isPresenting;

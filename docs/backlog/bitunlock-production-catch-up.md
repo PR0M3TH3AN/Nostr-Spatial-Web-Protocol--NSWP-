@@ -8,7 +8,11 @@
   His answer: "Yes, plan it".
 - **Who:** BitUnlock (the plan, then the release); the orchestrator (brings the plan to the owner); the owner (every
   step that applies or deploys, staging included).
-- **State:** the plan is being written. Nothing is applied or deployed anywhere.
+- **State:** done, 2026-12-04, on the owner's word: production is at migration 0065, its Worker and site deployed, with the way back kept (BitUnlock's notes).
+- **The export taken before the changes** (`~/Backups/bitunlock/pre-0048-2026-12-04.sql`, on the owner's laptop):
+  asked "keep it, or delete it?" with the recommendation "Keep it for a week, then delete it once your payment and a
+  few days of real use have gone through cleanly", he said, 2026-12-04: "Yes to all". The orchestrator asks him
+  again on 2026-12-11; it is deleted only on his word then.
 
 ## What is known
 

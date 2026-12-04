@@ -297,6 +297,8 @@ the same way. The orchestrator says what is live.
       and an app that vendors shows each file's hash against that live site, not only against the release's list.
     - When two builds of one commit differ, the differing file and byte are found before any explanation is
       accepted. "The build environment differs" is a guess until then.
+    - The laptop's disk and memory were checked afterwards and are good (the owner, 2026-12-04: "Disk and memory were
+      good. Investegation was inconclusive"). The cause is unknown, so the fresh install is the guard, not a fix.
 
 ## What a bigger fleet taught us
 
