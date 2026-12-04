@@ -84,7 +84,7 @@ describe("template:parity", () => {
   it("reads our own page: the calls are there to read, and WorldKit", () => {
     const world = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
     const names = pageNames(world);
-    for (const n of ["createXrInput.holding", "createXrInput.sticksTaken", "createPresence.heldClearOf", "createPresence.arrival.jump", "createConsole.ask", "controls.setMoving"]) expect(names.has(n), n).toBe(true);
+    for (const n of ["createXrInput.holding", "createXrInput.sticksTaken", "createPresence.heldHold", "createPresence.arrival.jump", "createConsole.ask", "controls.setMoving"]) expect(names.has(n), n).toBe(true);
     expect(interfaceNames(world, "WorldKit")?.has("kit.play")).toBe(true);
     expect(kitImports(world).has("import.createFrameGuard")).toBe(true);
   });

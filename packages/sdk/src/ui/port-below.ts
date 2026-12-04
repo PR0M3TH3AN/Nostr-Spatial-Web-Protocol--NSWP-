@@ -19,7 +19,7 @@ import { cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileN
 import { download } from "../save-file.js";
 import { changeSettings, currentSettings } from "../settings.js";
 import { ICONS, type IconName } from "./icons.js";
-import { STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
+import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
 
@@ -132,7 +132,8 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     else own.push(section);
   };
   // What is in the hand does: at the head of the visitor's Bag where this client has one, as in the world's own menu,
-  // under the world's name. They lead this client's bar, ahead of its own Home, and a world writes their words: so
+  // under the world's name. On this client's bar they come after its own leading keys (`BAR_FIRST`: the main place,
+  // Home, joining the room), as in every world's own bar, and a world writes their words: so
   // one that could pass for a key of this client's own (its icon, its words, or this client's name) is not taken.
   const ownKeys = base.hotbar.filter((i) => !i.kept);
   const ownIcons = new Set(ownKeys.flatMap((i) => (i.icon ? [i.icon] : [])));
@@ -146,8 +147,15 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
   // The client's keys and the world's, then the things the visitor keeps on their bar themselves (`kept`), after all
   // of a place's own: their order is theirs, wherever they are.
   const placeKeys = base.hotbar.filter((i) => !i.kept);
-  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length);
-  const bar = [...hand, ...placeKeys, ...onBar.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
+  // The leading keys, the client's own or the world's (joining its room is the world's), in their one order.
+  const bare = (id: string) => (id.startsWith(WORLDS) ? id.slice(WORLDS.length) : id);
+  const leading = BAR_FIRST.flatMap((id) => {
+    const key = [...placeKeys, ...onBar].find((i) => bare(i.id) === id);
+    return key ? [key] : [];
+  });
+  const worldRest = onBar.filter((i) => !leading.includes(i));
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - (onBar.length - worldRest.length));
+  const bar = [...leading, ...hand, ...placeKeys.filter((i) => !leading.includes(i)), ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {

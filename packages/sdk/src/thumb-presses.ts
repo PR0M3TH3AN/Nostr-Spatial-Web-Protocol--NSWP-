@@ -11,11 +11,14 @@
  * keeps clear of the menu button and the bar, the visitor's own ways to their controls.
  */
 import { rgb, type UiTheme } from "./ui/theme.js";
+import { keepAboveBars } from "./view-covers.js";
 
 /** Where the visitor keeps which thumb the buttons are by: "left", or nothing for the right. */
 export const THUMBS_KEY = "nswp:thumbs";
 /** The first press's button, across, in CSS pixels: big enough to find without looking. */
 export const THUMB_FIRST = 78;
+/** How far above the foot of the view the buttons stand at the least, in pixels: over the kit's bar. Higher where a bar there is taller (`keepAboveBars`). */
+export const THUMB_OVER_BAR = 118;
 /** The second press's button: smaller, so the two are never mistaken for each other. */
 export const THUMB_SECOND = 54;
 
@@ -26,7 +29,7 @@ const THUMB_CSS = `
     .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
     .sight::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); }
-    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 118px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
+    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + ${THUMB_OVER_BAR}px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
     .pad.right { right: max(14px, env(safe-area-inset-right)); }
     .pad.left { left: max(14px, env(safe-area-inset-left)); }
     button { position: absolute; pointer-events: auto; border-radius: 50%; border: 2px solid var(--accent); color: var(--ink);
@@ -113,6 +116,11 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
   press(second, () => o.second());
   let showing: { side: ThumbSide | "" } = { side: "" };
   let attached = false;
+  // Above the bars at the foot of the view, whoever draws them (the kit's own, or a client's menu over this world, which
+  // can be taller than the kit's): never under one (docs/backlog/one-dart-gun-everywhere.md).
+  const stopAbove = keepAboveBars((foot) => {
+    pad.style.bottom = `calc(max(10px, env(safe-area-inset-bottom)) + ${Math.max(THUMB_OVER_BAR, foot + 12)}px)`;
+  });
   return {
     show(does, side, theme) {
       if (!does || (!does.use && !does.second)) {
@@ -149,6 +157,7 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
       return { sight: !sightEl.hidden, side: showing.side, buttons: [first, second].filter((b) => !b.hidden).map(box) };
     },
     dispose() {
+      stopAbove();
       host.remove();
       attached = false;
     },

@@ -15,6 +15,7 @@
  * here has isn't shown. The sizes are the playground's (nswp-agents D177).
  */
 import { rgb, type UiTheme } from "./ui/theme.js";
+import { addViewCover, keepAboveBars } from "./view-covers.js";
 
 /** Pushed this far out of the stick's reach (0 to 1), a walk is a run. */
 export const RUN_PAST = 0.85;
@@ -161,9 +162,10 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     const { fire: F, small: S, gap: G, edge: E, foot: B } = PAD_SIZES;
     const at = (b: HTMLElement, right: number, bottom: number) => {
       b.style.right = `calc(max(${E}px, env(safe-area-inset-right)) + ${right}px)`;
-      b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom)) + ${bottom}px)`;
+      b.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + ${bottom}px)`;
     };
     const inset = (F - S) / 2;
+    stickEl.style.bottom = `calc(max(${B}px, env(safe-area-inset-bottom), ${barFoot + 8}px) + 8px)`;
     if (upright) {
       at(crouch, inset, 0);
       at(fire, 0, S + G);
@@ -186,7 +188,16 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     b.hidden = !words;
     b.setAttribute("aria-label", words);
   };
-  return {
+  // The stick and buttons over the view: the kit's own, so what the visitor holds keeps clear of them (view-covers.ts).
+  const stopCover = addViewCover(() => pad.info().parts.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
+  // Above the bars at the foot of the view, whoever draws them: the kit's own, or a client's menu over this world,
+  // which used to be drawn over the buttons (the owner, 2026-12-03: "hidden behind the HUB bar").
+  let barFoot = 0;
+  const stopAbove = keepAboveBars((foot) => {
+    barFoot = foot;
+    if (shown) layOut();
+  });
+  const pad: TouchPad = {
     show(buttons, theme) {
       if (!buttons) {
         host.style.display = "none";
@@ -231,9 +242,12 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     },
     dispose() {
       removeEventListener("resize", onResize);
+      stopCover();
+      stopAbove();
       host.remove();
       attached = false;
       shown = false;
     },
   };
+  return pad;
 }

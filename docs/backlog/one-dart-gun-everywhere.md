@@ -10,8 +10,14 @@
 - **Who:** the NSWP builder (the kit: placing a held thing is the kit's,
   for every page and engine); BitPortal (the room and Cyberspace); the
   agents session (the playground); the template.
-- **State:** briefed 2026-12-03. One question is with the owner: which of
-  his two pictures' places is to be the one everywhere.
+- **State:** briefed 2026-12-03; his question answered the same day, and
+  built by the NSWP builder (the held thing's one place and the bar's one
+  order, one kit PR).
+- **His answer** (2026-12-03), asked which of his two pictures' places is to
+  be the one everywhere: "like cyberspace for the gun position". So: low at
+  the right, turned up towards the middle, the grip running off the foot of
+  the view behind the bar, and nothing that matters on it (the sight, the
+  muzzle, the counter) behind a bar.
 
 ## The answer to "why" (read 2026-12-03: kit a2247ac2, BitPortal f3f9d8a, template 70ce9a6, playground 922c364)
 

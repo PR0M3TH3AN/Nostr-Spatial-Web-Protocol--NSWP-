@@ -1228,12 +1228,31 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   `controls.onMoving(fn)` is told when it changes. Lay out for it: bigger
   presses for touch, nothing on screen to press in a headset. It is the
   visitor's own, read on their page only: nothing of it is said to a room.
-- **What a visitor holds keeps clear of it too.** On a flat screen it is
-  placed by shares of the view, the same way at a desk and on a phone either
-  way up (`held-view.ts`, `HELD_HOLD`): low to the right and near, seen from
-  behind, turned in a little, its grip off the foot of the view; and moved the
-  least it can to keep clear of the bar and, on a touch screen, the thumb
-  buttons (`heldClearOf`, which a world built here passes).
+- **What a visitor holds sits in one place, the kit's, in every world.** On a
+  flat screen it is placed by shares of the view (`held-view.ts`, `HELD_HOLD`):
+  low to the right and near, seen from behind, turned in a little, its grip
+  off the foot of the view and behind the bar. On a touch screen held upright
+  it is `HELD_HOLD_TOUCH`; the kit knows which from the form it is used in and
+  this page's own size (a frame's, under a client), never from the page.
+  The owner chose it on 2026-12-03: "like cyberspace for the gun position".
+- **What matters on it is never behind a bar or a button.** Its sight, its
+  muzzle and its counter are kept 8 px clear of everything over the view
+  (`clearParts`). It is moved up, no more than `HELD_NUDGE_MOST` (0.06 of the
+  view's height), and where that isn't enough it is drawn smaller, down to
+  `HELD_SMALLEST` (0.6), its highest part kept where the most it may move
+  put it. It is never carried across, or further towards the middle.
+- **What covers the view is the kit's to know** (`viewCovers`): its own
+  bar, an item's thumb buttons, the touch pad, and a client's menu over the
+  world, each saying itself as it is made and read afresh each frame. A page
+  passes nothing. Something of a page's own over the view (a search box)
+  says itself with `addViewCover(() => boxes)`. The item's buttons and the
+  touch pad stand above every bar at the foot (`barsAtFoot`), the client's
+  included. `heldClearOf` and `heldHold` on `createPresence` are for a trial
+  only.
+- **The bar's one order:** the place's own keys first (the main place, Home,
+  joining the room: `BAR_FIRST`), then what is in hand does (Fire, Reload),
+  then the rest, then what the visitor keeps there. The same under a
+  client's menu.
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give
