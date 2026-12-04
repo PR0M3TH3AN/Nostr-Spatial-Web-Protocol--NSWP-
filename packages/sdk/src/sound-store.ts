@@ -320,6 +320,43 @@ export function stepShape(foot: number, random: () => number = Math.random): Ste
   };
 }
 
+/**
+ * Things held by reason and counted (the place's music stepped back, sound.ts): each holder has its own token, so two
+ * never undo each other, and what is held lets go only when every holder has. `set` is for a holder that says on and
+ * off by name (`stepBack`); `hold` gives a holder its own release, which does nothing the second time.
+ */
+export function createHolds(changed: () => void = () => {}): {
+  set(name: string, on: boolean): void;
+  hold(reason: string): () => void;
+  readonly held: boolean;
+  readonly reasons: string[];
+} {
+  const holders = new Map<symbol | string, string>();
+  return {
+    set(name, on) {
+      const key = `set:${name}`;
+      if (on === holders.has(key)) return;
+      if (on) holders.set(key, name);
+      else holders.delete(key);
+      changed();
+    },
+    hold(reason) {
+      const token = Symbol(reason);
+      holders.set(token, String(reason).slice(0, 60) || "held");
+      changed();
+      return () => {
+        if (holders.delete(token)) changed();
+      };
+    },
+    get held() {
+      return holders.size > 0;
+    },
+    get reasons() {
+      return [...holders.values()];
+    },
+  };
+}
+
 /** Which of several to play next: any but the one just played, so nothing is heard twice running. */
 export function nextVariant(count: number, last: number, random: () => number = Math.random): number {
   if (count <= 1) return 0;
