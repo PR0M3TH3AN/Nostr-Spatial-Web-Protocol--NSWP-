@@ -8,8 +8,15 @@
 - **Who:** nobody yet. BitVid's own repo and session when it is taken up;
   the NSWP builder for what the kit lacks (video on a screen, a hall of
   posters, playback kept in step).
-- **State:** an idea, answered the same day. Not to be done now, by his
-  word. Not briefed.
+- **State:** the approach is decided, and it waits. The owner,
+  2026-12-03, on the answer below and the four ways of showing video:
+  "nice! Document this as the approach id like to take when we get into
+  bitvid once all this is built out." So when BitVid is taken up, this
+  file is the plan to start from: the world at a path of BitVid's own
+  domain beside the 2D site, and video shown by the host's permission
+  where there is one, a media layer in a headset where there isn't, a
+  cut-through on a flat screen, and no relay of ours. Not briefed: it
+  comes after what is being built now.
 
 ## The answer given (read at bitvid 59c2c1cf, kit 2bc285a0)
 
