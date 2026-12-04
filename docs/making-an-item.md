@@ -97,6 +97,18 @@ The commands below are written as `nswp`.
    `npm run build` leaves `try/` out. `npm run try-item -- --clear` tries
    nothing.
 
+   In a template from 2026-12-04 on (`grep -c -- '--hold' scripts/look.mjs`
+   says 1 or more), two more:
+
+   - **In hand, without a browser.** `npm run look -- --hold lantern` (the
+     item's `d`) writes `look.png` with it held, for an agent or anyone who
+     can't open the page.
+   - **Giving it away, before it is published.** Where `items_offered` in
+     `world.json` names a coordinate whose last part is the tried item's `d`
+     (`37303:<key>:lantern`), the tried item stands in for it on your own
+     machine: a press on the thing `ctx.offerItem` names holds the tried one,
+     and `try-item` says so. Nothing is put in a bag.
+
 7. **Signing.** `sign-item` signs the description with your key and writes a
    signed event. It needs no network, and publishes nothing. It refuses a
    description `validate` refuses, with the same words. Once signed, it says
