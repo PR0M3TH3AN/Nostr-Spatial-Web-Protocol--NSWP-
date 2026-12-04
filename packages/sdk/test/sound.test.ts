@@ -277,14 +277,15 @@ describe("other people's footsteps", () => {
   });
 
   it("keep a step's own variety, at the level, dullness and side of a sound made where the walker is", () => {
-    const step = { gain: 0.4, rate: 1.03, cutoff: 3000, pan: 0.1 };
+    // A bright step, so that what dulls it far off is the distance.
+    const step = { gain: 0.4, rate: 1.03, cutoff: 6000, pan: 0.1 };
     const near = stepHeardFrom(step, { distance: 1, pan: -1 });
-    expect(near).toEqual({ gain: 0.4, rate: 1.03, cutoff: 3000, pan: -0.8 });
+    expect(near).toEqual({ gain: 0.4, rate: 1.03, cutoff: 6000, pan: -0.8 });
     const far = stepHeardFrom(step, { distance: 12, pan: 0.5 });
     expect(far.gain).toBeCloseTo(0.4 * heardFrom({ distance: 12 }).gain, 3);
     expect(far.gain).toBeLessThan(near.gain);
     expect(far.cutoff).toBeLessThan(near.cutoff);
-    expect(far.cutoff).toBe(Math.min(3000, heardFrom({ distance: 12 }).cutoff));
+    expect(far.cutoff).toBe(Math.min(6000, heardFrom({ distance: 12 }).cutoff));
     expect(far.pan).toBe(0.4);
     expect(far.rate).toBe(1.03);
   });
