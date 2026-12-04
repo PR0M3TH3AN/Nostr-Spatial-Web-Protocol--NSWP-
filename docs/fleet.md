@@ -198,6 +198,22 @@ the same way. The orchestrator says what is live.
       commit the owner is asked for: it holds keys and money. Between
       commits it checks narrowly, as everyone does.
     - After a release, the live trials run once against the live sites.
+    - **Said again, 2026-12-04, and the drift taken back out** (the owner: "we have alot waiting on tests. Can we
+      expedite some things or bypass tests if they are not critical?"). Four days after this rule, nine runs stood
+      queued behind one check that had held the machine's lock for 26 minutes, and the orchestrator had itself
+      added "run the whole folder" to several kinds of pull request. So:
+      - **A quick lane.** A run expected to finish in under two minutes (a type check, a test file or a whole test
+        folder, one short trial) takes a second lock and never waits behind a long run:
+        `BITBLOCKS_HEAVY_LOCK=$HOME/.cache/bitblocks-quick.lock sh scripts/heavy.sh <command>`. One quick run at a
+        time. On a quiet machine the whole gate's tests take about half a minute.
+      - **No hold of the heavy lock over ten minutes.** A soak, a timing or a long measure is split so each hold is
+        under ten, the lock let go between parts, and is not run for every pull request: only where the change
+        could move what it measures, or when the orchestrator or the owner asks.
+      - **Whole folders are not required for any pull request.** The author may run one in the quick lane where
+        they judge it worth it; otherwise the release's gate catches it, and a stopped release costs ten minutes.
+      - **A look is judged by a picture,** not a trial.
+      - **What keeps its full checks:** sign-in, keys and money (BitLogin before main, BitUnlock before a deploy),
+        and anything that changes what a page believes from a link, a frame or the port, which keeps its one trial.
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial
