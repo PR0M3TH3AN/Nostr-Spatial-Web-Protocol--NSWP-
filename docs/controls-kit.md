@@ -581,8 +581,11 @@ reads "Signed in as Alice. Sign out here", under a card with their picture,
 name and key. Until then they are a guest in a room, whatever pass they
 arrived with, and the older "Here as Alice" row is not shown. `hereAs()` is
 who they are now; `signerNamed()` says whether this applies; `youCard()` is
-the card. `createPresence({ identity: () => arrival.identity() })` is still
-what you write: the kit holds the pass until they are signed in. Signed in
+the card. `createPresence({ identity: () => hereAs() })` is what you write:
+`hereAs()` is the one gate for who they are, in the menu and the room alike. A
+pass counts only while a signer the page has (named, or handed over with
+`useWorldSigner`) is unlocked for this world and holds the pass's own key;
+with no signer, they are a guest. Signed in
 with no pass for that key, the kit asks their signer for one
 (`signer.pass(session)`, "A pass from the signer"), checks it, and keeps it
 where `arrival.identity()` finds it; `onHereAs(fn)` says when who they are

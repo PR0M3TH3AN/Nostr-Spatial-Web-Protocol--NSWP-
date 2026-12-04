@@ -190,6 +190,11 @@
       "name": "import.viewCovers",
       "reason": "A trial's hook in our page (hooks.viewCovers). The kit's own bar, thumb buttons, touch pad and a client's menu say what they cover themselves, in both pages: the template's page passes nothing for it.",
       "accepted": "2026-12-04"
+    },
+    {
+      "name": "import.hereAs",
+      "reason": "Who the visitor is, by the kit's one gate (hereAs), handed to the room in our page. The template's page takes it in its own template PR once the kit carrying it is vendored there; then this line goes.",
+      "accepted": "2026-12-04"
     }
   ]
 }
