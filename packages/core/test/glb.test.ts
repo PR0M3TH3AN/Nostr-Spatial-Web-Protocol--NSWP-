@@ -55,8 +55,9 @@ describe("a model file, read before anything draws it", () => {
         expect(read.count.materialNames).toContain("tint:dart");
       }
     }
-    // The blaster as it is now, and the one before it, whose file is kept for the bags that still name it.
-    expect(animated).toBe(2);
+    // Every blaster there has been, each file kept for the bags that still name it: the 3D artist's grip (330892dd…,
+    // 2026-12-04), the one with its poses before it (4630d73d…), and the first (1ec9a7f2…).
+    expect(animated).toBe(3);
   });
 
   it("measures the blaster as it was made, and finds the colours left to its holder", () => {
