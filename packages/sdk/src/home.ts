@@ -22,6 +22,7 @@ import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, 
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
+import { mayFetchUnasked } from "./unasked.js";
 
 export interface PortalGateOptions {
   /** First line of the sign above the portal. The address is always shown beneath it. */
@@ -447,7 +448,9 @@ function wrapText(text: string, perLine: number): string {
 /** Fetch a frame's picture, check it against its hash, and put it on the frame. A failure leaves the frame blank. */
 async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, maxW: number, maxH: number): Promise<void> {
   try {
-    const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+    // A home's layout is its owner's word, and may be a stranger's: a public name, and no redirect followed.
+    if (!mayFetchUnasked(url)) return;
+    const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
     if (!res.ok || Number(res.headers.get("content-length") ?? "0") > LAYOUT_LIMITS.pictureBytes) return;
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (!checkPictureBytes(sha256, bytes)) return;

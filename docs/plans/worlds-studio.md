@@ -139,6 +139,32 @@ Each starts from what a visitor would do there, then what it needs.
 - **From the agents and the director, as its second stage:** a keeper at each stall who calls you over, hands you
   the blaster and says how you did, and fair-goers who stroll, queue and play, so the fair is alive with nobody else
   there. The director's rules pace it (a crowd gathers when someone is on a run). It needs gap 2.
+- **As a later stage, the bandstand as a venue** (the owner, 2026-12-04, to the agents session: Docent agents as a
+  choir and an orchestra, each with a conductor, as "general skills and reusable elements that anyone can take and
+  use in other worlds... a way to do live entertainment"). The Fair's bandstand is built for it from the start:
+  - **A stage of declared places:** a conductor's spot and rows of places for performers, as data, so any declared
+    set of performers can stand on it.
+  - **Ground for an audience:** benches in an arc facing it, room to stand behind them, and nothing between that
+    hides the stage from a seated headset.
+  - **Each voice heard from where it stands,** so walking round the choir changes what you hear.
+  - **A programme board:** what is on and when. A performance that starts by the clock (every quarter hour, say)
+    and plays the same from the same start is the same for everyone in the room with nothing said to the room,
+    though each page runs its own performers. That is the one way round gap 1 that costs nothing.
+  - **A wait that is part of the show.** The parts are made on the visitor's device and kept there, or made once
+    by a host for the room (`docs/backlog/live-music-choir-and-orchestra.md`), so the venue has somewhere for
+    performers to file in and tune while that happens, and the board says "back in a moment" with the conductor.
+  - **What a performance asks of a venue** (the agents session, 2026-12-04; its plan is `docs/plans/live-music.md`
+    in its repository):
+    - **Places as data,** in the stage's own frame with +z toward the audience: named rows, each with how far back
+      and how high (a riser); for each part a row and a span across in metres; one conductor's spot. The world
+      places the stage where its bandstand is.
+    - **Room:** a choir of twelve is about 7.4 m across and 2.5 m deep with one riser; an orchestra of seven to
+      twenty wants another 4 to 6 m in front. Twenty to twenty-five Docents is its working ceiling until a phone
+      says otherwise.
+    - **Sound:** each performer is its own source at its own place, heard from the visitor's head. The performance
+      does this itself; a world gives nothing for it but where the stage stands. (So no kit call is wanted for it.)
+    - **The start:** one moment for everyone, corrected on each device against the world's own host's clock; a
+      programme is a list of works by id.
 - **From items:** the prizes are hats (twelve are made; publishing them is the owner's step). Later a stranger's own
   item as a stall's prize, which is the loop's "shows something".
 - **Missing, and whose:** gaps 1, 3, 4, 5, 6, 7 (the kit); gap 2 for the second stage.
@@ -220,6 +246,14 @@ For the owner, through the orchestrator, when the graybox can be stood in:
    health, down three seconds). Recommended from the visitor's side: leave it on; it is a fair and the darts are
    foam, and a visitor who wants none of it can leave the room. To be asked only once he has stood in it.
 8. **Hats as prizes** need the twelve hats published, which is his step already (`docs/backlog/hats.md`).
+
+**Answered by the orchestrator, 2026-12-04:** 1, agreed, and put to the owner with the Fair as the
+recommendation. 2, a world's own trial is mine (`trials/<world>-….mjs`, sealed, no pictures in commits). 3, the line
+in `sites/sites.json` stays on my branch; the PR that lists the Fair there, in `scripts/served-sites.mjs` and in
+`sites/vercel-projects.json` is the last one, after the owner's yes. 4, passed to the NSWP builder. 5, and gaps 4
+and 5, passed to the builder as questions; gap 11 answered by the agents session (the director's conditions are as
+read; `ask`, `since`, `any`, `cancel` and a seeded `chance` are coming). 6 to 8 go to the owner when the graybox can
+be stood in. The Night Round's page is `docs/plans/worlds-night-round.md`.
 
 ## 7. The Fair's graybox, as built the same day
 

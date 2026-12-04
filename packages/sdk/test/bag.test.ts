@@ -467,6 +467,59 @@ describe("fetching an item", () => {
   });
 });
 
+describe("the Bag card, where a thing is shown as a plain box", () => {
+  it("says why by its cause, and where it is kept only elsewhere offers the press that lets it come", async () => {
+    const { setOwnHostsOnly, ownHostsOnly, forgetFileHosts } = await import("../src/file-hosts.js");
+    forgetFileHosts();
+    arriveWith({});
+    resetSettings();
+    const actions = new Map<string, UiAction>();
+    const said: string[] = [];
+    let card: (() => { text: string; acts?: string[] } | null) | null = null;
+    const controls = {
+      add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)),
+      remove: (id: string) => void actions.delete(id),
+      addSection: (s: { card?: () => { text: string; acts?: string[] } | null }) => void (card = s.card ?? null),
+      say: (t: string) => void said.push(t),
+      theme: { motion: true },
+    } as unknown as Controls;
+    const lantern = { id: LANTERN, title: "Brass lantern", maker, summary: "A lantern.", model: { url: "https://maker.example/x.glb", sha256: "a".repeat(64) }, script: null, size: [0.2, 0.4, 0.2], tints: [], behaviors: [], fits: [], clips: {}, sends: [], sounds: {} };
+    let fault: { cause: "elsewhere" | "not-own" | "missing" | "wrong"; host: string } | null = { cause: "elsewhere", host: "maker.example" };
+    const items = { known: (c: string) => (c === LANTERN ? lantern : null), describe: async (c: string) => (c === LANTERN ? lantern : null), fault: () => fault } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    const { bag } = set({ had: bagEvent([LANTERN]), readOnly: true });
+    setOwnHostsOnly(true);
+    const bagging = addBagControls(controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), place: () => "The Gallery" });
+    await bag.load();
+    bagging.refresh();
+    await actions.get(`bag-${maker.slice(0, 8)}-brass-lantern`)?.act?.();
+    bagging.refresh();
+    expect(card!()?.text).toBe(`A lantern. Kept at maker.example, and you load files only from hosts you use. "Only load files from hosts I use", under People, turned off would fetch it.`);
+    expect(card!()?.acts).toContain("bag-files-makers");
+    expect(actions.get("bag-files-makers")?.label).toBe("Load files from where their makers keep them");
+    await actions.get("bag-files-makers")?.act?.();
+    expect(ownHostsOnly()).toBe(false);
+    expect(said.at(-1)).toMatch(/^Things people carry are fetched from where their makers keep them again\./);
+    // Each other cause, its own line, and no press: turning the choice off wouldn't bring it.
+    for (const [f, line] of [
+      [{ cause: "not-own", host: "maker.example" }, "Its maker named its file at an address that isn't the file's own, so it isn't fetched from there."],
+      [{ cause: "missing", host: "maker.example" }, "Its file didn't come from maker.example just now. Its site may be down, or may not let other worlds read it."],
+      [{ cause: "wrong", host: "maker.example" }, "The file at maker.example isn't the one its maker signed."],
+    ] as const) {
+      fault = { ...f };
+      setOwnHostsOnly(true);
+      bagging.refresh();
+      expect(card!()?.text).toBe(`A lantern. ${line}`);
+      expect(card!()?.acts ?? []).not.toContain("bag-files-makers");
+    }
+    // Nothing wrong: what its maker says of it, alone.
+    fault = null;
+    bagging.refresh();
+    expect(card!()?.text).toBe("A lantern.");
+    setOwnHostsOnly(false);
+    resetSettings();
+  });
+});
+
 describe("the Bag tab, as it is laid out", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();

@@ -27,7 +27,7 @@ A world made or last updated before the template had `RULES.md` holds the kit's 
 
 ## The kit version
 
-This plugin was cut for kit **0.127.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+This plugin was cut for kit **0.128.0**. Before you start, read the world's own kit version and compare. In the world's folder:
 
 ```sh
 grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
@@ -41,9 +41,9 @@ Do not read the version from these. None is the kit version:
 - `"version"` in `package.json`
 - `node vendor/nswp/nswp-cli.js version`
 
-If the world's kit is older than 0.110.0, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `RULES.md` is ahead of this plugin: follow it.
+If the world's kit is older than this plugin's, something a skill names may be missing: see `keep-up-with-the-kit`. If it is newer, the world's `RULES.md` is ahead of this plugin: follow it.
 
-Two skills name things newer than 0.110.0: `a-game-with-items` and `controls-in-every-mode`. Each says where it needs a newer kit, or something on the kit's main that is not released, and gives a command to check the world's own copy.
+`a-game-with-items` and `controls-in-every-mode` say which kit each thing arrived in, and give a command to check the world's own copy.
 
 ## The skills
 

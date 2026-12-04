@@ -38,6 +38,8 @@ const ALLOY := preload("res://addons/nswp/gate/alloy.gdshader")
 var _started: bool = false
 ## Everyone being drawn, by their key: the nodes for each.
 var _people: Dictionary = {}
+## The last `NswpItems.files_at` seen, so a box drawn for a failed model is drawn again once.
+var _files_at: int = 0
 ## Figures that have been read, by the name the kit gave: three meshes and the metal's colours.
 var _figures: Dictionary = {}
 ## Boards' pictures that have been read, by key.
@@ -90,6 +92,14 @@ func _process(delta: float) -> void:
 
 
 func _draw(people: Variant) -> void:
+	# Models that failed may come now (`NswpItems.files_at`): what is drawn as a box is drawn again.
+	if items != null and items.files_at != _files_at:
+		_files_at = items.files_at
+		for person: Dictionary in _people.values():
+			if person.get("held_marker", false):
+				person.held_id = ""
+			if person.get("hat_marker", false):
+				person.hat_id = ""
 	var seen := {}
 	var figures_seen := {}
 	var pictures_seen := {}
@@ -138,7 +148,7 @@ func _person() -> Dictionary:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(part)
 		parts.append(part)
-	return {"root": root, "metal": metal, "head": parts[0], "body": parts[1], "hands": [parts[2], parts[3]], "figure": "", "boards": {}, "held": null, "held_id": "", "held_tints": "", "held_player": null, "docent": {}, "hat": null, "hat_id": "", "hat_tints": ""}
+	return {"root": root, "metal": metal, "head": parts[0], "body": parts[1], "hands": [parts[2], parts[3]], "figure": "", "boards": {}, "held": null, "held_id": "", "held_tints": "", "held_player": null, "held_marker": false, "docent": {}, "hat": null, "hat_id": "", "hat_tints": "", "hat_marker": false}
 
 
 func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> void:
@@ -202,6 +212,7 @@ func _place(person: Dictionary, p: Dictionary, pictures_seen: Dictionary) -> voi
 				(person.root as Node3D).add_child(made)
 				person.held = made
 				person.held_id = held_id
+				person.held_marker = items.is_marker(str(held.get("model", "")))
 				person.held_player = items.player_in(made)
 		if person.held != null:
 			_put(person.held, held)
@@ -308,6 +319,7 @@ func _hat(person: Dictionary, hat: Variant) -> void:
 		(person.root as Node3D).add_child(made)
 		person.hat = made
 		person.hat_id = hat_id
+		person.hat_marker = items.is_marker(str(hat.get("model", "")))
 	_put(person.hat, hat)
 	var colours := JSON.stringify(hat.get("tints", {}))
 	if colours != str(person.hat_tints):

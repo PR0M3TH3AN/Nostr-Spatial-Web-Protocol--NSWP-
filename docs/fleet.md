@@ -144,6 +144,15 @@ the same way. The orchestrator says what is live.
     them, a build of everything, or an e2e run takes the lock. And when the
     orchestrator says "the release has begun", nothing but reading and
     writing happens on this machine until "the release is done".
+    **A server is never started inside a heavy run** (2026-12-04): a check's
+    local server, started in the background from inside a `heavy.sh`
+    command, inherited the lock's open file and kept the machine's lock
+    held after the run that started it had ended; every heavy run on the
+    machine, its own next one included, waited behind it for a quarter of an
+    hour. A check's server is light: start it outside the lock as its own
+    command, note its pid, run the heavy part under the lock, and stop the
+    server by that pid when the check ends. Nobody stops another session's
+    process: the session whose it is does, when told.
     **And the orchestrator does not run what the author already ran on the
     same commit:** it runs the gate and the trial the change is about, and
     the trials without the graphics card only where the change touches

@@ -1,0 +1,199 @@
+# The Cathedral (working name): a cyber cathedral for the choir and orchestra
+
+**Asked:** 2026-12-04, by the owner, through the orchestrator, three messages in a row:
+
+1. "Lets have the world agent build a cyber cathedral interior inspired by a Gaudi's Sagrada Familia. With a place in
+   the front for our docent choir and orchestra."
+2. "use fractals and natural patenrs in the geometry"
+3. "have it snowing outside. With Christmas trees out some of the windows. The hall should have lots of gloss shine,
+   reflections, glass and echo/reverb for any sounds"
+
+With a picture, told to me in words: a long nave seen down its middle to a tall pointed window, a rose window above;
+near-black with a wet mirror gloss; side windows glowing magenta, red and orange; piers with cyan lamps and light
+tubes; a polished black floor with glowing magenta lines down the middle that reflects the windows; blue haze above,
+magenta below. The picture is for colour, gloss and mood; the Sagrada Família is for form.
+
+**By:** the worlds session. **State:** a design, with a graybox to follow on the branch `worlds-cathedral-graybox`.
+It goes ahead of the Fair, which stays on its branch as it stands. The name, the address and a host are the owner's
+word once there is something to stand in. Names here are working names.
+
+## What a visitor does there
+
+Arrives inside the shut south door and walks down a nave of black glass trees, toward a lit stage in the apse where
+a choir stands. Picks any seat on any pew, or stands, alone or with whoever is in the room, and listens: each voice comes from where its
+singer stands, and the hall answers every sound with a long tail. Between performances it is a place to be: to walk
+the aisles, look up, look out at the snow and the trees, and hear your own steps come back.
+
+Nothing needs a press to be seen. It is walked on a phone, at a desk and in a headset alike.
+
+## The plan of the hall, in metres
+
+x is east, z is south, y is up; the crossing of the nave's middle and the hall's middle is (0, 0). The way in is at
+the south, the stage at the north.
+
+| Part | Where | Size |
+|---|---|---|
+| **The hall** | x from -15 to 15, z from -30 to 30 | 30 wide, 60 long: a nave of 12 with an aisle of 9 each side |
+| **Nave columns** | two rows at x = ±6, at z = 21, 14, 7, 0, -7, -14 | twelve trees, each a trunk of 0.55 radius branching at 9 and again at 15 |
+| **Aisle columns** | half-trees against the walls at x = ±15, between the windows | twelve, slimmer, one branching at 7 |
+| **The vault** | the nave at 24 high, the aisles at 15 | a canopy of branch tips; over each tree a star-shaped opening of light |
+| **Side windows** | one a bay in each wall, between the aisle columns, six a side | 3.6 wide, 13 high, pointed as a parabola, sill at 1.2 |
+| **The apse** | a half-round at the north, centred (0, -21), radius 9 | the stage; a tall window of 5 by 15 behind it, a rose of 4.5 radius above |
+| **The door** | south wall, middle | shut, and it stays shut: nobody goes outside. A tree of light grows across its leaves. Beside it, inside, the doors to other worlds |
+| **Pews** | the nave from z = 16 to z = -6, either side of a middle aisle 3 wide | eleven rows, room to stand in both side aisles |
+| **Outside** | a snowfield 25 beyond every wall | snow falling; fir trees with lights beyond four windows a side |
+
+A visitor may stand anywhere inside the walls, off the stage's risers and out of the pews' own wood. Arriving is
+just inside the south door, facing the stage 45 m off: the whole hall is seen at once.
+
+## The rules that generate it
+
+One system, made by code from a few numbers, so every device gets the same hall with more or fewer levels.
+
+- **A tree** (a column): a trunk with a slight lean, then at each of its heights it splits into `n` branches that
+  lean out by an angle, turn round the trunk by the golden angle (137.5°) from the split before, and are each 0.62
+  the radius and 0.7 the length of what bore them. `levels` is how often it splits: **three at a desk** (1, 4, 16, 48
+  branches), **two on a phone and in a headset** (1, 4, 16). At each split is a boss, an ellipsoid with a glowing
+  seam. A thin tube of light runs up each trunk on four sides and follows the first branches.
+- **The vault:** where branch tips end, a star opening: a ring of 5 to 8 points, the count taken from the tree's
+  place in the row, lit from above. Between them the canopy is the dark between leaves.
+- **A window's tracery,** by one rule: a pointed arch divides into two lancets and an eye above them; each lancet
+  divides the same way, three times down. The eye is filled as a sunflower head is: cells on a spiral, the n-th at
+  the golden angle times n and the square root of n out. The glass between the bars is lit.
+- **The rose** over the apse is that sunflower rule alone, 233 cells.
+- **The floor:** black, with lines of light down the nave's middle that branch as leaf veins do toward each tree's
+  foot, and rings round each foot.
+- **Colour runs across the hall** as the Sagrada Família's does: the west windows warm (magenta through red to
+  orange, south to north), the east windows cool (cyan through blue to violet), the apse window violet and pink.
+  The trees' tubes and lamps are cyan. Magenta sits low and blue high.
+
+## Gloss, reflections and glass, on every device
+
+The kit forbids post-processing and shadows (a headset's frame time), so the look is made from geometry and
+surfaces. Every device gets the gloss; a device with less gets fewer levels of branching, never a matte hall.
+
+| What | How | Phone | Desk | Headset |
+|---|---|---|---|---|
+| **Wet black surfaces** | the kit's own alloy at full gloss, which mirrors a band of light at the horizon | yes | yes | yes |
+| **A mirror floor** | everything that glows (windows, tubes, lamps, stars, the stage's light) drawn a second time upside down under a part-clear black floor, fading with depth. The black trees need no copy: black mirrors as black | yes | yes | yes |
+| **Glow round lights** | soft halos (the kit's `halo`) and a faint lit fan under each window, in place of bloom | fewer | yes | yes |
+| **Glass** | lit cells, a little see-through where a window looks out on trees | yes | yes | yes |
+| **Haze** | the kit's own drifting dust, and tall faint shafts under the vault's stars | dust only | yes | dust only |
+| **Branch levels** | | 2 | 3 | 2 |
+
+Budget: the kit's own (about 100,000 triangles, 50 draw calls). The hall is one mesh in the world's alloy, one of
+lit glass, one mirrored copy of the lit things, one of snow, one of trees: a handful of draw calls.
+
+## The front: a stage for a choir and an orchestra
+
+To the agents session's stage format (`docs/plans/live-music.md` in its repository: a `stage.json` of named rows,
+each with how far back and how high, a span across for each part, a conductor's spot; the stage's own frame, +z
+toward the audience). The hall places that frame at (0, -15) facing south.
+
+- **Rows for the choir:** four risers on the apse's curve, each 1.1 deep and 0.3 higher than the one before, 14 wide
+  at the front and 16 at the back. Twelve singers stand on the first two; sixty performers fill all four with the
+  orchestra before them.
+- **The orchestra's ground:** 14 wide and 6 deep in front of the risers, flat.
+- **The conductor's stand:** at the stage's front middle, a step up, facing the choir.
+- **A programme board** by the stage on the west, and a credits board on the east (the plan says a work's credits
+  and licences are shown by the stage).
+- **Near the stage is a place,** from the first pew forward: coming into it is when a performance's parts begin to
+  be fetched or made.
+- **Sightlines:** the risers lift each row over the one in front; the front pew is 9 m from the conductor; the
+  middle aisle is clear to the door, so the stage is seen from where a visitor arrives. Seated in a headset, eyes
+  are at about 1.2 m: the first riser's singers stand above the conductor's head from every pew.
+- **The stage's shape is part of the sound:** the apse is a half-round behind the choir, as a shell.
+- **No performers until the owner answers** whether the agents' code may be put into a world in this repository.
+  The stage is built to the format and marked with places.
+
+## The acoustics
+
+A great stone church: a long tail, darker as it goes.
+
+- **How it should sound:** a tail of about five seconds; the first return after about 80 ms (a wall 14 m off); highs
+  gone before lows; a third of what is heard is the hall. A footstep rings. A voice near you is clear and its tail
+  comes from everywhere.
+- **Declared as data** by the world, since "echo/reverb for any sounds" is the same for every sound: proposed,
+  `acoustics: { tail: 5, early: 0.08, dark: 0.6, wet: 0.33 }` in a world's configuration. The kit makes the tail
+  from those numbers (no file to fetch), and every sound it plays in that world goes through it: its own cues,
+  footsteps, the voices of people in the room, a visitor's own music. And it hands the hall to a world's own sound
+  (a performance) as something to play into, so the choir is in the same hall as the footsteps.
+- **Today a world cannot do this.** Its code is given `kit.sound(cue)` and nothing of the kit's sound itself; the
+  voices are placed by the page, out of a world's reach. This is a kit gap, with this hall as the incident, to be
+  written in `docs/backlog/game-worlds-kit-gaps.md` when the graybox meets it. The orchestrator has asked the NSWP
+  builder what a world can give today.
+
+## Outside
+
+- **Snow:** one cloud of points round the hall, falling and drifting, drawn by its own small program so it costs the
+  same on every device. Seen through every window.
+- **A snowfield** to the horizon in place of the kit's lit grid outside; the kit's skyline and ringed world are left
+  out here (`environment: { skyline: false, constellations: false }`), the stars stay.
+- **Fir trees with lights** beyond four windows a side, made by the same branching rule as the columns: the forest
+  outside and the stone forest inside are one idea.
+- **It is December:** the hall is dressed for a Christmas performance. The Doxology is its first.
+
+## The owner's first look, 2026-12-04, and what it changed
+
+Standing in the graybox, his words: "Nice! Good start. Lets add more details and interesting patterns. Can we make
+the ceiling more ornate? And lets have no way to get to the outside. Keep the front door closed. And it would be
+cool if users could pick a spot to sit and listen on any of the benches."
+
+- **No way outside.** The south wall is whole; the doors in it are shut and do nothing. A visitor may stand only
+  inside the walls. The snow and the firs are for looking at through the windows.
+- **The vault.** Every branch now splits again into three twigs that reach it, each ending in a lamp. Where a tree
+  arrives, a rosette of 120 cells set as a sunflower's seeds, gold at its eye through cyan and violet to magenta at
+  its rim. A line of light runs the ridge; an arch of light crosses over every column and every window; between
+  them a net of ribs crosses as a leaf's veins do. A small sunflower sits on the ridge over each bay.
+- **More pattern.** The windows' glass is cut by the tracery rule (four lights below, two above, a sunflower eye at
+  the head). A thread of light winds up each trunk, one way on one tree and the other on the next. Veins run from
+  the nave's lines to each tree's foot, and a sunflower of 233 cells is set in the floor before the stage. Behind
+  the choir: an arch of gold round the window, rays from its head, and ten pipes of light stepping down either
+  side, as an organ's. A rose at each end of the hall. A half-tree against every pier of the walls.
+- **A seat on any bench.** Every pew has six lit cushions, 132 in all. Coming to rest on one takes it: the view is
+  lowered to a sitter's, a line says "Seated. Walk on to stand up.", and the cushion brightens. Walking on leaves
+  it. In a headset nothing is lowered; a visitor sits down themselves. This is as far as a world can go today: the
+  kit has no call that seats a visitor (`docs/backlog/game-worlds-kit-gaps.md`, and `seats-and-solid-things`).
+
+## In each way of playing
+
+- **On a phone:** tap to walk; the nave is one long walk with the stage always in view. Two levels of branching.
+- **At a desk:** either way of moving. Three levels.
+- **In a headset:** point and step; the pews are sat in for real by sitting down. Nothing moves the view. Scale is
+  the point here: a trunk is over a metre across and the vault is 24 m up.
+- **With others:** the room as in every world; people are seen and heard, and the hall answers their voices once
+  the kit can.
+
+## What the kit lacks for it
+
+Each to be written as an incident when the graybox meets it.
+
+1. **A world's acoustics** (above). The NSWP builder.
+2. **The hall for a world's own sound to play into,** and a world's own sound placed in the scene at all. The
+   NSWP builder, with the agents session.
+3. **A world can't leave out the kit's lit ground** inside its own floor, as far as I have read
+   (`EnvironmentOptions` has no word for it); the hall lays its floor a little above. To be seen in the graybox.
+4. **A world's code isn't told what device it is on before it builds,** only how the visitor plays now
+   (`controls.moving()`), which changes when a headset goes on. The levels of branching are chosen once, at the
+   build. To be seen.
+5. **Agents in a world of ours** (the studio page's gap 2), for the choir itself.
+
+## What done looks like
+
+1. This page, merged.
+2. **A graybox to stand in:** the hall's volume, the trees at one level of branching, the windows glowing warm and
+   cool, the stage's risers and places, snow outside. Served on this machine only; the command and what to try go
+   to the orchestrator.
+3. **The look:** the mirror floor, the glass and tracery by rule, the rose, all levels of branching, the fir trees,
+   the halos. A trial of its own with pictures at a desk's size, a phone's and in the made-up headset.
+4. Its line in `sites/sites.json` stays on the branch. Nothing signed, nothing deployed.
+
+## Questions for the owner, when he can stand in it
+
+- **The name.** "The Cathedral" is a working name.
+- **Whether it is a church.** The Sagrada Família is one; this is a hall for sacred music. I would dress it as a
+  concert hall in a cathedral's form, with no altar, and let the music say what it is. His to say.
+
+## Not seen by anyone
+
+All of this is design. The sizes are first guesses to be walked.

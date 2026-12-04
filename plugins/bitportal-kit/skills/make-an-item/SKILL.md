@@ -163,7 +163,7 @@ npm run look -- --hold lantern
 
 ## 7. HUMAN: put its files online
 
-The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step. Once it is up, `npm run check:live -- <the world's address>` (it only reads) fetches each file the signed items in `signed/items/` name, and says whether each answers, is sent open and is the file signed: run it before the owner publishes the item.
+The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that other worlds' pages can read it. Uploading is the owner's step. Once online, the item is drawn in every world that allows it, fetched from that address: each visitor's browser asks the owner's site for it (the site learns their address and which world they are in), unless the visitor chose "Only load files from hosts I use". Once it is up, `npm run check:live -- <the world's address>` (it only reads) fetches each file the signed items in `signed/items/` name, and says whether each answers, is sent open and is the file signed: run it before the owner publishes the item. An address no world would ask (not ending in the file's hash, or not https on a public name and the default port) isn't fetched, and it says why: worlds would fetch that file only from file hosts, by its hash. In a world, a box's card says which of these it is.
 
 ## 8. Sign: yours when the owner asked for the item to be made ready, else theirs
 

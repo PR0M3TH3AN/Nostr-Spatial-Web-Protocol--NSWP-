@@ -17,6 +17,7 @@
  *   ask), and keeps the answer a day;
  * - **what people thought of it:** the kit's own tally (`createDoorRatings`), asked once for each page of doors.
  */
+import { mayFetchUnasked } from "./unasked.js";
 import { decodeNaddr, LIMITS, parseListEvent, parseManifest, parseWorldEvent, shortNpub, verifyEvent, verifyOrigin, wellKnownUrl, worldOffers, WORLD_KIND, type NostrEvent, type Offer, type World, queryRelays } from "@nswp/core";
 import { addDoorControls, type MenuDoor } from "./door-controls.js";
 import type { DoorHall, HallDoor } from "./door-hall.js";
@@ -245,6 +246,8 @@ export function followHall(hall: DoorHall, page: HallPageHooks): FollowedHall {
     let verified = false;
     try {
       const at = wellKnownUrl(world.url);
+      // A site an announcement names: asked only on a public name (`mayFetchUnasked`), with no redirect followed.
+      if (!mayFetchUnasked(at)) throw new Error("not a public site");
       // Asked at the visitor's own press only: their address goes to that site because they asked.
       const res = await fetchFn(at, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (res.ok) {

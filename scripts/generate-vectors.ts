@@ -3089,6 +3089,8 @@ const files: Record<string, unknown> = {
     { name: "settings", word: { nswp: "menu", settings: { sound: { music: 0.25 }, turn: 45 } }, expect: { what: "settings", settings: { sound: { music: 0.25 }, turn: 45 } } },
     { name: "settings_cant_turn_files_from_anywhere_on", word: { nswp: "menu", settings: { filesAnywhere: true, text: 1.1 } }, expect: { what: "settings", settings: { text: 1.1 } } },
     { name: "settings_can_turn_files_from_anywhere_off", word: { nswp: "menu", settings: { filesAnywhere: false } }, expect: { what: "settings", settings: { filesAnywhere: false } } },
+    { name: "settings_can_keep_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: true } }, expect: { what: "settings", settings: { filesOwnHosts: true } } },
+    { name: "settings_cant_loosen_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: false, text: 1.1 } }, expect: { what: "settings", settings: { text: 1.1 } } },
     { name: "press", word: { nswp: "menu", press: "room-join" }, expect: { what: "press", press: "room-join" } },
     { name: "press_with_what_was_typed", word: { nswp: "menu", press: "guests-key", field: " npub1ana\n" }, expect: { what: "press", press: "guests-key", field: " npub1ana\n" } },
     { name: "press_with_too_much_typed", word: { nswp: "menu", press: "guests-key", field: "k".repeat(MENU_LIMITS.field + 1) }, expect: null },
