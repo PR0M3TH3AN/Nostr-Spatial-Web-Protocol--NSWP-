@@ -6,6 +6,14 @@
 - **Who:** the agents session (the playground). The kit where the cost is
   the kit's (the Docent's figure, presence, the menu), and then for every
   world.
+- **Redeployed 2026-12-04** (nswp-agents main 0699427: D216, D217 and PRs 20 to 22). The live script is the
+  orchestrator's own build, by its hash; a read-only look on a phone-sized screen: the plaza drawn, no page
+  errors, one 404 in the console. D217 (nswp-agents 24) is the plaza texture leak: each replayed Docent left its
+  skeleton's bone texture and its screens' two textures, and each line said left a bubble's; by the agents
+  session's ten-minute soak, textures alive 68 → 74 where main went 68 → 199. Canvases made still rise about 30 a
+  minute (collected, not leaked); pooling a pit's bodies across replays would stop that and the replay hitch, and
+  is written down for after a verdict. The square in a fighter's step: a finding and a proposal are coming as a
+  docs PR, with the clock test turned into counted work.
 - **State:** **five rounds in, still over a phone's budget; a verdict waits for a quiet machine or the owner's
   phone.** Live on the playground (deployed 2026-12-03/04): three leaks stopped, unseen pits not posed, far
   agents drawn simpler, fighters thinking in turn; it no longer grew while open in the yard. Merged 2026-12-04,
