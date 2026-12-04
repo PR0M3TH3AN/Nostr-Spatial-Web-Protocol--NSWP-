@@ -6,7 +6,11 @@
 - **Who:** the agents session (the playground). The kit where the cost is
   the kit's (the Docent's figure, presence, the menu), and then for every
   world.
-- **Redeployed 2026-12-04** (nswp-agents main 0699427: D216, D217 and PRs 20 to 22). The live script is the
+- **On kit 0.124.0 since 2026-12-04** (nswp-agents 27, main d8127c4, redeployed): the kit taken as the template
+  has it at 27d3103, byte for byte, with the world's three own build lines. With it the playground has the kit's
+  one press rule, the held thing's one place, the bar's one order and Cyberspace first in Travel. The live script
+  is the orchestrator's own build, by its hash; no page errors on a phone-sized look.
+- **Redeployed earlier on 2026-12-04** (nswp-agents main 0699427: D216, D217 and PRs 20 to 22). The live script is the
   orchestrator's own build, by its hash; a read-only look on a phone-sized screen: the plaza drawn, no page
   errors, one 404 in the console. D217 (nswp-agents 24) is the plaza texture leak: each replayed Docent left its
   skeleton's bone texture and its screens' two textures, and each line said left a bubble's; by the agents
