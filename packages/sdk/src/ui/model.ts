@@ -586,6 +586,23 @@ export function heldMeaning(controls: Controls, meaning: Meaning): boolean {
   return hubs.get(controls)?.held(meaning) ?? false;
 }
 
+/**
+ * The keys that lead the bar, in this order, in every world and under every client: the main place, Home, and joining
+ * the room. The same key does the same thing wherever the visitor is (the owner, 2026-12-03: Fire was 1 in one world and
+ * Home was 1 in the next).
+ */
+export const BAR_FIRST: readonly string[] = ["main", "home", "room-join"];
+
+/**
+ * The bar's keys in their one order: the place's own first (`BAR_FIRST`), then what is in the visitor's hand does
+ * (`lead`: Fire, Reload), then the rest as they were added.
+ */
+export function barInOrder<T extends { id: string; lead?: boolean | true }>(keys: readonly T[]): T[] {
+  const first = BAR_FIRST.flatMap((id) => keys.filter((k) => k.id === id && !k.lead));
+  const hand = keys.filter((k) => k.lead);
+  return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
+}
+
 export function createControls(opts: ControlsOptions): Controls {
   const sections: UiSection[] = STANDARD.map((s) => ({ ...s }));
   for (const s of opts.sections ?? []) addSection(s);
@@ -805,9 +822,10 @@ export function createControls(opts: ControlsOptions): Controls {
     view() {
       const showing = inOrder(actions.filter((a) => !a.hidden?.()));
       const pressable = showing.filter((a) => a.kind !== "line" && a.kind !== "slider");
-      // The place's own six, then the things the visitor keeps there themselves.
+      // The place's own six, in one order in every world and under every client (`barInOrder`), then the things the
+      // visitor keeps there themselves.
       const own = pressable.filter((a) => !a.kept);
-      const bar = [...[...own.filter((a) => a.hotbar && a.lead), ...own.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+      const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
         return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };

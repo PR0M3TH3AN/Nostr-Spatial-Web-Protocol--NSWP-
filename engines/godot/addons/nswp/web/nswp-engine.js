@@ -16595,6 +16595,12 @@ ${e.o.says}`;
     return { fraction, words: words2 };
   }
   var hubs = /* @__PURE__ */ new WeakMap();
+  var BAR_FIRST = ["main", "home", "room-join"];
+  function barInOrder(keys) {
+    const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
+    const hand = keys.filter((k) => k.lead);
+    return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
+  }
   function createControls(opts) {
     const sections = STANDARD.map((s) => ({ ...s }));
     for (const s of opts.sections ?? []) addSection(s);
@@ -16797,7 +16803,7 @@ ${e.o.says}`;
         const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
         const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
         const own2 = pressable.filter((a) => !a.kept);
-        const bar = [...[...own2.filter((a) => a.hotbar && a.lead), ...own2.filter((a) => a.hotbar && !a.lead)].slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
           return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
@@ -57666,6 +57672,14 @@ if (fuv.x <= 1.0) {
     tallest: 0.62,
     turn: [0.05, 0.07, 0.02]
   };
+  var HELD_HOLD_TOUCH = {
+    across: 0.59,
+    down: 0.9,
+    depth: 0.38,
+    widest: 0.42,
+    tallest: 0.38,
+    turn: [0.05, 0.07, 0.02]
+  };
   var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
   function shownSize(size, turn) {
     const [rx, ry, rz] = turn.map(Math.abs);
@@ -57681,44 +57695,85 @@ if (fuv.x <= 1.0) {
     const depth = Math.max(hold.depth, back + shown5.wide / (2 * half * view2.aspect * hold.widest), back + shown5.tall / (2 * half * hold.tallest));
     return { x: (2 * hold.across - 1) * depth * half * view2.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
   }
-  function heldBox(view2, hold, size) {
+  function shareOfView(view2, p) {
     const half = Math.tan(view2.fov * Math.PI / 360);
-    const at = placeInView(view2, hold, size);
-    const shown5 = shownSize(size, hold.turn);
-    const near2 = Math.max(0.05, at.depth - nearEnd(size, hold.turn));
-    const w = shown5.wide / (2 * near2 * half * view2.aspect);
-    const h = shown5.tall / (2 * near2 * half);
-    return { left: hold.across - w / 2, top: hold.down - h / 2, right: hold.across + w / 2, foot: hold.down + h / 2 };
+    const d = -p.z;
+    return { across: (p.x / (d * half * view2.aspect) + 1) / 2, down: (1 - p.y / (d * half)) / 2 };
   }
   var HELD_CLEAR = 8;
-  function clearOf(view2, hold, size, covers) {
+  var HELD_NUDGE_MOST = 0.06;
+  var HELD_SMALLEST = 0.6;
+  function partOnView(view2, hold, size, part) {
+    const at = placeInView(view2, hold, size);
+    const [ax, ay, az] = hold.turn;
+    let [x, y, z] = part;
+    [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+    [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+    [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+    return shareOfView(view2, { x: at.x + x, y: at.y - size.tall / 2 + y, z: at.z + z });
+  }
+  function clearParts(view2, hold, size, parts3, covers) {
     const { width, height } = view2;
     const near2 = covers.filter((c) => c.w > 0 && c.h > 0 && c.y < height && c.x < width && c.x + c.w > 0);
-    if (!near2.length || width <= 0 || height <= 0) return hold;
-    const box = (h) => {
-      const b2 = heldBox(view2, h, size);
-      return { left: b2.left * width, top: b2.top * height, right: b2.right * width, foot: Math.min(b2.foot * height, height) };
-    };
-    const meets = (h) => {
-      const b2 = box(h);
-      return near2.filter((c) => c.x < b2.right + HELD_CLEAR && c.x + c.w > b2.left - HELD_CLEAR && c.y < b2.foot + HELD_CLEAR && c.y + c.h > b2.top - HELD_CLEAR);
-    };
-    let inTheWay = meets(hold);
-    if (!inTheWay.length) return hold;
-    const b = box(hold);
-    const past = Math.max(...inTheWay.map((c) => c.x + c.w)) + HELD_CLEAR - b.left;
-    if (b.right + past <= width) {
-      const moved2 = { ...hold, across: hold.across + past / width };
-      if (!meets(moved2).length) return moved2;
+    if (!near2.length || !parts3.length || width <= 0 || height <= 0) return hold;
+    const covered = (h) => parts3.some((p) => {
+      const s = partOnView(view2, h, size, p);
+      const x = s.across * width;
+      const y = s.down * height;
+      return near2.some((c) => x > c.x - HELD_CLEAR && x < c.x + c.w + HELD_CLEAR && y > c.y - HELD_CLEAR && y < c.y + c.h + HELD_CLEAR);
+    });
+    if (!covered(hold)) return hold;
+    const STEPS = 12;
+    for (let k = 1; k <= STEPS; k++) {
+      const up = { ...hold, down: hold.down - HELD_NUDGE_MOST * k / STEPS };
+      if (!covered(up)) return up;
     }
-    let up = hold;
-    for (let i = 0; i < 4 && inTheWay.length; i++) {
-      const top = Math.min(...inTheWay.map((c) => c.y));
-      const lift = box(up).foot - (top - HELD_CLEAR);
-      up = { ...up, down: up.down - lift / height };
-      inTheWay = meets(up);
+    const lifted = { ...hold, down: hold.down - HELD_NUDGE_MOST };
+    const topOf = (h) => Math.min(...parts3.map((p) => partOnView(view2, h, size, p).down));
+    const top = topOf(lifted);
+    let smaller = lifted;
+    for (let k = 1; k <= 8; k++) {
+      const share = 1 - (1 - HELD_SMALLEST) * k / 8;
+      smaller = { ...lifted, widest: hold.widest * share, tallest: hold.tallest * share, depth: hold.depth / share };
+      for (let i = 0; i < 3; i++) smaller = { ...smaller, down: smaller.down + (top - topOf(smaller)) };
+      if (!covered(smaller)) return smaller;
     }
-    return up;
+    return smaller;
+  }
+
+  // packages/sdk/src/view-covers.ts
+  var sources = /* @__PURE__ */ new Map();
+  function addViewCover(source, kind = "page") {
+    sources.set(source, kind);
+    return () => void sources.delete(source);
+  }
+  function barsAtFoot() {
+    if (typeof innerHeight !== "number") return 0;
+    return Math.max(0, ...viewCovers(["bar"]).filter((c) => c.y + c.h >= innerHeight - 24 && c.y > innerHeight / 2).map((c) => Math.ceil(innerHeight - c.y)));
+  }
+  function keepAboveBars(apply) {
+    let last = -1;
+    const look = () => {
+      const foot = barsAtFoot();
+      if (foot !== last) apply(last = foot);
+    };
+    look();
+    const every = typeof setInterval === "function" ? setInterval(look, 250) : null;
+    return () => void (every && clearInterval(every));
+  }
+  function viewCovers(kinds) {
+    const out = [];
+    for (const [source, kind] of sources) {
+      if (kinds && !kinds.includes(kind)) continue;
+      let boxes = [];
+      try {
+        boxes = source();
+      } catch {
+        boxes = [];
+      }
+      for (const b of boxes) if ([b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0) out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    }
+    return out;
   }
 
   // packages/sdk/src/gone.ts
@@ -59638,6 +59693,24 @@ if (fuv.x <= 1.0) {
     sprite.center.set(0.5, 0);
     return sprite;
   }
+  function heldParts(described, size) {
+    const parts3 = [];
+    const point = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
+    const sight = point(described?.aim?.at);
+    if (sight) parts3.push(sight);
+    const muzzle = point(described?.muzzle);
+    if (muzzle) parts3.push(muzzle);
+    if (described?.does?.use || described?.script) parts3.push([0, size.tall + 0.014, 0], [0, size.tall + 0.028, 0]);
+    if (!parts3.length) parts3.push([0, size.tall, 0]);
+    return parts3;
+  }
+  function heldPlaceInView(view2, described, over = {}) {
+    const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+    const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : HELD_HOLD;
+    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), over.covers ?? viewCovers());
+    const at = placeInView(view2, hold, size);
+    return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
+  }
   function createPresence(d) {
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
@@ -59719,6 +59792,7 @@ if (fuv.x <= 1.0) {
     let mine = "";
     let holdTurn = Promise.resolve();
     let mineModel = null;
+    let mineSha = "";
     let mineTints = {};
     let myHat = null;
     let wearTurn = Promise.resolve();
@@ -59749,8 +59823,8 @@ if (fuv.x <= 1.0) {
     const itemMutes = /* @__PURE__ */ new Set();
     const hand = () => {
       if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
-      const sources = [...d.renderer.xr.getSession()?.inputSources ?? []];
-      const right = sources.findIndex((s) => s.handedness === "right");
+      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      const right = sources2.findIndex((s) => s.handedness === "right");
       return right >= 0 && right < d.controllers.length ? right : 0;
     };
     let inHand = -2;
@@ -59824,10 +59898,10 @@ if (fuv.x <= 1.0) {
       if (now < 0) {
         const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
         const view2 = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
-        const hold = clearOf(view2, d.heldHold?.() ?? HELD_HOLD, size, d.heldClearOf?.() ?? []);
-        const at = placeInView(view2, hold, size);
-        const far = at.depth;
-        hip.set(at.x, at.y - size.tall / 2, at.z);
+        const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null });
+        const hold = placed2.hold;
+        const far = placed2.depth;
+        hip.set(...placed2.base);
         const aim = described?.aim ?? null;
         sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
         if (aim) {
@@ -60731,6 +60805,7 @@ if (fuv.x <= 1.0) {
           put();
           mine = item;
           mineModel = model2;
+          mineSha = described.model.sha256;
           placeMine();
           session2?.setHolding(told(item));
           sayProofs();
@@ -60788,6 +60863,25 @@ if (fuv.x <= 1.0) {
       },
       get heldBob() {
         return [bob.x, bob.y];
+      },
+      heldDrawn() {
+        if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
+        d.camera.updateMatrixWorld(true);
+        mineModel.updateMatrixWorld(true);
+        const described = mine ? d.items?.known(mine) ?? null : null;
+        const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+        const named2 = [
+          ["sight", described?.aim?.at],
+          ["muzzle", described?.muzzle],
+          ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null]
+        ];
+        const p = new Vector3();
+        const parts3 = named2.flatMap(([part, at]) => {
+          if (!at || at.length !== 3) return [];
+          p.set(at[0], at[1], at[2]).applyMatrix4(mineModel.matrixWorld).project(d.camera);
+          return [{ part, x: Math.round((p.x + 1) / 2 * innerWidth), y: Math.round((1 - p.y) / 2 * innerHeight) }];
+        });
+        return { model: mineSha, parts: parts3 };
       },
       heldOnView() {
         if (!mineModel || hand() >= 0 || typeof innerWidth !== "number") return null;
@@ -62140,7 +62234,7 @@ if (fuv.x <= 1.0) {
     const since = above2.sinceHere();
     const left = since === null ? MENU_WAIT_MS : MENU_WAIT_MS - since;
     const giveUp = left <= 0 ? (know(), null) : setTimeout(know, left);
-    return {
+    const made = {
       ready: ready2,
       get has() {
         return has;
@@ -62197,8 +62291,11 @@ if (fuv.x <= 1.0) {
         keys?.removeEventListener("keyup", swallow, listening);
         watchers9.clear();
         know();
+        stopCover();
       }
     };
+    const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+    return made;
   }
 
   // packages/sdk/src/ui/port.ts
@@ -64012,6 +64109,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     host.classList.add("arriving");
     setTimeout(() => host.classList.remove("arriving"), 1200);
     draw();
+    let stopCover = () => {
+    };
     const hud2 = {
       element: host,
       get tab() {
@@ -64067,6 +64166,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
         document.removeEventListener("visibilitychange", pressOver);
         stopSay();
+        if (saysClear) clearInterval(saysClear);
         removeEventListener("keydown", onKey);
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
@@ -64076,8 +64176,31 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
         hold.cancel();
         host.remove();
+        stopCover();
       }
     };
+    stopCover = addViewCover(() => {
+      if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return [];
+      const r = bar.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
+    }, "bar");
+    let saysPlace = "";
+    const keepSaysClear = () => {
+      if (says.parentElement === sheet || typeof innerWidth !== "number") return;
+      const buttons = viewCovers(["buttons"]);
+      let place = "";
+      if (buttons.length) {
+        const left = Math.min(...buttons.map((b) => b.x));
+        const top = Math.min(...buttons.map((b) => b.y));
+        const from = says.getBoundingClientRect().left || 12;
+        const wide = Math.min(innerWidth * 0.8, 360);
+        if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
+      }
+      if (place === saysPlace) return;
+      saysPlace = place;
+      says.style.bottom = place ? `${place}px` : "";
+    };
+    const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
     keepSheet(hud2, () => {
       if (host.hidden || !open3) return { box: null, moving: false };
       const r = sheet.getBoundingClientRect();
@@ -67088,12 +67211,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/thumb-presses.ts
   var THUMBS_KEY = "nswp:thumbs";
   var THUMB_FIRST = 78;
+  var THUMB_OVER_BAR = 118;
   var THUMB_SECOND = 54;
   var THUMB_CSS = `
     .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
     .sight::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); }
-    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 118px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
+    .pad { position: absolute; bottom: calc(max(10px, env(safe-area-inset-bottom)) + ${THUMB_OVER_BAR}px); width: ${THUMB_FIRST + THUMB_SECOND}px; height: ${THUMB_FIRST + THUMB_SECOND - 10}px; }
     .pad.right { right: max(14px, env(safe-area-inset-right)); }
     .pad.left { left: max(14px, env(safe-area-inset-left)); }
     button { position: absolute; pointer-events: auto; border-radius: 50%; border: 2px solid var(--accent); color: var(--ink);
@@ -67163,6 +67287,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     press2(second2, () => o.second());
     let showing2 = { side: "" };
     let attached = false;
+    const stopAbove = keepAboveBars((foot) => {
+      pad.style.bottom = `calc(max(10px, env(safe-area-inset-bottom)) + ${Math.max(THUMB_OVER_BAR, foot + 12)}px)`;
+    });
     return {
       show(does, side, theme) {
         if (!does || !does.use && !does.second) {
@@ -67198,6 +67325,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return { sight: !sightEl.hidden, side: showing2.side, buttons: [first, second2].filter((b) => !b.hidden).map(box) };
       },
       dispose() {
+        stopAbove();
         host.remove();
         attached = false;
       }
@@ -67283,6 +67411,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (typeof document !== "undefined") document.addEventListener("pointerlockchange", onLock);
     if (typeof addEventListener === "function") addEventListener("keydown", onKey);
     refresh();
+    const stopCover = addViewCover(() => thumbs.info().buttons.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
     return {
       refresh,
       tap(ray, heldMs, pointerType) {
@@ -67300,6 +67429,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       dispose() {
         if (watching3) clearInterval(watching3);
         stopSignals();
+        stopCover();
         thumbs.dispose();
         controls2.remove("item-thumbs");
         o.dom?.removeEventListener("mousedown", onDown);
@@ -67459,9 +67589,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     for (const thing of now.things) if (!models.has(thing.model)) models.set(thing.model, "!");
     if (state.overlay) paint(state.overlay, now.own, state.accent, presenting);
     const tints = state.presence.tints;
+    const placed2 = item ? heldPlaceInView({ fov: state.world.camera.fov, aspect: state.world.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 }, item) : null;
+    const bob = state.presence.heldBob;
+    const at = placed2 ? { position: placed2.base.map((n, k) => Math.round((n + (k < 2 ? (bob[k] ?? 0) * placed2.depth : 0)) * 1e4) / 1e4), turn: placed2.turn } : null;
     return {
       rule: state.rule,
-      held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob: state.presence.heldBob } : null,
+      held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob, at } : null,
       sight: state.wantSight && !!item?.aim && !presenting,
       ...now
     };
@@ -69189,7 +69322,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 22;
+  var VERSION = 23;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

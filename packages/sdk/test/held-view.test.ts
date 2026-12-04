@@ -1,7 +1,7 @@
 // Where a held thing sits in a flat screen's view (held-view.ts; docs/plans/games-with-items.md, step 6): by shares of
 // the view, the same on a wide desk, a narrow window and a phone either way up, and clear of the bar and thumb buttons.
 import { describe, expect, it } from "vitest";
-import { clearOf, HELD_CLEAR, HELD_HOLD, heldBox, heldSize, placeInView, shareOfView, shownSize } from "../src/held-view.js";
+import { clearOf, clearParts, HELD_CLEAR, HELD_HOLD, HELD_NUDGE_MOST, HELD_SMALLEST, heldBox, heldSize, partOnView, placeInView, shareOfView, shownSize } from "../src/held-view.js";
 
 const BLASTER = heldSize([0.075, 0.24, 0.306]);
 const SCREENS = {
@@ -55,5 +55,72 @@ describe("a held thing in a flat screen's view", () => {
     expect(clearOf(phone, HELD_HOLD, BLASTER, [])).toEqual(HELD_HOLD);
     // Below the foot of the view: never in the way.
     expect(clearOf(phone, HELD_HOLD, BLASTER, [{ x: 0, y: 900, w: 390, h: 50 }])).toEqual(HELD_HOLD);
+  });
+});
+
+// The owner, 2026-12-03, choosing between his two pictures: "like cyberspace for the gun position". The one place is
+// the kit's `HELD_HOLD`, low at the right; only what matters on the thing (its sight, its muzzle, its counter) is kept
+// clear of what covers the view, and the grip may run off the foot behind the bar.
+describe("the parts that matter on a held thing, clear of the bar", () => {
+  const SIGHT = [0, 0.217, -0.076] as const;
+  const MUZZLE = [0, 0.144, -0.153] as const;
+  const COUNTER = [0, BLASTER.tall + 0.028, 0] as const;
+  const PARTS = [SIGHT, MUZZLE, COUNTER];
+  /** The kit's bar at a desk: 64 px across the foot's middle, as tall as the kit draws it. */
+  const bar = (view: { width: number; height: number }, tall = 64) => ({ x: view.width * 0.2, y: view.height - tall, w: view.width * 0.6, h: tall });
+  const inside = (p: { across: number; down: number }, view: { width: number; height: number }, c: { x: number; y: number; w: number; h: number }) => {
+    const x = p.across * view.width;
+    const y = p.down * view.height;
+    return x > c.x - HELD_CLEAR && x < c.x + c.w + HELD_CLEAR && y > c.y - HELD_CLEAR && y < c.y + c.h + HELD_CLEAR;
+  };
+
+  it("stays where the kit holds it where nothing that matters is covered, the grip running behind the bar", () => {
+    const view = SCREENS.desk;
+    const wide = { x: 0, y: view.height - 64, w: view.width, h: 64 };
+    const held = clearParts(view, HELD_HOLD, BLASTER, PARTS, [wide]);
+    expect(held).toEqual(HELD_HOLD);
+    // Its foot is off the view, behind the bar: the grip, as in his picture.
+    expect(heldBox(view, held, BLASTER).foot).toBeGreaterThan(1);
+    for (const p of PARTS) expect(inside(partOnView(view, held, BLASTER, p), view, wide)).toBe(false);
+  });
+
+  it("never carries its highest part more than HELD_NUDGE_MOST of the view up, nor anything across, and is drawn smaller where that isn't enough", () => {
+    for (const [name, view] of Object.entries(SCREENS)) {
+      const top = (h: typeof HELD_HOLD) => Math.min(...PARTS.map((p) => partOnView(view, h, BLASTER, p).down));
+      for (const tall of [64, 140, 220]) {
+        const cover = { x: 0, y: view.height - tall, w: view.width, h: tall };
+        const held = clearParts(view, HELD_HOLD, BLASTER, PARTS, [cover]);
+        expect(held.across, `${name} ${tall}`).toBe(HELD_HOLD.across);
+        expect(top(HELD_HOLD) - top(held), `${name} ${tall}`).toBeLessThanOrEqual(HELD_NUDGE_MOST + 0.005);
+        expect(held.widest / HELD_HOLD.widest, `${name} ${tall}`).toBeGreaterThanOrEqual(HELD_SMALLEST - 1e-9);
+      }
+    }
+  });
+
+  it("keeps the sight, the muzzle and the counter clear on the small views tried: moved up on a phone on its side, drawn smaller on a small window", () => {
+    // A phone on its side (844 x 390) under a client's bar 100 px tall, a quarter of the view: moved up, not smaller.
+    const sideways = SCREENS.sideways;
+    const low = { x: 0, y: sideways.height - 100, w: sideways.width, h: 100 };
+    const lifted = clearParts(sideways, HELD_HOLD, BLASTER, PARTS, [low]);
+    expect(lifted.widest).toBe(HELD_HOLD.widest);
+    for (const p of PARTS) expect(inside(partOnView(sideways, lifted, BLASTER, p), sideways, low), JSON.stringify(p)).toBe(false);
+    // A small window (800 x 450) under a bar 120 px tall: moved the most it may, then drawn smaller, its counter kept there.
+    const small = { fov: 70, aspect: 800 / 450, width: 800, height: 450 };
+    const tall = { x: 0, y: small.height - 120, w: small.width, h: 120 };
+    const smaller = clearParts(small, HELD_HOLD, BLASTER, PARTS, [tall]);
+    expect(smaller.widest).toBeLessThan(HELD_HOLD.widest);
+    for (const p of PARTS) expect(inside(partOnView(small, smaller, BLASTER, p), small, tall), JSON.stringify(p)).toBe(false);
+    // Its highest part rises no more than the most it may move.
+    const top = (h: typeof HELD_HOLD) => Math.min(...PARTS.map((p) => partOnView(small, h, BLASTER, p).down));
+    expect(top(HELD_HOLD) - top(smaller)).toBeLessThanOrEqual(HELD_NUDGE_MOST + 0.005);
+  });
+
+  it("puts a part where three.js would draw it, turned as it is held", () => {
+    const view = SCREENS.desk;
+    // With no turn, the base's middle is straight below the thing's middle: half its height lower on the view.
+    const flat = { ...HELD_HOLD, turn: [0, 0, 0] as [number, number, number] };
+    const mid = partOnView(view, flat, BLASTER, [0, BLASTER.tall / 2, 0]);
+    expect(mid.across).toBeCloseTo(flat.across, 6);
+    expect(mid.down).toBeCloseTo(flat.down, 6);
   });
 });

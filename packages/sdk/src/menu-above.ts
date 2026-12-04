@@ -25,6 +25,7 @@ import { OFFER_ROW } from "./offer.js";
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { SUMMON_KEY } from "./ui/summon.js";
+import { addViewCover } from "./view-covers.js";
 
 speakMenu(MENU_VERSION);
 
@@ -571,7 +572,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   const left = since === null ? MENU_WAIT_MS : MENU_WAIT_MS - since;
   const giveUp = left <= 0 ? (know(), null) : setTimeout(know, left);
 
-  return {
+  const made: MenuAbove = {
     ready,
     get has() {
       return has;
@@ -631,6 +632,12 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       keys?.removeEventListener("keyup", swallow as EventListener, listening);
       watchers.clear();
       know();
+      stopCover();
     },
   };
+  // What the client's menu covers of this view (its bar, its marks, an open sheet), as the client last said it: the
+  // kit's own, so what the visitor holds keeps clear of it with nothing for the page to pass (view-covers.ts). Read
+  // afresh each time, so the bar growing (Fire and Reload joining it) is there at once.
+  const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  return made;
 }
