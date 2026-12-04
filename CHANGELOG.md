@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's files have one true place, said the same everywhere** (docs/making-an-item.md; the kit's plugin, `make-an-item`; the stranger's walk, docs/plans/strangers-walk-1.md, stop 14). The guide and the skill said `--host …/items/ --files public/items`, a folder no world made from the template served. Now: `--host https://<your world>/items/ --files items`, which the template's build serves at `/items/` with `Access-Control-Allow-Origin: *` (template PR 200), and `npm run try-item` takes the files from `items/` by itself.
+
+- **The address comes first, and the start page says what kind works** (docs/start.md, the kit's plugin `doors-and-announcing` and `start-a-world`; the stranger's walk, docs/plans/strangers-walk-1.md, stops 3 and 4). Choosing the host and its address is now step 2, before `url` is set: a world needs a whole https site of its own (a free subdomain will do), and on a path under a shared address it can't be verified. GitHub Pages is named with what GitHub's own docs say it needs: an address of its own (`<owner>.github.io` or a custom domain), `.nojekyll` when published from a branch, `include-hidden-files: true` with Actions, and no header files read.
+
 ## 0.125.0
 
 - **The kit's plugin, cut for kit 0.125.0** (`plugins/bitportal-kit/`, version 0.125.0): nothing in it changed since kit 0.124.0, so there is nothing new to publish.
