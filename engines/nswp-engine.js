@@ -6095,10 +6095,11 @@ var NSWP = (() => {
     const own2 = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open3)).slice(0, RELAY_PICK.most);
     const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
     const added = [];
+    const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
     for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u)))) {
       if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0))
         break;
-      if (score(url) < RELAY_PICK.working && added.length > 0)
+      if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking())
         continue;
       added.push(url);
     }
@@ -6122,6 +6123,8 @@ var NSWP = (() => {
           ws.close();
         } catch {
         }
+        if (ws)
+          ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
         resolve();
       };
       let timer = setTimeout(() => done("timeout"), timeoutMs);
@@ -10692,6 +10695,34 @@ postMessage({ t: "started" });
     return asked2;
   }
 
+  // packages/sdk/src/no-answer.ts
+  var NO_ANSWER_HOLD = { first: 30, most: 600 };
+  function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
+    const kept2 = /* @__PURE__ */ new Map();
+    return {
+      held: (key) => {
+        const k = kept2.get(key);
+        return !!k && now() < k.until;
+      },
+      due: (key) => {
+        const k = kept2.get(key);
+        return !!k && now() >= k.until;
+      },
+      has: (key) => kept2.has(key),
+      asking: (key) => kept2.get(key)?.until === Number.POSITIVE_INFINITY,
+      ask(key) {
+        const k = kept2.get(key);
+        kept2.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
+      },
+      noAnswer(key) {
+        const last = kept2.get(key)?.hold ?? 0;
+        const next = last ? Math.min(hold.most, last * 2) : hold.first;
+        kept2.set(key, { until: now() + next * 1e3, hold: next });
+      },
+      forget: (key) => void kept2.delete(key)
+    };
+  }
+
   // packages/sdk/src/relay-book.ts
   var KEY2 = "nswp:relays";
   var notes = null;
@@ -10927,6 +10958,8 @@ postMessage({ t: "started" });
   var backup = true;
   var found = null;
   var finding = null;
+  var discoveryNow = () => Date.now();
+  var discoveryMiss = createNoAnswer(() => discoveryNow());
   function relayBackup(on3) {
     if (on3 !== void 0) backup = on3;
     return backup;
@@ -10943,11 +10976,16 @@ postMessage({ t: "started" });
       }
     }
     if (found && now() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
+    discoveryNow = now;
+    if (!finding && discoveryMiss.held("discovery")) return Promise.resolve(without(found ?? { open: [], closed: [] }));
     finding ?? (finding = (async () => {
+      discoveryMiss.ask("discovery");
       const since = Math.floor(now() / 1e3) - DISCOVERY.freshSec;
       const got = await (o.query ?? queryRelays)([...DISCOVERY_RELAYS], { kinds: [RELAY_DISCOVERY_KIND], since, limit: 500 }, 5e3).catch(() => null);
       const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now() / 1e3), most: 24 });
-      if (picked.open.length || picked.closed.length) {
+      if (!picked.open.length && !picked.closed.length) discoveryMiss.noAnswer("discovery");
+      else {
+        discoveryMiss.forget("discovery");
         found = { at: now(), ...picked };
         try {
           globalThis.localStorage?.setItem(FOUND_KEY, JSON.stringify(found));
@@ -11010,6 +11048,7 @@ postMessage({ t: "started" });
       }
     })();
     const watchers9 = /* @__PURE__ */ new Set();
+    const noAnswer = createNoAnswer(now);
     let kept2 = null;
     const all = () => {
       if (kept2) return kept2;
@@ -11036,21 +11075,29 @@ postMessage({ t: "started" });
     };
     return {
       get: (pubkey) => all()[pubkey] ?? null,
-      async fetch(pubkeys) {
+      async fetch(pubkeys, o = {}) {
         const book = all();
-        const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && now() - (book[k]?.asked ?? 0) > FRESH_MS).slice(0, AT_ONCE);
+        const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
         if (wanted.length === 0) return;
+        for (const k of wanted) noAnswer.ask(k);
         const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
         const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
+        let changed = false;
         for (const e of got?.events ?? []) {
           if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
           const had = book[e.pubkey];
           if (had && had.at >= e.created_at) continue;
           book[e.pubkey] = { ...readProfile(e), asked: now() };
+          changed = true;
         }
-        if (answered) for (const k of wanted) book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
+        for (const k of wanted) {
+          if (answered) {
+            book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
+            noAnswer.forget(k);
+          } else noAnswer.noAnswer(k);
+        }
         save2();
-        for (const fn of watchers9) fn();
+        if (changed) for (const fn of watchers9) fn();
       },
       onChange(fn) {
         watchers9.add(fn);
@@ -11117,7 +11164,7 @@ postMessage({ t: "started" });
       const now = async () => {
         const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
         say3(done.said);
-        if (done.ok && adding) void profiles.fetch([pubkey]);
+        if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
         refresh();
       };
       if (!f.pubkey() || guestHere(controls2)) return signInFirst(controls2, "Sign in to follow people.");
@@ -11142,7 +11189,7 @@ postMessage({ t: "started" });
       if (!key) return say3(keyboard2 ? "That isn't a key. A key starts npub1 and is 63 characters long." : "What you copied isn't a key. Copy their key (it starts npub1) and press again.");
       if (key === me) return say3("That is your own key.");
       chosen = key;
-      await profiles.fetch([key]);
+      await profiles.fetch([key], { fresh: true });
       press(key, nameOf(key), true);
     };
     const refresh = () => {
@@ -11266,7 +11313,7 @@ postMessage({ t: "started" });
       refresh,
       choose(pubkey) {
         chosen = pubkey;
-        void profiles.fetch([pubkey]);
+        void profiles.fetch([pubkey], { fresh: true });
         refresh();
       },
       press,
@@ -55084,7 +55131,7 @@ void main() {
     }
     return pageKeep;
   }
-  var ITEM_ASK_AGAIN = { ms: 5e3, times: 2 };
+  var ITEM_ASK_AGAIN = { ms: 5e3, times: 2, hold: NO_ANSWER_HOLD };
   var AGAIN_MS = 4e3;
   var KEPT_FILE_GRACE_MS = 1500;
   async function keptFileHash(bytes) {
@@ -55182,12 +55229,17 @@ void main() {
       refused.clear();
     });
     const again = /* @__PURE__ */ new Map();
+    const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
     const askAgain = (coordinate2) => {
       const n = (again.get(coordinate2) ?? 0) + 1;
       if (n > ITEM_ASK_AGAIN.times) return;
       again.set(coordinate2, n);
       setTimeout(() => {
         if (settled.get(coordinate2) || !showsItems()) return;
+        if (notFound.has(coordinate2) && !notFound.asking(coordinate2)) {
+          described.delete(coordinate2);
+          notFound.ask(coordinate2);
+        }
         void self2.describe(coordinate2).then((found2) => found2 && changed(coordinate2));
       }, ITEM_ASK_AGAIN.ms * n);
     };
@@ -55197,6 +55249,10 @@ void main() {
         const coordinate2 = itemCoordinate(coordinateIn);
         if (!coordinate2) return Promise.resolve(null);
         if (isTryingItem(coordinate2)) return Promise.resolve(tried.get(coordinate2) ?? null);
+        if (notFound.due(coordinate2)) {
+          described.delete(coordinate2);
+          notFound.ask(coordinate2);
+        }
         let found2 = described.get(coordinate2);
         if (!found2) {
           const [, maker, ...rest] = coordinate2.split(":");
@@ -55236,9 +55292,12 @@ void main() {
           })().then((item) => {
             if (!settled.has(coordinate2)) settled.set(coordinate2, item);
             if (!item) {
-              described.delete(coordinate2);
+              notFound.noAnswer(coordinate2);
               askAgain(coordinate2);
-            } else again.delete(coordinate2);
+            } else {
+              again.delete(coordinate2);
+              notFound.forget(coordinate2);
+            }
             return item;
           });
           described.set(coordinate2, found2);
@@ -55254,6 +55313,16 @@ void main() {
         return isTryingItem(coordinate2) ? null : newest2.get(coordinate2) ?? null;
       },
       trying: () => [...tried.values()],
+      lookAgain(coordinates) {
+        for (const c of coordinates) {
+          const coordinate2 = itemCoordinate(c);
+          if (!coordinate2 || !notFound.has(coordinate2) || notFound.asking(coordinate2)) continue;
+          if (!settled.get(coordinate2)) described.delete(coordinate2);
+          notFound.forget(coordinate2);
+          again.delete(coordinate2);
+          void self2.describe(coordinate2).then((found2) => found2 && changed(coordinate2));
+        }
+      },
       onChange(fn) {
         changes.add(fn);
         return () => void changes.delete(fn);
@@ -58715,10 +58784,11 @@ if (fuv.x <= 1.0) {
         else {
           if (shot) pending.add(`${from}:${shot.id}`);
           const born = clock;
-          void o.items.describe(person.holding).then((found2) => {
+          const holdingNow = person.holding;
+          queueMicrotask(() => void o.items.describe(holdingNow).then((found2) => {
             if (shot) pending.delete(`${from}:${shot.id}`);
             if (found2 && (shot ? clock - born < 2 : clock - born < 0.3)) does(found2);
-          });
+          }));
         }
       },
       left(pubkey) {
@@ -66134,6 +66204,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let asking = "";
     let taking = "";
     const say3 = (text2) => controls2.say(text2);
+    const wanted = /* @__PURE__ */ new Set();
+    let wantQueued = false;
+    const want2 = (item) => {
+      if (items2.known(item)) return;
+      wanted.add(item);
+      if (wantQueued) return;
+      wantQueued = true;
+      queueMicrotask(() => {
+        wantQueued = false;
+        const now = [...wanted];
+        wanted.clear();
+        for (const thing of now) void items2.describe(thing).then((found2) => found2 && soon2());
+      });
+    };
     const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {}, ...items2.elsewhere ? { refused: (item) => items2.elsewhere({ model: item.model, script: null }) } : {} }) : null;
     const still = (item) => () => {
       const described = items2.known(item);
@@ -66351,7 +66435,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         controls2.add(...actions.map((a) => ({ section: "bag", ...a })));
       };
       for (const item of pinned ?? []) {
-        if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
+        want2(item);
         add({
           id: `bag-kept-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
           kept: true,
@@ -66421,7 +66505,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         );
       };
       const offerTiles = (offered) => {
-        for (const item of offered) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
+        for (const item of offered) want2(item);
         add(
           ...offered.map(
             (item) => ({
@@ -66640,7 +66724,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (holding2 && holding2 !== chosen) add(away());
       if (worn && worn !== chosen) add(takeOff());
       const listed = has.slice(0, pages * PAGE2);
-      for (const item of listed) if (!items2.known(item)) void items2.describe(item).then((found2) => found2 && soon2());
+      for (const item of listed) want2(item);
       add(
         ...listed.map(
           (item) => ({
@@ -66672,7 +66756,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         });
       }
       housekeeping();
-      add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => void bag.load(true).then(refresh) });
+      add({ id: "bag-look", icon: "turn", label: "Look again", short: "Look", act: () => (items2.lookAgain?.(listed.filter((item) => !items2.known(item))), void bag.load(true).then(refresh)) });
       if (bag.canChange()) add({ id: "bag-add", icon: "save", label: () => opts.presenting?.() && opts.keyboard?.() ? "Put in an item by its address" : "Put in the item I copied", short: "Add", act: () => void fromCopy() });
     };
     let drawing = false;
@@ -66778,7 +66862,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const out = [];
         for (const item of bag.items() ?? []) {
           if (!items2.known(item)) {
-            void items2.describe(item);
+            want2(item);
             continue;
           }
           if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
@@ -66792,7 +66876,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const item of offered) {
           if (mine.has(item) || out.some((o) => o.item === item)) continue;
           if (!items2.known(item)) {
-            void items2.describe(item);
+            want2(item);
             continue;
           }
           if (isHat(item) && allowedHere(item)) out.push({ item, title: titleOf(item), ...priced(item) });
@@ -67609,7 +67693,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const say3 = (text2) => controls2.say(text2);
     const open3 = (pubkey) => {
       withWhom = pubkey;
-      void profiles.fetch([pubkey]);
+      void profiles.fetch([pubkey], { fresh: true });
       controls2.letters.attach({
         with: () => nameOf(pubkey),
         lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),

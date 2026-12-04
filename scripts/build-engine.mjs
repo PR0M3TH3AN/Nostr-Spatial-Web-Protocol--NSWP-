@@ -13,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { outsidePaths } from "./engine-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
@@ -26,6 +27,16 @@ execFileSync(esbuild, [join(root, "packages/sdk/src/engine.ts"), "--bundle", "--
   stdio: "inherit",
   cwd: root,
 });
+
+// Built only where its module paths are the repository's own (`node_modules/…`, `packages/…`): a checkout whose
+// node_modules links into another checkout writes that machine's paths into it (scripts/engine-paths.mjs). Nothing is
+// written, and --check fails, until it is built in a tree with node_modules of its own at its root (`npm ci`).
+const outside = outsidePaths(readFileSync(script, "utf8"));
+if (outside.length) {
+  rmSync(work, { recursive: true, force: true });
+  console.error(`The engine script built here names ${outside.length} module paths outside the repository, for example:\n${outside.slice(0, 3).map((o) => `  line ${o.line}: ${o.path}`).join("\n")}\nBuild it in a checkout with its own node_modules at its root (npm ci): nothing was written.`);
+  process.exit(1);
+}
 
 // The doorway's frame: the kit's own modelling code, run here, written out as a mesh any engine can read.
 const maker = join(work, "gate-mesh.mjs");

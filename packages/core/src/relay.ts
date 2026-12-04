@@ -218,9 +218,14 @@ export function pickRelays(o: { own: string[]; usual: string[]; notes: RelayNote
   const own = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open)).slice(0, RELAY_PICK.most);
   const working = own.filter((url) => score(url) >= RELAY_PICK.working).length;
   const added: string[] = [];
+  // Where none is thought to be working (all of them failing lately, or offline), the best few are asked, never one
+  // alone: one relay that refuses every connection was asked by itself again and again, and the others, which would
+  // have answered, never were (BitPortal's soak, 2026-12-03). A relay not thought to be working is passed over only
+  // where one that is working is already asked.
+  const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
   for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u)))) {
     if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
-    if (score(url) < RELAY_PICK.working && added.length > 0) continue;
+    if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
     added.push(url);
   }
   return { relays: [...own, ...added], own: own.length, added };
@@ -265,6 +270,9 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
             } catch {
               /* ignore */
             }
+            // Its listeners are taken off as its asking ends: a socket kept a while by the browser as it closes keeps
+            // nothing of this asking alive (BitPortal's soak: about 660 more listeners a minute while relays refused).
+            if (ws) ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
             resolve();
           };
           let timer = setTimeout(() => done("timeout"), timeoutMs);

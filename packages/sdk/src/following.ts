@@ -86,7 +86,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     const now = async () => {
       const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
       say(done.said);
-      if (done.ok && adding) void profiles.fetch([pubkey]);
+      if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
       refresh();
     };
     if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.");
@@ -117,7 +117,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     if (!key) return say(keyboard ? "That isn't a key. A key starts npub1 and is 63 characters long." : "What you copied isn't a key. Copy their key (it starts npub1) and press again.");
     if (key === me) return say("That is your own key.");
     chosen = key;
-    await profiles.fetch([key]);
+    await profiles.fetch([key], { fresh: true });
     press(key, nameOf(key), true);
   };
 
@@ -261,7 +261,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     refresh,
     choose(pubkey) {
       chosen = pubkey;
-      void profiles.fetch([pubkey]);
+      void profiles.fetch([pubkey], { fresh: true });
       refresh();
     },
     press,

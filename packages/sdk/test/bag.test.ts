@@ -659,6 +659,25 @@ describe("the Bag tab, as it is laid out", () => {
     resetSettings();
   });
 
+  it("asks nothing from inside a draw of Your look: each unknown hat asked once, after, however often it is drawn", async () => {
+    const HATS = Array.from({ length: 12 }, (_, i) => `37303:${maker}:hat-${i}`);
+    const asked: string[] = [];
+    const items = { known: () => null, describe: async (i: string) => (asked.push(i), null) } as unknown as Parameters<typeof addBagControls>[1]["items"];
+    arriveWith({});
+    resetSettings();
+    const { bag } = set({ had: bagEvent([]) });
+    const m = menu();
+    const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }), wearing: () => "", wear: async () => ({ ok: true, said: "" }) });
+    await bag.load();
+    asked.length = 0;
+    // Drawn a hundred times in one go, as a menu redrawn on its tick: nothing asked while drawing.
+    for (let i = 0; i < 100; i++) bagging.hatsOffered(HATS);
+    expect(asked).toEqual([]);
+    // After it, once each.
+    await Promise.resolve();
+    expect(asked).toEqual(HATS);
+  });
+
   it("offers hats given to everyone in Your look, not in the Bag tab: one press wears it and puts it in the bag (`hatsOffered`, `wear`)", async () => {
     const HAT = `37303:${maker}:party`;
     const CROWN = `37303:${maker}:crown`;

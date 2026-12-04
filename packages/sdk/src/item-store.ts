@@ -22,6 +22,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { fetchAtByHash, fetchByHashSaying, keptElsewhere, onFileHostsChange } from "./file-hosts.js";
 import { createItemKeep, noteFor, type ItemKeep } from "./item-keep.js";
 import { arrival } from "./index.js";
+import { createNoAnswer, NO_ANSWER_HOLD } from "./no-answer.js";
 import { askWell } from "./relay-book.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 
@@ -169,10 +170,22 @@ export interface ItemStore {
   onChange(fn: (coordinate: string) => void): () => void;
   /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
   trying(): Item[];
+  /**
+   * The visitor asked to look again (a Bag's "Look again"): items not found are asked for afresh, now, with whatever
+   * hold their last answer had let go. Only at the visitor's own press: nothing else clears a hold.
+   */
+  lookAgain(coordinates: readonly string[]): void;
 }
 
-/** How an item that wasn't found is asked for again on its own: after `ms`, then twice that, `times` in all. */
-export const ITEM_ASK_AGAIN = { ms: 5000, times: 2 } as const;
+/**
+ * How an item that wasn't found is asked for again. On its own: after `ms`, then twice that, `times` in all. And for
+ * how long its "not found" answer is kept meanwhile, so that whatever asks for it (a menu drawn every 400 ms, a row
+ * built for each thing) is answered at once from what is known and never starts a query of its own: `hold.first`
+ * seconds, twice that each time it is not found again, at the most `hold.most` seconds. A visitor's own "Look again"
+ * lets the hold go (`lookAgain`). Before this, a "not found" was forgotten at once, and every draw of "Your look"
+ * asked the relays again for each of twelve hats (the owner's Cyberspace hitching, 2026-12-03).
+ */
+export const ITEM_ASK_AGAIN = { ms: 5000, times: 2, hold: NO_ANSWER_HOLD } as const;
 
 /** How long after a file failed to come it may be asked for again: a bad moment on the network isn't for the rest of the visit. */
 const AGAIN_MS = 4000;
@@ -304,6 +317,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   });
   /** Asked again on its own, an item that wasn't found: how many times so far. */
   const again = new Map<string, number>();
+  /** Items not found: each "not found" held a while, longer each time (`NO_ANSWER_HOLD`). */
+  const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
   /**
    * An item that wasn't found is asked for again on its own, a little later, a few times: a relay may only have
    * been slow, and a Bag shows the thing's letters until someone presses "Look again". Whoever shows it is told.
@@ -314,6 +329,11 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     again.set(coordinate, n);
     setTimeout(() => {
       if (settled.get(coordinate) || !showsItems()) return;
+      // This is the one thing that asks again on its own: it lets the kept answer go for its own asking, once.
+      if (notFound.has(coordinate) && !notFound.asking(coordinate)) {
+        described.delete(coordinate);
+        notFound.ask(coordinate);
+      }
       void self.describe(coordinate).then((found) => found && changed(coordinate));
     }, ITEM_ASK_AGAIN.ms * n);
   };
@@ -324,6 +344,12 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       if (!coordinate) return Promise.resolve(null);
       // An unsigned item tried here is this page's own, or nothing: never asked of anyone, never kept.
       if (isTryingItem(coordinate)) return Promise.resolve(tried.get(coordinate) ?? null);
+      // A "not found" kept past its hold is let go: asked for again now, by whoever asked, and once: until that answer
+      // comes, whoever asks waits on the same asking.
+      if (notFound.due(coordinate)) {
+        described.delete(coordinate);
+        notFound.ask(coordinate);
+      }
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
@@ -372,10 +398,15 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
         })().then((item) => {
           if (!settled.has(coordinate)) settled.set(coordinate, item);
           // One that wasn't found is asked for again another time, and on its own: a relay may only have been slow.
+          // Meanwhile the answer is kept, held a while, longer each time, so nothing that asks starts a query of its
+          // own (`ITEM_ASK_AGAIN.hold`).
           if (!item) {
-            described.delete(coordinate);
+            notFound.noAnswer(coordinate);
             askAgain(coordinate);
-          } else again.delete(coordinate);
+          } else {
+            again.delete(coordinate);
+            notFound.forget(coordinate);
+          }
           return item;
         });
         described.set(coordinate, found);
@@ -391,6 +422,16 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       return isTryingItem(coordinate) ? null : (newest.get(coordinate) ?? null);
     },
     trying: () => [...tried.values()],
+    lookAgain(coordinates) {
+      for (const c of coordinates) {
+        const coordinate = itemCoordinate(c);
+        if (!coordinate || !notFound.has(coordinate) || notFound.asking(coordinate)) continue;
+        if (!settled.get(coordinate)) described.delete(coordinate);
+        notFound.forget(coordinate);
+        again.delete(coordinate);
+        void self.describe(coordinate).then((found) => found && changed(coordinate));
+      }
+    },
     onChange(fn) {
       changes.add(fn);
       return () => void changes.delete(fn);

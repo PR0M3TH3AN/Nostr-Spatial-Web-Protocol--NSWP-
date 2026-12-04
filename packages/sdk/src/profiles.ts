@@ -12,6 +12,7 @@
  * tells two people apart.
  */
 import { cleanAbout, cleanName, cleanPicture, DEFAULT_RELAYS, isHex64, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
+import { createNoAnswer } from "./no-answer.js";
 import { askWell } from "./relay-book.js";
 
 export interface Profile {
@@ -35,8 +36,14 @@ export interface ProfilesOptions {
 
 export interface Profiles {
   get(pubkey: string): Profile | null;
-  /** Ask relays for these people's profiles, where they aren't known or were last asked for long ago. */
-  fetch(pubkeys: readonly string[]): Promise<void>;
+  /**
+   * Ask relays for these people's profiles, where they aren't known or were last asked for long ago. One being asked
+   * already, or asked a while ago with no relay answering, isn't asked again (`NO_ANSWER_HOLD`): a list rebuilt each
+   * time something changes asks nothing more. `fresh` is the visitor's own press (opening someone, "Look again"): asked
+   * now, whatever was kept.
+   */
+  fetch(pubkeys: readonly string[], o?: { fresh?: boolean }): Promise<void>;
+  /** Told when a profile arrived or changed: never for an asking that came back empty. */
   onChange(fn: () => void): () => void;
 }
 
@@ -74,6 +81,8 @@ export function createProfiles(opts: ProfilesOptions = {}): Profiles {
     }
   })();
   const watchers = new Set<() => void>();
+  /** People no relay answered for, held a while before they are asked about again. */
+  const noAnswer = createNoAnswer(now);
   let kept: Record<string, Profile> | null = null;
   const all = (): Record<string, Profile> => {
     if (kept) return kept;
@@ -103,22 +112,36 @@ export function createProfiles(opts: ProfilesOptions = {}): Profiles {
 
   return {
     get: (pubkey) => all()[pubkey] ?? null,
-    async fetch(pubkeys) {
+    async fetch(pubkeys, o = {}) {
       const book = all();
-      const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && now() - (book[k]?.asked ?? 0) > FRESH_MS).slice(0, AT_ONCE);
+      // Never one being asked already; and, unless the visitor asked afresh, never one known lately or held after no
+      // relay answered.
+      const wanted = [...new Set(pubkeys)]
+        .filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || (now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))))
+        .slice(0, AT_ONCE);
       if (wanted.length === 0) return;
+      for (const k of wanted) noAnswer.ask(k);
       const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }).catch(() => null);
       const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
+      let changed = false;
       for (const e of got?.events ?? []) {
         if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
         const had = book[e.pubkey];
         if (had && had.at >= e.created_at) continue;
         book[e.pubkey] = { ...readProfile(e), asked: now() };
+        changed = true;
       }
-      // Asked for and not found is remembered too, where a relay answered: they aren't asked about again today.
-      if (answered) for (const k of wanted) book[k] = { ...(book[k] ?? { name: "", picture: "", about: "", at: 0 }), asked: now() };
+      // Asked for and not found is remembered too, where a relay answered: they aren't asked about again today. Where
+      // none answered, it is held a while, longer each time, and asked again only after (`NO_ANSWER_HOLD`).
+      for (const k of wanted) {
+        if (answered) {
+          book[k] = { ...(book[k] ?? { name: "", picture: "", about: "", at: 0 }), asked: now() };
+          noAnswer.forget(k);
+        } else noAnswer.noAnswer(k);
+      }
       save();
-      for (const fn of watchers) fn();
+      // Told only when something arrived: an empty answer that told them would have them ask again, and again.
+      if (changed) for (const fn of watchers) fn();
     },
     onChange(fn) {
       watchers.add(fn);
