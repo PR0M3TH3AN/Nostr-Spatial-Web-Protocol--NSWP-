@@ -4,11 +4,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, signingArgs, tesseraArgs } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraProven } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -71,7 +71,7 @@ describe("sign-as: which key file, checked", () => {
     expect(signingArgs(["sign-world", "w.json", "--out", "e.json"])).toEqual({ command: "sign-world", input: "w.json", flags: ["--out", "e.json"] });
     expect(signingArgs(["sign-item", "i.json", "--out-dir", "items"]).refused).toBeUndefined();
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/never publishes/);
-    expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list and tessera-release/);
+    expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list, tessera-release and tessera-stack-publish/);
     expect(signingArgs(["keygen", "k"]).refused).toMatch(/never publishes/);
     expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item/);
     expect(signingArgs(["sign-world", "w.json", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
@@ -208,19 +208,39 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
   });
 });
 
+/**
+ * A made-up Tessera, named by path as sign-as wants one: `create`, `publish` and `id show` behave as a fixed Tessera
+ * does with nak (the key to nak by its environment, or on standard input), so it passes sign-as's trial with a
+ * throwaway key; `release` and `stack publish` write down their arguments and the keys in their environment, and say
+ * so. `leaks` hands nak the key as an argument when it signs, as Tessera up to 26a6d56 did.
+ */
+const fakeTessera = (o: { fails?: boolean; leaks?: boolean } = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), "sign-as-fake-tessera-"));
+  homes.push(dir);
+  const path = join(dir, "tessera.js");
+  const ran = join(dir, "ran.json");
+  writeFileSync(path, `const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const [cmd, ...rest] = process.argv.slice(2);
+const key = process.env.TESSERA_SEC;
+const call = (args, input, env) => spawnSync("nak", args, { input, env: { ...process.env, ...env }, encoding: "utf8" }).status;
+if (cmd === "create") { fs.mkdirSync(rest[0], { recursive: true }); fs.writeFileSync(rest[0] + "/plugin.json", "{}"); process.exit(0); }
+if (cmd === "publish") process.exit(${o.leaks ? 'call(["event", "--sec", key], "{}", {})' : 'call(["event"], "{}", { NOSTR_SECRET_KEY: key })'});
+if (cmd === "id") process.exit(call(["key", "public"], key + "\\n", {}));
+fs.writeFileSync(${JSON.stringify(ran)}, JSON.stringify({ argv: [cmd, ...rest], TESSERA_SEC: process.env.TESSERA_SEC ?? null, NOSTR_SECRET_KEY: process.env.NOSTR_SECRET_KEY ?? null, SIGN_AS_TESSERA: process.env.SIGN_AS_TESSERA ?? null }));
+console.log("stand-in tessera");
+process.exit(${o.fails ? 3 : 0});
+`);
+  return { path, ran: () => (existsSync(ran) ? JSON.parse(readFileSync(ran, "utf8")) : null) };
+};
+const runAs = (home: string, tessera: string | null, args: string[], env: Record<string, string> = {}) => {
+  const base: Record<string, string | undefined> = { ...process.env, HOME: home, ...env };
+  delete base.SIGN_AS_TESSERA;
+  if (tessera) base.SIGN_AS_TESSERA = tessera;
+  return spawnSync(process.execPath, [SCRIPT, ...args], { env: base as NodeJS.ProcessEnv, encoding: "utf8" });
+};
+
 describe("sign-as tessera-release: Tessera's own release command, as the checked key", () => {
-  /**
-   * A stand-in `tessera`, first on PATH: it writes down its arguments and the keys in its environment, as a test may
-   * with a throwaway key, and whether it was run at all. The real one reads `TESSERA_SEC` before its identity file.
-   */
-  const standIn = (o: { fails?: boolean } = {}) => {
-    const bin = mkdtempSync(join(tmpdir(), "sign-as-tessera-"));
-    homes.push(bin);
-    const tool = join(bin, "tessera");
-    writeFileSync(tool, `#!${process.execPath}\nconst e = process.env;\nrequire("node:fs").writeFileSync(${JSON.stringify(join(bin, "ran.json"))}, JSON.stringify({ argv: process.argv.slice(2), TESSERA_SEC: e.TESSERA_SEC ?? null, NOSTR_SECRET_KEY: e.NOSTR_SECRET_KEY ?? null }));\nconsole.log("stand-in tessera");\nprocess.exit(${o.fails ? 3 : 0});\n`);
-    chmodSync(tool, 0o755);
-    return { bin, ran: () => (existsSync(join(bin, "ran.json")) ? JSON.parse(readFileSync(join(bin, "ran.json"), "utf8")) : null) };
-  };
   /** A plugin's folder at a version, in the home given. */
   const plugin = (home: string, version = "0.116.0") => {
     const dir = join(home, "plugin");
@@ -228,14 +248,13 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: "bitportal-kit", version }));
     return dir;
   };
-  const run = (home: string, bin: string, args: string[], env: Record<string, string> = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, ...env }, encoding: "utf8" });
 
   it("takes only a plugin's folder, --version and --changelog: never --sec, never another key", () => {
     expect(tesseraArgs(["plugins/bitportal-kit", "--version", "0.116.0"])).toEqual({ command: "tessera-release", dir: "plugins/bitportal-kit", version: "0.116.0", flags: ["--version", "0.116.0"], publishes: true });
     expect(signingArgs(["tessera-release", "p", "--version", "0.116.0", "--changelog", "Two skills changed.\nOne more line."])).toMatchObject({ flags: ["--version", "0.116.0", "--changelog", "Two skills changed.\nOne more line."] });
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--sec", "ab"]).refused).toMatch(/only --version and --changelog: the key is the one keys.json names/);
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--price", "100"]).refused).toMatch(/only --version and --changelog\.$/);
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--blossom"]).refused).toMatch(/only --version and --changelog/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--sec", "ab"]).refused).toMatch(/only --version, --changelog and --topics: the key is the one keys.json names/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--price", "100"]).refused).toMatch(/only --version, --changelog and --topics\.$/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--blossom"]).refused).toMatch(/only --version, --changelog and --topics/);
     expect(tesseraArgs(["p"]).refused).toMatch(/needs --version/);
     expect(tesseraArgs(["--version", "0.116.0"]).refused).toMatch(/needs the plugin's folder/);
     expect(tesseraArgs(["p", "--version", "latest"]).refused).toMatch(/a version like 0.116.0/);
@@ -245,55 +264,157 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     expect(tesseraArgs(["p", "--version", "0.116.0", "--changelog", "a\u200bb"]).refused).toMatch(/plain text/);
   });
 
-  it("runs tessera release with the key in TESSERA_SEC alone: not in its arguments, not anyone else's, never said; its identity file untouched", () => {
+  it("takes --topics: one to eight topic words, lower-case, comma-separated, handed on as Tessera's own", () => {
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "nswp-skill"])).toMatchObject({ flags: ["--version", "0.1.0", "--topics", "nswp-skill"] });
+    expect(tesseraArgs(["p", "--topics", "nswp-skill,agents,v2", "--version", "0.1.0", "--changelog", "First."])).toMatchObject({ flags: ["--version", "0.1.0", "--changelog", "First.", "--topics", "nswp-skill,agents,v2"] });
+    const words = Array.from({ length: 8 }, (_, i) => `t${i}`).join(",");
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", words]).refused).toBeUndefined();
+    for (const bad of [`${words},t8`, "Nswp-skill", "nswp skill", "nswp-skill, agents", ",agents", "agents,", "-agents", "a".repeat(33), "nswp_skill", "agents,,x", "a\u200bb", "--sec"]) {
+      expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", bad]).refused, bad).toMatch(bad === "--sec" ? /--topics needs a value/ : /--topics is one to eight topic words/);
+    }
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "a", "--topics", "b"]).refused).toMatch(/given twice/);
+  });
+
+  it("runs the Tessera named with the key in TESSERA_SEC alone: not in its arguments, not anyone else's, the name not passed on, never said; its identity file untouched", () => {
     const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
-    // Tessera's configured identity on this machine is someone else's: never read, never changed.
     mkdirSync(join(home, ".config", "tessera"), { recursive: true, mode: 0o700 });
     const identity = join(home, ".config", "tessera", "identity");
     const theirs = bytesToHex(secret());
     writeFileSync(identity, `${theirs}\n`, { mode: 0o600 });
     const before = statSync(identity).mtimeMs;
     const dir = plugin(home);
-    const tool = standIn();
+    const tool = fakeTessera();
     const elsewhere = bytesToHex(secret());
-    const ran = run(home, tool.bin, [npub, "tessera-release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
+    const ran = runAs(home, tool.path, [npub, "tessera-release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
     expect(ran.status, ran.stderr).toBe(0);
     const hex = bytesToHex(mine);
-    expect(tool.ran()).toEqual({ argv: ["release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null });
+    expect(tool.ran()).toEqual({ argv: ["release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null, SIGN_AS_TESSERA: null });
     expect(ran.stdout).toMatch(/Tessera released .* at 0\.116\.0, signed as npub1/);
     for (const said of [ran.stdout, ran.stderr, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
     expect(readFileSync(identity, "utf8")).toBe(`${theirs}\n`);
     expect(statSync(identity).mtimeMs).toBe(before);
-    // Tessera's own failure is the exit, and nothing is said as published.
-    const failing = standIn({ fails: true });
-    const failed = run(home, failing.bin, [npub, "tessera-release", dir, "--version", "0.116.0"]);
+    const failing = fakeTessera({ fails: true });
+    const failed = runAs(home, failing.path, [npub, "tessera-release", dir, "--version", "0.116.0"]);
     expect(failed.status).toBe(3);
     expect(failed.stdout).not.toMatch(/Tessera released/);
   });
 
-  it("refuses before Tessera runs: a key that isn't the npub's, a folder that isn't a plugin, a version that isn't its own, and no tessera", () => {
+  it("refuses before Tessera runs: a key that isn't the npub's, a folder that isn't a plugin, a version that isn't its own, and no Tessera named", () => {
     const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const other = core.encodeNpub(core.getPublicKey(secret()));
-    const tool = standIn();
+    const tool = fakeTessera();
     const wrongHome = homeWith([{ secret: mine, as: other }]);
-    const wrong = run(wrongHome, tool.bin, [other, "tessera-release", plugin(wrongHome), "--version", "0.116.0"]);
+    const wrong = runAs(wrongHome, tool.path, [other, "tessera-release", plugin(wrongHome), "--version", "0.116.0"]);
     expect([wrong.status, tool.ran()]).toEqual([1, null]);
     expect(wrong.stderr).toMatch(/Nothing was signed/);
     const home = homeWith([{ secret: mine }]);
-    const notPlugin = run(home, tool.bin, [npub, "tessera-release", home, "--version", "0.116.0"]);
+    const notPlugin = runAs(home, tool.path, [npub, "tessera-release", home, "--version", "0.116.0"]);
     expect([notPlugin.status, tool.ran()]).toEqual([1, null]);
     expect(notPlugin.stderr).toMatch(/has no plugin\.json.* Nothing was published/);
-    const behind = run(home, tool.bin, [npub, "tessera-release", plugin(home, "0.115.0"), "--version", "0.116.0"]);
+    const behind = runAs(home, tool.path, [npub, "tessera-release", plugin(home, "0.115.0"), "--version", "0.116.0"]);
     expect([behind.status, tool.ran()]).toEqual([1, null]);
     expect(behind.stderr).toMatch(/says version "0\.115\.0", and --version says 0\.116\.0\. Nothing was published/);
-    const empty = mkdtempSync(join(tmpdir(), "sign-as-nopath-"));
-    homes.push(empty);
-    const none = spawnSync(process.execPath, [SCRIPT, npub, "tessera-release", plugin(home, "0.116.0"), "--version", "0.116.0"], { env: { HOME: home, PATH: empty }, encoding: "utf8" });
-    expect(none.status).toBe(1);
-    expect(none.stderr).toMatch(/no `tessera` on PATH\. Nothing was published/);
-    for (const said of [wrong.stderr, notPlugin.stderr, behind.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+    const none = runAs(home, null, [npub, "tessera-release", plugin(home, "0.116.0"), "--version", "0.116.0"]);
+    expect([none.status, tool.ran()]).toEqual([1, null]);
+    expect(none.stderr).toMatch(/run only a Tessera named by path in SIGN_AS_TESSERA .* None is named\. Nothing was signed or published\./);
+    const relative = runAs(home, "tessera.js", [npub, "tessera-release", plugin(home, "0.116.0"), "--version", "0.116.0"]);
+    expect(relative.stderr).toMatch(/SIGN_AS_TESSERA must be the whole path/);
+    for (const said of [wrong.stderr, notPlugin.stderr, behind.stderr, none.stderr, relative.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+  });
+});
+
+describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the checked key", () => {
+  it("takes only a stack's slug, and nothing after it: never --sec, never another key", () => {
+    expect(stackArgs(["first-skills"])).toEqual({ command: "tessera-stack-publish", slug: "first-skills", publishes: true });
+    expect(signingArgs(["tessera-stack-publish", "first-skills"])).toEqual({ command: "tessera-stack-publish", slug: "first-skills", publishes: true });
+    for (const bad of [[], ["--sec"], ["First-Skills"], ["first skills"], ["-first"], ["a".repeat(65)], ["../x"], ["first_skills"]]) expect(stackArgs(bad).refused, JSON.stringify(bad)).toMatch(/needs the stack's slug/);
+    expect(stackArgs(["first-skills", "--sec", "ab"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
+    expect(stackArgs(["first-skills", "--key-file", "k"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
+    expect(stackArgs(["first-skills", "--relays", "wss://x"]).refused).toMatch(/takes only the slug\.$/);
+    expect(stackArgs(["first-skills", "other"]).refused).toMatch(/takes only the slug/);
+    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, bitgate-list, tessera-release and tessera-stack-publish/);
+  });
+
+  it("runs the Tessera named's stack publish <slug> with the key in TESSERA_SEC alone, never said", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const tool = fakeTessera();
+    const elsewhere = bytesToHex(secret());
+    const ran = runAs(home, tool.path, [npub, "tessera-stack-publish", "first-skills"], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
+    expect(ran.status, ran.stderr).toBe(0);
+    const hex = bytesToHex(mine);
+    expect(tool.ran()).toEqual({ argv: ["stack", "publish", "first-skills"], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null, SIGN_AS_TESSERA: null });
+    expect(ran.stdout).toMatch(/Tessera published the stack first-skills, signed as npub1/);
+    for (const said of [ran.stdout, ran.stderr, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
+    const failing = fakeTessera({ fails: true });
+    const failed = runAs(home, failing.path, [npub, "tessera-stack-publish", "first-skills"]);
+    expect(failed.status).toBe(3);
+    expect(failed.stdout).not.toMatch(/Tessera published/);
+  });
+
+  it("refuses before Tessera runs: a key that isn't the npub's, anything after the slug, and no Tessera named", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const other = core.encodeNpub(core.getPublicKey(secret()));
+    const tool = fakeTessera();
+    const wrongHome = homeWith([{ secret: mine, as: other }]);
+    const wrong = runAs(wrongHome, tool.path, [other, "tessera-stack-publish", "first-skills"]);
+    expect([wrong.status, tool.ran()]).toEqual([1, null]);
+    expect(wrong.stderr).toMatch(/Nothing was signed/);
+    const home = homeWith([{ secret: mine }]);
+    const extra = runAs(home, tool.path, [npub, "tessera-stack-publish", "first-skills", "--sec", bytesToHex(mine)]);
+    expect([extra.status, tool.ran()]).toEqual([1, null]);
+    expect(extra.stderr).toMatch(/takes only the slug/);
+    const none = runAs(home, null, [npub, "tessera-stack-publish", "first-skills"]);
+    expect([none.status, tool.ran()]).toEqual([1, null]);
+    expect(none.stderr).toMatch(/None is named\. Nothing was signed or published\./);
+    for (const said of [wrong.stderr, extra.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+  });
+});
+
+describe("sign-as and Tessera: neither Tessera command runs a Tessera that puts the key in nak's arguments", () => {
+  it("reads every nak([...]) call, and refuses one that passes --sec or gives key public the key", () => {
+    // Tessera at 26a6d56, as it builds nak's arguments.
+    expect(tesseraKeepsKeyOut("const res = nak(['event', '--sec', secretKey(flags), ...relays], JSON.stringify(t));").refused).toMatch(/puts the key in nak's arguments.*1 place, the first nak\(\['event', '--sec'/);
+    expect(tesseraKeepsKeyOut('nak(["key", "public", secretKey(flags)])').refused).toMatch(/puts the key in nak's arguments/);
+    expect(tesseraKeepsKeyOut("nak(['blossom', 'upload', '--server', s, '--sec', k, p]); nak(['encrypt', '--sec', k, '-p', x, y]);").refused).toMatch(/2 places/);
+    // As it would be, changed: the key by NOSTR_SECRET_KEY in the child's environment, the public key by standard input.
+    expect(tesseraKeepsKeyOut("nak(['event', ...relays], JSON.stringify(t), { NOSTR_SECRET_KEY: k }); nak(['key', 'public'], k);")).toEqual({ ok: true });
+    expect(tesseraKeepsKeyOut("nak(['req', '-k', '3', '-a', pubkey]); nak(['verify'], e);")).toEqual({ ok: true });
+    expect(tesseraKeepsKeyOut("").refused).toMatch(/couldn't be read/);
+  });
+
+  it("runs the Tessera named once with a throwaway key against a stand-in nak, and passes it only if the key reached nak out of its arguments", () => {
+    expect(tesseraProven(fakeTessera().path)).toEqual({ ok: true });
+    expect(tesseraProven(fakeTessera({ leaks: true }).path).refused).toMatch(/put a throwaway key in nak's arguments/);
+  });
+
+  it("refuses before anything is signed or run, with the key in no output, when the Tessera named leaks it, by its source or when tried", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const dir = join(home, "plugin");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.116.0" }));
+    // One whose source shows it, as Tessera up to 26a6d56; and one whose source doesn't, caught when it is tried.
+    const bySource = join(mkdtempSync(join(tmpdir(), "sign-as-leaky-")), "tessera.js");
+    homes.push(dirname(bySource));
+    writeFileSync(bySource, `// nak(['event', '--sec', secretKey(flags)], body)\nrequire("node:fs").writeFileSync(${JSON.stringify(join(dirname(bySource), "ran"))}, "ran");\n`);
+    const whenTried = fakeTessera({ leaks: true });
+    for (const [tessera, said] of [[bySource, /Tessera puts the key in nak's arguments/], [whenTried.path, /put a throwaway key in nak's arguments/]] as const) {
+      for (const args of [[npub, "tessera-release", dir, "--version", "0.116.0"], [npub, "tessera-stack-publish", "first-skills"]]) {
+        const ran = runAs(home, tessera, args);
+        expect(ran.status, args[1]).toBe(1);
+        expect(ran.stderr).toMatch(said);
+        expect(ran.stderr).toMatch(/Nothing was signed or published/);
+        for (const out of [ran.stdout, ran.stderr]) expect(out.includes(bytesToHex(mine))).toBe(false);
+      }
+    }
+    expect(existsSync(join(dirname(bySource), "ran"))).toBe(false);
+    expect(whenTried.ran()).toBeNull();
   });
 });

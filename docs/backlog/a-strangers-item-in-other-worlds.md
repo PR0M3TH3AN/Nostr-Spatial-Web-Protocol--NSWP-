@@ -4,7 +4,9 @@
   made by someone who is not us, published and offered in their own live world.
 - **Who:** the NSWP builder (the kit's half, ruled below); the owner (the wider question).
 - **State:** decided by the owner on 2026-12-04 (below): files come from their makers' own sites, in any world
-  where the item is allowed; nothing is hosted by us. A design first, by the NSWP builder, then the build.
+  where the item is allowed; nothing is hosted by us. The design is written and merged (2026-12-04,
+  `docs/plans/item-files-from-their-makers.md`, PR 1114). Its seven questions are with the owner; nothing is built
+  until he has answered. PR 1111 (the page's own site only) is to be closed by the builder: its case is part of the design.
 
 ## What was seen
 
@@ -54,6 +56,23 @@ names, on its maker's own site, in any world where the item is allowed. The 2026
 (`item-file-hosts`) becomes the visitor's own stricter choice, not the default. The bounds that protect a visitor
 stay. The NSWP builder writes the design first (`docs/plans/item-files-from-their-makers.md`), then builds it.
 
+## The design, and what the orchestrator asked to be added
+
+`docs/plans/item-files-from-their-makers.md` says what there is today, the bounds that stay (each costing a visitor
+nothing), what a maker's site learns (measured), the visitor's stricter choice, and seven questions for the owner.
+The orchestrator's review, 2026-12-04, asked for three things to be written in before the build:
+
+- **What a maker's site must answer with:** another world's page can read the file only if the maker's site allows
+  it (`Access-Control-Allow-Origin`). The template's build does (asked of the live Tide Clock) and so does the
+  Grove; `nswp check` and the guide tell a maker whose site doesn't.
+- **The host is a public name:** a note can't make a visitor's browser ask a device on the visitor's own network
+  (no bare addresses, no `localhost`, no names of a home network). It costs a visitor nothing.
+- **Which fetches go through the sandboxed page,** if the owner says to build it: only a maker's site that is not
+  the page's own, the visitor's hosts or the Grove.
+
 ## It must not
 
-Fetch a file from a place a maker chose, for a visitor who hasn't allowed it, anywhere but the page's own site.
+Have a host of ours take copies of other people's files (the owner: "Im not going to host others items"). Take
+something away from a visitor to protect their privacy without the owner being asked first and told what the
+visitor loses (docs/fleet.md, rule 18). Let a note choose anything about a request but the site and the folder its
+file is in.
