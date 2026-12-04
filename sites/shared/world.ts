@@ -251,6 +251,8 @@ type TestHooks = {
   /** Kept for older scripts: go through the first door. */
   goThroughPortal(): Promise<void>;
   roomInfo?: () => unknown;
+  /** Mute someone's voice, or not, by their key in the room (`Presence.mute`): what the visitor's own press does. */
+  mute?: (pubkey: string, on: boolean) => void;
   /** How each person in the room is drawn: their own model or their simple look, and why (presence.lookInfo). */
   lookInfo?: () => unknown;
   /** This visitor's size as their headset has read it (`Presence.sizeRead`). */
@@ -1758,6 +1760,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
   }
   hooks.roomInfo = () => presence.info();
+  hooks.mute = (pubkey, on) => presence.mute(pubkey, on);
   hooks.ownHeld = () => presence.ownHeld;
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();

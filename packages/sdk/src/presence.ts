@@ -21,7 +21,7 @@ import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
-import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, STRIDE } from "./sound-store.js";
+import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, OTHERS_STEPS, stepsHeard, STRIDE } from "./sound-store.js";
 
 import { loadPicture, loadPictureDots, onPicturesChange, showsPictures } from "./picture.js";
 import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
@@ -583,6 +583,13 @@ interface Avatar {
   madeAt?: number;
   /** The floor they stood on when last seen standing at their size (their head less their eye height): what they sit over. */
   stoodOn?: number;
+  /**
+   * Their footsteps, heard by others (`OTHERS_STEPS`): where their head was along the floor last frame, how far they
+   * have walked since their last step, and how long they have kept a walking pace.
+   */
+  stepWas?: { x: number; z: number };
+  walked?: number;
+  walkingFor?: number;
   /** The hat they say they wear and its colours, and what is drawn for it: its model, its clips, its idle clip's name. */
   wornSaid?: { item: string; tints: Record<string, string> };
   worn?: { model: THREE.Object3D; clips: THREE.AnimationClip[]; idle: string };
@@ -743,6 +750,10 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   placeVoices();
   d.sounds?.onChange?.(() => placeVoices());
+  /** For other people's footsteps: which way the visitor faces, their right, and the way to someone walking. */
+  const stepTurn = new THREE.Quaternion();
+  const stepRight = new THREE.Vector3();
+  const stepToward = new THREE.Vector3();
 
   // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
   // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
@@ -2405,6 +2416,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
       const docents: { a: Avatar; far: number }[] = [];
+      const walkers: { a: Avatar; far: number }[] = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
         // Personal space: nobody's avatar can fill your view.
@@ -2426,6 +2438,23 @@ export function createPresence(d: PresenceOptions): Presence {
         apply(a.head, a.target.head, snap);
         a.placed = true;
         a.root.visible = !hiddenAll;
+        // Their footsteps: how far they went along the floor this frame. Seated, a jump or an arrival (more than a
+        // stride and a half at once), or slower than walking: not walking, and the count starts again.
+        // Kept in the one object each person has, written over each frame: a hall of sixty makes none new.
+        const was = a.stepWas;
+        const moved = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+        if (was) {
+          was.x = a.head.position.x;
+          was.z = a.head.position.z;
+        } else a.stepWas = { x: a.head.position.x, z: a.head.position.z };
+        if (!was || dt <= 0 || a.member.size?.sitting || moved > STRIDE * 1.5 || moved / dt < OTHERS_STEPS.pace) {
+          a.walkingFor = 0;
+          a.walked = 0;
+        } else {
+          a.walkingFor = (a.walkingFor ?? 0) + dt;
+          a.walked = (a.walked ?? 0) + moved;
+          if (a.walkingFor >= OTHERS_STEPS.settle && a.root.visible) walkers.push({ a, far: a.head.position.distanceTo(v) });
+        }
         euler.setFromQuaternion(a.head.quaternion, "YXZ");
         a.torso.position.set(a.head.position.x, a.head.position.y - 0.45, a.head.position.z);
         a.torso.rotation.set(0, euler.y, 0);
@@ -2450,6 +2479,21 @@ export function createPresence(d: PresenceOptions): Presence {
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
           a.figure.setFloor(size?.sitting ? (a.stoodOn ?? d.rig.getWorldPosition(new THREE.Vector3()).y) : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
+        }
+      }
+      // Other people's footsteps: a step each stride, from where they are, for the nearest few walking (`OTHERS_STEPS`),
+      // never for someone whose voice this visitor muted. Through the place's room, at the visitor's effects volume.
+      if (walkers.length && d.sounds?.stepFrom) {
+        const heard = new Set(stepsHeard(walkers.map((w) => w.far)).map((i) => walkers[i]!.a));
+        d.camera.getWorldQuaternion(stepTurn);
+        stepRight.set(1, 0, 0).applyQuaternion(stepTurn).setY(0).normalize();
+        for (const w of walkers) {
+          if ((w.a.walked ?? 0) < STRIDE) continue;
+          w.a.walked = 0;
+          if (!heard.has(w.a) || mutedKeys.has(w.a.member.pubkey)) continue;
+          stepToward.subVectors(w.a.head.position, v).setY(0);
+          const pan = stepToward.lengthSq() > 1e-6 ? stepToward.normalize().dot(stepRight) : 0;
+          d.sounds.stepFrom({ distance: w.far, pan });
         }
       }
       // The Docents stand, walk and look from where their heads are: the nearest fully, the rest more simply.

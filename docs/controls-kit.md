@@ -1595,6 +1595,15 @@ sounds.moved(metres);
   reason, the visitor's own music among them: the music comes back only when
   all have let go, so two never undo each other. `sounds.stepBack(on)` still
   works, as one holder said on and off by name.
+- **Other people's footsteps** are heard from where they walk, once the
+  presence is given the sounds (`createPresence({ sounds })`): a step each
+  stride, quieter and duller the further off and to their side, at the
+  visitor's effects volume, and silent where the world silenced `step`.
+  Only the nearest four walking, within 15 metres (`OTHERS_STEPS`): a few
+  can each be placed by ear, more blur into a patter, and the cost stays
+  the same however many are in the room. None from someone seated or
+  standing still, nor from someone whose voice the visitor muted. Your own
+  code can play one with `sounds.stepFrom({ distance, pan })`.
 - **Anything the controls signal** that is a cue's name is played:
   `controls.signal("join")`. A press and the menu are signalled already.
 - **Music shared with people nearby** comes with the room's controls when they

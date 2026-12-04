@@ -41,6 +41,7 @@ import { devicesOut } from "./devices-out.js";
 import { leavingOnPurpose } from "./leaving.js";
 
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
+export { mayFetchUnasked } from "./unasked.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileFaultLine, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly, type FetchByHashOptions, type Fetched, type FileCause, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 
 export type { Arrival, PortalDestination } from "@nswp/core";
