@@ -23,7 +23,7 @@ Do not load either from an address at run time. Copy them in, so they are bundle
 
 ## Step 2: announce
 
-**HUMAN: make a key.** The owner runs this, with a path of their own outside every repository. Do not run it, and do not read the file. It prints the public key, 64 letters and digits, which the manifest needs. Ask the owner for the public key only.
+**Make a key: yours when the owner asked for the site to be made ready, else theirs.** It sends nothing. Use a path the owner names, outside every repository, and never read the file. It prints the public key, 64 letters and digits, which the manifest needs.
 
 ```sh
 node vendor/nswp/nswp-cli.js keygen <key-file>
@@ -82,7 +82,7 @@ It must be served with the header `Access-Control-Allow-Origin: *`, or a lobby's
 
 **HUMAN: put the manifest online first.** Deploying is the owner's step. Publishing cannot be taken back, so the manifest goes up before anything is published.
 
-**HUMAN: sign.** The owner fills in their own key file's path.
+**Sign: yours when the owner asked for the site to be made ready, else theirs.** It sends nothing. Use the key file the owner named.
 
 ```sh
 node vendor/nswp/nswp-cli.js sign-world world.json --key-file <key-file> --out announcement.json

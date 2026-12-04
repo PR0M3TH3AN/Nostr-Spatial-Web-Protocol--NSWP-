@@ -4,7 +4,7 @@ An open protocol for linking independently hosted 3D and VR worlds through
 Nostr. A world is a website, a door is a link, and who runs what is said with
 signed events, so there is no index to be listed in and no platform to ask.
 
-**Building something? Start at [`protocol/`](protocol/README.md):** eleven short
+**Building something? Start at [`protocol/`](protocol/README.md):** seventeen short
 documents, one per part of the protocol, each saying what is built and what is
 only proposed.
 
@@ -24,8 +24,9 @@ either.
 
 Status: spec v0.34.0, an exploratory draft. Worlds, doors, the Airlock,
 previews, looks, lists, a first version of rooms, going by name in a room,
-hands in a headset, and home layouts are built and live. Published items, hosted rooms, and finding worlds
-through the people you follow are design only. Nothing here is an adopted NIP or standard, and every
+hands in a headset, home layouts and items (made, signed, published, carried between worlds and held:
+`docs/making-an-item.md`) are built and live. Hosted rooms and finding worlds through the people you follow are
+design only. Nothing here is an adopted NIP or standard, and every
 event kind is experimental.
 
 ## Try it
@@ -72,7 +73,7 @@ and blocks, and no fallback for networks that block direct connections
 
 | Path | What it is | License |
 |---|---|---|
-| `protocol/` | The protocol, as eleven short documents an implementer reads | CC0 1.0 |
+| `protocol/` | The protocol, as seventeen short documents an implementer reads | CC0 1.0 |
 | `spec.md` | The full design: reasoning, the reference app, the roadmap, open questions | CC0 1.0 |
 | `browser/spec.md` | A plan, built in stages: [a browser of the visitor's own](browser/spec.md), for what a website isn't allowed to do. Crossings with no flat pages, an Airlock inside the headset, web pages and programs on panels | CC0 1.0 |
 | `browser/bridge.md`, `packages/bridge` | [The Bridge](browser/bridge.md): a small program on your own computer that answers your key, so you can open a terminal on it from a panel in your home. What it trusts is the first thing in that document | CC0 1.0, MIT |
