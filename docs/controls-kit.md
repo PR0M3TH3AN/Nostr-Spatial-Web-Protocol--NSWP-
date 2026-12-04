@@ -1600,7 +1600,15 @@ sounds.moved(metres);
   and are kept for the site. Wire voices with
   `sounds.onChange((l) => presence.setVolume(l.off ? 0 : l.voices))`.
 - **Their own music** is added from their device in the same menu, kept in
-  the browser, and heard by nobody else.
+  the browser, and heard by nobody else. While it plays, the place's music
+  steps back to a tenth.
+- **Stepping the place's music back for a moment of your own** (a
+  performance, a speech, a film on a panel): `const done =
+  sounds.holdBack("the choir")`, and `done()` when it ends; in our worlds,
+  `kit.holdMusicBack(reason)`. Held by reason and counted with every other
+  reason, the visitor's own music among them: the music comes back only when
+  all have let go, so two never undo each other. `sounds.stepBack(on)` still
+  works, as one holder said on and off by name.
 - **Other people's footsteps** are heard from where they walk, once the
   presence is given the sounds (`createPresence({ sounds })`): a step each
   stride, quieter and duller the further off and to their side, at the

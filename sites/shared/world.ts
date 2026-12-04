@@ -79,6 +79,12 @@ export interface WorldKit {
    */
   audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
   /**
+   * Step the place's music back to a tenth for a moment of this world's own (a performance, a speech), and have it
+   * back by calling what this returns. Counted with every other reason, the visitor's own music among them: the
+   * music comes up only when all have let go.
+   */
+  holdMusicBack(reason: string): () => void;
+  /**
    * This world's scores (protocol/15-scores.md), where it names boards in its configuration; null where it names
    * none. `scores.record(board, score)` keeps a visitor's best on the device. Posting it is theirs to do, from
    * the Scores tab the kit adds to the menu.
@@ -726,6 +732,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sounds.setAcoustics(acoustics);
     },
     audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
+    holdMusicBack: (reason) => sounds.holdBack(reason),
     sound(cue) {
       sounds.play(cue);
       state.sounded = [...((state.sounded as string[] | undefined) ?? []), cue].slice(-12);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanHow, DEFAULT_HOW, shuffledSongs, songBeside, songClock, RESTART_AFTER, SKIP_SECONDS, cleanKit, nextVariant, pieceName, stepShape, stepHeardFrom, stepsHeard, OTHERS_STEPS, heardFrom, STEP_LEVEL, MUSIC_RANGE, MUSIC_SOURCES, musicFade, musicToHear, ambiencePlan, cleanLevels, cleanSongs, cleanTheme, cueRecipe, CUES, DEFAULT_LEVELS, levelStep, LEVEL_STEPS, nextLevel, recipeLength, seeded, songRefusal, songTitle, SOUND_LIMITS } from "../src/sound-store.js";
+import { createHolds, cleanHow, DEFAULT_HOW, shuffledSongs, songBeside, songClock, RESTART_AFTER, SKIP_SECONDS, cleanKit, nextVariant, pieceName, stepShape, stepHeardFrom, stepsHeard, OTHERS_STEPS, heardFrom, STEP_LEVEL, MUSIC_RANGE, MUSIC_SOURCES, musicFade, musicToHear, ambiencePlan, cleanLevels, cleanSongs, cleanTheme, cueRecipe, CUES, DEFAULT_LEVELS, levelStep, LEVEL_STEPS, nextLevel, recipeLength, seeded, songRefusal, songTitle, SOUND_LIMITS } from "../src/sound-store.js";
 
 describe("the default cues", () => {
   it("has one for everything on the list, each short and quiet", () => {
@@ -288,5 +288,34 @@ describe("other people's footsteps", () => {
     expect(far.cutoff).toBe(Math.min(6000, heardFrom({ distance: 12 }).cutoff));
     expect(far.pan).toBe(0.4);
     expect(far.rate).toBe(1.03);
+  });
+});
+
+describe("the place's music, held back by reason", () => {
+  it("comes back only when every holder has let go, and two never undo each other", () => {
+    let told = 0;
+    const holds = createHolds(() => told++);
+    expect(holds.held).toBe(false);
+    // The visitor's own music above the world, said on and off by name (`stepBack`).
+    holds.set("music elsewhere", true);
+    // A performance of the world's own.
+    const done = holds.hold("the choir");
+    expect(holds.held).toBe(true);
+    expect(holds.reasons).toEqual(["music elsewhere", "the choir"]);
+    // The visitor's music stops: the performance still holds it back.
+    holds.set("music elsewhere", false);
+    expect(holds.held).toBe(true);
+    // Two holders of the same reason are two.
+    const again = holds.hold("the choir");
+    done();
+    expect(holds.held).toBe(true);
+    again();
+    expect(holds.held).toBe(false);
+    // Letting go twice, or saying off twice, does nothing more.
+    const before = told;
+    done();
+    holds.set("music elsewhere", false);
+    expect(told).toBe(before);
+    expect(holds.reasons).toEqual([]);
   });
 });
