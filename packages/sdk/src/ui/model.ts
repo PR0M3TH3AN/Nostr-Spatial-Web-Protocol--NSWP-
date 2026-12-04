@@ -587,13 +587,13 @@ export function heldMeaning(controls: Controls, meaning: Meaning): boolean {
 }
 
 /**
- * The keys that lead the bar, in this order, in every world and under every client: the main place, Home, and joining
- * the room. The same key does the same thing wherever the visitor is (the owner, 2026-12-03: Fire was 1 in one world and
+ * The keys that lead the bar, in this order, in every world and under every client: the main place, Home, joining
+ * the room, and the microphone beside it while the visitor is in the room (it is hidden otherwise). The same key does the same thing wherever the visitor is (the owner, 2026-12-03: Fire was 1 in one world and
  * Home was 1 in the next). Home is either `home` (the visitor's own, back through their Airlock) or `go-home` (a
  * place's own way to its home, as BitPortal's Cyberspace has under the shell, which hides its own Home there): left
  * out, `go-home` came after Join (BitPortal's picture at 0.123.0, Join 1, Home 2).
  */
-export const BAR_FIRST: readonly string[] = ["main", "home", "go-home", "room-join"];
+export const BAR_FIRST: readonly string[] = ["main", "home", "go-home", "room-join", "room-mic"];
 
 /**
  * The bar's keys in their one order: the place's own first (`BAR_FIRST`), then what is in the visitor's hand does
