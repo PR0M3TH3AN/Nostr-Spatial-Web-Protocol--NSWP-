@@ -12,7 +12,10 @@
   branch `dart-blaster-grip`). With the NSWP builder: the model made by the artist's script into `sites/items/`,
   its description made again unsigned, as one PR; then one new note signed and published by the orchestrator with
   the official key, once the release carrying the file is live.
-- **State:** briefed 2026-12-03; the grip made and pictured by the 3D artist the same day.
+- **State:** built 2026-12-04: the artist's `blaster-model.mjs` (bitportal-art `dart-blaster-grip`, 7147c5f) taken whole; the
+  model it makes, `330892dd…`, in `sites/items/models/`; the description in `sites/items/items.json` names it, unsigned. Only
+  its `model` line changed. Waiting on the release that carries the file, then one note signed and published by the
+  orchestrator with the official key. Until then every world draws the old model, `4630d73d…`, from the signed note.
 
 ## What the pictures show
 

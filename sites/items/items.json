@@ -298,8 +298,8 @@
     "title": "Dart blaster",
     "summary": "A toy blaster. Five foam darts, then a reload. Darts stick where they land for a moment, then drop off.",
     "model": {
-      "url": "https://grove.bitblocks.network/items/4630d73db3924854409bf75232eb3320064bcf60c40d067966186e4367856085.glb",
-      "sha256": "4630d73db3924854409bf75232eb3320064bcf60c40d067966186e4367856085"
+      "url": "https://grove.bitblocks.network/items/330892dd94524ea99b23916b61c646ba7e66f44db65f419e172b9d40f7e7d594.glb",
+      "sha256": "330892dd94524ea99b23916b61c646ba7e66f44db65f419e172b9d40f7e7d594"
     },
     "size": [
       0.075,
