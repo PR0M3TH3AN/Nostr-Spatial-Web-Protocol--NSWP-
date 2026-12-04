@@ -1,0 +1,79 @@
+# Where an agent's skills live: modular, anyone's to use, mixed and matched, and never lost
+
+- **Asked:** 2026-12-03, by the owner. First: "How are NPC agents skills
+  stored? Are they stored in a creators repo? Or are they nostr notes? I
+  forgot." Then: "where do you think they should be? I want skills to be
+  modular components that anyone can use. But i also want to make sure
+  they are never lost. Relays could loose them. But keeping them in
+  anyones repo is also not ideal. I want anyone to be able to mix and
+  match the skills that make sents for the AI agent/NPC they are trying
+  to make." ("sents" read as "sense".)
+- **Who:** a design first: the agents session (its skill format and
+  runner) with the orchestrator; then the NSWP builder (the kit's reader
+  and keeper), Tessera (the listing), and BitGate and BitFeed (operators'
+  lists for skills).
+- **State:** asked; the orchestrator's recommendation is below, put to
+  the owner the same day. Not briefed until he says which way.
+
+## Where they are today (read at nswp-agents a0533e6)
+
+In our own private repo and nowhere else. Most are code
+(`src/arena/skills.ts`, `src/skills/`). Two, shooting and taking cover,
+are data files laid out as Agent Plugins (`src/skills/published/`), which
+the playground reads from its own build, fetching nothing. Nothing has
+been published. `docs/declared-skill-format.md` lists as not decided:
+where skills are published and trusted, where an agent's learned skills
+are recorded, and how a world says which skills it calls for.
+
+## The recommendation: the note says what it is, the hash says which bytes, and copies are everywhere
+
+Neither "a repo" nor "a relay" is where a skill lives. A skill is a
+**signed note that names its files by their hash**, as an item is. Where
+the bytes sit then stops mattering: any copy from anywhere is either
+exactly the skill or refused.
+
+1. **One skill, one signed listing, versions that can't be replaced.**
+   Published as an Agent Plugin through Tessera (the layout the two data
+   skills already have): a signed listing, a signed release for each
+   version, the files checked against the hash in that release. A skill
+   is data, never its author's code, as today.
+2. **Mix and match is a second signed note: a set.** An agent's maker
+   lists the skills that make sense for it, each pinned to a version. A
+   world says which sets or skills it calls for the same way. Anyone may
+   publish a set made of anyone's skills. A pinned set never changes
+   under the agent; taking a newer version is a choice.
+3. **Never lost, by keeping many copies that need no trust:**
+   - several relays for the notes, and several file hosts for the files;
+   - **every world that uses a skill carries its own copy** in its build,
+     checked by hash, so a world never depends on a relay to run and is
+     itself a place to get the skill back from;
+   - **a library kept by us:** a public archive of every published skill
+     and set (the signed notes and the files), which is also put back on
+     the relays when they have dropped something. It is a copy, not the
+     source: anyone can keep one, and nothing has to trust ours;
+   - the maker's own copy, wherever they wrote it.
+   Since everything is signed and hashed, one surviving copy anywhere
+   restores it everywhere.
+4. **The same operators' lists as items:** a skill or a maker can be
+   blocked, and a world may take only named ones.
+5. **Selling, later,** the way a paid item is sold.
+
+## For the design to answer
+
+- Whether the kit needs a note kind of its own for a skill and a set, or
+  reads Tessera's listing and release notes as they are (preferred: no
+  second format).
+- The contract a skill is written against: the names of the values a
+  place gives. It is the real interface and today is only what the range
+  needed.
+- The code skills: which become data files, and what the data format
+  must gain for them.
+- Where an agent's own learned skills are recorded.
+- The library: where it is kept, who runs the putting-back, and what it
+  costs.
+
+## It must not
+
+Run a stranger's code, let a skill's words reach a model unchecked, or
+make any one server, ours included, the place a skill must be fetched
+from.
