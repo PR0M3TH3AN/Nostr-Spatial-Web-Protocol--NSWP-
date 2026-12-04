@@ -389,6 +389,17 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    shared tail. Measured on a phone and a Quest before any number is promised. About two days, one kit PR and its
    template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
    becomes a world option the kit applies knowingly.
+
+   **Built, 2026-12-04: NSWP 1150, merged, not yet released** (it goes out with the next kit release). As built:
+   `"acoustics": { "reverb": { "decay", "wet", "predelay", "tone", "way": "room" | "network" } }` in `world.json`
+   (decay 0.1 to 8 s, wet 0 to 1, predelay 0 to 0.2 s, tone 500 to 16000 Hz); `kit.acoustics(…)` for a zone of one
+   of our worlds; `NSWP.acoustics(json)` for an engine; "Room echo" in the menu takes the wet off for a visitor who
+   wants it dry. The orchestrator's run on the merged head: a cathedral asked for at 4.5 s falls 60 dB in 4.60 s the
+   "room" way and 4.29 s the "network" way; with "Room echo" off nothing is left after the clap; sixty voices cost
+   26.0% of one processor of this laptop the "room" way and 18.5% the "network" way, against 17.3% dry.
+   **Still owed from this ask:** the template's `ctx` (it comes when the template takes the release in); Godot's own
+   reverb from the same numbers; the renderer handed to a world and tone mapping as a world option; and any figure
+   from a real phone or a Quest, which nobody has measured.
 2. **A thing named for a meaning is not pressed by a headset's trigger.** The click's handler stops while presenting
    (`sites/shared/world.ts`), and the headset's `select` builds its press without `meant`; the template's page the
    same. "Press the bell to start" has no headset way but `grabbable` or a ring to walk into. A VR gap: every flat

@@ -396,6 +396,28 @@ node vendor/nswp/nswp-cli.js publish signed/items/pocket-lighthouse.event.json
   and press Hold. And in the live world, press the stand by the left bench: the README's step 4 says a press puts it
   in the visitor's hand and their bag.
 
+## Afterwards: the same world brought from kit 0.125.0 to 0.128.0, 2026-12-04
+
+Run again as a builder would, with only the folder's own words, so the stranger's item could be looked at on the
+kit that fetches a thing's files from its maker's site. It ended well: `npm run check` passed on kit 0.128.0 and the
+signed files were untouched (same hashes before and after). The words stopped it once and left it unsure four times.
+All five are asked of the builder as one template PR, checked by running this walk again from 0.125.0.
+
+1. **A world left exactly as the last update left it can't be updated again.** `npm run update` leaves its changes
+   staged; the next one refuses with "These would be replaced, and have changes that aren't committed". On 0.125.0
+   nothing a builder had read said to commit. **Wanted:** the update accepts staged changes that are its own earlier
+   output, or its last line says to commit.
+2. **The refusal's own advice doesn't work.** "put them back (git checkout -- <path>)" restores from the index, so
+   it leaves staged files as they are. **Wanted:** a command that does it, or only "commit them".
+3. **Two orders in one message.** "Before merging: `npm install`, `npm run check`, and look at the world", then
+   "Next: npm run check." And "before merging" is the weekly pull request's word, not a person's at a terminal.
+   **Wanted:** one order, said once, with commit as its last step.
+4. **The rule about committing is only in the new `RULES.md`,** which the update has just replaced without saying it
+   carries a new rule about the update itself; the README's section on updating doesn't mention it. **Wanted:** when
+   `RULES.md` changes, the notes say so and name what is new.
+5. **`npm run update -- --check` exits 0 both when current and when a newer kit is out;** a script can't tell.
+   The builder's call whether a separate exit code is worth it.
+
 ## The three to fix first
 
 1. **New stop 4, an item made at the old address.** It is stage A's worst stop come back by another door: every tool

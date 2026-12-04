@@ -45,7 +45,27 @@
   into `game-worlds-kit-gaps.md` with this hall as the incident.
 - Snow and Christmas trees on 4 December: he wants to be able to hold a Christmas performance there.
 - The choir standing in a world of this public repository waits on whether the agents' code may be published, and
-  under what licence (asked of the owner 2026-12-04).
+  under what licence (asked of the owner 2026-12-04). His answer the same day: "yes publish as MIT. i want it to
+  work where ever".
+
+## The first rough version, 2026-12-04
+
+The worlds session's graybox (branch `worlds-cathedral-graybox`, kit 0.128.0, its own trial 17 of 17) was looked at
+by the orchestrator in pictures from a desk, a phone and a made-up headset, and five of them were sent to the owner.
+It is on this machine only: no address, no host, not seen on a real phone or a Quest, heard dry, and with no choir
+in it.
+
+- **What is there:** columns that branch into a canopy of lights, warm glass down one side and cool down the other,
+  a spiral rose over a tall end window, tubes of light behind a stepped stage, pews, a mirror floor, and trees and
+  snow beyond the glass.
+- **What the orchestrator asked for next, against the owner's picture and words:** darker and wetter (black glass
+  with light lying on it, haze, glow that spreads); a circuit inlaid down the nave by rule in place of a plain grid;
+  tracery in the windows from the same kinds of rule as the columns; the snow and the Christmas trees large and near
+  enough to notice without hunting; the places of twelve singers, of sixty, and of the conductor marked on the stage;
+  and a seated and a standing visitor in a headset both seeing over the pew in front.
+- **The echo** waits on nothing now: the room bus is merged (NSWP 1150, `game-worlds-kit-gaps`), and the hall
+  declares its acoustics when the worlds session brings main in.
+- **Its name, its address and its host project** are the owner's word, later.
 
 ## It must not
 
