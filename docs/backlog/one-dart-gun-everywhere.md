@@ -10,9 +10,12 @@
 - **Who:** the NSWP builder (the kit: placing a held thing is the kit's,
   for every page and engine); BitPortal (the room and Cyberspace); the
   agents session (the playground); the template.
-- **State:** briefed 2026-12-03; his question answered the same day, and
-  built by the NSWP builder (the held thing's one place and the bar's one
-  order, one kit PR).
+- **State:** **live since kit 0.123.0** (2026-12-04, NSWP 1064): the held thing's one place is the kit's own, as in
+  the owner's Cyberspace picture ("like cyberspace for the gun position"); only the sight, the muzzle and the count are
+  kept clear; the bar's one order (the place's keys, then the held thing's); the lines said stand above the item's
+  thumb buttons, which were what hid them (BitPortal's measurement), not the bar. Still to do: the owner's own look,
+  The Foundry included (check 34); the playground drawing its blaster from the signed note; the grip's mesh
+  (`dart-blaster-grip-mesh`, waiting on the owner's yes).
 - **His answer** (2026-12-03), asked which of his two pictures' places is to
   be the one everywhere: "like cyberspace for the gun position". So: low at
   the right, turned up towards the middle, the grip running off the foot of
