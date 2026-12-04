@@ -10,10 +10,10 @@
  * - a model is read and counted first (`readGlb` in the core): one with too much in it, or one that names
  *   anything outside itself, is not handed on at all.
  *
- * Fetching a file tells the place that keeps it the visitor's address. So a file is asked for by its hash, only
- * from file hosts on the visitor's own list (`fetchByHash`, file-hosts.ts): the address an item gives is a hint.
- * One kept only somewhere else is not fetched unless the visitor turned on loading files from anywhere, and the
- * item is drawn as its marker. A visitor who would rather nothing were fetched has one switch for all items
+ * A file is asked for at the address its note names, where that address names the file by its hash on a public
+ * site, then by its hash on the visitor's own file hosts and the kit's (`fetchByHash`, file-hosts.ts). A visitor who
+ * keeps files to the hosts they use ("Only load files from hosts I use") sees one kept only elsewhere drawn as its
+ * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
 import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";

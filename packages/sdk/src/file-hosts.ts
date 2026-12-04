@@ -1,67 +1,75 @@
 /**
- * Fetching someone else's file by its hash, only from file hosts on the viewer's own list
- * (protocol/17-items.md, "Where a file is fetched from").
+ * Fetching someone else's file by its hash (protocol/17-items.md, "Where a file is fetched from").
  *
- * The viewer's list is the file hosts their own sign-in address keeps their files on (their kind 10063 list, read
- * from relays by their key), then the kit's default (`FILE_HOSTS`). Each is asked for the hash itself, at
- * `<host><sha256><ext>`. The address an item gives for a file is only a hint: it is used when it is inside one of
- * those hosts, or when the viewer turned on "Load people's files from anywhere" (`files-anywhere`). Whatever
- * comes is still taken only if its bytes have the hash.
+ * The owner, 2026-12-04: "Their worlds can host items they make and anyone on anyworld if they are allowed should be
+ * able to use them". So a file is asked for first at the address its note names, then by its hash on the file hosts
+ * on the viewer's own list (their kind 10063 list, read from relays by their key) and the kit's default
+ * (`FILE_HOSTS`). The address is a stranger's word, so it is asked only where it names the file by its hash, on a
+ * public name and the default port (`hintProblem`); and whatever comes is taken only if its bytes have the hash.
  *
- * A guest has no list of their own: only `FILE_HOSTS`.
+ * The stricter choice is the visitor's own: "Only load files from hosts I use" keeps every file to their list and the
+ * kit's default. A guest has no list of their own: only `FILE_HOSTS`.
  */
-import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onFileHost, parseFileHostList, queryRelays } from "@nswp/core";
+import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, hintProblem, isTryingHost, onFileHost, parseFileHostList, queryRelays } from "@nswp/core";
 import { sha256 as hash } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { askWell } from "./relay-book.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 
-const ANYWHERE_KEY = "nswp:files-anywhere";
+const OWN_HOSTS_KEY = "nswp:files-own-hosts";
 const watchers = new Set<() => void>();
-let anywhere: boolean | null = null;
+let ownOnly: boolean | null = null;
 
 const keep = (on: boolean): void => {
   try {
-    if (on) globalThis.localStorage?.setItem(ANYWHERE_KEY, "on");
-    else globalThis.localStorage?.removeItem(ANYWHERE_KEY);
+    if (on) globalThis.localStorage?.setItem(OWN_HOSTS_KEY, "on");
+    else globalThis.localStorage?.removeItem(OWN_HOSTS_KEY);
   } catch {
     /* a private window: for this page only */
   }
 };
 
 /**
- * Whether this visitor loads other people's files from anywhere they say they are kept. Off unless they turned it
- * on here, with their own press. Turning it off goes with them, as their other settings do; turning it on never
- * does, since any world can write the link a visitor arrives by, and so could turn it on for them unasked.
+ * Whether this visitor loads other people's files only from the file hosts they use (and the kit's own), the stricter
+ * choice. Off unless they turned it on: files come from where their notes say. Turning it on goes with them, as their
+ * other settings do, and a link or a client may turn it on for them; nothing turns it off but their own press. The old
+ * switch's `filesAnywhere: false` is not read: every visitor who never touched it sent it.
  */
-export function filesAnywhere(): boolean {
-  if (anywhere !== null) return anywhere;
-  const came = arrivedSettings().filesAnywhere;
+export function ownHostsOnly(): boolean {
+  if (ownOnly !== null) return ownOnly;
+  const came = arrivedSettings().filesOwnHosts;
   let kept: string | null = null;
   try {
-    kept = globalThis.localStorage?.getItem(ANYWHERE_KEY) ?? null;
+    kept = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
   } catch {
     /* nothing kept */
   }
-  // Only an arriving off is taken (the settings drop anything else as they are read): it is always safe. That holds
-  // for a link and for a client above this page alike. Nothing but the visitor's own press on this place's own row
-  // turns it on.
-  anywhere = came === false ? false : kept === "on";
-  if (came === false) keep(false);
+  ownOnly = came === true || kept === "on";
+  if (came === true) keep(true);
   reportSettings(
-    "files-anywhere",
-    () => (filesAnywhere() ? {} : { filesAnywhere: false }),
-    (now) => void (now.filesAnywhere === false && anywhere !== false && setFilesAnywhere(false)),
+    "files-own-hosts",
+    () => (ownHostsOnly() ? { filesOwnHosts: true } : {}),
+    (now) => void (now.filesOwnHosts === true && ownOnly !== true && setOwnHostsOnly(true)),
   );
-  return anywhere;
+  return ownOnly;
 }
 
-/** Turn loading files from anywhere on, or off again, for this visitor. */
-export function setFilesAnywhere(on: boolean): void {
-  filesAnywhere();
-  anywhere = on;
+/** Keep other people's files to the hosts this visitor uses, or let them come from where their notes say again. */
+export function setOwnHostsOnly(on: boolean): void {
+  ownHostsOnly();
+  ownOnly = on;
   keep(on);
   for (const fn of watchers) fn();
+}
+
+/** The older name, turned round: true unless the visitor keeps files to their own hosts. */
+export function filesAnywhere(): boolean {
+  return !ownHostsOnly();
+}
+
+/** The older name, turned round: `setOwnHostsOnly(!on)`. */
+export function setFilesAnywhere(on: boolean): void {
+  setOwnHostsOnly(!on);
 }
 
 /** Be told when the switch changes, or the viewer's own list arrives. Returns how to stop. */
@@ -72,7 +80,7 @@ export function onFileHostsChange(fn: () => void): () => void {
 
 /** For tests: forget the switch and the viewer's list, so both are read afresh. */
 export function forgetFileHosts(): void {
-  anywhere = null;
+  ownOnly = null;
   own = null;
 }
 
@@ -116,12 +124,39 @@ export function fileHosts(): string[] {
   return [...new Set([...(own?.hosts ?? []), ...FILE_HOSTS])];
 }
 
+/** This page's own origin, or "" where there is none to know (outside a browser). */
+const pageOrigin = (): string => {
+  try {
+    const at = globalThis.location?.origin;
+    return at && at !== "null" ? at : "";
+  } catch {
+    return "";
+  }
+};
+
 /**
- * Whether the place a file says it is kept is somewhere this viewer doesn't load files from: off their list, with
- * `files-anywhere` off. Such a file is still asked for by its hash from the hosts on their list.
+ * Whether the address a note gives beside a file's hash may be asked (`hintProblem`, core). A world on the builder's
+ * own machine (`isTryingHost`) still asks its own files there, at its own address and port, though that isn't a
+ * public name.
+ */
+export function hintAsked(hint: string, sha256: string, origin: string = pageOrigin()): boolean {
+  const problem = hintProblem(hint, sha256);
+  if (!problem) return true;
+  if (problem !== "name" && problem !== "port") return false;
+  try {
+    const u = new URL(hint);
+    return !!origin && u.origin === origin && isTryingHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the place a file says it is kept is somewhere this viewer chose not to load files from: off their own list,
+ * with "Only load files from hosts I use" on. Such a file is still asked for by its hash from the hosts on their list.
  */
 export function keptElsewhere(hint: string): boolean {
-  return !filesAnywhere() && !onFileHost(hint, fileHosts());
+  return ownHostsOnly() && !onFileHost(hint, fileHosts());
 }
 
 export interface FetchByHashOptions {
@@ -151,10 +186,13 @@ async function fetchWithin(url: string, most: number): Promise<Uint8Array | null
   }
 }
 
-/** The addresses a file is asked for at, in order: the hint first where it is on the list (or anything goes), then each listed host. */
-export function addressesFor(sha256: string, hint: string, hosts: readonly string[] = fileHosts(), anywhereOn: boolean = filesAnywhere()): string[] {
+/**
+ * The addresses a file is asked for at, in order: the note's own address first where it may be asked (`hintAsked`),
+ * and, with the stricter choice on, only where it is on the visitor's list; then each listed host, by the hash.
+ */
+export function addressesFor(sha256: string, hint: string, hosts: readonly string[] = fileHosts(), own: boolean = ownHostsOnly(), origin: string = pageOrigin()): string[] {
   const at = hosts.map((host) => fileAt(host, sha256, hint));
-  const useHint = !!hint && (anywhereOn || onFileHost(hint, hosts));
+  const useHint = !!hint && hintAsked(hint, sha256, origin) && (!own || onFileHost(hint, hosts));
   return [...new Set(useHint ? [hint, ...at] : at)];
 }
 

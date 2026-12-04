@@ -2544,6 +2544,37 @@
       }
     },
     {
+      "name": "settings_can_keep_files_to_own_hosts",
+      "word": {
+        "nswp": "menu",
+        "settings": {
+          "filesOwnHosts": true
+        }
+      },
+      "expect": {
+        "what": "settings",
+        "settings": {
+          "filesOwnHosts": true
+        }
+      }
+    },
+    {
+      "name": "settings_cant_loosen_files_to_own_hosts",
+      "word": {
+        "nswp": "menu",
+        "settings": {
+          "filesOwnHosts": false,
+          "text": 1.1
+        }
+      },
+      "expect": {
+        "what": "settings",
+        "settings": {
+          "text": 1.1
+        }
+      }
+    },
+    {
       "name": "press",
       "word": {
         "nswp": "menu",

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraProven } from "../../../scripts/sign-as.mjs";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { bitgateArgs, keyFileFor, keysPath, runBitgate, runTessera, runTesseraStack, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraNamed, tesseraProven } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -36,6 +36,22 @@ const homeWith = (keys: { secret: Uint8Array; mode?: number; as?: string }[], o:
   return home;
 };
 const secret = () => schnorr.utils.randomSecretKey();
+
+/**
+ * Run a command in this process, with a Tessera already proven (`proven`, a test's own option): what is passed
+ * and what is refused, with no trial of child processes each time. What it says is caught, so a test can read it.
+ */
+const inProcess = (run: () => number) => {
+  const said: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...a) => void said.push(a.join(" ")));
+  const err = vi.spyOn(console, "error").mockImplementation((...a) => void said.push(a.join(" ")));
+  try {
+    return { status: run(), said: said.join("\n") };
+  } finally {
+    log.mockRestore();
+    err.mockRestore();
+  }
+};
 
 describe("sign-as: which key file, checked", () => {
   it("gives the key file keys.json names when its key is the npub's, from ~/ or a whole path", () => {
@@ -85,7 +101,9 @@ describe("sign-as, run", () => {
     if (!existsSync(join(root, "packages", "cli", "dist", "nswp.mjs"))) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
   }, 120000);
 
-  it("signs as the npub asked for with the kit's own command, says nothing of the key, and publishes nothing", () => {
+  // The real path, end to end: this script, then the kit's own command, then this script again (three node processes):
+  // 30 s, so a busy machine finishes it.
+  it("signs as the npub asked for with the kit's own command, says nothing of the key, and publishes nothing", { timeout: 30_000 }, () => {
     const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
@@ -161,6 +179,49 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
 
   it("runs BitGate's lists command with the checked key file: a dry run, or with --yes its publishing; never the key in what it says", () => {
     const mine = secret();
+    const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    const checkout = standIn();
+    const env = { ...process.env, HOME: home, BITGATE_CHECKOUT: checkout };
+    const handed = () => JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"));
+    const file = join(home, "keys", "0.key");
+    // Each case in this process: only BitGate's own command (the stand-in) is started.
+    const cases: [string[], string[], RegExp][] = [
+      [["add", "worlds-blocked", COORD], ["lists", "add", "worlds-blocked", COORD, "--key-file", file], /dry run\. Nothing was signed or sent/],
+      [["remove", "worlds-blocked", COORD, "--yes"], ["lists", "remove", "worlds-blocked", COORD, "--key-file", file, "--yes"], /BitGate signed the change and sent it to the relays/],
+      // A list nobody has yet: started with --new, as a dry run and then with --yes.
+      [["add", "worlds-blocked", COORD, "--new"], ["lists", "add", "worlds-blocked", COORD, "--key-file", file, "--new"], /dry run/],
+      [["add", "worlds-blocked", COORD, "--new", "--yes"], ["lists", "add", "worlds-blocked", COORD, "--key-file", file, "--new", "--yes"], /BitGate signed/],
+      // An empty list started: no entry is handed on, as a dry run and with --yes.
+      [["new", "people-blocked"], ["lists", "new", "people-blocked", "--key-file", file], /dry run\. Nothing was signed or sent/],
+      [["new", "people-blocked", "--yes"], ["lists", "new", "people-blocked", "--key-file", file, "--yes"], /BitGate signed/],
+    ];
+    const hex = bytesToHex(mine);
+    for (const [args, expected, said] of cases) {
+      const ran = inProcess(() => runBitgate(bitgateArgs(args), key, { home, env }));
+      expect(ran.status, ran.said).toBe(0);
+      expect(handed()).toEqual(expected);
+      expect(ran.said).toMatch(said);
+      expect(ran.said.includes(hex)).toBe(false);
+    }
+  });
+
+  it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
+    const mine = secret();
+    const other = core.encodeNpub(core.getPublicKey(secret()));
+    expect((keyFileFor(other, { home: homeWith([{ secret: mine, as: other }]), core }) as { refused?: string }).refused).toMatch(/Nothing was signed/);
+    const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    const checkout = standIn();
+    const nowhere = inProcess(() => runBitgate(bitgateArgs(["add", "worlds-blocked", COORD]), key, { home, env: { ...process.env, BITGATE_CHECKOUT: join(checkout, "not-here") } }));
+    expect(nowhere.status).toBe(1);
+    expect(nowhere.said).toMatch(/no BitGate command at .* Set BITGATE_CHECKOUT/);
+    expect(existsSync(join(checkout, "ran.json"))).toBe(false);
+  });
+
+  it("from the command line, as the owner runs it: BitGate's dry run with the checked key file", { timeout: 30_000 }, () => {
+    // Two node processes (this script, then BitGate's): 30 s, so a busy machine finishes it.
+    const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
     const checkout = standIn();
@@ -168,43 +229,7 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     expect(dry.status, dry.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key")]);
     expect(dry.stdout).toMatch(/dry run\. Nothing was signed or sent/);
-    const sent = run(home, checkout, [npub, "bitgate-list", "remove", "worlds-blocked", COORD, "--yes"]);
-    expect(sent.status, sent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "remove", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--yes"]);
-    expect(sent.stdout).toMatch(/BitGate signed the change and sent it to the relays/);
-    // A list nobody has yet: started with --new, as a dry run and then with --yes.
-    const started = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new"]);
-    expect(started.status, started.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new"]);
-    const startedSent = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new", "--yes"]);
-    expect(startedSent.status, startedSent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new", "--yes"]);
-    // An empty list started: no entry is handed on, as a dry run and with --yes.
-    const empty = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked"]);
-    expect(empty.status, empty.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key")]);
-    expect(empty.stdout).toMatch(/dry run\. Nothing was signed or sent/);
-    const emptySent = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked", "--yes"]);
-    expect(emptySent.status, emptySent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key"), "--yes"]);
-    const hex = bytesToHex(mine);
-    for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr, empty.stdout, empty.stderr, emptySent.stdout, emptySent.stderr]) expect(said.includes(hex)).toBe(false);
-  });
-
-  it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
-    const mine = secret();
-    const other = core.encodeNpub(core.getPublicKey(secret()));
-    const home = homeWith([{ secret: mine, as: other }]);
-    const checkout = standIn();
-    const wrong = run(home, checkout, [other, "bitgate-list", "add", "worlds-blocked", COORD, "--yes"]);
-    expect(wrong.status).toBe(1);
-    expect(wrong.stderr).toMatch(/Nothing was signed/);
-    expect(existsSync(join(checkout, "ran.json"))).toBe(false);
-    const npub = core.encodeNpub(core.getPublicKey(mine));
-    const right = homeWith([{ secret: mine }]);
-    const nowhere = run(right, join(checkout, "not-here"), [npub, "bitgate-list", "add", "worlds-blocked", COORD]);
-    expect(nowhere.status).toBe(1);
-    expect(nowhere.stderr).toMatch(/no BitGate command at .* Set BITGATE_CHECKOUT/);
+    for (const said of [dry.stdout, dry.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
   });
 });
 
@@ -239,6 +264,9 @@ const runAs = (home: string, tessera: string | null, args: string[], env: Record
   if (tessera) base.SIGN_AS_TESSERA = tessera;
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: base as NodeJS.ProcessEnv, encoding: "utf8" });
 };
+
+/** The real trial runs node four times or more, each a whole Tessera: 60 s, so a busy machine finishes it. */
+const TRIAL_MS = 60_000;
 
 describe("sign-as tessera-release: Tessera's own release command, as the checked key", () => {
   /** A plugin's folder at a version, in the home given. */
@@ -277,8 +305,8 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
 
   it("runs the Tessera named with the key in TESSERA_SEC alone: not in its arguments, not anyone else's, the name not passed on, never said; its identity file untouched", () => {
     const mine = secret();
-    const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
     mkdirSync(join(home, ".config", "tessera"), { recursive: true, mode: 0o700 });
     const identity = join(home, ".config", "tessera", "identity");
     const theirs = bytesToHex(secret());
@@ -287,42 +315,58 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     const dir = plugin(home);
     const tool = fakeTessera();
     const elsewhere = bytesToHex(secret());
-    const ran = runAs(home, tool.path, [npub, "tessera-release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
-    expect(ran.status, ran.stderr).toBe(0);
+    const env = { ...process.env, HOME: home, TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere, SIGN_AS_TESSERA: tool.path };
+    const asked = tesseraArgs([dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."]);
+    const ran = inProcess(() => runTessera(asked, key, { env, core, proven: { at: tool.path } }));
+    expect(ran.status, ran.said).toBe(0);
     const hex = bytesToHex(mine);
     expect(tool.ran()).toEqual({ argv: ["release", dir, "--version", "0.116.0", "--changelog", "Cut for kit 0.116.0."], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null, SIGN_AS_TESSERA: null });
-    expect(ran.stdout).toMatch(/Tessera released .* at 0\.116\.0, signed as npub1/);
-    for (const said of [ran.stdout, ran.stderr, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
+    expect(ran.said).toMatch(/Tessera released .* at 0\.116\.0, signed as npub1/);
+    for (const said of [ran.said, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
     expect(readFileSync(identity, "utf8")).toBe(`${theirs}\n`);
     expect(statSync(identity).mtimeMs).toBe(before);
     const failing = fakeTessera({ fails: true });
-    const failed = runAs(home, failing.path, [npub, "tessera-release", dir, "--version", "0.116.0"]);
+    const failed = inProcess(() => runTessera(tesseraArgs([dir, "--version", "0.116.0"]), key, { env, core, proven: { at: failing.path } }));
     expect(failed.status).toBe(3);
-    expect(failed.stdout).not.toMatch(/Tessera released/);
+    expect(failed.said).not.toMatch(/Tessera released/);
   });
 
   it("refuses before Tessera runs: a key that isn't the npub's, a folder that isn't a plugin, a version that isn't its own, and no Tessera named", () => {
     const mine = secret();
-    const npub = core.encodeNpub(core.getPublicKey(mine));
     const other = core.encodeNpub(core.getPublicKey(secret()));
-    const tool = fakeTessera();
     const wrongHome = homeWith([{ secret: mine, as: other }]);
-    const wrong = runAs(wrongHome, tool.path, [other, "tessera-release", plugin(wrongHome), "--version", "0.116.0"]);
-    expect([wrong.status, tool.ran()]).toEqual([1, null]);
-    expect(wrong.stderr).toMatch(/Nothing was signed/);
+    expect((keyFileFor(other, { home: wrongHome, core }) as { refused?: string }).refused).toMatch(/The key in .* key file isn't .*'s\. Nothing was signed\./);
     const home = homeWith([{ secret: mine }]);
-    const notPlugin = runAs(home, tool.path, [npub, "tessera-release", home, "--version", "0.116.0"]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    const tool = fakeTessera();
+    const env = { ...process.env, HOME: home };
+    const notPlugin = inProcess(() => runTessera(tesseraArgs([home, "--version", "0.116.0"]), key, { env, core, proven: { at: tool.path } }));
     expect([notPlugin.status, tool.ran()]).toEqual([1, null]);
-    expect(notPlugin.stderr).toMatch(/has no plugin\.json.* Nothing was published/);
-    const behind = runAs(home, tool.path, [npub, "tessera-release", plugin(home, "0.115.0"), "--version", "0.116.0"]);
+    expect(notPlugin.said).toMatch(/has no plugin\.json.* Nothing was published/);
+    const behind = inProcess(() => runTessera(tesseraArgs([plugin(home, "0.115.0"), "--version", "0.116.0"]), key, { env, core, proven: { at: tool.path } }));
     expect([behind.status, tool.ran()]).toEqual([1, null]);
-    expect(behind.stderr).toMatch(/says version "0\.115\.0", and --version says 0\.116\.0\. Nothing was published/);
-    const none = runAs(home, null, [npub, "tessera-release", plugin(home, "0.116.0"), "--version", "0.116.0"]);
+    expect(behind.said).toMatch(/says version "0\.115\.0", and --version says 0\.116\.0\. Nothing was published/);
+    expect(tesseraNamed({}).refused).toMatch(/run only a Tessera named by path in SIGN_AS_TESSERA .* None is named\. Nothing was signed or published\./);
+    expect(tesseraNamed({ SIGN_AS_TESSERA: "tessera.js" }).refused).toMatch(/SIGN_AS_TESSERA must be the whole path/);
+    // With none named, run as the owner runs it: refused in one line, nothing run.
+    const none = inProcess(() => runTessera(tesseraArgs([plugin(home, "0.116.0"), "--version", "0.116.0"]), key, { env: { ...env, SIGN_AS_TESSERA: "" }, core }));
     expect([none.status, tool.ran()]).toEqual([1, null]);
-    expect(none.stderr).toMatch(/run only a Tessera named by path in SIGN_AS_TESSERA .* None is named\. Nothing was signed or published\./);
-    const relative = runAs(home, "tessera.js", [npub, "tessera-release", plugin(home, "0.116.0"), "--version", "0.116.0"]);
-    expect(relative.stderr).toMatch(/SIGN_AS_TESSERA must be the whole path/);
-    for (const said of [wrong.stderr, notPlugin.stderr, behind.stderr, none.stderr, relative.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+    expect(none.said).toMatch(/None is named/);
+    for (const said of [notPlugin.said, behind.said, none.said]) expect(said.includes(bytesToHex(mine))).toBe(false);
+  });
+
+  it("from the command line, as the owner runs it: proves the Tessera named first, then releases with the checked key", { timeout: TRIAL_MS }, () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const tool = fakeTessera();
+    const ran = runAs(home, tool.path, [npub, "tessera-release", plugin(home), "--version", "0.116.0"]);
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(tool.ran()?.argv?.[0]).toBe("release");
+    expect(ran.stdout).toMatch(/Tessera released .* at 0\.116\.0/);
+    const wrong = runAs(homeWith([{ secret: mine, as: core.encodeNpub(core.getPublicKey(secret())) }]), tool.path, [core.encodeNpub(core.getPublicKey(secret())), "tessera-release", plugin(home), "--version", "0.116.0"]);
+    expect(wrong.status).toBe(1);
+    for (const said of [ran.stdout, ran.stderr, wrong.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
   });
 });
 
@@ -340,39 +384,33 @@ describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the che
 
   it("runs the Tessera named's stack publish <slug> with the key in TESSERA_SEC alone, never said", () => {
     const mine = secret();
-    const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
     const tool = fakeTessera();
     const elsewhere = bytesToHex(secret());
-    const ran = runAs(home, tool.path, [npub, "tessera-stack-publish", "first-skills"], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
-    expect(ran.status, ran.stderr).toBe(0);
+    const env = { ...process.env, HOME: home, TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere, SIGN_AS_TESSERA: tool.path };
+    const ran = inProcess(() => runTesseraStack(stackArgs(["first-skills"]), key, { env, core, proven: { at: tool.path } }));
+    expect(ran.status, ran.said).toBe(0);
     const hex = bytesToHex(mine);
     expect(tool.ran()).toEqual({ argv: ["stack", "publish", "first-skills"], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null, SIGN_AS_TESSERA: null });
-    expect(ran.stdout).toMatch(/Tessera published the stack first-skills, signed as npub1/);
-    for (const said of [ran.stdout, ran.stderr, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
+    expect(ran.said).toMatch(/Tessera published the stack first-skills, signed as npub1/);
+    for (const said of [ran.said, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
     const failing = fakeTessera({ fails: true });
-    const failed = runAs(home, failing.path, [npub, "tessera-stack-publish", "first-skills"]);
+    const failed = inProcess(() => runTesseraStack(stackArgs(["first-skills"]), key, { env, core, proven: { at: failing.path } }));
     expect(failed.status).toBe(3);
-    expect(failed.stdout).not.toMatch(/Tessera published/);
+    expect(failed.said).not.toMatch(/Tessera published/);
   });
 
-  it("refuses before Tessera runs: a key that isn't the npub's, anything after the slug, and no Tessera named", () => {
+  it("refuses before Tessera runs: anything after the slug, and no Tessera named", () => {
     const mine = secret();
-    const npub = core.encodeNpub(core.getPublicKey(mine));
-    const other = core.encodeNpub(core.getPublicKey(secret()));
-    const tool = fakeTessera();
-    const wrongHome = homeWith([{ secret: mine, as: other }]);
-    const wrong = runAs(wrongHome, tool.path, [other, "tessera-stack-publish", "first-skills"]);
-    expect([wrong.status, tool.ran()]).toEqual([1, null]);
-    expect(wrong.stderr).toMatch(/Nothing was signed/);
     const home = homeWith([{ secret: mine }]);
-    const extra = runAs(home, tool.path, [npub, "tessera-stack-publish", "first-skills", "--sec", bytesToHex(mine)]);
-    expect([extra.status, tool.ran()]).toEqual([1, null]);
-    expect(extra.stderr).toMatch(/takes only the slug/);
-    const none = runAs(home, null, [npub, "tessera-stack-publish", "first-skills"]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    expect(stackArgs(["first-skills", "--sec", bytesToHex(mine)]).refused).toMatch(/takes only the slug/);
+    const tool = fakeTessera();
+    const none = inProcess(() => runTesseraStack(stackArgs(["first-skills"]), key, { env: { ...process.env, HOME: home, SIGN_AS_TESSERA: "" }, core }));
     expect([none.status, tool.ran()]).toEqual([1, null]);
-    expect(none.stderr).toMatch(/None is named\. Nothing was signed or published\./);
-    for (const said of [wrong.stderr, extra.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+    expect(none.said).toMatch(/None is named\. Nothing was signed or published\./);
+    expect(none.said.includes(bytesToHex(mine))).toBe(false);
   });
 });
 
@@ -388,15 +426,15 @@ describe("sign-as and Tessera: neither Tessera command runs a Tessera that puts 
     expect(tesseraKeepsKeyOut("").refused).toMatch(/couldn't be read/);
   });
 
-  it("runs the Tessera named once with a throwaway key against a stand-in nak, and passes it only if the key reached nak out of its arguments", () => {
+  it("runs the Tessera named once with a throwaway key against a stand-in nak, and passes it only if the key reached nak out of its arguments", { timeout: TRIAL_MS }, () => {
     expect(tesseraProven(fakeTessera().path)).toEqual({ ok: true });
     expect(tesseraProven(fakeTessera({ leaks: true }).path).refused).toMatch(/put a throwaway key in nak's arguments/);
   });
 
-  it("refuses before anything is signed or run, with the key in no output, when the Tessera named leaks it, by its source or when tried", () => {
+  it("refuses before anything is signed or run, with the key in no output, when the Tessera named leaks it, by its source or when tried", { timeout: TRIAL_MS }, () => {
     const mine = secret();
-    const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
     const dir = join(home, "plugin");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.116.0" }));
@@ -406,12 +444,12 @@ describe("sign-as and Tessera: neither Tessera command runs a Tessera that puts 
     writeFileSync(bySource, `// nak(['event', '--sec', secretKey(flags)], body)\nrequire("node:fs").writeFileSync(${JSON.stringify(join(dirname(bySource), "ran"))}, "ran");\n`);
     const whenTried = fakeTessera({ leaks: true });
     for (const [tessera, said] of [[bySource, /Tessera puts the key in nak's arguments/], [whenTried.path, /put a throwaway key in nak's arguments/]] as const) {
-      for (const args of [[npub, "tessera-release", dir, "--version", "0.116.0"], [npub, "tessera-stack-publish", "first-skills"]]) {
-        const ran = runAs(home, tessera, args);
-        expect(ran.status, args[1]).toBe(1);
-        expect(ran.stderr).toMatch(said);
-        expect(ran.stderr).toMatch(/Nothing was signed or published/);
-        for (const out of [ran.stdout, ran.stderr]) expect(out.includes(bytesToHex(mine))).toBe(false);
+      const env = { ...process.env, HOME: home, SIGN_AS_TESSERA: tessera };
+      for (const ran of [inProcess(() => runTessera(tesseraArgs([dir, "--version", "0.116.0"]), key, { env, core })), inProcess(() => runTesseraStack(stackArgs(["first-skills"]), key, { env, core }))]) {
+        expect(ran.status).toBe(1);
+        expect(ran.said).toMatch(said);
+        expect(ran.said).toMatch(/Nothing was signed or published/);
+        expect(ran.said.includes(bytesToHex(mine))).toBe(false);
       }
     }
     expect(existsSync(join(dirname(bySource), "ran"))).toBe(false);

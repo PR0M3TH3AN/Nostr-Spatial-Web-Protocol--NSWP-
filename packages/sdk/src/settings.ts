@@ -54,8 +54,8 @@ export function reportSettings(part: string, now: () => TravelSettings, take?: (
  * they changed something in it (protocol/02-doors.md, "The client has the menu"). Each part of the kit that holds
  * one of these settings takes it at once. A part that hasn't started yet begins from it when it does.
  *
- * What a client says is cleaned as a link's settings are: it can turn nothing on that a link couldn't, and
- * "load people's files from anywhere" least of all. That switch is the world's own row, at the visitor's own press.
+ * What a client says is cleaned as a link's settings are: it can turn nothing on that a link couldn't. Of where
+ * people's files come from, it can only keep them to the visitor's own hosts (`filesOwnHosts`), never loosen that.
  */
 export function changeSettings(settings: unknown): MenuSettings {
   const changed = cleanMenuSettings(settings);
