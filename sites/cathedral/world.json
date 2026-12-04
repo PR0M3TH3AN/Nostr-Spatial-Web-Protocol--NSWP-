@@ -1,0 +1,49 @@
+{
+  "d": "cathedral",
+  "title": "The Cathedral",
+  "url": "https://cathedral.bitblocks.network/",
+  "summary": "A cyber cathedral of black glass trees, with snow outside and a stage for a choir.",
+  "description": "A graybox: a long nave of branching columns, windows glowing warm on one side and cool on the other, a stage at the front for a choir and an orchestra, and snow falling outside.",
+  "modes": [
+    "immersive-vr",
+    "inline-3d"
+  ],
+  "capabilities": [
+    "webxr",
+    "spatial-portals",
+    "rooms",
+    "voice",
+    "avatars"
+  ],
+  "comfort": {
+    "locomotion": "teleport",
+    "intensity": "low",
+    "seated": "supported"
+  },
+  "inputs": [
+    "controllers",
+    "hands",
+    "gaze",
+    "keyboard-mouse",
+    "touch"
+  ],
+  "perf": "mobile",
+  "topics": [
+    "music",
+    "cathedral",
+    "performance"
+  ],
+  "languages": [
+    "en"
+  ],
+  "status": "beta",
+  "audience": "general",
+  "category": "experience",
+  "items": "allowed",
+  "items_offered": [
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"
+  ],
+  "entryPoints": [
+    "main-entrance"
+  ]
+}
