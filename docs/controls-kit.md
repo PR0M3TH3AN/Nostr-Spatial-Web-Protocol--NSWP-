@@ -370,8 +370,10 @@ scene.add(hall.group);
   https address on a public name and the default port (core
   `publicAddressProblem`, `mayFetchUnasked`), with no redirect followed and
   nothing of the visitor's sent. An address is read as the browser reads it,
-  against your page's own: `//name/…` goes to another site, and is held to
-  the rule. One that can't be had leaves the
+  against your document's base address (your page's own, unless a `<base>`
+  says otherwise): `//name/…`, or a relative one under a `<base>` on another
+  site, goes to that site, and is held to the rule. An address with a name or
+  password in it is refused, on your own site too. One that can't be had leaves the
   doorway as it stands. On your own machine (`isTryingHost`) local names
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.
