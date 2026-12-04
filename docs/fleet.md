@@ -256,6 +256,13 @@ the same way. The orchestrator says what is live.
     the safe answer. It is recommended only with its reason and what the
     visitor loses each time, and only after asking whether open by default
     with a switch would do.
+    - **Nothing a visitor already chose is asked again world by world** (the owner, 2026-12-04, after the
+      orchestrator proposed a yes for each stranger's world before it was handed the microphone: "Bitportal is 1
+      place. … if a user turns on their mic, it should not matter what world they go to. The wanted their mic on. So
+      it should stay on." And: "again, if the user wants priacy then they should use a VPN, not connect to live rooms
+      and keep their mic off"). Privacy is the visitor's own to arrange, with what they control: a VPN, not joining a
+      live room, a microphone left off. Ours is to make those controls real (a microphone that is off cannot be
+      turned on by a world; a room is joined only by the visitor) and to add no prompt beyond them in privacy's name.
 
 19. **A release is built from packages installed afresh, and a vendored copy is checked against its source's live
     site** (the orchestrator, 2026-12-04, after one flipped bit). A checkout's `node_modules`, installed once and
