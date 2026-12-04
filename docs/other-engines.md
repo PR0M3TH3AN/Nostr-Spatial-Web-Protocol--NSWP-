@@ -198,9 +198,10 @@ draws its own) sees the early console go as they open. A page with no room
 
 | Call | Does |
 |---|---|
-| `NSWP.menu(options)` | Call once. Puts the menu over the canvas and starts the sounds. `options` is JSON: `title`, `accent`, `kit` (where the page serves the kit's sound files), `sounds` (the world's own), `help`. Returns how the visitor starts out moving. |
+| `NSWP.menu(options)` | Call once. Puts the menu over the canvas and starts the sounds. `options` is JSON: `title`, `accent`, `kit` (where the page serves the kit's sound files), `sounds` (the world's own), `acoustics` (what the place sounds like as a room, as world.json says it: [the room's echo](controls-kit.md#the-rooms-echo)), `help`. Returns how the visitor starts out moving. |
 | `NSWP.events()` | What the visitor did in the menu since the engine last asked, as a JSON list. Ask every frame. |
 | `NSWP.play(cue)` | Play a cue by name: `cross`, `arrive`, `hover`, `press` and the rest. |
+| `NSWP.acoustics(json?)` | The room's echo ([the room's echo](controls-kit.md#the-rooms-echo)). With `json` (as world.json's `acoustics` says it, or `"null"` for a dry room) it changes, as the visitor goes from a nave to a crypt. Returns the echo now: `{ "reverb": { decay, wet, predelay, tone, way } }` or `{ "reverb": null }`. The kit's cues and people's voices ring with it. An engine's own sound plays through its own audio, which can't join the page's room: give your own reverb these numbers (in Godot, an `AudioEffectReverb` on the bus your sounds play on), so the two agree. Since engine version 26. |
 | `NSWP.moved(metres)` | How far the visitor walked this frame. Their steps are heard. |
 | `NSWP.bump()` | They walked into something. |
 | `NSWP.say(text)` | A few words shown for a moment. |

@@ -389,6 +389,17 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    shared tail. Measured on a phone and a Quest before any number is promised. About two days, one kit PR and its
    template PR. With it: `WorldKit` hands a world of ours the renderer (for an environment map), and tone mapping
    becomes a world option the kit applies knowingly.
+
+   **Built, 2026-12-04: NSWP 1150, merged, not yet released** (it goes out with the next kit release). As built:
+   `"acoustics": { "reverb": { "decay", "wet", "predelay", "tone", "way": "room" | "network" } }` in `world.json`
+   (decay 0.1 to 8 s, wet 0 to 1, predelay 0 to 0.2 s, tone 500 to 16000 Hz); `kit.acoustics(…)` for a zone of one
+   of our worlds; `NSWP.acoustics(json)` for an engine; "Room echo" in the menu takes the wet off for a visitor who
+   wants it dry. The orchestrator's run on the merged head: a cathedral asked for at 4.5 s falls 60 dB in 4.60 s the
+   "room" way and 4.29 s the "network" way; with "Room echo" off nothing is left after the clap; sixty voices cost
+   26.0% of one processor of this laptop the "room" way and 18.5% the "network" way, against 17.3% dry.
+   **Still owed from this ask:** the template's `ctx` (it comes when the template takes the release in); Godot's own
+   reverb from the same numbers; the renderer handed to a world and tone mapping as a world option; and any figure
+   from a real phone or a Quest, which nobody has measured.
 2. **A thing named for a meaning is not pressed by a headset's trigger.** The click's handler stops while presenting
    (`sites/shared/world.ts`), and the headset's `select` builds its press without `meant`; the template's page the
    same. "Press the bell to start" has no headset way but `grabbable` or a ring to walk into. A VR gap: every flat
@@ -408,6 +419,16 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
 6. **The template lags:** its README still says "play" is "the same today" as "allowed"; its page does not make the
    touch pad or crouch, though `template-parity` has had them written down since 2026-12-02; and
    `/.well-known/nswp/skills/` is served without the open header that lets another site's page read signed notes.
+   And (the orchestrator, reading NSWP 1156): the template's page hands presence the sounds only where items are on
+   (`src/plumbing/boot.ts`, `sounds` inside the `itemsRule === "none" ? {} : { … }` spread), so a template world with
+   items off hears nobody's steps, and its room's voices aren't placed in the room's echo. When the template takes the
+   next release in, pass `sounds` to `createPresence` always, and say so in that PR.
+7. **Other people's footsteps** (the orchestrator, of the cathedral's echo: "A hall where you hear only your own steps
+   is half a hall, and it is true of every room, not only this one"). The kit makes no sound for anyone else walking.
+   Wanted: presence plays a step from where each walking person is, through the room's bus so it rings where the place
+   has an echo; quieter with distance and held to the nearest few at once (say the number, and why); never for a
+   person the visitor has muted or blocked; under the visitor's effects level. Built in the PR that adds this line:
+   the nearest four walking, within 15 m (`OTHERS_STEPS`, sound-store.ts, says why).
 
 Already fixed the same day: the plugin's two skills that said the kit did less than it does (NSWP 1138).
 

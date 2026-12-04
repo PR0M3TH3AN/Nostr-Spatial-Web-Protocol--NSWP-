@@ -593,8 +593,9 @@ Plain data. Nothing in it is run, and every word is shown as text.
   `signIn` (where the world's own way of signing in stands: `none`,
   `ready`, `asking` or `unanswered`),
   `holding` (the address of what is in their hand), `items` (the
-  world's rule for items) and `hum` (whether the place has a hum under
-  its music).
+  world's rule for items), `hum` (whether the place has a hum under
+  its music) and `echo` (whether the place has an echo, its
+  `acoustics.reverb`).
 - `target`: what is pointed at, as its name and then at most five more
   lines about it. `loading`: what is still loading (`fraction`, `words`),
   as NSWP-11 has it.
@@ -701,7 +702,8 @@ world's sentence for the client's.
   the visitor's own music are the client's. A world adds what is its own:
   the piece it is playing, and the way on to its next. It says whether
   the place has a hum (`state.hum`), and the client shows its switch for
-  one only where it does.
+  one only where it does. The same for its echo (`state.echo`), and the
+  visitor's "Room echo".
 - **Help.** How to move and how to bring the controls up are the client's
   to say. A world may add a `note` about itself, of at most 400
   characters, and rows of its own.

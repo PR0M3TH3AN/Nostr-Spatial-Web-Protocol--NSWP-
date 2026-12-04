@@ -36,6 +36,13 @@ export const CUES = [
 ] as const;
 export type Cue = (typeof CUES)[number];
 
+/**
+ * The cues that are the kit speaking, not something happening in the place: the menu, a press, the room's comings and
+ * goings, a microphone. They are heard dry, never in the room's echo (room-echo.ts): a press in a cathedral is still
+ * just a press.
+ */
+export const DRY_CUES: readonly Cue[] = ["hover", "press", "menuOpen", "menuClose", "join", "leave", "micOn", "micOff", "notice", "error"];
+
 /** One piece of a default cue: a tone that may slide, or a breath of filtered noise. Times in seconds. */
 export type CuePart =
   | { kind: "tone"; wave: "sine" | "triangle" | "square"; from: number; to?: number; at: number; dur: number; gain: number }
@@ -313,6 +320,73 @@ export function stepShape(foot: number, random: () => number = Math.random): Ste
   };
 }
 
+/**
+ * Other people's footsteps (presence.ts): heard from the nearest `most` people walking, within `far` metres, and from
+ * nobody standing still. Four, because a few people's steps can each be told apart and placed by ear, and more blur
+ * into a patter that says nothing more while costing more: four people walking make about eight steps a second, each a
+ * few sound nodes for a fraction of a second, the same however many are in the room (a hall of sixty, a choir of
+ * twelve walking on). Fifteen metres, because a step is quiet: by then it is near the floor every sound made by
+ * somebody keeps (`HEARD.floor`), and a far step at that floor is noise. Walking is a pace of at least `pace` metres a
+ * second, kept up for `settle` seconds: a seated person leaning, or a head turning, isn't walking.
+ */
+export const OTHERS_STEPS = { most: 4, far: 15, pace: 0.4, settle: 0.25 } as const;
+
+/** Of those walking, by how far off each is, which are heard: the nearest few within reach. Returns their indexes. */
+export function stepsHeard(distances: readonly number[], most: number = OTHERS_STEPS.most, far: number = OTHERS_STEPS.far): number[] {
+  return distances
+    .map((d, i) => ({ d, i }))
+    .filter((x) => Number.isFinite(x.d) && x.d <= far)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, Math.max(0, most))
+    .map((x) => x.i);
+}
+
+/**
+ * A step someone else takes, as it is heard from where they are: the step's own variety (its foot, its level, its
+ * pitch) at the level, dullness and side of a sound made there (`heardFrom`).
+ */
+export function stepHeardFrom(step: StepShape, place: SoundPlace): StepShape {
+  const there = heardFrom(place);
+  return { gain: Math.round(step.gain * there.gain * 1000) / 1000, rate: step.rate, cutoff: Math.min(step.cutoff, there.cutoff), pan: there.pan };
+}
+
+/**
+ * Things held by reason and counted (the place's music stepped back, sound.ts): each holder has its own token, so two
+ * never undo each other, and what is held lets go only when every holder has. `set` is for a holder that says on and
+ * off by name (`stepBack`); `hold` gives a holder its own release, which does nothing the second time.
+ */
+export function createHolds(changed: () => void = () => {}): {
+  set(name: string, on: boolean): void;
+  hold(reason: string): () => void;
+  readonly held: boolean;
+  readonly reasons: string[];
+} {
+  const holders = new Map<symbol | string, string>();
+  return {
+    set(name, on) {
+      const key = `set:${name}`;
+      if (on === holders.has(key)) return;
+      if (on) holders.set(key, name);
+      else holders.delete(key);
+      changed();
+    },
+    hold(reason) {
+      const token = Symbol(reason);
+      holders.set(token, String(reason).slice(0, 60) || "held");
+      changed();
+      return () => {
+        if (holders.delete(token)) changed();
+      };
+    },
+    get held() {
+      return holders.size > 0;
+    },
+    get reasons() {
+      return [...holders.values()];
+    },
+  };
+}
+
 /** Which of several to play next: any but the one just played, so nothing is heard twice running. */
 export function nextVariant(count: number, last: number, random: () => number = Math.random): number {
   if (count <= 1) return 0;
@@ -342,9 +416,14 @@ export interface SoundLevels {
   shared: number;
   /** Whether the room's hum is heard: the steady sound under the music, where a place has one. */
   hum: boolean;
+  /**
+   * Whether the room's echo is heard, where a world has one (`acoustics.reverb` in its world.json): the visitor's own
+   * "Room echo". On unless they turned it off, and it goes with them, as their volumes do.
+   */
+  echo: boolean;
 }
 
-export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true };
+export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
 /** The steps a volume goes through when its control is pressed. */
 export const LEVEL_STEPS = [0, 0.35, 0.7, 1] as const;
 export const LEVEL_WORDS = ["off", "low", "medium", "high"] as const;
@@ -361,6 +440,7 @@ export function cleanLevels(input: unknown): SoundLevels {
     hearShared: i.hearShared === true,
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
     hum: i.hum !== false,
+    echo: i.echo !== false,
   };
 }
 

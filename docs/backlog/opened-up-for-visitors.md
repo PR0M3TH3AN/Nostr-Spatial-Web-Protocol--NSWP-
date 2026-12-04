@@ -28,18 +28,45 @@ His priority stands: close the loop first (`close-the-loop`). So:
 | Who you follow, read on sign-in | Friends' ratings on doors, friends first on score boards, the Following tab and the Follow state work as soon as they are signed in. Changing who they follow still asks | NSWP builder; BitLogin if its grant must be split in two (say so first) | not built |
 | A person's card says more | Opening a card fetches that person's public profile, and their scores and achievements in other worlds | NSWP builder | not built |
 | Your look goes with you | A look, a size and a banner are sent to every world a visitor enters, without choosing at the Airlock each trip. The Airlock keeps a way to go plain | NSWP builder (NSWP-03, NSWP-05); BitPortal (the Airlock); BitLogin (the banner in what a world is told) | not built |
-| Door pictures shown | A stranger's door shows its picture as the visitor walks, for every world that is shown at all; a listed or saved world's picture comes from its own site where there is no copy. A world with a content warning stays behind a press | NSWP builder (door halls); BitPortal (`preview.ts`, the lobby, the room) | not built |
-| Strangers checked unasked | The doors page and a hall door's card check a stranger's site by themselves. 12 at once stays; the 48 a visit is now 300 (settled 2026-12-04). And the pool of worlds no list names rises from 60 in all to 300 in all, three a key kept (the owner, 2026-12-04, asked "Raise the 60 … to 300 and keep 3 a key?": "Yes, 300"). Any address taken from an announcement and fetched unasked is held to the item-files bounds: https, a public name, the default port, no redirect followed | NSWP builder (`follow-hall`); BitPortal (`verify.ts`, the lobby) | not built |
+| Door pictures shown | A stranger's door shows its picture as the visitor walks, for every world that is shown at all; a listed or saved world's picture comes from its own site where there is no copy. A world with a content warning stays behind a press | NSWP builder (door halls); BitPortal (`preview.ts`, the lobby, the room) | live in kit 0.128.0 (2026-12-04) in BitPortal's lobby and halls (BitPortal 357, 359; the kit's hall fetch with no redirect followed, NSWP 1141); the orchestrator's look at the live doors page: the one stranger's site asked with no press, no "Check their sites" button. The kit's own halls outside BitPortal: not built |
+| Strangers checked unasked | The doors page and a hall door's card check a stranger's site by themselves. 12 at once stays; the 48 a visit is now 300 (settled 2026-12-04). And the pool of worlds no list names rises from 60 in all to 300 in all, three a key kept (the owner, 2026-12-04, asked "Raise the 60 … to 300 and keep 3 a key?": "Yes, 300"). Any address taken from an announcement and fetched unasked is held to the item-files bounds: https, a public name, the default port, no redirect followed | NSWP builder (`follow-hall`); BitPortal (`verify.ts`, the lobby) | live in kit 0.128.0 (2026-12-04) in BitPortal's lobby and halls (BitPortal 357, 359; the kit's hall fetch with no redirect followed, NSWP 1141); the orchestrator's look at the live doors page: the one stranger's site asked with no press, no "Check their sites" button. The kit's own halls outside BitPortal: not built |
 | Search asks relays | Any world can be found by its name: the device's own list first, then relays that answer searches | BitPortal | not built; say which relays answer a search today |
 | A private room travels | A visitor in a private room is in it in the next world too, as with the open room | NSWP builder; BitPortal (the Airlock) | not built; a design note first on what the next world's page is told |
 | Guests see ratings | A guest is shown doors' ratings | NSWP builder | not built |
-| People in Cyberspace | People see each other in Cyberspace. A design first, for crowds (`agents-at-scale`): how many are drawn, how a hall is shared | BitPortal, then the NSWP builder | a design first |
+| People in Cyberspace | People see each other in Cyberspace. A design first, for crowds (`agents-at-scale`): how many are drawn, how a hall is shared | BitPortal, then the NSWP builder | the plan is written (BitPortal 363, 2026-12-04); nothing built |
 | A site stays allowed | One press for a new site outside the family, as now; it is not asked again after 7 or 30 days, and stays allowed until taken back on "Sites you allowed" | BitLogin | not built; going live on BitLogin's main is the owner's word |
 | Applications get the profile | An application is handed the picture and about, as a world is | BitLogin | not built |
 | What you bought goes with you | Purchases made elsewhere are shown in VR as on a screen, and the world a visitor is in is told what they own | BitLogin, with BitUnlock for what a receipt lets a world see | a design note first: what a world is told, and when |
 | The take-back check on every load | A sign-in taken back on another device stops working in this browser at its next load, not up to a day later | BitLogin | not built |
 | A seller sees who bought | The seller, and only the seller, sees the buyer's whole key | BitUnlock | not built; each deploy is the owner's word |
 | The lab pages' tick-boxes | On the owner's own agent lab pages, conversation goes to the model and voice services and earlier sessions are remembered without tick-boxes. Asked again before any of it is in a public world | the agents session | not built |
+
+## How two of the pieces are to be built (the orchestrator's rulings, 2026-12-04)
+
+**Your look goes with you.** BitPortal read its side: the Airlock already sends the look on every crossing unless the
+visitor chose Plain. What drops it is the kit: a look reaches a world only in an arrival's fragment, and an arrival
+without one clears the kept one, so a reload or a link inside a world shows the visitor plain. Ruled, in the shape
+of the microphone's carry (`the-microphone-travels`), and asked of the builder for right after it:
+
+- The client's first word over the port may carry `look`, in the arrival's inline form and through the same cleaning.
+  It is believed only from a named client above the page, never from anything a link writes.
+- Under a client the word rules: a look in it is worn on every load; plain is said explicitly (`look: null`), so an
+  older client that says nothing changes nothing; an arrival's fragment never overrides the word.
+- At the top of a tab an Airlock arrival sets or clears the look as today, and a reload or a link inside the world
+  keeps what the tab has.
+- The banner rides the same word if the room pass carries it as plain data; if the pass's signature vouches for it,
+  it stays on the pass. The builder says which after reading it.
+- BitPortal wires its shell after the kit's piece is vendored. A world learns the same look it would have had through
+  the Airlock, on every visit under a client; not the visitor's name. Plain stays the visitor's switch.
+
+**People in Cyberspace.** BitPortal's plan is written (its `docs/plans/cyberspace-company.md`): Cyberspace gets a room
+of its own in place of leaving the room at its doorway; the crossing is shared, and a person in a hall is drawn by
+which arm they are in and how far along, in each viewer's own hall; what anyone searched for is never sent. Those two
+steps need no server and are BitPortal's. Past the kit's 8 a lobby, a crowd needs a crowd mode for rooms, which is
+every world's and so the builder's to design, and a server to carry it. What that would cost to run is put to the
+owner as a question for later (a relay of our own, or a forwarding server that also carries voice but hears what it
+forwards; BitPortal's figures are estimates, not measured). Nothing is bought and no relay of ours is made without
+his word.
 
 ## Kept, by his decision
 

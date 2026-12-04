@@ -100,7 +100,7 @@ const meet = (c: Controls): KeptMenu => {
       musicAbove = on;
       sounds?.stepBack(on);
     },
-    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true }),
+    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
     help: () => helpSaid,
     // The engine does the going: it may have a headset session to end first.
     home: () => tell({ type: arrival.atHome() ? "doors" : "home" }),
@@ -336,6 +336,8 @@ export function menu(options?: string): string {
     seed: title,
     ...(typeof o.kit === "string" && o.kit ? { kit: o.kit } : {}),
     ...(o.sounds && typeof o.sounds === "object" ? { theme: o.sounds as SoundTheme } : {}),
+    // What the place sounds like as a room, as a world.json says it: its echo (core `cleanAcoustics`).
+    ...(o.acoustics !== undefined ? { acoustics: o.acoustics } : {}),
   }));
   addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
   s.stepBack(musicAbove);
@@ -627,6 +629,26 @@ export function events(): string {
   const out = JSON.stringify(queue);
   queue.length = 0;
   return out;
+}
+
+/**
+ * What the place sounds like as a room (core `acoustics.ts`). With `acoustics` (JSON, as a world.json says it, or
+ * "null" for a dry room), it changes, as a world drawn in Three.js does with `kit.acoustics`: a nave, then a crypt.
+ * Returns the room's echo now, as JSON (`{ "reverb": { decay, wet, predelay, tone, way } }` or `{ "reverb": null }`).
+ * The kit's own sounds and the people's voices ring with it. An engine that plays sound of its own through its own
+ * audio (Godot does) can't join this page's room: it gives its own reverb these numbers, so the two rooms agree.
+ */
+export function acoustics(options?: string): string {
+  if (typeof options === "string" && sounds) {
+    let said: unknown = null;
+    try {
+      said = JSON.parse(options);
+    } catch {
+      said = null;
+    }
+    sounds.setAcoustics(said);
+  }
+  return JSON.stringify({ reverb: sounds?.room.reverb ?? null });
 }
 
 /** Play one of the kit's cues by name (`kit().cues`): the world's own sound for it, or the default. */

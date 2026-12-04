@@ -364,9 +364,14 @@ scene.add(hall.group);
   it (`pictureNow`). Otherwise its sign says "See where it leads", and it
   loads at that door's own press (`hall.seeWhereItLeads(gate)`): a
   stranger's server would see the visitor's address.
-- A door's picture is asked only at an https address on a public name and
-  the default port (core `publicAddressProblem`), with no redirect followed
-  and nothing of the visitor's sent. One that can't be had leaves the
+- A door's picture is asked at your page's own site always (your own copy
+  of it, `/previews/<hash>.webp`, or a `blob:` your page made: the visitor
+  is already loading your page from there), and anywhere else only at an
+  https address on a public name and the default port (core
+  `publicAddressProblem`, `mayFetchUnasked`), with no redirect followed and
+  nothing of the visitor's sent. An address is read as the browser reads it,
+  against your page's own: `//name/…` goes to another site, and is held to
+  the rule. One that can't be had leaves the
   doorway as it stands. On your own machine (`isTryingHost`) local names
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.
@@ -1586,13 +1591,85 @@ sounds.moved(metres);
   and are kept for the site. Wire voices with
   `sounds.onChange((l) => presence.setVolume(l.off ? 0 : l.voices))`.
 - **Their own music** is added from their device in the same menu, kept in
-  the browser, and heard by nobody else.
+  the browser, and heard by nobody else. While it plays, the place's music
+  steps back to a tenth.
+- **Stepping the place's music back for a moment of your own** (a
+  performance, a speech, a film on a panel): `const done =
+  sounds.holdBack("the choir")`, and `done()` when it ends; in our worlds,
+  `kit.holdMusicBack(reason)`. Held by reason and counted with every other
+  reason, the visitor's own music among them: the music comes back only when
+  all have let go, so two never undo each other. `sounds.stepBack(on)` still
+  works, as one holder said on and off by name.
+- **Other people's footsteps** are heard from where they walk, once the
+  presence is given the sounds (`createPresence({ sounds })`): a step each
+  stride, quieter and duller the further off and to their side, at the
+  visitor's effects volume, and silent where the world silenced `step`.
+  Only the nearest four walking, within 15 metres (`OTHERS_STEPS`): a few
+  can each be placed by ear, more blur into a patter, and the cost stays
+  the same however many are in the room. None from someone seated or
+  standing still, nor from someone whose voice the visitor muted. Your own
+  code can play one with `sounds.stepFrom({ distance, pan })`.
 - **Anything the controls signal** that is a cue's name is played:
   `controls.signal("join")`. A press and the menu are signalled already.
 - **Music shared with people nearby** comes with the room's controls when they
   are given the sounds: `addRoomControls(controls, presence, { sounds })`. A
   visitor offers what their jukebox is playing, and others hear it only if
   they turned that on, by distance. `sharedMusic: false` leaves it out.
+
+### The room's echo
+
+A place can sound like the room it is: a stone hall rings, a library is
+close. Say it in world.json, and the kit hears the place through it:
+
+```json
+"acoustics": { "reverb": { "decay": 4.5, "wet": 0.35, "predelay": 0.03, "tone": 5000 } }
+```
+
+- `decay` is the seconds the echo takes to fall by 60 dB: a living room
+  0.4, a hall 2, a stone cathedral 4 to 6 (0.1 to 8). It is the one number
+  needed.
+- `wet` is how much of the echo is heard beside the sound, 0 to 1 (0.3).
+  `predelay` is the seconds before it begins, as far walls are (0 to 0.2,
+  0.02). `tone` is the hertz above which it is dulled, as stone and cloth
+  take the highs (500 to 16000, 6000).
+- `way` is `"room"` (the default: the sound through a made answer to a
+  clap, the truest) or `"network"` (four delays feeding each other: cheaper
+  on a headset's processor, a little less smooth).
+- **What rings and what doesn't:**
+
+  | Rings with the room's echo | Heard dry |
+  |---|---|
+  | The visitor's own footsteps, jumps and landings; walking into something | The menu opening and closing, a press, a hover |
+  | What items do: a thing's own sounds, fired, landing, set down (heard from where it happened) | A microphone on and off |
+  | Picking up and putting down (`grab`, `drop`) | Someone joining or leaving the room |
+  | Going through a door, and arriving | The kit saying something (`notice`), and a fault (`error`) |
+  | A line written in the room, heard from where its writer stands | The visitor's own music |
+  | People's voices, and music they share | |
+  | The place's music and its hum | |
+  | The world's own sound, given to `kit.audio` | |
+
+  Other people's footsteps are not made by the kit today.
+- Nothing is fetched: the room's answer is made in the page from these
+  numbers (core `roomImpulse`), the same for every visitor.
+- **The visitor's own:** "Room echo", under Sound, shown only where the
+  place has one, turns it off whatever the world says. It goes with them,
+  as their volumes do. Their volumes still rule what goes in.
+- **A room that changes as they walk** (a nave, then a crypt):
+  `kit.acoustics({ reverb: { decay: 1.2 } })`, or `null` for a dry room.
+  What was ringing fades out as the new room begins. With your own
+  sounds, `sounds.setAcoustics(…)`; `createSounds({ acoustics })` at the
+  start, and `sounds.room.input` is where voices go in (presence puts them
+  there by itself).
+- **A world's own sound rings too** (a choir of its own singers, each
+  through its own panner; an organ; a bell): make its nodes in
+  `kit.audio.context` and connect them to `kit.audio.music` (heard at the
+  visitor's music volume, stepping back while their own music plays) or
+  `kit.audio.effects` (at their effects volume). Either rings with the
+  room's echo, passes the one limiter, and goes quiet at "All sound off".
+  Never connect to the context's own destination: nothing of the
+  visitor's would rule it, and it would be the one dry thing in the hall.
+- A builder's check: core `acousticsProblems(world.acoustics)` says each
+  number out of its bounds.
 
 ## Casual and intense: the two ways of moving
 
