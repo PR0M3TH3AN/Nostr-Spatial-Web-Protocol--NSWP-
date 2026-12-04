@@ -410,6 +410,72 @@ describe("the Docent's screens", () => {
     d.setChest(null);
     expect(d.showing).toMatchObject({ face: "set", chest: "mark" });
   });
+
+  it("show a named face of the set over what they showed, for a world's own figures, and give it back at null", async () => {
+    ready();
+    const d = createDocent(look, { designation: { emoji: "🎵", title: "Soprano 1" } });
+    await d.ready;
+    d.showFace("surprised");
+    expect(d.showing.face).toBe("named");
+    d.showFace("happy");
+    expect(d.showing.face).toBe("named");
+    d.showFace(null);
+    expect(d.showing.face).toBe("set");
+  });
+});
+
+describe("a performer's body over the step (perform)", () => {
+  /** The pose of the bones perform touches (the chest, and the neck and spine over the step's), after `steps` steps of `dt` at the same place. */
+  const poseAfter = async (steps: number, dt: number, p: Parameters<ReturnType<typeof createDocent>["perform"]>[0]) => {
+    ready();
+    const d = createDocent(look, { designation: { emoji: "🎵" } });
+    await d.ready;
+    // Stood still first, so the walker has settled; then the same perform for every step.
+    for (let i = 0; i < 90; i++) {
+      d.head.position.set(1, 1.6, -2);
+      d.head.quaternion.identity();
+      d.step(1 / 60);
+    }
+    d.perform(p);
+    for (let i = 0; i < steps; i++) {
+      d.head.position.set(1, 1.6, -2);
+      d.head.quaternion.identity();
+      d.step(dt);
+    }
+    const q = (name: string) => d.model.getObjectByName(name)!.quaternion.toArray().map((v) => +v.toFixed(5) || 0);
+    return { d, pose: ["chest", "neck", "spine"].map(q) };
+  };
+  const asked = { sway: 0.12, breath: 0.8, nod: 0.1, lean: 0.06 };
+
+  it("ten steps with the same perform leave the same pose as one: nothing piles up", async () => {
+    // A second's step settles the ease; then one step or ten, the same.
+    const one = await poseAfter(1, 1, asked);
+    const ten = await poseAfter(10, 1, asked);
+    expect(ten.pose).toEqual(one.pose);
+  });
+
+  it("is laid on the body: the chest rolls and lifts with the breath, the neck nods and the spine leans; nothing at null", async () => {
+    const still = await poseAfter(3, 1, null);
+    const doing = await poseAfter(3, 1, asked);
+    // The kit's Docent has a chest, a neck and a spine to lay it on (no upper chest or shoulders: the breath is the chest's).
+    for (let i = 0; i < 3; i++) expect(doing.pose[i], ["chest", "neck", "spine"][i]).not.toEqual(still.pose[i]);
+    // Back to null: eased back to the pose with none, and then that pose exactly.
+    doing.d.perform(null);
+    for (let i = 0; i < 3; i++) {
+      doing.d.head.position.set(1, 1.6, -2);
+      doing.d.head.quaternion.identity();
+      doing.d.step(1);
+    }
+    const back = ["chest", "neck", "spine"].map((n) => doing.d.model.getObjectByName(n)!.quaternion.toArray().map((v) => +v.toFixed(5) || 0));
+    expect(back).toEqual(still.pose);
+  });
+
+  it("asks no more of a body than it does: each number held to its most", async () => {
+    const { DOCENT_PERFORM_MOST } = await import("../src/docent.js");
+    const wild = await poseAfter(3, 1, { sway: 9, breath: 9, nod: -9, lean: 9 });
+    const most = await poseAfter(3, 1, { sway: DOCENT_PERFORM_MOST.sway, breath: 1, nod: -DOCENT_PERFORM_MOST.nod, lean: DOCENT_PERFORM_MOST.lean });
+    expect(wild.pose).toEqual(most.pose);
+  });
 });
 
 describe("the tell between an agent and a person", () => {

@@ -57533,6 +57533,8 @@ if (fuv.x <= 1.0) {
     if (t > 0) return { pose: "pinch", amount: t };
     return { ...DOCENT_HAND_REST };
   }
+  var DOCENT_PERFORM_MOST = { sway: 0.25, breath: 1, nod: 0.3, lean: 0.3 };
+  var clampTo = (v2, most) => Math.max(-most, Math.min(most, Number.isFinite(v2) ? v2 : 0));
   var DOCENT_STANDING_EYES = 1.6;
   var DOCENT_EASE = 0.02;
   var DOCENT_NECK_SHARE = 0.3;
@@ -57960,6 +57962,7 @@ if (fuv.x <= 1.0) {
       if (hat) hat.visible = level2 < 2;
     };
     let faceWanted = null;
+    let faceNamed = null;
     let bannerWanted = null;
     const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
     const shown5 = { face: null, chest: null };
@@ -57970,6 +57973,15 @@ if (fuv.x <= 1.0) {
     const showFace = () => {
       const b = body;
       if (!b?.eye) return;
+      if (faceNamed) {
+        const named2 = faceNamed;
+        swap("face", null);
+        void faceAtlas(docentFolder(options.at)).then((atlas) => {
+          if (!atlas || body !== b || faceNamed !== named2 || disposed) return;
+          b.eye.tile(atlas.texture, atlas.columns, atlas.first[named2] ?? atlas.first.idle ?? 0);
+        });
+        return;
+      }
       if (faceWanted) {
         const t = dotsTexture(faceWanted);
         swap("face", t);
@@ -57977,7 +57989,7 @@ if (fuv.x <= 1.0) {
       }
       swap("face", null);
       void faceAtlas(docentFolder(options.at)).then((atlas) => {
-        if (!atlas || body !== b || faceWanted || disposed) return;
+        if (!atlas || body !== b || faceWanted || faceNamed || disposed) return;
         b.eye.tile(atlas.texture, atlas.columns, atlas.first[personFace(wearing.mark)] ?? atlas.first.idle ?? 0);
       });
     };
@@ -58005,6 +58017,32 @@ if (fuv.x <= 1.0) {
     const now = docentFileNow(options.at);
     const ready2 = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
     const local2 = (v2, at, rise) => docVec(v2).sub(at).setY(v2.y - rise).applyAxisAngle(Object3D.DEFAULT_UP, -heading).divideScalar(scale);
+    let performWant = null;
+    const performNow = { sway: 0, breath: 0, nod: 0, lean: 0 };
+    let performBones = null;
+    const performOn = (b, dt, seated) => {
+      const want2 = performWant && !seated ? performWant : { sway: 0, breath: 0, nod: 0, lean: 0 };
+      const k = 1 - Math.exp(-Math.max(0, dt) / 0.08);
+      for (const key of ["sway", "breath", "nod", "lean"]) {
+        performNow[key] += (want2[key] - performNow[key]) * k;
+        if (Math.abs(want2[key] - performNow[key]) < 1e-4) performNow[key] = want2[key];
+      }
+      if (!performBones || performBones.body !== b) {
+        const bones = ["chest", "upperChest", "leftShoulder", "rightShoulder"].flatMap((name) => {
+          const bone = b.model.getObjectByName(name);
+          return bone ? [{ bone, rest: bone.quaternion.clone(), name }] : [];
+        });
+        performBones = { body: b, bones };
+      }
+      const turn = new Quaternion();
+      const upper = performBones.bones.some((x) => x.name === "upperChest");
+      for (const { bone, rest, name } of performBones.bones) {
+        const e = name === "chest" ? new Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway) : name === "upperChest" ? new Euler(-0.08 * performNow.breath, 0, 0) : new Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
+        bone.quaternion.copy(rest).multiply(turn.setFromEuler(e));
+      }
+      b.neck.rotation.x += performNow.nod;
+      b.spine.rotation.x += performNow.lean;
+    };
     const step = (dt, level2 = 0, moves = "full") => {
       const b = body;
       if (!b) return;
@@ -58178,6 +58216,7 @@ if (fuv.x <= 1.0) {
       const pitch = MathUtils.clamp(headEuler.x, -NECK.down * Math.PI / 180, NECK.up * Math.PI / 180);
       b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
       b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
+      if (performWant || performNow.sway || performNow.breath || performNow.nod || performNow.lean) performOn(b, dt, seated);
     };
     const figure2 = {
       group,
@@ -58271,7 +58310,7 @@ if (fuv.x <= 1.0) {
       },
       get showing() {
         return {
-          face: faceWanted ? "picture" : "set",
+          face: faceNamed ? "named" : faceWanted ? "picture" : "set",
           chest: designated ? "designation" : bannerWanted ? "banner" : "mark",
           head: hat?.visible ? "hat" : body?.accessory?.visible ? "accessory" : "none"
         };
@@ -58279,6 +58318,14 @@ if (fuv.x <= 1.0) {
       setFace(picture2) {
         faceWanted = picture2;
         showFace();
+      },
+      showFace(name) {
+        if (name === faceNamed) return;
+        faceNamed = name;
+        showFace();
+      },
+      perform(p) {
+        performWant = p ? { sway: clampTo(p.sway, DOCENT_PERFORM_MOST.sway), breath: Math.max(0, Math.min(1, p.breath)), nod: clampTo(p.nod, DOCENT_PERFORM_MOST.nod), lean: clampTo(p.lean, DOCENT_PERFORM_MOST.lean) } : null;
       },
       setChest(banner) {
         bannerWanted = banner;
