@@ -75,6 +75,9 @@ void startWorld({
   items: "allowed",
   // A great stone church: a five-second echo on every sound, as its world.json says (the visitor may turn it off).
   acoustics: world.acoustics,
+  // No music of its own yet: the hall is for listening, and a piece for it is to be made and heard by the owner first.
+  // Asking for none keeps it from asking for files it doesn't have; the kit's hum still plays, and every sound rings.
+  sounds: { music: null },
   purpose: "A hall for music. Walk the nave to the stage at the far end, and stop on any lit cushion to sit and listen. It is snowing outside.",
   palette: { ground: 0x05040a, accent: 0xff3fa8, text: "#ffe6f4" },
   // Inside a hall: no skyline, no figures among the stars. The kit's own lit ground is the hall's floor.
