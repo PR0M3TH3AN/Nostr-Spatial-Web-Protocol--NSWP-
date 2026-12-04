@@ -30,6 +30,9 @@ const below = portBelow(frame, {
     frame.src = home;
   },
 });
+// This stand-in's own main place, for a trial (`?main=<its title>`): first in its Travel, as a client's is.
+const mainTitle = new URL(location.href).searchParams.get("main");
+if (mainTitle) controls.add({ id: "main", section: "travel", icon: "door", hotbar: true, label: `Go to ${mainTitle}`, short: mainTitle, act: () => {} });
 controls.add({ id: "home", section: "travel", icon: "home", label: "Home", hotbar: true, act: () => below.leave() });
 // The rows that change a setting the visitor carries from world to world are the client's own, wherever they stand:
 // look speed (Moving) and how wide they see (View), and the switches for people's pictures, people's own models

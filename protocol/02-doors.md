@@ -647,7 +647,9 @@ every load of the frame it is dropped, with its title, its tabs and its
 address, before the next page says anything.
 
 **Which tabs.** A world may fill the tabs that are its to fill: `travel`
-(its own doors), `room`, `people`, `camera`, `panels`, `view`, `scores`,
+(its own doors: never the visitor's main place, Home or their own doors,
+which are the client's rows there and come first in the client's order),
+`room`, `people`, `camera`, `panels`, `view`, `scores`,
 `achievements`, its keeper's `guests` ("Who comes in"), `sound`, `help`,
 `moving`, and **at most two tabs of its own**, each with a `label`. A world's own
 tab is drawn in the client's style, stands after the visitor's tabs, and

@@ -143,8 +143,13 @@ const CLIENTS: readonly string[] = [
  * can't be answered. While one is up, a world's last tab of its own gives way to it.
  */
 const ASKS_FIRST = "bl-asks";
-/** Rows that are the visitor's in a tab the world otherwise fills: the way home and their own doors, under Travel. */
-const VISITORS_ROWS: readonly string[] = ["back", "home", "go-home", "doors", "list"];
+/**
+ * Rows that are the visitor's in a tab the world otherwise fills: the main place, the way home and their own doors,
+ * under Travel. A world under a client that has the menu leaves them out, and the client's own stand in their place,
+ * once, in the client's own order (`STANDARD_ORDER`: the main place, then Home). Said by the world as well, "Go to
+ * Cyberspace" stood after the client's Home under the world's name, or twice (BitPortal, 0.124.0).
+ */
+const VISITORS_ROWS: readonly string[] = ["back", "main", "home", "go-home", "doors", "list"];
 const COLOR = /^#[0-9a-f]{6}$/;
 /** No oftener than eight times a second. */
 const EVERY_MS = 125;
