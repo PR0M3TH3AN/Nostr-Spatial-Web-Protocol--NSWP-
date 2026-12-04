@@ -3,7 +3,12 @@
 - **Reported:** 2026-12-04, by the owner: "i am noticing that the docent models seems to be wearing all the hats at
   the same time. Can we fix that bug?"
 - **Who:** the agents session (`nswp-agents`: `src/docent/rig.ts` and every place it makes a body).
-- **State:** found the same day; the fix is with the agents session, ahead of its other work. Not fixed.
+- **State:** fixed and live on the playground 2026-12-04 (nswp-agents PR 39: the rig shows only the one accessory an
+  agent is given, none by default, hidden when far; a test that at most one shows). The orchestrator's look at the
+  live playground before and after: the agent by the skills arena with a ring and a cap together, then a bare head.
+  Then, on the owner's "Yes, one per kind" in the agents session the same day (nswp-agents PR 40, live): hosts a
+  hat, the wave yard's fighters a crest, the pits' fighters fins, bowlers an antenna, the choir's singers a halo.
+  Seen live: the host in a hat and nothing else. The owner's check 38.
 
 ## What was seen
 

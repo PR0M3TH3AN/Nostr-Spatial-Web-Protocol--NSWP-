@@ -4,9 +4,15 @@
   made by someone who is not us, published and offered in their own live world.
 - **Who:** the NSWP builder (the kit's half, ruled below); the owner (the wider question).
 - **State:** decided by the owner on 2026-12-04 (below): files come from their makers' own sites, in any world
-  where the item is allowed; nothing is hosted by us. The design is written and merged (2026-12-04,
-  `docs/plans/item-files-from-their-makers.md`, PR 1114). Its seven questions were answered the same day ("Take your picks": the plan's section
-  11). The build has begun in four parts (the rule and its bounds; what is said and redrawn; the sandboxed page; the template). The first is on branch `item-files-rule`, not merged. PR 1111 is closed: its case is part of the design.
+  where the item is allowed; nothing is hosted by us. The design is `docs/plans/item-files-from-their-makers.md`,
+  its seven questions answered the same day ("Take your picks"). **Parts 1 and 2 are live in kit 0.128.0
+  (2026-12-04):** the rule and its bounds (NSWP 1127), a card line for each cause and the redraw when the stricter
+  choice is turned off (1146), `nswp check` holding a maker's files to the same bounds. Tried: a two-site trial
+  sealed to this machine (an item on a maker's site drawn in the Gallery; never asked with the stricter choice on).
+  Not seen live yet: the stranger's own world is on an older kit and draws its item only once it has taken this
+  one. Not run: the redraw in presence and the engine script (no harness), and Godot's (the owner's check 37).
+  Still to come: part 3 (the sandboxed page that keeps the world's name from a maker's site; until then a maker's
+  site learns which world asked) and part 4 (the template).
 
 ## What was seen
 
