@@ -106,7 +106,9 @@ didn't lend it. A client answers with `portBelow(frame, { mic: { lent, lend } })
 names it there (the client owns its frame's attributes), turns its own switch
 on and keeps its own record. The kit calls `lend()` only for the visitor's
 own press, in the client's menu or bar, on the world's microphone row
-(`MIC_ROW`, `room-mic`, drawn in the client's own words), within
+(`MIC_ROW`, `room-mic`, drawn in the client's own words, and drawn off
+wherever `lent()` says the frame hasn't the microphone, whatever the world
+says), within
 `MIC_PRESS_MS` (3 s), once, with the client's page still active from it. A
 press anywhere in the frame makes the client's page active too, so activation
 alone would lend it after any press. A world can ask whenever it likes, and

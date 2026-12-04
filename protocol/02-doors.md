@@ -287,7 +287,9 @@ act on it:
   world's microphone row (`room-mic`) in the client's own menu or bar, and
   its page still active from it. One press lends once. The client draws
   that row in its own words and icon ("Turn microphone on"), whatever the
-  world calls it, so what the visitor pressed is what it says. Activation
+  world calls it, so what the visitor pressed is what it says; and draws it
+  off wherever it hasn't lent the frame the microphone, whatever the world
+  says of it, since a frame never lent it can't have it on. Activation
   alone is never enough: a press anywhere in a frame makes the page above
   it active too, for a moment, so a world could ask after any press (a
   step, a door) and be lent it. Otherwise `"no"`. In a headset the world
