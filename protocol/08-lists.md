@@ -177,8 +177,12 @@ client does that and nothing more.
 
 ## Asking to be listed
 
-There is no message for this, and no queue. Announcing a world is the request:
-it puts the world where every curator can read it.
+There is no message for this in the protocol, and no queue. Announcing a world
+is the request: it puts the world where every curator can read it. A host may
+take a request of its own as well: BitPortal's lobby has "Ask for a door", a
+public GitHub issue asking to be put on its own list, which a world doesn't
+need in order to be shown there ("What the reference client does today",
+below).
 
 ```bash
 nswp worlds --verify --not-on my-list.event.json
@@ -190,10 +194,20 @@ from people says how in the list's `description`.
 
 ## What the reference client does today
 
-- As hosted at bitblocks.network, it is strict: it shows its starter list and
-  what its operator's key has listed under `bitportal`, and no world for
-  adults. A copy hosted with other answers follows the visitor's lists and
-  shows unlisted worlds when asked, as below.
+- As hosted at bitblocks.network (BitPortal), it shows a stranger's world
+  with nobody asked, when its own site vouches (its manifest names its key and
+  `d`, and doesn't say `"listing": "deny"`), the operators' block lists of
+  worlds and of people have been read and name neither it nor its maker, it
+  isn't for adults (an adult audience, or a content warning with no audience,
+  keeps it out), and it is within the host's limits. Those limits are
+  BitPortal's, not the protocol's, and may change; its [README](https://github.com/PR0M3TH3AN/bitportal#readme) has
+  them: today the newest 500 announcements, at most 3 unlisted worlds a key and
+  60 in all, and sites asked 12 at a time and at most 48 in a visit. A site's
+  vouch, once checked, is kept on the visitor's device for a day. Its lobby
+  shows strangers' worlds once the visitor presses "Check their sites". A
+  link to its Airlock, `/go/#to=<naddr>` (or `#to=<encoded https address>`),
+  checks one world whatever the limits. A copy hosted with other answers
+  follows the visitor's lists and shows unlisted worlds when asked, as below.
 - Shows its bundled starter list, which the visitor can hide.
 - Follows any list the visitor gives it by `naddr`, each as a shelf of its
   own, named with its curator's key. The lists a visitor follows are kept on

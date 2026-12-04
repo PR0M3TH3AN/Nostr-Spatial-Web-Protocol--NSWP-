@@ -190,6 +190,8 @@ async function check(url: string): Promise<number> {
   const found: unknown[] = [];
   if (events.length === 0) out(`  ${WARN} No announcements found on these relays. The world can still be listed by URL, but not shown as verified.`);
   let anyVerified = false;
+  /** Where to see a verified world's door: its Airlock (the manifest's own word for it), with its address after `#to=`. */
+  let seeDoor: string | null = null;
   for (const e of events) {
     const w = parseWorldEvent(e);
     if (!w.ok) {
@@ -204,14 +206,21 @@ async function check(url: string): Promise<number> {
     out(`      ${v?.verified ? green("verified for this origin") : yellow("listed, not verified")}`);
     if (v && !v.verified) for (const c of v.checks.filter((x) => !x.ok)) out(`      ${BAD} ${c.message}`);
     printIssues([], w.warnings, "      ");
-    out(dim(`      ${encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 2) })}`));
+    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 2) });
+    out(dim(`      ${naddr}`));
+    const airlock = m.manifest?.worlds[w.value.d]?.airlock;
+    if (v?.verified && airlock && !seeDoor) seeDoor = `${airlock}#to=${naddr}`;
     found.push({ id: e.id, pubkey: e.pubkey, d: w.value.d, valid: true, verified: v?.verified ?? false, checks: v?.checks ?? [] });
   }
   report.announcements = found;
   report.verified = anyVerified;
   out();
   if (json) console.log(JSON.stringify(report, null, 2));
-  else out(failed ? red("Problems found.") : anyVerified ? green("Verified world.") : yellow("Reachable, but not verified."));
+  else {
+    out(failed ? red("Problems found.") : anyVerified ? green("Verified world.") : yellow("Reachable, but not verified."));
+    // The one link that checks this world whatever a client's limits (docs/start.md, "See your door").
+    if (!failed && seeDoor) out(`See your door: ${seeDoor}`);
+  }
   return failed ? 1 : 0;
 }
 
