@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.123.0
+
+- **The kit's plugin, cut for kit 0.123.0** (`plugins/bitportal-kit/`, version 0.123.0): nothing in it changed since kit 0.122.0, so there is nothing new to publish.
 - **The held thing sits in one place, the kit's, in every world; and the bar has one order** (docs/backlog/one-dart-gun-everywhere.md; docs/controls-kit.md). The owner: "Consistency is a big priority for me", and of his two pictures, "like cyberspace for the gun position".
   - **Where it sits:** `HELD_HOLD`, low at the right, turned up towards the middle, the grip running off the foot of the view behind the bar; `HELD_HOLD_TOUCH` on a touch screen held upright. The kit chooses, from the form it knows and this page's own size (a frame's, under a client). Our worlds' page used to pass what covers the view, and the whole thing was lifted above the bar: The Gallery's higher place. BitPortal passed nothing: Cyberspace's. Now no page passes anything.
   - **What matters on it stays clear:** its sight, muzzle and counter are kept 8 px clear of every bar and button (`clearParts`). It is moved up by no more than 0.06 of the view (`HELD_NUDGE_MOST`), then drawn smaller, down to 0.6 (`HELD_SMALLEST`), never carried towards the middle.
