@@ -252,10 +252,22 @@ const attachSigner = (signer: WorldSigner): void => {
     offWords();
   };
 };
+/**
+ * Where this page's signer is to be found: where the visitor's own client said, or the one this world offers someone
+ * no client brought (`arrival.signer()`); else beside the Airlock of the client that brought them. Never beside the
+ * world's own default Airlock: for someone who opened this address themselves, a world that offers no signer
+ * (`configure({ defaultSigner: null })`, the template's `"signer": ""`) has none, and no frame is opened. It used to
+ * fall back to the default Airlock's `/signer/` (BitPortal's answers 404 and refuses to be framed), so every such page
+ * framed it: the stranger's walk (2026-12-04, stop 12) saw it on a clean template under `npm run dev`.
+ */
+export function signerPlace(): { under: string | undefined; airlock: string | null } {
+  return { under: arrival.signer(), airlock: arrival.returnAirlock() ?? null };
+}
+
 const signerInUse = (): WorldSigner => {
   if (signerNow) return signerNow;
-  // Where their own client said it is; or beside that client's Airlock.
-  signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+  // Where their own client said it is, or the one this world offers; or beside the Airlock of the client that brought them.
+  signerNow = createWorldSigner(signerPlace());
   signerMadeHere = true;
   attachSigner(signerNow);
   // And once more when a pass that was held has run out, which the minute's look notices.

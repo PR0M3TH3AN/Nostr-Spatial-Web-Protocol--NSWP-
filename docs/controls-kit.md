@@ -613,7 +613,7 @@ before anyone is told. After that the row reads "bitlogin.network didn't
 answer. Press to ask again", and a press does (`signer.retry()`).
 
 ```js
-const signer = worldSigner();        // the page's one signer: where the visitor's client said, or beside its Airlock
+const signer = worldSigner();        // the page's one signer: where the visitor's client said, beside the Airlock of the client that brought them, or the one this world offers someone no client brought; none where it offers none
 // or, for a site that isn't a world: createWorldSigner({ at: { signer, window } })
 signer.state;                        // "none" (no client offers one), "locked", "unlocked"
 signer.onChange(() => {});

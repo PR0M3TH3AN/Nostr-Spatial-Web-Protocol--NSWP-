@@ -327,7 +327,11 @@ export interface WorldSigner {
 }
 
 export interface WorldSignerOptions {
-  /** The visitor's Airlock: usually `portal.airlockFor()`. The signer is beside it. */
+  /**
+   * The Airlock of the client that brought the visitor (`arrival.returnAirlock()`), where it named no signer: the
+   * signer is beside it. Never the world's own default Airlock: someone who opened the world's address themselves is
+   * offered the world's signer (`under`), or none (protocol/10-identity.md, "Someone no client brought").
+   */
   airlock?: string | null | undefined;
   /**
    * Or where the visitor's client said their signer is: usually
