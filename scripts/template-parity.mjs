@@ -14,11 +14,13 @@
 //     uses and the template's doesn't (the touch pad's `createTouchPad` showed only through its calls).
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
 //
-// A name our page gained since the last released kit (our page as it was at the commit that set the KIT_VERSION it has
-// now) is owed by the template's next vendoring, not a failure: the template can take a part of the kit only once it
-// has the kit that has it, which is after the release that brings it. It is listed, for the template's catch-up to
-// bring across. A name the last released kit already had, and the template still lacks, fails as before: one release
-// later, what was owed is lagging.
+// A name is held to the template only from the release after the one that added it. The template can take a part of
+// the kit only once it has the kit that has it, which is after the release that brings it; until the next release it
+// is owed, listed for the template's catch-up, and nothing fails on it. So the template is held to our page as it was
+// at the release before the one this checkout has committed (`heldPage`): read from what is committed, never from the
+// working tree, so a release's cut (its KIT_VERSION rewritten and not yet committed, as release:prepare does before its
+// gate) is judged as its step 0 was, and main's gate is never red between a release and the template's catch-up. A name
+// the template still lacks a whole release later fails.
 //
 //   npm run template:parity                                  the sibling ../nswp-world-template, its origin/main
 //   npm run template:parity -- --template <folder> [--ref <ref>]
@@ -230,8 +232,8 @@ export function interfaceNames(text, name) {
 
 /**
  * Ours against the template's: what ours has that the template's doesn't, less what is written down. With `released`
- * (our page's names at the last released kit), a name ours gained since is `owed` by the template's next vendoring,
- * not `missing`.
+ * (our page's names at the release the template is held to, `heldPage`), a name ours gained since is `owed` by the
+ * template's catch-up, not `missing`.
  */
 export function compare(ours, theirs, exceptions, released = null) {
   const excepted = new Map(exceptions.map((e) => [e.name, e]));
@@ -250,19 +252,29 @@ export function namesOfOurs(text) {
   return new Set([...pageNames(text), ...(interfaceNames(text, "WorldKit") ?? []), ...kitImports(text)]);
 }
 
+/** The KIT_VERSION a constants.ts says, or null. */
+const versionIn = (text) => /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(text ?? "")?.[1] ?? null;
+const gitIn = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 24 });
+
 /**
- * The commit that released the kit this checkout has (the first that set its KIT_VERSION), and our page's text there:
- * null where it can't be read (a version not yet committed, mid-release), and then nothing is owed.
+ * The page the template is held to now, and why: our page (`sites/shared/world.ts`) at the release before the one
+ * HEAD has committed. HEAD's KIT_VERSION is read from HEAD, never from the working tree (mid-release it is rewritten
+ * and not yet committed); its release is the first commit that set it; the release before is the version that commit's
+ * parent had, and the first commit that set that. Null where any of it can't be read: then everything lacking is held
+ * to, as before.
  */
-export function lastReleasedPage(dir = root) {
+export function heldPage(dir = root) {
   try {
-    const version = /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(readFileSync(join(dir, "packages", "core", "src", "constants.ts"), "utf8"))?.[1];
-    if (!version) return null;
-    const commits = execFileSync("git", ["-C", dir, "log", "--format=%H", "-S", `KIT_VERSION = "${version}"`, "--", "packages/core/src/constants.ts"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").filter(Boolean);
-    const commit = commits.at(-1);
-    if (!commit) return null;
-    const text = execFileSync("git", ["-C", dir, "show", `${commit}:sites/shared/world.ts`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 24 });
-    return { version, commit: commit.slice(0, 8), text };
+    const at = (rev) => gitIn(dir, ["show", `${rev}:packages/core/src/constants.ts`]);
+    const setBy = (version) => gitIn(dir, ["log", "--format=%H", "-S", `KIT_VERSION = "${version}"`, "HEAD", "--", "packages/core/src/constants.ts"]).trim().split("\n").filter(Boolean).at(-1) ?? null;
+    const committed = versionIn(at("HEAD"));
+    if (!committed) return null;
+    const released = setBy(committed);
+    if (!released) return null;
+    const before = versionIn(at(`${released}^`));
+    const held = before ? setBy(before) : null;
+    if (!before || !held) return null;
+    return { version: before, commit: held.slice(0, 8), since: committed, text: gitIn(dir, ["show", `${held}:sites/shared/world.ts`]) };
   } catch {
     return null;
   }
@@ -309,8 +321,8 @@ function main() {
   }
   const oursWorld = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
   const ours = namesOfOurs(oursWorld);
-  // Our page at the last released kit: what it had then is what the template can be held to now.
-  const last = lastReleasedPage();
+  // Our page at the release before the one committed: what it had then is what the template can be held to now.
+  const last = heldPage();
   const theirsBoot = theirsFile("src/plumbing/boot.ts");
   const theirsKit = interfaceNames(theirsFile("src/plumbing/types.ts"), "SceneContext");
   if (!theirsKit) {
@@ -326,8 +338,9 @@ function main() {
   }
   const r = compare(ours, theirs, exceptions, last ? namesOfOurs(last.text) : null);
   console.log(`template:parity: our page against the template's (${folder}, ${commit}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
-  if (!last) console.log("! The last released kit's page couldn't be read: everything the template lacks is held to it, as before.");
-  for (const n of r.owed) console.log(`~ ${n}: new in our page since kit ${last?.version} (${last?.commit}): owed by the template's next vendoring. Bring it across then.`);
+  if (!last) console.log("! The page the template is held to couldn't be read: everything the template lacks is held to it, as before.");
+  else console.log(`  The template is held to our page at kit ${last.version} (${last.commit}); what came since (in ${last.since} or after) is owed.`);
+  for (const n of r.owed) console.log(`~ ${n}: new in our page since kit ${last?.version}: owed by the template's catch-up, and held to it from the release after the one that brings it.`);
   for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
   if (r.missing.length) {
     for (const n of r.missing) console.error(`✘ ${n}: our page uses it and the template's doesn't. Bring it across (src/plumbing/), or write it down in scripts/template-parity.json with its reason and the date.`);

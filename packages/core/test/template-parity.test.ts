@@ -1,10 +1,12 @@
 // scripts/template-parity.mjs: our worlds' page against the world template's, read as text (docs/backlog/
 // the-template-keeps-up-with-our-worlds.md). What it reads of a page, how it compares, and that every difference
 // written down says why and when.
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blank, checkExceptions, compare, interfaceNames, kitImports, lastReleasedPage, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
+import { blank, checkExceptions, compare, heldPage, interfaceNames, kitImports, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -83,14 +85,56 @@ describe("template:parity", () => {
     expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], excepted: [], stale: [] });
   });
 
-  it("reads our page at the last released kit: the commit that set the KIT_VERSION this checkout has", () => {
-    const last = lastReleasedPage(root);
-    expect(last).not.toBeNull();
-    const version = /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(readFileSync(join(root, "packages/core/src/constants.ts"), "utf8"))![1];
-    expect(last!.version).toBe(version);
-    expect(last!.commit).toMatch(/^[0-9a-f]{8}$/);
-    // Its page is a page: WorldKit and the kit's calls are there to read.
-    expect(namesOfOurs(last!.text).has("kit.scene")).toBe(true);
+  // A release's cycle, in a repository of its own: the template is held to our page at the release before the one
+  // committed, read from what is committed, so a cut (its version rewritten, not yet committed, as release:prepare does
+  // before its gate) is judged as its step 0 was, and main is never held to what the template can't yet have.
+  it("holds the template to our page at the release before the one committed, mid-cut too", () => {
+    const dir = mkdtempSync(join(tmpdir(), "parity-held-"));
+    const git = (...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const write = (version: string, names: string[]) => {
+      mkdirSync(join(dir, "packages/core/src"), { recursive: true });
+      mkdirSync(join(dir, "sites/shared"), { recursive: true });
+      writeFileSync(join(dir, "packages/core/src/constants.ts"), `export const KIT_VERSION = "${version}";\n`);
+      writeFileSync(join(dir, "sites/shared/world.ts"), `export interface WorldKit {\n${names.map((n) => `  ${n}: number;\n`).join("")}}\n`);
+    };
+    const held = () => {
+      const h = heldPage(dir);
+      return h && { version: h.version, since: h.since, names: [...namesOfOurs(h.text)].sort() };
+    };
+    try {
+      git("init", "-q", "-b", "main");
+      write("0.1.0", ["a"]);
+      git("add", "-A");
+      git("commit", "-q", "-m", "Kit 0.1.0");
+      write("0.2.0", ["a", "b"]);
+      git("commit", "-q", "-am", "Kit 0.2.0");
+      // After 0.2.0 is released, before the template catches up: held to 0.1.0's page, so `b` is owed, not failed.
+      write("0.2.0", ["a", "b", "c"]);
+      git("commit", "-q", "-am", "work after 0.2.0");
+      expect(held()).toEqual({ version: "0.1.0", since: "0.2.0", names: ["kit.a"] });
+      const theirs = new Set<string>();
+      const ours = new Set(["kit.a", "kit.b", "kit.c", "kit.d"]);
+      expect(compare(ours, theirs, [], new Set(held()!.names))).toMatchObject({ missing: ["kit.a"], owed: ["kit.b", "kit.c", "kit.d"] });
+      // The cut of 0.3.0: its version written and not committed, and a name new in it: judged as step 0 was.
+      write("0.3.0", ["a", "b", "c", "d"]);
+      expect(held()).toEqual({ version: "0.1.0", since: "0.2.0", names: ["kit.a"] });
+      // 0.3.0 committed: now 0.2.0's names are held to, and what came since is owed.
+      git("commit", "-q", "-am", "Kit 0.3.0");
+      expect(held()).toEqual({ version: "0.2.0", since: "0.3.0", names: ["kit.a", "kit.b"] });
+      expect(compare(ours, new Set(["kit.a"]), [], new Set(held()!.names))).toMatchObject({ missing: ["kit.b"], owed: ["kit.c", "kit.d"] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads our own repository's held page: the release before the one this checkout has committed", () => {
+    const h = heldPage(root);
+    expect(h).not.toBeNull();
+    const committed = /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(execFileSync("git", ["-C", root, "show", "HEAD:packages/core/src/constants.ts"], { encoding: "utf8" }))![1];
+    expect(h!.since).toBe(committed);
+    expect(h!.version).not.toBe(committed);
+    expect(h!.commit).toMatch(/^[0-9a-f]{8}$/);
+    expect(namesOfOurs(h!.text).has("kit.scene")).toBe(true);
   });
 
   it("each difference written down says why and when; the repository's own list does", () => {
