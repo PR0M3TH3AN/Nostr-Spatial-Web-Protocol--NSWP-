@@ -32,6 +32,33 @@
   read and not matched. The door page was not found applying the
   operators' world block at all.
 
+## The rule, and the empty people list (2026-12-03)
+
+- **The rule for the fix,** settled with BitFeed so BitPortal's own fix and
+  BitFeed's coming switch (`holdWhileUnread`, merged to its `next`) are the
+  same: a stranger's world is held while any deny list that can hide it is
+  unread. For a world that is both the worlds block and the people block.
+  Read means a copy was found and it is readable, even if empty.
+- **So the official key needed a people block list,** or every stranger
+  would be held for good. The owner, asked: "Yes, publish it".
+- **Published empty:** kind 30078, d `bitportal:governance:user-deny:v1`,
+  event `5a818ad0…`, signed by the official key through
+  `sign-as … bitgate-list new people-blocked --yes`, accepted by all four
+  of the tool's relays and read back from each with no entries.
+- **How, and what was refused first.** The list tool could only start a
+  list with an entry in it. Starting it with a stand-in entry and taking
+  it out again would have published a list naming someone as blocked,
+  which he had not approved; that was stopped. BitGate added
+  `bitgate lists new <list>` (its PR 30) and `sign-as` passes it through
+  (NSWP 1045).
+- **Still to do:** relay.snort.social holds the people list and not the
+  worlds block (it timed out when the block was made). Re-sending the
+  signed worlds block to it was tried and failed: the relays were timing
+  out for this machine. In that try an unchecked pipe made `nak` post its
+  own default test note to that relay (kind 1, "hello from the nostr army
+  knife", by nak's built-in test key, id `e8fdd462…`). Nothing of the
+  owner's was in it. The owner was told.
+
 ## Wanted
 
 - **The cause, on his exact page first:** a guest, signed out, in
