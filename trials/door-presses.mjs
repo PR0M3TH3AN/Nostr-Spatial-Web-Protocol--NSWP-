@@ -182,9 +182,11 @@ try {
         check(n(`${w}: the far door stands beyond reach (${REACH} m), on the screen`), at.far > REACH + 1 && (device === "headset" || !!at.screen), at);
         if (device !== "headset") {
           const before = { sent: await sent(ev), far: at.far };
+          // What is under the press: the view's canvas, or something of the kit's over it (a stick, a bar).
+          const under = await ev(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName.toLowerCase()}${e.getAttribute("data-nswp") ? `[${e.getAttribute("data-nswp")}]` : ""}` : null; }, at.screen);
           await press(at.screen, "quick");
           const walk = await walked(ev, page, at.foot);
-          const after = { sent: await sent(ev), far: await farFrom(ev, at.foot), airlock: asked.airlock, walk };
+          const after = { sent: await sent(ev), far: await farFrom(ev, at.foot), airlock: asked.airlock, walk, screen: at.screen, under };
           if (blaster && device === "desk") check(n(`${w}: a quick click on a far door fires, and goes nowhere`), after.sent > before.sent && after.airlock === 0, { before, after });
           else check(n(`${w}: a ${device === "phone" ? "tap" : "click"} on a far door goes nowhere, and walks towards it`), after.airlock === 0 && after.far < before.far - 0.5, { before, after });
           if (blaster && device === "desk") {
@@ -228,7 +230,9 @@ try {
         if (device === "headset") await trigger("left");
         else await press(at.screen, blaster && device === "desk" ? "held" : "quick");
         const went = await until(() => asked.airlock > 0, 8000);
-        check(n(`${w}: ${device === "headset" ? "the other hand's trigger" : blaster && device === "desk" ? "a held click" : device === "phone" ? "a tap" : "a click"} on a near door goes through it`), !!went, { airlock: asked.airlock, before, after: { far: await farFrom(ev, at.foot), path: await ev(() => window.__nswpTest.path()) } });
+        // Gone through, the page is on its way to the (refused) Airlock and can't be asked anything more.
+        const after = went ? null : { far: await farFrom(ev, at.foot).catch(() => null), path: await ev(() => window.__nswpTest.path()).catch(() => null) };
+        check(n(`${w}: ${device === "headset" ? "the other hand's trigger" : blaster && device === "desk" ? "a held click" : device === "phone" ? "a tap" : "a click"} on a near door goes through it`), !!went, { airlock: asked.airlock, before, after });
         check(n(`${w}: no page errors`), errors.length === 0, errors);
       } finally {
         await ctx.close();
