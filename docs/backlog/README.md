@@ -32,6 +32,13 @@ been jumping the queue behind newer asks). Each time a session frees up,
 it takes the next item here that fits its project. The owner can reorder
 it at any time; nothing in it is a decision about what an item does.
 
+**Above everything but a live fault, by the owner's word on 2026-12-03:**
+`close-the-loop`: once the live faults of that day are fixed, the next
+work is one whole loop a stranger can do without us (build a world, be
+found, show or sell something, be paid), taken up by a stranger's walk
+and the list of what stops it. New asks are written down and wait behind
+it unless he says otherwise.
+
 **First, by the owner's word on 2026-11-23:** `menus-are-the-clients`, the
 menus drawn by the client and not by each world, with the kit's menu as the
 fallback. A written design first, then the kit and BitPortal's shell. It
@@ -245,3 +252,4 @@ urgent (a live fault), it goes first.
 | [agent-skills-where-they-live](agent-skills-where-they-live.md) | Where an agent's skills live: modular, anyone's to use, mixed and matched as pinned sets, and never lost (signed notes naming files by hash, copies everywhere, a library of ours) | a design first: the agents session and the orchestrator; then the kit, Tessera, BitGate and BitFeed | briefed for a design (the owner, 2026-12-03: "Lets make this the standered") |
 | [library-of-skills](library-of-skills.md) | The Library world is where skills are found: a book for each skill with its overview and its file, searched and filtered by tags, creator and category; a place to shop for an NPC's skills | the agents session (the standard); NSWP builder (the Library); BitFeed, BitGate; BitUnlock later | asked; waits on the skills standard |
 | [bitvid-as-a-world](bitvid-as-a-world.md) | BitVid as a 3D world on its own domain beside the 2D site: a video feed walked through and a large theater | nobody yet (BitVid; the kit for video on a screen and playback in step) | the approach decided (the owner, 2026-12-03); waits until what is being built now is done |
+| [close-the-loop](close-the-loop.md) | Close the loop once: a stranger builds a world, is found, shows or sells something and is paid, with nothing done for them | the orchestrator (the walk and its list); then each owning session | next, after the live faults (the owner, 2026-12-03) |
