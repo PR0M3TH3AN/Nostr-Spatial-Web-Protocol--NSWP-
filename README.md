@@ -223,20 +223,25 @@ And Tessera's own release command, for the kit's plugin, published by the offici
 `node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>] [--topics <a,b>]`.
 It takes no other flag, and refuses a `--version` that isn't the folder's `plugin.json`'s. `--topics` is one to eight
 topic words (lower-case letters, digits and hyphens, comma-separated), which Tessera puts on the listing. It runs the
-`tessera` on PATH with the checked key in Tessera's own `TESSERA_SEC`, which Tessera reads before its configured
-identity, so that identity is never used. **It publishes, and a version can't be replaced:** it is run only at the
+Tessera `SIGN_AS_TESSERA` names (below) with the checked key in Tessera's own `TESSERA_SEC`, which Tessera reads
+before its configured identity, so that identity is never used. **It publishes, and a version can't be replaced:** it is run only at the
 owner's word, each time. `release:all --go` prints the command.
 
 And Tessera's stack publish, for a set of plugins (a stack) drafted on this machine with `tessera stack create` and
 `stack add`, which need no key: `node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>`. It takes the slug and
 nothing else, and hands the key the same way. **It signs that draft and publishes it:** only at the owner's word.
+Tessera keeps its drafts in `TESSERA_CONFIG_DIR` (left out, `~/.config/tessera`): set it to a scratch folder for
+`stack create`, `stack add` and `tessera-stack-publish` alike, and the owner's own `~/.config/tessera` is never
+written.
 
 **Both Tessera commands run only a Tessera named by path,** in `SIGN_AS_TESSERA` (a clone's
 `packages/cli/bin/tessera.js`), never the `tessera` on PATH, which runs whatever checkout it points at. `sign-as`
 reads that variable and never passes it on. With none named, both refuse with one line saying why. Before the real
-key is handed over, `sign-as` runs that Tessera once with a throwaway key against a stand-in nak (`create`,
-`publish` and `id show` of a made-up plugin; nothing reaches a relay), and refuses unless the throwaway key reached
-nak only by its environment or standard input. Tessera up to 26a6d56 hands nak the key as an argument, where any
+key is handed over, `sign-as` runs that Tessera once with a throwaway key against a stand-in nak, in a temporary
+home and config, through what the real key is then used for: `create`, `publish` and `id show` of a made-up plugin,
+its `release` with the archive sent to Blossom, and `stack create`, `add` and `publish` of a made-up slug (nothing
+reaches a relay or a Blossom server). It refuses unless the throwaway key reached nak only by its environment or
+standard input. Tessera up to 26a6d56 hands nak the key as an argument, where any
 account on the machine can read it, and is refused.
 
 To save a key there from its nsec, he runs this himself in

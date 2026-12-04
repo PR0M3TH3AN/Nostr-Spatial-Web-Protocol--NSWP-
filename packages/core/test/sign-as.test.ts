@@ -214,7 +214,7 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
  * throwaway key; `release` and `stack publish` write down their arguments and the keys in their environment, and say
  * so. `leaks` hands nak the key as an argument when it signs, as Tessera up to 26a6d56 did.
  */
-const fakeTessera = (o: { fails?: boolean; leaks?: boolean } = {}) => {
+const fakeTessera = (o: { fails?: boolean; leaks?: boolean; leaksUpload?: boolean } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "sign-as-fake-tessera-"));
   homes.push(dir);
   const path = join(dir, "tessera.js");
@@ -227,6 +227,14 @@ const call = (args, input, env) => spawnSync("nak", args, { input, env: { ...pro
 if (cmd === "create") { fs.mkdirSync(rest[0], { recursive: true }); fs.writeFileSync(rest[0] + "/plugin.json", "{}"); process.exit(0); }
 if (cmd === "publish") process.exit(${o.leaks ? 'call(["event", "--sec", key], "{}", {})' : 'call(["event"], "{}", { NOSTR_SECRET_KEY: key })'});
 if (cmd === "id") process.exit(call(["key", "public"], key + "\\n", {}));
+// In sign-as's trial (its temporary config): release uploads and signs, and a stack is made and signed, as a Tessera does.
+if ((process.env.TESSERA_CONFIG_DIR ?? "").includes("sign-as-tessera-proof-")) {
+  if (cmd === "release") {
+    const up = ${o.leaksUpload ? 'call(["blossom", "upload", "--server", "https://b.invalid", "--sec", key, rest[0] + "/plugin.json"], undefined, {})' : 'call(["blossom", "upload", "--server", "https://b.invalid", rest[0] + "/plugin.json"], undefined, { NOSTR_SECRET_KEY: key })'};
+    process.exit(up || call(["event"], "{}", { NOSTR_SECRET_KEY: key }) || call(["event"], "{}", { NOSTR_SECRET_KEY: key }));
+  }
+  if (cmd === "stack") process.exit(rest[0] === "publish" ? call(["event"], "{}", { NOSTR_SECRET_KEY: key }) : 0);
+}
 fs.writeFileSync(${JSON.stringify(ran)}, JSON.stringify({ argv: [cmd, ...rest], TESSERA_SEC: process.env.TESSERA_SEC ?? null, NOSTR_SECRET_KEY: process.env.NOSTR_SECRET_KEY ?? null, SIGN_AS_TESSERA: process.env.SIGN_AS_TESSERA ?? null }));
 console.log("stand-in tessera");
 process.exit(${o.fails ? 3 : 0});
@@ -391,6 +399,8 @@ describe("sign-as and Tessera: neither Tessera command runs a Tessera that puts 
   it("runs the Tessera named once with a throwaway key against a stand-in nak, and passes it only if the key reached nak out of its arguments", () => {
     expect(tesseraProven(fakeTessera().path)).toEqual({ ok: true });
     expect(tesseraProven(fakeTessera({ leaks: true }).path).refused).toMatch(/put a throwaway key in nak's arguments/);
+    // One that keeps the key out everywhere but its Blossom upload, which only a release reaches.
+    expect(tesseraProven(fakeTessera({ leaksUpload: true }).path).refused).toMatch(/put a throwaway key in nak's arguments/);
   });
 
   it("refuses before anything is signed or run, with the key in no output, when the Tessera named leaks it, by its source or when tried", () => {

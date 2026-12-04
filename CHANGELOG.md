@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`sign-as`'s trial of a Tessera runs what the real key is used for** (`scripts/sign-as.mjs`, `tesseraProven`; README, "Deploying the sites"; `release:all --go`'s printed command). Before the official key is handed over, the named Tessera now also makes a release with a Blossom upload and a stack (create, add, publish) with the throwaway key, against the stand-in nak, so a Tessera that put the key in only its upload call is refused too. The README says `tessera-release` runs the named Tessera, and that `TESSERA_CONFIG_DIR` keeps a stack's draft out of the owner's own config; `release:all --go` prints the command with `SIGN_AS_TESSERA`.
+
 - **`sign-as` passes Tessera's `--topics`, and runs its stack publish** (`scripts/sign-as.mjs`; README, "Deploying the sites"). `tessera-release … --topics <a,b>` (one to eight lower-case topic words) and `tessera-stack-publish <slug>` (a slug and nothing else), each with the checked key in `TESSERA_SEC` alone, for the agents session's first skills. Both publish, only at the owner's word, and both run only a Tessera named by path in `SIGN_AS_TESSERA`, once it has passed a trial with a throwaway key against a stand-in nak (the key must reach nak out of its arguments).
 
 ## 0.126.0

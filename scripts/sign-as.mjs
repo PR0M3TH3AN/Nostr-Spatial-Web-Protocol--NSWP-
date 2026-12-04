@@ -36,8 +36,9 @@
 // So both run only a Tessera named by path in `SIGN_AS_TESSERA` (a clone's `packages/cli/bin/tessera.js`; never the
 // `tessera` on PATH, which runs whatever checkout it points at), and that variable is read here and never passed on.
 // Before the real key is handed over, `tesseraProven` runs that Tessera once with a throwaway key against a stand-in
-// nak (`create`, `publish`, `id show`; nothing reaches a relay) and refuses unless the throwaway key reached nak only
-// by its environment or standard input. With no Tessera named, both refuse with one line saying why.
+// nak (`create`, `publish`, `id show`, `release` with a Blossom upload, `stack create`, `add` and `publish`; nothing
+// reaches a relay or a Blossom server) and refuses unless the throwaway key reached nak only by its environment or
+// standard input. With no Tessera named, both refuse with one line saying why.
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
@@ -276,24 +277,51 @@ export function tesseraKeepsKeyOut(source) {
   return { ok: true };
 }
 
-/** A stand-in nak, for `tesseraProven`: it writes down what it is handed and answers as nak would, and sends nothing. */
-const STAND_IN_NAK = (log) => `#!${process.execPath}
+/**
+ * A stand-in nak, for `tesseraProven`: it writes down what it is handed and answers as nak would, and sends nothing. What
+ * it signs it keeps, and gives back to a `req` for the same kind, so a stack can find the made-up plugin's listing.
+ */
+const STAND_IN_NAK = (log, kept) => `#!${process.execPath}
 const fs = require("node:fs");
+const crypto = require("node:crypto");
 let stdin = "";
 try { stdin = fs.readFileSync(0, "utf8"); } catch {}
 const argv = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ argv, stdin, env: process.env.NOSTR_SECRET_KEY ?? null }) + "\\n");
 const pub = "${"cd".repeat(32)}";
 if (argv[0] === "key" && argv[1] === "public") { process.stdout.write(pub + "\\n"); process.exit(0); }
-if (argv[0] === "event") { let t = {}; try { t = JSON.parse(stdin); } catch {} process.stdout.write(JSON.stringify({ ...t, id: "${"e".repeat(64)}", pubkey: pub, sig: "${"f".repeat(128)}" }) + "\\n"); process.stderr.write("success\\n"); process.exit(0); }
+if (argv[0] === "event") {
+  let t = {};
+  try { t = JSON.parse(stdin); } catch {}
+  const e = { created_at: Math.floor(Date.now() / 1000), ...t, id: crypto.createHash("sha256").update(stdin + Math.random()).digest("hex"), pubkey: pub, sig: "${"f".repeat(128)}" };
+  fs.appendFileSync(${JSON.stringify(kept)}, JSON.stringify(e) + "\\n");
+  process.stdout.write(JSON.stringify(e) + "\\n"); process.stderr.write("success\\n"); process.exit(0);
+}
+if (argv[0] === "req") {
+  const k = argv.indexOf("-k");
+  const kind = k >= 0 ? Number(argv[k + 1]) : null;
+  let all = [];
+  try { all = fs.readFileSync(${JSON.stringify(kept)}, "utf8").trim().split("\\n").filter(Boolean).map((l) => JSON.parse(l)); } catch {}
+  for (const e of all) if (kind === null || e.kind === kind) process.stdout.write(JSON.stringify(e) + "\\n");
+  process.exit(0);
+}
+if (argv[0] === "blossom" && argv[1] === "upload") {
+  const file = argv[argv.length - 1];
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  process.stdout.write(JSON.stringify({ url: "https://blossom.invalid/" + sha, sha256: sha, size: fs.statSync(file).size }) + "\\n");
+  process.exit(0);
+}
 process.exit(0);
 `;
 
 /**
- * Run the named Tessera once with a throwaway key against a stand-in nak, before it is handed the real one: `create` a
- * made-up plugin, `publish` it (it signs), and `id show` (it asks for the public key). Proven only if every run ends
- * well, the throwaway key is in no argument nak is given, and it came to nak by its environment or standard input.
- * Nothing reaches a relay: the stand-in sends nothing. Refuses with a reason, or `{ ok: true }`.
+ * Run the named Tessera once with a throwaway key against a stand-in nak, before it is handed the real one, through
+ * the commands the real key is then used for: `create` a made-up plugin, `publish` it, `id show`, `release` it with
+ * its archive sent to Blossom (`--blossom`, so the upload runs), then `stack create`, `stack add` and `stack publish`
+ * of a made-up slug. All in a temporary home and config. Proven only if every run ends well, the throwaway key is in
+ * no argument nak is given, and it came to nak by its environment or standard input for every call that signs or
+ * uploads. Nothing reaches a relay or a Blossom server: the stand-in sends nothing. Refuses with a reason, or
+ * `{ ok: true }`.
  */
 export function tesseraProven(bin, env = process.env) {
   const look = tesseraKeepsKeyOut((() => {
@@ -308,19 +336,23 @@ export function tesseraProven(bin, env = process.env) {
   try {
     const log = join(work, "nak.log");
     mkdirSync(join(work, "bin"));
-    writeFileSync(join(work, "bin", "nak"), STAND_IN_NAK(log), { mode: 0o755 });
+    writeFileSync(join(work, "bin", "nak"), STAND_IN_NAK(log, join(work, "signed.jsonl")), { mode: 0o755 });
     const throwaway = randomBytes(32).toString("hex");
     const proofEnv = { PATH: `${join(work, "bin")}:${env.PATH ?? ""}`, HOME: work, TESSERA_CONFIG_DIR: join(work, "config"), TESSERA_SEC: throwaway };
     const step = (args) => spawnSync(process.execPath, [bin, ...args], { env: proofEnv, encoding: "utf8", timeout: 60_000 });
-    for (const args of [["create", join(work, "proof-plugin")], ["publish", join(work, "proof-plugin")], ["id", "show"]]) {
+    const plugin = join(work, "proof-plugin");
+    const steps = [["create", plugin], ["publish", plugin], ["id", "show"], ["release", plugin, "--version", "0.0.1", "--blossom"], ["stack", "create", "proof-stack"], ["stack", "add", "proof-stack", "proof-plugin"], ["stack", "publish", "proof-stack"]];
+    for (const args of steps) {
       const ran = step(args);
-      if (ran.status !== 0) return { refused: `the Tessera named failed its trial with a throwaway key (tessera ${args[0]}: ${(ran.stderr || ran.stdout || "").trim().split("\n").pop()?.slice(0, 160) ?? ""}). Nothing was signed or published.` };
+      if (ran.status !== 0) return { refused: `the Tessera named failed its trial with a throwaway key (tessera ${args.slice(0, args[0] === "stack" ? 2 : 1).join(" ")}: ${(ran.stderr || ran.stdout || "").trim().split("\n").pop()?.slice(0, 160) ?? ""}). Nothing was signed or published.` };
     }
     const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
     if (calls.some((c) => JSON.stringify(c.argv).includes(throwaway))) return { refused: "the Tessera named put a throwaway key in nak's arguments, where any account on this machine can read it. Nothing was signed or published." };
-    const signing = calls.filter((c) => c.argv[0] === "event");
+    const signing = calls.filter((c) => c.argv[0] === "event" || (c.argv[0] === "blossom" && c.argv[1] === "upload"));
     const asking = calls.filter((c) => c.argv[0] === "key" && c.argv[1] === "public");
-    if (!signing.length || !signing.every((c) => c.env === throwaway)) return { refused: "the Tessera named didn't hand nak the key by its environment when it signed. Nothing was signed or published." };
+    // At least: the listing, the release and its listing again, and the stack; and the release's upload.
+    if (signing.filter((c) => c.argv[0] === "event").length < 4) return { refused: "the Tessera named didn't sign what its trial asked of it (a listing, a release and a stack). Nothing was signed or published." };
+    if (!signing.some((c) => c.argv[0] === "blossom") || !signing.every((c) => c.env === throwaway)) return { refused: "the Tessera named didn't hand nak the key by its environment when it signed or uploaded. Nothing was signed or published." };
     if (!asking.length || !asking.every((c) => c.stdin.trim() === throwaway || c.env === throwaway)) return { refused: "the Tessera named didn't hand nak the key by standard input or its environment for its public key. Nothing was signed or published." };
     return { ok: true };
   } finally {
