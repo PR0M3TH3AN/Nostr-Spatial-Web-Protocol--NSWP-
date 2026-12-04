@@ -230,6 +230,8 @@ func _process(_delta: float) -> void:
 				console_changed.emit()
 			"jump":
 				jump_pressed.emit()
+			"main":
+				go_main()
 			"home":
 				home()
 			"doors":
@@ -913,6 +915,16 @@ func go(url: String, naddr: String = "", entry_point: String = "", title: String
 		refused.emit(reason)
 		return false
 	return true
+
+
+## Take the visitor to their client's main place ("Go to Cyberspace"): the first row of the
+## Travel tab, ahead of home. Returns false if there is none. The menu offers it for you.
+func go_main() -> bool:
+	if _js == null:
+		return false
+	var state := _state()
+	_leave_headset()
+	return bool(_js.main(JSON.stringify(state)))
 
 
 ## Take the visitor home: their own client's start. Offer it wherever they can reach it; it is

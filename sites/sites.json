@@ -4,6 +4,7 @@
   "lobby": "https://portal.bitblocks.network/",
   "airlock": "https://portal.bitblocks.network/go/",
   "signer": "https://bitlogin.network/",
+  "main": { "title": "Cyberspace", "url": "https://portal.bitblocks.network/walk/cyberspace/" },
   "keepsItems": "grove",
   "worlds": {
     "gallery": { "d": "nswp-reference-world-a", "url": "https://gallery.bitblocks.network/", "category": "experience", "was": "nswp-world-a.vercel.app", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },

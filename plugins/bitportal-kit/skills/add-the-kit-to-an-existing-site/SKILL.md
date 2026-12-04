@@ -119,6 +119,8 @@ const { context } = arrival.read();   // also removes the note from the address
 configure({
   defaultAirlock: "https://portal.bitblocks.network/go/",
   defaultSigner: "https://bitlogin.network/",
+  // The first row of the Travel tab for a visitor no client brought: on the Airlock's site.
+  defaultMain: { title: "Cyberspace", url: "https://portal.bitblocks.network/walk/cyberspace/" },
 });
 if (arrival.returnAirlock()) showBackToLobbyButton(() => portal.home());
 exitButton.onclick = () => portal.go({ url: "https://gallery.bitblocks.network/" });
@@ -140,7 +142,7 @@ The full list of eleven is "The agreement: required" in `docs/integrating.md` in
 
 A site whose engine exports to a web page uses one script from the NSWP repository, `engines/nswp-engine.js`. It puts `NSWP` on the page. Every function takes text and returns text or a yes or no.
 
-- `NSWP.start(options)`: call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one.
+- `NSWP.start(options)`: call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one, and `main` (`{ "title", "url" }`, on that Airlock's site) the main place offered to them.
 - `NSWP.arrival()`: how they arrived, as JSON. `NSWP.go(destination, state)`: through a door. `NSWP.home(state)`: to their own start.
 - `NSWP.menu(options)`: call once. Puts the kit's menu over the canvas and starts the sounds. `NSWP.events()`: what the visitor did in the menu, asked every frame.
 - `NSWP.KIT` is the kit's version: put it in the manifest as `"kit"`.

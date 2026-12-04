@@ -61,6 +61,7 @@ var NSWP = (() => {
     load: () => load2,
     loaded: () => loaded2,
     loading: () => loading3,
+    main: () => main,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -5761,6 +5762,24 @@ var NSWP = (() => {
   }
 
   // packages/core/dist/arrival.js
+  var MAIN_PLACE_LIMITS = { title: 80 };
+  var UNSEEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+  function readMainPlace(v2, airlock) {
+    if (!isPlainObject(v2) || typeof v2.title !== "string" || typeof v2.url !== "string" || !airlock)
+      return null;
+    const title = v2.title.trim();
+    if (!title || [...title].length > MAIN_PLACE_LIMITS.title || UNSEEN_CHARS.test(title))
+      return null;
+    if (!isHttpsUrl(v2.url) || v2.url.length > 300)
+      return null;
+    try {
+      if (new URL(v2.url).origin !== new URL(airlock).origin)
+        return null;
+    } catch {
+      return null;
+    }
+    return { title, url: v2.url };
+  }
   var ENTRY_POINT2 = /^[A-Za-z0-9._-]{1,128}$/;
   var decoder2 = new TextDecoder();
   function encodeArrival(a) {
@@ -5800,6 +5819,13 @@ var NSWP = (() => {
         out.airlock = json.airlock;
       else
         c.warn("url_not_https", "airlock", "Ignoring a non-https return Airlock.");
+    }
+    if (json.main !== void 0) {
+      const main2 = readMainPlace(json.main, out.airlock);
+      if (main2)
+        out.main = main2;
+      else
+        c.warn("invalid_main_place", "main", "Ignoring a main place that isn't a plain title and an address on its Airlock's own site.");
     }
     if (json.signer !== void 0) {
       if (isHttpsUrl(json.signer) && json.signer.length <= 300)
@@ -8888,7 +8914,7 @@ ${roomName}`)));
     if (item.aim) {
       const long = length > 0.45;
       const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
-      const main = {
+      const main2 = {
         at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
         palm: [-1, 0, 0],
         fingers: [0, -0.35, -1],
@@ -8897,7 +8923,7 @@ ${roomName}`)));
         trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
       };
       const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
-      return { grips: [main, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
+      return { grips: [main2, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
     }
     if (Math.max(width, length) > HELD_ONE_HAND) {
       const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
@@ -13178,18 +13204,28 @@ postMessage({ t: "started" });
   // packages/sdk/src/index.ts
   var RETURN_KEY = "nswp:return-airlock";
   var SIGNER_KEY = "nswp:signer";
+  var MAIN_KEY = "nswp:main-place";
   var LOOK_KEY = "nswp:look";
   var AVATAR_KEY = "nswp:avatar";
   var PASS_KEY = "nswp:pass";
   var HOME_KEY = "nswp:at-home";
   var defaultAirlock;
   var defaultSigner;
+  var defaultMain;
   var cached;
   function configure(opts) {
     if (opts.defaultAirlock !== void 0) {
       const chk = checkDestination(opts.defaultAirlock);
       if (!chk.ok) throw new Error(`nswp-sdk: defaultAirlock must be an https URL (${chk.error.code})`);
       defaultAirlock = chk.value.url;
+    }
+    if (opts.defaultMain !== void 0) {
+      if (!opts.defaultMain) defaultMain = void 0;
+      else {
+        const main2 = readMainPlace(opts.defaultMain, defaultAirlock);
+        if (!main2) throw new Error("nswp-sdk: defaultMain must be a plain title and an https address on defaultAirlock's site");
+        defaultMain = main2;
+      }
     }
     if (opts.defaultSigner !== void 0) {
       if (!opts.defaultSigner) defaultSigner = void 0;
@@ -13244,6 +13280,8 @@ postMessage({ t: "started" });
       }
       if (cached.context) {
         try {
+          if (cached.context.main) session()?.setItem(MAIN_KEY, JSON.stringify(cached.context.main));
+          else session()?.removeItem(MAIN_KEY);
           if (cached.context.signer) session()?.setItem(SIGNER_KEY, cached.context.signer);
           else session()?.removeItem(SIGNER_KEY);
         } catch {
@@ -13356,6 +13394,23 @@ postMessage({ t: "started" });
       }
       return defaultSigner;
     },
+    /**
+     * The visitor's client's main place, the first row of the Travel tab: as their client's arrival said it, kept for
+     * this tab. A client that brought them and named none has none here. Someone no client brought is offered this
+     * world's home client's (`configure({ defaultMain })`).
+     */
+    mainPlace() {
+      try {
+        const kept2 = session()?.getItem(MAIN_KEY);
+        if (kept2) {
+          const main2 = readMainPlace(JSON.parse(kept2), session()?.getItem(RETURN_KEY) ?? void 0);
+          if (main2) return main2;
+        }
+        if (session()?.getItem(RETURN_KEY)) return void 0;
+      } catch {
+      }
+      return defaultMain;
+    },
     returnAirlock() {
       try {
         return session()?.getItem(RETURN_KEY) ?? void 0;
@@ -13420,6 +13475,25 @@ postMessage({ t: "started" });
         }
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+      leavingOnPurpose();
+      location.assign(way);
+      return true;
+    },
+    /**
+     * To the visitor's client's main place (`arrival.mainPlace()`), the same way as `home`: a headset session ended
+     * first, and what they carry (their settings, that they were in a headset) said to it. False where there is none.
+     */
+    async main(opts = {}) {
+      const main2 = arrival.mainPlace();
+      if (!main2) return false;
+      const immersive = opts.immersive ?? !!opts.xrSession;
+      if (opts.xrSession) {
+        try {
+          await opts.xrSession.end();
+        } catch {
+        }
+      }
+      const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -16562,7 +16636,7 @@ ${e.o.says}`;
   ];
   var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
   var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
   var rank = (id2) => {
     const i = STANDARD_ORDER.indexOf(id2);
     return i === -1 ? STANDARD_ORDER.length : i;
@@ -56019,12 +56093,12 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     }
     return best.clone();
   }
-  function buildHead(b, look, main, accent, omit) {
+  function buildHead(b, look, main2, accent, omit) {
     let fit;
-    const shade = (row) => ({ color: main, shade: 0.85 + row * 0.1 });
+    const shade = (row) => ({ color: main2, shade: 0.85 + row * 0.1 });
     switch (look.head) {
       case "square":
-        b.box([0.24, 0.24, 0.24], [0, 0, 0], { color: main, bevel: 0.03, panel: { margin: 0.045, depth: 0.012, faces: "x+ x- z+ y+" } });
+        b.box([0.24, 0.24, 0.24], [0, 0, 0], { color: main2, bevel: 0.03, panel: { margin: 0.045, depth: 0.012, faces: "x+ x- z+ y+" } });
         fit = { front: 0.12, top: 0.12, half: 0.085 };
         break;
       case "tall":
@@ -56040,7 +56114,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         fit = { front: 0.152, top: 0.09, half: 0.09 };
         break;
       case "faceted":
-        b.lathe([[5e-4, -0.15], [0.1, -0.07], [0.14, 0.03], [0.08, 0.13], [5e-4, 0.165]], [0, 0, 0], 5, (row) => ({ color: main, shade: 0.8 + row * 0.16 }), { turn: Math.PI / 10 });
+        b.lathe([[5e-4, -0.15], [0.1, -0.07], [0.14, 0.03], [0.08, 0.13], [5e-4, 0.165]], [0, 0, 0], 5, (row) => ({ color: main2, shade: 0.8 + row * 0.16 }), { turn: Math.PI / 10 });
         fit = { front: 0.108, top: 0.165, half: 0.064 };
         break;
       default:
@@ -56100,21 +56174,21 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         break;
     }
   }
-  function buildBody(b, look, main, accent, omit, proven = false) {
+  function buildBody(b, look, main2, accent, omit, proven = false) {
     const k = look.build === "slight" ? 0.86 : look.build === "broad" ? 1.2 : 1;
     const cloth = (row, rows, side, sides, turn = 0) => {
       const a = (side + 0.5) / sides * Math.PI * 2 + turn;
       switch (look.pattern) {
         case "halves":
-          return Math.cos(a) > 0 ? accent : main;
+          return Math.cos(a) > 0 ? accent : main2;
         case "stripe":
-          return Math.abs(Math.cos(a)) < 0.35 ? accent : main;
+          return Math.abs(Math.cos(a)) < 0.35 ? accent : main2;
         case "bands":
-          return row % 2 === 1 ? accent : main;
+          return row % 2 === 1 ? accent : main2;
         case "yoke":
-          return row >= rows - 3 ? accent : main;
+          return row >= rows - 3 ? accent : main2;
         default:
-          return main;
+          return main2;
       }
     };
     const turned = (profile, sides, band, turn = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn), shade: 0.9 + row % 2 * 0.18 }, { turn });
@@ -56125,8 +56199,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         chest = 0.125 * k;
         break;
       case "plate":
-        b.lathe([[0.03, -0.2], [0.11 * k, -0.25], [0.08 * k, -0.02]], [0, 0, 0], 8, (row) => row === 0 ? { glow: 0.4 } : { color: main, shade: 0.9 }, { turn: Math.PI / 8 });
-        b.box([0.31 * k, 0.26, 0.18], [0, 0.11, 0], { color: look.pattern === "plain" ? main : accent, bevel: 0.035, panel: { margin: 0.05, depth: 0.014, faces: "z+ x+ x-" } });
+        b.lathe([[0.03, -0.2], [0.11 * k, -0.25], [0.08 * k, -0.02]], [0, 0, 0], 8, (row) => row === 0 ? { glow: 0.4 } : { color: main2, shade: 0.9 }, { turn: Math.PI / 8 });
+        b.box([0.31 * k, 0.26, 0.18], [0, 0.11, 0], { color: look.pattern === "plain" ? main2 : accent, bevel: 0.035, panel: { margin: 0.05, depth: 0.014, faces: "z+ x+ x-" } });
         b.box([0.33 * k, 0.012, 0.2], [0, -0.022, 0], { glow: 0.75 });
         chest = 0.09;
         break;
@@ -56181,13 +56255,13 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   function createFigure(look, style = {}, facts = {}) {
     const wearing = typeof look === "string" ? generatedLook(look) : look;
     const omit = new Set(style.omit ?? []);
-    let [main, accent, light] = [new Color(wearing.color), new Color(wearing.accent), new Color(wearing.light)];
+    let [main2, accent, light] = [new Color(wearing.color), new Color(wearing.accent), new Color(wearing.light)];
     if (style.palette?.length) {
       const palette = style.palette.map((c) => new Color(c));
-      [main, accent, light] = [nearest(main, palette), nearest(accent, palette), nearest(light, palette)];
+      [main2, accent, light] = [nearest(main2, palette), nearest(accent, palette), nearest(light, palette)];
     }
     const depth = style.material ? 1 : DEPTH;
-    const [cloth, trim] = [main.clone().multiplyScalar(depth), accent.clone().multiplyScalar(depth)];
+    const [cloth, trim] = [main2.clone().multiplyScalar(depth), accent.clone().multiplyScalar(depth)];
     const builder = () => {
       const b = new MeshBuilder().at();
       b.tone = cloth.clone();
@@ -64338,6 +64412,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       hidden: () => portal.airlockFor() === null,
       act: () => void o.home()
     });
+    mainRow(c, () => void o.main?.());
+  }
+  function mainRow(c, go2) {
+    const place = arrival.mainPlace();
+    if (!place) return;
+    let here = false;
+    try {
+      const u = new URL(place.url);
+      here = u.origin === location.origin && u.pathname === location.pathname;
+    } catch {
+      here = false;
+    }
+    c.remove("main");
+    c.add(here ? { id: "main", section: "travel", kind: "line", icon: "door", label: `You are in ${place.title}`, act: () => {
+    } } : { id: "main", section: "travel", icon: "door", hotbar: true, label: `Go to ${place.title}`, short: place.title, act: go2 });
   }
   function roomChanged(state) {
     if (!early || state === "arriving") return;
@@ -64395,6 +64484,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       hidden: () => portal.airlockFor() === null,
       act: () => tell({ type: atHome ? "doors" : "home" })
     });
+    mainRow(c, () => tell({ type: "main" }));
     const backOffer = (o2, press2) => {
       headsetOffer?.remove();
       headsetOffer = offerHeadset(c.view().title || "this world", press2, () => {
@@ -69322,7 +69412,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 23;
+  var VERSION = 24;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -69363,7 +69453,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tellEngine({ type: "crossing", state });
     });
     const roomTitle = (said3("title") || tag?.dataset.title || document.title || location.host).slice(0, 80);
-    const mountEarly = () => earlyMenu({ title: roomTitle, ...accent ? { accent } : {}, home: () => arrival.atHome() ? doors2() : home() });
+    const mountEarly = () => earlyMenu({ title: roomTitle, ...accent ? { accent } : {}, home: () => arrival.atHome() ? doors2() : home(), main: () => main() });
     if (document.body) queueMicrotask(mountEarly);
     else document.addEventListener("DOMContentLoaded", mountEarly, { once: true });
     onMenu((look) => {
@@ -69440,6 +69530,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } catch {
       }
     }
+    if (o.main !== void 0) {
+      try {
+        configure({ defaultMain: o.main });
+      } catch {
+      }
+    }
     return arrival2();
   }
   function go(destination, state) {
@@ -69459,6 +69555,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     leaveThen({ title: label, address: hostOf(dest.url) }, () => void portal.go(dest, st).catch(() => {
     }));
     return "";
+  }
+  function main(state) {
+    const place = arrival.mainPlace();
+    if (!place) return false;
+    const st = stateOf(state);
+    leaveThen({ title: place.title, address: hostOf(place.url) }, () => void portal.main(st));
+    return true;
   }
   function home(state) {
     const airlock = portal.airlockFor();

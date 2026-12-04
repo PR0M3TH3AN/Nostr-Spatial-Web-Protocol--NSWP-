@@ -515,7 +515,7 @@ export const standardTab = (id: string): { label: string; icon: IconName | null 
  * doors, the headset, the room and its chat, and jumping. A world's own things come after,
  * in the order it added them.
  */
-export const STANDARD_ORDER: readonly string[] = ["back", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+export const STANDARD_ORDER: readonly string[] = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
 const rank = (id: string): number => {
   const i = STANDARD_ORDER.indexOf(id);
   return i === -1 ? STANDARD_ORDER.length : i;

@@ -15,6 +15,80 @@
       }
     },
     {
+      "name": "with_a_main_place",
+      "description": "The client's main place, on its Airlock's own site: the first row of every Travel tab.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImFpcmxvY2siOiJodHRwczovL3BvcnRhbC5leGFtcGxlL2dvLyIsIm1haW4iOnsidGl0bGUiOiJDeWJlcnNwYWNlIiwidXJsIjoiaHR0cHM6Ly9wb3J0YWwuZXhhbXBsZS93YWxrL2N5YmVyc3BhY2UvIn19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "airlock": "https://portal.example/go/",
+          "main": {
+            "title": "Cyberspace",
+            "url": "https://portal.example/walk/cyberspace/"
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "main_place_on_another_site_dropped",
+      "description": "A main place not on its Airlock's site is dropped whole: a link can't point a world's first row elsewhere.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImFpcmxvY2siOiJodHRwczovL3BvcnRhbC5leGFtcGxlL2dvLyIsIm1haW4iOnsidGl0bGUiOiJDeWJlcnNwYWNlIiwidXJsIjoiaHR0cHM6Ly9lbHNld2hlcmUuZXhhbXBsZS93YWxrLyJ9fQ",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "airlock": "https://portal.example/go/"
+        },
+        "warnings": [
+          "invalid_main_place"
+        ]
+      }
+    },
+    {
+      "name": "main_place_without_an_airlock_dropped",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsIm1haW4iOnsidGl0bGUiOiJDeWJlcnNwYWNlIiwidXJsIjoiaHR0cHM6Ly9wb3J0YWwuZXhhbXBsZS93YWxrL2N5YmVyc3BhY2UvIn19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3"
+        },
+        "warnings": [
+          "invalid_main_place"
+        ]
+      }
+    },
+    {
+      "name": "main_place_title_with_bidi_dropped",
+      "description": "A title that would reorder or hide text is refused, never cleaned to fit.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImFpcmxvY2siOiJodHRwczovL3BvcnRhbC5leGFtcGxlL2dvLyIsIm1haW4iOnsidGl0bGUiOiJDeWJlcuKArnNwYWNlIiwidXJsIjoiaHR0cHM6Ly9wb3J0YWwuZXhhbXBsZS93YWxrL2N5YmVyc3BhY2UvIn19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "airlock": "https://portal.example/go/"
+        },
+        "warnings": [
+          "invalid_main_place"
+        ]
+      }
+    },
+    {
+      "name": "main_place_title_too_long_dropped",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImFpcmxvY2siOiJodHRwczovL3BvcnRhbC5leGFtcGxlL2dvLyIsIm1haW4iOnsidGl0bGUiOiJDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0MiLCJ1cmwiOiJodHRwczovL3BvcnRhbC5leGFtcGxlL3dhbGsvY3liZXJzcGFjZS8ifX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "airlock": "https://portal.example/go/"
+        },
+        "warnings": [
+          "invalid_main_place"
+        ]
+      }
+    },
+    {
       "name": "with_assertion",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsImFzc2VydGlvbiI6eyJraW5kIjoyNzIzNSwiY3JlYXRlZF9hdCI6MTc5NDQzMDgwMCwidGFncyI6W1sidSIsImh0dHBzOi8vbXVzZXVtLmV4YW1wbGUvd29ybGQiXSxbIm1ldGhvZCIsIkdFVCJdLFsibnN3cDpvcmlnaW4iLCJodHRwczovL211c2V1bS5leGFtcGxlIl0sWyJuc3dwOm5vbmNlIiwiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EdyJdLFsiZXhwaXJhdGlvbiIsIjE3OTQ0MzA4NjAiXV0sImNvbnRlbnQiOiIiLCJwdWJrZXkiOiIwMWI1MzcwZTM5Nzg0MzAxYzNlMzQ3YjAxMzAyNjZlYmIwMDVjNWM2MTQxYmU1ODJlMzJjZGE3YzM2NzI4NWM2IiwiaWQiOiJhMjY4ZTJhYzc3YTliZTgzM2Q4MWYyZGNmYmY2YWQzMzY4N2Q4MWE0YzdjODM1NTFkMzY3MjQ3YWY3NzQ1ZDU3Iiwic2lnIjoiM2RjOTRmNDM2NmZhNjgxODQzN2VlOGQ0NTgyMDY5NmE2NTY3ODViNTc3ZDY5NTc4OWQ1NGNiZjZmNjdhNDY2MjgzZTEyODU2MTNhMWRjZmE1Yzc3NGJjMzQwNTk1MjEyNzg4NTQzMzBmZTkxMDFkNDU2NGYxMjZmNTY1YzYwZDcifX0",
       "expect": {

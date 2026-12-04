@@ -98,11 +98,15 @@ one of the visitor's things out.
 order wherever a world's code happened to add them, so the taskbar reads the
 same everywhere and a number key does the same thing everywhere:
 
-1. the way home (or, for the visitor whose home this world is, the way to
+1. the visitor's client's main place ("Go to Cyberspace"), where their client
+   names one ([NSWP-03](03-arrival.md), `main`), or the world's home client's
+   for someone who opened its address themselves; where they stand in it
+   already, the same first row as a plain line, "You are in Cyberspace";
+2. the way home (or, for the visitor whose home this world is, the way to
    their doors: [NSWP-07](07-homes.md));
-2. into a headset, where there is one;
-3. joining the room here, then the microphone;
-4. jumping, where there is no key for it.
+3. into a headset, where there is one;
+4. joining the room here, then the microphone;
+5. jumping, where there is no key for it.
 
 A world's own things come after, in the order it added them. A client's own
 place has no way home, being home: its doors stand first there. The sections
