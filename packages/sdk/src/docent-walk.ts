@@ -333,6 +333,37 @@ export interface Torso {
   minY: number;
   maxY: number;
   halfZ: number;
+  /**
+   * The body's own shape, height by height: at each `y`, how wide (`halfX`), how far it stands out in front (`front`)
+   * and behind (`back`), straight between one and the next, from the lowest to the highest. Where it is given it is
+   * the torso, hips and all, and `minY` to `maxY` with one ellipse are only its outline. (The widest band alone left
+   * the hips below it open: a hand held at a figure's side or behind its back sank into them.)
+   */
+  slices?: readonly TorsoSlice[];
+}
+
+export interface TorsoSlice {
+  y: number;
+  halfX: number;
+  front: number;
+  back: number;
+}
+
+/** The body's half-width, and its depth on `p`'s side (front or back), at `p`'s height; null above or below it. */
+export function torsoAt(p: THREE.Vector3, t: Torso): { a: number; b: number } | null {
+  const sl = t.slices;
+  if (!sl?.length) {
+    if (p.y < t.minY || p.y > t.maxY) return null;
+    return { a: t.halfX, b: t.halfZ };
+  }
+  if (p.y < sl[0]!.y || p.y > sl[sl.length - 1]!.y) return null;
+  let i = 0;
+  while (i < sl.length - 2 && sl[i + 1]!.y < p.y) i++;
+  const lo = sl[i]!;
+  const hi = sl[Math.min(i + 1, sl.length - 1)]!;
+  const k = hi.y > lo.y ? (p.y - lo.y) / (hi.y - lo.y) : 0;
+  const mix = (x: number, y: number) => x + (y - x) * k;
+  return { a: mix(lo.halfX, hi.halfX), b: p.z >= 0 ? mix(lo.front, hi.front) : mix(lo.back, hi.back) };
 }
 
 const LIMB_DEG = Math.PI / 180;
@@ -352,15 +383,17 @@ function limbAtLength(from: THREE.Vector3, p: THREE.Vector3, length: number) {
 
 /** Whether a point is inside the torso, with a gap round it. */
 export function insideTorso(p: THREE.Vector3, t: Torso, gap = 0.03): boolean {
-  if (p.y < t.minY || p.y > t.maxY) return false;
-  return (p.x / (t.halfX + gap)) ** 2 + (p.z / (t.halfZ + gap)) ** 2 < 1;
+  const at = torsoAt(p, t);
+  if (!at) return false;
+  return (p.x / (at.a + gap)) ** 2 + (p.z / (at.b + gap)) ** 2 < 1;
 }
 
 /** A point inside the torso, pushed straight out to its surface; true if it was moved. */
 function outOfTorsoAt(p: THREE.Vector3, side: number, t: Torso, gap = 0.03): boolean {
   if (!insideTorso(p, t, gap)) return false;
-  const a = t.halfX + gap;
-  const b = t.halfZ + gap;
+  const at = torsoAt(p, t)!;
+  const a = at.a + gap;
+  const b = at.b + gap;
   if (Math.abs(p.x) < 1e-6 && Math.abs(p.z) < 1e-6) p.x = side * 1e-3;
   const k = 1 / Math.sqrt((p.x / a) ** 2 + (p.z / b) ** 2);
   p.x *= k * 1.001;
@@ -426,6 +459,36 @@ export function limitArm(side: number, shoulder: THREE.Vector3, elbow: THREE.Vec
     limbAtLength(elbow, hand, fore);
     limbHinge(shoulder, elbow, hand, fore, bendsToward);
   }
+  // No forearm through the body either: an elbow and a hand each just outside it can still have the forearm between
+  // them pass through a round belly or a hip. Along the forearm the deepest point inside is found and the elbow turned
+  // out, round the line from shoulder to hand, until it clears; the hand stays where it was sent. Only where no elbow
+  // can clear it does the hand give, pushed out as far.
+  for (let n = 0; n < 6; n++) {
+    const push = forearmInside(elbow, hand, side, torso);
+    if (!push) break;
+    const toward = elbow.clone().addScaledVector(push, 3);
+    if (n === 5 || !reElbow(shoulder, elbow, hand, upper, fore, toward)) {
+      hand.add(push);
+      elbow.add(push);
+      limbAtLength(shoulder, elbow, upper);
+      limbAtLength(elbow, hand, fore);
+    }
+  }
+  // The elbow's own limits last: turned out, it may not bend past what it bends, nor the wrong way.
+  limbHinge(shoulder, elbow, hand, fore, bendsToward);
+}
+
+/** The most the forearm between `elbow` and `hand` is inside the torso, as the way out from its deepest point; null if clear. */
+function forearmInside(elbow: THREE.Vector3, hand: THREE.Vector3, side: number, torso: Torso): THREE.Vector3 | null {
+  let most: THREE.Vector3 | null = null;
+  for (const f of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
+    const p = elbow.clone().lerp(hand, f);
+    const q = p.clone();
+    if (!outOfTorsoAt(q, side, torso, 0.02)) continue;
+    const d = q.sub(p);
+    if (!most || d.lengthSq() > most.lengthSq()) most = d;
+  }
+  return most && most.lengthSq() > 1e-8 ? most.multiplyScalar(1.05) : null;
 }
 
 /** A leg's knee and foot, limited: the thigh within a hip's range, the knee bent forward and no further than it bends. */
