@@ -19,8 +19,11 @@
   by name on any member it can't have as pinned; it keeps the notes with `skills.lock.json`, and at load reads
   its carried copy again, refusing a member missing, changed, or whose listing isn't the one locked. Tried
   from fixtures and a local relay only. Not wired into the playground's build until a set is published.
-  **Waiting on the owner:** his word to publish the first three with the official key, where the library
-  lives, and the licence.
+  **The owner, 2026-12-04: "Yes publishing the first skills."** So the first three (shooting, taking cover,
+  `fighter-basics`) go out with the official key, signed by the orchestrator through `sign-as`; the agents
+  session writes the exact steps and the hashes first (`docs/plans/skills-first-proof.md` in nswp-agents), since a
+  Tessera version can't be replaced. Not answered in words: where the library lives beyond Tessera, and the
+  licence; they go out under what the packages and the repository already name, and he is told which.
 - **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The

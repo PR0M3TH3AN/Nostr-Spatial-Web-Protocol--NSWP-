@@ -137,6 +137,13 @@ tab signs out). A loop that leads a stranger into those is not closed.
   working notes; three wrong lines put right), and BitPortal's 2 and 18 (BitPortal 354, tried on a preview at
   the host: Cyberspace's own page and title, readable without a browser; the line on `/doors/` and
   `/publish/`). **Still open:** 15 and 16 (tooling), and stop 1. After those, a second walk by a fresh walker.
+- **Stage B: the owner's yes, 2026-12-04** ("Yes please continue as you recommend", to the orchestrator's
+  recommendation to host the stranger's world on a free address and announce it to the live relays). The host
+  and address, chosen as the start page's table has it: Vercel, `https://the-tide-clock.vercel.app/`, a new
+  project under the owner's account. A fresh agent, as the same stranger, brings the world up to date with
+  today's template and makes it ready from public pages only; the upload, the announcement and the item's
+  publishing are the orchestrator's hands, by the commands the public pages give. Its findings are to land as
+  `docs/plans/strangers-walk-1-stage-b.md`.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
