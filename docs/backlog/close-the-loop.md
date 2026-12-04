@@ -94,6 +94,11 @@ tab signs out). A loop that leads a stranger into those is not closed.
   arm, the Feed arm, or their domain typed into the box. The builder writes this as the one paragraph for stops
   19 to 22. **Read from code, not yet seen:** no stranger's world has been published and looked for; that is
   stage B.
+- **Closed so far:** stop 14, the template's half (template 200, merged 2026-12-04): an item's files live in
+  `items/`, the build serves them at `/items/` open to every site, and `npm run check` fails on an item made
+  here whose file isn't in `dist/`. The orchestrator ran the stranger's own item through it: exit 1 from
+  `public/items`, exit 0 from `items/`. Its kit-docs half is to follow. Also merged the same day, from before
+  the walk: the template's press order is the kit's (template 199).
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
