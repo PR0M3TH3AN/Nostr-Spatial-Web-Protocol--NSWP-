@@ -9,8 +9,9 @@
   (2026-12-04):** the rule and its bounds (NSWP 1127), a card line for each cause and the redraw when the stricter
   choice is turned off (1146), `nswp check` holding a maker's files to the same bounds. Tried: a two-site trial
   sealed to this machine (an item on a maker's site drawn in the Gallery; never asked with the stricter choice on).
-  Not seen live yet: the stranger's own world is on an older kit and draws its item only once it has taken this
-  one. Not run: the redraw in presence and the engine script (no harness), and Godot's (the owner's check 37).
+  **Seen live, 2026-12-04:** the stranger's own world, brought to kit 0.128.0 by its own `npm run update` and
+  uploaded, draws the item in hand (below). Not seen by the orchestrator in someone else's live world: that needs
+  the item in a signed-in visitor's Bag. Not run: the redraw in presence and the engine script (no harness), and Godot's (the owner's check 37).
   Still to come: part 3 (the sandboxed page that keeps the world's name from a maker's site; until then a maker's
   site learns which world asked) and part 4 (the template).
 
@@ -21,6 +22,12 @@ here"; a press puts it in hand, and the page says "You are holding Pocket lighth
 drawn as an empty outline. The page asked `https://grove.bitblocks.network/items/<hash>.glb` (404) and never the
 address the item's note names, `https://the-tide-clock.vercel.app/items/<hash>.glb`, which answers 200 with the
 open header and the right hash.
+
+**After kit 0.128.0, the same look, 2026-12-04.** The Tide Clock on kit 0.128.0, as a fresh guest, nothing published:
+the Bag lists "Pocket lighthouse, offered here, not in your bag"; a press puts it in hand, and it is drawn: a small
+lighthouse with a lit lamp, where the outline was. The page asked the item's file once, at the address its note
+names, `https://the-tide-clock.vercel.app/items/<hash>.glb` (200), and never the Grove. No page error; two 404 lines
+in the console that the look did not trace to a request of the page's own.
 
 ## Why
 
