@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **template:parity holds a name to the template only from the release after the one that added it** (`scripts/template-parity.mjs`: `compare`'s `owed`, `heldPage`, `namesOfOurs`). The template can take a part of the kit only once it has the kit that has it, which is after the release that brings it. So the template is held to our page as it was at the release before the one committed, read from what is committed (never the working tree): a name added since is owed, listed for the template's catch-up, and fails nothing. A release's cut, its version rewritten and not yet committed, is judged as its step 0 was, and main's gate is never red between a release and the template's catch-up. A name the template still lacks a whole release later fails. The three written down for 0.129.0 (`kit.acoustics`, `kit.audio`, `kit.holdMusicBack`) are taken out, as the template has them now (template PR 217).
+
 ## 0.129.0
 
 - **The kit's plugin, cut for kit 0.129.0** (`plugins/bitportal-kit/`, version 0.129.0): changed since kit 0.128.0: keep-up-with-the-kit. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
