@@ -7,7 +7,10 @@
 // What is real: this checkout's Gallery as built, its rules, the kit, "Your look" drawn from the Bag. Stand-ins: the
 // bag (`__nswpTrial.has`), the visitor (`me`), and every relay (refusing; each socket counted).
 //
-//   npm run build && npm run trial -- trials/hats-not-found.mjs [seconds]
+// And BitPortal's soak's shape (`soak`): standing still, the menu shut, for five minutes, with the sockets opened, the
+// page's event listeners and its heap after a forced collection counted each minute: flat after the first.
+//
+//   npm run build && npm run trial -- trials/hats-not-found.mjs [seconds] [soak]
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { HOST, ROOT as NSWP, siteRules } from "./lib.mjs";
@@ -15,6 +18,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
 const SECONDS = Number(process.argv[2] ?? 120);
+const SOAK = process.argv.includes("soak");
 const WORLD = `https://${HOST}:4397`;
 const DIST = join(NSWP, "sites", "gallery", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav" };
@@ -26,7 +30,7 @@ const ME = core.getPublicKey(new Uint8Array(32).fill(8));
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const out = {};
 try {
-  for (const menu of ["shut", "open on Your look"]) {
+  for (const menu of SOAK ? ["standing still, menu shut, five minutes"] : ["shut", "open on Your look"]) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
     const sockets = { opened: 0, byRelay: {} };
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
@@ -61,6 +65,26 @@ try {
     }
     const start = sockets.opened;
     const marks = [];
+    if (SOAK) {
+      // Each minute: sockets opened in it, the page's listeners, and its heap after a forced collection (as BitPortal's soak).
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send("Performance.enable");
+      const reading = async () => {
+        await cdp.send("HeapProfiler.collectGarbage");
+        const m = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
+        return { listeners: m.JSEventListeners, heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10 };
+      };
+      let last = sockets.opened;
+      marks.push({ minute: 0, sockets: 0, ...(await reading()) });
+      for (let minute = 1; minute <= 5; minute++) {
+        await page.waitForTimeout(60000);
+        marks.push({ minute, sockets: sockets.opened - last, ...(await reading()) });
+        last = sockets.opened;
+      }
+      out[menu] = { socketsInTheWindow: sockets.opened - start, eachMinute: marks, atLoad: start, byRelay: sockets.byRelay, errors };
+      await ctx.close();
+      continue;
+    }
     for (let s = 0; s < SECONDS; s += 30) {
       await page.waitForTimeout(30000);
       marks.push(sockets.opened - start);

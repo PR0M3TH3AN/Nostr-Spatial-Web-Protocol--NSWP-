@@ -6095,10 +6095,11 @@ var NSWP = (() => {
     const own2 = best([...new Set(o.own.map(cleanRelayUrl).filter(Boolean))].filter(open3)).slice(0, RELAY_PICK.most);
     const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
     const added = [];
+    const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
     for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u)))) {
       if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0))
         break;
-      if (score(url) < RELAY_PICK.working && added.length > 0)
+      if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking())
         continue;
       added.push(url);
     }
@@ -6122,6 +6123,8 @@ var NSWP = (() => {
           ws.close();
         } catch {
         }
+        if (ws)
+          ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
         resolve();
       };
       let timer = setTimeout(() => done("timeout"), timeoutMs);
@@ -10955,6 +10958,8 @@ postMessage({ t: "started" });
   var backup = true;
   var found = null;
   var finding = null;
+  var discoveryNow = () => Date.now();
+  var discoveryMiss = createNoAnswer(() => discoveryNow());
   function relayBackup(on3) {
     if (on3 !== void 0) backup = on3;
     return backup;
@@ -10971,11 +10976,16 @@ postMessage({ t: "started" });
       }
     }
     if (found && now() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
+    discoveryNow = now;
+    if (!finding && discoveryMiss.held("discovery")) return Promise.resolve(without(found ?? { open: [], closed: [] }));
     finding ?? (finding = (async () => {
+      discoveryMiss.ask("discovery");
       const since = Math.floor(now() / 1e3) - DISCOVERY.freshSec;
       const got = await (o.query ?? queryRelays)([...DISCOVERY_RELAYS], { kinds: [RELAY_DISCOVERY_KIND], since, limit: 500 }, 5e3).catch(() => null);
       const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now() / 1e3), most: 24 });
-      if (picked.open.length || picked.closed.length) {
+      if (!picked.open.length && !picked.closed.length) discoveryMiss.noAnswer("discovery");
+      else {
+        discoveryMiss.forget("discovery");
         found = { at: now(), ...picked };
         try {
           globalThis.localStorage?.setItem(FOUND_KEY, JSON.stringify(found));

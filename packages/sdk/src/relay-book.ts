@@ -8,6 +8,7 @@
  * try elsewhere if nothing took it. What it learns stays on the device, is about relays and never about people,
  * and is never sent anywhere.
  */
+import { createNoAnswer } from "./no-answer.js";
 import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
 
 const KEY = "nswp:relays";
@@ -393,6 +394,13 @@ const FOUND_FOR_MS = 24 * 3600 * 1000;
 let backup = true;
 let found: { at: number; open: string[]; closed: string[] } | null = null;
 let finding: Promise<DiscoveredRelays> | null = null;
+/** The clock discovery is held by, set by whoever asks (`now`). */
+let discoveryNow: () => number = () => Date.now();
+/**
+ * A discovery that found nothing, or failed, held like any other "no answer" (`NO_ANSWER_HOLD`): before, it was kept
+ * nowhere, and every asking that no relay answered asked the monitors' relays again, three more sockets each time.
+ */
+let discoveryMiss = createNoAnswer(() => discoveryNow());
 
 /** Whether the backup is used, and the way to turn it off or on for this page. On unless turned off. */
 export function relayBackup(on?: boolean): boolean {
@@ -419,13 +427,19 @@ export function foundRelays(o: { not?: readonly string[]; query?: typeof queryRe
     }
   }
   if (found && now() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
+  discoveryNow = now;
+  // Nothing found lately: nothing asked again until its hold runs out.
+  if (!finding && discoveryMiss.held("discovery")) return Promise.resolve(without(found ?? { open: [], closed: [] }));
   finding ??= (async () => {
+    discoveryMiss.ask("discovery");
     const since = Math.floor(now() / 1000) - DISCOVERY.freshSec;
     const got = await (o.query ?? queryRelays)([...DISCOVERY_RELAYS], { kinds: [RELAY_DISCOVERY_KIND], since, limit: 500 }, 5000).catch(() => null);
     // More are kept than are ever tried at once, so that leaving out the ones already tried still leaves some.
     const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now() / 1000), most: 24 });
-    // Nothing found is not kept for a day: it is asked for again the next time it is needed.
-    if (picked.open.length || picked.closed.length) {
+    // Nothing found is not kept for a day: it is held a while, longer each time, and asked for again after.
+    if (!picked.open.length && !picked.closed.length) discoveryMiss.noAnswer("discovery");
+    else {
+      discoveryMiss.forget("discovery");
       found = { at: now(), ...picked };
       try {
         globalThis.localStorage?.setItem(FOUND_KEY, JSON.stringify(found));
@@ -519,6 +533,7 @@ export function forgetRelays(): void {
   lists.clear();
   mendedHere = {};
   found = null;
+  discoveryMiss = createNoAnswer(() => discoveryNow());
   backup = true;
   try {
     globalThis.localStorage?.removeItem(FOUND_KEY);
