@@ -6,7 +6,13 @@
 - **Who:** the NSWP builder (the kit's Travel tab, in the Three.js page,
   the engine script, Godot and the template); BitPortal (the shell's own
   Travel tab, and what "main" changes in the portal).
-- **State:** briefed 2026-12-03. Its one question is answered (below).
+- **State:** **kit part merged 2026-12-04, not live** (NSWP 1069, main 37aa94f4; rides the next kit
+  release). A client says its main place as `main: { title, url }` in arrival; the kit's Travel tab puts
+  that row first and Home second, in the Three.js page, the engine script (`NSWP.main()`, VERSION 24),
+  Godot and the template; a world opened with no client above it reads `main` from sites.json
+  (Cyberspace). The row's icon is the door icon. Still to come: BitPortal's shell passing `main` and
+  its own Travel tab's first row (after that release is vendored), and what stands first in
+  Cyberspace itself. Its one question is answered (below).
 
 ## What stands already
 
