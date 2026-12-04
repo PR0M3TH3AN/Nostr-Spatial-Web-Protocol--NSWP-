@@ -751,3 +751,9 @@ line. Say if you see it.
 **Say back:** whether a far door ever took you through, and whether the jump towards it felt right (too short, too
 long, or turned you).
 
+
+## 34. The dart blaster's place in The Foundry (three minutes; once the kit release carrying PR 1064 is live and the Foundry rebuilt with it; a laptop and your phone)
+
+- **At a desk** (laptop), in The Foundry, take up the dart blaster from your Bag. It should sit low at the right, turned up a little towards the middle, the count over its sight, its grip running off the bottom edge behind the bar: the same place as in The Gallery and in Cyberspace.
+- **On your phone, held upright:** the same, smaller, low and right of the middle. Fire and Reload by your right thumb, with the bar below them. Neither the count nor the sight should be hidden by the bar or by the words the page says.
+- **Say back:** whether it sat in a different place or at a different size from The Gallery on the same device, and anything covering Fire, Reload or the count.
