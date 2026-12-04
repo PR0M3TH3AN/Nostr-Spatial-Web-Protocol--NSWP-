@@ -8242,7 +8242,10 @@ ${roomName}`)));
       return null;
     if (data.has === true) {
       const v2 = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-      return v2 ? { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings) } : null;
+      if (!v2)
+        return null;
+      const room3 = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
+      return { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings), ...room3 };
     }
     if (data.has === false)
       return { what: "has", has: false };
@@ -10714,8 +10717,26 @@ postMessage({ t: "started" });
       return "";
     }
   };
-  function mayFetchUnasked(url, host = pageHost()) {
-    const problem = publicAddressProblem(url);
+  var pageHref = () => {
+    try {
+      return globalThis.location?.href ?? "";
+    } catch {
+      return "";
+    }
+  };
+  function mayFetchUnasked(url, host = pageHost(), page = pageHref()) {
+    if (typeof url !== "string" || !url) return false;
+    let resolved;
+    try {
+      resolved = page ? new URL(url, page) : new URL(url);
+    } catch {
+      return false;
+    }
+    try {
+      if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+    } catch {
+    }
+    const problem = publicAddressProblem(resolved.href);
     if (!problem) return true;
     return problem !== "address" && !!host && isTryingHost(host);
   }

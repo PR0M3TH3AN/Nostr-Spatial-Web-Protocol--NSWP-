@@ -19,4 +19,30 @@ describe("an address fetched unasked", () => {
     expect(mayFetchUnasked("http://192.168.1.4:5173/a.webp", "192.168.1.4")).toBe(false);
     expect(mayFetchUnasked("https://u:p@localhost/a.webp", "localhost")).toBe(false);
   });
+
+  // A live fault in kit 0.128.0: BitPortal's halls hand doors their pictures as the portal's own copies,
+  // `/previews/<hash>.webp`, and every one was refused, so no hall showed a 360 picture.
+  it("is always asked on the page's own site, read as the browser reads it against the page's own address", () => {
+    const page = "https://portal.bitblocks.network/walk/";
+    const host = "portal.bitblocks.network";
+    for (const own of ["/previews/3f6c.webp", "previews/3f6c.webp", "../previews/3f6c.webp", "https://portal.bitblocks.network/previews/3f6c.webp", "blob:https://portal.bitblocks.network/5c1e-4a"]) {
+      expect(mayFetchUnasked(own, host, page), own).toBe(true);
+    }
+    // The page's own site on the builder's machine, at its own port, and over http as a dev server serves it.
+    expect(mayFetchUnasked("/previews/a.webp", "192.168.1.4", "https://192.168.1.4:5300/walk/")).toBe(true);
+    expect(mayFetchUnasked("/previews/a.webp", "127.0.0.1", "http://127.0.0.1:5173/")).toBe(true);
+  });
+
+  it("holds anything that goes to another site to the rule, however it is written", () => {
+    const page = "https://portal.bitblocks.network/walk/";
+    const host = "portal.bitblocks.network";
+    // Another site written without its scheme goes to that site: held to the rule.
+    expect(mayFetchUnasked("//pictures.example/a.webp", host, page)).toBe(true);
+    for (const other of ["//box.local/a.webp", "//10.0.0.2/a.webp", "//pictures.example:8443/a.webp", "https://box.local/a.webp", "https://10.0.0.2/a.webp", "https://pictures.example:8443/a.webp", "https://portal.bitblocks.network:8443/a.webp", "http://portal.bitblocks.network/a.webp", "data:image/webp;base64,AAAA", "blob:https://elsewhere.example/5c1e"]) {
+      expect(mayFetchUnasked(other, host, page), other).toBe(false);
+    }
+    // Outside a browser there is no own site: a relative address is no address at all.
+    expect(mayFetchUnasked("/previews/a.webp", "", "")).toBe(false);
+    expect(mayFetchUnasked("", host, page)).toBe(false);
+  });
 });
