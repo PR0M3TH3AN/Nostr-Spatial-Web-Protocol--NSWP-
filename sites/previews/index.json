@@ -48,6 +48,12 @@
     "bytes": 44650,
     "godot": true
   },
+  "cathedral": {
+    "sha256": "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
+    "width": 2048,
+    "height": 1024,
+    "bytes": 250868
+  },
   "starter": {
     "sha256": "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56",
     "width": 2048,

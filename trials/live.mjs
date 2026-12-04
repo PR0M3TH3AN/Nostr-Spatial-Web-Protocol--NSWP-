@@ -8,7 +8,7 @@ const PORTAL = "https://portal.bitblocks.network", SIGNIN = "https://bitlogin.ne
 const r = {}; const bad = [];
 const want = (name, got, expected) => { r[name] = got; if (JSON.stringify(got) !== JSON.stringify(expected)) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };
 r.marks = {};
-for (const name of ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "starter", "foundry", "portal"]) {
+for (const name of ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "cathedral", "starter", "foundry", "portal"]) {
   try {
     const res = await fetch(name === "portal" ? `${PORTAL}/walk/` : `https://${name}.bitblocks.network/`);
     const mark = /<meta name="nswp-built" content="([^"]*)">/.exec(await res.text())?.[1] ?? null;
