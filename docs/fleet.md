@@ -228,6 +228,17 @@ the same way. The orchestrator says what is live.
     takes nothing from a visitor (no cookies sent, a file checked by its
     hash) is a bound, not a narrowing. What is narrowed today is listed in
     `docs/plans/narrowed-for-privacy.md`, for him to decide each.
+    **And a recommendation starts from the visitor's side** (the owner, the
+    same day, overruling the orchestrator's pick to keep a visitor muted on
+    arrival: "if the user turned microphone on, it should carry between
+    worlds. Try to think about the user experience. Not just close it down
+    to the most narrow possible option."). Whatever a session recommends to
+    him or to the orchestrator, and whatever the orchestrator recommends to
+    him, begins with what a visitor would want to happen: what they chose
+    carries on, things are drawn, shown and found. "Keep it closed" is not
+    the safe answer. It is recommended only with its reason and what the
+    visitor loses each time, and only after asking whether open by default
+    with a switch would do.
 
 ## What a bigger fleet taught us
 
