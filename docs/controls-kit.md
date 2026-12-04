@@ -956,6 +956,17 @@ addBagControls(controls, {
   world's Bag, so a thing looks the same wherever it is drawn. It needs the
   renderer, so it is in this entry and not in `nswp-sdk/bag`, which hands
   on only its type.
+- **An item, or someone's name, that no relay has:** asked for on its own a
+  few more times (`ITEM_ASK_AGAIN`: after 5 s, then 10 s), and meanwhile
+  its "no answer" is kept: held 30 s, twice as long each time it gets none
+  again, at the most 10 min (`NO_ANSWER_HOLD`, which `ITEM_ASK_AGAIN.hold`
+  is). Whatever asks in between (a menu drawn every 400 ms, a list rebuilt
+  as things change) is answered from what is known and starts no query of
+  its own. Never ask from inside a draw: mark what you want, and ask after.
+  A visitor's own "Look again" (`items.lookAgain`), or opening someone
+  (`profiles.fetch(keys, { fresh: true })`), asks afresh at once. A list
+  is told of a profile only when one arrived or changed, never of an empty
+  answer.
 - **Trying an item before it is published:** `createItems({ trying: [words] })`
   takes unsigned descriptions, each as an item under `TRYING_MAKER`, but only
   where the page's host is the builder's own (`isTryingHost`: localhost,

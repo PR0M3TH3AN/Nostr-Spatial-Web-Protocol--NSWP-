@@ -60,7 +60,7 @@ export function addMessagingControls(controls: Controls, opts: MessagingOptions)
   /** Put the conversation with someone up, wherever this visitor reads one. */
   const open = (pubkey: string) => {
     withWhom = pubkey;
-    void profiles.fetch([pubkey]);
+    void profiles.fetch([pubkey], { fresh: true });
     controls.letters.attach({
       with: () => nameOf(pubkey),
       lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),

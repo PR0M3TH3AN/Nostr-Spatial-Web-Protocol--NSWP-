@@ -1449,11 +1449,13 @@ export function createPlay(o: PlayOptions): Play {
       else {
         if (shot) pending.add(`${from}:${shot.id}`);
         const born = clock;
-        void o.items.describe(person.holding).then((found) => {
+        // Asked after this, never from inside it: the store answers a thing not found from what it kept a while.
+        const holdingNow = person.holding;
+        queueMicrotask(() => void o.items.describe(holdingNow).then((found) => {
           if (shot) pending.delete(`${from}:${shot.id}`);
           // A sound that is late is a wrong one: only a thing sent out is still worth showing, a little on its way.
           if (found && (shot ? clock - born < 2 : clock - born < 0.3)) does(found);
-        });
+        }));
       }
     },
     left(pubkey) {
