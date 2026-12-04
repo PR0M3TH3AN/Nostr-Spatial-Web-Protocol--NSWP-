@@ -41,14 +41,15 @@ const check = (name, ok, got) => {
 const inBox = (p, c) => p.x > c.x - CLEAR && p.x < c.x + c.w + CLEAR && p.y > c.y - CLEAR && p.y < c.y + c.h + CLEAR;
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
-const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "headset"].includes(a));
+const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "sideways", "headset"].includes(a));
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 mkdirSync(SHOTS, { recursive: true });
 try {
-  for (const device of devices.length ? devices : ["desk", "phone", "headset"]) {
+  for (const device of devices.length ? devices : ["desk", "phone", "sideways", "headset"]) {
     const n = (s) => `${device}: ${s}`;
-    const phone = device === "phone";
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    const phone = device === "phone" || device === "sideways";
+    const viewport = device === "phone" ? { width: 390, height: 844 } : device === "sideways" ? { width: 844, height: 390 } : { width: 1100, height: 700 };
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     try {
       await ctx.addInitScript(() => {
         window.__nswpTrial = { gate: true };
@@ -114,6 +115,17 @@ try {
         else check(n("the bar leads with the place's own keys, then Fire and Reload"), fire >= 0 && lead.every((id) => bar.indexOf(id) < fire) && bar.indexOf("item-second") === fire + 1, bar);
         if (phone) check(n("the item's buttons stand above every bar"), covers.buttons.length > 0 && covers.buttons.every((b) => covers.bars.every((c) => !overlap(b, c))), covers);
         results[n("where its parts are")] = drawn?.parts;
+        if (phone) {
+          // Three lines said, as a game says them: none over Fire, Reload, the count or the sight (BitPortal, 2026-12-04).
+          for (const words of ["Fire is by your right thumb, and goes where the ring in the middle is.", "Tap to walk; drag to look round.", "5 darts, then a reload."]) await ev((w) => window.__nswpTest.controls.say(w), words);
+          await page.waitForTimeout(900);
+          const lines = await ev(() => [...(document.querySelector("nswp-hud")?.shadowRoot?.querySelectorAll(".says .say") ?? [])].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0));
+          const now = await ev(() => ({ buttons: window.__nswpTest.viewCovers().buttons, parts: window.__nswpTest.heldDrawn()?.parts ?? [] }));
+          const point = (p, c) => p.x > c.x - 2 && p.x < c.x + c.w + 2 && p.y > c.y - 2 && p.y < c.y + c.h + 2;
+          const over = [...now.buttons.filter((b) => lines.some((l) => overlap(b, l))).map((b) => `button at ${b.x},${b.y}`), ...now.parts.filter((p) => lines.some((l) => point(p, l))).map((p) => p.part)];
+          check(n("three lines said cover none of Fire, Reload, the count or the sight"), lines.length === 3 && now.buttons.length > 0 && over.length === 0, { lines, ...now, over });
+          await page.screenshot({ path: join(SHOTS, `held-place-gallery-${device}-three-lines.png`) });
+        }
       }
       await page.screenshot({ path: join(SHOTS, `held-place-gallery-${device}.png`) });
       check(n("no page errors"), errors.length === 0, errors);

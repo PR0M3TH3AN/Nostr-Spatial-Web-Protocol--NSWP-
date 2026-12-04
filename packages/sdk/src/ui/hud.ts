@@ -40,7 +40,7 @@ import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } fr
 import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
-import { addViewCover } from "../view-covers.js";
+import { addViewCover, viewCovers } from "../view-covers.js";
 
 export interface Hud {
   /** The element on the page. */
@@ -2227,6 +2227,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      if (saysClear) clearInterval(saysClear);
       removeEventListener("keydown", onKey);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
@@ -2242,7 +2243,36 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // What the bar covers of the view, at its foot: the kit's own, so what the visitor holds keeps clear of it with nothing
   // for the page to pass (view-covers.ts). What comes and goes over the view (a hint, the words about what is pointed
   // at) is let be.
-  stopCover = addViewCover(() => (typeof innerHeight === "number" ? hud.bounds().filter((b) => b.y + b.height >= innerHeight - 24) : []), "bar");
+  // Only what stays: the bar itself, as `cover()` reads it. What comes and goes over the view (a line said, the words
+  // about what is pointed at) moves neither what they hold nor its buttons (BitPortal's measure, 2026-12-04: handing
+  // those in threw the blaster large into the middle of an upright phone).
+  stopCover = addViewCover(() => {
+    if (host.hidden || !barShown(controls.presence, controls.view().pad)) return [];
+    const r = bar.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
+  }, "bar");
+  // The lines said over the bar keep clear of an item's thumb buttons, and so of what is held under them, its count
+  // and its sight (the owner, 2026-12-03: "hidden behind the HUB bar"; BitPortal measured three lines said over Reload,
+  // half of Fire and the count). Where they fit beside the buttons they stay where they are; where they don't, they
+  // stand above them. Looked at a few times a second, as the buttons come and go.
+  let saysPlace = "";
+  const keepSaysClear = () => {
+    if (says.parentElement === sheet || typeof innerWidth !== "number") return;
+    const buttons = viewCovers(["buttons"]);
+    let place = "";
+    if (buttons.length) {
+      const left = Math.min(...buttons.map((b) => b.x));
+      const top = Math.min(...buttons.map((b) => b.y));
+      const from = says.getBoundingClientRect().left || 12;
+      const wide = Math.min(innerWidth * 0.8, 360);
+      // Beside them where the lines fit as they are; else above them, the whole width they have.
+      if (left - from - 8 < wide) place = `${Math.ceil(innerHeight - top + 8)}`;
+    }
+    if (place === saysPlace) return;
+    saysPlace = place;
+    says.style.bottom = place ? `${place}px` : "";
+  };
+  const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };
