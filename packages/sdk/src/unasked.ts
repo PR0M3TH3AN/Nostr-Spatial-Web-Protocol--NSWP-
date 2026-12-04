@@ -1,8 +1,11 @@
 /**
  * The one rule for an address someone else wrote, fetched with nobody's press: a door's picture in a hall, a site
  * checked for its manifest, a frame's picture in a home, a person's picture (core `publicAddressProblem`: `https`, no
- * name or password, a public name, the default port). On the builder's own machine (`isTryingHost`), a page may still
- * fetch local names and ports, as its own worlds are served there. Fetch such an address with no redirect followed.
+ * name or password, a public name, the default port). The page's own site is always allowed: an address on it (a
+ * client's own copy of a door's picture, `/previews/<hash>.webp`, or a `blob:` the page made) is one the visitor is
+ * already loading this page from, so nobody learns anything by it. On the builder's own machine (`isTryingHost`), a
+ * page may still fetch local names and ports, as its own worlds are served there. Fetch such an address with no
+ * redirect followed.
  */
 import { isTryingHost, publicAddressProblem } from "@nswp/core";
 
@@ -14,10 +17,34 @@ const pageHost = (): string => {
     return "";
   }
 };
+/** This page's own address, or "" outside a browser. */
+const pageHref = (): string => {
+  try {
+    return globalThis.location?.href ?? "";
+  } catch {
+    return "";
+  }
+};
 
-/** Whether an address someone else wrote may be fetched unasked from this page. */
-export function mayFetchUnasked(url: string, host: string = pageHost()): boolean {
-  const problem = publicAddressProblem(url);
+/**
+ * Whether an address someone else wrote may be fetched unasked from this page. It is read as the browser would fetch
+ * it, against the page's own address: one on the page's own origin may always be; anything else (a whole address, or
+ * `//name/…`, which goes to another site) is held to the public-name rule.
+ */
+export function mayFetchUnasked(url: string, host: string = pageHost(), page: string = pageHref()): boolean {
+  if (typeof url !== "string" || !url) return false;
+  let resolved: URL;
+  try {
+    resolved = page ? new URL(url, page) : new URL(url);
+  } catch {
+    return false;
+  }
+  try {
+    if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+  } catch {
+    /* a page address that isn't one: nothing is its own */
+  }
+  const problem = publicAddressProblem(resolved.href);
   if (!problem) return true;
   return problem !== "address" && !!host && isTryingHost(host);
 }

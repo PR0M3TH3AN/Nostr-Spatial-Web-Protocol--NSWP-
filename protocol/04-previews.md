@@ -43,6 +43,12 @@ A world gives a `pano` (or, if it is only a web page, a `flat`), and may give on
   world's preview from a mirror or content-addressed storage, never from the
   world's origin. A preview that exists only on the world's own site is
   fetched when the visitor opens that world's door, not before.
+- **A client's own copy is always allowed.** Where a client serves a
+  world's preview from its own site (its mirror, at an address on the
+  client's own origin), the visitor is already loading the client's page from
+  there, so fetching it tells nobody anything. Anything a client fetches
+  unasked from another site is held to an https address on a public name and
+  the default port, with no redirect followed.
 - **Ceilings are enforced by the client,** whatever the announcement claims.
 - **Consent.** A preview is content shown before the visitor chose to go
   anywhere. A client shows one unasked only for a world that reached the

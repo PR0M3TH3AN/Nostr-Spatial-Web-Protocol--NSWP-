@@ -834,3 +834,20 @@ code never hid the head accessories nobody chose. Fixed, and by your "Yes, one p
   antenna; nothing else on any head; and nothing on the heads of agents far away.
 - **Say back:** any agent with two things on its head, or with none when you are close.
 
+
+## 39. How long your phone and your Quest take to make the choir (ten minutes each; any time)
+
+The choir's parts are made on each visitor's own device, your idea of 2026-12-04, and you said your phone makes them
+with no trouble, only not in real time. Nobody has timed a phone or a headset: the only figures are this laptop's
+(all twelve singers in 199 seconds with seven workers; three sopranos with one worker in 150 seconds, 50 a singer).
+Your two times say how long a visitor waits for "we will be back in a moment", and how many workers the playground
+should use by default.
+
+- **Open** https://music.theologyinsights.org/work.html?id=hymns-doxology-old-hundredth in the device's own browser.
+  It is your own site, so the device makes the parts the way the playground will.
+- **First:** under "Saved on this device", if anything is listed for this work, press "Clear all for this work".
+- **All twelve:** under "Parts", press "Make everything" and start a stopwatch. Keep the screen on. Stop when all four
+  parts (Soprano, Alto, Tenor, Bass) say "Saved on this device".
+- **One singer's time:** press "Clear all for this work", untick Alto, Tenor and Bass, press "Make selected parts",
+  and time the sopranos alone (three singers).
+- **Say back:** the two times, which device, and whether the screen stayed on.
