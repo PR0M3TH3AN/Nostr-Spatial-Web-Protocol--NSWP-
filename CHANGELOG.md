@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.127.0
+
+- **The kit's plugin, cut for kit 0.127.0** (`plugins/bitportal-kit/`, version 0.127.0): changed since kit 0.126.0: make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Arriving still in the room, the microphone is one press away** (SDK `room-controls.ts`, `ui/model.ts` `BAR_FIRST`; protocol/02-doors.md, "Staying joined"; protocol/03-arrival.md, `mic`). A visitor who comes from another world still joined is in the open room as before, and is told their microphone is off here, with Mic beside Leave to turn it on. Mic now stands beside Leave on the bar whenever the visitor is in the room. A refresh of the page keeps the microphone as it was.
 
 - **`nswp check` fetches each file a world's signed items name, and the walk's small kit stops** (`packages/cli`, `item-files.ts`; docs/start.md step 8; docs/making-an-item.md step 3; the kit's plugin, `write-a-scene` and `make-an-item`; the stranger's walk, stage B, docs/plans/strangers-walk-1-stage-b.md, stops 7, 9 and 10). Run in a world's folder, `npm run check:live` now says, for each file in `signed/items/`, whether it answers, is sent with `Access-Control-Allow-Origin: *` and is the file signed, and fails if one isn't. `write-a-scene` says signing again is the agent's when the owner asked for the world to be made ready, as every page does. The start page says the `naddr` for "See your door" can be had before announcing (`nswp address signed/world.event.json`), and `make-item` names the template's own commands too.
