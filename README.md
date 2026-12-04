@@ -220,11 +220,20 @@ blocked-people list published as the owner's); it takes no entry and not `--new`
 exists or no relay answered.
 
 And Tessera's own release command, for the kit's plugin, published by the official key:
-`node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>]`. It takes no other
-flag, and refuses a `--version` that isn't the folder's `plugin.json`'s. It runs the `tessera` on PATH with the checked
-key in Tessera's own `TESSERA_SEC`, which Tessera reads before its configured identity, so that identity is never used.
-**It publishes, and a version can't be replaced:** it is run only at the owner's word, each time. `release:all --go`
-prints the command.
+`node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>] [--topics <a,b>]`.
+It takes no other flag, and refuses a `--version` that isn't the folder's `plugin.json`'s. `--topics` is one to eight
+topic words (lower-case letters, digits and hyphens, comma-separated), which Tessera puts on the listing. It runs the
+`tessera` on PATH with the checked key in Tessera's own `TESSERA_SEC`, which Tessera reads before its configured
+identity, so that identity is never used. **It publishes, and a version can't be replaced:** it is run only at the
+owner's word, each time. `release:all --go` prints the command.
+
+And Tessera's stack publish, for a set of plugins (a stack) drafted on this machine with `tessera stack create` and
+`stack add`, which need no key: `node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>`. It takes the slug and
+nothing else, and hands the key the same way. **It signs that draft and publishes it:** only at the owner's word.
+
+Tessera (26a6d56) hands the key on to `nak` in nak's own arguments (`nak event --sec <key>`), where any account on
+the machine can read it while nak runs. That is Tessera's to change; until it does, both Tessera commands put the key
+there for a moment.
 
 To save a key there from its nsec, he runs this himself in
 his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a

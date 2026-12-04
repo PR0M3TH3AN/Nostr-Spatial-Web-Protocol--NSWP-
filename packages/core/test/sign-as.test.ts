@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, signingArgs, tesseraArgs } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, signingArgs, stackArgs, tesseraArgs } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -71,7 +71,7 @@ describe("sign-as: which key file, checked", () => {
     expect(signingArgs(["sign-world", "w.json", "--out", "e.json"])).toEqual({ command: "sign-world", input: "w.json", flags: ["--out", "e.json"] });
     expect(signingArgs(["sign-item", "i.json", "--out-dir", "items"]).refused).toBeUndefined();
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/never publishes/);
-    expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list and tessera-release/);
+    expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list, tessera-release and tessera-stack-publish/);
     expect(signingArgs(["keygen", "k"]).refused).toMatch(/never publishes/);
     expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item/);
     expect(signingArgs(["sign-world", "w.json", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
@@ -233,9 +233,9 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
   it("takes only a plugin's folder, --version and --changelog: never --sec, never another key", () => {
     expect(tesseraArgs(["plugins/bitportal-kit", "--version", "0.116.0"])).toEqual({ command: "tessera-release", dir: "plugins/bitportal-kit", version: "0.116.0", flags: ["--version", "0.116.0"], publishes: true });
     expect(signingArgs(["tessera-release", "p", "--version", "0.116.0", "--changelog", "Two skills changed.\nOne more line."])).toMatchObject({ flags: ["--version", "0.116.0", "--changelog", "Two skills changed.\nOne more line."] });
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--sec", "ab"]).refused).toMatch(/only --version and --changelog: the key is the one keys.json names/);
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--price", "100"]).refused).toMatch(/only --version and --changelog\.$/);
-    expect(tesseraArgs(["p", "--version", "0.116.0", "--blossom"]).refused).toMatch(/only --version and --changelog/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--sec", "ab"]).refused).toMatch(/only --version, --changelog and --topics: the key is the one keys.json names/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--price", "100"]).refused).toMatch(/only --version, --changelog and --topics\.$/);
+    expect(tesseraArgs(["p", "--version", "0.116.0", "--blossom"]).refused).toMatch(/only --version, --changelog and --topics/);
     expect(tesseraArgs(["p"]).refused).toMatch(/needs --version/);
     expect(tesseraArgs(["--version", "0.116.0"]).refused).toMatch(/needs the plugin's folder/);
     expect(tesseraArgs(["p", "--version", "latest"]).refused).toMatch(/a version like 0.116.0/);
@@ -243,6 +243,17 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     expect(tesseraArgs(["p", "--version", "0.116.0", "--changelog"]).refused).toMatch(/--changelog needs a value/);
     expect(tesseraArgs(["p", "--version", "0.116.0", "--changelog", "x".repeat(2001)]).refused).toMatch(/plain text of at most 2000/);
     expect(tesseraArgs(["p", "--version", "0.116.0", "--changelog", "a\u200bb"]).refused).toMatch(/plain text/);
+  });
+
+  it("takes --topics: one to eight topic words, lower-case, comma-separated, handed on as Tessera's own", () => {
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "nswp-skill"])).toMatchObject({ flags: ["--version", "0.1.0", "--topics", "nswp-skill"] });
+    expect(tesseraArgs(["p", "--topics", "nswp-skill,agents,v2", "--version", "0.1.0", "--changelog", "First."])).toMatchObject({ flags: ["--version", "0.1.0", "--changelog", "First.", "--topics", "nswp-skill,agents,v2"] });
+    const words = Array.from({ length: 8 }, (_, i) => `t${i}`).join(",");
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", words]).refused).toBeUndefined();
+    for (const bad of [`${words},t8`, "Nswp-skill", "nswp skill", "nswp-skill, agents", ",agents", "agents,", "-agents", "a".repeat(33), "nswp_skill", "agents,,x", "a\u200bb", "--sec"]) {
+      expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", bad]).refused, bad).toMatch(bad === "--sec" ? /--topics needs a value/ : /--topics is one to eight topic words/);
+    }
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "a", "--topics", "b"]).refused).toMatch(/given twice/);
   });
 
   it("runs tessera release with the key in TESSERA_SEC alone: not in its arguments, not anyone else's, never said; its identity file untouched", () => {
@@ -295,5 +306,67 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     expect(none.status).toBe(1);
     expect(none.stderr).toMatch(/no `tessera` on PATH\. Nothing was published/);
     for (const said of [wrong.stderr, notPlugin.stderr, behind.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+  });
+});
+
+describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the checked key", () => {
+  const standIn = (o: { fails?: boolean } = {}) => {
+    const bin = mkdtempSync(join(tmpdir(), "sign-as-stack-"));
+    homes.push(bin);
+    const tool = join(bin, "tessera");
+    writeFileSync(tool, `#!${process.execPath}\nconst e = process.env;\nrequire("node:fs").writeFileSync(${JSON.stringify(join(bin, "ran.json"))}, JSON.stringify({ argv: process.argv.slice(2), TESSERA_SEC: e.TESSERA_SEC ?? null, NOSTR_SECRET_KEY: e.NOSTR_SECRET_KEY ?? null }));\nconsole.log("stand-in tessera");\nprocess.exit(${o.fails ? 3 : 0});\n`);
+    chmodSync(tool, 0o755);
+    return { bin, ran: () => (existsSync(join(bin, "ran.json")) ? JSON.parse(readFileSync(join(bin, "ran.json"), "utf8")) : null) };
+  };
+  const run = (home: string, bin: string, args: string[], env: Record<string, string> = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, ...env }, encoding: "utf8" });
+
+  it("takes only a stack's slug, and nothing after it: never --sec, never another key", () => {
+    expect(stackArgs(["first-skills"])).toEqual({ command: "tessera-stack-publish", slug: "first-skills", publishes: true });
+    expect(signingArgs(["tessera-stack-publish", "first-skills"])).toEqual({ command: "tessera-stack-publish", slug: "first-skills", publishes: true });
+    for (const bad of [[], ["--sec"], ["First-Skills"], ["first skills"], ["-first"], ["a".repeat(65)], ["../x"], ["first_skills"]]) expect(stackArgs(bad).refused, JSON.stringify(bad)).toMatch(/needs the stack's slug/);
+    expect(stackArgs(["first-skills", "--sec", "ab"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
+    expect(stackArgs(["first-skills", "--key-file", "k"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
+    expect(stackArgs(["first-skills", "--relays", "wss://x"]).refused).toMatch(/takes only the slug\.$/);
+    expect(stackArgs(["first-skills", "other"]).refused).toMatch(/takes only the slug/);
+    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, bitgate-list, tessera-release and tessera-stack-publish/);
+  });
+
+  it("runs tessera stack publish <slug> with the key in TESSERA_SEC alone: not in its arguments, not anyone else's, never said", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const tool = standIn();
+    const elsewhere = bytesToHex(secret());
+    const ran = run(home, tool.bin, [npub, "tessera-stack-publish", "first-skills"], { TESSERA_SEC: elsewhere, NOSTR_SECRET_KEY: elsewhere });
+    expect(ran.status, ran.stderr).toBe(0);
+    const hex = bytesToHex(mine);
+    expect(tool.ran()).toEqual({ argv: ["stack", "publish", "first-skills"], TESSERA_SEC: hex, NOSTR_SECRET_KEY: null });
+    expect(ran.stdout).toMatch(/Tessera published the stack first-skills, signed as npub1/);
+    for (const said of [ran.stdout, ran.stderr, JSON.stringify(tool.ran().argv)]) expect(said.includes(hex)).toBe(false);
+    const failing = standIn({ fails: true });
+    const failed = run(home, failing.bin, [npub, "tessera-stack-publish", "first-skills"]);
+    expect(failed.status).toBe(3);
+    expect(failed.stdout).not.toMatch(/Tessera published/);
+  });
+
+  it("refuses before Tessera runs: a key that isn't the npub's, anything after the slug, and no tessera", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const other = core.encodeNpub(core.getPublicKey(secret()));
+    const tool = standIn();
+    const wrongHome = homeWith([{ secret: mine, as: other }]);
+    const wrong = run(wrongHome, tool.bin, [other, "tessera-stack-publish", "first-skills"]);
+    expect([wrong.status, tool.ran()]).toEqual([1, null]);
+    expect(wrong.stderr).toMatch(/Nothing was signed/);
+    const home = homeWith([{ secret: mine }]);
+    const extra = run(home, tool.bin, [npub, "tessera-stack-publish", "first-skills", "--sec", bytesToHex(mine)]);
+    expect([extra.status, tool.ran()]).toEqual([1, null]);
+    expect(extra.stderr).toMatch(/takes only the slug/);
+    const empty = mkdtempSync(join(tmpdir(), "sign-as-nopath-"));
+    homes.push(empty);
+    const none = spawnSync(process.execPath, [SCRIPT, npub, "tessera-stack-publish", "first-skills"], { env: { HOME: home, PATH: empty }, encoding: "utf8" });
+    expect(none.status).toBe(1);
+    expect(none.stderr).toMatch(/no `tessera` on PATH\. Nothing was published/);
+    for (const said of [wrong.stderr, extra.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
   });
 });
