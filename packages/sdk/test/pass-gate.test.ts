@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRoomPass, finalizeEvent, getPublicKey } from "@nswp/core";
 import { arrival, configure } from "../src/index.js";
 import type { WorldSigner } from "../src/signer.js";
-import { hereAs, useWorldSigner } from "../src/ui/identity.js";
+import { byName, hereAs, useWorldSigner } from "../src/ui/identity.js";
 
 // Who the visitor is here, by one gate (`hereAs`; protocol/10-identity.md, "A pass from the signer"): a pass kept for
 // the tab counts only while a signer this page has (named, or handed over) is unlocked for this world and holds the
@@ -129,5 +129,34 @@ describe("the path that matters stays whole: a pass the page's own signer gave i
     const root = join(import.meta.dirname, "../../..");
     expect(readFileSync(join(root, "packages/sdk/src/engine.ts"), "utf8")).toContain("const who = hereAs();");
     expect(readFileSync(join(root, "packages/sdk/src/engine-items.ts"), "utf8")).toContain("hereAs()?.pubkey");
+  });
+});
+
+describe("on a page that names a signer, a room never took a pass its signer doesn't hold (`byName`)", () => {
+  let kept: Map<string, string>;
+  beforeEach(() => {
+    kept = new Map();
+    vi.stubGlobal("window", { sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
+    vi.stubGlobal("location", { origin: WORLD, hostname: "world.example", pathname: "/", href: `${WORLD}/` });
+    configure({ defaultAirlock: "https://portal.example/go/", defaultSigner: "https://sign.example/", trustedClients: null });
+    // A pass kept for the tab, as an arrival can carry one: made with a key no signer of the page holds.
+    const pass = finalizeEvent(buildRoomPass({ session: getPublicKey(key(22)), origin: WORLD, name: "Someone else", createdAt: now() }), key(21));
+    kept.set("nswp:pass", JSON.stringify({ pass, sessionKey: Buffer.from(key(22)).toString("hex") }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    configure({ defaultSigner: null, trustedClients: null });
+  });
+  const signer = (state: "unlocked" | "locked", pubkey: string) =>
+    ({ state, pubkey, name: "", onChange: () => () => {}, dispose: () => {}, whenAnswered: async () => {}, passWithGrant: async () => null }) as unknown as WorldSigner;
+
+  it("signed out: the room gets nothing, whatever pass was kept", async () => {
+    useWorldSigner(signer("locked", getPublicKey(key(23))));
+    expect(await byName(arrival.identity())).toBeUndefined();
+  });
+
+  it("signed in as someone else: the room gets nothing of the kept pass", async () => {
+    useWorldSigner(signer("unlocked", getPublicKey(key(23))));
+    expect(await byName(arrival.identity())).toBeUndefined();
   });
 });
