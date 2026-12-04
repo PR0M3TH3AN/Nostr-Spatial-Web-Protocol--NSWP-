@@ -61,7 +61,7 @@ Change only the lines you mean to in `world.json` and `home.json`. A tool that r
 
 In `world.json`, under `"world"`:
 
-- `url` is the https address the world will live at. The template starts with the placeholder `https://example.com/`.
+- `url` is the https address the world will live at. The template starts with the placeholder `https://example.com/`. It must be a whole site of the owner's (a free subdomain from a host will do, such as `https://my-world.pages.dev/`), never a path under a shared address (`https://name.github.io/my-world/`), where the world can't be verified. Which hosts work, and how, is in `doors-and-announcing`, step 1.
 - `d` is the world's short name: lower-case words joined by hyphens. The template starts with `my-world`.
 - `title` is its name.
 
@@ -72,7 +72,7 @@ In `world.json`, under `"world"`:
 
 Set `d` before the owner makes the key. The template names the key file after `d`.
 
-Until the owner gives an address, leave the placeholder. `npm run check` only warns about it. `npm run preview` and `npm run sign` stop on it.
+Until the owner gives an address, leave the placeholder. `npm run check` only warns about it. `npm run preview` and `npm run sign` stop on it. Never put a made-up address in its place (`.example`, `.test`): every step after it would have to be done again.
 
 The other fields under `"world"` are claims shown to visitors before they arrive. Keep them true. The values a lobby understands are in the table under "Honesty in `world.json`" in `RULES.md`. Two to take care with:
 

@@ -30,12 +30,17 @@ The commands below are written as `nswp`.
    description:
 
    ```bash
-   nswp make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items --out lantern.item.json
+   nswp make-item lantern.glb --title "Brass lantern" --host https://my-world.example/items/ --files items --out lantern.item.json
    ```
 
    - It checks the model against the kit's budget (below) and names the file
      by its SHA-256, so every copy can be checked.
-   - `--files` copies the model into the folder you serve from.
+   - `--host` is the address its files will be served from, and `--files` the
+     folder they are copied into. In a world made from the
+     [template](https://github.com/PR0M3TH3AN/nswp-world-template), that is
+     always your world's own address with `/items/` after it, and the folder
+     `items`: the template's build serves `items/` at `/items/`, open to every
+     site. Anywhere else, the folder you serve at that address.
    - What it writes is the least an item is: a name (`d`), its title, its
      model, its size, one box to bump into, and where it goes: held in
      either hand, or set down (`fits`: `place`, `hand-left`, `hand-right`). Materials named `tint:<slot>` become colours the holder can
@@ -44,8 +49,13 @@ The commands below are written as `nswp`.
      is held, it says so.
 
 3. **Its files, online.** The model, and any sounds and script, must be at
-   https addresses under the `--host` you gave. Their SHA-256 must match what
-   the description says.
+   https addresses under the `--host` you gave, sent with
+   `Access-Control-Allow-Origin: *` so that any world can fetch them. Their
+   SHA-256 must match what the description says. In a world made from the
+   template, `npm run build` puts `items/` in `dist/items/` and writes that
+   header for it, and `npm run check` fails if an item made there names a file
+   at the world's address that isn't in `dist/`. They go online when you
+   upload `dist/`: open one in a browser before you publish the item.
 
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.
@@ -68,8 +78,10 @@ The commands below are written as `nswp`.
    "Try: …", seen only by you, and one press holds it.
 
    ```bash
-   npm run try-item -- lantern.item.json --files public/items
+   npm run try-item -- lantern.item.json
    ```
+
+   It takes the files from `items/`; `--files <folder>` names another.
 
    It works only on your own machine (`createItems({ trying })`,
    [NSWP-17](../protocol/17-items.md#trying-an-item-before-it-is-published)).

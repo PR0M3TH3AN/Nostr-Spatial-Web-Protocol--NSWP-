@@ -1246,6 +1246,11 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   `controls.onMoving(fn)` is told when it changes. Lay out for it: bigger
   presses for touch, nothing on screen to press in a headset. It is the
   visitor's own, read on their page only: nothing of it is said to a room.
+  A page that makes its own controls says it, each frame:
+  `controls.setMoving(renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual")`,
+  as the template's page and ours do. Never set, `moving()` stays `"casual"`:
+  in a headset "Your look" then draws its small view as well as the body
+  beside the menu, and keys are heard as a desk's.
 - **What a visitor holds sits in one place, the kit's, in every world.** On a
   flat screen it is placed by shares of the view (`held-view.ts`, `HELD_HOLD`):
   low to the right and near, seen from behind, turned in a little, its grip
