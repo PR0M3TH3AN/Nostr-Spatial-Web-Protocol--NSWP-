@@ -45,4 +45,24 @@ describe("an address fetched unasked", () => {
     expect(mayFetchUnasked("/previews/a.webp", "", "")).toBe(false);
     expect(mayFetchUnasked("", host, page)).toBe(false);
   });
+
+  it("refuses a name or password in an address on the page's own site too, as the rule does everywhere", () => {
+    const page = "https://portal.bitblocks.network/walk/";
+    const host = "portal.bitblocks.network";
+    expect(mayFetchUnasked("https://user@portal.bitblocks.network/a.webp", host, page)).toBe(false);
+    expect(mayFetchUnasked("https://user:pass@portal.bitblocks.network/a.webp", host, page)).toBe(false);
+    expect(mayFetchUnasked("//user@portal.bitblocks.network/a.webp", host, page)).toBe(false);
+    expect(mayFetchUnasked("https://portal.bitblocks.network/a.webp", host, page)).toBe(true);
+  });
+
+  it("reads a relative address against the document's base, as the fetch does, and judges where it lands", () => {
+    const page = "https://portal.bitblocks.network/walk/";
+    const host = "portal.bitblocks.network";
+    // A <base> on the page's own site: its own still.
+    expect(mayFetchUnasked("previews/a.webp", host, page, "https://portal.bitblocks.network/elsewhere/")).toBe(true);
+    // A <base> on another site sends a relative address there: held to the rule.
+    expect(mayFetchUnasked("/previews/a.webp", host, page, "https://box.local/")).toBe(false);
+    expect(mayFetchUnasked("/previews/a.webp", host, page, "https://pictures.example/")).toBe(true);
+    expect(mayFetchUnasked("/previews/a.webp", host, page, "https://pictures.example:8443/")).toBe(false);
+  });
 });

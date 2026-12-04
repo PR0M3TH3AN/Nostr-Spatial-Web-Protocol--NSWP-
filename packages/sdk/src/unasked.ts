@@ -27,20 +27,34 @@ const pageHref = (): string => {
 };
 
 /**
- * Whether an address someone else wrote may be fetched unasked from this page. It is read as the browser would fetch
- * it, against the page's own address: one on the page's own origin may always be; anything else (a whole address, or
- * `//name/…`, which goes to another site) is held to the public-name rule.
+ * Where the browser reads a relative address against: the document's base address (a page's `<base>`, where it sets
+ * one), or the page's own address where there is no document.
  */
-export function mayFetchUnasked(url: string, host: string = pageHost(), page: string = pageHref()): boolean {
+const pageBase = (): string => {
+  try {
+    return globalThis.document?.baseURI || pageHref();
+  } catch {
+    return pageHref();
+  }
+};
+
+/**
+ * Whether an address someone else wrote may be fetched unasked from this page. It is read as the browser would fetch
+ * it, against the document's base address (`base`): one that lands on the page's own origin (`page`'s) may always be,
+ * unless it names a user or password; anything else (a whole address, `//name/…`, or a relative one where a `<base>`
+ * points at another site) is held to the public-name rule.
+ */
+export function mayFetchUnasked(url: string, host: string = pageHost(), page: string = pageHref(), base: string = page ? pageBase() || page : ""): boolean {
   if (typeof url !== "string" || !url) return false;
   let resolved: URL;
   try {
-    resolved = page ? new URL(url, page) : new URL(url);
+    resolved = base ? new URL(url, base) : new URL(url);
   } catch {
     return false;
   }
   try {
-    if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return true;
+    // The page's own site, with no name or password in the address: the rule's "no name or password" holds here too.
+    if (page && resolved.origin !== "null" && resolved.origin === new URL(page).origin) return !resolved.username && !resolved.password;
   } catch {
     /* a page address that isn't one: nothing is its own */
   }
