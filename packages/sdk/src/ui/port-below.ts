@@ -38,16 +38,25 @@ const BAR_MOST = 6;
 
 const iconOf = (name: string | undefined): IconName | null => (name && Object.prototype.hasOwnProperty.call(ICONS, name) ? (name as IconName) : null);
 
+/**
+ * The id of a world's microphone row (the kit's room controls): the one row a press on which may lend the frame the
+ * microphone (protocol/02-doors.md, "Staying joined"). Drawn in this client's own words and icon, whatever the world
+ * calls it, so that what the visitor pressed is what it says: a world can't dress another row as it, or it as another.
+ */
+export const MIC_ROW = "room-mic";
+/** How long after the visitor pressed the world's microphone row its asking for the microphone is taken as that press. */
+export const MIC_PRESS_MS = 3000;
+
 const itemOf = (row: MenuRow, sent?: unknown, from?: string): UiItemView => ({
   ...(from ? { from } : {}),
   id: `${WORLDS}${row.id}`,
-  label: row.label,
-  icon: iconOf(row.icon),
+  label: row.id === MIC_ROW ? (row.on ? "Turn microphone off" : "Turn microphone on") : row.label,
+  icon: row.id === MIC_ROW ? (row.on ? "mic" : "micOff") : iconOf(row.icon),
   on: row.on ?? null,
-  tone: row.tone ?? "normal",
+  tone: row.id === MIC_ROW ? "normal" : (row.tone ?? "normal"),
   key: "",
-  short: row.short ?? row.label,
-  kind: row.kind,
+  short: row.id === MIC_ROW ? "Mic" : (row.short ?? row.label),
+  kind: row.id === MIC_ROW ? "button" : row.kind,
   ...(row.kind === "copy" ? { copy: row.copy ?? "" } : {}),
   ...(row.kind === "file" ? { accept: row.accept ?? [] } : {}),
   color: row.color ?? "",
@@ -493,6 +502,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   const SHOW_REST_MS = 2000;
   const SHOW_REST_MOST_MS = 60_000;
   let pressedAt = -Infinity;
+  /** When the visitor last pressed the world's microphone row in this page's menu or bar (`MIC_ROW`). */
+  let micPressedAt = -Infinity;
   let showRestUntil = -Infinity;
   let showStrikes = 0;
   let broughtByShow = false;
@@ -528,14 +539,22 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     broughtByShow = false;
   };
 
-  /** The answer to a world asking for the microphone (`mic` in the options). The activation is read before anything waits. */
+  /**
+   * The answer to a world asking for the microphone (`mic` in the options). Lent only for a press this page saw itself:
+   * the visitor's own press on the world's microphone row in this page's menu or bar, a moment ago, and this page still
+   * active from it. A press anywhere in the frame makes this page active too, so activation alone would let a world ask
+   * after any press of the visitor's (a step, a door) and be lent the microphone. A press in the world's own console
+   * (in a headset, where the world draws everything) isn't seen here, and is answered `no`. One press lends once.
+   */
   const micAnswer = async (): Promise<"yours" | "again" | "no"> => {
     const lender = opts.mic;
     if (!lender) return "no";
     try {
       if (lender.lent()) return "yours";
+      const pressedMic = now() - micPressedAt <= MIC_PRESS_MS;
       const active = opts.activation ? opts.activation() : (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive === true;
-      if (!active) return "no";
+      if (!pressedMic || !active) return "no";
+      micPressedAt = -Infinity;
       await lender.lend();
       return "again";
     } catch {
@@ -793,6 +812,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       }
       controls.signal("press");
       pressed();
+      // The visitor's own press, here, on the world's microphone row: the one thing that may lend the frame the
+      // microphone, for a moment (`micAnswer`).
+      if (row.id === MIC_ROW) micPressedAt = now();
       say({ press: row.id, ...(row.kind === "field" && typed !== undefined ? { field: typed.slice(0, MENU_LIMITS.field) } : {}) });
       return true;
     },

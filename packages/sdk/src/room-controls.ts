@@ -1054,7 +1054,9 @@ export function addRoomControls(
             return;
           }
           if (answer === "no") {
-            tell("Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
+            // In a headset this page draws the console, and the page above can't see a press on it, so it lends
+            // nothing for one: the way is its own menu, out of the headset for a moment.
+            tell(opts.presenting?.() ? "Your microphone is off here: the page this place is shown in lends it from its own menu. Leave VR for a moment and turn it on there." : "Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
             return refresh();
           }
         }

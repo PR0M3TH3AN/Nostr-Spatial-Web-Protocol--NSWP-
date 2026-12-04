@@ -11,6 +11,10 @@
 //      count as presses, and so does Playwright's routing of a WebSocket each time a page opens one (found here: the
 //      Gallery's relays made the client page active every ten seconds with nothing pressed). So in U nothing is called
 //      into either page until the answer is in, and no relay is routed: the room isn't needed to ask;
+//   O. the same, with a press on something else: the visitor presses inside the world (a raw mouse press on its view,
+//      a step), and the world asks for the microphone in that same moment, as a world that wanted it would; the client
+//      page is active from that press, and still answers `no`, and lends nothing: it lends only for its own press on
+//      the microphone row (ui/port-below.ts, `MIC_ROW`);
 //   T. a stranger's world: a world made from the template, as built with this checkout's kit vendored in it, under the
 //      stand-in client served as the portal it names: a real press lends it, and it is on after the world loads again.
 // What is real: the worlds as built, their rules, the kit in them, a real Chrome and its made-up microphone. Stand-ins:
@@ -53,14 +57,14 @@ const check = (name, ok, got) => {
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
-const visit = async (name, { press, stranger = false }) => {
+const visit = async (name, { press, other = false, stranger = false }) => {
   const client = stranger ? PORTAL : CLIENT;
   const world = stranger ? STRANGER : WORLD;
   const dist = stranger ? TDIST : DIST;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
   // In the world's frame only: what its client answers about the microphone, and, for U, the world asking on its own,
   // long after the trial last touched the page (a browser's activation lasts some 5 s). Nothing here presses anything.
-  await ctx.addInitScript(({ world, watch, unpressed }) => {
+  await ctx.addInitScript(({ world, watch, unpressed, onPress }) => {
     window.__nswpTrial = {};
     if (watch) {
       const where = window.parent === window ? "client" : location.host;
@@ -73,6 +77,8 @@ const visit = async (name, { press, stranger = false }) => {
     addEventListener("message", (e) => {
       if (e.source === window.parent && e.data?.nswp === "menu" && typeof e.data.mic === "string") window.__micHeard.push(e.data.mic);
     });
+    // O: the world asks the moment the visitor presses anything in it.
+    if (onPress) addEventListener("pointerdown", (e) => e.isTrusted && window.parent.postMessage({ nswp: "menu", mic: "wanted" }, "*"), true);
     // U: the world asks on its own, 6 s after it is up, found from inside the frame.
     if (unpressed) {
       const up = setInterval(() => {
@@ -81,7 +87,7 @@ const visit = async (name, { press, stranger = false }) => {
         setTimeout(() => window.parent.postMessage({ nswp: "menu", mic: "wanted" }, "*"), 6000);
       }, 250);
     }
-  }, { world, watch: !!process.env.TRIAL_LOG, unpressed: !press });
+  }, { world, watch: !!process.env.TRIAL_LOG, unpressed: !press && !other, onPress: !!other });
   if (press) await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -107,6 +113,9 @@ const visit = async (name, { press, stranger = false }) => {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   page.on("console", (m) => /microphone/i.test(m.text()) && m.type() === "error" && refused.push(m.text().slice(0, 200)));
   const log = [];
+  // What the client page was when each ask came: active or not (the init script's line, from the client page).
+  const asks = [];
+  page.on("console", (m) => m.text().startsWith("trial: wanted") && asks.push(m.text().replace(/^trial: /, "")));
   if (process.env.TRIAL_LOG) {
     page.on("console", (m) => log.push(`${m.type()}: ${m.text().slice(0, 160)}`));
     page.on("framenavigated", (f) => log.push(`navigated: ${f.url().slice(0, 80)}`));
@@ -116,7 +125,14 @@ const visit = async (name, { press, stranger = false }) => {
   // In the room, from the client's side: what the world tells its menu.
   const room = () => page.evaluate(() => window.__client?.below?.world?.state?.room ?? null).catch(() => null);
   // U: nothing touched until the world has asked and been answered.
-  if (!press) await page.waitForTimeout(40000);
+  if (!press && !other) await page.waitForTimeout(40000);
+  // O: once the world is up, a raw press on its view (a step), and the world asks in that moment.
+  if (other) {
+    for (let i = 0; i < 200 && !(await worldFrame()?.evaluate(() => window.__nswpTest?.state?.ready === true).catch(() => false)); i++) await page.waitForTimeout(300);
+    await page.waitForTimeout(6000);
+    await page.mouse.click(500, 330);
+    await page.waitForTimeout(4000);
+  }
   let joined = null;
   for (let i = 0; i < 400 && press && !joined?.joined; i++) {
     joined = await room();
@@ -165,23 +181,25 @@ const visit = async (name, { press, stranger = false }) => {
   const said = await page.evaluate(() => window.__client?.below?.world?.sections?.find((s) => s.id === "room")?.note ?? null).catch(() => null);
   const allowAfter = await page.evaluate(() => document.getElementById("view").getAttribute("allow"));
   await ctx.close();
-  return { name, joined: !!joined?.joined, mic: after?.mic ?? null, said, heard, nav, loads: loads.length, before, stood, allowAfter, refused, errors, ...(log.length ? { log } : {}) };
+  return { name, joined: !!joined?.joined, mic: after?.mic ?? null, said, heard, nav, loads: loads.length, before, stood, allowAfter, asks, refused, errors, ...(log.length ? { log } : {}) };
 };
 
-const only = process.env.TRIAL_ONLY ?? "PUT";
+const only = process.env.TRIAL_ONLY ?? "PUOT";
 const skipped = (name) => ({ name, skipped: true, errors: [], refused: [] });
 const P = only.includes("P") ? await visit("P, a press, the Gallery", { press: true }) : skipped("P");
 const U = only.includes("U") ? await visit("U, no press, the Gallery", { press: false }) : skipped("U");
+const O = only.includes("O") ? await visit("O, a press on something else, the Gallery", { press: false, other: true }) : skipped("O");
 const T = !only.includes("T") ? skipped("T") : await visit("T, a press, a stranger's world", { press: true, stranger: true });
-results.visits = [P, U, T];
+results.visits = [P, U, O, T];
 const near = (a, b) => a !== null && b !== null && Math.abs(a - b) < 0.75;
 check("P: a press lends it: the world loads again once, in the room with the microphone on, and says so", P.joined && P.mic === true && P.nav === "reload" && P.loads === 2 && /microphone; *microphone \*|microphone \*/.test(P.allowAfter ?? "") && /Your microphone is on\./.test(P.said ?? ""), P);
 const moved = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) > 0.75;
 check("P: where they stood is kept through the load", P.stood?.stood === true && moved(P.before?.start, P.before?.walked) && near(P.stood?.kept?.x ?? null, P.before?.walked?.x ?? null) && near(P.stood?.kept?.z ?? null, P.before?.walked?.z ?? null), P);
 check("P: the browser never refused the world a microphone", P.refused.length === 0, P.refused);
 check("U: the world asking unpressed is answered no, and nothing is lent", JSON.stringify(U.heard) === '["no"]' && U.loads === 1 && !/microphone/.test(U.allowAfter ?? ""), U);
+check("O: a press on something else, the world asking in that moment, is answered no, and nothing is lent, the client active from the press", JSON.stringify(O.heard) === '["no"]' && O.loads === 1 && !/microphone/.test(O.allowAfter ?? "") && O.asks?.length === 1 && /active true/.test(O.asks[0]), O);
 check("T: a stranger's world: a press lends it, and it is on after the world loads again", T.joined && T.mic === true && T.loads === 2 && /Your microphone is on\./.test(T.said ?? ""), T);
-check("no page errors", [P, U, T].every((v) => v.errors.length === 0), [P, U, T].map((v) => v.errors));
+check("no page errors", [P, U, O, T].every((v) => v.errors.length === 0), [P, U, O, T].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {

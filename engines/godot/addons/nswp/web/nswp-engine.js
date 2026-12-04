@@ -69633,7 +69633,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               return;
             }
             if (answer === "no") {
-              tell2("Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
+              tell2(opts.presenting?.() ? "Your microphone is off here: the page this place is shown in lends it from its own menu. Leave VR for a moment and turn it on there." : "Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
               return refresh();
             }
           }

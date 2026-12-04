@@ -106,7 +106,9 @@ describe("the microphone row in a client's frame that may not have lent it", () 
     expect(row).toMatch(/if \(answer === "again"\) \{\n\s*reloadingForMic = true;\n\s*remember\(\);/);
     expect(row.indexOf("location.reload()")).toBeGreaterThan(row.indexOf("reloadingForMic = true"));
     expect(row.indexOf("location.reload()")).toBeLessThan(row.indexOf("await microphone()"));
-    expect(row).toMatch(/if \(answer === "no"\) \{\n\s*tell\("Your microphone is off here: the page this place is shown in didn't lend it\./);
+    // On no: where to turn it on, and in a headset, that the page above can't see a press on this page's console.
+    expect(row).toMatch(/Your microphone is off here: the page this place is shown in didn't lend it\. Turn it on there, in its own menu\./);
+    expect(row).toMatch(/opts\.presenting\?\.\(\) \? "Your microphone is off here: the page this place is shown in lends it from its own menu\. Leave VR for a moment and turn it on there\."/);
     expect(src).toMatch(/if \(reloadingForMic\) sessionStorage\.setItem\(JOINED_KEY\(\), "mic"\);/);
   });
 });
