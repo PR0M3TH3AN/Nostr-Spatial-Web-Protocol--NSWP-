@@ -32,6 +32,7 @@ import { createRoomBus, type RoomBus } from "./room-echo.js";
 import {
   ambiencePlan,
   CUES,
+  createHolds,
   DRY_CUES,
   JUMP_STEPS,
   cleanKit,
@@ -166,8 +167,16 @@ export interface Sounds {
    * Only the place's own music: the hum, and music shared by people nearby, are left as they are.
    */
   stepBack(on: boolean): void;
-  /** Whether the place's music is stepped back for music playing elsewhere. For tests. */
+  /**
+   * Step the place's music back to a tenth for a reason of your own (a performance, a speech, a film on a panel), and
+   * have it back by calling what this returns. Held by reason and counted: the music comes up again only when every
+   * holder has let go, `stepBack(true)` included, so two never undo each other. Letting go twice does nothing.
+   */
+  holdBack(reason: string): () => void;
+  /** Whether the place's music is stepped back, by anyone. For tests. */
   readonly steppedBack: boolean;
+  /** Why the place's music is stepped back, one entry for each holder now (`stepBack` is "music elsewhere"). For tests. */
+  readonly heldBackBy: string[];
   /** Be told when a volume or the jukebox changed. Called once at the start. */
   onChange(fn: (levels: SoundLevels) => void): () => void;
   /** What the place's music is: the world's own, the kit's recorded default, the one made in the browser, or none. */
@@ -314,8 +323,11 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       }
     }
   };
-  /** The visitor's own music is playing in another page (`stepBack`). */
-  let elsewhere = false;
+  /**
+   * Who holds the place's music back now, each by its own token and reason: the visitor's own music in another page
+   * (`stepBack`), and whatever a world holds it back for (`holdBack`). Back up only when none is left.
+   */
+  const holds = createHolds(() => apply());
   const juke = { audio: null as HTMLAudioElement | null, url: "", current: null as Song | null, playing: false, tap: null as MediaStreamAudioDestinationNode | null };
   const apply = () => {
     const t = ctx.currentTime;
@@ -325,7 +337,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     ui.gain.setTargetAtTime(levels.effects, t, 0.05);
     room.setHeard(levels.echo);
     // The place's music steps back while the visitor's own plays: here, or in their client's page above.
-    placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || elsewhere ? 0.1 : 1), t, 0.4);
+    placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || holds.held ? 0.1 : 1), t, 0.4);
     ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
     humGain.gain.setTargetAtTime(levels.hum ? 1 : 0, t, 0.3);
   };
@@ -924,13 +936,13 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     nextPiece() {
       return pieces?.next() ?? false;
     },
-    stepBack(on) {
-      if (on === elsewhere) return;
-      elsewhere = on;
-      apply();
-    },
+    stepBack: (on) => holds.set("music elsewhere", on),
+    holdBack: (reason) => holds.hold(reason),
     get steppedBack() {
-      return elsewhere;
+      return holds.held;
+    },
+    get heldBackBy() {
+      return holds.reasons;
     },
     get hasHum() {
       return !!humAddress;

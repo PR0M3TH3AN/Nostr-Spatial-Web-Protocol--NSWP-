@@ -2440,9 +2440,13 @@ export function createPresence(d: PresenceOptions): Presence {
         a.root.visible = !hiddenAll;
         // Their footsteps: how far they went along the floor this frame. Seated, a jump or an arrival (more than a
         // stride and a half at once), or slower than walking: not walking, and the count starts again.
+        // Kept in the one object each person has, written over each frame: a hall of sixty makes none new.
         const was = a.stepWas;
         const moved = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
-        a.stepWas = { x: a.head.position.x, z: a.head.position.z };
+        if (was) {
+          was.x = a.head.position.x;
+          was.z = a.head.position.z;
+        } else a.stepWas = { x: a.head.position.x, z: a.head.position.z };
         if (!was || dt <= 0 || a.member.size?.sitting || moved > STRIDE * 1.5 || moved / dt < OTHERS_STEPS.pace) {
           a.walkingFor = 0;
           a.walked = 0;

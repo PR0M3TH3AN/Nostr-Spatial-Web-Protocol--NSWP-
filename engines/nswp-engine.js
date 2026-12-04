@@ -17633,6 +17633,33 @@ ${e.o.says}`;
     const there = heardFrom(place);
     return { gain: Math.round(step.gain * there.gain * 1e3) / 1e3, rate: step.rate, cutoff: Math.min(step.cutoff, there.cutoff), pan: there.pan };
   }
+  function createHolds(changed = () => {
+  }) {
+    const holders = /* @__PURE__ */ new Map();
+    return {
+      set(name, on3) {
+        const key = `set:${name}`;
+        if (on3 === holders.has(key)) return;
+        if (on3) holders.set(key, name);
+        else holders.delete(key);
+        changed();
+      },
+      hold(reason) {
+        const token = Symbol(reason);
+        holders.set(token, String(reason).slice(0, 60) || "held");
+        changed();
+        return () => {
+          if (holders.delete(token)) changed();
+        };
+      },
+      get held() {
+        return holders.size > 0;
+      },
+      get reasons() {
+        return [...holders.values()];
+      }
+    };
+  }
   function nextVariant(count3, last, random = Math.random) {
     if (count3 <= 1) return 0;
     if (last < 0 || last >= count3) return Math.min(count3 - 1, Math.floor(random() * count3));
@@ -17853,7 +17880,7 @@ ${e.o.says}`;
         }
       }
     };
-    let elsewhere = false;
+    const holds2 = createHolds(() => apply());
     const juke = { audio: null, url: "", current: null, playing: false, tap: null };
     const apply = () => {
       const t = ctx.currentTime;
@@ -17862,7 +17889,7 @@ ${e.o.says}`;
       effects.gain.setTargetAtTime(levels.effects, t, 0.05);
       ui.gain.setTargetAtTime(levels.effects, t, 0.05);
       room3.setHeard(levels.echo);
-      placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || elsewhere ? 0.1 : 1), t, 0.4);
+      placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || holds2.held ? 0.1 : 1), t, 0.4);
       ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
       humGain.gain.setTargetAtTime(levels.hum ? 1 : 0, t, 0.3);
     };
@@ -18405,13 +18432,13 @@ ${e.o.says}`;
       nextPiece() {
         return pieces?.next() ?? false;
       },
-      stepBack(on3) {
-        if (on3 === elsewhere) return;
-        elsewhere = on3;
-        apply();
-      },
+      stepBack: (on3) => holds2.set("music elsewhere", on3),
+      holdBack: (reason) => holds2.hold(reason),
       get steppedBack() {
-        return elsewhere;
+        return holds2.held;
+      },
+      get heldBackBy() {
+        return holds2.reasons;
       },
       get hasHum() {
         return !!humAddress;
@@ -61669,7 +61696,10 @@ if (fuv.x <= 1.0) {
           a.root.visible = !hiddenAll;
           const was = a.stepWas;
           const moved2 = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
-          a.stepWas = { x: a.head.position.x, z: a.head.position.z };
+          if (was) {
+            was.x = a.head.position.x;
+            was.z = a.head.position.z;
+          } else a.stepWas = { x: a.head.position.x, z: a.head.position.z };
           if (!was || dt <= 0 || a.member.size?.sitting || moved2 > STRIDE * 1.5 || moved2 / dt < OTHERS_STEPS.pace) {
             a.walkingFor = 0;
             a.walked = 0;

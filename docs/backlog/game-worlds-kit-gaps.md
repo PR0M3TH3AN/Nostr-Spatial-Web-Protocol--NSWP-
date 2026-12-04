@@ -419,6 +419,10 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
 6. **The template lags:** its README still says "play" is "the same today" as "allowed"; its page does not make the
    touch pad or crouch, though `template-parity` has had them written down since 2026-12-02; and
    `/.well-known/nswp/skills/` is served without the open header that lets another site's page read signed notes.
+   And (the orchestrator, reading NSWP 1156): the template's page hands presence the sounds only where items are on
+   (`src/plumbing/boot.ts`, `sounds` inside the `itemsRule === "none" ? {} : { … }` spread), so a template world with
+   items off hears nobody's steps, and its room's voices aren't placed in the room's echo. When the template takes the
+   next release in, pass `sounds` to `createPresence` always, and say so in that PR.
 7. **Other people's footsteps** (the orchestrator, of the cathedral's echo: "A hall where you hear only your own steps
    is half a hall, and it is true of every room, not only this one"). The kit makes no sound for anyone else walking.
    Wanted: presence plays a step from where each walking person is, through the room's bus so it rings where the place
