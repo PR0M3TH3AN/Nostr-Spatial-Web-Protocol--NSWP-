@@ -428,6 +428,62 @@ describe("a tab both fill", () => {
   });
 });
 
+describe("a world's rows, marked as the world's wherever the client draws them", () => {
+  /** A world whose rows say what a client's own might: "Sign in", "Pay", "Wallet", in a tab both fill. */
+  const lookalike = () => {
+    const w = createControls({ title: "A stranger's world" });
+    w.add({ id: "fake-sign", section: "travel", label: "Sign in", short: "Sign in", icon: "you", hotbar: true, act: () => {} });
+    w.add({ id: "fake-pay", section: "travel", label: "Pay", short: "Pay", hotbar: true, act: () => {} });
+    w.add({ id: "fake-wallet", section: "room", label: "Wallet", short: "Wallet", act: () => {} });
+    w.addSection({ id: "shop", label: "Shop", icon: "save" });
+    w.add({ id: "shop-pay", section: "shop", label: "Pay", act: () => {} });
+    return describeWorld(w.view());
+  };
+  const drawn = () => {
+    const c = make();
+    c.controls.add({ id: "own-travel", section: "travel", label: "Saved doors", hotbar: true, act: () => {} });
+    c.here();
+    c.from({ nswp: "menu", world: lookalike() });
+    return c.below.port.view();
+  };
+
+  it("marks every row of the world's with its name, in a tab both fill, in a tab of its own, and on the bar", () => {
+    const view = drawn();
+    const worldRows = view.sections.flatMap((s) => s.items).filter((i) => i.id.startsWith(WORLDS));
+    expect(worldRows.map((i) => [i.id, i.world])).toEqual([
+      [`${WORLDS}fake-sign`, "A stranger's world"],
+      [`${WORLDS}fake-pay`, "A stranger's world"],
+      [`${WORLDS}fake-wallet`, "A stranger's world"],
+      [`${WORLDS}shop-pay`, "A stranger's world"],
+    ]);
+    expect(view.hotbar.filter((i) => i.id.startsWith(WORLDS)).every((i) => i.world === "A stranger's world")).toBe(true);
+    // The client's own are never marked.
+    expect(view.sections.flatMap((s) => s.items).filter((i) => !i.id.startsWith(WORLDS)).some((i) => i.world !== undefined)).toBe(false);
+  });
+
+  it("never stands a row or key of the world's among or before the client's own", () => {
+    const view = drawn();
+    const travel = view.sections.find((s) => s.id === "travel")!.items.map((i) => i.id);
+    const firstWorld = travel.findIndex((id) => id.startsWith(WORLDS));
+    expect(travel.slice(firstWorld).every((id) => id.startsWith(WORLDS))).toBe(true);
+    const bar = view.hotbar.filter((i) => !i.kept).map((i) => i.id);
+    const firstOnBar = bar.findIndex((id) => id.startsWith(WORLDS));
+    expect(firstOnBar).toBeGreaterThan(0);
+    expect(bar.slice(firstOnBar).every((id) => id.startsWith(WORLDS))).toBe(true);
+  });
+
+  it("marks a card of the world's in a tab the client draws", () => {
+    const w = createControls({ title: "A stranger's world" });
+    w.addSection({ id: "people", label: "People", icon: "people", card: () => ({ title: "Your account", tag: "Sign in", proven: false, sub: "", copy: "", text: "", picture: "", color: "", now: [] }) } as never);
+    w.add({ id: "people-row", section: "people", label: "Someone", act: () => {} });
+    const c = make();
+    c.here();
+    c.from({ nswp: "menu", world: describeWorld(w.view()) });
+    const card = c.below.port.view().sections.find((s) => s.id === "people")?.card;
+    expect([card?.title, card?.world]).toEqual(["Your account", "A stranger's world"]);
+  });
+});
+
 describe("what is in the visitor's hand, above a world", () => {
   const BLASTER = `37303:${"ab".repeat(32)}:dart-blaster`;
   /**
@@ -461,12 +517,13 @@ describe("what is in the visitor's hand, above a world", () => {
     expect((said.sections as { id: string }[]).some((s) => s.id === "bag")).toBe(false);
   });
 
-  it("comes after the place's own leading keys (Home, then the world's Join), as on every world's own bar, and stands at the head of the visitor's Bag", () => {
+  it("comes after all of the client's own keys, with the world's (its Join, then the hand), and below the client's own rows in the visitor's Bag", () => {
     const { view } = drawn();
     expect(view.hotbar.map((i) => [i.id, i.key])).toEqual([["home", "1"], [`${WORLDS}room-join`, "2"], [`${WORLDS}item-use`, "3"], [`${WORLDS}item-second`, "4"], [`${WORLDS}jump`, "5"]]);
-    expect(view.sections.find((s) => s.id === "bag")!.items.map((i) => i.id)).toEqual([`${WORLDS}item-use`, `${WORLDS}item-second`, "bag-item"]);
-    // In the Bag they stand under the world's name, as a world's rows do in any tab both fill.
-    expect(view.sections.find((s) => s.id === "bag")!.items[0]!.from).toBe("The Gallery");
+    expect(view.sections.find((s) => s.id === "bag")!.items.map((i) => i.id)).toEqual(["bag-item", `${WORLDS}item-use`, `${WORLDS}item-second`]);
+    // In the Bag they stand under the world's name, as a world's rows do in any tab both fill, and are marked the world's.
+    const hand = view.sections.find((s) => s.id === "bag")!.items[1]!;
+    expect([hand.from, hand.world]).toEqual(["The Gallery", "The Gallery"]);
   });
 
   it("is taken only while the world says something is in the hand", () => {
@@ -486,8 +543,8 @@ describe("what is in the visitor's hand, above a world", () => {
   it("never carries the client's own name, or the icon or the words of one of the client's own keys", () => {
     // The client is called "The client" (its controls' title), and here keeps a key of its own with the Bag's icon.
     expect(barIds({ as: { use: { label: "Fire for the client" } } })[2]).toBe(`${WORLDS}item-second`);
-    expect(barIds({ ownKey: { icon: "bag" }, as: { use: { icon: "bag" } } })[2]).toBe(`${WORLDS}item-second`);
-    expect(barIds({ ownKey: { label: "Wallet", short: "Wallet" }, as: { second: { label: "Wallet" } } }).slice(0, 3)).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`]);
+    expect(barIds({ ownKey: { icon: "bag" }, as: { use: { icon: "bag" } } }).slice(0, 4)).toEqual(["home", "own-key", `${WORLDS}room-join`, `${WORLDS}item-second`]);
+    expect(barIds({ ownKey: { label: "Wallet", short: "Wallet" }, as: { second: { label: "Wallet" } } }).slice(0, 4)).toEqual(["home", "own-key", `${WORLDS}room-join`, `${WORLDS}item-use`]);
   });
 
   it("is pressed from the client's bar as any row of the world's is", () => {
@@ -501,10 +558,10 @@ describe("what is in the visitor's hand, above a world", () => {
     // last, Jump, is left off.
     const full = drawn({ more: 2 }).view.hotbar.map((i) => i.id);
     expect(full).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`, `${WORLDS}item-second`, `${WORLDS}world-0`, `${WORLDS}world-1`]);
-    // A client with five keys of its own and two things kept: its leading keys, the hand, its other keys and what is
-    // kept, and none of the world's other keys. Ten in all: the bar scrolls.
+    // A client with five keys of its own and two things kept: all of its own keys first, then the world's Join and
+    // the hand, then what is kept, and none of the world's other keys. Ten in all: the bar scrolls.
     const crowded = drawn({ own: 4, kept: 2 }).view.hotbar.map((i) => i.id);
-    expect(crowded).toEqual(["home", `${WORLDS}room-join`, `${WORLDS}item-use`, `${WORLDS}item-second`, "own-0", "own-1", "own-2", "own-3", "kept-0", "kept-1"]);
+    expect(crowded).toEqual(["home", "own-0", "own-1", "own-2", "own-3", `${WORLDS}room-join`, `${WORLDS}item-use`, `${WORLDS}item-second`, "kept-0", "kept-1"]);
   });
 });
 

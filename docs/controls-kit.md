@@ -128,6 +128,13 @@ says it with `portBelow(frame, { look: (place) => ({ look, avatar }) })`, or
 `{ look: null }` for plain, or undefined to say nothing. The banner is on the
 visitor's pass, and is there wherever the pass is.
 
+**A world's rows, marked as the world's** (protocol/02-doors.md, "The client has the menu"): where a client draws the
+menu over a world (`portBelow`, `mergeView`), every row and key the world described carries `world`, its name, and the
+menu draws it in a look of its own (a broken edge, its name in italics on the bar) and says the name with its words to a
+screen reader ("Pay, from the Gallery"): in a tab both fill, a tab of the world's own, on the bar, in hand, and on a
+card. The client's own keys come first on the bar and the world's after them behind a line; in the Bag, what is in hand
+comes after the client's own rows. Nothing to add in a world: its rows are marked by whoever draws them.
+
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
 `addCameraControls` adds it.

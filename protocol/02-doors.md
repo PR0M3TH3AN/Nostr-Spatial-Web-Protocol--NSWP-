@@ -747,6 +747,18 @@ the world's name, in every tab but one of the world's own, where the name
 is on the tab. Nobody reading a client's menu should be able to take a
 world's sentence for the client's.
 
+And every row of a world's is marked as the world's, wherever the client
+draws it: in a tab both fill, in a tab of the world's own, on the bar, in
+the visitor's Bag (what is in hand) and on a card. It is drawn in a look of
+its own, apart from the client's rows, and says the world's name to a
+screen reader with its words ("Pay, from the Gallery"). A world's rows and
+keys never stand among or before the client's own: on the bar, all of the
+client's keys come first and the world's after them, behind a line; in the
+Bag, what is in hand comes after the client's rows. A world may name a row
+anything (its own "Pay" for its shop, or a "Wallet" in a game): it is
+plainly the world's. The client's own sign-in, and anything of its own
+that pays or holds money, stand only in its own rows, in its own words.
+
 - **Sound.** The volumes, "all sound", the switch for a place's hum and
   the visitor's own music are the client's. A world adds what is its own:
   the piece it is playing, and the way on to its next. It says whether

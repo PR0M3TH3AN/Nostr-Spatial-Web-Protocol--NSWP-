@@ -52,8 +52,9 @@ export const MIC_PRESS_MS = 3000;
  * wasn't lent it can't have it on, so its microphone row is drawn off whatever it says (`on` is the world's word, and a
  * row reading "Turn microphone off" whose press lends it would turn it on against what the visitor meant).
  */
-const itemOf = (row: MenuRow, sent?: unknown, from?: string, micLent = true): UiItemView => ({
+const itemOf = (row: MenuRow, sent?: unknown, from?: string, micLent = true, world?: string): UiItemView => ({
   ...(from ? { from } : {}),
+  ...(world ? { world } : {}),
   id: `${WORLDS}${row.id}`,
   label: row.id === MIC_ROW ? (row.on && micLent ? "Turn microphone off" : "Turn microphone on") : row.label,
   icon: row.id === MIC_ROW ? (row.on && micLent ? "mic" : "micOff") : iconOf(row.icon),
@@ -119,10 +120,11 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     const standard = standardTab(said.id);
     // In a tab the menu has its own name for, a world's rows carry the world's name, and stand below the menu's own.
     const whose = world.title || from.address;
-    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined, from.micLent !== false));
+    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined, from.micLent !== false, whose));
     for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]!);
     const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
-    const card = said.card ? cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)) : null;
+    // A card of the world's says whose it is, as the world's rows do, wherever it stands.
+    const card = said.card ? { ...cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)), world: whose } : null;
     const there = sections.find((s) => s.id === said.id);
     if (there) {
       there.items.push(...items);
@@ -146,31 +148,36 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     if (standard) sections.push(section);
     else own.push(section);
   };
-  // What is in the hand does: at the head of the visitor's Bag where this client has one, as in the world's own menu,
-  // under the world's name. On this client's bar they come after its own leading keys (`BAR_FIRST`: the main place,
-  // Home, joining the room), as in every world's own bar, and a world writes their words: so
-  // one that could pass for a key of this client's own (its icon, its words, or this client's name) is not taken.
+  // What is in the hand does: in the visitor's Bag where this client has one, after the client's own rows, under the
+  // world's name. On this client's bar they come after all of its own keys, with the world's, and a world writes their
+  // words: so one that could pass for a key of this client's own (its icon, its words, or this client's name) is not
+  // taken.
   const ownKeys = base.hotbar.filter((i) => !i.kept);
   const ownIcons = new Set(ownKeys.flatMap((i) => (i.icon ? [i.icon] : [])));
   const ownWords = [base.title, ...ownKeys.flatMap((i) => [i.label, i.short])].map((w) => w.trim()).filter((w) => w.length >= 2);
   const says = (text: string, word: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(text);
   const passesForOwn = (row: MenuRow) => (!!row.icon && ownIcons.has(row.icon as IconName)) || [row.label, row.short ?? ""].some((text) => ownWords.some((word) => says(text, word)));
-  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address));
-  sections.find((s) => s.id === "bag")?.items.unshift(...hand);
+  const hand = (world.hand ?? []).filter((row) => !passesForOwn(row)).map((row) => itemOf(row, from.pictures?.get(row.id), world.title || from.address, true, world.title || from.address));
+  // Below the client's own rows in the Bag, as every row of a world's is in a tab both fill: never among or above them.
+  sections.find((s) => s.id === "bag")?.items.push(...hand);
   // In the menu's own order, the client's own extra tabs after, and the world's own last of all.
   const shown = [...sections.map((s, i) => ({ s, i })).sort((a, b) => order(a.s.id) - order(b.s.id) || a.i - b.i).map((x) => x.s), ...own];
   // The client's keys and the world's, then the things the visitor keeps on their bar themselves (`kept`), after all
   // of a place's own: their order is theirs, wherever they are.
   const placeKeys = base.hotbar.filter((i) => !i.kept);
-  // The leading keys, the client's own or the world's (joining its room is the world's), in their one order.
+  // The client's own keys first, its leading ones in their order (the main place, Home); then the world's, never among
+  // or before the client's: its leading one (joining its room), what is in hand, then the rest while there is room. A
+  // world's key is drawn as the world's (`world`), so it is never taken for one of the client's whatever it says.
   const bare = (id: string) => (id.startsWith(WORLDS) ? id.slice(WORLDS.length) : id);
-  const leading = BAR_FIRST.flatMap((id) => {
-    const key = [...placeKeys, ...onBar].find((i) => bare(i.id) === id);
+  const leadOf = (keys: UiItemView[]) => BAR_FIRST.flatMap((id) => {
+    const key = keys.find((i) => bare(i.id) === id);
     return key ? [key] : [];
   });
-  const worldRest = onBar.filter((i) => !leading.includes(i));
-  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - (onBar.length - worldRest.length));
-  const bar = [...leading, ...hand, ...placeKeys.filter((i) => !leading.includes(i)), ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
+  const clientLead = leadOf(placeKeys);
+  const worldLead = leadOf(onBar);
+  const worldRest = onBar.filter((i) => !worldLead.includes(i));
+  const room = Math.max(0, BAR_MOST - hand.length - placeKeys.length - worldLead.length);
+  const bar = [...clientLead, ...placeKeys.filter((i) => !clientLead.includes(i)), ...worldLead, ...hand, ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
   return {
