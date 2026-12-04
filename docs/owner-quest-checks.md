@@ -29,6 +29,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
    0.88.0; the section near the end).
 - **35. The dart blaster in Cyberspace on your phone** (three minutes; live since kit 0.124.0; your phone, not
   the desk). First of all of these: it is the fault you reported, and nobody has seen the fix on a real phone.
+  Since kit 0.126.0 it is drawn with the new grip you approved: say how the grip looks there too.
 
 **B. In your Quest 3S**
 
@@ -476,6 +477,9 @@ In the Grove, in VR with your controllers:
 - Say: whether the blaster felt like it was in your hand, and whether aiming felt the same as before.
 - Say: whether the dart left the barrel, and landed where you aimed.
 - Say: whether your fingers closed round the thing or through it.
+- Since kit 0.126.0 the blaster has the new grip, a trigger and a guard (your "yes dart blaster looks good"):
+  say whether your hand sits on the grip, and whether the index finger meets the trigger. The artist has said the
+  grip's foot is 9 mm lower than before and that a Docent's left arm still falls short of the second grip.
 - Known: until the six starter items are signed again, the lantern hangs by a guess (close to right) and the mug,
   the book, the pinwheel and the seedling are held by their tops; the dart starts about 2 cm above the barrel's
   mouth. With bare hands, others may see the thing point a little off where you point.
@@ -660,6 +664,10 @@ stood in, never the real one.
 
 - Say: whether you were asked once and only once, whether it reached your bag
   (step 3), and anything that read oddly.
+- Known: the first time the blaster is held on a device, the world itself
+  says once that it runs its maker's code shut away, and a second press holds
+  it (so a new guest presses twice, once only). That ask is the kit's, since
+  0.57.0, and is not BitLogin's question.
 
 ## 31. Other people are the Docent in the Foundry (three minutes; once the kit release carrying PRs 947 and 948 is live and the Foundry rebuilt with it; the Quest and a laptop in the same Foundry room)
 

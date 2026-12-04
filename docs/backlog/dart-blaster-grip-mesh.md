@@ -12,10 +12,14 @@
   branch `dart-blaster-grip`). With the NSWP builder: the model made by the artist's script into `sites/items/`,
   its description made again unsigned, as one PR; then one new note signed and published by the orchestrator with
   the official key, once the release carrying the file is live.
-- **State:** built 2026-12-04: the artist's `blaster-model.mjs` (bitportal-art `dart-blaster-grip`, 7147c5f) taken whole; the
-  model it makes, `330892dd…`, in `sites/items/models/`; the description in `sites/items/items.json` names it, unsigned. Only
-  its `model` line changed. Waiting on the release that carries the file, then one note signed and published by the
-  orchestrator with the official key. Until then every world draws the old model, `4630d73d…`, from the signed note.
+- **State:** live 2026-12-04, in kit 0.126.0 on all ten sites. The artist's `blaster-model.mjs` (bitportal-art PR 6,
+  merged) taken whole; the model it makes, `330892dd…`, in `sites/items/models/` and served from
+  `grove.bitblocks.network/items/`; only the note's `model` line changed. One new note signed by the orchestrator with
+  the official key (same coordinate, id `6aabc38d…`) and published: nos.lol, relay.primal.net and relay.snort.social
+  took it; nostr.mom refused the connection three times (it answers this machine 429, too many requests) and is still to be sent. The orchestrator's read-only look at the
+  live Gallery as a fresh guest: the offered tile, the once-only ask before its script runs, a second press, then in
+  hand with the new grip and the count over the sight; the page fetched `330892dd….glb` with 200.
+- **Not seen:** in a real headset or on a real phone (the owner's checks 21 and 35).
 
 ## What the pictures show
 
