@@ -42,6 +42,22 @@ real hand was ever the reference.
 If the browser gives no joints with a controller held, the controller hold is fitted from what he says is off and a
 photo of his hand on the controller.
 
+## A rig for the owner to set the fingers himself, 2026-12-04
+
+- **Asked,** by the owner, in the 3D artist's session: "i wonder if we could make some rig where i could move each of
+  the fingers and joints into place in a 3D modeling tool. Then save the location so you have it?"
+- **Built the same day** by the artist and sent to him: one page (`bitportal-art`, `assets/hands/poser/hand-poser.html`),
+  opened from disk, nothing fetched or sent. The right hand on the controller; every joint with bend, sideways and
+  twist; the whole hand moved and turned; and each pose the kit plays set on its own (index resting and pulled, the
+  other fingers holding and squeezed, the thumb on rest, stick, A, B and lifted). Save writes `hand-pose-right.json`
+  to his downloads folder; the artist bakes it into both hand files, the left as the mirror. A saved pose reads back
+  within 0.14 mm.
+- **Where it stands:** the hands now wait on his pose, not on the artist's fit. The artist's own fit is the rig's
+  start: the index on the trigger, the fingers round the handle, nothing more than 3 mm into the controller, but the
+  first finger bones straight, so it reads stiff. Branch `hands-on-the-controls`, no PR yet. Measured on the hands
+  that are live: the index fingertip 62 mm from the trigger, the middle finger 46 mm from the squeeze, the knuckles
+  72 mm out from the handle.
+
 ## It must not
 
 Copy Meta's sample poses or hand models. Send a recording of his hands anywhere but this machine.
