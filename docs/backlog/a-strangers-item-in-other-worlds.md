@@ -5,8 +5,8 @@
 - **Who:** the NSWP builder (the kit's half, ruled below); the owner (the wider question).
 - **State:** decided by the owner on 2026-12-04 (below): files come from their makers' own sites, in any world
   where the item is allowed; nothing is hosted by us. The design is written and merged (2026-12-04,
-  `docs/plans/item-files-from-their-makers.md`, PR 1114). Its seven questions are with the owner; nothing is built
-  until he has answered. PR 1111 (the page's own site only) is to be closed by the builder: its case is part of the design.
+  `docs/plans/item-files-from-their-makers.md`, PR 1114). Its seven questions were answered the same day ("Take your picks": the plan's section
+  11). The build may start; nothing is built yet. PR 1111 (the page's own site only) is to be closed by the builder: its case is part of the design.
 
 ## What was seen
 
