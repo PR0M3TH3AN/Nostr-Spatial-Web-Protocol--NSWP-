@@ -15,15 +15,15 @@ Compare with the world's kit version before you write a line (see `bitportal-kit
 
 | Thing | Where it is |
 |---|---|
-| `controls.means` with `on`, `is`, `mean`, `done` | Kit 0.108.0 and later. In the template's kit 0.110.0 |
-| `controls.moving()`, `controls.onMoving(fn)` | Kit 0.108.0 and later. In the template's kit 0.110.0, but see below |
-| `controls.cover()`, `controls.onCover(fn)` | Kit 0.108.0 and later. In the template's kit 0.110.0 |
+| `controls.means` with `on`, `is`, `mean`, `done` | Kit 0.108.0 and later |
+| `controls.moving()`, `controls.onMoving(fn)` | Kit 0.108.0 and later. The template's page tells the controls how the visitor plays (`setMoving`) |
+| `controls.cover()`, `controls.onCover(fn)` | Kit 0.108.0 and later |
 | `ctx.grabbable` with `release: "throw"` | Kit 0.108.0 and later |
-| `ctx.grabbable` with `strikes`, `onStrike`, `blocks`, `onBlock` | Kit 0.110.0 |
-| A meaning's `things`, and the listener's second argument | On the kit's main, not released |
-| `controls.offer` | On the kit's main, not released |
+| `ctx.grabbable` with `strikes`, `onStrike`, `blocks`, `onBlock` | Kit 0.110.0 and later |
+| A meaning's `things`, and the listener's second argument | Kit 0.111.0 and later. The template's page gives a click or a tap on a thing (`controls.meanOn`) |
+| `controls.offer` | Kit 0.111.0 and later |
 
-The guide says `things` and `offer` reach the template with the next release. Check a world's own kit:
+The template's kit today is 0.127.0, which has all of these. A world made earlier may not. Check a world's own kit:
 
 ```sh
 grep -n "things?:" vendor/nswp/sdk-types/means.d.ts
@@ -32,13 +32,13 @@ grep -n "offer(" vendor/nswp/sdk-types/ui/model.d.ts
 
 The first is for `things`, the second for `offer`. One that prints nothing means this world's kit does not have it. Do not use it there.
 
-**In the template on kit 0.110.0, `ctx.controls.moving()` always says `casual`.** The controls are told how the visitor plays by the world's page (`controls.setMoving`). The kit repository's worlds do that. The template's plumbing does not:
+**`moving()` is told by the world's page** (`controls.setMoving`), as the kit repository's worlds and the template's plumbing both do. In a world made from an older template, check:
 
 ```sh
 grep -n "setMoving" src/plumbing/boot.ts
 ```
 
-If that prints nothing, `moving()` stays `casual`, `onMoving` is never called, and keys are heard by the casual desk's column of the table for every visitor. Do not lay a place out by `moving()` there, and do not call `setMoving` from a scene: it is the page's to call.
+If that prints nothing, `moving()` stays `casual` there, `onMoving` is never called, and keys are heard by the casual desk's column of the table for every visitor: run `npm run update`. Never call `setMoving` from a scene: it is the page's to call.
 
 ## Meanings, not keys
 
@@ -81,20 +81,19 @@ The table says how each meaning will be given. It does not say your listener hea
 
 - a key the table gives, at a desk;
 - `means.mean(...)` from code;
-- on the kit's main, a click or a tap on a thing you named (below).
+- at a desk or on a phone, a click or a tap on a thing you named (below, kit 0.111.0 and later). **Not a headset's trigger:** in a headset a thing named for a meaning isn't pressed by the trigger yet (a gap in the kit). For anything a headset visitor must start, give them `ctx.grabbable` or a ring they walk into as well.
 
 Nothing there gives a mouse button or a headset's trigger to a world's listener. Those go to the item the visitor holds. So do not count on `fire` reaching `means.on("fire", ...)` from the left mouse or the trigger.
 
 Not built, in any world:
 
-- a phone's stick and its Crouch button;
 - a casual desk's drag to throw, and a phone's swipe;
 - `steer`, `speed`, `brake`, `pitch` and `roll`, in any way;
 - a visitor's own keys over the table;
 - keys the browser keeps for itself while playing;
 - at an intense desk, F on the thing in the middle of the view. F gives `take`, `use` and `interact` with no thing.
 
-## A click or a tap on a thing (kit main, not released)
+## A click or a tap on a thing (kit 0.111.0 and later)
 
 At a casual desk and on a phone, a meaning is given by pressing the thing it is meant on. Name the things:
 
@@ -108,7 +107,7 @@ ctx.controls.means([{ meaning: "take", says: "Take the ball", things: [ball] }])
 - Only these meanings take things: `use`, `interact`, `take`, `let-go`, `fire`, `strike` and `choose`.
 - A meaning takes at most 200 things. Name a big place's things a room at a time, with a `means` for each.
 
-## Offering more than walking about (kit main, not released)
+## Offering more than walking about (kit 0.111.0 and later)
 
 A place may offer a stick and buttons on a touch screen, or the intense way at a casual desk. The visitor takes it or not.
 
@@ -120,7 +119,7 @@ offered.done();   // as the place is left
 
 - Your line is said once a visit. Every other word is the kit's own.
 - Taken at a casual desk, the visitor moves the intense way.
-- Taken on a phone, you are told it was taken. **The kit's own stick and buttons are not built.** Until they are, your world draws its own.
+- Taken on a phone, you are told it was taken, and the kit draws its own stick and buttons (a stick under the left thumb, Fire, Reload and Crouch under the right; kit 0.111.0 and later) in the kit repository's own worlds. **The template's page doesn't draw them yet:** in a world made from the template, your world draws its own until it does.
 - Turned down, you are told `false`, and that kind stays turned down for the visit.
 - In a headset there is no offer. You are told `false` at once.
 - A place must still be playable by walking about. Never take the intense way or the stick for the visitor.
@@ -144,7 +143,7 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 
 Use `check-in-every-mode` for how to reach each device. For play, check these:
 
-- **At a desk, both ways of moving.** Open Moving in the menu and choose the intense way. Each meaning with a key is heard. In the template on kit 0.110.0 only the casual column's keys are heard, whichever way is chosen (above). Nothing is heard while writing or while the menu is open. The number keys still press the bar unless the place means `choose`.
+- **At a desk, both ways of moving.** Open Moving in the menu and choose the intense way. Each meaning with a key is heard (in a world made from an older template, only the casual column's: see above). Nothing is heard while writing or while the menu is open. The number keys still press the bar unless the place means `choose`.
 - **On a phone.** A desktop browser's phone view is not enough for presses: a real phone, on an https address. The Fire and Reload buttons show while something is held. The Jump button works. Everything the round needs can be done by tapping.
 - **In a headset.** `?xr=emulate` gives a pretend headset. A real one opens the same https address. The trigger uses what is held, A or X jumps, B or Y opens the menu, and the grip takes what you made grabbable.
 - **In every way.** The place is still playable by walking about, and the visitor's own controls still come up.
