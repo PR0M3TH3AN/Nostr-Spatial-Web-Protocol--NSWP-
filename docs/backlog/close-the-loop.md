@@ -8,7 +8,12 @@
   faults are fixed."
 - **Who:** the orchestrator (the walk, the list of what stops it, the
   order); then whichever session owns each thing that stops it.
-- **State:** next, after the live faults, by the owner's word. Not begun.
+- **State:** **begun 2026-12-04.** The four live faults are fixed and live (kit 0.121.0 to 0.123.0,
+  bitlogin.network on the wallet-door fix); the cleared-tab sign-out (BitLogin 83) is built and waits
+  for the owner's word. Stranger's walk 1, stage A, is running: a fresh agent told nothing by us,
+  starting from the two public addresses; it hosts nothing, makes no account and publishes nothing.
+  Its list is to land as `docs/plans/strangers-walk-1.md`. Stage B (a host for the stranger's world,
+  and its announcement on live relays under a throwaway key) is the owner's yes or no.
 
 ## The loop
 
