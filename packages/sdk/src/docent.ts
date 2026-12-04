@@ -23,7 +23,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
-import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type Vec } from "./docent-walk.js";
+import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
 import { heldTurn, type HowHeld, type HeldGrip } from "./held.js";
 import { CHEST_DOTS, chestPicture, dotsTexture, EYE_DOTS, faceAtlas, ledPanel, personFace, type LedPanel } from "./docent-screens.js";
@@ -403,7 +403,21 @@ function docentTorso(model: THREE.Object3D): Torso | null {
     .filter((p) => p.y >= lo && p.y <= hi)
     .map((p) => p.z)
     .sort((a, b) => b - a);
-  return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))]! };
+  const halfZ = fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))]!;
+  // The body's own shape, height by height, from the lowest skin the hips move up to the top of the widest band: the
+  // widest band alone left the hips open, and a hand at a figure's side or behind its back sank into them.
+  const bottom = Math.min(...pts.map((p) => p.y));
+  const BANDS = 10;
+  const near = (q: number[], f: number) => q.sort((a, b) => b - a)[Math.min(q.length - 1, Math.floor(q.length * f))]!;
+  const slices: TorsoSlice[] = [];
+  for (let i = 0; i <= BANDS; i++) {
+    const y = bottom + ((hi - bottom) * i) / BANDS;
+    const h = ((hi - bottom) / BANDS) * 0.75;
+    const band = pts.filter((p) => Math.abs(p.y - y) <= h);
+    if (band.length < 6) continue;
+    slices.push({ y, halfX: near(band.map((p) => Math.abs(p.x)), 0.02), front: Math.max(0.02, near(band.map((p) => p.z), 0.02)), back: Math.max(0.02, near(band.map((p) => -p.z), 0.02)) });
+  }
+  return { halfX, minY: lo, maxY: hi, halfZ, ...(slices.length >= 2 ? { slices } : {}) };
 }
 
 /** The Docent's measurements, from its own bones. Null for a file without the bones a Docent has. */

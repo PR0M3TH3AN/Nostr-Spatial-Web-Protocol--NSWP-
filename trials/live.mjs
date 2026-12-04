@@ -29,12 +29,15 @@ for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height
   let closedOutside = 0;
   page.on("popup", (p) => popups.push(p.url()));
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+  // What the run sends that isn't a plain read: said, so a report can say this read-only trial stayed read-only.
+  const sent = [];
+  page.on("request", (q) => { if (!["GET", "HEAD", "OPTIONS"].includes(q.method())) sent.push(`${q.method()} ${new URL(q.url()).origin}${new URL(q.url()).pathname}`.slice(0, 120)); });
   await page.goto(`${PORTAL}${start}`, { timeout: 90000 });
   const frame = () => page.frames().find((f) => f.parentFrame() === page.mainFrame() && new URL(f.url()).origin !== SIGNIN);
   const until = async (fn, ms = 180000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const g = await fn(); if (g) return g; } catch {} await page.waitForTimeout(400); } return null; };
   await until(() => frame()?.evaluate(() => window.__bitportalTest?.state?.ready === true));
   want(`${name} 1 the room is inside the page that keeps the screen`, [new URL(page.url()).pathname, frame() ? new URL(frame().url()).pathname : null], ["/shell/", "/walk/"]);
-  const rowsOf = (t) => frame().evaluate((t) => window[t].controls.view().sections.find((s) => s.id === "you")?.items.map((i) => i.label) ?? null, t);
+  const rowsOf = (t) => frame().evaluate((t) => window[t]?.controls?.view().sections.find((s) => s.id === "you")?.items.map((i) => i.label) ?? null, t);
   // The menu is the shell's own, in the top page, over the room and every world (BitPortal 251): which tab is up, or null.
   const sheet = async () => { const open = await page.locator(".shell-menu").getByRole("button", { name: "Close", exact: true }).isVisible().catch(() => false); return open ? ((await page.locator('.shell-menu [role="tab"][aria-selected="true"]:visible').first().innerText({ timeout: 1500 }).catch(() => "?")).trim()) : null; };
   // The shell keeps BitLogin's panel between openings, so that the next one is up at once: closed, its box stays,
@@ -85,9 +88,38 @@ for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height
     want("desktop 2c and what is left of the panel can't be seen or pressed", CLOSED.includes(r["desktop room panel, once closed"]), true);
     await page.keyboard.press("Escape");
   }
-  // ---- through a door, into a world: the same there.
-  const doors = await frame().evaluate(() => window.__bitportalTest.doors());
-  await frame().evaluate((id) => window.__bitportalTest.visit(id), doors.find((d) => /Gallery/.test(d.title)).id);
+  // ---- into Cyberspace, as a visitor goes there: the bar's Cyberspace key, a real press. Since "the Room is home"
+  // (BitPortal), a fresh guest's room has no doors (`__bitportalTest.doors()` is []): the starter set's doors stand in
+  // Cyberspace's Feed hall.
+  const press = async (x, y) => (name === "mobile" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const cyberKey = page.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first();
+  await until(async () => await cyberKey.isVisible().catch(() => false), 40000);
+  const keyAt = await cyberKey.boundingBox().catch(() => null);
+  if (keyAt) await press(keyAt.x + keyAt.width / 2, keyAt.y + keyAt.height / 2);
+  const feedGallery = () => frame().evaluate(() => window.__bitportalTest?.cyberspace?.()?.doorsAt?.find((d) => d.arm === "feed" && /Gallery/.test(d.title)) ?? null);
+  const inCyber = await until(async () => (new URL(frame().url()).pathname === "/walk/cyberspace/" && (await feedGallery())) || null, 120000);
+  want(`${name} 2d the bar's Cyberspace key goes to Cyberspace, still inside the page that keeps the screen, and its Feed hall has a door to the Gallery`, [new URL(page.url()).pathname, !!keyAt, !!inCyber], ["/shell/", true, true]);
+  // ---- through the Feed's door to the Gallery, as a visitor goes through one: stood 1.5 m in front of it, facing
+  // it, and a real press (a tap on a phone) on its middle. The hall stands its doors again as the visitor moves, so
+  // where it is is read again each time.
+  let opened = false;
+  for (let i = 0; i < 6 && inCyber && !opened; i++) {
+    const d = await feedGallery().catch(() => null);
+    if (!d) break;
+    const [x, z] = [d.x + d.fx * 1.5, d.z + d.fz * 1.5];
+    await frame().evaluate(([x, z, a]) => { const h = window.__bitportalTest; h.teleport(x, z); h.face(a); }, [x, z, (Math.atan2(-(d.x - x), -(d.z - z)) * 180) / Math.PI]);
+    // Until they stand there and the page has settled: Cyberspace can still be settling an arrival, and a press made
+    // while it does can be taken as a look. (A phone's tap went unanswered so in one run, and opened the door in the next.)
+    await until(async () => { const [hx, hz] = await frame().evaluate(() => window.__bitportalTest.where()); return Math.hypot(hx - x, hz - z) < 0.3; }, 8000);
+    await page.waitForTimeout(2500);
+    const at = await frame().evaluate(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [d.title, d.x, d.z]).catch(() => null);
+    const size = await frame().evaluate(() => [innerWidth, innerHeight]).catch(() => [0, 0]);
+    if (!at || at[0] < 0 || at[1] < 0 || at[0] > size[0] || at[1] > size[1]) continue;
+    const box = (await (await frame().frameElement()).boundingBox()) ?? { x: 0, y: 0 };
+    await press(box.x + at[0], box.y + at[1]);
+    opened = !!(await until(async () => new URL(frame().url()).pathname !== "/walk/cyberspace/" || (await frame().evaluate(() => !!window.__bitportalTest?.state?.leaving)), 8000));
+  }
+  want(`${name} 2e a press on the Feed's Gallery door, from 1.5 m, opens it`, opened, true);
   await until(async () => { const f = frame(); const u = new URL(f.url()); if (/\/go\//.test(u.pathname)) await f.click("#continue", { timeout: 400 }).catch(() => null); return u.host === "gallery.bitblocks.network" && (await f.evaluate(() => !!window.__nswpTest?.controls && window.__nswpTest.crossing() === "none")); });
   await page.waitForTimeout(2500);
   await until(async () => (await rowsOf("__nswpTest"))?.some((l) => /^Your files, at bitlogin\.network$/.test(l)), 40000);
@@ -117,6 +149,7 @@ for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height
   }
   r[`${name} closed by a press outside, the panel's own Close having done nothing`] = closedOutside;
   r[`${name} errors`] = errors.slice(0, 5);
+  r[`${name} sent, not a read`] = [...new Set(sent)];
   await ctx.close();
 }
 await browser.close();

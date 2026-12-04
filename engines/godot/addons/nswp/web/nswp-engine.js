@@ -57230,6 +57230,21 @@ else diffuseColor.rgb = pGlow * 0.3;`
       return { x: at.x, y: Math.sin(Math.PI * t) * this.shape.lift, z: at.z };
     }
   };
+  function torsoAt(p, t) {
+    const sl = t.slices;
+    if (!sl?.length) {
+      if (p.y < t.minY || p.y > t.maxY) return null;
+      return { a: t.halfX, b: t.halfZ };
+    }
+    if (p.y < sl[0].y || p.y > sl[sl.length - 1].y) return null;
+    let i = 0;
+    while (i < sl.length - 2 && sl[i + 1].y < p.y) i++;
+    const lo = sl[i];
+    const hi = sl[Math.min(i + 1, sl.length - 1)];
+    const k = hi.y > lo.y ? (p.y - lo.y) / (hi.y - lo.y) : 0;
+    const mix = (x, y) => x + (y - x) * k;
+    return { a: mix(lo.halfX, hi.halfX), b: p.z >= 0 ? mix(lo.front, hi.front) : mix(lo.back, hi.back) };
+  }
   var LIMB_DEG = Math.PI / 180;
   var MOST_BEND = 150 * LIMB_DEG;
   var limbA = new Vector3();
@@ -57241,13 +57256,15 @@ else diffuseColor.rgb = pGlow * 0.3;`
     p.copy(from).addScaledVector(limbA.normalize(), length);
   }
   function insideTorso(p, t, gap = 0.03) {
-    if (p.y < t.minY || p.y > t.maxY) return false;
-    return (p.x / (t.halfX + gap)) ** 2 + (p.z / (t.halfZ + gap)) ** 2 < 1;
+    const at = torsoAt(p, t);
+    if (!at) return false;
+    return (p.x / (at.a + gap)) ** 2 + (p.z / (at.b + gap)) ** 2 < 1;
   }
   function outOfTorsoAt(p, side, t, gap = 0.03) {
     if (!insideTorso(p, t, gap)) return false;
-    const a = t.halfX + gap;
-    const b = t.halfZ + gap;
+    const at = torsoAt(p, t);
+    const a = at.a + gap;
+    const b = at.b + gap;
     if (Math.abs(p.x) < 1e-6 && Math.abs(p.z) < 1e-6) p.x = side * 1e-3;
     const k = 1 / Math.sqrt((p.x / a) ** 2 + (p.z / b) ** 2);
     p.x *= k * 1.001;
@@ -57302,6 +57319,29 @@ else diffuseColor.rgb = pGlow * 0.3;`
       limbAtLength(elbow, hand, fore);
       limbHinge(shoulder, elbow, hand, fore, bendsToward);
     }
+    for (let n = 0; n < 6; n++) {
+      const push = forearmInside(elbow, hand, side, torso);
+      if (!push) break;
+      const toward = elbow.clone().addScaledVector(push, 3);
+      if (n === 5 || !reElbow(shoulder, elbow, hand, upper, fore, toward)) {
+        hand.add(push);
+        elbow.add(push);
+        limbAtLength(shoulder, elbow, upper);
+        limbAtLength(elbow, hand, fore);
+      }
+    }
+    limbHinge(shoulder, elbow, hand, fore, bendsToward);
+  }
+  function forearmInside(elbow, hand, side, torso) {
+    let most = null;
+    for (const f of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
+      const p = elbow.clone().lerp(hand, f);
+      const q2 = p.clone();
+      if (!outOfTorsoAt(q2, side, torso, 0.02)) continue;
+      const d = q2.sub(p);
+      if (!most || d.lengthSq() > most.lengthSq()) most = d;
+    }
+    return most && most.lengthSq() > 1e-8 ? most.multiplyScalar(1.05) : null;
   }
   function limitLeg(side, hip, knee, foot, thigh, shin) {
     const d = new Vector3().subVectors(knee, hip);
@@ -57616,7 +57656,19 @@ if (fuv.x <= 1.0) {
     const ys = pts.filter((p) => Math.abs(p.x) >= halfX * 0.85).map((p) => p.y);
     const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
     const fronts = pts.filter((p) => p.y >= lo && p.y <= hi).map((p) => p.z).sort((a, b) => b - a);
-    return { halfX, minY: lo, maxY: hi, halfZ: fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))] };
+    const halfZ = fronts[Math.min(fronts.length - 1, Math.floor(fronts.length * 0.02))];
+    const bottom = Math.min(...pts.map((p) => p.y));
+    const BANDS = 10;
+    const near2 = (q2, f) => q2.sort((a, b) => b - a)[Math.min(q2.length - 1, Math.floor(q2.length * f))];
+    const slices = [];
+    for (let i = 0; i <= BANDS; i++) {
+      const y = bottom + (hi - bottom) * i / BANDS;
+      const h = (hi - bottom) / BANDS * 0.75;
+      const band = pts.filter((p) => Math.abs(p.y - y) <= h);
+      if (band.length < 6) continue;
+      slices.push({ y, halfX: near2(band.map((p) => Math.abs(p.x)), 0.02), front: Math.max(0.02, near2(band.map((p) => p.z), 0.02)), back: Math.max(0.02, near2(band.map((p) => -p.z), 0.02)) });
+    }
+    return { halfX, minY: lo, maxY: hi, halfZ, ...slices.length >= 2 ? { slices } : {} };
   }
   function measureDocent(scene, clips, extras) {
     const names = [...DOCENT_LIMBS.legs, ...DOCENT_LIMBS.arms].flatMap((l) => [l.up, l.low, l.end]);
