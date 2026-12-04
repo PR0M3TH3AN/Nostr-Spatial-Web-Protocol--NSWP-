@@ -528,6 +528,34 @@ const arrivalDevicePass = sign(buildRoomPass({ session: PK3, origin: "https://mu
 const arrivalGrant = sign(buildDeviceGrant({ device: PK2, origin: "https://museum.example", createdAt: T0 - 3600 }));
 const arrivalVectors = [
   { name: "entry_and_return_airlock", value: encodeArrival({ entry: "main-entrance", airlock: "https://airlock.example/go" }), expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", airlock: "https://airlock.example/go" }, warnings: [] as string[] } },
+  {
+    name: "with_a_main_place",
+    description: "The client's main place, on its Airlock's own site: the first row of every Travel tab.",
+    value: encodeArrival({ airlock: "https://portal.example/go/", main: { title: "Cyberspace", url: "https://portal.example/walk/cyberspace/" } }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", airlock: "https://portal.example/go/", main: { title: "Cyberspace", url: "https://portal.example/walk/cyberspace/" } }, warnings: [] as string[] },
+  },
+  {
+    name: "main_place_on_another_site_dropped",
+    description: "A main place not on its Airlock's site is dropped whole: a link can't point a world's first row elsewhere.",
+    value: encodeArrival({ airlock: "https://portal.example/go/", main: { title: "Cyberspace", url: "https://elsewhere.example/walk/" } }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", airlock: "https://portal.example/go/" }, warnings: ["invalid_main_place"] },
+  },
+  {
+    name: "main_place_without_an_airlock_dropped",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", main: { title: "Cyberspace", url: "https://portal.example/walk/cyberspace/" } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3" }, warnings: ["invalid_main_place"] },
+  },
+  {
+    name: "main_place_title_with_bidi_dropped",
+    description: "A title that would reorder or hide text is refused, never cleaned to fit.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", airlock: "https://portal.example/go/", main: { title: "Cyber\u202espace", url: "https://portal.example/walk/cyberspace/" } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", airlock: "https://portal.example/go/" }, warnings: ["invalid_main_place"] },
+  },
+  {
+    name: "main_place_title_too_long_dropped",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", airlock: "https://portal.example/go/", main: { title: "C".repeat(81), url: "https://portal.example/walk/cyberspace/" } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", airlock: "https://portal.example/go/" }, warnings: ["invalid_main_place"] },
+  },
   { name: "with_assertion", value: encodeArrival({ entry: "main-entrance", assertion: goodAssertion }), expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", assertion: goodAssertion }, warnings: [] } },
   {
     name: "hostile_fields_dropped",

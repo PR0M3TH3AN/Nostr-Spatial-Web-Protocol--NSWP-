@@ -37,6 +37,9 @@ const hud = mountHud(controls);
 const xrConsole = createConsole(controls, { renderer, rig });
 scene.add(xrConsole.group);
 
+// The client's main place first (protocol/03-arrival.md, `main`), then home: the same first rows in every world.
+const main = arrival.mainPlace();
+if (main) controls.add({ id: "main", section: "travel", icon: "door", label: `Go to ${main.title}`, short: main.title, hotbar: true, act: () => portal.main() });
 controls.add({ id: "home", section: "travel", icon: "home", label: "Go home", short: "Home", hotbar: true, act: () => portal.home() });
 await addViewControls(controls, { renderer, rig, camera, hud }); // Enter VR, Turn around
 addRoomControls(controls, presence);                             // Join, microphone, invite

@@ -217,7 +217,7 @@ let filled = false;
 const EARLY_LINE = { words: "This world is still loading" } as const;
 
 /** Mount the console before the world has asked for it. `home` goes home (or to their doors) from here, the engine not yet listening. */
-export function earlyMenu(o: { title: string; accent?: string; home: () => boolean }): void {
+export function earlyMenu(o: { title: string; accent?: string; home: () => boolean; main?: () => boolean }): void {
   if (controls || typeof document === "undefined") return;
   // How they arrived, read now so the way home is known from the first moment. It is read once and kept: the engine's
   // own `arrival()` is given the same, later.
@@ -240,6 +240,25 @@ export function earlyMenu(o: { title: string; accent?: string; home: () => boole
     hidden: () => portal.airlockFor() === null,
     act: () => void o.home(),
   });
+  mainRow(c, () => void o.main?.());
+}
+
+/**
+ * The visitor's client's main place, first in the Travel tab and on the bar, ahead of Home ("Go to Cyberspace"), as in
+ * a world drawn in Three.js. Where this page is that place already, the same first row as a plain line.
+ */
+function mainRow(c: Controls, go: () => void): void {
+  const place = arrival.mainPlace();
+  if (!place) return;
+  let here = false;
+  try {
+    const u = new URL(place.url);
+    here = u.origin === location.origin && u.pathname === location.pathname;
+  } catch {
+    here = false;
+  }
+  c.remove("main");
+  c.add(here ? { id: "main", section: "travel", kind: "line", icon: "door", label: `You are in ${place.title}`, act: () => {} } : { id: "main", section: "travel", icon: "door", hotbar: true, label: `Go to ${place.title}`, short: place.title, act: go });
 }
 
 /**
@@ -324,6 +343,8 @@ export function menu(options?: string): string {
     hidden: () => portal.airlockFor() === null,
     act: () => tell({ type: atHome ? "doors" : "home" }),
   });
+  // The main place: the engine does the going, as for home (`{ type: "main" }`, `NSWP.run("main")`).
+  mainRow(c, () => tell({ type: "main" }));
 
   // Who they are here, and the way to sign in. It is their own client's to ask, so the engine does the going, as
   // it does for home: the same control, in the same place, with the same words as in a Three.js world (ui/identity.ts).

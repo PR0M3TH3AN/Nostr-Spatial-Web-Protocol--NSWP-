@@ -9,11 +9,50 @@ import { decodeLook } from "./avatar.js";
 import { decodeNaddr } from "./nip19.js";
 import { Collector, isPlainObject, type Result } from "./result.js";
 
+/** A client's main place: what the first row of every Travel tab goes to (protocol/03-arrival.md, "The main place"). */
+export interface MainPlace {
+  /** Plain text, shown as it is: "Go to <title>". */
+  title: string;
+  /** An https address on the site of the Airlock it came with. */
+  url: string;
+}
+
+/** The most a main place's title may be, in characters. */
+export const MAIN_PLACE_LIMITS = { title: 80 } as const;
+
+/** Characters that would hide or reorder what is shown: control characters, and the invisible and bidi ones. */
+const UNSEEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/**
+ * A main place as said, kept whole or not at all: a title of plain text (1 to `MAIN_PLACE_LIMITS.title` characters,
+ * nothing that hides or reorders text), and an https address on the same site as `airlock`, the Airlock it came
+ * with. Where there is no Airlock to hold it to, or any of it fails, there is none: never a title trimmed to fit, or an
+ * address taken from somewhere else.
+ */
+export function readMainPlace(v: unknown, airlock: string | undefined): MainPlace | null {
+  if (!isPlainObject(v) || typeof v.title !== "string" || typeof v.url !== "string" || !airlock) return null;
+  const title = v.title.trim();
+  if (!title || [...title].length > MAIN_PLACE_LIMITS.title || UNSEEN_CHARS.test(title)) return null;
+  if (!isHttpsUrl(v.url) || v.url.length > 300) return null;
+  try {
+    if (new URL(v.url).origin !== new URL(airlock).origin) return null;
+  } catch {
+    return null;
+  }
+  return { title, url: v.url };
+}
+
 export interface Arrival {
   v: string;
   entry?: string;
   /** Return address for outbound portals (spec §6.3). */
   airlock?: string;
+  /**
+   * The visitor's client's main place (protocol/03-arrival.md, "The main place"): a title and an address, the first
+   * row of every Travel tab ("Go to Cyberspace"). Said only by their own client, beside `airlock`, and kept only where
+   * its address is on that Airlock's own site (`readMainPlace`), so a link can't point a world's first row elsewhere.
+   */
+  main?: MainPlace;
   /**
    * Where the visitor's signer is (protocol/10-identity.md, "Signing from a
    * world"): the https address its `signer/` and `connect/` pages are
@@ -135,6 +174,11 @@ export function decodeArrival(value: string): Result<Arrival> {
   if (json.airlock !== undefined) {
     if (isHttpsUrl(json.airlock)) out.airlock = json.airlock;
     else c.warn("url_not_https", "airlock", "Ignoring a non-https return Airlock.");
+  }
+  if (json.main !== undefined) {
+    const main = readMainPlace(json.main, out.airlock);
+    if (main) out.main = main;
+    else c.warn("invalid_main_place", "main", "Ignoring a main place that isn't a plain title and an address on its Airlock's own site.");
   }
   if (json.signer !== undefined) {
     if (isHttpsUrl(json.signer) && json.signer.length <= 300) out.signer = json.signer;

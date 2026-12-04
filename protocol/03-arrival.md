@@ -31,6 +31,7 @@ The value is the base64url encoding, without padding, of a JSON object:
 | `v` | The format's version |
 | `entry` | Which entry point to arrive at: 1 to 128 of `A-Z a-z 0-9 . _ -` |
 | `airlock` | Where to send the visitor's next door, and the way home ([NSWP-02](02-doors.md)). `https` |
+| `main` | The visitor's client's **main place**: `{ "title", "url" }`, the first row of every Travel tab ("Go to Cyberspace"), ahead of the way home ([NSWP-11](11-the-visitors-console.md)). The title is plain text, 1 to 80 characters, with nothing that hides or reorders text; the address is `https` and on the same site as `airlock`. Anything else, or one with no `airlock` to hold it to, is dropped whole: a link can write this field, and must not be able to point a world's first row anywhere else. Where the world is that place already, its first row says so, as a plain line |
 | `signer` | Where the visitor's signer is: an `https` address, at most 300 characters. Its `signer/` and `connect/` pages are under it ([NSWP-10](10-identity.md), "Signing from a world"). Said by a client that keeps its signer somewhere other than beside its Airlock. Left out, it is beside the Airlock |
 | `look` | The visitor's look, inline ([NSWP-05](05-looks.md)). At most 600 characters |
 | `pass` | A pass: the visitor's identity key saying that a session key speaks for them here ([NSWP-10](10-identity.md)) |
@@ -64,8 +65,10 @@ Rules for the world that reads it:
 - **Trust none of it unread.** A value longer than 16,384 characters, or not
   JSON, is refused. A field that is malformed is dropped with a warning and
   the rest is kept: a bad `airlock` must not stop a visitor arriving.
-- The return address, the look and the pass are kept for the browser tab's
-  session and no longer. Arriving again without a look or a pass clears the
+- The return address, the main place, the look and the pass are kept for the
+  browser tab's session and no longer. A world opened by its own address, with
+  no arrival, may offer its home client's main place, as it offers that
+  client's Airlock and signer. Arriving again without a look or a pass clears the
   one that was kept: each arrival says afresh how the visitor wants to be seen.
 
 ## The entry assertion

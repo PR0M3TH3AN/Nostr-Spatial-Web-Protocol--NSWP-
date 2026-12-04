@@ -438,7 +438,9 @@ export function needsGate(world: Record<string, unknown>): boolean {
 export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Read and scrub the arrival context before anything else (spec §4.4).
   const { context, warnings } = arrival.read();
-  configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer });
+  // And its home client's main place, for someone who opened this address themselves (`main` in sites.json).
+  const siteMain = (sites as { main?: { title: string; url: string } }).main;
+  configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}) });
 
   const emulate = new URLSearchParams(location.search).get("xr") === "emulate";
   const state: Record<string, unknown> = { world: cfg.title, arrival: context, arrivalWarnings: warnings, emulate, xr: "idle", ready: false };
@@ -847,6 +849,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     document.body.classList.add("leaving");
     await portal.home({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
   };
+  // The visitor's client's main place (protocol/03-arrival.md, "The main place"): the first row of the Travel tab and of
+  // the bar, ahead of Home (the owner, 2026-12-03: "all travel tab UIs need to have it as the top link"). Going shows
+  // where it leads as Home's crossing does: its title and its address's host, so a title can't hide where it goes.
+  const mainPlace = arrival.mainPlace();
+  const goMain = async () => {
+    if (!mainPlace || state.leaving) return;
+    state.leaving = true;
+    sounds.play("cross");
+    const left = bagging.leftBehind();
+    if (left) controls.say(left);
+    await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
+    document.body.classList.add("leaving");
+    await portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
+  };
   hooks.goThrough = go;
   hooks.goThroughPortal = () => go(0);
 
@@ -861,6 +877,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     offers: worldOffers({ modes: g.place.modes ?? [], capabilities: g.place.capabilities ?? [], ...(isItemsRule(g.place.items) ? { items: g.place.items } : {}) }),
   }));
   addDoorControls(controls, { doors: () => menuDoors, travel: (door) => void go(Number(door.id)) });
+  if (mainPlace) {
+    // Standing in it already: the same first row, as a plain line, so the order is the same everywhere.
+    const here = (() => {
+      try {
+        const u = new URL(mainPlace.url);
+        return u.origin === location.origin && u.pathname === location.pathname;
+      } catch {
+        return false;
+      }
+    })();
+    controls.add(
+      here
+        ? { id: "main", section: "travel", kind: "line", icon: "door", label: `You are in ${mainPlace.title}`, act: () => {} }
+        : { id: "main", section: "travel", icon: "door", hotbar: true, label: `Go to ${mainPlace.title}`, short: mainPlace.title, act: () => void goMain() },
+    );
+  }
   controls.add({
     id: "home",
     section: "travel",

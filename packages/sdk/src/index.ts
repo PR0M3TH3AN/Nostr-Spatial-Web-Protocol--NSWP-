@@ -15,6 +15,7 @@ import {
   buildWayUrl,
   checkDestination,
   signerAt,
+  readMainPlace,
   decodeArrival,
   doorFor,
   fromLocal,
@@ -26,6 +27,7 @@ import {
   verifyRoomPass,
   WELL_KNOWN_PATH,
   type Arrival,
+  type MainPlace,
   type Issue,
   type NostrEvent,
   type AirlockUrlOptions,
@@ -54,6 +56,8 @@ export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought 
 const RETURN_KEY = "nswp:return-airlock";
 /** Where the visitor's client said their signer is, kept for the tab like the way back. */
 const SIGNER_KEY = "nswp:signer";
+/** The client's main place, as the arrival said it (`main`), kept for this tab. */
+const MAIN_KEY = "nswp:main-place";
 const LOOK_KEY = "nswp:look";
 const AVATAR_KEY = "nswp:avatar";
 const PASS_KEY = "nswp:pass";
@@ -62,6 +66,8 @@ const HOME_KEY = "nswp:at-home";
 let defaultAirlock: string | undefined;
 /** The signer this world offers a visitor no client brought (protocol/10-identity.md, "One sign-in"). */
 let defaultSigner: string | undefined;
+/** The main place this world offers a visitor no client brought: its home client's (protocol/03-arrival.md, "The main place"). */
+let defaultMain: MainPlace | undefined;
 let cached: { context: Arrival | null; warnings: Issue[] } | undefined;
 
 export function configure(opts: {
@@ -72,11 +78,25 @@ export function configure(opts: {
    * visitor a client brought is never given this one: their client's word stands, whatever it was.
    */
   defaultSigner?: string | null;
+  /**
+   * The main place of this world's home client, for someone who opened its address themselves: the first row of the
+   * Travel tab ("Go to Cyberspace"), as a client's arrival says it for the visitors it brings. A title and an https
+   * address on the site of `defaultAirlock`. Null for none.
+   */
+  defaultMain?: { title: string; url: string } | null;
 }): void {
   if (opts.defaultAirlock !== undefined) {
     const chk = checkDestination(opts.defaultAirlock);
     if (!chk.ok) throw new Error(`nswp-sdk: defaultAirlock must be an https URL (${chk.error.code})`);
     defaultAirlock = chk.value.url;
+  }
+  if (opts.defaultMain !== undefined) {
+    if (!opts.defaultMain) defaultMain = undefined;
+    else {
+      const main = readMainPlace(opts.defaultMain, defaultAirlock);
+      if (!main) throw new Error("nswp-sdk: defaultMain must be a plain title and an https address on defaultAirlock's site");
+      defaultMain = main;
+    }
   }
   if (opts.defaultSigner !== undefined) {
     if (!opts.defaultSigner) defaultSigner = undefined;
@@ -141,8 +161,11 @@ export const arrival = {
       }
     }
     // Where their signer is goes with the client that said so: a new arrival that names none forgets the last one's.
+    // And the client's main place, the same way.
     if (cached.context) {
       try {
+        if (cached.context.main) session()?.setItem(MAIN_KEY, JSON.stringify(cached.context.main));
+        else session()?.removeItem(MAIN_KEY);
         if (cached.context.signer) session()?.setItem(SIGNER_KEY, cached.context.signer);
         else session()?.removeItem(SIGNER_KEY);
       } catch {
@@ -270,6 +293,25 @@ export const arrival = {
     return defaultSigner;
   },
 
+  /**
+   * The visitor's client's main place, the first row of the Travel tab: as their client's arrival said it, kept for
+   * this tab. A client that brought them and named none has none here. Someone no client brought is offered this
+   * world's home client's (`configure({ defaultMain })`).
+   */
+  mainPlace(): MainPlace | undefined {
+    try {
+      const kept = session()?.getItem(MAIN_KEY);
+      if (kept) {
+        const main = readMainPlace(JSON.parse(kept) as unknown, session()?.getItem(RETURN_KEY) ?? undefined);
+        if (main) return main;
+      }
+      if (session()?.getItem(RETURN_KEY)) return undefined;
+    } catch {
+      /* storage may be unavailable: then nobody brought them, as far as can be told */
+    }
+    return defaultMain;
+  },
+
   returnAirlock(): string | undefined {
     try {
       return session()?.getItem(RETURN_KEY) ?? undefined;
@@ -381,6 +423,27 @@ export const portal = {
     }
     // An Airlock opened with no destination is the way home. Saying "from a headset" doesn't make it a destination.
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    leavingOnPurpose();
+    location.assign(way);
+    return true;
+  },
+
+  /**
+   * To the visitor's client's main place (`arrival.mainPlace()`), the same way as `home`: a headset session ended
+   * first, and what they carry (their settings, that they were in a headset) said to it. False where there is none.
+   */
+  async main(opts: GoOptions = {}): Promise<boolean> {
+    const main = arrival.mainPlace();
+    if (!main) return false;
+    const immersive = opts.immersive ?? !!opts.xrSession;
+    if (opts.xrSession) {
+      try {
+        await opts.xrSession.end();
+      } catch {
+        /* already ended */
+      }
+    }
+    const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
     leavingOnPurpose();
     location.assign(way);
     return true;

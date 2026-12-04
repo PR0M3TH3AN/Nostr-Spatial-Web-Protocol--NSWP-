@@ -43,8 +43,8 @@ export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from ".
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 import { travellingNow } from "./engine-people.js";
 
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. */
-export const VERSION = 23;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. */
+export const VERSION = 24;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
 export const KIT = KIT_VERSION;
 
@@ -99,7 +99,7 @@ if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
   // The world's own menu fills it in (`menu()`); a world that draws its own sees it go when its doors open.
   const roomTitle = (said("title") || tag?.dataset.title || document.title || location.host).slice(0, 80);
   // A script in the page's head runs before there is a body to put the console in: it waits for one.
-  const mountEarly = () => earlyMenu({ title: roomTitle, ...(accent ? { accent } : {}), home: () => (arrivals.atHome() ? doors() : home()) });
+  const mountEarly = () => earlyMenu({ title: roomTitle, ...(accent ? { accent } : {}), home: () => (arrivals.atHome() ? doors() : home()), main: () => main() });
   if (document.body) queueMicrotask(mountEarly);
   else document.addEventListener("DOMContentLoaded", mountEarly, { once: true });
   // The world named itself and its colour when it asked for its menu: the room wears them. And asking for a menu
@@ -268,6 +268,19 @@ export function go(destination: string, state?: string): string {
   const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf(dest.url) || "another place";
   leaveThen({ title: label, address: hostOf(dest.url) }, () => void portal.go(dest, st).catch(() => {}));
   return "";
+}
+
+/**
+ * Take the visitor to their client's main place (`arrival.mainPlace()`, "Go to Cyberspace"): the first row of the
+ * Travel tab, ahead of Home. Shows where it leads as it goes, its title and host. Returns false, and does nothing,
+ * where there is none.
+ */
+export function main(state?: string): boolean {
+  const place = arrivals.mainPlace();
+  if (!place) return false;
+  const st = stateOf(state);
+  leaveThen({ title: place.title, address: hostOf(place.url) }, () => void portal.main(st));
+  return true;
 }
 
 /** Take the visitor home: their own client's start. Returns false, and does nothing, when there is no way there. */
