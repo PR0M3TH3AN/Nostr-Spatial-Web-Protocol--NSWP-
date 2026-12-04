@@ -423,6 +423,9 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    (`src/plumbing/boot.ts`, `sounds` inside the `itemsRule === "none" ? {} : { … }` spread), so a template world with
    items off hears nobody's steps, and its room's voices aren't placed in the room's echo. When the template takes the
    next release in, pass `sounds` to `createPresence` always, and say so in that PR.
+   And (kit 0.129.0's release, 2026-12-04): the template's `ctx` takes in what our worlds' `WorldKit` gained in 0.129.0,
+   `acoustics` (and world.json's `acoustics`), `audio` and `holdMusicBack`, in the first template PR after kit 0.129.0
+   is vendored. Until then `scripts/template-parity.json` lists the three as exceptions; that PR takes them back out.
 7. **Other people's footsteps** (the orchestrator, of the cathedral's echo: "A hall where you hear only your own steps
    is half a hall, and it is true of every room, not only this one"). The kit makes no sound for anyone else walking.
    Wanted: presence plays a step from where each walking person is, through the room's bus so it rings where the place
