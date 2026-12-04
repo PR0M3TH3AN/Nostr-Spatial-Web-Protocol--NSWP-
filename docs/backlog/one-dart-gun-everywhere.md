@@ -1,0 +1,76 @@
+# One dart gun everywhere: the same model, in the same place in the view, with its buttons in reach
+
+- **Asked:** 2026-12-03, by the owner: "Also some worlds have the dartgun
+  in different locations in the view and use a different model then the
+  correct dart gun. Why is that? I thought our item model lived in one
+  place so all worlds could share the same items and get updates to
+  them." And the same day: "And the dart guns mobile controls are hidden
+  behind the HUB bar at the bottom of the screen." ("HUB" read as the
+  bar at the foot of the screen.)
+- **Who:** the NSWP builder (the kit: placing a held thing is the kit's,
+  for every page and engine); BitPortal (the room and Cyberspace); the
+  agents session (the playground); the template.
+- **State:** briefed 2026-12-03. One question is with the owner: which
+  worlds showed a different model.
+
+## The answer to "why" (read 2026-12-03: kit a2247ac2, BitPortal f3f9d8a, template 70ce9a6, playground 922c364)
+
+**The model does live in one place.** The dart blaster is one signed note
+(`37303:546f9f79…:dart-blaster`, the official key), naming its model file
+by hash. Every kit-built world asks relays for that note on each visit
+and keeps the newest. On 2026-12-03 the newest (`ff5f1b05`, model
+`4630d73d`, with its grips) was on three of the kit's four relays
+(nos.lol, relay.primal.net, nostr.mom; relay.snort.social had none).
+
+**Where it sits in the view is not in one place.** That is the fault:
+
+- **The kit places it** (`presence.ts` `placeMine`, by shares of the
+  view, since 0.108.0), but each page must hand it two things: which hold
+  to use (`heldHold`: the desk's, or the upright phone's since 0.112.0)
+  and what covers the view (`heldClearOf`: the bar, the thumb buttons,
+  the touch pad). Only our own worlds' page (`sites/shared/world.ts`)
+  hands both.
+- **BitPortal's room and Cyberspace** hand neither (`src/walk/main.ts`
+  1632): on an upright phone the desk's hold is used, and nothing is
+  moved clear of the bar.
+- **The template** hands neither: every world built from it is the same.
+- **The playground** draws its own gun, from a copy of the model bundled
+  at build time, with holds of its own (`HIP_HOLD`, `AIM_HOLD`), no hold
+  for a phone and nothing kept clear of the bar. Its kit is 0.118.0.
+- **Godot (The Foundry)** places the thing by an older formula of its own
+  (`nswp_items.gd` 195–234), whose comment still says "The same places as
+  in a Three.js world".
+
+**A different model** can come from, as read (which he saw isn't known):
+
+- the playground's own copy and its stand-in boxes, and things on its
+  rack that are not the dart blaster;
+- Godot's plain box where the model fails to load or to check;
+- a world whose relays, or whose kept copy on that device, hold only an
+  older signed note. Four older notes exist under the same address, three
+  naming other models.
+
+## Wanted
+
+- **Placing a held thing is the kit's alone.** A page says nothing about
+  holds: the kit knows the form (desk, upright phone, headset) and what
+  covers the view, since the bar, the thumb buttons and the touch pad are
+  the kit's own. `heldHold` and `heldClearOf` stop being a page's to
+  remember. The engine script hands an engine the place as well as the
+  thing, and Godot draws it there, with no formula of its own.
+- **The item's own buttons on a phone** (fire, reload, sight) are never
+  under the bar or under the held thing, in any world.
+- **The playground** draws the dart blaster from its signed note through
+  the kit, as any world does, and bundles no copy.
+- **One trial for all of it:** the dart blaster in hand in each of our
+  worlds, the template's demo, BitPortal's room and Cyberspace, the
+  playground and The Foundry, at a desk, on an upright phone and in the
+  made-up headset, with a picture of each side by side, and the model's
+  hash read from what is drawn.
+- **Said to the owner** when an item's note is signed again and not yet on
+  every relay the kit asks.
+
+## It must not
+
+Take a world's right to place things it draws itself (a prop on a table);
+this is the visitor's own held thing.
