@@ -260,6 +260,21 @@ act on it:
   open room when the arrival says `joined`, and when it says `mic`, offers the
   microphone one press away, beside leaving the room ([NSWP-03](03-arrival.md)).
   It says both to the visitor at once.
+- **The client's own word opens the microphone.** Where the visitor's client
+  shows the world in its frame and kept its own record that they were in the
+  open room with their microphone on where they came from (not a link's
+  word), it says so in its first word to the world: `room: { joined: true,
+  mic: true }` beside `has` ("The client has the menu", below). Only then, and
+  only beside an arrival that says `joined`, does the world open the
+  microphone without a press: it asks the browser at once, shows the
+  microphone on before anything is said, and tells the visitor it is on. The
+  world believes the word only from a client it names itself (its own
+  default Airlock's site, its signer's, or a client it lists): the page
+  above's origin, as the browser gives it with the word, must be one of
+  those. Never by what an arrival says, since a link writes that. Anything
+  else that frames the world is not believed about it.
+  A client that says nothing, or a world that has waited 1.5 seconds without
+  its word, offers the microphone in one press, as above.
 - **On the way home** nothing is asked, so joined goes along and a microphone
   goes only when the visitor had already said it may.
 
@@ -460,8 +475,10 @@ pages, and a world takes them only from the page directly above it.
   version of these words it speaks. A world that leaves it out draws its
   own console, as before. The lower of the two sides' versions is the one
   spoken, and each side ignores what it doesn't know.
-- the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`.
-  The client draws the console for this world. `settings` are the
+- the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
+  and, in this first word only, `room: { joined: true, mic: true }` where
+  its own record says the visitor came with their microphone on ("Staying
+  joined", above). The client draws the console for this world. `settings` are the
   visitor's, in the shape of NSWP-11's "Settings that travel". The world's
   own console draws nothing from then on: no bar, no mark, no sheet. The
   client says `{ nswp: "menu", settings }` again whenever they change,

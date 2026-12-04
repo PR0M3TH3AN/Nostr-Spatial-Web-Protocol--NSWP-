@@ -19,8 +19,12 @@ const controls = createControls({ title: "A stand-in client" });
 // or hum of its own. The menu's own sounds (a press, the menu coming and going) are made here too, and a world
 // whose client has the menu doesn't make them as well.
 const sounds = createSounds({ theme: { music: null, hum: null } });
+// A trial's own record that the visitor was in the room with their microphone on where they came from (`?room=1`):
+// said in the first word to the first page only, as a real client takes its record once.
+let roomRecord = new URL(location.href).searchParams.get("room") === "1";
 const below = portBelow(frame, {
   controls,
+  room: () => (roomRecord ? ((roomRecord = false), { joined: true, mic: true }) : null),
   // A world is told when their own music starts and stops here, so that its own steps back meanwhile.
   playing: () => sounds.jukebox.playing,
   // Until a client runs Following and Messages itself, it takes them from a world.

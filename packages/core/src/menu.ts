@@ -657,9 +657,21 @@ function cleanCovers(input: unknown): MenuCovers | null {
   return { top, bottom, left, right, ...(sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {}) };
 }
 
+/**
+ * A client's own word, in its first `has` to a world it brought a visitor to, that they were in the open room where
+ * they came from with their microphone on (protocol/02-doors.md, "Staying joined"): from the client's own record of
+ * what that place reported, never from a link. A world believes it only from a client it names itself (its default
+ * Airlock's site, its signer's, its listed clients), and only beside an arrival that says `joined`; then it opens the
+ * microphone without a press.
+ */
+export interface MenuRoomWord {
+  joined: true;
+  mic: true;
+}
+
 /** What a client may say to a world. */
 export type MenuWordDown =
-  | { what: "has"; has: true; v: number; settings: MenuSettings }
+  | { what: "has"; has: true; v: number; settings: MenuSettings; room?: MenuRoomWord }
   | { what: "has"; has: false }
   | { what: "settings"; settings: MenuSettings }
   | { what: "press"; press: string; field?: string; file?: undefined }
@@ -683,7 +695,7 @@ export type MenuWordUp =
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
-const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers"] as const;
+const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room"] as const;
 const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
@@ -700,7 +712,10 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
   if (!isMenu(data) || hasAny(data, UP_ONLY)) return null;
   if (data.has === true) {
     const v = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-    return v ? { what: "has", has: true, v, settings: cleanMenuSettings(data.settings) } : null;
+    if (!v) return null;
+    // The room, only as both words say it: anything else in it, or either missing, is no word about the room at all.
+    const room = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } as MenuRoomWord } : {};
+    return { what: "has", has: true, v, settings: cleanMenuSettings(data.settings), ...room };
   }
   if (data.has === false) return { what: "has", has: false };
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;

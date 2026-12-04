@@ -14,7 +14,7 @@
  * This file is not the menu and doesn't load it. It is small, and is what lets a framed world never fetch the menu.
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
-import { framed, hearClientMenu, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { framed, hearClientMenu, heardClientHas, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
 import { plainPress } from "./means.js";
 import { loadPicture } from "./picture.js";
 import { changeSettings, currentSettings } from "./settings.js";
@@ -509,7 +509,12 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     const word = readMenuWordDown(data);
     if (!word) return;
     if (word.what === "has") {
-      if (word.has) takeSettings(word.settings);
+      if (word.has) {
+        takeSettings(word.settings);
+        // The client's own word about the room they came from: kept for the room's controls, which believe it only
+        // from a client this page names (client-frame.ts, `clientRoomWord`).
+        heardClientHas(word.room ?? null);
+      }
       return setHas(word.has);
     }
     // Nothing else is taken from a page that hasn't said it has the menu.

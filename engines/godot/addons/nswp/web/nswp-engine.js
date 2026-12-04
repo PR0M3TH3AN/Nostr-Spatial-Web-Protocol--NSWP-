@@ -96,7 +96,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.128.0";
+  var KIT_VERSION = "0.129.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8242,7 +8242,10 @@ ${roomName}`)));
       return null;
     if (data.has === true) {
       const v2 = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
-      return v2 ? { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings) } : null;
+      if (!v2)
+        return null;
+      const room3 = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
+      return { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings), ...room3 };
     }
     if (data.has === false)
       return { what: "has", has: false };
@@ -10568,6 +10571,28 @@ postMessage({ t: "started" });
       return null;
     }
   };
+  var parentOrigin = "";
+  var CLIENT_WORD_MS = 1500;
+  var firstHas = null;
+  var hasWaiters = /* @__PURE__ */ new Set();
+  function heardClientHas(room3, origin = parentOrigin) {
+    if (firstHas) return;
+    firstHas = { room: room3?.joined === true && room3.mic === true ? { joined: true, mic: true } : null, origin };
+    for (const fn of [...hasWaiters]) fn();
+  }
+  function clientRoomWord(named2, waitMs = CLIENT_WORD_MS) {
+    const answer = () => firstHas?.room && firstHas.origin && firstHas.origin !== "null" && named2(firstHas.origin) ? firstHas.room : null;
+    if (firstHas || !framed()) return Promise.resolve(answer());
+    return new Promise((ok) => {
+      const done = () => {
+        clearTimeout(late);
+        hasWaiters.delete(done);
+        ok(answer());
+      };
+      const late = setTimeout(done, waitMs);
+      hasWaiters.add(done);
+    });
+  }
   var framedBy = () => {
     try {
       const above2 = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -10661,6 +10686,7 @@ postMessage({ t: "started" });
     metAt = screenClock();
     addEventListener("message", (e) => {
       if (e.source !== window.parent) return;
+      parentOrigin = typeof e.origin === "string" ? e.origin : "";
       const said3 = e.data;
       if (!said3 || typeof said3 !== "object") return;
       if (said3.nswp === "menu") {
@@ -62775,7 +62801,10 @@ if (fuv.x <= 1.0) {
       const word = readMenuWordDown(data);
       if (!word) return;
       if (word.what === "has") {
-        if (word.has) takeSettings(word.settings);
+        if (word.has) {
+          takeSettings(word.settings);
+          heardClientHas(word.room ?? null);
+        }
         return setHas(word.has);
       }
       if (!has) return;
@@ -69561,11 +69590,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void (async () => {
         try {
           await presence3.join(carried2.from === "refresh" ? invited : null);
-          const heard = carried2.mic ? await microphone() : false;
+          const word = carried2.from === "there" ? await clientRoomWord(namedHere) : null;
+          const open3 = carried2.mic || word?.mic === true;
+          const heard = open3 ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(carriedWords(carried2, heard));
+          tell2(carriedWords(word?.mic ? { from: carried2.from, mic: true } : carried2, heard));
         } catch (err) {
           tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
