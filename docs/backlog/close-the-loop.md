@@ -85,6 +85,15 @@ tab signs out). A loop that leads a stranger into those is not closed.
 - **Settled by the orchestrator (rule 11), stop 9:** an agent may run `keygen`, `sign` and `sign-item` when
   its person asked for a world or item to be made ready, since none sends anything; it always stops and
   asks before `announce -- --yes` and `publish`, saying what is sent and where.
+- **How a stranger's world is shown, by BitPortal's reading of its own main (c3d6616, 2026-12-04):** with
+  nobody asked, once its site vouches (`/.well-known/nswp.json` names its key and `d`, no `"listing": "deny"`),
+  the operators' block lists are read and name neither it nor its maker, it isn't for adults, and it is within
+  the limits: the newest 500 announcements; of worlds no list names, 3 a key and 60 in all; sites asked 12 at a
+  time and 48 a visit. "Ask for a door" asks for BitPortal's own list and isn't needed to be shown. A maker
+  checks their own world at `/go/#to=<naddr or encoded address>`, which doesn't use the limits; then the Search
+  arm, the Feed arm, or their domain typed into the box. The builder writes this as the one paragraph for stops
+  19 to 22. **Read from code, not yet seen:** no stranger's world has been published and looked for; that is
+  stage B.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
