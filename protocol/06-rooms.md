@@ -3,8 +3,46 @@
 **Status:** A first version is implemented: peer to peer, for guests and for people going by name. Room events, entry rules, hosted rooms and moderation are proposed · **Kinds:** 27301 (signals); 27300 (passes, [NSWP-10](10-identity.md)) · **Code:** [`room.ts`](../packages/core/src/room.ts), SDK [`room.ts`](../packages/sdk/src/room.ts) · **Tests:** [`room.test.ts`](../packages/core/test/room.test.ts)
 
 A room is a group of people in a world who can see and hear each other. The
-world is the place; a room is one gathering in it. Nobody is in a room until
-they choose to join one, and joining shows their IP address to the others.
+world is the place; a room is one gathering in it. A visitor is in a world's
+open room as soon as they arrive, unless they chose to arrive unseen
+("Arriving in the room", below), and being in a room shows their IP address
+to the others in it.
+
+## Arriving in the room
+
+The owner, 2026-12-04, choosing on the list of what had been narrowed: a
+visitor is in the open room and seen as soon as they arrive, their
+microphone off until they turn it on. One switch, theirs, to arrive unseen
+instead, and it travels with them.
+
+- **Arriving,** with nothing else carrying them in (staying joined from the
+  world before, [NSWP-02](02-doors.md); a refresh of the page they were
+  joined on), a visitor joins the world's default room, `lobby` and on (below),
+  as soon as the world is up, and is told at once that others there can see
+  them, that their microphone is off and one press away, and where to leave.
+  Under a client, its first word is waited for first (up to 1.5 seconds),
+  since it says how they are seen and whether they arrive unseen.
+- **"Arrive unseen"** is the visitor's setting (`unseen`,
+  [NSWP-11](11-the-visitors-console.md)). On, they arrive out of the room,
+  and Join is where it always is. Their own client says it both ways in its
+  first word; an arrival, which a link writes, carries it only on
+  ([NSWP-03](03-arrival.md)). Staying joined from the world before still
+  joins: that is their own, more recent choice.
+- **Their microphone** is off on arrival, and offered one press away; on only
+  where their own client's word carries it on, beside an arrival that says
+  `joined` ([NSWP-02](02-doors.md), "Staying joined").
+- **A private room** is still entered only by its link, and asked about; a
+  visitor holding an invitation isn't joined to the open room instead.
+- **Leaving** in a tab keeps them out of the room in that tab, a refresh
+  included, until they join again.
+- **A world may ask first** for a world that is one visitor's alone (a
+  single-player game, a quiet library): nobody joins until they press Join
+  (the reference kit: `addRoomControls(…, { arrive: "asked" })`).
+- **What it costs.** What joining always cost, now from the first moment:
+  each member is connected to the others in their lobby (at most 7), sends
+  where they are 15 times a second to each, and a `hello` every 20 seconds
+  to each relay; on a phone, the radio stays awake for it. A visitor alone in
+  a world spends almost nothing.
 
 What is written here is exactly what the reference implementation does, so
 that a second one can join the same rooms. It is the smallest room that

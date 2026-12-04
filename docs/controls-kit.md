@@ -77,6 +77,18 @@ Two sections come with the kit and need no account.
 light. Selecting one stands a column of light over them for a few seconds, so
 they can be found in a crowd. `addRoomControls` fills it.
 
+**Arriving in the room** (protocol/06-rooms.md, "Arriving in the room"): a
+visitor is in the world's open room as soon as they arrive, seen, their
+microphone off and one press away, and is told so at once, unless they turned
+"Arrive unseen" on (`unseen` in the settings that travel; the Room tab's
+switch `room-arrive-unseen`, `unseenSwitch` from `nswp-sdk/menu`, the client's
+own where a client draws the menu). Under a client its first word is waited for
+before deciding. A world that is one visitor's alone says
+`addRoomControls(controls, presence, { arrive: "asked" })`: then nobody joins
+until they press Join. A visitor holding an invitation to a private room is
+asked about it, as before, and one who pressed Leave in this tab stays out of
+the room there, a refresh included.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their

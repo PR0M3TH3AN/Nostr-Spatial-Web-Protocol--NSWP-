@@ -7,8 +7,8 @@
 //      Ada sees him gone.
 //   D. Ben comes again in the stand-in client's frame, the client saying "Arrive unseen" is off (its own switch,
 //      `unseen: false` in its first word): he arrives seen, his own client's word over the world's kept switch.
-//   E. Ben comes again at the top of a tab, by a link whose arrival says `unseen: false`: a link can make him more
-//      private, never less, so he stays out.
+//   E. Ben, with "Arrive unseen" on at the top of a tab, comes again by a link whose arrival says `unseen: false`: a
+//      link can make him more private, never less, so he stays out.
 //   F. A world made from the template, as built with this checkout vendored in it (`TEMPLATE_DIST`), in the stand-in
 //      client served as the portal it names: a visitor arrives in its room, read from the client's side.
 // What is real: the worlds as built, their rules, the kit's room in them, a real Chrome's WebRTC between the two. The
@@ -54,7 +54,9 @@ setTimeout(() => {
   process.exit(2);
 }, 9 * 60 * 1000).unref();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
+// No name resolves, so the two can't find each other by the `.local` names Chrome puts in place of a page's own
+// addresses for WebRTC: those are left plain here (WebRtcHideLocalIpsWithMdns off), on this machine only.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
 const visitor = async (name, { stranger = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
   await ctx.addInitScript(() => {
@@ -149,12 +151,18 @@ for (let i = 0; i < 60 && !dRoom; i++) {
 const adaSeesBenAgain = await until(ada, async () => (dRoom && others(await ada.room()).includes(dRoom.self) ? await ada.room() : null));
 check("D: under his own client saying Arrive unseen is off, Ben arrives seen, over the world's kept switch", !!dRoom && !!adaSeesBenAgain, { ben: dRoom, ada: adaSeesBenAgain });
 
-// E. A link that says it is off: not believed.
+// E. On again, then a link that says it is off: not believed.
+await ben.go(`${WORLD}/`);
+await ben.ready();
+// A world in a client's frame keeps what it keeps apart from the same world at the top of a tab (the browser
+// partitions it by the page above), so D's word reached only the framed one: here it may still be on. Turned on if not.
+if ((await ben.page.evaluate(() => localStorage.getItem("nswp:unseen")).catch(() => null)) !== "1") await ben.page.evaluate(() => window.__nswpTest.controls.run("room-arrive-unseen")).catch(() => null);
+const switchedOn = await ben.page.evaluate(() => localStorage.getItem("nswp:unseen")).catch(() => null);
 const linkOff = Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", settings: { unseen: false } })).toString("base64url");
 await ben.go(`${WORLD}/#nswp=${linkOff}`);
 await ben.ready();
 const eRoom = await ben.settled("unseen");
-check("E: a link's arrival saying Arrive unseen is off changes nothing: Ben stays out", eRoom === null, eRoom);
+check("E: a link's arrival saying Arrive unseen is off changes nothing: Ben stays out", switchedOn === "1" && eRoom === null, { switchedOn, eRoom });
 await ben.ctx.close();
 await ada.ctx.close();
 
