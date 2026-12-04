@@ -98,7 +98,16 @@ tab signs out). A loop that leads a stranger into those is not closed.
   `items/`, the build serves them at `/items/` open to every site, and `npm run check` fails on an item made
   here whose file isn't in `dist/`. The orchestrator ran the stranger's own item through it: exit 1 from
   `public/items`, exit 0 from `items/`. Its kit-docs half is to follow. Also merged the same day, from before
-  the walk: the template's press order is the kit's (template 199).
+  the walk: the template's press order is the kit's (template 199). Stops 3 and 4, the template's half (template
+  201, merged 2026-12-04): choosing the host and its address is the first step; a world needs a whole https site
+  of its own; the build writes `.nojekyll` for GitHub Pages; `check` says a made-up address (`.example`, `.test`)
+  never exists, no longer tells it "will show as verified", and says whether the address answers yet (never a
+  failure; `--offline` asks nothing). Tried by the orchestrator on four addresses. The kit-docs halves of 3, 4
+  and 14 are to follow as one docs PR.
+- **Found on the way, not a stop:** in a headset BitPortal's room still draws the small view on the "Your look"
+  card beside the Docent, and keeps a second view alive for it: its page never tells the kit how the visitor
+  plays (`controls.setMoving`), traced by the builder 2026-12-04. Live today, in BitPortal only; with BitPortal
+  as a one-line PR. A kit ask written down from it: a page that forgets it should be told.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
