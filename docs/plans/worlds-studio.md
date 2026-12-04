@@ -150,9 +150,12 @@ Each starts from what a visitor would do there, then what it needs.
   - **A programme board:** what is on and when. A performance that starts by the clock (every quarter hour, say)
     and plays the same from the same start is the same for everyone in the room with nothing said to the room,
     though each page runs its own performers. That is the one way round gap 1 that costs nothing.
+  - **A wait that is part of the show.** The parts are made on the visitor's device and kept there, or made once
+    by a host for the room (`docs/backlog/live-music-choir-and-orchestra.md`), so the venue has somewhere for
+    performers to file in and tune while that happens, and the board says "back in a moment" with the conductor.
   - **What it needs** is the agents session's to say (its plan will be `docs/plans/live-music.md` in its
-    repository); asked 2026-12-04. From the kit it will want a world's own sound placed in the scene, which I have
-    not found a call for.
+    repository); asked 2026-12-04. From the kit it will want a world's own sound placed in the scene: people's
+    voices are placed today (`packages/sdk/src/presence.ts`), and I found no call for a world's own.
 - **From items:** the prizes are hats (twelve are made; publishing them is the owner's step). Later a stranger's own
   item as a stall's prize, which is the loop's "shows something".
 - **Missing, and whose:** gaps 1, 3, 4, 5, 6, 7 (the kit); gap 2 for the second stage.
