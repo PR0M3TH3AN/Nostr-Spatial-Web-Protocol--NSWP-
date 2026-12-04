@@ -364,9 +364,14 @@ scene.add(hall.group);
   it (`pictureNow`). Otherwise its sign says "See where it leads", and it
   loads at that door's own press (`hall.seeWhereItLeads(gate)`): a
   stranger's server would see the visitor's address.
-- A door's picture is asked only at an https address on a public name and
-  the default port (core `publicAddressProblem`), with no redirect followed
-  and nothing of the visitor's sent. One that can't be had leaves the
+- A door's picture is asked at your page's own site always (your own copy
+  of it, `/previews/<hash>.webp`, or a `blob:` your page made: the visitor
+  is already loading your page from there), and anywhere else only at an
+  https address on a public name and the default port (core
+  `publicAddressProblem`, `mayFetchUnasked`), with no redirect followed and
+  nothing of the visitor's sent. An address is read as the browser reads it,
+  against your page's own: `//name/…` goes to another site, and is held to
+  the rule. One that can't be had leaves the
   doorway as it stands. On your own machine (`isTryingHost`) local names
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.

@@ -285,6 +285,34 @@ describe("a hall of doors", () => {
     hall.dispose();
   });
 
+  it("fetches a door's picture on the page's own site (a client's own copy, `/previews/<hash>.webp`): kit 0.128.0 refused every one", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const had = Object.getOwnPropertyDescriptor(globalThis, "location");
+    Object.defineProperty(globalThis, "location", { value: { href: "https://portal.example/walk/", hostname: "portal.example" }, configurable: true });
+    try {
+      const own = (i: number) => `/previews/${i}.webp`;
+      const f = feeder({ doorOf: (i) => door(i, { picture: { url: own(i), sha256: bytesToHex(sha256(bytesOf(own(i)))) } }) });
+      const asked: [string, RequestInit | undefined][] = [];
+      const fetchFn = (async (url: string, init?: RequestInit) => (asked.push([String(url), init]), { ok: true, arrayBuffer: async () => bytesOf(String(url)).buffer })) as unknown as typeof fetch;
+      const hall = createDoorHall({ feed: f.feed, fetch: fetchFn });
+      for (let along = 0; along <= 10; along += 1) {
+        hall.update(0.016, head(along));
+        await settled(hall);
+      }
+      expect(asked.length).toBeGreaterThan(0);
+      for (const [url, init] of asked) {
+        expect(url).toMatch(/^\/previews\/\d+\.webp$/);
+        expect(init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+      }
+      hall.update(0.016, head(10));
+      expect(hall.info().pictures).toBeGreaterThan(0);
+      hall.dispose();
+    } finally {
+      if (had) Object.defineProperty(globalThis, "location", had);
+      else delete (globalThis as { location?: unknown }).location;
+    }
+  });
+
   it("decodes a picture off the page's thread, at a hall window's size, the right way up, and lets the bitmap go with the texture", async () => {
     const { decodePanorama } = await import("../src/three.js");
     const { HALL_PICTURE_SIZE } = await import("../src/door-hall.js");
