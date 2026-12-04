@@ -140,9 +140,19 @@ This makes the key that proves the world is yours, and saves it **outside**
 the folder (it says where). Back it up: it can't be recovered, and whoever
 holds it can speak for the world.
 
+**It is named after `d`:** `~/.config/nswp/<d>.key`. So set `d` (step 3) for
+good before you make it. To keep it somewhere else, set `NSWP_KEY_FILE` to a
+path outside every repository, and set it again for every command that
+signs: `npm run keygen`, `npm run sign` and `npm run sign-item`.
+
 **The key file is a secret.** It never goes in a repository, in the world's
-folder, in a message or in a log. (To keep it somewhere else, set
-`NSWP_KEY_FILE` to a path outside every repository.)
+folder, in a message or in a log.
+
+**An agent** may run `keygen`, `sign` and `sign-item` when its person asked
+for the world or an item to be made ready: none of them sends anything. It
+always stops and asks before `npm run announce -- --yes` and `publish`,
+saying what will be sent and where. The template's `RULES.md` and the kit's
+plugin say the same.
 
 ### 5. Take its picture, sign it, build it
 
@@ -212,12 +222,25 @@ on its address ends with `Reachable, but not verified.` once it is up. It
 says `Verified world.` only after the first announcement. An agent asks its
 person before running it, saying what will be sent and where.
 
+A good run prints one line for each note and each relay, the world and its
+home on each:
+
+```
+  ✔ world → wss://nos.lol
+  ✔ layout → wss://nos.lol
+  ✘ world → wss://relay.example (blocked: …)
+```
+
+A relay that refuses is ordinary: some take no notes from a key they don't
+know yet. `announce` succeeds when any relay took them, and what counts is
+that `npm run check:live` on your address then says `Verified world.`
+
 After changing `world.json` or `home.json`: sign, check, upload, announce
 again.
 
 ### 8. See your door
 
-This link checks your one world, whatever the limits above:
+This link checks your one world, whatever the limits (in "How your world is found in Cyberspace", below):
 
 ```
 https://portal.bitblocks.network/go/#to=<naddr1…>
@@ -282,6 +305,11 @@ it offers (voice, saves, items and the rest) is its own claim, lit on its
 door only where its announcement says so.
 
 ## Where each next thing is written
+
+An agent can also load the kit's own skills: `plugins/bitportal-kit/` in the
+protocol's repository, a plugin in the [agent plugins](https://agent-plugins.org/)
+format. Each skill is a plain `SKILL.md`, so an agent with no plugin loader
+reads them as files.
 
 | To know | Read |
 |---|---|
