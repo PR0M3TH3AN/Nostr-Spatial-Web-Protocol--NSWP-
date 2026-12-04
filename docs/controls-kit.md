@@ -104,9 +104,14 @@ the new page with no second press; on `no` it says the page it is shown in
 didn't lend it. A client answers with `portBelow(frame, { mic: { lent, lend } })`:
 `lent()` says whether the frame's `allow` names the microphone now; `lend()`
 names it there (the client owns its frame's attributes), turns its own switch
-on and keeps its own record. The kit calls `lend()` only during the client
-page's own user activation, the visitor's press: a world can ask whenever it
-likes, and is answered `no` unpressed. Left out, every ask is answered `no`.
+on and keeps its own record. The kit calls `lend()` only for the visitor's
+own press, in the client's menu or bar, on the world's microphone row
+(`MIC_ROW`, `room-mic`, drawn in the client's own words), within
+`MIC_PRESS_MS` (3 s), once, with the client's page still active from it. A
+press anywhere in the frame makes the client's page active too, so activation
+alone would lend it after any press. A world can ask whenever it likes, and
+is answered `no` for anything else, as for a press on its own console in a
+headset, which the client can't see. Left out, every ask is answered `no`.
 
 **Your look goes with you** (protocol/05-looks.md): `arrival.look()` and
 `arrival.avatar()` are how the visitor is seen. At the top of a tab only an

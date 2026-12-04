@@ -282,10 +282,20 @@ act on it:
   has the menu, the world's microphone row asks the client first:
   `{ "nswp": "menu", "mic": "wanted" }` up, and nothing asked of the
   browser meanwhile. The client answers down: `"yours"` where the frame has
-  it already; `"again"` where it has just lent it, which it does only during
-  its own page's user activation, the visitor's press (a press in a frame
-  is its ancestors' too, for a moment, and a world can't make one); or
-  `"no"`. On `again` the world keeps the room with the microphone on, as it
+  it already; `"again"` where it has just lent it, which it does only for
+  a press it saw itself: the visitor's own press, a moment before, on the
+  world's microphone row (`room-mic`) in the client's own menu or bar, and
+  its page still active from it. One press lends once. The client draws
+  that row in its own words and icon ("Turn microphone on"), whatever the
+  world calls it, so what the visitor pressed is what it says. Activation
+  alone is never enough: a press anywhere in a frame makes the page above
+  it active too, for a moment, so a world could ask after any press (a
+  step, a door) and be lent it. Otherwise `"no"`. In a headset the world
+  draws its own console and the client sees no press there, so the answer
+  is `"no"`, and the world says to leave VR for a moment and turn it on in
+  the client's menu: one press more than at a desk, where a client that
+  frames a world with the visitor's microphone switch on lends it from the
+  start and nothing is asked. On `again` the world keeps the room with the microphone on, as it
   does for a refresh, and loads again: where they stood is kept as on any
   refresh, the microphone is opened on the new page without another press,
   and a headset session ends, as any load ends one, with the way back in
