@@ -45,5 +45,14 @@
   ],
   "entryPoints": [
     "main-entrance"
-  ]
+  ],
+  "acoustics": {
+    "reverb": {
+      "decay": 5,
+      "wet": 0.33,
+      "predelay": 0.08,
+      "tone": 3200,
+      "way": "room"
+    }
+  }
 }

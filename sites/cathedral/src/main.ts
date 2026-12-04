@@ -11,6 +11,8 @@
 import * as THREE from "three";
 import { MeshBuilder, type Paint } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
+import world from "../world.json";
+import { FRONT, FRONT_LINE } from "./acoustics.js";
 
 type V3 = [number, number, number];
 
@@ -71,6 +73,8 @@ void startWorld({
   // as its world.json's items_offered says: the build checks the two agree.
   itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   items: "allowed",
+  // A great stone church: a five-second echo on every sound, as its world.json says (the visitor may turn it off).
+  acoustics: world.acoustics,
   purpose: "A hall for music. Walk the nave to the stage at the far end, and stop on any lit cushion to sit and listen. It is snowing outside.",
   palette: { ground: 0x05040a, accent: 0xff3fa8, text: "#ffe6f4" },
   // Inside a hall: no skyline, no figures among the stars. The kit's own lit ground is the hall's floor.
@@ -537,6 +541,7 @@ void startWorld({
     cushion.visible = false;
     kit.scene.add(cushion);
     let seat = -1;
+    let front = false;
     let stillSince = 0;
     const was = new THREE.Vector3();
     /** The pew's back, and its ends: a seat itself may be stood on, which is how it is taken. */
@@ -563,6 +568,13 @@ void startWorld({
         falling.uniforms.uTime!.value = t;
         const way = kit.controls.moving();
         haze.visible = way !== "headset" && way !== "touch";
+        // One room, heard two ways: the nave's echo, and a shorter, brighter one at the front, changed where the pews end.
+        const nowFront = front ? kit.head.z < FRONT_LINE.out : kit.head.z < FRONT_LINE.into;
+        if (nowFront !== front) {
+          front = nowFront;
+          kit.acoustics(front ? FRONT : world.acoustics);
+          kit.note("room", front ? "front" : "nave");
+        }
         // Come to rest on a cushion for half a second and it is taken; walk on and it is left.
         const head = kit.head;
         if (Math.hypot(head.x - was.x, head.z - was.z) > 0.02) stillSince = t;

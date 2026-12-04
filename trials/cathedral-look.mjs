@@ -117,6 +117,15 @@ try {
     await ev(() => window.__nswpTest.teleport(0, 12));
     const up = await until(() => ev(() => window.__nswpTest.state.seat === -1), 6000);
     check(`${way}: walking on leaves the seat`, !!up, await ev(() => window.__nswpTest.state.seat));
+    // The hall's echo: the nave's as its world.json declares it, and the front's once the pews are passed.
+    const echo = () => ev(() => { const v = window.__nswpTest.sounds?.room?.reverb; return v ? { decay: v.decay, wet: v.wet, way: v.way } : null; });
+    const nave = await echo();
+    await ev(() => window.__nswpTest.teleport(0, -10));
+    const front = await until(async () => { const e = await echo(); return e?.decay === 4 ? e : null; }, 8000);
+    await ev(() => window.__nswpTest.teleport(0, 12));
+    const back = await until(async () => { const e = await echo(); return e?.decay === 5 ? e : null; }, 8000);
+    results[`${way}: the hall's echo`] = { nave, front, back };
+    check(`${way}: the nave rings for five seconds, the front for four, and the nave again on walking back`, nave?.decay === 5 && !!front && !!back, { nave, front: await echo() });
     const drawn = await ev(() => window.__nswpTest.drawn?.());
     results[`${way}: drawn`] = drawn ?? null;
     // In a headset the frame's count takes in what the kit itself draws there (its hands, rays and menu button, and
