@@ -21,6 +21,14 @@
     nothing else changing.
   - **The first performance:** "Doxology, choir only": OLD HUNDREDTH, four voices, no orchestra. It proves the
     singers, their mouths and breathing, the choir's director, and everyone in the room in time.
+- **Generated on the device, then played from what is kept (the owner, to the orchestrator, the same day):** "when
+  we do live, can we have it "generate" the parts then play them from cache? So the director could say "we will be
+  back in a moment." While its generating in the background? This way we would not need to store the audio?" And,
+  told that a phone was thought too slow: "i can generate all these on my phone with no issue from the website. Just
+  not in real time". So this is the main way for every device: the parts are made on the visitor's device from the
+  score, kept in the browser, and played from there, with the conductor covering the wait in the world. No audio is
+  kept on the world's host unless he wants a work to start at once. What is left to find out is how long the wait
+  is and how to spend it well, not whether a phone can do it.
 - **A fact found the same day:** his `thesaurus-musicae-sacrae` checkout on this machine holds only a README; the
   pipeline that makes the choir isn't here. The agents session works from the published site's data.
 - **Who:** the agents session (`nswp-agents`: the skills, the conductor's rules, the score format, the first proof
@@ -40,8 +48,10 @@ conductor's rules, a declared score, a stage) that anyone can take and use in an
 
 - What is fetched from his music site, and when: into the world's own files when it is built, never by a visitor's
   browser while it runs, unless he says otherwise. What a work's data and stems weigh.
-- What a visitor's device downloads to hear a choir of a given size, on a phone too; whether a world's content rules
-  already allow it (a live content-rule change is his word).
+- How long a visitor's device takes to make a choir's parts, here and on a phone and a headset; how many at once;
+  when making them starts (on arriving in the world, or when the programme is posted); what someone who arrives
+  late hears; how big the kept parts are and what clears them. Whether a world's content rules already allow it
+  (a live content-rule change is his word).
 - How each part sounds from where its performer stands, and what that costs at 8, 20 and 60 performers.
 - Whether everyone in a room hears the same bar at the same moment, and what keeps them in time.
 - How it is seen and heard in a headset.
