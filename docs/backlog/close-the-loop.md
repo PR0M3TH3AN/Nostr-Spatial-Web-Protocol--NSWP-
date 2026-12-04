@@ -10,10 +10,11 @@
   order); then whichever session owns each thing that stops it.
 - **State:** **begun 2026-12-04.** The four live faults are fixed and live (kit 0.121.0 to 0.123.0,
   bitlogin.network on the wallet-door fix); the cleared-tab sign-out (BitLogin 83) is built and waits
-  for the owner's word. Stranger's walk 1, stage A, is running: a fresh agent told nothing by us,
-  starting from the two public addresses; it hosts nothing, makes no account and publishes nothing.
-  Its list is to land as `docs/plans/strangers-walk-1.md`. Stage B (a host for the stranger's world,
-  and its announcement on live relays under a throwaway key) is the owner's yes or no.
+  for the owner's word. **Stranger's walk 1, stage A, is done:** `docs/plans/strangers-walk-1.md`
+  (NSWP 1072). A fresh agent, told nothing by us, started from the two public addresses, built a
+  world and a free item from public pages only, and stopped where anything would leave the machine.
+  28 stops, no hint needed. Its stops are handed out (below). Stage B (a host for the stranger's
+  world, and its announcement on live relays under a throwaway key) waits for the owner's yes or no.
 
 ## The loop
 
@@ -66,6 +67,28 @@ tab signs out). A loop that leads a stranger into those is not closed.
   lists to be read: right, and each is a place a new maker may think
   their world is broken.
 - Much is unseen in a real headset (`docs/owner-quest-checks.md`).
+
+## Walk 1: how far it got, and who has its stops (2026-12-04)
+
+- **Builds a world:** done on the walker's machine. **Publishes:** stopped at hosting. **Is found:** not
+  reachable without publishing, and the public pages give three answers on whether a stranger is shown.
+  **Shows something:** a free item made, tried, held and offered, as far as goes without publishing.
+  **Sells, is paid:** shut (selling is switched off).
+- **The three to fix first:** stop 14 (an item's file has nowhere to be served from, and every tool says
+  yes); stops 3 and 4 (the address is asked for before there is one, and no builder page says a world needs
+  an address of its own); stops 19 to 22 (being found in Cyberspace is in no builder page).
+- **The NSWP builder,** in this order: 14; 3 and 4; the small template ones (5, 6, 7, 10, 11, 12, 17, 25);
+  the small kit-docs ones (8, 9, 13, 23, 24, 26, 27, 28); 19 to 22 once BitPortal's facts are in; then 15
+  and 16. Ahead of the template's press order and the glow.
+- **BitPortal:** 2 (Cyberspace's page read without a browser), 18 (`/doors/` and `/publish/` say a template
+  world announces itself), and the facts for 20 to 22.
+- **Settled by the orchestrator (rule 11), stop 9:** an agent may run `keygen`, `sign` and `sign-item` when
+  its person asked for a world or item to be made ready, since none sends anything; it always stops and
+  asks before `announce -- --yes` and `publish`, saying what is sent and where.
+- **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
+- **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
+  waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
+  today; with BitPortal as its own small PR.
 
 ## It must not
 
