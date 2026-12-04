@@ -456,3 +456,24 @@ Already fixed the same day: the plugin's two skills that said the kit did less t
 - **Wanted:** a seat a world declares as data (where, which way it faces, how high), taken by one press in every way
   of playing, the visitor placed and turned by the kit with its fade, the Docent drawn seated for everyone, and the
   kit's own way to stand up. The pews of a hall and the benches of the Grove would then be the same thing.
+
+## 2026-12-04: the room's echo falls away with the voice (the Cathedral's choir; the worlds and agents sessions)
+
+- **Incident:** the Cathedral declares a five-second echo (NSWP 1150's room bus), and the agents session's choir is
+  to sing into it through `kit.audio.music`, each singer placed by its own panner. The owner, of the choir: "in the
+  church it should be aware that it needs reverb ... heard from the back".
+- **What happens today** (read: `packages/sdk/src/room-echo.ts`; not heard, no choir is in a world yet): the bus has
+  one way in. Whatever goes in is heard dry and is also what the echo is made from. A singer's panner lowers its
+  voice with distance before the bus, so the echo of that voice is lowered by the same amount. From the back pew,
+  41 m from the choir's first row, the direct voice is about 11 dB down (the choir's own fall-off, its `heardTo` of
+  80 m) and so is its echo: the hall sounds smaller the further back a visitor sits. In a real nave the echo is
+  nearly as loud at the back as at the front, and only the direct voice falls away.
+- **What it costs until mended:** the agents session will halve the choir's fall-off in a world that has a room
+  (about 6 dB down at the back pew), so the echo isn't starved; the voices are then too present at the back and
+  placed less surely. A compromise, and said as one.
+- **Wanted, proposed by the agents session:** a second way into the room that feeds only the echo, beside `music`
+  and `effects` (a send). A world's own sound then goes panned and distanced into `music`, heard dry, and at its
+  source's own level into the send, heard as the hall. Direct sound falls off and the hall stays. The names are the
+  orchestrator's to give (`kit.audio.send`, say). The same would serve other people's voices and steps, which the
+  page places before the bus in the same way.
+- **Whose:** the NSWP builder (the room bus); then the agents session's choir, written for it the moment it exists.
