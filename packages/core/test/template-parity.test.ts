@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blank, checkExceptions, compare, interfaceNames, kitImports, pageNames } from "../../../scripts/template-parity.mjs";
+import { blank, checkExceptions, compare, interfaceNames, kitImports, lastReleasedPage, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -69,7 +69,28 @@ describe("template:parity", () => {
     const ours = new Set(["a", "b", "c", "d"]);
     const theirs = new Set(["a", "c", "z"]);
     const r = compare(ours, theirs, [{ name: "b", reason: "a reason", accepted: "2026-12-02" }, { name: "c", reason: "brought across", accepted: "2026-12-01" }]);
-    expect(r).toEqual({ missing: ["d"], excepted: ["b"], stale: ["c"] });
+    expect(r).toEqual({ missing: ["d"], owed: [], excepted: ["b"], stale: ["c"] });
+  });
+
+  it("holds the template to what the last released kit's page had; a name new since is owed by its next vendoring, not failed", () => {
+    const ours = new Set(["a", "old", "new", "written"]);
+    const theirs = new Set(["a"]);
+    // Our page at the last released kit had `old` and `written`; `new` came after it.
+    const released = new Set(["a", "old", "written"]);
+    const r = compare(ours, theirs, [{ name: "written", reason: "a reason", accepted: "2026-12-04" }], released);
+    expect(r).toEqual({ missing: ["old"], owed: ["new"], excepted: ["written"], stale: [] });
+    // Without the last release's page (mid-release, not yet committed), everything lacking is held to, as before.
+    expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], excepted: [], stale: [] });
+  });
+
+  it("reads our page at the last released kit: the commit that set the KIT_VERSION this checkout has", () => {
+    const last = lastReleasedPage(root);
+    expect(last).not.toBeNull();
+    const version = /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(readFileSync(join(root, "packages/core/src/constants.ts"), "utf8"))![1];
+    expect(last!.version).toBe(version);
+    expect(last!.commit).toMatch(/^[0-9a-f]{8}$/);
+    // Its page is a page: WorldKit and the kit's calls are there to read.
+    expect(namesOfOurs(last!.text).has("kit.scene")).toBe(true);
   });
 
   it("each difference written down says why and when; the repository's own list does", () => {

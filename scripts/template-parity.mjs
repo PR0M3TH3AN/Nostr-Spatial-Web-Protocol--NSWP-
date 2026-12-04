@@ -14,6 +14,12 @@
 //     uses and the template's doesn't (the touch pad's `createTouchPad` showed only through its calls).
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
 //
+// A name our page gained since the last released kit (our page as it was at the commit that set the KIT_VERSION it has
+// now) is owed by the template's next vendoring, not a failure: the template can take a part of the kit only once it
+// has the kit that has it, which is after the release that brings it. It is listed, for the template's catch-up to
+// bring across. A name the last released kit already had, and the template still lacks, fails as before: one release
+// later, what was owed is lagging.
+//
 //   npm run template:parity                                  the sibling ../nswp-world-template, its origin/main
 //   npm run template:parity -- --template <folder> [--ref <ref>]
 //
@@ -222,15 +228,44 @@ export function interfaceNames(text, name) {
   return names;
 }
 
-/** Ours against the template's: what ours has that the template's doesn't, less what is written down. */
-export function compare(ours, theirs, exceptions) {
+/**
+ * Ours against the template's: what ours has that the template's doesn't, less what is written down. With `released`
+ * (our page's names at the last released kit), a name ours gained since is `owed` by the template's next vendoring,
+ * not `missing`.
+ */
+export function compare(ours, theirs, exceptions, released = null) {
   const excepted = new Map(exceptions.map((e) => [e.name, e]));
   const missing = [...ours].filter((n) => !theirs.has(n)).sort();
+  const unwritten = missing.filter((n) => !excepted.has(n));
   return {
-    missing: missing.filter((n) => !excepted.has(n)),
+    missing: released ? unwritten.filter((n) => released.has(n)) : unwritten,
+    owed: released ? unwritten.filter((n) => !released.has(n)) : [],
     excepted: missing.filter((n) => excepted.has(n)),
     stale: exceptions.filter((e) => !missing.includes(e.name)).map((e) => e.name),
   };
+}
+
+/** The names a page's text gives: the options it hands the kit, its controls calls, `WorldKit`, and its kit imports. */
+export function namesOfOurs(text) {
+  return new Set([...pageNames(text), ...(interfaceNames(text, "WorldKit") ?? []), ...kitImports(text)]);
+}
+
+/**
+ * The commit that released the kit this checkout has (the first that set its KIT_VERSION), and our page's text there:
+ * null where it can't be read (a version not yet committed, mid-release), and then nothing is owed.
+ */
+export function lastReleasedPage(dir = root) {
+  try {
+    const version = /KIT_VERSION = "(\d+\.\d+\.\d+)"/.exec(readFileSync(join(dir, "packages", "core", "src", "constants.ts"), "utf8"))?.[1];
+    if (!version) return null;
+    const commits = execFileSync("git", ["-C", dir, "log", "--format=%H", "-S", `KIT_VERSION = "${version}"`, "--", "packages/core/src/constants.ts"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").filter(Boolean);
+    const commit = commits.at(-1);
+    if (!commit) return null;
+    const text = execFileSync("git", ["-C", dir, "show", `${commit}:sites/shared/world.ts`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 24 });
+    return { version, commit: commit.slice(0, 8), text };
+  } catch {
+    return null;
+  }
 }
 
 /** Each exception says what, why, and when it was accepted. */
@@ -273,7 +308,9 @@ function main() {
     }
   }
   const oursWorld = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
-  const ours = new Set([...pageNames(oursWorld), ...(interfaceNames(oursWorld, "WorldKit") ?? []), ...kitImports(oursWorld)]);
+  const ours = namesOfOurs(oursWorld);
+  // Our page at the last released kit: what it had then is what the template can be held to now.
+  const last = lastReleasedPage();
   const theirsBoot = theirsFile("src/plumbing/boot.ts");
   const theirsKit = interfaceNames(theirsFile("src/plumbing/types.ts"), "SceneContext");
   if (!theirsKit) {
@@ -287,8 +324,10 @@ function main() {
     for (const b of bad) console.error(`✘ scripts/template-parity.json: ${b}`);
     return 1;
   }
-  const r = compare(ours, theirs, exceptions);
+  const r = compare(ours, theirs, exceptions, last ? namesOfOurs(last.text) : null);
   console.log(`template:parity: our page against the template's (${folder}, ${commit}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
+  if (!last) console.log("! The last released kit's page couldn't be read: everything the template lacks is held to it, as before.");
+  for (const n of r.owed) console.log(`~ ${n}: new in our page since kit ${last?.version} (${last?.commit}): owed by the template's next vendoring. Bring it across then.`);
   for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
   if (r.missing.length) {
     for (const n of r.missing) console.error(`✘ ${n}: our page uses it and the template's doesn't. Bring it across (src/plumbing/), or write it down in scripts/template-parity.json with its reason and the date.`);
