@@ -13,7 +13,7 @@
 // code would call them. Nothing leaves this machine; nothing on disk is changed but the pictures.
 //
 //   npm run trial -- trials/body-fires.mjs
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -98,7 +98,7 @@ const play = () => ev(() => window.__nswpTest.play());
 await page.goto(`${WORLD}/`, { timeout: 180000 });
 await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 180000);
 // In a room, so this visitor has a key of their own to be reached by.
-await ev(() => window.__nswpTest.controls.run("room-join"));
+await ev(JOIN_ROOM);
 const me = await until(() => ev(() => window.__nswpTest.selfKey()), 30000);
 want("in a room, with a key of their own", typeof me === "string" && me.length === 64, true);
 const out = join(SHOTS, "body-fires");

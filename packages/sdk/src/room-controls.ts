@@ -1016,6 +1016,8 @@ export function addRoomControls(
       on: () => !!presence.session,
       hidden: () => busy,
       act: async () => {
+        // A press while a join is already on its way (arriving joins by itself) does nothing: it is already joining.
+        if (busy) return;
         if (presence.session) {
           for (const key of [...watching.keys()]) stopWatching(key);
           presence.leave();
@@ -1228,7 +1230,12 @@ export function addRoomControls(
         if (early > 0) await new Promise((done) => setTimeout(done, early));
         tell(carriedWords(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard));
       } catch (err) {
-        tell(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
+        const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
+        // A world whose rooms are for people who are signed in: signing in starts there, as from Join.
+        if (/Sign in, then join\.$/.test(why)) {
+          last = why;
+          signInFirst(controls, why);
+        } else tell(why);
       } finally {
         busy = false;
         refresh();

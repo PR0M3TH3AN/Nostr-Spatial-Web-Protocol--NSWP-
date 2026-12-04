@@ -26,7 +26,7 @@
 //   npm run build && npm run build:godot && npm run trial -- trials/godot-docent.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -117,7 +117,15 @@ const godot = async (name, arrival) => {
   const v = await open(name, FOUNDRY, GODOT_DIST, arrival);
   if (!(await v.until(() => v.ev(() => JSON.parse(window.nswpExample ?? "{}").ready === true), 240000))) throw new Error(`${name}: the Godot example never came up. Is the local sites service up? Godot's audio worklets come from it.`);
   v.report = () => v.ev(() => JSON.parse(window.nswpExample ?? "{}"));
-  v.join = () => v.ev(() => window.NSWP.run("room-join"));
+  // In the room as it arrives (protocol/06-rooms.md, "Arriving in the room"): Join pressed only where it didn't join.
+  v.join = async () => {
+    for (let i = 0; i < 40; i++) {
+      const joined = await v.ev(() => { try { return JSON.parse(window.NSWP.view()).sections.some((s) => s.items.some((i) => i.id === "room-join" && /Leave/.test(i.label))); } catch { return false; } }).catch(() => false);
+      if (joined) return;
+      await v.page.waitForTimeout(250);
+    }
+    await v.ev(() => window.NSWP.run("room-join"));
+  };
   v.standAt = (x, z, yaw) => v.ev((at) => (window.nswpStandAt = JSON.stringify(at)), { x, z, yaw });
   return v;
 };
@@ -127,7 +135,7 @@ const grove = async (name, arrival) => {
     if (await v.ev(() => window.__nswpTest?.crossing?.() === "none").catch(() => false)) break;
     await v.page.waitForTimeout(300);
   }
-  v.join = () => v.ev(() => window.__nswpTest.controls.run("room-join"));
+  v.join = () => v.ev(JOIN_ROOM);
   v.info = () => v.ev(() => window.__nswpTest.roomInfo());
   return v;
 };

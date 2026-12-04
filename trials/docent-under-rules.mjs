@@ -14,7 +14,7 @@
 //   npm run trial -- trials/docent-under-rules.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4399`;
@@ -106,7 +106,7 @@ const round = async (label, old) => {
       if (await page.evaluate(() => window.__nswpTest?.crossing?.() === "none" && window.__nswpTest?.state?.ready === true).catch(() => false)) break;
       await page.waitForTimeout(300);
     }
-    await page.evaluate(() => window.__nswpTest.controls.run("room-join"));
+    await page.evaluate(JOIN_ROOM);
     return { name, page, said, ctx: c, ev: (fn, arg) => page.evaluate(fn, arg) };
   };
   const ada = await visitor("Ada");
