@@ -108,6 +108,24 @@ export interface DocentFigure extends Figure {
    */
   setFace(picture: HTMLCanvasElement | null): void;
   /**
+   * Show a named face from the artist's set on its eye (the same atlas as the faces a mark chooses: "happy",
+   * "surprised", "shouting" and the rest in docent-faces.json), over whatever it shows; null gives back what it showed
+   * before (the picture, or the face its mark chooses). For figures a world makes, its performers and the people it
+   * draws: the kit never calls it on a visitor's own Docent, and a visitor's own face (`/face`) stays theirs. A name
+   * the atlas doesn't have shows the set's `idle`.
+   */
+  showFace(name: string | null): void;
+  /**
+   * A performer's body over the step, from a world's own reading of its music (nswp-sdk/music): each number eased in
+   * over a few frames, laid on the bones' stepped pose every step so nothing piles up from one frame to the next, and
+   * nothing at all at null. `sway`: the chest's roll, radians, + to its left, within ±0.25. `breath`: 0 to 1, the chest
+   * lifting (up to 0.08 rad back; the upper chest instead, and the shoulders rising up to 0.1 rad each, where a file has
+   * those bones: the kit's Docent has neither). `nod`: the neck forward, radians,
+   * within ±0.3, over where it looks. `lean`: the spine forward, radians, within ±0.3, over the walker's own lean.
+   * Not on a seated Docent, nor on one whose limbs aren't posed this step (far, or gliding).
+   */
+  perform(p: DocentPerform | null): void;
+  /**
    * What its chest shows: their banner already in dots (36 by 24), their mark small in its corner; or null for their
    * mark, large.
    */
@@ -161,10 +179,23 @@ export interface DocentFigure extends Figure {
   /** How that size is drawn (`docentFit`), or null: for tests. */
   readonly fit: DocentFit | null;
   /** What it shows now, for tests: a picture or the face its mark chooses; a banner or its mark; a hat, its look's accessory or nothing on its head. */
-  readonly showing: { face: "picture" | "set"; chest: "banner" | "mark" | "designation"; head: "hat" | "accessory" | "none" };
+  readonly showing: { face: "picture" | "set" | "named"; chest: "banner" | "mark" | "designation"; head: "hat" | "accessory" | "none" };
   /** Steps taken: for tests. */
   readonly steps: number;
 }
+
+/** What a performer's body does over the step (`DocentFigure.perform`): radians, but `breath` 0 to 1. */
+export interface DocentPerform {
+  sway: number;
+  breath: number;
+  nod: number;
+  lean: number;
+}
+
+/** The most of each, whatever a world asks: radians (`breath` is 0 to 1). */
+export const DOCENT_PERFORM_MOST = { sway: 0.25, breath: 1, nod: 0.3, lean: 0.3 } as const;
+
+const clampTo = (v: number, most: number) => Math.max(-most, Math.min(most, Number.isFinite(v) ? v : 0));
 
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
 export const DOCENT_STANDING_EYES = 1.6;
@@ -835,6 +866,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   };
   // What its screens show: pictures in dots, or null for its own (the face its mark chooses; its mark).
   let faceWanted: HTMLCanvasElement | null = null;
+  /** A named face from the set a world shows over the rest (`showFace`), or null. */
+  let faceNamed: string | null = null;
   let bannerWanted: HTMLCanvasElement | null = null;
   /** An agent's designation, from the world that draws it: one emoji, or "" for a person. */
   const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
@@ -846,6 +879,15 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   const showFace = () => {
     const b = body;
     if (!b?.eye) return;
+    if (faceNamed) {
+      const named = faceNamed;
+      swap("face", null);
+      void faceAtlas(docentFolder(options.at)).then((atlas) => {
+        if (!atlas || body !== b || faceNamed !== named || disposed) return;
+        b.eye!.tile(atlas.texture, atlas.columns, atlas.first[named] ?? atlas.first.idle ?? 0);
+      });
+      return;
+    }
     if (faceWanted) {
       const t = dotsTexture(faceWanted);
       swap("face", t);
@@ -853,7 +895,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     }
     swap("face", null);
     void faceAtlas(docentFolder(options.at)).then((atlas) => {
-      if (!atlas || body !== b || faceWanted || disposed) return;
+      if (!atlas || body !== b || faceWanted || faceNamed || disposed) return;
       b.eye!.tile(atlas.texture, atlas.columns, atlas.first[personFace(wearing.mark)] ?? atlas.first.idle ?? 0);
     });
   };
@@ -886,6 +928,44 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   // A point the walker gives, in the world's metres, in the model's own space: turned to its heading, and divided by
   // the body's scale, since the model's joints are in its own units.
   const local = (v: Vec, at: THREE.Vector3, rise: number) => docVec(v).sub(at).setY(v.y - rise).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading).divideScalar(scale);
+
+  /** What a world asks of its body over the step (`perform`), and where it is now, eased toward it. */
+  let performWant: DocentPerform | null = null;
+  const performNow: DocentPerform = { sway: 0, breath: 0, nod: 0, lean: 0 };
+  /** The bones `perform` lays its sway and breath on, and each one's own rest, found once a body is here. */
+  let performBones: { body: Body; bones: { bone: THREE.Object3D; rest: THREE.Quaternion; name: string }[] } | null = null;
+  const performOn = (b: Body, dt: number, seated: boolean) => {
+    const want = performWant && !seated ? performWant : { sway: 0, breath: 0, nod: 0, lean: 0 };
+    const k = 1 - Math.exp(-Math.max(0, dt) / 0.08);
+    // Eased toward what is asked, and landing on it exactly: at null, back to the stepped pose itself.
+    for (const key of ["sway", "breath", "nod", "lean"] as const) {
+      performNow[key] += (want[key] - performNow[key]) * k;
+      if (Math.abs(want[key] - performNow[key]) < 1e-4) performNow[key] = want[key];
+    }
+    if (!performBones || performBones.body !== b) {
+      const bones = ["chest", "upperChest", "leftShoulder", "rightShoulder"].flatMap((name) => {
+        const bone = b.model.getObjectByName(name);
+        return bone ? [{ bone, rest: bone.quaternion.clone(), name }] : [];
+      });
+      performBones = { body: b, bones };
+    }
+    // The chest, upper chest and shoulders are not posed by the step: each is set from its own rest every step, with
+    // what is asked laid on it, so ten steps leave the pose one does.
+    const turn = new THREE.Quaternion();
+    const upper = performBones.bones.some((x) => x.name === "upperChest");
+    for (const { bone, rest, name } of performBones.bones) {
+      const e =
+        name === "chest"
+          ? new THREE.Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway)
+          : name === "upperChest"
+            ? new THREE.Euler(-0.08 * performNow.breath, 0, 0)
+            : new THREE.Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
+      bone.quaternion.copy(rest).multiply(turn.setFromEuler(e));
+    }
+    // The neck and the spine the step has just set: what is asked goes over them.
+    b.neck.rotation.x += performNow.nod;
+    b.spine.rotation.x += performNow.lean;
+  };
 
   const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full") => {
     const b = body;
@@ -1112,6 +1192,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     const pitch = THREE.MathUtils.clamp(headEuler.x, (-NECK.down * Math.PI) / 180, (NECK.up * Math.PI) / 180);
     b.neck.rotation.set(-pitch * DOCENT_NECK_SHARE, yaw * DOCENT_NECK_SHARE, 0);
     b.head.rotation.set(-pitch * (1 - DOCENT_NECK_SHARE), yaw * (1 - DOCENT_NECK_SHARE), 0);
+    // A performer's body over it, last (`perform`).
+    if (performWant || performNow.sway || performNow.breath || performNow.nod || performNow.lean) performOn(b, dt, seated);
   };
 
   const figure: DocentFigure = {
@@ -1208,7 +1290,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     },
     get showing() {
       return {
-        face: faceWanted ? ("picture" as const) : ("set" as const),
+        face: faceNamed ? ("named" as const) : faceWanted ? ("picture" as const) : ("set" as const),
         chest: designated ? ("designation" as const) : bannerWanted ? ("banner" as const) : ("mark" as const),
         head: hat?.visible ? ("hat" as const) : body?.accessory?.visible ? ("accessory" as const) : ("none" as const),
       };
@@ -1216,6 +1298,14 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     setFace(picture) {
       faceWanted = picture;
       showFace();
+    },
+    showFace(name) {
+      if (name === faceNamed) return;
+      faceNamed = name;
+      showFace();
+    },
+    perform(p) {
+      performWant = p ? { sway: clampTo(p.sway, DOCENT_PERFORM_MOST.sway), breath: Math.max(0, Math.min(1, p.breath)), nod: clampTo(p.nod, DOCENT_PERFORM_MOST.nod), lean: clampTo(p.lean, DOCENT_PERFORM_MOST.lean) } : null;
     },
     setChest(banner) {
       bannerWanted = banner;
