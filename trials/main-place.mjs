@@ -51,7 +51,8 @@ const open = async (device, main) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === CLIENT) {
-      if (route.request().isNavigationRequest()) went.push(url.origin + url.pathname);
+      // The top page's own navigations only: the client's signer frame loads here too, as a frame's navigation.
+      if (route.request().isNavigationRequest() && !route.request().frame().parentFrame()) went.push(url.origin + url.pathname);
       return route.abort();
     }
     if (url.origin !== WORLD) return route.abort();
