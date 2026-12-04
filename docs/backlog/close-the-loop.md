@@ -124,6 +124,14 @@ tab signs out). A loop that leads a stranger into those is not closed.
   loaded, and the console says why once) and a page icon for every template world (template 205: the 404 for
   `/favicon.ico` the walk saw beside stop 12) to the Starter Home. Next from the builder: the guide halves of
   stops 14, 3 and 4, then the being-found paragraph.
+- **Closed whole, guides and all (merged 2026-12-04, not live until the next release):** stops 14, 3 and 4
+  (NSWP 1096: the item guide, the start page's "Choose where it will live" with its host table, the plugin's
+  skills); stops 19 to 22 (NSWP 1097, template 208: one paragraph on how a world is found in Cyberspace, the
+  same in the start page, NSWP-08, the template and the plugin, written from BitPortal's facts; a last step
+  "See your door"; `nswp check` prints the link under "Verified world.", tried by the orchestrator on the
+  live starter world); stop 9's rule in the template's RULES.md (template 208); and the template's room by the
+  kit's one gate (template 207). **Still open:** the small kit-docs stops (8, 9's kit side, 13, 23, 24, 26, 27,
+  28), 15 and 16 (tooling), BitPortal's 2 and 18 (built, tried on a preview, in review), and stop 1.
 - **Not handed out yet:** stop 1 (`bitblocks.network` has no "Make a world" link).
 - **Found on the way, not a stop:** entering Cyberspace from the room while the block lists are unread, the
   waiting line is said under "Your room" (BitPortal's `main.ts` says it before the place is set). Live
