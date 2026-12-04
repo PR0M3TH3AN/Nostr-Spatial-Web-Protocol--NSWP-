@@ -40,13 +40,17 @@ export function signerNamed(): boolean {
 }
 
 /**
- * Who the visitor is here, now. With no signer named, what their pass says. With one, their pass counts only
- * while that signer is unlocked for this world and holds the pass's own key: signed out, they are a guest,
- * whatever they arrived with. So nothing here says "you are here as" someone who isn't signed in.
+ * Who the visitor is here, now: the one gate for who they are, in the menu, the room, an engine's arrival and an
+ * item's credit. Their pass counts only while a signer this page has (named, or handed over with `useWorldSigner`) is
+ * unlocked for this world and holds the pass's own key. With no signer, no pass: they are a guest. So nothing here
+ * says "you are here as" someone who isn't signed in, and the room never joins with a key that isn't theirs
+ * (protocol/10-identity.md, "A pass from the signer").
  */
 export function hereAs(): ReturnType<typeof arrival.identity> {
   const who = arrival.identity();
-  if (!who || !signerNamed()) return who;
+  if (!who) return undefined;
+  const handed = signerNow !== null && !signerMadeHere;
+  if (!signerNamed() && !handed) return undefined;
   const signer = worldSigner();
   return signer.state === "unlocked" && signer.pubkey === who.pubkey ? who : undefined;
 }

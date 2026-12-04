@@ -91,6 +91,15 @@ nowhere: it names a key they can't speak with.
 A pass that fails is ignored, and its owner stays a guest. It is not an error
 to show to anyone.
 
+**A pass is the visitor's own only while their signer says so.** A pass
+checks itself, but anyone can make a key and a pass with it. So a world
+takes a visitor's own pass, the one it keeps for the tab, as who they are (in
+its room, its menu, and what it credits to them) only while a signer the
+world has is unlocked for it and holds the pass's own key: a signer it names,
+or one a client's own page holds itself. With no signer, the visitor is a
+guest. Until they sign in there, everyone sees a guest, and the room joins
+with a throwaway session key, as for any guest.
+
 ## A device's own key
 
 A headset signed in from a phone needn't hold the account's own key. The phone
@@ -1637,11 +1646,11 @@ portal.signIn();   // "who are you here?": leaves for the visitor's own client, 
 
 ```js
 import { arrival } from "nswp-sdk";
-import { createPresence } from "nswp-sdk/three";
+import { createPresence, hereAs } from "nswp-sdk/three";
 
 arrival.read();                       // reads, checks and scrubs, as always
-const who = arrival.identity();       // { pubkey, name, pass, sessionKey } or undefined: checked against this origin
-createPresence({ look: () => arrival.look(), identity: () => arrival.identity() });
+const who = hereAs();                 // { pubkey, name, pass, sessionKey } only while their own signer holds that key; else undefined
+createPresence({ look: () => arrival.look(), identity: () => hereAs() });
 ```
 
 `verifyRoomPass(event, { origin, session })` in `@nswp/core` is the check

@@ -224,7 +224,7 @@ the visitor's key (`markGrid(look.mark)` in `@nswp/core`). It is the one thing
 that follows a person from world to world and that someone else can't copy.
 
 The SDK's room code does all of this for you:
-`createPresence({ look: () => arrival.look(), identity: () => arrival.identity(), figureStyle })`. While the Docent's
+`createPresence({ look: () => arrival.look(), identity: () => hereAs(), figureStyle })` (`hereAs` from `nswp-sdk/three`: who they are only while their own signer says so). While the Docent's
 file is on its way, or where it can't be had, a plain stand-in holds each person's place: never the old figure.
 
 ### Who your visitors are
