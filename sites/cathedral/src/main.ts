@@ -33,6 +33,8 @@ const WARM = [0xff2fa0, 0xff3030, 0xff8a1f];
 const COOL = [0x24e0ff, 0x2f6bff, 0x8a4dff];
 const APSE = [0x9a4dff, 0xff5fd0];
 const CYAN = 0x39e6ff;
+/** What each bay's glass is cut by, south to north: all of them rules of growing things, and two bays left clear. */
+const GLASS = ["honeycomb", "clear", "spiral", "leaf", "clear", "honeycomb"] as const;
 const GOLD = 0xffe2a8;
 /** Seats: so many to a pew, each this far across. */
 const SEATS = 6;
@@ -89,7 +91,7 @@ void startWorld({
     // What is outside: the snowfield and the fir trees.
     const outside = new MeshBuilder().at();
     hall.at();
-    const dark: Paint = { shade: 0.9 };
+    const dark: Paint = { shade: 0.62 };
 
     // ---- The walls, a window in each bay: open below to the snow, glass above, pointed as a parabola.
     const halfAt = (y: number): number => WINDOW.half * Math.sqrt(Math.max(0, 1 - (y - WINDOW.sill) / (WINDOW.top - WINDOW.sill + 0.4)));
@@ -98,38 +100,57 @@ void startWorld({
       const edges = [HALL.z, ...BAYS.flatMap((z) => [z + WINDOW.half, z - WINDOW.half]), -HALL.z];
       for (let i = 0; i < edges.length; i += 2) hall.box([0.6, HALL.wall, edges[i]! - edges[i + 1]!], [X, HALL.wall / 2, (edges[i]! + edges[i + 1]!) / 2], dark);
       BAYS.forEach((zc, bay) => {
+        const kind = GLASS[bay]!;
+        // A clear bay is open to the snow almost to its head; the rest are open only at the foot.
+        const open = kind === "clear" ? 10.6 : WINDOW.open;
+        const base = side < 0 ? WARM : COOL;
+        const hue = (k: number, lift = 0): THREE.Color => ramp(base, bay / (BAYS.length - 1) + k * 0.25).lerp(new THREE.Color(0xffffff), lift);
         hall.box([0.6, WINDOW.sill, WINDOW.half * 2], [X, WINDOW.sill / 2, zc], dark);
         hall.box([0.6, HALL.wall - WINDOW.top, WINDOW.half * 2], [X, (HALL.wall + WINDOW.top) / 2, zc], dark);
-        // What is wall beside the narrowing glass, set just behind it; then two bars and a transom in the opening.
-        hall.quad([X + side * 0.06, WINDOW.open, zc - WINDOW.half], [X + side * 0.06, WINDOW.open, zc + WINDOW.half], [X + side * 0.06, WINDOW.top, zc + WINDOW.half], [X + side * 0.06, WINDOW.top, zc - WINDOW.half], { shade: 0.6 }, [-side, 0, 0]);
-        for (const dz of [-0.6, 0.6]) hall.box([0.16, WINDOW.open - WINDOW.sill, 0.08], [X, (WINDOW.open + WINDOW.sill) / 2, zc + dz], dark);
-        hall.box([0.2, 0.12, WINDOW.half * 2], [X, WINDOW.open, zc], { glow: 0.5 });
-        // The glass: bands of light, warm on the west and cool on the east, running south to north through its colours.
-        // By one rule, twice: an arch is two lancets and an eye; each lancet below is two lights again.
-        const bands = 12;
-        const [low, high] = [WINDOW.open + 0.1, WINDOW.top - 1.7];
-        const base = side < 0 ? WARM : COOL;
-        for (let k = 0; k < bands; k++) {
-          const y0 = low + ((high - low) * k) / bands;
-          const y1 = low + ((high - low) * (k + 1)) / bands - 0.06;
-          for (const half of [-1, 1]) {
-            const [w0, w1] = [halfAt(y0), Math.max(0.07, halfAt(y1))];
-            const lightsAcross = k < bands * 0.6 ? 2 : 1;
-            for (let j = 0; j < lightsAcross; j++) {
-              const f = (v: number, w: number) => 0.07 + ((w - 0.07) * (j + v)) / lightsAcross + (v ? -0.035 : j ? 0.035 : 0);
-              const color = ramp(base, bay / (BAYS.length - 1) + (k / bands - 0.5) * 0.25).multiplyScalar(0.62 + 0.38 * (((k * 7 + bay * 3 + j * 5 + (half > 0 ? 2 : 0)) % 6) / 5));
-              color.offsetHSL((((k * 5 + j * 3 + bay) % 7) - 3) * 0.012, 0, 0);
-              lights.quad([X, y0, zc + half * f(0, w0)], [X, y0, zc + half * f(1, w0)], [X, y1, zc + half * f(1, w1)], [X, y1, zc + half * f(0, w1)], { color }, [-side, 0, 0]);
-            }
+        // What is wall beside the narrowing glass, set just behind it; then bars and transoms in the opening.
+        hall.quad([X + side * 0.06, open, zc - WINDOW.half], [X + side * 0.06, open, zc + WINDOW.half], [X + side * 0.06, WINDOW.top, zc + WINDOW.half], [X + side * 0.06, WINDOW.top, zc - WINDOW.half], { shade: 0.45 }, [-side, 0, 0]);
+        for (const dz of [-0.6, 0.6]) hall.box([0.14, open - WINDOW.sill, 0.06], [X, (open + WINDOW.sill) / 2, zc + dz], dark);
+        for (let y = WINDOW.open; y <= open + 0.01; y += 2.8) hall.box([0.2, y > open - 0.1 ? 0.12 : 0.07, WINDOW.half * 2], [X, y, zc], y > open - 0.1 ? { glow: 0.5 } : dark);
+        const [low, high] = [open + 0.12, WINDOW.top - 0.15];
+        const within = (dz: number, y: number, margin: number): boolean => y > low && y < high && Math.abs(dz) < halfAt(y) - margin;
+        const cell = (pts: [number, number][], color: THREE.Color): void => {
+          // A cell of glass: a fan of triangles from its first corner, each corner given across (z) and up (y).
+          for (let k = 1; k < pts.length - 1; k++) lights.tri([X, pts[0]![1], zc + pts[0]![0]], [X, pts[k]![1], zc + pts[k]![0]], [X, pts[k + 1]![1], zc + pts[k + 1]![0]], { color }, [-side, 0, 0]);
+        };
+        if (kind === "honeycomb" || kind === "clear") {
+          // Honeycomb: six-sided cells in rows, each row set half a cell across from the last, as bees build.
+          const r = 0.27;
+          for (let row = 0; low + row * r * 1.5 < high; row++) for (let col = -8; col <= 8; col++) {
+            const [dz, y] = [(col + (row % 2) * 0.5) * r * 1.732, low + r + row * r * 1.5];
+            if (!within(dz, y, r * 0.8)) continue;
+            const color = hue(((row * 3 + col * 5 + 60) % 9) / 9 - 0.5, 0).multiplyScalar(0.5 + 0.5 * (((row * 7 + col * 11 + 80) % 5) / 4));
+            cell(Array.from({ length: 6 }, (_, k) => [dz + Math.sin((k / 6) * Math.PI * 2) * r * 0.9, y + Math.cos((k / 6) * Math.PI * 2) * r * 0.9] as [number, number]), color);
           }
-        }
-        // The eye at its head: cells set as a sunflower's seeds, kept inside the arch.
-        for (let n = 1; n <= 46; n++) {
-          const r = 0.72 * Math.sqrt(n / 46);
-          const [dz, y] = [Math.cos(n * GOLDEN + bay) * r, high + 0.72 + Math.sin(n * GOLDEN + bay) * r];
-          if (Math.abs(dz) > halfAt(y) - 0.09) continue;
-          const c = 0.05 + 0.035 * Math.sqrt(n / 46);
-          lights.quad([X, y, zc + dz - c], [X, y - c, zc + dz], [X, y, zc + dz + c], [X, y + c, zc + dz], { color: ramp(base, bay / (BAYS.length - 1)).lerp(new THREE.Color(0xffffff), 0.25 + 0.3 * ((n % 5) / 4)) }, [-side, 0, 0]);
+        } else if (kind === "spiral") {
+          // A sunflower's head the height of the window: each cell turned by the golden angle from the last.
+          const mid = (low + high) / 2 - 1;
+          for (let n = 1; n <= 420; n++) {
+            const k = Math.sqrt(n / 420);
+            const [dz, y] = [Math.cos(n * GOLDEN) * 4.6 * k, mid + Math.sin(n * GOLDEN) * 4.6 * k];
+            const c = 0.07 + 0.11 * k;
+            if (!within(dz, y, c)) continue;
+            cell([[dz - c, y], [dz, y - c], [dz + c, y], [dz, y + c]], hue(k - 0.5, 0.35 * (1 - k)).multiplyScalar(0.55 + 0.45 * ((n % 5) / 4)));
+          }
+        } else {
+          // A leaf: glass in bands, and over it a midrib with veins leaving it by turns, each vein with veins of its own.
+          const bands = 14;
+          for (let k = 0; k < bands; k++) {
+            const [y0, y1] = [low + ((high - low) * k) / bands, low + ((high - low) * (k + 1)) / bands];
+            for (const half of [-1, 1]) cell([[0, y0], [half * halfAt(y0), y0], [half * Math.max(0, halfAt(y1)), y1], [0, y1]], hue(k / bands - 0.5).multiplyScalar(0.6 + 0.4 * (((k * 3 + (half > 0 ? 1 : 0)) % 4) / 3)));
+          }
+          const vein = (dz: number, y: number, turn: number, long: number, deep: number): void => {
+            const [dz1, y1] = [dz + Math.sin(turn) * long, y + Math.cos(turn) * long];
+            if (!within(dz1, y1, 0.02)) return;
+            hall.line([X - side * 0.03, y, zc + dz], [X - side * 0.03, y1, zc + dz1], 0.03 + deep * 0.025, [-side, 0, 0], { glow: 0, shade: 0.35 });
+            if (deep > 0) for (const way of [-1, 1]) vein(dz + (dz1 - dz) * 0.6, y + (y1 - y) * 0.6, turn + way * 0.75, long * 0.55, deep - 1);
+          };
+          hall.line([X - side * 0.03, low, zc], [X - side * 0.03, high, zc], 0.09, [-side, 0, 0], { glow: 0, shade: 0.35 });
+          for (let y = low + 0.5; y < high - 1; y += 1.05) for (const way of [-1, 1]) vein(0, y, way * 0.95, 1.5, 2);
         }
       });
     }
@@ -152,8 +173,8 @@ void startWorld({
       for (const s2 of [-1, 1]) lights.line([s2 * w0, y0, doorZ + 0.1], [s2 * w1, y1, doorZ + 0.1], 0.05, [0, 0, -1], { glow: 0, color: new THREE.Color(0xff3fa8).multiplyScalar(0.8) });
     }
     hall.box([HALL.x * 2, HALL.wall, 0.6], [0, HALL.wall / 2, -HALL.z], dark);
-    for (const z of [HALL.z, -HALL.z]) hall.tri([-HALL.x, HALL.wall, z], [HALL.x, HALL.wall, z], [0, HALL.ridge, z], { shade: 0.7 }, [0, 0, -Math.sign(z)]);
-    for (const side of [-1, 1]) hall.quad([side * HALL.x, HALL.wall, HALL.z], [side * HALL.x, HALL.wall, -HALL.z], [0, HALL.ridge, -HALL.z], [0, HALL.ridge, HALL.z], { shade: 0.5 }, [-side, -1, 0]);
+    for (const z of [HALL.z, -HALL.z]) hall.tri([-HALL.x, HALL.wall, z], [HALL.x, HALL.wall, z], [0, HALL.ridge, z], { shade: 0.45 }, [0, 0, -Math.sign(z)]);
+    for (const side of [-1, 1]) hall.quad([side * HALL.x, HALL.wall, HALL.z], [side * HALL.x, HALL.wall, -HALL.z], [0, HALL.ridge, -HALL.z], [0, HALL.ridge, HALL.z], { shade: 0.3 }, [-side, -1, 0]);
 
     // ---- The trees: a trunk with four tubes of light, a boss where it splits, and four branches turned by the
     // golden angle from the tree before. One level of branching here; the rule takes more.
@@ -245,7 +266,29 @@ void startWorld({
     }
 
     // ---- The floor is the kit's own lit ground. Down the nave, two lines of light to the stage.
-    for (const x of [-0.4, 0.4]) hall.line([x, 0.012, HALL.z - 1], [x, 0.012, STAGE.pit + 0.6], 0.05, [0, 1, 0], { glow: 0.8 });
+    // Down the nave, a carpet of circuit inlaid in it: two rails and a spine, and from the spine traces that leave by
+    // turns to one side and the other, each running out at a slant, along, and out again to a pad, and each bearing a
+    // smaller one of its own. The same rule as a branch, held flat and square.
+    const [carpetS, carpetN, rail] = [HALL.z - 1.2, STAGE.pit + 0.7, 1.3];
+    const trace = (a: [number, number], b: [number, number], wide: number, glow: number): void => hall.line([a[0], 0.012, a[1]], [b[0], 0.012, b[1]], wide, [0, 1, 0], { glow });
+    const pad = ([x, z]: [number, number], r: number): void => hall.quad([x - r, 0.013, z], [x, 0.013, z - r], [x + r, 0.013, z], [x, 0.013, z + r], { glow: 1 }, [0, 1, 0]);
+    for (const x of [-rail, 0, rail]) trace([x, carpetS], [x, carpetN], x ? 0.045 : 0.07, x ? 0.6 : 0.9);
+    for (let i = 0, z = carpetS - 0.7; z > carpetN + 2; i++, z -= 0.92) {
+      const way = i % 2 ? 1 : -1;
+      const out = 0.26 + ((i * 7) % 5) * 0.08;
+      const run = 0.4 + ((i * 3) % 4) * 0.2;
+      const reach = Math.min(rail - 0.14, out + 0.3 + ((i * 5) % 3) * 0.2);
+      const p1: [number, number] = [way * out, z - out];
+      const p2: [number, number] = [way * out, z - out - run];
+      const p3: [number, number] = [way * reach, z - out - run - (reach - out)];
+      trace([0, z], p1, 0.03, 0.8);
+      trace(p1, p2, 0.03, 0.8);
+      trace(p2, p3, 0.03, 0.8);
+      pad(p3, 0.07);
+      const p4: [number, number] = [way * Math.max(0.1, out - 0.16), p2[1] - 0.16 - ((i * 2) % 3) * 0.1];
+      trace(p2, p4, 0.02, 0.55);
+      pad(p4, 0.045);
+    }
     // From them a vein runs to each tree's foot, and smaller veins leave each of those, as in a leaf.
     for (const [x, z] of trees) {
       const s2 = Math.sign(x);
@@ -278,6 +321,24 @@ void startWorld({
       // Twelve places to begin with: six on each of the first two risers.
       if (k < 2) for (let i = 0; i < 6; i++) lights.lathe([[0.2, top + 0.01], [0.13, top + 0.01]], [-4.4 + i * 1.76, 0, zc], 10, () => ({ color: new THREE.Color(GOLD) }));
     }
+    // Where sixty would be: a choir of forty across the four risers, and an orchestra of nineteen in three arcs before
+    // the conductor. Faint marks, so the stage can be read before anyone stands on it.
+    [9, 10, 10, 11].forEach((count, k) => {
+      const top = STAGE.rise * (k + 1) + 0.012;
+      const zc = STAGE.front - STAGE.deep / 2 - k * STAGE.deep + 0.25;
+      const wide = STAGE.wide + k * 0.66 - 1.6;
+      for (let i = 0; i < count; i++) {
+        const x = -wide / 2 + (wide * i) / (count - 1);
+        lights.quad([x - 0.07, top, zc], [x, top, zc - 0.07], [x + 0.07, top, zc], [x, top, zc + 0.07], { color: new THREE.Color(0x8a4dff).multiplyScalar(0.7) }, [0, 1, 0]);
+      }
+    });
+    [[2.3, 5], [3.5, 6], [4.7, 8]].forEach(([r, count]) => {
+      for (let i = 0; i < count!; i++) {
+        const a = -1.05 + (2.1 * i) / (count! - 1);
+        const [x, z] = [Math.sin(a) * r!, STAGE.pit + 0.9 - Math.cos(a) * r!];
+        lights.quad([x - 0.09, 0.014, z], [x, 0.014, z - 0.09], [x + 0.09, 0.014, z], [x, 0.014, z + 0.09], { color: new THREE.Color(CYAN).multiplyScalar(0.55) }, [0, 1, 0]);
+      }
+    });
     for (const [a, b] of [[[-7, STAGE.front], [-7, STAGE.pit]], [[-7, STAGE.pit], [7, STAGE.pit]], [[7, STAGE.pit], [7, STAGE.front]]] as const) hall.line([a[0], 0.012, a[1]], [b[0], 0.012, b[1]], 0.04, [0, 1, 0], { glow: 0.4 });
     hall.box([1.1, 0.25, 1.1], [0, 0.125, STAGE.pit + 0.9], { bevel: 0.03, glow: 0.15 });
     // The window behind the choir, violet and pink, and above it a rose of cells set as a sunflower's seeds are.
@@ -327,7 +388,7 @@ void startWorld({
         const x = (side * (PEWS.from + PEWS.to)) / 2;
         const long = PEWS.to - PEWS.from;
         hall.box([long, 0.07, 0.5], [x, 0.45, z], { shade: 1.15 });
-        hall.box([long, 0.55, 0.07], [x, 0.72, z + 0.27], { shade: 1.05 });
+        hall.box([long, 0.45, 0.07], [x, 0.675, z + 0.27], { shade: 1.05 });
         for (const end of [-1, 1]) hall.box([0.07, 0.45, 0.5], [x + (end * (long - 0.07)) / 2, 0.225, z], dark);
         // A cushion for every seat, dimly lit: any of them may be sat on.
         for (let j = 0; j < SEATS; j++) {
@@ -342,18 +403,20 @@ void startWorld({
     const field = new THREE.Color(0x1b2436);
     for (const [x0, x1, z0, z1] of [[-140, -HALL.x - 0.3, -140, 140], [HALL.x + 0.3, 140, -140, 140], [-HALL.x - 0.3, HALL.x + 0.3, -140, -HALL.z - 0.3], [-HALL.x - 0.3, HALL.x + 0.3, HALL.z + 0.3, 140]] as const)
       outside.quad([x0, 0.01, z0], [x0, 0.01, z1], [x1, 0.01, z1], [x1, 0.01, z0], { color: field }, [0, 1, 0]);
-    const firs: V3[] = [17.5, 3.5, -3.5, -17.5].flatMap((z) => [[-21.5, 0, z], [21.5, 0, z]] as V3[]);
+    // A tall fir close beyond each clear bay, a smaller one further off beyond the others: [x, z, how tall].
+    const firs: [number, number, number][] = BAYS.flatMap((z, bay) => ([-1, 1] as const).map((s2) => (GLASS[bay] === "clear" ? [s2 * 20, z, 1.5] : [s2 * (22 + (bay % 2) * 1.5), z + (bay % 2 ? 1.2 : -1.2), 0.9]) as [number, number, number]));
     const bulbs = [0xff3b3b, 0xffd166, CYAN, 0xffffff];
-    firs.forEach(([x, , z], f) => {
-      outside.lathe([[0.16, 0], [0.16, 1.1]], [x, 0, z], 6, () => ({ color: 0x1a120c }));
-      for (let tier = 0; tier < 4; tier++) outside.lathe([[1.75 - tier * 0.36, 1 + tier * 1.2], [0.12, 2.9 + tier * 1.2]], [x, 0, z], 9, (_, s) => ({ color: new THREE.Color(0x0d3a24).multiplyScalar(0.8 + (s % 3) * 0.2) }));
+    firs.forEach(([x, z, tall], f) => {
+      outside.lathe([[0.16 * tall, 0], [0.16 * tall, 1.1 * tall]], [x, 0, z], 6, () => ({ color: 0x1a120c }));
+      for (let tier = 0; tier < 5; tier++) outside.lathe([[(1.9 - tier * 0.33) * tall, (0.9 + tier * 1.05) * tall], [0.12 * tall, (2.7 + tier * 1.05) * tall]], [x, 0, z], 9, (_, s) => ({ color: new THREE.Color(0x0e4229).multiplyScalar(0.75 + (s % 3) * 0.22) }));
       // Its lights wind up it by the golden angle, as seeds are set; a star on top.
-      for (let n = 0; n < 34; n++) {
-        const t = (n + 0.5) / 34;
-        const [y, r] = [1.2 + t * 5, 1.75 * (1 - t) + 0.14];
-        outside.lathe([[0.0005, -0.07], [0.07, 0], [0.0005, 0.07]], [x + Math.cos(n * GOLDEN + f) * r, y, z + Math.sin(n * GOLDEN + f) * r], 4, () => ({ color: bulbs[(n + f) % bulbs.length]! }));
+      const count = Math.round(40 * tall);
+      for (let n = 0; n < count; n++) {
+        const t = (n + 0.5) / count;
+        const [y, r] = [(1.1 + t * 5.4) * tall, (1.9 * (1 - t) + 0.14) * tall];
+        outside.lathe([[0.0005, -0.11], [0.11, 0], [0.0005, 0.11]], [x + Math.cos(n * GOLDEN + f) * r, y, z + Math.sin(n * GOLDEN + f) * r], 4, () => ({ color: bulbs[(n + f) % bulbs.length]! }));
       }
-      outside.lathe([[0.0005, -0.22], [0.2, 0], [0.0005, 0.22]], [x, 6.8, z], 4, () => ({ color: 0xffe08a }));
+      outside.lathe([[0.0005, -0.3], [0.27, 0], [0.0005, 0.3]], [x, 7.25 * tall, z], 4, () => ({ color: 0xffe08a }));
     });
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const glow = lights.geometry();
@@ -363,7 +426,20 @@ void startWorld({
     // behind what is already drawn, which is then only the ground: so it shows on the floor as a reflection, and
     // everything drawn after it (trees, pews, walls) stands in front. No second view is made, so a headset pays
     // nothing extra for it.
-    const mirror = new THREE.Mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: 0x6a6a6a, depthFunc: THREE.GreaterDepth, depthWrite: false, blending: THREE.AdditiveBlending }));
+    // Dimmed, and fading the further below the floor a thing lies (which is the higher it stands), so the floor reads
+    // as polished stone that holds the light near it, and not as a second hall hung beneath.
+    const mirror = new THREE.Mesh(
+      glow,
+      new THREE.ShaderMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        depthFunc: THREE.GreaterDepth,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: "varying vec3 vShine; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vShine = color * 0.62 * exp(w.y * 0.14); gl_Position = projectionMatrix * viewMatrix * w; }",
+        fragmentShader: "varying vec3 vShine; void main(){ gl_FragColor = vec4(vShine, 1.0);\n#include <colorspace_fragment>\n}",
+      }),
+    );
     mirror.name = "cathedral-mirror";
     mirror.scale.y = -1;
     mirror.renderOrder = -1;
@@ -371,14 +447,65 @@ void startWorld({
     outsideMesh.name = "cathedral-outside";
     kit.scene.add(lightsMesh, mirror, outsideMesh);
 
+    // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
+    // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
+    // under each window, a wash on the wall beside it, a haze round each trunk's tubes, a glow behind the choir.
+    const spread = { at: [] as number[], tint: [] as number[] };
+    const none = new THREE.Color(0);
+    const wash = (pts: [V3, V3, V3, V3], tints: [THREE.Color, THREE.Color, THREE.Color, THREE.Color], into = spread): void => {
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        into.at.push(...pts[k]!);
+        into.tint.push(tints[k]!.r, tints[k]!.g, tints[k]!.b);
+      }
+    };
+    for (const side of [-1, 1]) BAYS.forEach((zc, bay) => {
+      const X = side * (HALL.x - 0.33);
+      const c = GLASS[bay] === "clear" ? new THREE.Color(0x6f8fc4).multiplyScalar(0.16) : ramp(side < 0 ? WARM : COOL, bay / (BAYS.length - 1)).multiplyScalar(0.26);
+      wash([[X, 0.02, zc - WINDOW.half], [X, 0.02, zc + WINDOW.half], [X - side * 7, 0.02, zc + 3], [X - side * 7, 0.02, zc - 3]], [c, c, none, none]);
+      const w = c.clone().multiplyScalar(0.8);
+      for (const way of [-1, 1]) wash([[X, WINDOW.sill, zc + way * WINDOW.half], [X, WINDOW.top, zc + way * 0.5], [X, WINDOW.top, zc + way * 3.3], [X, WINDOW.sill, zc + way * 3.3]], [w, w, none, none]);
+    });
+    for (const [x, z] of trees) {
+      const c = new THREE.Color(CYAN).multiplyScalar(0.11);
+      for (const [ax, az] of [[1, 0], [0, 1]] as const) for (const way of [-1, 1]) wash([[x, 0.1, z], [x, 9, z], [x + way * ax * 1.5, 9, z + way * az * 1.5], [x + way * ax * 1.5, 0.1, z + way * az * 1.5]], [c, c, none, none]);
+    }
+    {
+      const z = -HALL.z + 0.37;
+      const c = new THREE.Color(0x9a4dff).multiplyScalar(0.24);
+      for (const way of [-1, 1]) wash([[way * 2.6, 2, z], [way * 0.4, 17, z], [way * 11, 17, z], [way * 11, 2, z]], [c, c, none, none]);
+      const f = new THREE.Color(0xff5fd0).multiplyScalar(0.16);
+      wash([[-7, 0.02, STAGE.front], [7, 0.02, STAGE.front], [9, 0.02, STAGE.pit + 4], [-9, 0.02, STAGE.pit + 4]], [f, f, none, none]);
+    }
+    // And the air itself: three veils across the nave, blue above and magenta below, so the far end is taken by haze.
+    // Whole-screen light is dear on a phone and in a headset, so they are shown only at a desk.
+    const veils = { at: [] as number[], tint: [] as number[] };
+    for (const z of [-3.5, -12.5, -21]) {
+      const [low, mid, high] = [new THREE.Color(0x4a1238).multiplyScalar(0.3), new THREE.Color(0x2a1c52).multiplyScalar(0.3), new THREE.Color(0x16306e).multiplyScalar(0.34)];
+      wash([[-HALL.x, 0, z], [HALL.x, 0, z], [HALL.x, 9, z], [-HALL.x, 9, z]], [low, low, mid, mid], veils);
+      wash([[-HALL.x, 9, z], [HALL.x, 9, z], [HALL.x, HALL.ridge, z], [-HALL.x, HALL.ridge, z]], [mid, mid, high, high], veils);
+    }
+    const added = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    const drawn = (from: { at: number[]; tint: number[] }, name: string): THREE.Mesh => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(from.at, 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(from.tint, 3));
+      const mesh = new THREE.Mesh(g, added);
+      mesh.name = name;
+      mesh.renderOrder = 2;
+      kit.scene.add(mesh);
+      return mesh;
+    };
+    drawn(spread, "cathedral-spread");
+    const haze = drawn(veils, "cathedral-haze");
+
     // Snow: one cloud of points round the hall, each falling at its own pace and drifting a little, wrapped from the
     // ground back to the top. Its fall is worked out where it is drawn, so it costs the same on every device.
-    const flakes = 2600;
+    const flakes = 5200;
     const where = new Float32Array(flakes * 3);
     const seeds = new Float32Array(flakes);
     for (let i = 0, n = 0; i < flakes; n++) {
       // The same flakes for everyone: places taken in turn from two turning numbers, and none inside the hall.
-      const [x, z] = [((n * 0.754877666) % 1) * 110 - 55, ((n * 0.569840291) % 1) * 150 - 75];
+      const [x, z] = [((n * 0.754877666) % 1) * 84 - 42, ((n * 0.569840291) % 1) * 104 - 52];
       if (Math.abs(x) < HALL.x + 0.6 && Math.abs(z) < HALL.z + 0.6) continue;
       where.set([x, ((n * 0.362437) % 1) * 30, z], i * 3);
       seeds[i++] = (n * 0.137) % 1;
@@ -388,7 +515,7 @@ void startWorld({
     cloud.setAttribute("seed", new THREE.BufferAttribute(seeds, 1));
     const falling = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 } },
-      vertexShader: "attribute float seed; uniform float uTime; varying float vFade; void main(){ vec3 p = position; p.y = mod(position.y - uTime * (0.9 + seed * 0.9), 30.0); p.x += sin(uTime * 0.4 + seed * 40.0) * 0.5; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp((70.0 + seed * 70.0) / max(1.0, -mv.z), 1.5, 7.0); vFade = clamp(1.0 + mv.z / 95.0, 0.2, 1.0); }",
+      vertexShader: "attribute float seed; uniform float uTime; varying float vFade; void main(){ vec3 p = position; p.y = mod(position.y - uTime * (0.9 + seed * 0.9), 30.0); p.x += sin(uTime * 0.4 + seed * 40.0) * 0.5; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp((120.0 + seed * 120.0) / max(1.0, -mv.z), 2.0, 9.0); vFade = clamp(1.0 + mv.z / 95.0, 0.2, 1.0); }",
       fragmentShader: "varying float vFade; void main(){ float a = smoothstep(0.5, 0.12, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(0.86, 0.93, 1.0, a * vFade * 0.9); }",
       transparent: true,
       depthWrite: false,
@@ -433,6 +560,8 @@ void startWorld({
       },
       update(t) {
         falling.uniforms.uTime!.value = t;
+        const way = kit.controls.moving();
+        haze.visible = way !== "headset" && way !== "touch";
         // Come to rest on a cushion for half a second and it is taken; walk on and it is left.
         const head = kit.head;
         if (Math.hypot(head.x - was.x, head.z - was.z) > 0.02) stillSince = t;
