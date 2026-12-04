@@ -37,7 +37,7 @@ His priority stands: close the loop first (`close-the-loop`). So:
 | A site stays allowed | One press for a new site outside the family, as now; it is not asked again after 7 or 30 days, and stays allowed until taken back on "Sites you allowed" | BitLogin | not built; going live on BitLogin's main is the owner's word |
 | Applications get the profile | An application is handed the picture and about, as a world is | BitLogin | not built |
 | What you bought goes with you | Purchases made elsewhere are shown in VR as on a screen, and the world a visitor is in is told what they own | BitLogin, with BitUnlock for what a receipt lets a world see | a design note first: what a world is told, and when |
-| The take-back check on every load | A sign-in taken back on another device stops working in this browser at its next load, not up to a day later | BitLogin | not built |
+| The take-back check on every load | A sign-in taken back on another device stops working in this browser at its next load, not up to a day later. And within seconds on every page open elsewhere (the owner, 2026-12-04, "Yes to all"; below) | BitLogin | not built |
 | A seller sees who bought | The seller, and only the seller, sees the buyer's whole key | BitUnlock | not built; each deploy is the owner's word |
 | The lab pages' tick-boxes | On the owner's own agent lab pages, conversation goes to the model and voice services and earlier sessions are remembered without tick-boxes. Asked again before any of it is in a public world | the agents session | not built |
 
@@ -67,6 +67,18 @@ every world's and so the builder's to design, and a server to carry it. What tha
 owner as a question for later (a relay of our own, or a forwarding server that also carries voice but hears what it
 forwards; BitPortal's figures are estimates, not measured). Nothing is bought and no relay of ours is made without
 his word.
+
+**Answered by the owner, 2026-12-04.** The orchestrator put two of these to him with a recommendation each, and he
+said, word for word: "Yes to all".
+- *Crowds in Cyberspace.* The recommendation: "A relay of our own first (about $5 to 20 a month): everyone is seen,
+  voice stays among the nearest 8, nothing hears anyone. A forwarding server only if voice to a whole crowd is
+  wanted." So past the kit's 8 a lobby, crowds go through a relay of our own. Prices are checked again before
+  anything is bought, and the buying is still his word. The first piece needs no server and stays first.
+- *A sign-in taken back, within seconds.* The recommendation: "Yes, by listening on your own write relays while a
+  page is visible, and letting go when it is hidden. A take-back is for a lost or borrowed device: seconds matter."
+  The cost was put to him in the same message: up to 4 connections for each open sign-in frame while it is
+  visible, a little battery on a phone, and his own relays can tell a page of his is open. BitLogin builds it; its
+  main is his word each time.
 
 ## Kept, by his decision
 
