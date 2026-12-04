@@ -60,11 +60,17 @@ const world = { title: "A world", level: "full", corner: "top-left", keys: true,
   sections: [{ id: "room", label: "Room", icon: "room", rows: [{ id: "room-mic", label: "Turn microphone off", short: "Mic", icon: "mic", kind: "button", on: true, bar: true }] }] };
 addEventListener("message", (e) => {
   if (e.source !== parent || e.data?.nswp !== "menu") return;
-  if (e.data.has === true) parent.postMessage({ nswp: "menu", world }, "*");
+  if (e.data.has === true) {
+    clearInterval(again);
+    parent.postMessage({ nswp: "menu", world }, "*");
+  }
   if (e.data.press === "room-mic") parent.postMessage({ nswp: "menu", mic: "wanted" }, "*");
   if (typeof e.data.mic === "string") console.log("trial: the world heard " + e.data.mic);
 });
-parent.postMessage({ nswp: "here", at: "/", menu: 1 }, "*");
+// Said until the client answers: its page may not be listening yet when this one comes up.
+const here = () => parent.postMessage({ nswp: "here", at: "/", menu: 1 }, "*");
+const again = setInterval(here, 300);
+here();
 </script>`;
 const results = {};
 const fail = [];
@@ -73,6 +79,12 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 
+// A hang ends the trial: it holds the machine's lock while it runs (the orchestrator, 2026-12-04: a visit waiting on a
+// locator's own 30 s timeout, sixty times over, held it for forty minutes).
+setTimeout(() => {
+  console.error("mic-press: over nine minutes, stopped: something waited with no end");
+  process.exit(2);
+}, 9 * 60 * 1000);
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 const visit = async (name, { press, other = false, stranger = false }) => {
   const client = stranger ? PORTAL : CLIENT;
@@ -173,7 +185,7 @@ const visit = async (name, { press, other = false, stranger = false }) => {
     if (before) before.walked = await keptStand();
     let box = null;
     for (let i = 0; i < 100 && !box; i++) {
-      box = await mic.boundingBox().catch(() => null);
+      box = await mic.boundingBox({ timeout: 1000 }).catch(() => null);
       if (!box) await page.waitForTimeout(300);
     }
     if (!box) {
@@ -223,20 +235,22 @@ const hostileVisit = async () => {
   // The client's bar, as the visitor sees it: what the Mic key says.
   let before = null;
   for (let i = 0; i < 60 && !before; i++) {
-    before = await page.getByRole("button", { name: /microphone (on|off)/i }).first().evaluate((b) => b.getAttribute("aria-label") || b.textContent).catch(() => null);
+    before = await page.getByRole("button", { name: /microphone (on|off)/i }).first().evaluate((b) => b.getAttribute("aria-label") || b.textContent, null, { timeout: 1000 }).catch(() => null);
     if (!before) await page.waitForTimeout(300);
   }
   const mic = page.getByRole("button", { name: /microphone (on|off)/i }).first();
   let box = null;
   for (let i = 0; i < 60 && !box; i++) {
-    box = await mic.boundingBox().catch(() => null);
+    box = await mic.boundingBox({ timeout: 1000 }).catch(() => null);
     if (!box) await page.waitForTimeout(300);
   }
+  // Not found: what the bar does have, to say why.
+  const buttons = box ? null : await page.getByRole("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") || b.textContent?.trim()).filter(Boolean).slice(0, 40)).catch(() => null);
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(2500);
   const allowAfter = await page.evaluate(() => document.getElementById("view").getAttribute("allow"));
   await ctx.close();
-  return { name: "H, a world saying its microphone is on, never lent it", before, pressed: !!box, heard, allowAfter, errors, refused: [] };
+  return { name: "H, a world saying its microphone is on, never lent it", before, pressed: !!box, heard, allowAfter, ...(buttons ? { buttons } : {}), errors, refused: [] };
 };
 const H = only.includes("H") ? await hostileVisit() : skipped("H");
 const T = !only.includes("T") ? skipped("T") : await visit("T, a press, a stranger's world", { press: true, stranger: true });
