@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's files have one true place, said the same everywhere** (docs/making-an-item.md; the kit's plugin, `make-an-item`; the stranger's walk, docs/plans/strangers-walk-1.md, stop 14). The guide and the skill said `--host …/items/ --files public/items`, a folder no world made from the template served. Now: `--host https://<your world>/items/ --files items`, which the template's build serves at `/items/` with `Access-Control-Allow-Origin: *` (template PR "An item's files live in items/"), and `npm run try-item` takes the files from `items/` by itself.
+
 - **The client's main place is the first row of every Travel tab** (`main` in the arrival; protocol/03-arrival.md, protocol/11-the-visitors-console.md). The owner: "lets make the cyberspace the main world. And all travel tab UIs need to have it as the top link." The kit names no client: a client says its main place, a title and an address, beside its Airlock (`main`), and a world opened by its own address offers its home client's (`configure({ defaultMain })`, `main` in sites.json; `o.main` for engines).
   - **The row:** "Go to Cyberspace" (`Go to <title>`), first in Travel and first on the bar, then Home as it was. Where the page is that place already, the same first row is a plain line, "You are in Cyberspace". Going shows where it leads as Home does, its title and host (`portal.main()`).
   - **Held to its client:** the title is plain text, at most 80 characters, with nothing that hides or reorders text, and the address is on the same site as the Airlock it came with. Anything else is dropped whole (`readMainPlace`), since a link can write the arrival.

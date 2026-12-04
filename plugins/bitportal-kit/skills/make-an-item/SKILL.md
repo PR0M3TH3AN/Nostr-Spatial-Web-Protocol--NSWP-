@@ -48,11 +48,11 @@ node vendor/nswp/nswp-cli.js keygen <key-file>
 The model is a binary glTF file (`.glb`), with everything packed inside. One unit is one metre. `make-item` reads the file, checks it against the budget, names it by its SHA-256, and writes a description. It needs no network and no key.
 
 ```sh
-node vendor/nswp/nswp-cli.js make-item lantern.glb --title "Brass lantern" --host https://my-site.example/items/ --files public/items --out lantern.item.json
+node vendor/nswp/nswp-cli.js make-item lantern.glb --title "Brass lantern" --host https://my-world.example/items/ --files items --out lantern.item.json
 ```
 
-- `--title` and `--host` are required. `--host` is the https address the item's files will be served from. Ask the owner for it. Do not make one up.
-- `--files` copies the model, named `<sha256>.glb`, into the folder the owner serves from. The folder name is theirs: the template has no folder for item files.
+- `--title` and `--host` are required. `--host` is the https address the item's files will be served from: in a world made from the template, the world's own address (`url` in `world.json`) with `/items/` after it. Do not make one up.
+- `--files items` copies the model, named `<sha256>.glb`, into the world's `items/` folder. The template's build serves `items/` at `/items/` with `Access-Control-Allow-Origin: *`, and `npm run check` fails if an item made there names a file at the world's address that isn't built. Serve an item's files from no other folder.
 - `--out` writes the description to a file. Without it the description goes to standard output.
 - `--d` sets the item's name (lower-case letters, digits and hyphens). Left out, it is made from the title. `--summary` adds a sentence about it.
 
@@ -142,10 +142,10 @@ It says each word that stops it being signed (✖), and each a reader would leav
 Where the world has `npm run try-item` (above), try it before the owner signs it. It checks the description as `validate` does, copies the files it names into `try/` (each checked by its SHA-256), and hands it to `npm run dev`. It needs no network and no key, and is safe to run.
 
 ```sh
-npm run try-item -- lantern.item.json --files public/items
+npm run try-item -- lantern.item.json
 ```
 
-`--files` is the folder its files are in, as `make-item --files` put them. Left out, it looks beside the description.
+It takes the files from `items/`, where `make-item --files items` put them. `--files <folder>` names another.
 
 Then the owner holds it: with `npm run dev` running, their world's Bag shows it as "Try: …", seen only by them, and one press holds it.
 - It works only on their own machine.
