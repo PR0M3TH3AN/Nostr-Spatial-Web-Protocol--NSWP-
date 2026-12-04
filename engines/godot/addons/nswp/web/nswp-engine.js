@@ -69704,6 +69704,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         on: () => !!presence3.session,
         hidden: () => busy,
         act: async () => {
+          if (busy) return;
           if (presence3.session) {
             for (const key of [...watching3.keys()]) stopWatching(key);
             presence3.leave();
@@ -69883,7 +69884,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
           tell2(carriedWords(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic && carried2.from === "there" ? { from: carried2.from, mic: true } : carried2, heard));
         } catch (err) {
-          tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
+          const why = `${carried2.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
+          if (/Sign in, then join\.$/.test(why)) {
+            last = why;
+            signInFirst(controls2, why);
+          } else tell2(why);
         } finally {
           busy = false;
           refresh();
