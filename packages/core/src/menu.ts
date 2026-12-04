@@ -254,6 +254,8 @@ export interface MenuState {
   items: ItemsRule;
   /** Whether the place has a hum under its music: the visitor's own switch for it is shown only where it does. */
   hum: boolean;
+  /** Whether the place has an echo (its `acoustics.reverb`): the visitor's own "Room echo" is shown only where it does. */
+  echo: boolean;
 }
 
 /** A world's description of itself, as a client keeps it after reading. */
@@ -463,6 +465,7 @@ function readState(raw: unknown): MenuState {
     holding: id(s.holding) ?? "",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
+    echo: s.echo === true,
   };
 }
 

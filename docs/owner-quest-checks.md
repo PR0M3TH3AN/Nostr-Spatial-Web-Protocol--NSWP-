@@ -27,6 +27,10 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
    since kit 0.113.0).
 4. **Full screen and BitLogin's panel** (five minutes; live since kit
    0.88.0; the section near the end).
+- **37. The Foundry: a box becomes the item when you let its file come** (ten minutes; live since kit 0.128.0; a
+  desk, and a second device for the second half). The one part of the item-files change nobody could run here.
+- **38. The playground's agents wear one thing each** (two minutes; live on the playground since 2026-12-04):
+  hosts a hat, yard fighters a crest, pit fighters fins, bowlers an antenna; none wears two.
 - **35. The dart blaster in Cyberspace on your phone** (three minutes; live since kit 0.124.0; your phone, not
   the desk). First of all of these: it is the fault you reported, and nobody has seen the fix on a real phone.
   Since kit 0.126.0 it is drawn with the new grip you approved: say how the grip looks there too.
@@ -792,3 +796,41 @@ made-up headset.
 - **Look for:** your Docent standing beside the menu, and no small picture of it on the card.
 - **Say back:** whether the card still shows a small picture, and whether anything else in the room behaves
   differently from before in the headset (the bar, the keys on a controller).
+
+## 37. The Foundry: a box becomes the item when you let its file come (ten minutes; live since kit 0.128.0; a desk, and a second device for the second half)
+
+Since kit 0.128.0 an item's files come from its maker's own site (your decision of 2026-12-04). Where a visitor has
+turned on "Only load files from hosts I use", a thing kept elsewhere is a box, and turning that off should draw it
+without a reload. In The Foundry, which runs on Godot, that redraw was read in the code and never run: there is no
+Godot here.
+
+Before: at https://the-tide-clock.vercel.app/, signed in, take its item into your Bag. Its file is kept on that site,
+not on a file host.
+
+1. Open https://foundry.bitblocks.network/. In the menu's People tab, turn "Only load files from hosts I use" on.
+   Reload the page.
+2. From your Bag, hold the Tide Clock's item. Look for: a grey see-through box in your hand. Its Bag card says "Kept
+   at the-tide-clock.vercel.app, and you load files only from hosts you use…" and has a row "Load files from where
+   their makers keep them".
+3. Press that row. Look for: within a few seconds the box in your hand becomes the item's own model, without putting
+   it away and without a reload.
+4. With a second device signed in as someone else, both joined in the Foundry's room: on the second device, turn the
+   choice on, reload, join, and look at you holding the item: a box. Then on the second device turn the choice off
+   in People. Look for: within a few seconds your box becomes the model on the second device's screen.
+
+- **Say back:** whether the box became the model at step 3, and at step 4. If either only changed after putting it
+  away and holding it again, or after a reload, the Godot redraw isn't working.
+- **One catch:** if at step 2 it is already the model, that browser kept the file from an earlier visit. Use another
+  browser or profile, signed in, for that step.
+
+## 38. The playground's agents wear one thing each (two minutes; live on the playground since 2026-12-04)
+
+You reported on 2026-12-04 that the Docents seemed to be wearing all the hats at once. They were: the agents' own
+code never hid the head accessories nobody chose. Fixed, and by your "Yes, one per kind" each kind now wears one.
+
+- **Open** https://playground.bitblocks.network/ and walk up to the bartender, a fighter in the wave yard, one in the
+  skills arena, and a bowler.
+- **Look for:** the bartender in a hat, the yard's fighters with a crest, the arena's with fins, the bowlers with an
+  antenna; nothing else on any head; and nothing on the heads of agents far away.
+- **Say back:** any agent with two things on its head, or with none when you are close.
+

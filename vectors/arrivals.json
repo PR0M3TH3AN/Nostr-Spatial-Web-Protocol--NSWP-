@@ -402,7 +402,7 @@
     },
     {
       "name": "with_settings_that_travel",
-      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InNvdW5kIjp7Im9mZiI6ZmFsc2UsImVmZmVjdHMiOjAuNywibXVzaWMiOjAsInZvaWNlcyI6MSwiaHVtIjp0cnVlfSwidGV4dCI6MS4xNSwibW90aW9uIjpmYWxzZSwid3Jpc3QiOiJyaWdodCIsInR1cm4iOjQ1LCJoYW5kIjoicmlnaHQiLCJuYXJyb3ciOnRydWUsImZhZGUiOmZhbHNlLCJmdWxsIjp0cnVlfX0",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InNvdW5kIjp7Im9mZiI6ZmFsc2UsImVmZmVjdHMiOjAuNywibXVzaWMiOjAsInZvaWNlcyI6MSwiaHVtIjp0cnVlLCJlY2hvIjpmYWxzZX0sInRleHQiOjEuMTUsIm1vdGlvbiI6ZmFsc2UsIndyaXN0IjoicmlnaHQiLCJ0dXJuIjo0NSwiaGFuZCI6InJpZ2h0IiwibmFycm93Ijp0cnVlLCJmYWRlIjpmYWxzZSwiZnVsbCI6dHJ1ZX19",
       "expect": {
         "valid": true,
         "decoded": {
@@ -414,7 +414,8 @@
               "effects": 0.7,
               "music": 0,
               "voices": 1,
-              "hum": true
+              "hum": true,
+              "echo": false
             },
             "text": 1.15,
             "motion": false,

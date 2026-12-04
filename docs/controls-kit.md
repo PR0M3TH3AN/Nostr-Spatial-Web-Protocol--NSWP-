@@ -1603,6 +1603,61 @@ sounds.moved(metres);
   visitor offers what their jukebox is playing, and others hear it only if
   they turned that on, by distance. `sharedMusic: false` leaves it out.
 
+### The room's echo
+
+A place can sound like the room it is: a stone hall rings, a library is
+close. Say it in world.json, and the kit hears the place through it:
+
+```json
+"acoustics": { "reverb": { "decay": 4.5, "wet": 0.35, "predelay": 0.03, "tone": 5000 } }
+```
+
+- `decay` is the seconds the echo takes to fall by 60 dB: a living room
+  0.4, a hall 2, a stone cathedral 4 to 6 (0.1 to 8). It is the one number
+  needed.
+- `wet` is how much of the echo is heard beside the sound, 0 to 1 (0.3).
+  `predelay` is the seconds before it begins, as far walls are (0 to 0.2,
+  0.02). `tone` is the hertz above which it is dulled, as stone and cloth
+  take the highs (500 to 16000, 6000).
+- `way` is `"room"` (the default: the sound through a made answer to a
+  clap, the truest) or `"network"` (four delays feeding each other: cheaper
+  on a headset's processor, a little less smooth).
+- **What rings and what doesn't:**
+
+  | Rings with the room's echo | Heard dry |
+  |---|---|
+  | The visitor's own footsteps, jumps and landings; walking into something | The menu opening and closing, a press, a hover |
+  | What items do: a thing's own sounds, fired, landing, set down (heard from where it happened) | A microphone on and off |
+  | Picking up and putting down (`grab`, `drop`) | Someone joining or leaving the room |
+  | Going through a door, and arriving | The kit saying something (`notice`), and a fault (`error`) |
+  | A line written in the room, heard from where its writer stands | The visitor's own music |
+  | People's voices, and music they share | |
+  | The place's music and its hum | |
+  | The world's own sound, given to `kit.audio` | |
+
+  Other people's footsteps are not made by the kit today.
+- Nothing is fetched: the room's answer is made in the page from these
+  numbers (core `roomImpulse`), the same for every visitor.
+- **The visitor's own:** "Room echo", under Sound, shown only where the
+  place has one, turns it off whatever the world says. It goes with them,
+  as their volumes do. Their volumes still rule what goes in.
+- **A room that changes as they walk** (a nave, then a crypt):
+  `kit.acoustics({ reverb: { decay: 1.2 } })`, or `null` for a dry room.
+  What was ringing fades out as the new room begins. With your own
+  sounds, `sounds.setAcoustics(…)`; `createSounds({ acoustics })` at the
+  start, and `sounds.room.input` is where voices go in (presence puts them
+  there by itself).
+- **A world's own sound rings too** (a choir of its own singers, each
+  through its own panner; an organ; a bell): make its nodes in
+  `kit.audio.context` and connect them to `kit.audio.music` (heard at the
+  visitor's music volume, stepping back while their own music plays) or
+  `kit.audio.effects` (at their effects volume). Either rings with the
+  room's echo, passes the one limiter, and goes quiet at "All sound off".
+  Never connect to the context's own destination: nothing of the
+  visitor's would rule it, and it would be the one dry thing in the hall.
+- A builder's check: core `acousticsProblems(world.acoustics)` says each
+  number out of its bounds.
+
 ## Casual and intense: the two ways of moving
 
 ```js

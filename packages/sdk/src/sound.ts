@@ -26,10 +26,13 @@
  * Browsers hold all sound back until the visitor touches the page, so
  * nothing here is heard before their first tap or key.
  */
+import { cleanAcoustics } from "@nswp/core";
 import { fileStore } from "./file-store.js";
+import { createRoomBus, type RoomBus } from "./room-echo.js";
 import {
   ambiencePlan,
   CUES,
+  DRY_CUES,
   JUMP_STEPS,
   cleanKit,
   cleanLevels,
@@ -87,6 +90,11 @@ export interface SoundsOptions {
   kit?: string;
   /** Keep the visitor's volumes, their songs and how their music is played under these names. Left out, the kit's own, for this site. */
   keep?: { levels?: string; songs?: string; how?: string };
+  /**
+   * What the place sounds like as a room: `acoustics` from its world.json (core `cleanAcoustics`). With a reverb, the
+   * place's cues and music, and the voices given to `room.input`, are heard with its echo. Left out, a dry room.
+   */
+  acoustics?: unknown;
 }
 
 export interface Jukebox {
@@ -173,6 +181,23 @@ export interface Sounds {
   nextPiece(): boolean;
   /** Whether this place has a hum to hear. */
   readonly hasHum: boolean;
+  /**
+   * The room the place is heard in (room-echo.ts): its cues and music go through it, and so may the voices of the
+   * people in it (`input`, where the world has an echo). Its output passes the one limiter.
+   */
+  readonly room: RoomBus;
+  /** The place sounds like this now: `acoustics` as a world.json says it. A nave and a crypt may each say their own. */
+  setAcoustics(acoustics: unknown): void;
+  /** The sound context everything here is made in: a world's own nodes must be made in it to join. */
+  readonly context: BaseAudioContext;
+  /**
+   * Where a world's own sound goes in, to be heard as the place's (a choir of its own singers, each through its own
+   * panner; a machine's hum): it rings with the room's echo and passes the one limiter, as the kit's own sounds do.
+   * "music" is heard at the visitor's music volume, and steps back while their own music plays, as the place's music
+   * does; "effects" at their effects volume. "All sound off" silences both. Connect nodes made in `context` to it;
+   * never to the context's own destination, where nothing of the visitor's rules them.
+   */
+  input(layer: "music" | "effects"): AudioNode;
   /** How loud everything going out is right now, from 0. For tests. */
   loudness(): number;
   /**
@@ -237,7 +262,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -264,7 +289,17 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   const effects = ctx.createGain();
   const placeMusic = ctx.createGain();
   const ownMusic = ctx.createGain();
-  for (const g of [effects, placeMusic, ownMusic]) g.connect(master);
+  // The place's own sounds, its cues and its music, are heard in its room, with its echo where it has one; that passes
+  // the limiter too. The visitor's own music and the kit's own words (`DRY_CUES`) are heard dry.
+  const placeOut = ctx.createGain();
+  const room = createRoomBus(ctx, cleanAcoustics(o.acoustics).reverb);
+  const ui = ctx.createGain();
+  effects.connect(placeOut);
+  placeMusic.connect(placeOut);
+  placeOut.connect(room.input);
+  room.output.connect(limiter);
+  ownMusic.connect(master);
+  ui.connect(master);
   // The room's hum sits with the place's music, with a switch of its own.
   const humGain = ctx.createGain();
   humGain.connect(placeMusic);
@@ -285,7 +320,10 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   const apply = () => {
     const t = ctx.currentTime;
     master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
+    placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+    ui.gain.setTargetAtTime(levels.effects, t, 0.05);
+    room.setHeard(levels.echo);
     // The place's music steps back while the visitor's own plays: here, or in their client's page above.
     placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || elsewhere ? 0.1 : 1), t, 0.4);
     ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
@@ -443,7 +481,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     const stepped = cue === "step" ? stepShape(foot++) : null;
     // A step made by somebody else is heard from where they are, with a step's own variety.
     const shape = stepped ? (from ? stepHeardFrom(stepped, from) : { ...stepped, gain: stepped.gain * louder }) : from ? heardFrom(from) : null;
-    const out = shape ? shaped(shape) : effects;
+    const out = shape ? shaped(shape) : DRY_CUES.includes(cue) ? ui : effects;
     const files = own.get(cue) ?? fromKit.get(cue);
     if (files?.length) {
       const which = nextVariant(files.length, lastVariant.get(cue) ?? -1);
@@ -897,6 +935,13 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     get hasHum() {
       return !!humAddress;
     },
+    room,
+    context: ctx,
+    input: (layer) => (layer === "music" ? placeMusic : effects),
+    setAcoustics(acoustics) {
+      room.set(cleanAcoustics(acoustics).reverb);
+      changed();
+    },
     async decode(bytes) {
       try {
         const buffer = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
@@ -941,6 +986,9 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       juke.audio?.pause();
       if (juke.url) URL.revokeObjectURL(juke.url);
       master.disconnect();
+      placeOut.disconnect();
+      ui.disconnect();
+      room.dispose();
     },
   };
 }
@@ -956,6 +1004,11 @@ export interface SoundControlsOptions {
    * a world, is told by the world. "The room's hum" is shown where this says so. Left out, this page's own sounds say.
    */
   hasHum?: () => boolean;
+  /**
+   * Whether the place has an echo, where that isn't this page's own to know: a client's page drawing the menu above a
+   * world is told by the world (`state.echo`). "Room echo" is shown where this says so. Left out, this page's own room says.
+   */
+  hasEcho?: () => boolean;
   /**
    * A cue that is not to be played here just now. For a world whose client has the menu: the client's page makes
    * the menu's own sounds (a press, the menu coming and going, words for a moment), so the world doesn't make them
@@ -1093,6 +1146,16 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
       hidden: () => !(opts.hasHum ? opts.hasHum() : sounds.hasHum),
       label: () => (sounds.levels.hum ? "The room's hum: on" : "The room's hum: off"),
       act: () => sounds.setLevels({ hum: !sounds.levels.hum }),
+    },
+    // The room's echo, where this place has one: the visitor's own to turn off, whatever the world says.
+    {
+      id: "sound-echo",
+      section: "sound",
+      icon: "sound",
+      on: () => sounds.levels.echo,
+      hidden: () => !(opts.hasEcho ? opts.hasEcho() : !!sounds.room?.reverb),
+      label: () => (sounds.levels.echo ? "Room echo: on" : "Room echo: off"),
+      act: () => sounds.setLevels({ echo: !sounds.levels.echo }),
     },
     // ---- The visitor's own music. What is playing and where in it, with a bar to move along; the song before, play
     // and pause, the song after; a little way back and on, for a menu that draws no bar (a headset's console); how it
