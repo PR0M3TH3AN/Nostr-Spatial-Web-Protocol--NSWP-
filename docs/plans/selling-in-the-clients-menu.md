@@ -1,19 +1,24 @@
 # A paid thing held or worn from the client's menu: the plan for BitPortal
 
-**Status:** a plan. **Settled:** the decisions it builds on (`selling-what-a-world-learns.md`, "The two shapes",
-rule 11, 2026-12-03). **Proposed here, for the orchestrator's names:** the shape change in "What changes from the
-settled shape" below. Nothing here is built; everything it opens is closed by `SELLING_OPEN`.
+**Status:** a plan; nothing here is built, and everything it opens is closed by `SELLING_OPEN`.
+**Settled** (rule 11, the orchestrator, 2026-12-03, on this plan's first form, PR 1030):
+- the word `paid`, with no `sold` row field and no `receipt` on `press`;
+- `below.wear`, `selling.given`, and `showsBought` travelling in the client's settings;
+- **the orchestrator's own change: the word carries the proof, never the receipt.**
+
+**Proposed here, for the orchestrator's names:** the two points in "Asked of the orchestrator", below.
 **Written by:** the NSWP builder, 2026-12-03, for BitPortal's session.
 
 ## In one paragraph
 
 Inside BitPortal, a visitor takes up a paid thing in the shell's own Bag, or puts one on in the shell's own Your look.
 The shell draws that row from the thing's own signed note, never from a world's word: its title, the client's own verb,
-and its price or "yours". At that press the shell gets the receipt and its proof from its own sign-in address. It then
-sends them down to the world in one new word, `paid`, just before the `holding` or `wearing` it already sends. The
-world's kit checks the receipt against the visitor's key and keeps it. From then on it is exactly the Three.js kit's
-own-visitor path (`selling.own`, presence's `ownPaid`, `retellPaid`). The room hears `hold:` or `wear:` with
-`proof:`, and everyone else's kit draws it only beside that proof. The world's own code never sees the receipt.
+and its price or "yours". At that press the shell gets the thing's proof from its own sign-in address. It sends the
+proof down to the world, with the `holding` or `wearing` it already sends. The world's kit checks that the proof is the
+visitor's own and keeps it. From then on it is exactly the Three.js kit's own-visitor path (`selling.own`, presence's
+`ownPaid`, `retellPaid`). The room hears `hold:` or `wear:` with `proof:`, and everyone else's kit draws it only beside
+that proof. **A world under a client is handed the proof, never the receipt.** So it learns of a held paid thing
+exactly what every person in the room learns, and nothing more.
 
 ## Where things stand today
 
@@ -27,48 +32,53 @@ own-visitor path (`selling.own`, presence's `ownPaid`, `retellPaid`). The room h
   - presence says a paid thing with its proof, or not at all (`ownPaid`, `showsBought`);
   - others draw it only beside a checked proof (`createPaidShown`).
 - **What's missing inside BitPortal:**
-  - the world's own selling has no receipt to keep, because the shell holds the visitor's purchases, not the world;
-  - so a paid thing taken up from the shell's Bag goes to the room with no proof, and nobody else draws it.
+  - the world's own selling has nothing to show for the thing, because the shell holds the visitor's purchases, not the world;
+  - so a paid thing taken up from the shell's Bag goes to the room with no proof, and nobody else draws it;
+  - worse, the world's own Bag refuses to hold a paid thing that isn't "yours" (`bagging.ts`, `notTheirs`), wherever the press comes from.
 
   This is the gap BitPortal is waiting on.
 
-## What changes from the settled shape (proposed)
+## What changed from the settled shape, and why
 
-The settled text has the world write a Hold or Wear row naming the thing (`sold`). The client draws that row itself and
-carries `receipt` with the press word (`{nswp:"menu", press, receipt}`). That was written for a world-drawn Bag. Since
-pull request C the Hold and Wear rows are the shell's own. So:
+The shape first settled had the world write a Hold or Wear row naming the thing (`sold`). The client would draw that row
+itself and carry `receipt` with the press word (`{nswp:"menu", press, receipt}`). That was written for a world-drawn Bag.
+Since pull request C the Hold and Wear rows are the shell's own. So:
 
 - **No `sold` row field.** The row is already the client's, drawn from the thing's own note by the kit's `bagging.ts`.
-  A world never writes it, so there is no world label to stand on it and nothing for a world to dress up as "Wave".
-- **No `receipt` on `press`.** Holding isn't a `press` of a world's row: it is the `holding` setting. The receipt goes
-  down in its own word beside that setting.
+  A world never writes it, so the deceit `sold` guarded against (a world labelling a row "Wave") can't happen.
+- **No `receipt` on `press`.** Holding isn't a `press` of a world's row: it is the `holding` setting.
+- **The proof, never the receipt** (the orchestrator, 2026-12-03). Under the shell, the world needs only:
+  - to say `hold:` or `wear:` with `proof:` to the room;
+  - to check that the proof is the visitor's own.
+
+  A receipt's second form also carries `paidBy`, `giftFrom`, `grantedBy`, `makerPubkey`, `shareMarks` and `feeRate`.
+  The word is also said again to every next world the visitor walks into with the thing in hand, with no press there.
+  A proof says only what the room is told anyway. NSWP-10 gets the rule: **a world under a client is handed the proof,
+  never the receipt.**
 - **Kept from the settled shape, unchanged:**
   - the shell carries it, not BitLogin's frame;
   - the world's kit checks it before holding or wearing, the holder being the visitor's key;
   - nothing is sent where the visitor has none;
   - per thing, at the visitor's own press;
   - a world's page never asks for it.
-
-If the orchestrator would rather keep `sold` for a future world row that holds a thing, the rule written there still
-stands. Nothing in this plan stops it, and nothing here needs it.
+- **A standalone world** (no client above) is unchanged. It asks its own signer `have` by the four rules and keeps
+  `{event, proof}` as today.
 
 ## The word
 
-- **Shell to world:** `{ nswp: "menu", paid: { item, receipt, proof } }`.
+- **Shell to world:** `paid: { item, proof }`.
   - `item` is the thing's coordinate.
-  - `receipt` is the signed receipt event.
-  - `proof` is the proof word (`<end>.<mark>.<signature>`), or left out where the sign-in address gave none.
+  - `proof` is the proof word (`<end>.<mark>.<signature>`).
+  - It rides on the same word as the `holding` or `wearing` setting naming that item (see "Asked of the orchestrator", 1).
 - **When it is sent:**
   - Only where the visitor's own press in the shell's Bag or Your look takes up or puts on that thing.
-  - It goes immediately before the `holding` or `wearing` setting that names the same thing, in the same turn.
-  - It is sent again to the next world, before that world is told in its first word what was in hand (`heldAsTheyLeft`).
-  - It is never sent for a thing that isn't paid, or that the visitor doesn't have. Then the setting goes alone, as today.
+  - It is sent again to the next world, with what was in hand as that world's first word says it (`heldAsTheyLeft`).
+  - A thing with no proof (not paid, not theirs, or none came from the sign-in address) is sent with `holding` alone, as an unpaid thing is.
 - **Only to the page that said `here`**, addressed to its own address, as `settings` are. It is never put in a link.
-  `cleanSettings` never carries it: a receipt is not a travelling setting.
+  `cleanSettings` never carries it: a proof is not a travelling setting.
 - **Limits:**
-  - a receipt of at most 8000 characters of content (`readReceipt`'s own limit);
   - a proof of at most `PROOF_LIMITS.chars`;
-  - at most two kept at once in the world, one in hand and one on the head.
+  - at most two kept at once, one in hand and one on the head.
 
   Anything over is dropped, not cut.
 
@@ -81,52 +91,68 @@ stands. Nothing in this plan stops it, and nothing here needs it.
    - Closed by `SELLING_OPEN`, as the kit's Bag is.
 2. **At the visitor's press on a paid thing:**
    - `selling.own(item)` answers once `have` has answered. Under the platform every receipt is BitPortal's own, so BitLogin answers with no question.
-   - The shell reads the receipt it kept: `selling.answer(item)` is `yours`, with `receipt` and `proof`. It calls `below.hold(item, { tints, script, paid: { receipt, proof } })`.
-   - Wearing is the same: `below.wear(item, { tints, paid })`, the new call for Your look's hat. Today `wearing` crosses only through the world's own Your look, and the shell has no `wear`.
-3. **Where "Show what I bought" is off**, the shell still sends `paid`. The world's own kit then says neither the
-   proof nor the hold or wear to the room (presence's `showsBought`, the world's own setting on that device). The
-   switch is the visitor's in the shell's Bag; it travels in `settings` as `showsBought: false`. The kit's
-   `shows-bought.ts` reads it from there as well as from the world page's own storage (kit work, below).
-4. **Nothing else of the visitor goes down.** No list of their purchases, and no receipt for a thing they didn't take up.
+   - The shell takes the proof only (`selling.own(item).proof`) and calls `below.hold(item, { tints, script, proof })`. The receipt stays in the shell.
+   - Wearing is the same: `below.wear(item, { tints, proof })`, the new call for Your look's hat. Today `wearing` crosses only through the world's own Your look, and the shell has no `wear`.
+3. **Where "Show what I bought" is off**, the shell still sends `paid`, so the visitor can hold their own thing in the
+   world. The world's kit then says neither the proof nor the hold or wear to the room. The switch is the visitor's,
+   in the shell's Bag; it travels in `settings` as `showsBought: false`.
+4. **Nothing else of the visitor goes down.** No receipt, no list of their purchases, and no proof for a thing they didn't take up.
 
 ## The world's kit (the NSWP builder's work, one kit PR)
 
 - **`menu-above.ts` takes `paid`:**
   - only from the page directly above;
-  - only in the same turn as, or just before, a `holding` or `wearing` naming the same `item`;
+  - only on the word whose `holding` or `wearing` names the same `item`;
   - only for a thing whose own note sells it (`readThingForSale`).
 
   Anything else is dropped without a word.
-- **`selling.given(item, { receipt, proof })`:**
+- **`selling.given(item, { proof })`:**
   - a new call on the world's selling;
-  - it runs the same check as an answer from its own signer (`readReceipt` with `listing: item` and `buyer: me()`);
-  - it keeps `{ event, proof }` exactly as `answered` does;
-  - a receipt that doesn't check out is dropped, and the thing is held unpaid-for, as it is today.
+  - checked by `readProof`: against the service key the thing's own note names, the holder being the visitor's key, the end not past, and the mark not on that service's cancelled list (`createCancelled`, as `createPaidShown` already uses);
+  - kept as `{ event: null, proof }`;
+  - `answer(item)` is then `yours`, with `until` from the proof's end and `receipt: null` (the `yours` answer's `receipt` becomes `NostrEvent | null`);
+  - so the world's Bag (`notTheirs`) lets it be held or worn, `selling.own(item)` answers with the proof, `onChange` fires, and presence's `retellPaid` says it;
+  - a proof that doesn't check out is dropped, and the thing is refused as any paid thing that isn't theirs is.
 
-  From there `selling.own(item)` answers, `onChange` fires, and presence's `retellPaid` says the proof. That code was
-  tried end to end in `trials/proof-in-a-world.mjs`.
+  The path from `selling.own` on was tried end to end in `trials/proof-in-a-world.mjs`.
 - **The world's own code** is handed nothing new. It still sees only whether a thing is drawn on someone (`heldDrawn`).
 - **The engine script** takes the same word through its own `menu-above`. Since 1029 its Bag and presence already have
   `selling`, `ownPaid` and `showsBought`.
 - **`showsBought`** is also read from the client's settings where a client has the menu. Turning it off in the shell
   turns it off in the world.
-- **Protocol text:** NSWP-10's paragraph "A paid thing held or worn shows its proof" gets the `paid` word in place of `sold` and `receipt`.
-  NSWP-02's menu words get the one line. That is in the kit PR, not this docs PR.
-- **Trial:** the stand-in client (`trials/stand-in-client/main.ts`, which today has no sign-in and no bag) given the kit's Bag and selling, against BitUnlock's sandbox,
-  as `proof-in-a-world.mjs` is:
+- **Protocol text:**
+  - NSWP-10's paragraph "A paid thing held or worn shows its proof" gets the `paid` word in place of `sold` and `receipt`, and the rule that a world under a client is handed the proof, never the receipt.
+  - NSWP-02's menu words get the one line.
+
+  That is in the kit PR, not this docs PR.
+- **Trial:** the stand-in client (`trials/stand-in-client/main.ts`, which today has no sign-in and no bag) given the
+  kit's Bag and selling, against BitUnlock's sandbox, as `proof-in-a-world.mjs` is:
   - Ada takes up the paid Crown in the client's Bag, and Ben, in the same world, draws it;
   - Ada turns "Show what I bought" off, and Ben draws nothing;
-  - a world page that sends `paid` itself, or sends it for a thing not taken up, holds nothing paid-for.
+  - the world's page never holds the receipt (looked for in what crossed the port);
+  - a word with `paid` for a thing not named by its `holding`, or from a page that isn't directly above, holds nothing paid-for.
 
   Real presses, no page clock, no revoke needed.
 
+## Asked of the orchestrator
+
+1. **`paid` rides on the word that carries the setting,** not as a word of its own before it:
+   `{nswp:"menu", settings:{holding:…}, paid:{item, proof}}`. The same goes for `has: true` with `settings`, where it
+   may be a list of at most two (in hand, on the head). Why: the next world's first word is `has`, so a separate word
+   "just before" it would come before the world has heard the client has the menu. On one word, "beside the setting
+   naming the same item" can't be split or reordered.
+2. **Where no cancelled list in date can be had** (`readProof` refuses `no-list`), the visitor's own thing:
+   - **Proposed:** held, so they see it, and said to nobody. Others would draw nothing without a list anyway, so nothing is lost. It is said with its proof as soon as a list in date comes.
+   - **The other way:** refuse to hold it at all, as `readProof` reads.
+
+   Every other refusal (not signed, another holder or thing, run out, cancelled) refuses it either way.
+
 ## Order
 
-1. This plan, and the orchestrator's names for the shape change (`paid` beside `holding`, in place of `sold` and
-   `receipt` on `press`).
-2. The kit PR: `menu-above` takes `paid`, `selling.given`, `showsBought` from settings, `portBelow.hold`'s `paid`
-   option and a `wear`, the protocol lines, the stand-in client trial.
+1. This plan (first form PR 1030; this amendment).
+2. The kit PR, on a branch, to the orchestrator after the next release: `menu-above` takes `paid`, `selling.given`,
+   `showsBought` from settings, `portBelow.hold`'s `proof` option and a `wear`, the protocol lines, the stand-in client trial.
 3. A kit release that carries it.
-4. BitPortal's PR, once it has vendored that release: its Bag gets `selling`, and its hold and wear pass `paid`.
+4. BitPortal's PR, once it has vendored that release: its Bag gets `selling`, and its hold and wear pass the proof.
 
 Nothing opens before `SELLING_OPEN`, and nothing here deploys.
