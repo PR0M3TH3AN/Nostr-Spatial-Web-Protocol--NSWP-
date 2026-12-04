@@ -9,8 +9,10 @@
 - **State:** **live since kit 0.123.0** (2026-12-04): the kit's one press rule (`pressOf`, NSWP 1061) in every kit world,
   the engine script and Godot, and BitPortal's hall doors answering only within reach (BitPortal 342). Looked at live by
   the orchestrator, a fresh signed-out guest in Cyberspace: from the arrival point a hall door is not lit, a quick click
-  doesn't open it, a press held 600 ms doesn't open it. Still to come: BitPortal's walk page asking the kit's `pressOf`
-  in place of its own order, and the template's own press order.
+  doesn't open it, a press held 600 ms doesn't open it. **Since kit 0.125.0** BitPortal's room and Cyberspace ask the
+  kit's `pressOf`, `floorFar` and `doorLit` for every click, tap, trigger and use (BitPortal 352; hall doors 44 of 44,
+  Cyberspace 33 of 33 in the orchestrator's run), and the template's own order is the kit's since template 199: no
+  page of ours keeps an order of its own.
 
 ## What was found (read on 2026-12-03, kit a2247ac2, BitPortal f3f9d8a)
 
