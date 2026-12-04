@@ -908,3 +908,18 @@ machine (16 checks) and the portal's own page seen live; not yet walked into The
 - **Then in your Quest:** the same, and enter VR inside The Tide Clock (nobody has tried entering VR in a stranger's
   world inside the portal).
 - **Say back:** anywhere full screen dropped, anything covered or blank, and whether VR started.
+
+## 44. Your microphone and your look carried between our worlds (five minutes; live since 2026-12-04)
+
+Two of your rules, live in the portal as of BitPortal 374 on kit 0.130.0: "if a user turns on their mic, it should
+not matter what world they go to", and your look going with you. Tried in trials on this machine; not yet by a person.
+
+- **At a desk, signed in,** open https://portal.bitblocks.network/, choose a look, join the room and turn your
+  microphone on. Go through a door to The Grove, then to The Gallery, then reload The Gallery.
+- **Look for:** in each world, your microphone already on with no press, and the Room tab saying "Your microphone is
+  on."; your look the same in each world and after the reload. Then choose plain at the Airlock and go on: plain in
+  the next world.
+- **Then a stranger's world** (The Tide Clock): your look should be there; your microphone is not carried into
+  strangers' worlds yet (the next piece).
+- **In your Quest:** the same; and whether the browser asks you about the microphone once, for the portal, or more.
+- **Say back:** any world where the microphone came up off, or the look was wrong or plain when it shouldn't be.
