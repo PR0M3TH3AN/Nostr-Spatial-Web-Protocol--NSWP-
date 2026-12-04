@@ -3084,6 +3084,10 @@ const files: Record<string, unknown> = {
   const down: { name: string; word: unknown; expect: unknown }[] = [
     { name: "has", word: { nswp: "menu", has: true, v: 1, settings: { text: 1.2, motion: false, pins: ["room"], filesAnywhere: true, admin: true } }, expect: { what: "has", has: true, v: 1, settings: { text: 1.2, motion: false, pins: ["room"] } } },
     { name: "has_a_newer_version", word: { nswp: "menu", has: true, v: 7, settings: {} }, expect: { what: "has", has: true, v: MENU_VERSION, settings: {} } },
+    // The client's own word that the visitor was in the room with their microphone on: both or nothing.
+    { name: "has_the_room_they_came_from", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: true } }, expect: { what: "has", has: true, v: 1, settings: {}, room: { joined: true, mic: true } } },
+    { name: "has_half_a_room", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true, mic: "yes", extra: 1 } }, expect: { what: "has", has: true, v: 1, settings: {} } },
+    { name: "has_no_room_without_the_microphone", word: { nswp: "menu", has: true, v: 1, settings: {}, room: { joined: true } }, expect: { what: "has", has: true, v: 1, settings: {} } },
     { name: "has_no_version", word: { nswp: "menu", has: true, settings: {} }, expect: null },
     { name: "has_no_longer", word: { nswp: "menu", has: false }, expect: { what: "has", has: false } },
     { name: "settings", word: { nswp: "menu", settings: { sound: { music: 0.25 }, turn: 45 } }, expect: { what: "settings", settings: { sound: { music: 0.25 }, turn: 45 } } },
