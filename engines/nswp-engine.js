@@ -8234,6 +8234,7 @@ ${roomName}`)));
       return null;
     return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
   }
+  var MIC_ANSWERS = ["yours", "again", "no"];
   var naddrOfLook = (text2) => {
     try {
       return decodeNaddr(text2).kind === AVATAR_KIND;
@@ -8294,6 +8295,8 @@ ${roomName}`)));
       const covers = cleanCovers(data.covers);
       return covers ? { what: "covers", covers } : null;
     }
+    if (data.mic !== void 0)
+      return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
     return null;
   }
 
@@ -10618,6 +10621,36 @@ postMessage({ t: "started" });
       const late = setTimeout(done, waitMs);
       hasWaiters.add(done);
     });
+  }
+  var clientSpokeMenu = () => firstHas !== null;
+  function micLentHere() {
+    try {
+      const doc = globalThis.document;
+      const policy = doc?.permissionsPolicy ?? doc?.featurePolicy;
+      return policy ? policy.allowsFeature("microphone") === true : null;
+    } catch {
+      return null;
+    }
+  }
+  var micAnswer = null;
+  function askClientForMic(waitMs = CLIENT_WORD_MS) {
+    if (!framed()) return Promise.resolve(null);
+    micAnswer?.("no");
+    return new Promise((ok) => {
+      const late = setTimeout(() => {
+        micAnswer = null;
+        ok(null);
+      }, waitMs);
+      micAnswer = (answer) => {
+        clearTimeout(late);
+        micAnswer = null;
+        ok(answer);
+      };
+      sayToClient({ mic: "wanted" });
+    });
+  }
+  function heardClientMic(answer) {
+    micAnswer?.(answer);
   }
   var framedBy = () => {
     try {
@@ -62921,6 +62954,7 @@ if (fuv.x <= 1.0) {
       if (word.what === "settings") return void takeSettings(word.settings);
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
+      if (word.what === "mic") return void heardClientMic(word.mic);
       if (word.what === "press") {
         const row = named2.get(word.press);
         if (!row) return;
@@ -68876,6 +68910,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sounds2 = opts.sharedMusic === false ? null : opts.sounds ?? null;
     let invited = roomNameFromHash(location.hash);
     let busy = false;
+    let reloadingForMic = false;
     let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
     const tell2 = (text2) => {
       last = text2;
@@ -69008,7 +69043,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const remember = () => {
       try {
-        if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
+        if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
+        else if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
         else if (!busy) sessionStorage.removeItem(JOINED_KEY());
       } catch {
       }
@@ -69585,7 +69621,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (presence3.micOn) {
             await presence3.setMicrophone(null);
             controls2.signal("micOff");
-          } else if (await microphone()) controls2.signal("micOn");
+            return refresh();
+          }
+          if (micLentHere() !== true && clientSpokeMenu()) {
+            const answer = await askClientForMic();
+            if (answer === "again") {
+              reloadingForMic = true;
+              remember();
+              tell2("Turning your microphone on: this place loads again to take it up.");
+              setTimeout(() => location.reload(), 300);
+              return;
+            }
+            if (answer === "no") {
+              tell2("Your microphone is off here: the page this place is shown in didn't lend it. Turn it on there, in its own menu.");
+              return refresh();
+            }
+          }
+          if (await microphone()) controls2.signal("micOn");
           else tell2("The microphone is blocked or unavailable.");
           refresh();
         }
@@ -69702,11 +69754,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const word = carried2.from === "there" ? await clientRoomWord(namedHere) : null;
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const open3 = carried2.mic || word?.mic === true;
-          const heard = open3 ? await microphone() : false;
+          const lent = micLentHere() !== false;
+          const heard = open3 && lent ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(carriedWords(word?.mic ? { from: carried2.from, mic: true } : carried2, heard));
+          tell2(carriedWords(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic ? { from: carried2.from, mic: true } : carried2, heard));
         } catch (err) {
           tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
