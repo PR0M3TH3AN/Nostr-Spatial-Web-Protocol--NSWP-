@@ -6,8 +6,17 @@
 - **Who:** the agents session (the playground). The kit where the cost is
   the kit's (the Docent's figure, presence, the menu), and then for every
   world.
-- **State:** briefed 2026-12-03. Measured first, then fixed by what the
-  numbers say.
+- **State:** **five rounds in, still over a phone's budget; a verdict waits for a quiet machine or the owner's
+  phone.** Live on the playground (deployed 2026-12-03/04): three leaks stopped, unseen pits not posed, far
+  agents drawn simpler, fighters thinking in turn; it no longer grew while open in the yard. Merged 2026-12-04,
+  not deployed (nswp-agents 23, D216): nothing under a pixel on the screen is drawn; draw calls from the plaza
+  274 → 160, the café 203 → 136, the vault 437 → 280, by the agents session's measure. It went back once: the
+  orchestrator read that it would hold every far ball and prop removed while hidden; fixed, with a ten-minute
+  plaza soak. **Found by that soak, live today:** standing in the plaza, about 15 textures and 25 canvases a
+  minute are never freed (two a Docent each time a far pit replays its round); its fix is the agents session's
+  next PR, then one redeploy. **Also found:** a fighter's step costs about the square of the fighters (10: 0.37
+  ms; 50: 8.1 ms), and the test that guards it counts the clock; a finding and a proposal are asked for, since
+  every agent decision assumes big worlds (`agents-at-scale`).
 
 ## Wanted
 
