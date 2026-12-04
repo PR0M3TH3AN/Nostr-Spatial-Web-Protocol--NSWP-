@@ -13217,6 +13217,7 @@ postMessage({ t: "started" });
   var defaultAirlock;
   var defaultSigner;
   var defaultMain;
+  var trustedClients = [];
   var cached;
   function configure(opts) {
     if (opts.defaultAirlock !== void 0) {
@@ -13239,6 +13240,31 @@ postMessage({ t: "started" });
         defaultSigner = opts.defaultSigner;
       }
     }
+    if (opts.trustedClients !== void 0) {
+      const sites = (opts.trustedClients ?? []).map((a) => {
+        const chk = checkDestination(a);
+        if (!chk.ok) throw new Error(`nswp-sdk: trustedClients must be https addresses (${chk.error.code})`);
+        return new URL(chk.value.url).origin;
+      });
+      trustedClients = [...new Set(sites)];
+    }
+  }
+  function namedHere(address) {
+    if (!address) return false;
+    let site;
+    try {
+      site = new URL(address).origin;
+    } catch {
+      return false;
+    }
+    const own2 = [defaultSigner, defaultAirlock].flatMap((a) => {
+      try {
+        return a ? [new URL(a).origin] : [];
+      } catch {
+        return [];
+      }
+    });
+    return [...own2, ...trustedClients].includes(site);
   }
   function session() {
     try {
@@ -13393,8 +13419,9 @@ postMessage({ t: "started" });
     signer() {
       try {
         const named2 = session()?.getItem(SIGNER_KEY);
-        if (named2) return named2;
-        if (session()?.getItem(RETURN_KEY)) return void 0;
+        if (named2 && namedHere(named2)) return named2;
+        const back = session()?.getItem(RETURN_KEY);
+        if (!named2 && back && namedHere(back)) return void 0;
       } catch {
       }
       return defaultSigner;
@@ -13407,11 +13434,12 @@ postMessage({ t: "started" });
     mainPlace() {
       try {
         const kept2 = session()?.getItem(MAIN_KEY);
-        if (kept2) {
-          const main2 = readMainPlace(JSON.parse(kept2), session()?.getItem(RETURN_KEY) ?? void 0);
+        const back = session()?.getItem(RETURN_KEY) ?? void 0;
+        if (kept2 && back && namedHere(back)) {
+          const main2 = readMainPlace(JSON.parse(kept2), back);
           if (main2) return main2;
         }
-        if (session()?.getItem(RETURN_KEY)) return void 0;
+        if (back) return void 0;
       } catch {
       }
       return defaultMain;
@@ -14692,9 +14720,13 @@ postMessage({ t: "started" });
       offWords();
     };
   };
+  function signerPlace() {
+    const back = arrival.returnAirlock();
+    return { under: arrival.signer(), airlock: back && namedHere(back) ? back : null };
+  }
   var signerInUse = () => {
     if (signerNow) return signerNow;
-    signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+    signerNow = createWorldSigner(signerPlace());
     signerMadeHere = true;
     attachSigner(signerNow);
     if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
@@ -69543,6 +69575,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (typeof o.signer === "string") {
       try {
         configure({ defaultSigner: o.signer });
+      } catch {
+      }
+    }
+    if (Array.isArray(o.trustedClients)) {
+      try {
+        configure({ trustedClients: o.trustedClients.filter((a) => typeof a === "string") });
       } catch {
       }
     }

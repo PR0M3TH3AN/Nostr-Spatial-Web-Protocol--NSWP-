@@ -71,6 +71,25 @@ Rules for the world that reads it:
   client's Airlock and signer. Arriving again without a look or a pass clears the
   one that was kept: each arrival says afresh how the visitor wants to be seen.
 
+### What a page believes of an arrival
+
+An arrival is part of an address, and anyone can write an address. So a page
+takes from it what it would take from anyone: which Airlock brought the
+visitor (a page sends them home through it, as any client may be a visitor's
+way home), their settings, and what they carry, each as held above. It does
+not take from it, unchecked, where to sign in or what to call a place. An
+arrival's `signer`, the signer beside its `airlock`, and the title of its
+`main` are believed only when the address is on a site the page names itself:
+its own signer's, its own default Airlock's, or a client it names
+(`configure({ trustedClients })` in the reference SDK). Each is checked by
+itself: an Airlock the page names is kept while a `signer` beside it on
+another site is dropped. A `signer` that isn't believed is dropped, and the
+page offers its own; a `main` from an Airlock it doesn't name is not offered
+at all; and a page that names no signer, for a visitor nothing it names
+brought, offers none and frames nothing. A client above the page in a frame
+is a different thing: it speaks through the port ([NSWP-02](02-doors.md),
+"The client has the menu"), whose words are known by their own origin.
+
 ## The entry assertion
 
 This is proof for a world's **server**, good for one request. Proof for the

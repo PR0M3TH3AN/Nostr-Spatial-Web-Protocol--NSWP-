@@ -21,7 +21,7 @@ describe("the main place, by how the visitor came", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    configure({ defaultMain: null });
+    configure({ defaultMain: null, trustedClients: null });
   });
 
   it("is none where neither the client nor the world names one", () => {
@@ -34,7 +34,8 @@ describe("the main place, by how the visitor came", () => {
   });
 
   it("is their client's for someone a client brought, kept for the tab, and held to that client's Airlock", () => {
-    configure({ defaultAirlock: AIRLOCK, defaultMain: CYBERSPACE });
+    // A client this page names (`trustedClients`): a main place's name is believed only from one (signer-place.test.ts).
+    configure({ defaultAirlock: AIRLOCK, defaultMain: CYBERSPACE, trustedClients: ["https://client.example"] });
     kept.set("nswp:return-airlock", "https://client.example/go/");
     kept.set("nswp:main-place", JSON.stringify({ title: "Their square", url: "https://client.example/square/" }));
     expect(arrival.mainPlace()).toEqual({ title: "Their square", url: "https://client.example/square/" });

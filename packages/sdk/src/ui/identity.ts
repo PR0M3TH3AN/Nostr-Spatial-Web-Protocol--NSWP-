@@ -14,7 +14,7 @@
  */
 import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
-import { arrival, portal, type GoOptions } from "../index.js";
+import { arrival, namedHere, portal, type GoOptions } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
 import { createSaves, type Saves } from "../saves.js";
@@ -210,7 +210,9 @@ export function identityAction(controls: Controls, leaving: Leaving = () => ({})
     label: () => identityWords().label,
     short: () => identityWords().short,
     // Where a signer was named there is one sign-in, and it is that one (signerAction): this row would be a second.
-    hidden: () => portal.airlockFor() === null || signerNamed(),
+    // And only towards an Airlock on a site this page names (`namedHere`): it says "Sign in", and a page offers a
+    // sign-in only where it names it (protocol/03-arrival.md, "What a page believes of an arrival").
+    hidden: () => portal.airlockFor() === null || !namedHere(portal.airlockFor()) || signerNamed(),
     act: () => leave(controls, "identity", leaving),
   };
 }
@@ -252,10 +254,25 @@ const attachSigner = (signer: WorldSigner): void => {
     offWords();
   };
 };
+/**
+ * Where this page's signer is to be found: where the visitor's own client said, or the one this world offers someone
+ * no client brought (`arrival.signer()`); else beside the Airlock of the client that brought them. Never beside the
+ * world's own default Airlock: for someone who opened this address themselves, a world that offers no signer
+ * (`configure({ defaultSigner: null })`, the template's `"signer": ""`) has none, and no frame is opened. It used to
+ * fall back to the default Airlock's `/signer/` (BitPortal's answers 404 and refuses to be framed), so every such page
+ * framed it: the stranger's walk (2026-12-04, stop 12) saw it on a clean template under `npm run dev`.
+ */
+export function signerPlace(): { under: string | undefined; airlock: string | null } {
+  // The Airlock that brought them, only where it is on a site this page names: a link may say which Airlock brought
+  // someone, and Home still leads there, but no sign-in is framed or opened from a site the page doesn't name.
+  const back = arrival.returnAirlock();
+  return { under: arrival.signer(), airlock: back && namedHere(back) ? back : null };
+}
+
 const signerInUse = (): WorldSigner => {
   if (signerNow) return signerNow;
-  // Where their own client said it is; or beside that client's Airlock.
-  signerNow = createWorldSigner({ under: arrival.signer(), airlock: portal.airlockFor() });
+  // Where their own client said it is, or the one this world offers; or beside the Airlock of the client that brought them.
+  signerNow = createWorldSigner(signerPlace());
   signerMadeHere = true;
   attachSigner(signerNow);
   // And once more when a pass that was held has run out, which the minute's look notices.

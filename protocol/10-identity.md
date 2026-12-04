@@ -515,6 +515,15 @@ into it.
 keeps them beside its Airlock: for an Airlock at
 `https://client.example/go/`, at `/signer/` and `/connect/`.
 
+**A world believes that only from a client it names.** An arrival is part of
+an address, which anyone can write. A world takes an arrival's `signer`, or
+the signer beside its Airlock, only when it is on a site the world names
+itself: its own signer's, its own default Airlock's, or a client it names (in
+the reference SDK, `configure({ trustedClients })`). Any other is dropped, and
+the world offers its own signer, or none ([NSWP-03](03-arrival.md), "What a
+page believes of an arrival"). The window a world opens as its sign-in is
+always one it named.
+
 So the signer need not be the client's own. One place that does nothing but
 sign in is a smaller thing to trust than a whole client, and one address is
 one sign-in for every client and site that uses it. The reference client

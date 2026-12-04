@@ -28,7 +28,7 @@ engine can pass to a page:
 
 | Call | Does |
 |---|---|
-| `NSWP.start(options)` | Call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one; `main`, `{ "title", "url" }` on that Airlock's site, the main place offered to them (the first row of Travel). Returns the arrival. |
+| `NSWP.start(options)` | Call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one; `main`, `{ "title", "url" }` on that Airlock's site, the main place offered to them (the first row of Travel); `trustedClients`, the clients this page names, whose arrivals it believes for a sign-in address and a main place's name. Returns the arrival. |
 | `NSWP.arrival()` | How they arrived, as JSON: `arrived`, `entry`, `immersive`, `home`, `joined`, `mic`, `moving`, `blocked`, `look`, `guest`, `name`, `pubkey`, `canGoHome`. |
 | `NSWP.go(destination, state)` | Through a door. `destination` is JSON with `url`, and `naddr` and `entryPoint` if the door has them, and `title`: what the door is called, for the sign in the crossing's room. Returns `""`, or one word for why not. The room shuts round them first, and then the page is left. |
 | `NSWP.main(state)` | To their client's main place ("Go to Cyberspace"), the first row of the Travel tab, ahead of home. False where there is none. The menu offers it and tells the engine `{ type: "main" }`; in Godot, `Nswp.go_main()`. Since version 24. |

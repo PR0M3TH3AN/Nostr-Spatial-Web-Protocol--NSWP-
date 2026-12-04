@@ -365,6 +365,8 @@ declare global {
      * `avatar` would.
      */
     __nswpTrial?: {
+      /** A trial's stand-in clients, named by this page on the builder's own machine (`configure({ trustedClients })`). */
+      trustedClients?: string[];
       gate?: boolean;
       looks?: { formats: string[]; height?: [number, number]; dress?: "own" };
       /**
@@ -440,7 +442,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const { context, warnings } = arrival.read();
   // And its home client's main place, for someone who opened this address themselves (`main` in sites.json).
   const siteMain = (sites as { main?: { title: string; url: string } }).main;
-  configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}) });
+  // A trial's stand-in clients are named by this page, on the builder's own machine only: never by an arrival.
+  const trialClients = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.trustedClients) ? window.__nswpTrial.trustedClients : null;
+  configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}), ...(trialClients ? { trustedClients: trialClients } : {}) });
 
   const emulate = new URLSearchParams(location.search).get("xr") === "emulate";
   const state: Record<string, unknown> = { world: cfg.title, arrival: context, arrivalWarnings: warnings, emulate, xr: "idle", ready: false };
