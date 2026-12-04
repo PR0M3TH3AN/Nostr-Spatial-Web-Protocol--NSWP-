@@ -108,7 +108,7 @@ try {
   {
     const { ctx, page, errors, until, ev, look, onScreen, note } = await open("desk");
     await look("1-arrival", null, 0);
-    await look("2-green", [0, 3], 0);
+    await look("2-bandstand", [0, 6], 0);
     check("desk: items are in play here (kit.play)", (await ev(() => !!window.__nswpTest.worldPlay())) === true);
     await look("3-gallery", [-5.2, -6], 90);
     let held = await ev((c) => window.__nswpTest.hold(c), COORD);
@@ -148,7 +148,7 @@ try {
     check("desk: a click on a can lobs a ball, and the cans that stood on it fall too", !!cans && cans.down === 4 && cans.thrown === 1, { can, cans: await note("cans") });
     await page.waitForTimeout(700);
     await look("6-cans-down", null, -90, -6);
-    await look("7-prizes", [0, -11.5], 0);
+    await look("7-prizes", [0, -12.6], 0);
     check("desk: no page errors", errors.length === 0, errors);
     await ctx.close();
   }
@@ -156,6 +156,7 @@ try {
   {
     const { ctx, page, errors, until, look, onScreen, note } = await open("phone");
     await look("1-arrival", null, 0);
+    await look("5-bandstand", [0, 6], 0);
     await look("2-gallery", [-5.2, -6], 90);
     await look("3-cans", [6.0, -6], -90, -6);
     const can = await onScreen("fair-can-1");
@@ -180,7 +181,8 @@ try {
     await look("1-arrival", null, 0);
     await look("2-gallery", [-5.2, -6], 90);
     await look("3-cans", [6.0, -6], -90);
-    await look("4-prizes", [0, -11.5], 0);
+    await look("4-prizes", [0, -12.6], 0);
+    await look("5-bandstand", [0, 6], 0);
     check("headset: no page errors", errors.length === 0, errors);
     await ctx.close();
   }

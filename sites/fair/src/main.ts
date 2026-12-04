@@ -7,6 +7,7 @@
  *     starts with their first dart from the counter and runs thirty seconds.
  *   - East, the cans: three balls at six cans. In a headset a ball is taken with the grip and thrown; at a desk and
  *     on a phone a press on a can lobs one at it (the kit has no throw there yet).
+ *   - In the middle, the bandstand: a stage laid out as a venue for a choir and an orchestra. Nobody performs yet.
  *   - North, the prize shelf: a hat for each stall, offered once its line is beaten.
  */
 import * as THREE from "three";
@@ -31,6 +32,12 @@ const BALLS: [number, number] = [6.1, -5];
 const SHELF_TOP = 1.02;
 const CAN = { r: 0.06, h: 0.17 };
 const BALL = 0.065;
+/**
+ * The bandstand's stage, in the world's own metres: half its width, its back and front edges (z), its riser's height,
+ * and where the orchestra's ground ends towards the audience. A choir of twelve is about 7.4 m by 2.5 m with one
+ * riser; an orchestra wants another 4 to 6 m in front (the agents session's numbers, 2026-12-04).
+ */
+const STAGE = { half: 4, north: -11, south: -8, riser: 0.3, pit: -3.4 };
 
 void startWorld({
   site: "fair",
@@ -65,24 +72,36 @@ void startWorld({
     const [gx, gz] = GREEN;
     let now = 0;
 
-    // ---- The ground plan: a midway from the way in to the green, and the green itself.
+    // ---- The ground plan: a midway from the way in to the green, and on the green a bandstand built as a venue
+    // (docs/plans/worlds-studio.md, "the bandstand as a venue"): a stage for a choir of twelve, about 8 m across and
+    // 3 m deep with one riser, room in front of it for an orchestra, a conductor's spot before that, and benches in
+    // an arc for an audience. Nobody performs here yet: the marks are where performers would stand, and stand in
+    // for the stage's places as data, which are the agents session's to give.
     fair.at();
-    for (const x of [-1.7, 1.7]) fair.line([x, 0.012, 10.5], [x, 0.012, gz + 3.6], 0.05, [0, 1, 0], { glow: 0.7 });
-    fair.at([gx, 0, gz]);
-    fair.lathe([[3.3, 0.014], [3.1, 0.014]], [0, 0, 0], 48, () => ({ glow: 0.6 }));
-    // A bandstand's worth: a low post every sixty degrees, and benches facing in.
+    for (const x of [-1.7, 1.7]) fair.line([x, 0.012, 10.5], [x, 0.012, 4.6], 0.05, [0, 1, 0], { glow: 0.7 });
+    const [sw, sn, ss] = [STAGE.half, STAGE.north, STAGE.south];
+    for (const [a, b] of [[[-sw, sn], [sw, sn]], [[sw, sn], [sw, ss]], [[sw, ss], [-sw, ss]], [[-sw, ss], [-sw, sn]]] as const) fair.line([a[0], 0.012, a[1]], [b[0], 0.012, b[1]], 0.06, [0, 1, 0], { glow: 0.6 });
+    // The riser along the back, and a post at each corner.
+    fair.box([sw * 2, STAGE.riser, 1], [0, STAGE.riser / 2, sn + 0.5], { bevel: 0.02, glow: 0.1 });
+    for (const [x, z] of [[-sw - 0.2, sn - 0.2], [sw + 0.2, sn - 0.2], [-sw - 0.2, ss + 0.2], [sw + 0.2, ss + 0.2]] as const) fair.lathe([[0.16, 0], [0.16, 0.06], [0.06, 0.1], [0.05, 2.9], [0.14, 2.96], [0.0005, 3.15]], [x, 0, z], 6, (row) => (row === 4 ? { glow: 0.9 } : { shade: 1 }));
+    // Twelve places: six on the riser, six before it. Then the orchestra's ground and the conductor's spot.
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      fair.lathe([[0.16, 0], [0.16, 0.06], [0.06, 0.1], [0.05, 2.5], [0.14, 2.56], [0.0005, 2.75]], [Math.sin(a) * 3.2, 0, Math.cos(a) * 3.2], 6, (row) => (row === 4 ? { glow: 0.9 } : { shade: 1 }));
+      const x = -3.3 + i * 1.32;
+      fair.lathe([[0.13, STAGE.riser + 0.012], [0.0005, STAGE.riser + 0.012]], [x, 0, sn + 0.5], 10, () => ({ glow: 0.5 }));
+      fair.lathe([[0.13, 0.012], [0.0005, 0.012]], [x, 0, sn + 1.9], 10, () => ({ glow: 0.5 }));
     }
-    for (const turn of [45, 135, 225, 315]) {
+    fair.line([-5, 0.012, STAGE.pit], [5, 0.012, STAGE.pit], 0.04, [0, 1, 0], { glow: 0.35 });
+    fair.lathe([[0.45, 0.014], [0.36, 0.014]], [0, 0, STAGE.pit + 0.8], 20, () => ({ glow: 0.8 }));
+    // The audience: four benches in an arc, all facing the stage, with an aisle up the middle.
+    for (const turn of [-54, -22, 22, 54]) {
       const a = (turn * Math.PI) / 180;
-      addBench(fair.at([gx + Math.sin(a) * 4.8, 0, gz + Math.cos(a) * 4.8], turn + 180), kit.soft);
+      addBench(fair.at([Math.sin(a) * 6.6, 0, STAGE.pit + Math.cos(a) * 6.6], turn + 180), kit.soft);
     }
-    for (const [x, z] of [[-2.6, 9.5], [2.6, 9.5], [-5.5, 1], [5.5, 1], [-5.5, -13], [5.5, -13]] as const) {
+    for (const [x, z] of [[-2.6, 9.5], [2.6, 9.5], [-7.6, 1], [7.6, 1], [-5.5, -13], [5.5, -13]] as const) {
       addLamp(fair.at([x, 0, z]));
       kit.halo([x, 1.64, z]);
     }
+    fair.at();
 
     /** A board that faces its reader, written again whenever what it says changes. */
     const boards: THREE.Sprite[] = [];
@@ -122,6 +141,7 @@ void startWorld({
     const prizeBoard = board([0, 2.5, -15.6], 2.6);
     const showPrizes = () => prizeBoard("Prizes", prizes.map((p) => `${p.name === "party" ? "Gallery" : "Cans"}: ${p.won ? "won, take it" : "not yet"}`).join(". ") + ".");
     showPrizes();
+    board([-6.2, 2.3, STAGE.south], 2.4)("Bandstand", "Nothing is on tonight. A stage for a choir of twelve and a conductor, with room in front for an orchestra.");
     const win = (name: "party" | "crown") => {
       const prize = prizes.find((p) => p.name === name)!;
       if (prize.won) return;
@@ -350,6 +370,8 @@ void startWorld({
         // The cans' shelf: a thin slot, so a thrown ball (which the kit stops where nobody could stand) gets close.
         if (Math.abs(x - CANS_X) < 0.12 && Math.abs(z - gz) < 0.7) return false;
         if (Math.hypot(x - BALLS[0], z - BALLS[1]) < 0.4) return false;
+        // The stage's riser, and its corner posts.
+        if (Math.abs(x) < STAGE.half + 0.1 && z > STAGE.north - 0.1 && z < STAGE.north + 1.1) return false;
         for (const p of prizes) if (Math.hypot(x - p.thing.position.x, z + 15) < 0.5) return false;
         return true;
       },
