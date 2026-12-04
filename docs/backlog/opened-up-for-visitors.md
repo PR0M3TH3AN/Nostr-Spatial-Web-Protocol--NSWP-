@@ -1,0 +1,53 @@
+# Opened up for visitors: what the owner decided on the privacy list
+
+- **Asked:** 2026-12-04, by the owner. First his standing instruction (docs/fleet.md, rule 18): "in the future do not
+  narrow functionality to protect privacy without explicitly asking me and telling me the reality of what that action
+  will mean for the usability of the world. If users want privacy they can use a VPN." Then, of the microphone: "if the
+  user turned microphone on, it should carry between worlds. Try to think about the user experience. Not just close it
+  down to the most narrow possible option." Then, to the orchestrator's picks on every other row: "Take your picks".
+- **Who:** each piece below names its sessions. The orchestrator orders them and merges.
+- **State:** decided 2026-12-04. None built. The full list of what was narrowed, with file and line, and the table of
+  what he decided, are in `docs/plans/narrowed-for-privacy.md`.
+
+## The order
+
+His priority stands: close the loop first (`close-the-loop`). So:
+
+1. **Item files from their makers' sites** (`a-strangers-item-in-other-worlds`,
+   `docs/plans/item-files-from-their-makers.md`): the stranger's item is drawn. The NSWP builder.
+2. **The microphone travels** (`the-microphone-travels`). The NSWP builder and BitPortal.
+3. **Then these, in the order a visitor would notice them.** Each is its own PR, or pair of PRs, from main; a piece
+   that needs a design says so.
+
+## The pieces
+
+| Piece | What a visitor gets | Who | State |
+| --- | --- | --- | --- |
+| Arrive in the room | In a world, and in their own room, a visitor is in the open room and seen as soon as they arrive, microphone off until they turn it on. One switch, theirs, to arrive unseen instead; it travels with them | NSWP builder (kit, protocol NSWP-06); BitPortal (its own room) | not built |
+| Who you follow, read on sign-in | Friends' ratings on doors, friends first on score boards, the Following tab and the Follow state work as soon as they are signed in. Changing who they follow still asks | NSWP builder; BitLogin if its grant must be split in two (say so first) | not built |
+| A person's card says more | Opening a card fetches that person's public profile, and their scores and achievements in other worlds | NSWP builder | not built |
+| Your look goes with you | A look, a size and a banner are sent to every world a visitor enters, without choosing at the Airlock each trip. The Airlock keeps a way to go plain | NSWP builder (NSWP-03, NSWP-05); BitPortal (the Airlock); BitLogin (the banner in what a world is told) | not built |
+| Door pictures shown | A stranger's door shows its picture as the visitor walks, for every world that is shown at all; a listed or saved world's picture comes from its own site where there is no copy. A world with a content warning stays behind a press | NSWP builder (door halls); BitPortal (`preview.ts`, the lobby, the room) | not built |
+| Strangers checked unasked | The doors page and a hall door's card check a stranger's site by themselves. 12 at once stays; the 48 a visit rises to a few hundred (BitPortal proposes the number, with what a hall of that size costs) | NSWP builder (`follow-hall`); BitPortal (`verify.ts`, the lobby) | not built |
+| Search asks relays | Any world can be found by its name: the device's own list first, then relays that answer searches | BitPortal | not built; say which relays answer a search today |
+| A private room travels | A visitor in a private room is in it in the next world too, as with the open room | NSWP builder; BitPortal (the Airlock) | not built; a design note first on what the next world's page is told |
+| Guests see ratings | A guest is shown doors' ratings | NSWP builder | not built |
+| People in Cyberspace | People see each other in Cyberspace. A design first, for crowds (`agents-at-scale`): how many are drawn, how a hall is shared | BitPortal, then the NSWP builder | a design first |
+| A site stays allowed | One press for a new site outside the family, as now; it is not asked again after 7 or 30 days, and stays allowed until taken back on "Sites you allowed" | BitLogin | not built; going live on BitLogin's main is the owner's word |
+| Applications get the profile | An application is handed the picture and about, as a world is | BitLogin | not built |
+| What you bought goes with you | Purchases made elsewhere are shown in VR as on a screen, and the world a visitor is in is told what they own | BitLogin, with BitUnlock for what a receipt lets a world see | a design note first: what a world is told, and when |
+| The take-back check on every load | A sign-in taken back on another device stops working in this browser at its next load, not up to a day later | BitLogin | not built |
+| A seller sees who bought | The seller, and only the seller, sees the buyer's whole key | BitUnlock | not built; each deploy is the owner's word |
+| The lab pages' tick-boxes | On the owner's own agent lab pages, conversation goes to the model and voice services and earlier sessions are remembered without tick-boxes. Asked again before any of it is in a public world | the agents session | not built |
+
+## Kept, by his decision
+
+Receipts readable only by the buyer; who reported or muted shown as counts on public pages; a plain guest new each
+visit; a world can't change a visitor's own picture, model, chat or look settings; switching accounts asks each site
+again; nothing published says where a visitor has been; relays can't link the vault to the everyday key.
+
+## It must not
+
+Open one of these by taking away the visitor's own switch: where a visitor could say no before, they still can, and
+their no travels with them. Turn on anything a visitor had turned off. Be built by loosening a check that guards a
+key, sats or a sign-in: those were listed apart and were not put to him.

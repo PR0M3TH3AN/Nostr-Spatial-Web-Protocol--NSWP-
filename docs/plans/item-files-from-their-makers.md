@@ -308,3 +308,22 @@ with the hash-named bound it was sent back for.
    *stop*?
 7. **The operators' block lists for items:** no kit world reads them; only BitPortal's shell could. Should a framed
    world be told by its client which items are blocked, so it doesn't fetch them? *Yes* or *not now*?
+
+## 11. The owner's answers, 2026-12-04
+
+Put to him as seven rows with the orchestrator's pick on each. His words: "Take your picks". So:
+
+1. **A cap on maker sites per room:** no cap.
+2. **When someone else's item is asked for:** as now, as soon as they hold it in the room.
+3. **A refused item's picture in your own Bag:** yes, fetched from its maker's site too; pictures as now.
+4. **People's own avatar models:** yes, from where their makers keep them, the same way as items. Section 7's "left
+   on today's rule" no longer holds: looks follow the same rule and the same bounds.
+5. **The world's name kept from a maker's site:** build it (the sandboxed page, `file-box.html`, in every world's
+   build and the template).
+6. **Someone whose items you muted:** as now; their held model is still fetched and drawn.
+7. **The operators' block lists for items:** yes, as its own piece of work after this one
+   (`docs/backlog/item-allow-and-block-lists.md`).
+
+The build may start. It follows this plan with sections 3's additions (the public-name bound, what a maker's site
+must answer with, what goes through the sandboxed page).
+

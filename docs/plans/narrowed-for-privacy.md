@@ -351,11 +351,39 @@ keys are recorded as "not requested".
 
 ## The owner's answers
 
-Each is written here with his words and the date, and the work that follows goes into `docs/backlog/`. The rows put
-to him are on his waiting page (27 of them: the seven item-files questions and 20 from this list).
+Each is written here with his words and the date, and the work that follows is in
+`docs/backlog/opened-up-for-visitors.md`.
 
 - **The microphone travels (kit 7, BitPortal 9), 2026-12-04:** "if the user turned microphone on, it should carry
   between worlds. Try to think about the user experience. Not just close it down to the most narrow possible option."
   Open it: `docs/backlog/the-microphone-travels.md`. The orchestrator had recommended keeping it; after his second
-  sentence it went back over its other "keep" recommendations and changed five (strangers' door pictures, the caps on
-  checking strangers' sites, asking again after 7 or 30 days, what was bought elsewhere, and four of the small ones).
+  sentence it went back over its other "keep" recommendations and changed five.
+- **Every other row, 2026-12-04:** "Take your picks", to the orchestrator's revised picks on the 26 rows then open
+  (the seven item-files questions, answered in `docs/plans/item-files-from-their-makers.md` section 11, and these 19).
+
+| The row | Entries | Decided |
+| --- | --- | --- |
+| Arrive in a world's room, or press Join | kit 6, BitPortal 7 | **Open:** arrive in the room and be seen at once, microphone off until turned on, with one switch for a visitor who wants to arrive unseen |
+| People in Cyberspace | BitPortal 8 | **Open, as its own design for crowds:** people see each other there |
+| Strangers' door pictures | kit 1, BitPortal 1 | **Open:** shown as you walk for every stranger's world that is shown at all; a world with a content warning stays behind a press |
+| Listed and saved worlds' door pictures | kit 4, 5, BitPortal 2 | **Open:** fetched from the world's own site where BitPortal has no copy |
+| Checking strangers' sites unasked | kit 2, 3, BitPortal 3, 4 | **Open:** on the doors page and on a hall door's card, as Cyberspace's halls already do |
+| The caps on those checks | BitPortal 5 | **Raised:** 12 at once stays (speed); 48 a visit goes up to a few hundred |
+| Search asks relays | BitPortal 6 | **Open:** the device first, then relays |
+| Who you follow is read on sign-in | kit 13 | **Open:** reading needs no permission; changing still asks |
+| A person's card | kit 14, 15 | **Open, when a card is opened:** their public profile, and what they did in other worlds |
+| Your look goes with you | kit 19 | **Open:** sent to every world without choosing at the Airlock each trip |
+| One press for a new site, asked again after 7 or 30 days | BitLogin (a), (b), kit 9 | **The press stays** (it is the sign-in); **the asking again goes:** a site stays allowed until taken back |
+| Applications get the picture and about | BitLogin 1 | **Open** |
+| What you bought elsewhere | BitLogin 5, 6 | **Open both:** shown in VR, and told to the world you are in |
+| The take-back check | BitLogin 12 | **Open:** on every load, not once a day |
+| A seller sees who bought | BitUnlock 1 | **Open, to the seller only:** the whole key |
+| Receipts readable only by the buyer | BitUnlock 3 | **Kept;** a buyer shows a receipt to a world when they choose |
+| Who reported or muted | BitGate | **Kept:** counts on public pages, names where someone appeals |
+| The agent lab pages' tick-boxes | nswp-agents | **Open on the owner's own lab pages;** asked again before any of it is in a public world |
+| The small ones | kit 8, 11, 16, BitLogin 2 | **Open four:** a private room travels with you; guests see ratings; your size and your banner go wherever your look goes |
+| The small ones, the rest | kit 10, 17, 18, 20, BitLogin 3, 8, 13, BitFeed, BitUnlock 2 | **Kept:** a plain guest is new each visit; a world can't change your own picture, model, chat or look settings; switching accounts asks each site again; nothing published says where you have been; relays can't link the vault to the everyday key; ad requests carry page topics only (not live); meal art uses the dish's words |
+
+Not put as rows, and so unchanged until asked: kit 12 (presence status, not built), kit 21 (the feed loading when
+opened, partly speed), BitLogin (c), (d) and 4, 7, 9, 10, 11, 14, and everything listed as also guarding a key, sats or
+the sign-in.
