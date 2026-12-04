@@ -56,3 +56,41 @@ of deploying (the site as one archive) must carry the world too.
 A sub-domain of its own would also work and keeps the two apart, but his
 question was the same domain, and the same domain keeps the torrent
 service worker and is one place to find.
+
+## Video from a host that doesn't allow it, in a headset (asked the same day)
+
+The owner: "so are there any solutions to the html video streams in vr? I
+cant assume all hosts will just allow videos to bitportal. They are
+already allowed in bitvid. So they are openly accessable videos. Is there
+a reliable way to port them in somehow?"
+
+Answered, from the browsers' own documents, not yet tried on a headset:
+
+1. **A host that allows it** (CORS): the video is drawn as part of the
+   world, like any picture. Blossom servers must send that header on
+   every response by their own rule (BUD-01), and BitVid's torrent road
+   through its service worker counts as the same site.
+2. **A host that doesn't, in a headset: a media layer.** WebXR Layers lets
+   a page hand the plain video element to the headset's own compositor,
+   which shows it on a flat or curved screen in the world. The page never
+   reads the picture, so the host's permission isn't needed: Meta's
+   documentation for the Quest browser says any video works, cross-origin
+   and streaming included. It is also sharper than a video drawn into the
+   world. Not every browser has it, and the kit has none of it today.
+3. **A host that doesn't, on a flat screen:** the real video element sits
+   behind the world's canvas and the theater's screen is a hole cut
+   through to it. No permission needed, and things in front still cover
+   it.
+4. **Not recommended: a relay of ours** that fetches each video and
+   serves it again with the header. It works everywhere, but we would pay
+   for every byte of video and become the one serving it.
+
+What a media layer and a cut-through can't do: the world can't read the
+picture, so no light from the screen on the room, no reflection, and no
+still taken from it. Stills for the hall of posters have the same
+permission problem and no media layer to fall back on: a poster without
+permission shows the title on a plain card.
+
+To be checked when this is taken up: on the owner's Quest 3S, that a
+video from a host with no CORS header plays in a media layer; and which
+other headset browsers have media layers.
