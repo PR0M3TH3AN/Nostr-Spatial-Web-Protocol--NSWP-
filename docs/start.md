@@ -84,7 +84,28 @@ Without a browser you can only see that the address answers; `npm run check`
 What you see deployed with no changes at all:
 <https://starter.bitblocks.network/>.
 
-### 2. Make it yours
+### 2. Choose where it will live
+
+Choose the host and the address before anything else: the address goes into
+the world's picture and its signed notes, and changing it later means taking
+the picture and signing again.
+
+**A world needs an address of its own**, a whole https site such as
+`https://my-world.pages.dev/`. A free subdomain from a host will do. On a path
+under someone else's address (`https://name.github.io/my-world/`) its site
+can't serve its own `/.well-known/nswp.json`, so it can't be verified, and a
+client that shows only verified worlds never shows it.
+
+| Host | Works as it is |
+|---|---|
+| Cloudflare Pages, Netlify, Vercel | Yes. Each reads the header files the build writes (`dist/_headers`, `dist/vercel.json`). |
+| GitHub Pages | Only at an address of its own: the site of a repository named `<owner>.github.io`, or any Pages site on a custom domain. A project site at `<owner>.github.io/<repo>/` is a path, and can't be verified. Published from a branch, it needs the empty `.nojekyll` the build writes, or `/.well-known/` isn't served; published by GitHub Actions, the upload step needs `include-hidden-files: true`. It reads neither header file, so the page goes without its content rules and an item's own code can't start there: items are only shapes. |
+
+You don't need to upload anything yet: only to know the address. Until the
+world is online, `npm run check` says the address doesn't answer yet, which is
+expected.
+
+### 3. Make it yours
 
 Three places hold everything that is yours. The page rebuilds as you save.
 
@@ -94,7 +115,7 @@ Three places hold everything that is yours. The page rebuilds as you save.
 | `src/scene.ts` and `src/scenes/` | The scene itself, in Three.js |
 | `world.json` | The facts about your world |
 
-In `world.json`, set `url` to the https address the world will live at, `d`
+In `world.json`, set `url` to the address you chose in step 2, `d`
 to a short name of your own (lower case, no spaces), and `title` to its name.
 What each kind of thing in `home.json` takes, and how a door names where it
 leads, is in the template's README,
@@ -109,7 +130,7 @@ npm run check
 
 It ends with `All checks passed.` when the world builds and its files agree.
 
-### 3. Make its key
+### 4. Make its key
 
 ```bash
 npm run keygen
@@ -123,7 +144,7 @@ holds it can speak for the world.
 folder, in a message or in a log. (To keep it somewhere else, set
 `NSWP_KEY_FILE` to a path outside every repository.)
 
-### 4. Take its picture, sign it, build it
+### 5. Take its picture, sign it, build it
 
 A door that leads to a world shows a 360° picture of it, and a world must
 have one. This opens the built world on this machine in Google Chrome and
@@ -151,14 +172,13 @@ site into `dist/` and checks it; when the tools say "Next: npm run build",
 world is in a repository, this is a good moment to commit, with them in it.
 The key never goes with them.
 
-### 5. Put it online
+### 6. Put it online
 
-`dist/` is a folder of plain files: upload it to any static host (GitHub
-Pages, Netlify, Cloudflare Pages and Vercel all work; how you upload is each
-host's own, and putting a site online is yours to decide, so this page gives no
-command for it). It must
-send `Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`; the
-build writes `dist/vercel.json` and `dist/_headers` for Vercel, Netlify and
+`dist/` is a folder of plain files: upload it to the host you chose in step 2,
+at the address in `url`. How you upload is each host's own, and putting a site
+online is yours to decide, so this page gives no command for it. It must send
+`Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`; the build
+writes `dist/vercel.json` and `dist/_headers` for Vercel, Netlify and
 Cloudflare Pages, and the template's README says what to do elsewhere.
 
 Then check the live site. This only reads: it fetches from the world's own
@@ -175,7 +195,7 @@ says which. Once it is up and before it is announced, it ends with
 expected, not mistakes. Try it on the starter world to see what good looks
 like: `npm run check:live -- https://starter.bitblocks.network/`.
 
-### 6. Announce it
+### 7. Announce it
 
 This is how lobbies and other worlds find it.
 

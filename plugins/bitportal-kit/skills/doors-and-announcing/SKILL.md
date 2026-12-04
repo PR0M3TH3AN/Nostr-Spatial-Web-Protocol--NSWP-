@@ -64,7 +64,11 @@ It contacts the relays and each linked world's own server from this machine, so 
 
 Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and give them the command.
 
-1. **You:** set `url`, `d` and `title` in `world.json` (see `start-a-world`). Set `d` before step 2.
+1. **HUMAN, then you: the host and its address, first.** Ask the owner where the world will live before anything else: the address goes into the picture and the signed notes. It must be a whole https site of its own (a free subdomain will do); on a path under a shared address it can't be verified.
+   - Cloudflare Pages, Netlify and Vercel work as they are: each reads the header files the build writes.
+   - GitHub Pages works only as the site of a repository named `<owner>.github.io`, or on a custom domain, never as a project site at `<owner>.github.io/<repo>/`. From a branch it needs the empty `.nojekyll` the build writes; with GitHub Actions the upload step needs `include-hidden-files: true`, or `/.well-known/` isn't served. It reads neither header file, so the page goes without its content rules and items are only shapes there.
+
+   Then set `url` to that address, and `d` and `title`, in `world.json` (see `start-a-world`). Set `d` before step 2. Until the world is online, `npm run check` says the address doesn't answer yet.
 2. **HUMAN: make the key.** It is saved outside the folder, and it is a secret.
    ```sh
    npm run keygen
@@ -85,7 +89,7 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
    npm run check
    ```
    On a signed world it also checks that the manifest vouches for the announcement. `previews/` and `signed/` are part of the world: keep them with it. The key never goes with them.
-6. **HUMAN: put it online.** `dist/` is a folder of plain files for any static host. There is no command for this: how to upload is each host's own. Do not deploy or upload `dist/` yourself.
+6. **HUMAN: put it online.** `dist/` is a folder of plain files, for the host chosen in step 1, at the address in `url`. There is no command for this: how to upload is each host's own. Do not deploy or upload `dist/` yourself.
    The host must send `Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`, `/previews/` and `/pictures/`. The build writes `dist/vercel.json` (Vercel) and `dist/_headers` (Netlify, Cloudflare Pages).
 7. **You: check the live site.** This only reads.
    ```sh
