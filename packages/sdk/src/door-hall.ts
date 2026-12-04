@@ -20,6 +20,7 @@
  */
 import * as THREE from "three";
 import { checkPreviewBytes, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
@@ -190,12 +191,15 @@ const matches = async (url: string, sha: string, bytes: Uint8Array): Promise<boo
 };
 /** Fetch, check and decode a picture once, however many doorways ask for it meanwhile; null when it can't be had. */
 const fetchPicture = (picture: { url: string; sha256: string }, fetchFn: typeof fetch): Promise<THREE.Texture | null> => {
+  // An address an announcement wrote, fetched as the visitor walks: a public name, and no redirect followed. Told
+  // before anything is on its way, so nothing is kept coming for it.
+  if (!mayFetchUnasked(picture.url)) return Promise.resolve(null);
   const sha = picture.sha256.toLowerCase();
   let p = coming.get(sha);
   if (!p) {
     p = (async () => {
       try {
-        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer" });
+        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
         if (!res.ok) return null;
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (!(await matches(picture.url, sha, bytes))) return null;

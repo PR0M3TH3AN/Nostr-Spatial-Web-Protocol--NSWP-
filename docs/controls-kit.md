@@ -364,6 +364,13 @@ scene.add(hall.group);
   it (`pictureNow`). Otherwise its sign says "See where it leads", and it
   loads at that door's own press (`hall.seeWhereItLeads(gate)`): a
   stranger's server would see the visitor's address.
+- A door's picture is asked only at an https address on a public name and
+  the default port (core `publicAddressProblem`), with no redirect followed
+  and nothing of the visitor's sent. One that can't be had leaves the
+  doorway as it stands. On your own machine (`isTryingHost`) local names
+  and ports are asked too, as your worlds are served there. The same rule
+  holds for a hall door's "Check this site" and a home frame's picture.
+  `loadPicture` takes the same names, and still follows redirects.
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
   for now". Those words are the kit's. Yours are a door's `label` and `why`.
