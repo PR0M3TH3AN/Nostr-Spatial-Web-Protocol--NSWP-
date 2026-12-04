@@ -31,9 +31,12 @@
 // beforehand with `tessera stack create` and `stack add`, which need no key and stay outside this script. Only a
 // slug is taken. Run it only at the owner's word, each time.
 //
-// Tessera itself (26a6d56) hands the key on to `nak` in nak's arguments (`nak event --sec <key>`, `nak key public
-// <key>`), where any account on the machine can read it while nak runs: that is Tessera's to change, and until it
-// does, both Tessera commands here put the key there for a moment.
+// **Neither Tessera command runs while Tessera puts the key in nak's arguments.** Tessera (26a6d56) hands the key on
+// to `nak` as an argument (`nak event --sec <key>`, `nak key public <key>`), where any account on the machine can read
+// it while nak runs (/proc/<pid>/cmdline). So before either runs, `tesseraKeepsKeyOut` reads the `tessera.js` the
+// `tessera` on PATH resolves to, and refuses while any `nak([...])` call in it passes `--sec`, or a key to `key
+// public`. It reads the source; it does not prove what runs. Tessera taking the key by `NOSTR_SECRET_KEY` in that
+// child's environment, and the public key by standard input, passes it.
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
@@ -56,7 +59,7 @@
 // in its arguments). The kit's three commands publish nothing: that is `nswp publish`, on the owner's word each time.
 // `bitgate-list … --yes`, `tessera-release` and `tessera-stack-publish` publish.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -233,11 +236,55 @@ export function runTessera(asked, key, { env = process.env, core } = {}) {
     return (console.error(`sign-as: ${manifest} isn't JSON. Nothing was published.`), 1);
   }
   if (version !== asked.version) return (console.error(`sign-as: ${manifest} says version ${JSON.stringify(version)}, and --version says ${asked.version}. Nothing was published.`), 1);
+  const safe = tesseraChecked(env);
+  if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
   const ran = spawnSync("tessera", ["release", dir, ...asked.flags], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.error?.code === "ENOENT") return (console.error("sign-as: there is no `tessera` on PATH. Nothing was published."), 1);
   if (ran.status !== 0) return ran.status ?? 1;
   console.log(`sign-as: Tessera released ${dir} at ${asked.version}, signed as ${core ? core.shortNpub(key.pubkey) : key.pubkey}, and sent it to its relays.`);
   return 0;
+}
+
+/** The file the `tessera` on PATH runs: its real path, or null where there is none. */
+export function tesseraOnPath(env = process.env) {
+  for (const dir of (env.PATH ?? "").split(":").filter(Boolean)) {
+    const at = join(dir, "tessera");
+    try {
+      if (statSync(at).isFile()) return realpathSync(at);
+    } catch {
+      /* not here */
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether Tessera's source keeps the key out of nak's arguments: every `nak([...])` call read, and refused while one
+ * passes `--sec` or gives `key public` an argument (the key itself). A tripwire on the source, not a proof of what
+ * runs: Tessera's own change is what closes it. Refuses with a reason, or `{ ok: true }`.
+ */
+export function tesseraKeepsKeyOut(source) {
+  if (typeof source !== "string" || !source) return { refused: "the `tessera` on PATH couldn't be read as a script." };
+  const leaks = [];
+  for (const m of source.matchAll(/nak\(\s*\[([^\]]*)\]/g)) {
+    const args = m[1];
+    if (/['"`]--sec['"`]/.test(args) || /['"`]key['"`]\s*,\s*['"`]public['"`]\s*,/.test(args)) leaks.push(`nak([${args.trim().slice(0, 60)}])`);
+  }
+  if (leaks.length) return { refused: `Tessera puts the key in nak's arguments, where any account on this machine can read it (${leaks.length} place${leaks.length === 1 ? "" : "s"}, the first ${leaks[0]}). Nothing was signed or published. It runs again once Tessera hands nak the key by NOSTR_SECRET_KEY and standard input.` };
+  return { ok: true };
+}
+
+/** Refuses before the key is read for Tessera, unless the Tessera on PATH keeps it out of nak's arguments. */
+function tesseraChecked(env) {
+  const at = tesseraOnPath(env);
+  if (!at) return { refused: "there is no `tessera` on PATH. Nothing was published." };
+  let source;
+  try {
+    source = readFileSync(at, "utf8");
+  } catch {
+    source = "";
+  }
+  return tesseraKeepsKeyOut(source);
 }
 
 /**
@@ -255,6 +302,8 @@ function tesseraEnv(env, key) {
 
 /** Run Tessera's stack publish as the checked key, the key handed as for a release. Its exit, or 1 with no `tessera`. */
 export function runTesseraStack(asked, key, { env = process.env, core } = {}) {
+  const safe = tesseraChecked(env);
+  if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
   const ran = spawnSync("tessera", ["stack", "publish", asked.slug], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.error?.code === "ENOENT") return (console.error("sign-as: there is no `tessera` on PATH. Nothing was published."), 1);
   if (ran.status !== 0) return ran.status ?? 1;
@@ -287,6 +336,8 @@ async function main(argv) {
     console.log("tessera-release runs `tessera release` on PATH with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
     console.log("       node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>");
     console.log("tessera-stack-publish runs `tessera stack publish <slug>` the same way: it signs and PUBLISHES the stack drafted under that slug. Only at the owner's word.");
+    console.log("Neither Tessera command runs while Tessera puts the key in nak's arguments: each reads the tessera on PATH first and refuses if it does.");
+    console.log("Until Tessera changes: no tessera-release and no tessera-stack-publish with the official key.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
     console.log("To make a fresh one and save it (shown only by its npub): node scripts/save-key.mjs --new");
     console.log("The key is then kept unencrypted on this machine, readable only by your user.");

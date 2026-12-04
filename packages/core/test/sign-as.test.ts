@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, signingArgs, stackArgs, tesseraArgs } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -368,5 +368,41 @@ describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the che
     expect(none.status).toBe(1);
     expect(none.stderr).toMatch(/no `tessera` on PATH\. Nothing was published/);
     for (const said of [wrong.stderr, extra.stderr, none.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+  });
+});
+
+describe("sign-as and Tessera: neither Tessera command runs while Tessera puts the key in nak's arguments", () => {
+  it("reads every nak([...]) call, and refuses one that passes --sec or gives key public the key", () => {
+    // Tessera at 26a6d56, as it builds nak's arguments.
+    expect(tesseraKeepsKeyOut("const res = nak(['event', '--sec', secretKey(flags), ...relays], JSON.stringify(t));").refused).toMatch(/puts the key in nak's arguments.*1 place, the first nak\(\['event', '--sec'/);
+    expect(tesseraKeepsKeyOut('nak(["key", "public", secretKey(flags)])').refused).toMatch(/puts the key in nak's arguments/);
+    expect(tesseraKeepsKeyOut("nak(['blossom', 'upload', '--server', s, '--sec', k, p]); nak(['encrypt', '--sec', k, '-p', x, y]);").refused).toMatch(/2 places/);
+    // As it would be, changed: the key by NOSTR_SECRET_KEY in the child's environment, the public key by standard input.
+    expect(tesseraKeepsKeyOut("nak(['event', ...relays], JSON.stringify(t), { NOSTR_SECRET_KEY: k }); nak(['key', 'public'], k);")).toEqual({ ok: true });
+    expect(tesseraKeepsKeyOut("nak(['req', '-k', '3', '-a', pubkey]); nak(['verify'], e);")).toEqual({ ok: true });
+    expect(tesseraKeepsKeyOut("").refused).toMatch(/couldn't be read/);
+  });
+
+  it("refuses before anything is signed or run, with the key in no output, when the tessera on PATH leaks it", () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const dir = join(home, "plugin");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: "bitportal-kit", version: "0.116.0" }));
+    const bin = mkdtempSync(join(tmpdir(), "sign-as-leaky-"));
+    homes.push(bin);
+    const tool = join(bin, "tessera");
+    // A Tessera that would run (and write down that it did), whose source still builds nak's arguments with the key.
+    writeFileSync(tool, `#!${process.execPath}\n// nak(['event', '--sec', secretKey(flags)], body)\nrequire("node:fs").writeFileSync(${JSON.stringify(join(bin, "ran"))}, "ran");\n`);
+    chmodSync(tool, 0o755);
+    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+    for (const args of [[npub, "tessera-release", dir, "--version", "0.116.0"], [npub, "tessera-stack-publish", "first-skills"]]) {
+      const ran = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" });
+      expect(ran.status, args[1]).toBe(1);
+      expect(ran.stderr).toMatch(/Tessera puts the key in nak's arguments.*Nothing was signed or published/);
+      expect(existsSync(join(bin, "ran"))).toBe(false);
+      for (const said of [ran.stdout, ran.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
+    }
   });
 });
