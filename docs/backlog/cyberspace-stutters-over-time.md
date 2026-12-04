@@ -4,8 +4,9 @@
   optimized with all the Nostr features going on?"
 - **Who:** BitPortal (Cyberspace's page: a soak trial first); the NSWP builder if the cause is in the kit's hall of
   doors (`createDoorHall`, `followHall`).
-- **State:** measured (BitPortal's soak trial, its PR 321). The kit's half, the hall of doors, is fixed for the patch
-  release 0.115.1 ("The kit's half" below).
+- **State:** reported again on 2026-12-03 at kit 0.120.0, standing still (the last section): briefed to BitPortal.
+  Earlier: measured (BitPortal's soak trial, its PR 321), and the kit's half, the hall of doors, fixed in 0.115.1
+  ("The kit's half" below).
 
 ## What is known
 
@@ -43,4 +44,25 @@ The orchestrator's fixes, in order of effect, all made in one PR: pictures decod
 are shown; a hall window at 1024x512; tiles shared by what they show, and doorways kept to stand again. Headset
 picture limits are as they were. Measured before and after in the PR, with the soak trial's two checks: no texture
 upload over 16 ms after minute 1, and no picture uploaded again after minute 2.
+
+## Reported again, standing still (2026-12-03, kit 0.120.0)
+
+The owner: "Also, waiting more than a couple of min in cyberspace makes the entire computer hitch and stutter. I think
+we have a memory leak or something still in Cyberspace."
+
+What is new in it:
+
+- **Waiting, not walking.** The soak trial walks the halls. Nothing has measured a visitor who stands still for five
+  minutes.
+- **The whole computer, not the tab.** That points past frame times: memory of the tab and of the graphics process,
+  sockets, timers, and work that goes on while nothing moves.
+- **A lead from his own console the same day** (the BitPortal tab, pasted for another fault): many
+  "WebSocket is closed before the connection is established" lines and repeated failures to reach wss://nos.lol, from
+  a call path that runs through the menu's drawing (`view`, a row's `label`, `hats`, `describe`, then a relay
+  socket). If a row's label asks a relay each time the menu is drawn, sockets are opened again and again for as long
+  as the page is open. Unproven: BitPortal says whether it is so.
+
+Wanted now: the soak trial gains a standing-still case of ten minutes, on the live relays read-only as well as
+stand-ins, recording the tab's memory, the graphics process's memory, sockets opened and closed each minute, timers,
+and what the menu asks for; then the causes fixed; then the check kept so it can't come back.
 
