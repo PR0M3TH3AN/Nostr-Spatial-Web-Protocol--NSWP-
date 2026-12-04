@@ -37,6 +37,8 @@ const LOOKS = [
   ["6-stage", [0, -10], 0, 6],
   ["7-back-from-stage", [0, -17], 180, 8],
   ["8-floor", [-2.6, 9], 20, -24],
+  ["9-door", [0, 21], 180, 12],
+  ["10-vault", [0, -3], 0, 78],
 ];
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -97,8 +99,20 @@ try {
       await page.waitForTimeout(800);
     }
     const built = await ev(() => window.__nswpTest.state.cathedral);
-    check(`${way}: the hall is built (twelve trees, twelve windows, snow)`, built?.trees === 12 && built?.windows === 12 && built?.flakes > 0, built);
+    check(`${way}: the hall is built (twelve trees, twelve windows, snow)`, built?.trees === 12 && built?.windows === 12 && built?.flakes > 0 && built?.seats === 132, built);
     for (const l of LOOKS) await look(l);
+    // A seat is taken by coming to rest on its cushion, and left by walking on. At a desk and on a phone the view is
+    // lowered by the kit's own crouch; in a headset nothing is, and only the seat is told.
+    await ev(() => (window.__nswpTest.teleport(-1.83, 15.6), window.__nswpTest.face(0, 2)));
+    const sat = await until(() => ev(() => (window.__nswpTest.state.seat >= 0 ? { seat: window.__nswpTest.state.seat, crouch: window.__nswpTest.crouch?.() ?? null } : null)), 6000);
+    await page.waitForTimeout(600);
+    const down = await ev(() => window.__nswpTest.crouch?.() ?? null);
+    check(`${way}: coming to rest on a cushion takes that seat`, !!sat && sat.seat >= 0, sat);
+    if (way !== "headset") check(`${way}: seated, the view is lowered`, !!down && down.down === true && down.drop > 0.3, down);
+    await look(["11-seated", null, 0, 2]);
+    await ev(() => window.__nswpTest.teleport(0, 12));
+    const up = await until(() => ev(() => window.__nswpTest.state.seat === -1), 6000);
+    check(`${way}: walking on leaves the seat`, !!up, await ev(() => window.__nswpTest.state.seat));
     const drawn = await ev(() => window.__nswpTest.drawn?.());
     results[`${way}: drawn`] = drawn ?? null;
     // In a headset the frame's count takes in what the kit itself draws there (its hands, rays and menu button, and
