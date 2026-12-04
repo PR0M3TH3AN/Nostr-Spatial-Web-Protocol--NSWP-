@@ -12,8 +12,18 @@
   runner) with the orchestrator; then the NSWP builder (the kit's reader
   and keeper), Tessera (the listing), and BitGate and BitFeed (operators'
   lists for skills).
-- **State:** asked; the orchestrator's recommendation is below, put to
-  the owner the same day. Not briefed until he says which way.
+- **State:** briefed 2026-12-03 to the agents session, for a design. The
+  owner, on the recommendation below: "Yes, have the agents session draft
+  the design. Lets make this the standered as we continue to build out
+  our skill library." So it is the standard: every skill written from now
+  on is written to it, and the ones there are brought to it.
+- **Builds on:** `agent-skills-published` (2026-11-24: "I'd like for
+  anyone to be able to publish a skill"; "I'd use Nostr but I'm worried
+  about reliability"; Tessera "might be perfect for this"),
+  `agent-skills-one-system` (2026-11-25: one system, docs and tooling,
+  "We could use Tessera to share and discover skills"), and
+  `item-allow-and-block-lists` (operators' and worlds' lists for items
+  and skills).
 
 ## Where they are today (read at nswp-agents a0533e6)
 
