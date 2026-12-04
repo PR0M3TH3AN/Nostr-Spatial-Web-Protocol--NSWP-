@@ -16,6 +16,15 @@
   thumb buttons, which were what hid them (BitPortal's measurement), not the bar. Still to do: the owner's own look,
   The Foundry included (check 34); the playground drawing its blaster from the signed note; the grip's mesh
   (`dart-blaster-grip-mesh`, waiting on the owner's yes).
+- **Not so under a shell on an upright phone** (found 2026-12-04 by BitPortal's picture at 0.123.0, looked at by
+  the orchestrator): in Cyberspace framed by the shell the blaster sits low in the middle, almost all of it behind
+  the shell's three message lines and its grip behind the bar; the sight and the count can't be seen; the third
+  line overlaps the left of Fire; and the bar reads Join, Home, Jump, where the settled order is the main place,
+  Home, Join. In a kit world opened by itself (the template's phone picture, template 199) the sight, the count and
+  Fire are clear. So 1064 holds where the kit draws the lines and the bar, and not where a shell does. The owner
+  was told this was fixed; it is not, there. With the NSWP builder as one PR ahead of its other kit work: which
+  side owns each of the three, the kit's part fixed, an exact ask for BitPortal's, and a trial that fails on that
+  picture.
 - **His answer** (2026-12-03), asked which of his two pictures' places is to
   be the one everywhere: "like cyberspace for the gun position". So: low at
   the right, turned up towards the middle, the grip running off the foot of
