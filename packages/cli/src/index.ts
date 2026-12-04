@@ -20,6 +20,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { checkItemFiles, fileLine } from "./item-files.js";
 import {
   itemListsIssue,
   stockIssue,
@@ -214,6 +215,15 @@ async function check(url: string): Promise<number> {
   }
   report.announcements = found;
   report.verified = anyVerified;
+  // The files this folder's signed items name, as a world would fetch them (run where the world is: its signed/items/).
+  const files = await checkItemFiles(process.cwd());
+  if (files.length) {
+    out();
+    out(bold("Items' files (signed/items/)"));
+    for (const f of files) out(`  ${f.ok ? OK : BAD} ${fileLine(f)}`);
+    if (files.some((f) => !f.ok)) failed = true;
+    report.itemFiles = files.map(({ note, label, url, status, open, matches, ok }) => ({ note, label, url, status, open, matches, ok }));
+  }
   out();
   if (json) console.log(JSON.stringify(report, null, 2));
   else {
@@ -446,6 +456,7 @@ function makeItem(path: string): number {
   say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
   say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: * so that any world can fetch it.`);
   say(`  Then: nswp validate ${outPath ?? "<this description>"} --model ${path}, nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
+  say(`  In a world made from the template, nswp is node vendor/nswp/nswp-cli.js, and its own way is: npm run try-item -- ${outPath ?? "<this description>"}, then npm run sign-item -- ${outPath ?? "<this description>"}.`);
   // Read as a reader would, unsigned: a reader doesn't look at the signature to see how a thing is held.
   const guessed = heldGuessed(parseItem({ ...buildItem({ ...input, now: 0, maker: "0".repeat(64) })!, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);
   if (guessed) say(`${WARN} ${guessed}`);

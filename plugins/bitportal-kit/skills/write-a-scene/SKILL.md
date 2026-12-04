@@ -127,4 +127,4 @@ Fix every line marked `✘`. Open `look.png` and check it.
 
 If your change makes a claim in `world.json` untrue, update it ("Honesty in `world.json`" in `RULES.md`).
 
-After any change to `world.json` or `home.json`, the owner needs to run `npm run sign` again. Tell them. Do not run it yourself. Once a world is signed, `npm run check` fails with "has changed since it was signed" until they do.
+After any change to `world.json` or `home.json`, the world must be signed again with `npm run sign`: yours when the owner asked for the world to be made ready, else theirs (tell them). It sends nothing. Once a world is signed, `npm run check` fails with "has changed since it was signed" until it is.

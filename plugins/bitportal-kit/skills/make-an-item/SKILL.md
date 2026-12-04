@@ -163,7 +163,7 @@ npm run look -- --hold lantern
 
 ## 7. HUMAN: put its files online
 
-The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step.
+The model, and any sounds and script, must be at https addresses under the `--host`, and each file's SHA-256 must match what the description says. The model must be served with `Access-Control-Allow-Origin: *`, so that any world can fetch it. Uploading is the owner's step. Once it is up, `npm run check:live -- <the world's address>` (it only reads) fetches each file the signed items in `signed/items/` name, and says whether each answers, is sent open and is the file signed: run it before the owner publishes the item.
 
 ## 8. Sign: yours when the owner asked for the item to be made ready, else theirs
 
