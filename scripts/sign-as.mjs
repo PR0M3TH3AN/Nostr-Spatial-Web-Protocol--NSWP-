@@ -18,7 +18,7 @@
 // one exists. `new` starts a list with no entry at all (an empty list, published as the owner's): a list's name and
 // only `--yes`, `--namespace` and `--relays`; BitGate refuses it where a copy exists or no relay answered.
 //
-// `tessera-release` runs Tessera's own `tessera release` (the `tessera` on PATH) on a plugin's folder: the kit's plugin,
+// `tessera-release` runs Tessera's own `tessera release` (the Tessera `SIGN_AS_TESSERA` names, below) on a plugin's folder: the kit's plugin,
 // published by the official key (docs/backlog/kit-plugin-on-tessera.md). **It publishes: Tessera signs the release and
 // its listing and sends them to its relays, and a version can't be replaced.** Run it only at the owner's word, each
 // time. The key goes to Tessera by its own key input, `TESSERA_SEC`, which it reads before its configured identity
@@ -31,12 +31,13 @@
 // beforehand with `tessera stack create` and `stack add`, which need no key and stay outside this script. Only a
 // slug is taken. Run it only at the owner's word, each time.
 //
-// **Neither Tessera command runs while Tessera puts the key in nak's arguments.** Tessera (26a6d56) hands the key on
-// to `nak` as an argument (`nak event --sec <key>`, `nak key public <key>`), where any account on the machine can read
-// it while nak runs (/proc/<pid>/cmdline). So before either runs, `tesseraKeepsKeyOut` reads the `tessera.js` the
-// `tessera` on PATH resolves to, and refuses while any `nak([...])` call in it passes `--sec`, or a key to `key
-// public`. It reads the source; it does not prove what runs. Tessera taking the key by `NOSTR_SECRET_KEY` in that
-// child's environment, and the public key by standard input, passes it.
+// **Neither Tessera command runs a Tessera that puts the key in nak's arguments.** Tessera up to 26a6d56 handed the key
+// on to `nak` as an argument (`nak event --sec <key>`), where any account on the machine can read it while nak runs.
+// So both run only a Tessera named by path in `SIGN_AS_TESSERA` (a clone's `packages/cli/bin/tessera.js`; never the
+// `tessera` on PATH, which runs whatever checkout it points at), and that variable is read here and never passed on.
+// Before the real key is handed over, `tesseraProven` runs that Tessera once with a throwaway key against a stand-in
+// nak (`create`, `publish`, `id show`; nothing reaches a relay) and refuses unless the throwaway key reached nak only
+// by its environment or standard input. With no Tessera named, both refuse with one line saying why.
 //
 // Which file holds which key is the owner's own `~/.config/bitblocks/keys.json`, which he writes himself and no
 // session ever does: `{ "npub1…": "/path/to/its.key" }` (a path may start with `~/`). A key file is what `nswp keygen`
@@ -59,8 +60,9 @@
 // in its arguments). The kit's three commands publish nothing: that is `nswp publish`, on the owner's word each time.
 // `bitgate-list … --yes`, `tessera-release` and `tessera-stack-publish` publish.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -238,33 +240,33 @@ export function runTessera(asked, key, { env = process.env, core } = {}) {
   if (version !== asked.version) return (console.error(`sign-as: ${manifest} says version ${JSON.stringify(version)}, and --version says ${asked.version}. Nothing was published.`), 1);
   const safe = tesseraChecked(env);
   if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
-  const ran = spawnSync("tessera", ["release", dir, ...asked.flags], { stdio: "inherit", env: tesseraEnv(env, key) });
-  if (ran.error?.code === "ENOENT") return (console.error("sign-as: there is no `tessera` on PATH. Nothing was published."), 1);
+  const ran = spawnSync(process.execPath, [safe.at, "release", dir, ...asked.flags], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.status !== 0) return ran.status ?? 1;
   console.log(`sign-as: Tessera released ${dir} at ${asked.version}, signed as ${core ? core.shortNpub(key.pubkey) : key.pubkey}, and sent it to its relays.`);
   return 0;
 }
 
-/** The file the `tessera` on PATH runs: its real path, or null where there is none. */
-export function tesseraOnPath(env = process.env) {
-  for (const dir of (env.PATH ?? "").split(":").filter(Boolean)) {
-    const at = join(dir, "tessera");
-    try {
-      if (statSync(at).isFile()) return realpathSync(at);
-    } catch {
-      /* not here */
-    }
-  }
-  return null;
+/** The variable that names the Tessera the two Tessera commands run: read here, and never passed on. */
+export const TESSERA_VAR = "SIGN_AS_TESSERA";
+
+/**
+ * The Tessera named by path (`SIGN_AS_TESSERA`: a clone's `packages/cli/bin/tessera.js`): never the `tessera` on PATH,
+ * which runs whatever checkout it points at. Refuses with one plain line where none is named.
+ */
+export function tesseraNamed(env = process.env) {
+  const at = env[TESSERA_VAR];
+  if (!at) return { refused: `the Tessera commands run only a Tessera named by path in ${TESSERA_VAR} (a clone's packages/cli/bin/tessera.js, one that hands nak the key out of its arguments). None is named. Nothing was signed or published.` };
+  if (!isAbsolute(at) || !existsSync(at) || !statSync(at).isFile()) return { refused: `${TESSERA_VAR} must be the whole path of a Tessera's packages/cli/bin/tessera.js, and ${JSON.stringify(at.slice(0, 120))} isn't one. Nothing was signed or published.` };
+  return { at: realpathSync(at) };
 }
 
 /**
  * Whether Tessera's source keeps the key out of nak's arguments: every `nak([...])` call read, and refused while one
- * passes `--sec` or gives `key public` an argument (the key itself). A tripwire on the source, not a proof of what
- * runs: Tessera's own change is what closes it. Refuses with a reason, or `{ ok: true }`.
+ * passes `--sec` or gives `key public` an argument (the key itself). A first look at the source; `tesseraProven` is the
+ * proof. Refuses with a reason, or `{ ok: true }`.
  */
 export function tesseraKeepsKeyOut(source) {
-  if (typeof source !== "string" || !source) return { refused: "the `tessera` on PATH couldn't be read as a script." };
+  if (typeof source !== "string" || !source) return { refused: "the Tessera named couldn't be read as a script." };
   const leaks = [];
   for (const m of source.matchAll(/nak\(\s*\[([^\]]*)\]/g)) {
     const args = m[1];
@@ -274,17 +276,64 @@ export function tesseraKeepsKeyOut(source) {
   return { ok: true };
 }
 
-/** Refuses before the key is read for Tessera, unless the Tessera on PATH keeps it out of nak's arguments. */
-function tesseraChecked(env) {
-  const at = tesseraOnPath(env);
-  if (!at) return { refused: "there is no `tessera` on PATH. Nothing was published." };
-  let source;
+/** A stand-in nak, for `tesseraProven`: it writes down what it is handed and answers as nak would, and sends nothing. */
+const STAND_IN_NAK = (log) => `#!${process.execPath}
+const fs = require("node:fs");
+let stdin = "";
+try { stdin = fs.readFileSync(0, "utf8"); } catch {}
+const argv = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ argv, stdin, env: process.env.NOSTR_SECRET_KEY ?? null }) + "\\n");
+const pub = "${"cd".repeat(32)}";
+if (argv[0] === "key" && argv[1] === "public") { process.stdout.write(pub + "\\n"); process.exit(0); }
+if (argv[0] === "event") { let t = {}; try { t = JSON.parse(stdin); } catch {} process.stdout.write(JSON.stringify({ ...t, id: "${"e".repeat(64)}", pubkey: pub, sig: "${"f".repeat(128)}" }) + "\\n"); process.stderr.write("success\\n"); process.exit(0); }
+process.exit(0);
+`;
+
+/**
+ * Run the named Tessera once with a throwaway key against a stand-in nak, before it is handed the real one: `create` a
+ * made-up plugin, `publish` it (it signs), and `id show` (it asks for the public key). Proven only if every run ends
+ * well, the throwaway key is in no argument nak is given, and it came to nak by its environment or standard input.
+ * Nothing reaches a relay: the stand-in sends nothing. Refuses with a reason, or `{ ok: true }`.
+ */
+export function tesseraProven(bin, env = process.env) {
+  const look = tesseraKeepsKeyOut((() => {
+    try {
+      return readFileSync(bin, "utf8");
+    } catch {
+      return "";
+    }
+  })());
+  if (look.refused) return look;
+  const work = mkdtempSync(join(tmpdir(), "sign-as-tessera-proof-"));
   try {
-    source = readFileSync(at, "utf8");
-  } catch {
-    source = "";
+    const log = join(work, "nak.log");
+    mkdirSync(join(work, "bin"));
+    writeFileSync(join(work, "bin", "nak"), STAND_IN_NAK(log), { mode: 0o755 });
+    const throwaway = randomBytes(32).toString("hex");
+    const proofEnv = { PATH: `${join(work, "bin")}:${env.PATH ?? ""}`, HOME: work, TESSERA_CONFIG_DIR: join(work, "config"), TESSERA_SEC: throwaway };
+    const step = (args) => spawnSync(process.execPath, [bin, ...args], { env: proofEnv, encoding: "utf8", timeout: 60_000 });
+    for (const args of [["create", join(work, "proof-plugin")], ["publish", join(work, "proof-plugin")], ["id", "show"]]) {
+      const ran = step(args);
+      if (ran.status !== 0) return { refused: `the Tessera named failed its trial with a throwaway key (tessera ${args[0]}: ${(ran.stderr || ran.stdout || "").trim().split("\n").pop()?.slice(0, 160) ?? ""}). Nothing was signed or published.` };
+    }
+    const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+    if (calls.some((c) => JSON.stringify(c.argv).includes(throwaway))) return { refused: "the Tessera named put a throwaway key in nak's arguments, where any account on this machine can read it. Nothing was signed or published." };
+    const signing = calls.filter((c) => c.argv[0] === "event");
+    const asking = calls.filter((c) => c.argv[0] === "key" && c.argv[1] === "public");
+    if (!signing.length || !signing.every((c) => c.env === throwaway)) return { refused: "the Tessera named didn't hand nak the key by its environment when it signed. Nothing was signed or published." };
+    if (!asking.length || !asking.every((c) => c.stdin.trim() === throwaway || c.env === throwaway)) return { refused: "the Tessera named didn't hand nak the key by standard input or its environment for its public key. Nothing was signed or published." };
+    return { ok: true };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
-  return tesseraKeepsKeyOut(source);
+}
+
+/** Before the key is read for Tessera: the Tessera named, proven with a throwaway key. Its path, or a refusal. */
+function tesseraChecked(env) {
+  const named = tesseraNamed(env);
+  if (named.refused) return named;
+  const proven = tesseraProven(named.at, env);
+  return proven.refused ? proven : { at: named.at };
 }
 
 /**
@@ -296,6 +345,7 @@ function tesseraEnv(env, key) {
   const handed = { ...env };
   delete handed.TESSERA_SEC;
   delete handed.NOSTR_SECRET_KEY;
+  delete handed[TESSERA_VAR];
   handed.TESSERA_SEC = readFileSync(key.file, "utf8").trim();
   return handed;
 }
@@ -304,8 +354,7 @@ function tesseraEnv(env, key) {
 export function runTesseraStack(asked, key, { env = process.env, core } = {}) {
   const safe = tesseraChecked(env);
   if (safe.refused) return (console.error(`sign-as: ${safe.refused}`), 1);
-  const ran = spawnSync("tessera", ["stack", "publish", asked.slug], { stdio: "inherit", env: tesseraEnv(env, key) });
-  if (ran.error?.code === "ENOENT") return (console.error("sign-as: there is no `tessera` on PATH. Nothing was published."), 1);
+  const ran = spawnSync(process.execPath, [safe.at, "stack", "publish", asked.slug], { stdio: "inherit", env: tesseraEnv(env, key) });
   if (ran.status !== 0) return ran.status ?? 1;
   console.log(`sign-as: Tessera published the stack ${asked.slug}, signed as ${core ? core.shortNpub(key.pubkey) : key.pubkey}.`);
   return 0;
@@ -333,11 +382,11 @@ async function main(argv) {
     console.log("--new (with add only) starts a list that has no copy yet; BitGate refuses it where one exists.");
     console.log("new <list> starts a list with no entry at all; BitGate refuses it where a copy exists or no relay answered.");
     console.log("       node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>] [--topics <a,b>]");
-    console.log("tessera-release runs `tessera release` on PATH with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
+    console.log("tessera-release runs `tessera release` with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
     console.log("       node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>");
     console.log("tessera-stack-publish runs `tessera stack publish <slug>` the same way: it signs and PUBLISHES the stack drafted under that slug. Only at the owner's word.");
-    console.log("Neither Tessera command runs while Tessera puts the key in nak's arguments: each reads the tessera on PATH first and refuses if it does.");
-    console.log("Until Tessera changes: no tessera-release and no tessera-stack-publish with the official key.");
+    console.log("Both Tessera commands run only the Tessera SIGN_AS_TESSERA names by path (a clone's packages/cli/bin/tessera.js), never the tessera on PATH.");
+    console.log("Each first runs it once with a throwaway key against a stand-in nak, and refuses unless that key reached nak only by its environment or standard input.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
     console.log("To make a fresh one and save it (shown only by its npub): node scripts/save-key.mjs --new");
     console.log("The key is then kept unencrypted on this machine, readable only by your user.");

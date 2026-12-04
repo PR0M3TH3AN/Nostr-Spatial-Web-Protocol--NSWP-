@@ -231,12 +231,13 @@ And Tessera's stack publish, for a set of plugins (a stack) drafted on this mach
 `stack add`, which need no key: `node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>`. It takes the slug and
 nothing else, and hands the key the same way. **It signs that draft and publishes it:** only at the owner's word.
 
-**Neither Tessera command runs while Tessera puts the key in nak's arguments.** Tessera (26a6d56) hands the key on
-to `nak` as an argument (`nak event --sec <key>`, `nak key public <key>`), where any account on the machine can read
-it while nak runs. So each first reads the `tessera.js` the `tessera` on PATH resolves to, and refuses while any
-`nak([...])` call there passes `--sec`, or a key to `key public`. That reads the source and proves nothing more; it
-lets them run once Tessera hands nak the key by `NOSTR_SECRET_KEY` in that child's environment, and the public key by
-standard input. Until then, no `tessera-release` and no `tessera-stack-publish` with the official key.
+**Both Tessera commands run only a Tessera named by path,** in `SIGN_AS_TESSERA` (a clone's
+`packages/cli/bin/tessera.js`), never the `tessera` on PATH, which runs whatever checkout it points at. `sign-as`
+reads that variable and never passes it on. With none named, both refuse with one line saying why. Before the real
+key is handed over, `sign-as` runs that Tessera once with a throwaway key against a stand-in nak (`create`,
+`publish` and `id show` of a made-up plugin; nothing reaches a relay), and refuses unless the throwaway key reached
+nak only by its environment or standard input. Tessera up to 26a6d56 hands nak the key as an argument, where any
+account on the machine can read it, and is refused.
 
 To save a key there from its nsec, he runs this himself in
 his own terminal and pastes the key when asked (nothing shows as it is pasted, and it won't read a key from a
