@@ -8,8 +8,9 @@
 - **Who:** BitPortal (Cyberspace's halls, the door page); BitFeed if the
   ranking's own lists stage lets it through; BitGate if the list is read
   wrongly.
-- **State:** briefed 2026-12-03, first in BitPortal's queue: a live fault
-  in the one thing that keeps a bad world out.
+- **State:** **live since kit 0.121.0** (2026-12-04, BitPortal 336), and looked at live (the last section). Two
+  follow-ups are with BitPortal: a list with a copy dated ahead holds, as BitFeed's rule has it; and the door page
+  waits a moment for fresh lists even where a kept copy reads, with a slow refresh during a visit.
 
 ## What is known (read 2026-12-03)
 
@@ -82,3 +83,27 @@
 The test world is a site of its own. A block keeps it out of BitPortal
 and stops BitPortal leading to it; it can't stop someone typing its
 address into a browser. The owner is told so plainly.
+
+## Fixed, released, and looked at live (2026-12-04)
+
+- **The cause, confirmed by BitPortal in the code:** every hall, search and the Feed asked the lists once, with a
+  four-second limit, and never again; with nothing read, block-only mode let every stranger through. The door page
+  never asked at all.
+- **The fix (BitPortal 336):** a stranger's world is held until the operators' worlds block and people block are both
+  read; the lists are asked of the visitor's relays and the kit's defaults, again after 5, 10, 20 and 40 seconds and
+  then each minute; every hall, wall and search is made again when they arrive; the door page says "This door is
+  blocked" for a blocked world and "Waiting for this copy's block list" for a stranger's while unread, neither with a
+  way on. Its trial, 19 of 19, uses the real lists on stand-in relays: at once, twenty seconds late, and relays that
+  connect and say nothing.
+- **Released as kit 0.121.0.** The first try stopped before deploying anything: one BitPortal timing test ran out of
+  its five seconds with the machine at load 22. Run again, alone on the machine's heavy lock, with the same tests: all
+  ten sites deployed, the live trial and both shell trials passed.
+- **The live look, by the orchestrator, a fresh signed-out guest, nothing published:**
+  - Cyberspace, watched for 90 seconds: the lists unread at first and said so ("Worlds from people you don't follow
+    are shown once this copy's block list is read"); the people block read at 13 s and the worlds block at 22 s;
+    fourteen titles seen in the Feed, search, hall and walls, all the starter set's; **the blocked world never seen.**
+  - The lobby's doors page: doesn't name it.
+  - The door page by the world's own link, and by its bare address: "This door is blocked", no Continue.
+  - Not seen live: a stranger's world coming through once the lists are read, because the blocked test world is the
+    only stranger's world there is. The trial shows it with a stand-in.
+
