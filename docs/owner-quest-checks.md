@@ -865,3 +865,21 @@ Not ready yet: the kit has no seat today. This is written down now so it is aske
   bent, not standing in it and not crouching.
 - **Say back:** whether your view felt unchanged, whether the second visitor saw you seated, and anything you could
   walk through that should be solid.
+
+## 41. The choir in the live playground (ten minutes; live on the playground since 2026-12-04)
+
+Twelve Docents sing the Doxology, each its own part, made on your device and kept in the browser. It went live
+without anyone measuring what making the parts does to the frame rate (the one measure was taken on an overloaded
+machine and shows nothing), so your walk is the measure. The orchestrator's own look saw only that the live page
+draws with no errors; it did not reach the loft.
+
+- **Open** https://playground.bitblocks.network/ at a desk first, and walk to the choir loft.
+- **Press** "Sing the Doxology" at the loft's desk. The first time, the parts are made: two at a time, four while you
+  stand in the loft.
+- **Look for:** whether you can still walk and look about smoothly while they are made; how long before all twelve
+  sing; the level's own music fading down while you are near them singing and coming back when you walk away; the
+  choir obeying your music volume and "All sound off"; the front row's feet on the platform, not through it.
+- **Then reload and press again:** the parts are kept, so they should be ready in seconds.
+- **Then your phone and your Quest,** the same.
+- **Say back:** any stretch where the world dragged or froze and where you were standing, the wait for all twelve on
+  each device, and anything that sounded or looked wrong.
