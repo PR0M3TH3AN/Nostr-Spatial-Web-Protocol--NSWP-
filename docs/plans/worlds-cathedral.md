@@ -160,7 +160,46 @@ that shape, and these are the hall's numbers for it, to be set by ear once it ca
   turned into the builder's numbers when the piece is on main.
 - **The choir** goes into `kit.audio.music` (each singer's own source at its own place, then the hall), so it is in
   the same room as a visitor's footsteps (`effects`) and the people beside them.
-- **Until it is on main** the graybox declares nothing and is heard dry.
+- **Until it was on main** the graybox declared nothing; it now does (below).
+
+### Declared and measured (2026-12-04, on the room bus as merged, NSWP 1150)
+
+On the branch at 9099e442: the nave's echo is in the hall's world.json (`decay` 5, `wet` 0.33, `predelay` 0.08,
+`tone` 3200, `way` "room"), and the front's (4, 0.26, 0.04, 4500, "room") is set by `kit.acoustics` where the pews
+end, with a metre between going in and coming out so it never flutters.
+
+`npm run trial -- trials/cathedral-echo.mjs` (a clap through the kit's own room bus, rendered offline, measured by
+core's `measuredDecay`; exit 0):
+
+| Room | Way | Falls 60 dB in | Declared | The whole echo beside the clap |
+|---|---|---|---|---|
+| Nave | room | 5.17 s | 5 s | -12.5 dB |
+| Nave | network | 4.74 s | 5 s | -17.6 dB |
+| Front | room | 4.11 s | 4 s | -14.4 dB |
+| Front | network | 3.80 s | 4 s | -19.0 dB |
+
+What the hall's load costs, as a share of one processor on this machine while it was busy (load about 12 on 8
+cores), performers sounding from where the stage marks them, each through its own panner, heard from a pew:
+
+| Performers | Dry | Room | Network |
+|---|---|---|---|
+| 12 | 4.5% | 11.9% | 3.7% |
+| 60 | 17.7% | 28.9% | 18.7% |
+
+- **The way chosen: "room", for everyone.** It is the one that sounds like the hall: it lands within 4% of what is
+  declared, and its echo is 5 dB fuller beside the same clap than the network's. It costs about a tenth of one
+  processor here more than the network does.
+- **What a phone gets: the same, for now.** Nobody has measured a phone. The sixty panners cost more than the echo
+  does (17.7% dry against 11.3% added), so if a phone can't carry a full performance it is the voices that must be
+  grouped first, which the agents session's plan already does beyond 8 m. If a real phone then still can't carry
+  the room way, the front and the nave become "network" on touch, in one line; and a visitor may always turn
+  "Room echo" off.
+- **Two visitors' steps** (`npm run trial -- trials/cathedral-steps.mjs`, exit 0; on main since NSWP 1156, not yet
+  released): both pages hear the nave's echo as declared; one visitor standing still, none of their steps; walking
+  six metres down the nave four metres from the other, five steps heard by the other; walking at the front forty
+  metres off, none (the kit's are heard within 15 m); and each page's room becomes the front's on walking there.
+  What is counted is steps played into the room. How they sound to an ear nobody has heard: the trial renders
+  nothing to a speaker.
 
 ## Outside
 
