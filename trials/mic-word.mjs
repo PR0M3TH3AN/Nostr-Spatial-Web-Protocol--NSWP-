@@ -5,11 +5,18 @@
 //      without a press (the made-up microphone the browser is told to give), shown on, and the visitor told so;
 //   B. the same client says nothing of the room: the visitor is in the room with the microphone offered, not opened;
 //   C. the client says the word, but the world doesn't name it: the same as B.
+// And a stranger's world: a world made from the template, as built with this checkout's kit vendored in it, names
+// nothing for a trial. Its default Airlock is the portal's, so the stand-in client is served as the portal
+// (https://portal.bitblocks.network, answered here, nothing reaching the real one), and:
+//   D. the portal says the word: the microphone is opened without a press, with no setting of the world's own;
+//   E. the portal says nothing of the room: the microphone offered, not opened.
+// What is said there is read from the client's side, from what the world tells its menu, as a client would.
 // What is real: the Gallery as built, its rules, the kit's room and menu port in it, a real Chrome and its made-up
 // microphone. Stand-ins: the client (on client.localhost), and every relay (answered here, nothing reaching anywhere).
 // No name resolves but these, which are served here.
 //
 //   npm run build && npm run trial -- trials/mic-word.mjs
+//   TEMPLATE_DIST=<a template's dist, built with this checkout vendored> (left out, ../nswp-world-template/dist)
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules } from "./lib.mjs";
@@ -20,15 +27,18 @@ const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 const CLIENT = "https://client.localhost";
 const WORLD = "https://gallery.localhost";
 const DIST = join(NSWP, "sites", "gallery", "dist");
+const PORTAL = "https://portal.bitblocks.network";
+const STRANGER = "https://stranger.localhost";
+const TDIST = process.env.TEMPLATE_DIST || join(NSWP, "..", "nswp-world-template", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
+if (!existsSync(join(TDIST, "app.js"))) throw new Error(`Build a template world first, with this checkout vendored in it: ${TDIST}`);
 const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
 const clientJs = bundle.outputFiles[0].text;
 // Arrived joined, with `mic`, from the stand-in client's own Airlock, as a client writes it.
-const arrival = core.encodeArrival({ airlock: `${CLIENT}/go/`, joined: true, mic: true });
-const clientPage = `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
+const clientPage = (client, world) => `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
-<iframe id="view" src="${WORLD}/#nswp=${arrival}" allow="xr-spatial-tracking *; microphone *; autoplay *; fullscreen 'none'"></iframe>
+<iframe id="view" src="${world}/#nswp=${core.encodeArrival({ airlock: `${client}/go/`, joined: true, mic: true })}" allow="xr-spatial-tracking *; microphone *; autoplay *; fullscreen 'none'"></iframe>
 <script type="module" src="/app.js"></script>`;
 
 const relay = [];
@@ -42,7 +52,10 @@ const check = (name, ok, got) => {
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
-const visit = async (name, { room, named }) => {
+const visit = async (name, { room, named, stranger = false }) => {
+  const client = stranger ? PORTAL : CLIENT;
+  const world = stranger ? STRANGER : WORLD;
+  const dist = stranger ? TDIST : DIST;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
   // The world names the stand-in client only where the visit says so (its trial word, on a local name only).
   await ctx.addInitScript((client) => {
@@ -58,16 +71,33 @@ const visit = async (name, { room, named }) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage.replace('src="/app.js"', `src="/app.js${room ? "?room=1" : ""}"`) });
-    if (url.origin !== WORLD) return route.abort();
-    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(url.pathname), body: readFileSync(on) });
+    if (url.origin === client) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(client, world) });
+    if (url.origin !== world) return route.abort();
+    const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    // A stranger's world is served with its own rules as they are: the portal it names is the client here.
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  await page.goto(`${CLIENT}/${room ? "?room=1" : ""}`, { timeout: 120000 });
+  await page.goto(`${client}/${room ? "?room=1" : ""}`, { timeout: 120000 });
+  if (stranger) {
+    // Read from the client's side: what the world says of the room in its description, and its Room tab's note.
+    let room = null;
+    for (let i = 0; i < 600; i++) {
+      room = await page.evaluate(() => window.__client?.below?.world?.state?.room ?? null).catch(() => null);
+      if (room?.joined && i > 0) {
+        await page.waitForTimeout(4000);
+        room = await page.evaluate(() => window.__client.below.world.state.room).catch(() => room);
+        break;
+      }
+      await page.waitForTimeout(300);
+    }
+    const said = await page.evaluate(() => window.__client?.below?.world?.sections?.find((s) => s.id === "room")?.note ?? null).catch(() => null);
+    await ctx.close();
+    return { name, joined: !!room?.joined, mic: room?.mic ?? null, said, errors };
+  }
   let frame = null;
   for (let i = 0; i < 400 && !frame; i++) {
     frame = page.frames().find((f) => f.url().startsWith(WORLD)) ?? null;
@@ -92,11 +122,15 @@ const visit = async (name, { room, named }) => {
 const A = await visit("A, the client's word, named", { room: true, named: true });
 const B = await visit("B, no word", { room: false, named: true });
 const C = await visit("C, the word, not named", { room: true, named: false });
-results.visits = [A, B, C];
+const D = await visit("D, a stranger's world, the portal's word", { room: true, named: false, stranger: true });
+const E = await visit("E, a stranger's world, no word", { room: false, named: false, stranger: true });
+results.visits = [A, B, C, D, E];
 check("A: in the room, the microphone opened without a press, and said so", A.joined && A.mic === true && /Your microphone is on\./.test(A.said ?? ""), A);
 check("B: in the room, the microphone offered, not opened", B.joined && B.mic === false, B);
 check("C: in the room, the word from a client the world doesn't name not believed", C.joined && C.mic === false, C);
-check("no page errors", [A, B, C].every((v) => (v.errors ?? []).length === 0), [A, B, C].map((v) => v.errors));
+check("D: a stranger's world, in the room, the microphone opened without a press, and said so", D.joined && D.mic === true && /Your microphone is on\./.test(D.said ?? ""), D);
+check("E: a stranger's world, in the room, the microphone offered, not opened", E.joined && E.mic === false, E);
+check("no page errors", [A, B, C, D, E].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
