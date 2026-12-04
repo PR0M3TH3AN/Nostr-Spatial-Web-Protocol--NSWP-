@@ -13570,10 +13570,15 @@ postMessage({ t: "started" });
     async changeLook(opts = {}) {
       return portal.ask("look", opts);
     },
-    /** To the visitor's own client for something that is theirs, and back here. */
+    /**
+     * To the visitor's own client for something that is theirs, and back here: only a client on a site this page names
+     * (`namedHere`), since who they are and how they look are offered only where the page names it
+     * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
+     * may still be their way home.
+     */
     async ask(what, opts = {}) {
       const airlock = portal.airlockFor(opts);
-      if (!airlock) return false;
+      if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
       const immersive = opts.immersive ?? !!opts.xrSession;
       const here = await portal.here();
       if (opts.xrSession) {
@@ -14673,7 +14678,7 @@ postMessage({ t: "started" });
   function identityHost() {
     const airlock = portal.airlockFor();
     try {
-      return airlock ? new URL(airlock).host : null;
+      return airlock && namedHere(airlock) ? new URL(airlock).host : null;
     } catch {
       return null;
     }
@@ -14685,13 +14690,12 @@ postMessage({ t: "started" });
     card: youCard,
     note: () => {
       const host = identityHost();
-      if (!host) return "";
-      if (!signerNamed()) return `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.`;
+      if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
       const at = worldSigner().host ?? "your sign-in address";
-      const look = `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.`;
+      const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
       const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-      if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`;
-      return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`;
+      if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
+      return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
     }
   });
   function unansweredWords(signer) {
@@ -64490,6 +64494,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls = null;
     early = null;
   }
+  function whoRows(tell2) {
+    return [
+      { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell2("figure") },
+      // Where their client named a signer there is one sign-in, and it is that one: this row would be a second.
+      { id: "identity", section: "you", icon: "you", label: () => identityWords().label, short: () => identityWords().short, hidden: () => identityHost() === null || signerNamed(), act: () => tell2("identity") }
+    ];
+  }
   function menu(options) {
     if (filled2) return JSON.stringify({ moving, mouse: hasMouse() });
     filled2 = true;
@@ -64558,12 +64569,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         else c.say("Your browser didn't let BitLogin open. Allow this site to open windows, and press again.");
       })
     });
-    if (identityHost()) {
+    if (portal.airlockFor() !== null) {
       c.addSection(identitySection());
       c.add(
-        { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", act: () => tell({ type: "figure" }) },
-        // Where their client named a signer there is one sign-in, and it is that one, below: this row would be a second.
-        { id: "identity", section: "you", icon: "you", label: () => identityWords().label, short: () => identityWords().short, hidden: () => signerNamed(), act: () => tell({ type: "identity" }) },
+        ...whoRows((type) => tell({ type })),
         // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
         // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
         signerAction(c, { presenting: () => vr.presenting }),
@@ -69625,12 +69634,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return true;
   }
   function signIn(state) {
-    if (portal.airlockFor() === null) return false;
+    if (identityHost() === null) return false;
     void portal.signIn(stateOf(state));
     return true;
   }
   function changeLook(state) {
-    if (portal.airlockFor() === null) return false;
+    if (identityHost() === null) return false;
     void portal.changeLook(stateOf(state));
     return true;
   }

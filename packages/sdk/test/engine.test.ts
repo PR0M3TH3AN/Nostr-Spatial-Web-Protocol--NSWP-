@@ -308,7 +308,8 @@ describe("crossing into a world made in another engine", () => {
     for (const way of ["portal.go(dest, st)", "portal.home(st)", "portal.doors(st)"]) expect(engine).toContain(`leaveThen(`), expect(engine).toContain(way);
     const menu = src("engine-menu.ts");
     expect(menu).toContain("signerAction(c,");
-    expect(menu).toContain("hidden: () => signerNamed()");
+    // The guest's row is no second sign-in where a signer is named, and leads only towards a client the page names.
+    expect(menu).toContain("hidden: () => identityHost() === null || signerNamed()");
   });
   it("gives Godot a page with no loading screen of the engine's, and nothing run from the page itself", () => {
     const shell = godot("web/shell.html");

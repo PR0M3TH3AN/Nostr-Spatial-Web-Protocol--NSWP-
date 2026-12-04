@@ -151,11 +151,14 @@ export function youCard(): UiCard | null {
   return null;
 }
 
-/** Where signing in happens: the host of the visitor's own client. Null when they came through none. */
+/**
+ * Where who they are and how they look are kept: the host of the visitor's own client. Null when they came through
+ * none, or through one on a site this page doesn't name (`namedHere`): then neither is offered here.
+ */
 export function identityHost(): string | null {
   const airlock = portal.airlockFor();
   try {
-    return airlock ? new URL(airlock).host : null;
+    return airlock && namedHere(airlock) ? new URL(airlock).host : null;
   } catch {
     return null;
   }
@@ -168,15 +171,16 @@ export const identitySection = (): UiSection => ({
   icon: "you",
   card: youCard,
   note: () => {
+    // Where they set out from, said only of a client on a site this page names (`identityHost`): of any other, nothing
+    // of it, and the page's own sign-in alone.
     const host = identityHost();
-    if (!host) return "";
-    if (!signerNamed()) return `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.`;
+    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
     const at = worldSigner().host ?? "your sign-in address";
-    const look = `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.`;
+    const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
     // For this visit only: said, so that being asked again next time is no surprise, and where that is chosen.
     const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`;
-    return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`;
+    if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
+    return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
   },
 });
 
@@ -584,7 +588,8 @@ export function figureAction(controls: Controls, leaving: Leaving = () => ({})):
     icon: "look",
     label: "Change how you look",
     short: "Look",
-    hidden: () => portal.airlockFor() === null,
+    // Only towards a client on a site this page names (`identityHost`).
+    hidden: () => identityHost() === null,
     act: () => leave(controls, "look", leaving),
   };
 }
