@@ -145,9 +145,17 @@ our kit. This is really really cool."
   programme, and the director's `music.*` events); the skills under `perform`. Handed over smallest first, each as
   its own PR to NSWP: the formats, the captions, the motion (with the body keep-out for the kit's own Docent), the
   choir, making the parts, the programme.
-- **His archive's files:** the agents session is asking him whether worlds copy them (which needs his one plain yes
-  with the list, and his render library's licence set) or load them from his site when needed, checked against a hash
-  the world pins, as items are.
+- **His archive's files, answered 2026-12-04:** "go with your recommendations. What would work best for users and
+  other world developers?" The agents session's recommendation, which that answer takes: the engines are carried in
+  the kit and served from each world's own host, so no visitor's device asks his site for anything while in a world
+  (nothing tells a third party who is in which world; it works when his site is down; no page-rule exception for a
+  world's maker; pinned with the kit's version). The list: his render library (19 files, published under MIT, the
+  runtime's licence; told to him plainly so he can say otherwise), `engines.json`, the Chimera notes engine (MIT,
+  Jameson Hodge, its licence beside it), FluidSynth 2.3.4 (LGPL-2.1, unmodified, its own replaceable file with its
+  licence and notice). The soundfonts (MuseScore General, MIT) and each work's data are copied into a world only for
+  what it performs, by a fetch step with pinned hashes; the hymns are public domain and each work keeps its credits
+  to his archive. Where these live in the kit is the builder's and the agents session's to settle with the
+  orchestrator.
 
 ## It waits on
 
