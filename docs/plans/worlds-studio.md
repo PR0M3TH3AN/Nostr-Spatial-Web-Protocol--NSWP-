@@ -10,7 +10,7 @@ they are answered; the graybox of the first pick is local only). Names in it are
 and the Grove end to end, `sites/shared/world.ts`; the agents repository at its origin/main 1c71ae0 (2026-12-04), read
 with `git show`, never switched; the template at its main 208af0a. Three readers summarized the long pages for me
 (`agents-lessons.md`, `controls-kit.md`, the agents repository); what I checked in the source myself is marked
-**(read)**. Nothing here was tried in a browser. Section 5 says what the graybox is for.
+**(read)**. Sections 1 to 5 were written before anything was run; section 7 is the graybox of the first pick, built after.
 
 ## 1. The kit: what a maker has
 
@@ -221,8 +221,26 @@ For the owner, through the orchestrator, when the graybox can be stood in:
    foam, and a visitor who wants none of it can leave the room. To be asked only once he has stood in it.
 8. **Hats as prizes** need the twelve hats published, which is his step already (`docs/backlog/hats.md`).
 
-## 7. Not seen by anyone
+## 7. The Fair's graybox, as built the same day
 
-Everything in this page is from reading. Nothing was run in a browser, on a phone or in a headset. The agents
-repository was read at its origin/main as this machine last fetched it. Gaps 4 and 9 are a reading of the source and
-may be wrong.
+On the branch `worlds-fair-graybox` (ab3ce7da), not for main: `sites/fair/` (a gallery of ten targets played with
+the blaster in hand, six cans and three balls, a prize shelf, a green with benches, doors to the Arcade and the
+Grove), a line in `sites/sites.json`, and `trials/fair-look.mjs`. Plain shapes, no sounds of its own, what is won
+kept for the visit only.
+
+- **Seen, in a scripted Chrome under the build's own rules, sealed:** at a desk, the blaster in hand, a real click
+  on a target starts the round and is counted as a hit by `kit.play.onLanded`; a real click on the middle can lobs a
+  ball and the three cans that stood on it fall too; on a phone-sized touch screen a real tap does the same; in a
+  made-up Quest 3 a session starts and the gallery, the cans and the shelf are drawn and their boards readable.
+  `npm run trial -- trials/fair-look.mjs`: three runs, exit 0, 1, 0, nine checks each. The second run's one
+  failure was a round that started with no dart counted; the trial then clicked only targets that were up and
+  still. Why that run's first dart, at a target standing still, did not count is not known.
+- **Not seen by anyone:** a throw in a headset (not even made up: the balls were never taken); the trigger firing
+  at the gallery in the made-up headset; the phone's stick and Fire button at the gallery; a prize being won and
+  taken; two visitors at once; a real phone; a real Quest.
+- **What it met in the kit** is in `docs/backlog/game-worlds-kit-gaps.md`, "what the Fair's graybox met".
+
+## 8. From reading only
+
+Sections 1 to 5 are from reading. The agents repository was read at its origin/main as this machine last fetched
+it. Gaps 4 and 9 are a reading of the source and may be wrong.
