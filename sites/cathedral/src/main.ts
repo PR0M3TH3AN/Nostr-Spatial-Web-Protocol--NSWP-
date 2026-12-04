@@ -140,7 +140,7 @@ void startWorld({
     for (const s2 of [-1, 1]) hall.box([1.55, 4.6, 0.14], [s2 * 0.8, 2.3, HALL.z - 0.37], { bevel: 0.03, shade: 1.25 });
     const bough = (x: number, y: number, turn: number, long: number, deep: number): void => {
       const [x1, y1] = [x + Math.sin(turn) * long, y + Math.cos(turn) * long];
-      lights.line([x, y, doorZ], [x1, y1, doorZ], 0.012 + deep * 0.012, [0, 0, -1], { color: new THREE.Color(GOLD).lerp(new THREE.Color(0xff3fa8), 1 - deep / 6) });
+      lights.line([x, y, doorZ], [x1, y1, doorZ], 0.012 + deep * 0.012, [0, 0, -1], { glow: 0, color: new THREE.Color(GOLD).lerp(new THREE.Color(0xff3fa8), 1 - deep / 6) });
       if (deep > 0) for (const way of [-1, 1]) bough(x1, y1, turn + way * (0.42 + 0.05 * deep), long * 0.72, deep - 1);
     };
     bough(0, 0.25, 0, 1.25, 6);
@@ -149,7 +149,7 @@ void startWorld({
       const at = (j: number): [number, number] => [1.75 * Math.sqrt(Math.max(0, 1 - j / 20.5)), 0.1 + (5.3 * j) / 20];
       if (k === 20) break;
       const [[w0, y0], [w1, y1]] = [at(k), at(k + 1)];
-      for (const s2 of [-1, 1]) lights.line([s2 * w0, y0, doorZ + 0.1], [s2 * w1, y1, doorZ + 0.1], 0.05, [0, 0, -1], { color: new THREE.Color(0xff3fa8).multiplyScalar(0.8) });
+      for (const s2 of [-1, 1]) lights.line([s2 * w0, y0, doorZ + 0.1], [s2 * w1, y1, doorZ + 0.1], 0.05, [0, 0, -1], { glow: 0, color: new THREE.Color(0xff3fa8).multiplyScalar(0.8) });
     }
     hall.box([HALL.x * 2, HALL.wall, 0.6], [0, HALL.wall / 2, -HALL.z], dark);
     for (const z of [HALL.z, -HALL.z]) hall.tri([-HALL.x, HALL.wall, z], [HALL.x, HALL.wall, z], [0, HALL.ridge, z], { shade: 0.7 }, [0, 0, -Math.sign(z)]);
@@ -215,14 +215,14 @@ void startWorld({
     // ---- The vault's ribs: a line of light along the ridge, an arch over every column and every window, and
     // between them a net of crossing ribs, as a leaf's veins cross between its midrib and its edge.
     const under = (x: number, z: number): V3 => [x, vault(x) - 0.07, z];
-    lights.line(under(0, HALL.z - 0.4), under(0, -HALL.z + 0.4), 0.14, [0, -1, 0], { color: new THREE.Color(0xff3fa8) });
+    lights.line(under(0, HALL.z - 0.4), under(0, -HALL.z + 0.4), 0.14, [0, -1, 0], { glow: 0, color: new THREE.Color(0xff3fa8) });
     for (const side of [-1, 1]) {
       const face: V3 = [-side * 0.5, -1, 0];
-      for (const z of [...ROWS, ...BAYS]) lights.line(under(side * (HALL.x - 0.35), z), under(0, z), ROWS.includes(z) ? 0.09 : 0.05, face, { color: new THREE.Color(CYAN).multiplyScalar(ROWS.includes(z) ? 0.8 : 0.5) });
+      for (const z of [...ROWS, ...BAYS]) lights.line(under(side * (HALL.x - 0.35), z), under(0, z), ROWS.includes(z) ? 0.09 : 0.05, face, { glow: 0, color: new THREE.Color(CYAN).multiplyScalar(ROWS.includes(z) ? 0.8 : 0.5) });
       for (let z = -HALL.z + 2; z <= HALL.z - 2; z += 3.5) for (const way of [-1, 1]) {
         const to = z + way * 3.5;
         if (Math.abs(to) > HALL.z - 0.4) continue;
-        lights.line(under(side * (HALL.x - 0.35), z), under(0, to), 0.04, face, { color: new THREE.Color(0x8a4dff).multiplyScalar(0.6) });
+        lights.line(under(side * (HALL.x - 0.35), z), under(0, to), 0.04, face, { glow: 0, color: new THREE.Color(0x8a4dff).multiplyScalar(0.6) });
       }
     }
     // A small sunflower on the ridge over every bay.
@@ -274,7 +274,7 @@ void startWorld({
       hall.box([wide, top, STAGE.deep], [0, top / 2, zc], { bevel: 0.02, shade: 1.1 });
       hall.line([-wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], [wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], 0.05, [0, 1, 0], { glow: 0.7 });
       // A footlight along each riser's face.
-      lights.line([-wide / 2 + 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], [wide / 2 - 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], 0.05, [0, 0, 1], { color: new THREE.Color(GOLD).multiplyScalar(0.8) });
+      lights.line([-wide / 2 + 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], [wide / 2 - 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], 0.05, [0, 0, 1], { glow: 0, color: new THREE.Color(GOLD).multiplyScalar(0.8) });
       // Twelve places to begin with: six on each of the first two risers.
       if (k < 2) for (let i = 0; i < 6; i++) lights.lathe([[0.2, top + 0.01], [0.13, top + 0.01]], [-4.4 + i * 1.76, 0, zc], 10, () => ({ color: new THREE.Color(GOLD) }));
     }
@@ -293,12 +293,12 @@ void startWorld({
       const w = (y: number) => half * Math.sqrt(Math.max(0, 1 - (y - sill) / (top - sill + 0.5)));
       for (let k = 0; k < 24; k++) {
         const [y0, y1] = [sill + ((top - sill + 0.3) * k) / 24, sill + ((top - sill + 0.3) * (k + 1)) / 24];
-        for (const s2 of [-1, 1]) lights.line([s2 * (w(y0) + 0.28), y0, z], [s2 * (Math.max(0, w(y1)) + 0.28), y1, z], 0.07, [0, 0, 1], { color: new THREE.Color(GOLD).multiplyScalar(0.85) });
+        for (const s2 of [-1, 1]) lights.line([s2 * (w(y0) + 0.28), y0, z], [s2 * (Math.max(0, w(y1)) + 0.28), y1, z], 0.07, [0, 0, 1], { glow: 0, color: new THREE.Color(GOLD).multiplyScalar(0.85) });
       }
       for (let k = 0; k < 17; k++) {
         const a = Math.PI * (0.08 + (0.84 * k) / 16);
         const [r0, r1] = [3.1, 5.2 + (k % 2) * 1.5];
-        lights.line([Math.cos(a) * r0, 13.2 + Math.sin(a) * r0 * 0.75, z], [Math.cos(a) * r1, 13.2 + Math.sin(a) * r1 * 0.75, z], 0.035, [0, 0, 1], { color: new THREE.Color(0x8a4dff).multiplyScalar(0.55) });
+        lights.line([Math.cos(a) * r0, 13.2 + Math.sin(a) * r0 * 0.75, z], [Math.cos(a) * r1, 13.2 + Math.sin(a) * r1 * 0.75, z], 0.035, [0, 0, 1], { glow: 0, color: new THREE.Color(0x8a4dff).multiplyScalar(0.55) });
       }
       for (const s2 of [-1, 1]) for (let i = 0; i < 10; i++) {
         const x = s2 * (4 + i * 0.86);
