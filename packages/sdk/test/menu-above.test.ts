@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanMenuWorld, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_WAIT_MS, readMenuWordUp } from "@nswp/core";
 import { handUp, making, savesWait } from "../src/client-frame.js";
-import { filesAnywhere, forgetFileHosts } from "../src/file-hosts.js";
+import { forgetFileHosts, ownHostsOnly } from "../src/file-hosts.js";
 import { describeWorld, portAbove, type MenuAboveOptions } from "../src/menu-above.js";
 import { resetSettings } from "../src/settings.js";
 import { createControls } from "../src/ui/model.js";
@@ -330,18 +330,20 @@ describe("what a world takes from above", () => {
     const w = make();
     w.say({ nswp: "menu", has: true, v: 1, settings: { text: 1.3 } });
     expect(w.controls.theme.scale).toBe(1.3);
-    // And never "load people's files from anywhere": nothing above a world turns that on.
-    w.say({ nswp: "menu", settings: { motion: false, filesAnywhere: true } });
+    // Of where people's files come from, a client can only make it stricter: the old switch's words do nothing.
+    w.say({ nswp: "menu", settings: { motion: false, filesAnywhere: false } });
     expect(w.controls.theme.motion).toBe(false);
-    expect(filesAnywhere()).toBe(false);
+    expect(ownHostsOnly()).toBe(false);
+    w.say({ nswp: "menu", settings: { filesOwnHosts: true } });
+    expect(ownHostsOnly()).toBe(true);
   });
 
   it("is nothing at all from a page that hasn't said it has the menu", () => {
     const w = make();
-    w.say({ nswp: "menu", settings: { text: 1.4, filesAnywhere: true } });
+    w.say({ nswp: "menu", settings: { text: 1.4, filesOwnHosts: true } });
     w.say({ nswp: "menu", open: true });
     w.say({ nswp: "menu", go: "home" });
-    expect([w.controls.theme.scale, filesAnywhere(), w.signals, w.went()]).toEqual([1, false, [], 0]);
+    expect([w.controls.theme.scale, ownHostsOnly(), w.signals, w.went()]).toEqual([1, false, [], 0]);
   });
 
   it("is to sign the visitor out here, done without asking and only from a client that has the menu", () => {

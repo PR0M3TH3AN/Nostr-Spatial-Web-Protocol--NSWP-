@@ -5549,6 +5549,8 @@ var NSWP = (() => {
       out.items = s.items;
     if (s.filesAnywhere === false)
       out.filesAnywhere = false;
+    if (s.filesOwnHosts === true)
+      out.filesOwnHosts = true;
     if (Array.isArray(s.pins))
       out.pins = [...new Set(s.pins.filter((name) => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
     if (Array.isArray(s.pinnedItems))
@@ -8973,6 +8975,28 @@ ${roomName}`)));
   function fileAt(host, sha2562, hint2 = "") {
     return `${host}${sha2562}${fileExtension(hint2)}`;
   }
+  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    let u;
+    try {
+      u = new URL(hint2);
+    } catch {
+      return "address";
+    }
+    if (u.protocol !== "https:" || u.username || u.password)
+      return "address";
+    const last = u.pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+      return "name";
+    if (u.port !== "")
+      return "port";
+    return null;
+  }
   function onFileHost(url, hosts2) {
     let href;
     try {
@@ -11746,36 +11770,36 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/file-hosts.ts
-  var ANYWHERE_KEY = "nswp:files-anywhere";
+  var OWN_HOSTS_KEY = "nswp:files-own-hosts";
   var watchers3 = /* @__PURE__ */ new Set();
-  var anywhere = null;
+  var ownOnly = null;
   var keep2 = (on3) => {
     try {
-      if (on3) globalThis.localStorage?.setItem(ANYWHERE_KEY, "on");
-      else globalThis.localStorage?.removeItem(ANYWHERE_KEY);
+      if (on3) globalThis.localStorage?.setItem(OWN_HOSTS_KEY, "on");
+      else globalThis.localStorage?.removeItem(OWN_HOSTS_KEY);
     } catch {
     }
   };
-  function filesAnywhere() {
-    if (anywhere !== null) return anywhere;
-    const came = arrivedSettings().filesAnywhere;
+  function ownHostsOnly() {
+    if (ownOnly !== null) return ownOnly;
+    const came = arrivedSettings().filesOwnHosts;
     let kept2 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(ANYWHERE_KEY) ?? null;
+      kept2 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    anywhere = came === false ? false : kept2 === "on";
-    if (came === false) keep2(false);
+    ownOnly = came === true || kept2 === "on";
+    if (came === true) keep2(true);
     reportSettings(
-      "files-anywhere",
-      () => filesAnywhere() ? {} : { filesAnywhere: false },
-      (now) => void (now.filesAnywhere === false && anywhere !== false && setFilesAnywhere(false))
+      "files-own-hosts",
+      () => ownHostsOnly() ? { filesOwnHosts: true } : {},
+      (now) => void (now.filesOwnHosts === true && ownOnly !== true && setOwnHostsOnly(true))
     );
-    return anywhere;
+    return ownOnly;
   }
-  function setFilesAnywhere(on3) {
-    filesAnywhere();
-    anywhere = on3;
+  function setOwnHostsOnly(on3) {
+    ownHostsOnly();
+    ownOnly = on3;
     keep2(on3);
     for (const fn of watchers3) fn();
   }
@@ -11805,8 +11829,27 @@ postMessage({ t: "started" });
   function fileHosts() {
     return [.../* @__PURE__ */ new Set([...own?.hosts ?? [], ...FILE_HOSTS])];
   }
+  var pageOrigin = () => {
+    try {
+      const at = globalThis.location?.origin;
+      return at && at !== "null" ? at : "";
+    } catch {
+      return "";
+    }
+  };
+  function hintAsked(hint2, sha2562, origin = pageOrigin()) {
+    const problem = hintProblem(hint2, sha2562);
+    if (!problem) return true;
+    if (problem !== "name" && problem !== "port") return false;
+    try {
+      const u = new URL(hint2);
+      return !!origin && u.origin === origin && isTryingHost(u.hostname);
+    } catch {
+      return false;
+    }
+  }
   function keptElsewhere(hint2) {
-    return !filesAnywhere() && !onFileHost(hint2, fileHosts());
+    return ownHostsOnly() && !onFileHost(hint2, fileHosts());
   }
   var FETCH_MS = 3e4;
   async function fetchWithin(url, most) {
@@ -11821,9 +11864,9 @@ postMessage({ t: "started" });
       return null;
     }
   }
-  function addressesFor(sha2562, hint2, hosts2 = fileHosts(), anywhereOn = filesAnywhere()) {
+  function addressesFor(sha2562, hint2, hosts2 = fileHosts(), own2 = ownHostsOnly(), origin = pageOrigin()) {
     const at = hosts2.map((host) => fileAt(host, sha2562, hint2));
-    const useHint = !!hint2 && (anywhereOn || onFileHost(hint2, hosts2));
+    const useHint = !!hint2 && hintAsked(hint2, sha2562, origin) && (!own2 || onFileHost(hint2, hosts2));
     return [...new Set(useHint ? [hint2, ...at] : at)];
   }
   async function fetchByHashSaying(sha2562, hint2, opts = {}) {
@@ -66796,8 +66839,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             proven: false,
             sub: isTryingItem(item.id) ? TRYING_WORDS : `Made by ${item.maker.slice(0, 8)}\u2026`,
             copy: item.id,
-            // Drawn as a plain box because its files are kept somewhere they don't load files from: said, with what to do.
-            text: items2.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere you don't load files from, so it is shown as a plain box. "Load people's files from anywhere", under People, would fetch it.` : item.summary,
+            // Drawn as a plain box because the visitor keeps files to the hosts they use: said, with what to do.
+            text: items2.elsewhere?.(item) ? `${item.summary ? `${item.summary} ` : ""}Kept somewhere other than the hosts you use, so it is shown as a plain box. "Only load files from hosts I use", under People, turned off would fetch it.` : item.summary,
             picture: "",
             color: "",
             now: [],
@@ -68445,16 +68488,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (presence3.drawsModels())
       controls2.add(modelsSwitch(controls2));
     controls2.add({
-      id: "files-anywhere",
+      id: "files-own-hosts",
       section: "people",
       icon: "link",
-      on: () => filesAnywhere(),
-      label: () => filesAnywhere() ? "Load people's files from anywhere: on" : "Load people's files from anywhere: off",
+      on: () => ownHostsOnly(),
+      label: () => ownHostsOnly() ? "Only load files from hosts I use: on" : "Only load files from hosts I use: off",
       short: "Files",
       act: () => {
-        setFilesAnywhere(!filesAnywhere());
+        setOwnHostsOnly(!ownHostsOnly());
         controls2.say(
-          filesAnywhere() ? "What people carry is fetched from wherever they keep it, in this place. The place that keeps a file learns your address, and when you were near it: anyone can choose that place. It stays off in other places until you turn it on there." : "People's files are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box."
+          ownHostsOnly() ? "Things people carry are fetched only from the file hosts you already use. Anything kept elsewhere is shown as a plain box, and its card says where it is kept." : "Things people carry are fetched from where their makers keep them. Each maker's site learns your address, and when you were near the thing, as visiting their world would."
         );
       }
     });

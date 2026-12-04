@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { lookScale, resetDesk, visitorFov } from "../src/desk.js";
-import { filesAnywhere, forgetFileHosts, setFilesAnywhere } from "../src/file-hosts.js";
+import { forgetFileHosts, ownHostsOnly, setOwnHostsOnly } from "../src/file-hosts.js";
 import { forgetItemsSwitch, showsItems } from "../src/item-store.js";
 import { forgetModelsSwitch, showsModels } from "../src/look-models.js";
 import { resetPictures, showsPictures } from "../src/picture.js";
@@ -93,34 +93,36 @@ describe("each switch of the visitor's", () => {
   });
 });
 
-describe("loading people's files from anywhere", () => {
-  it("is never turned on by a link's settings", () => {
-    arriveWith({ filesAnywhere: true });
-    expect(filesAnywhere()).toBe(false);
+describe("keeping people's files to the visitor's own hosts", () => {
+  it("is turned on by a link's settings, and never off by one", () => {
+    arriveWith({ filesOwnHosts: true });
+    expect(ownHostsOnly()).toBe(true);
   });
 
-  it("is never turned on by the visitor's client either: nothing above a world can", () => {
-    expect(filesAnywhere()).toBe(false);
+  it("is turned on by the visitor's client, never loosened by it: the old switch's words do nothing now", () => {
+    expect(ownHostsOnly()).toBe(false);
     expect(changeSettings({ filesAnywhere: true, text: 1.2 })).toEqual({ text: 1.2 });
-    expect(filesAnywhere()).toBe(false);
-  });
-
-  it("isn't on from the start because a client said so before anything asked", () => {
-    changeSettings({ filesAnywhere: true });
-    expect(filesAnywhere()).toBe(false);
-  });
-
-  it("is turned on by the visitor's own press here, and off by their client, which is always safe", () => {
-    setFilesAnywhere(true);
-    expect(filesAnywhere()).toBe(true);
-    changeSettings({ text: 1.1 });
-    expect(filesAnywhere()).toBe(true);
+    expect(ownHostsOnly()).toBe(false);
     changeSettings({ filesAnywhere: false });
-    expect(filesAnywhere()).toBe(false);
+    expect(ownHostsOnly()).toBe(false);
+    changeSettings({ filesOwnHosts: true });
+    expect(ownHostsOnly()).toBe(true);
+    changeSettings({ filesOwnHosts: false, text: 1.1 });
+    expect(ownHostsOnly()).toBe(true);
   });
 
-  it("never goes on through a door, though it is on here", () => {
-    setFilesAnywhere(true);
+  it("is turned off only by the visitor's own press here", () => {
+    setOwnHostsOnly(true);
+    changeSettings({ text: 1.1 });
+    expect(ownHostsOnly()).toBe(true);
+    setOwnHostsOnly(false);
+    expect(ownHostsOnly()).toBe(false);
+  });
+
+  it("goes on through a door while it is on, and not otherwise", () => {
+    expect(currentSettings().filesOwnHosts).toBeUndefined();
+    setOwnHostsOnly(true);
+    expect(currentSettings().filesOwnHosts).toBe(true);
     expect(currentSettings().filesAnywhere).toBeUndefined();
   });
 });

@@ -57,6 +57,42 @@ export function fileAt(host: string, sha256: string, hint = ""): string {
   return `${host}${sha256}${fileExtension(hint)}`;
 }
 
+/** Why the address beside a file's hash isn't asked, or null where it may be. */
+export type HintProblem = "address" | "not-hash" | "name" | "port";
+
+/** Names that are never a public site's: they reach the visitor's own machine or network. */
+const NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+
+/**
+ * Whether the address an item's note gives beside a file's hash may be asked at all (protocol/17-items.md, "Where a
+ * file is fetched from"). Checked when it is asked, never when the note is read, so no note now published stops
+ * parsing:
+ * - `address`: not `https`, a name or password in it, or anything after a `?` or `#`;
+ * - `not-hash`: its last part isn't the hash, with or without an extension (`<sha256>.glb`), so it names something
+ *   other than the file;
+ * - `name`: not a public name: an IP address (in any of the ways a browser reads one), `localhost`, a name of one
+ *   label, one ending `.local`, `.localhost`, `.internal`, `.test` or `.home.arpa`, or any name ending in a dot;
+ * - `port`: a port other than 443.
+ * An address with a problem is asked nowhere but the hosts, by the hash.
+ */
+export function hintProblem(hint: string, sha256: string): HintProblem | null {
+  if (typeof hint !== "string" || /[?#]/.test(hint)) return "address";
+  let u: URL;
+  try {
+    u = new URL(hint);
+  } catch {
+    return "address";
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return "address";
+  const last = u.pathname.split("/").pop() ?? "";
+  if (!/^[0-9a-f]{64}$/.test(sha256) || !new RegExp(`^${sha256}(\\.[a-z0-9]{1,8})?$`, "i").test(last)) return "not-hash";
+  const host = u.hostname.toLowerCase();
+  // A trailing dot is the same name to a resolver (`localhost.`, `printer.local.`), and no real address is written so.
+  if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host)) return "name";
+  if (u.port !== "") return "port";
+  return null;
+}
+
 /** Whether an address is inside one of these file hosts. */
 export function onFileHost(url: string, hosts: readonly string[]): boolean {
   let href: string;

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's files come from where its maker keeps them, in any world that allows it** (core `file-hosts.ts`, `hintProblem`, settings `filesOwnHosts`; SDK `file-hosts.ts`, `hintAsked`, `ownHostsOnly`, the People row; protocol/17-items.md, "Where a file is fetched from", NSWP-11, NSWP-02, NSWP-03; docs/making-an-item.md; the kit's plugin, `make-an-item`; docs/plans/item-files-from-their-makers.md). The owner: "Their worlds can host items they make and anyone on anyworld if they are allowed should be able to use them". The address a note gives is asked first where it names the file by its hash, over https, on a public name and port 443; then the visitor's own file hosts and the kit's, by the hash, as before. People's own avatar models the same way. The stricter way is the visitor's own, "Only load files from hosts I use", which a link or a client may turn on and never off; the old switch's off no longer means anything. `filesAnywhere()` and `setFilesAnywhere()` still work, turned round.
+
 ## 0.127.0
 
 - **The kit's plugin, cut for kit 0.127.0** (`plugins/bitportal-kit/`, version 0.127.0): changed since kit 0.126.0: make-an-item, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

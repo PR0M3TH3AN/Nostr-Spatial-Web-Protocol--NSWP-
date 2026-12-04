@@ -266,53 +266,60 @@ maker keeps as many as they like in one place. Where most viewers will
 fetch them from is a file host they already use: see "Where a file is
 fetched from".
 
-**A file is served so that any world can fetch it:** with
-`Access-Control-Allow-Origin: *`, since each viewer fetches it from the
-world they are in. It is named by its hash and never changes, so it can be
-kept for ever by whoever fetched it.
+**A file is served open:** with `Access-Control-Allow-Origin: *`, since
+each viewer fetches it from the world they are in, and another world's page
+can read it only so. It is named by its hash and never changes, so it can
+be kept for ever by whoever fetched it.
 
 ### Where a file is fetched from
 
-Fetching a file tells the place that keeps it the viewer's address, and
-when they were near the thing. The place was chosen by whoever made or
-carries the item, not by the viewer, so an item could be used to follow
-people. So a file is fetched **by its hash, only from file hosts on the
-viewer's own list**, and the address beside each hash is a hint:
+An item's files come from where its maker keeps them, in any world where
+the item is allowed (the owner, 2026-12-04: "Their worlds can host items
+they make and anyone on anyworld if they are allowed should be able to use
+them"). The address beside each hash is the maker's word, so it is held to
+bounds that cost a visitor nothing:
 
-- **A file host** is an `https` address prefix ending in `/` that serves a
-  file at `<prefix><sha256><ext>`, the extension (`.glb`, `.ogg`, `.js`)
-  taken from the hint. A Blossom server is one, at its root; so is any
-  folder of files named by their hashes.
-- **The viewer's list** is, in order: the file hosts their own sign-in
-  address keeps their files on, which is their file host list (kind
-  **10063**, Blossom's user server list: a `server` tag for each, six
-  at most, from the newest list really signed by their key), then the
-  kit's short default list (`FILE_HOSTS`: hosts BitBlocks runs). A guest
-  has only the default list.
-- **Each host on the list is asked for the hash itself.** The hint is
-  used too where it is inside one of those hosts, and is tried first.
-  Whatever comes is taken only if its bytes have the hash.
-- **Anywhere else, only with the viewer's word.** A file kept only off
-  their list is not fetched: the item is drawn as its marker, and its
-  card says it is kept somewhere they don't load files from. A viewer
-  may turn on "Load people's files from anywhere" (`files-anywhere` in
-  the console, off by default), in the place they are in, by their own
-  press. Off travels with them (`filesAnywhere: false`); on never does,
-  since any world can write the link they arrive by
+- **The note's own address is asked first,** where it names the file by its
+  hash: an `https` address, no name or password in it, nothing after a `?`
+  or `#`, its last part the hash with or without an extension
+  (`<sha256>.glb`), on a public name (not an IP address, `localhost`, a name
+  of one label, nor one ending `.local`, `.localhost`, `.internal`, `.test`
+  or `.home.arpa`) and the default port, 443. An address that isn't so is
+  asked nowhere but the hosts below. A world on the builder's own machine
+  still asks its own files at its own address.
+- **Then each file host on the viewer's list, by the hash itself.** A file
+  host is an `https` address prefix ending in `/` that serves a file at
+  `<prefix><sha256><ext>`, the extension (`.glb`, `.ogg`, `.js`) taken from
+  the note's address; a Blossom server is one, at its root, and so is any
+  folder of files named by their hashes. The viewer's list is the file hosts
+  their own sign-in address keeps their files on (their file host list, kind
+  **10063**, Blossom's user server list: a `server` tag for each, six at
+  most, from the newest list really signed by their key), then the kit's
+  short default list (`FILE_HOSTS`: hosts BitBlocks runs). A guest has only
+  the default list. So a starter item, or anything on a listed host, comes
+  without touching a maker's site.
+- **Whatever comes is taken only if its bytes have the hash,** and within the
+  file's size. Nothing of the visitor's goes with the request (no cookies, no
+  referrer), and no redirect is followed.
+- **The stricter choice is the visitor's:** "Only load files from hosts I
+  use" (`files-own-hosts` in the console, off by default) keeps every file to
+  their list and the kit's. A file kept only elsewhere is then drawn as its
+  marker, and its card says where it is kept. It travels with them
+  (`filesOwnHosts: true`); a link or a client may turn it on, never off
   ([NSWP-11](11-the-visitors-console.md), "Settings that travel").
-- **A world's own files** (its scenery, the items it offers from its own
-  site) are not this: they come from the site the visitor chose to visit.
 
-The hosts on the list still learn the viewer's address and which hash they
-asked for, as any file host does; but those are hosts the viewer already
-uses, and no maker can choose them. A maker who wants their items drawn
-for everyone keeps the files on such a host. The starter items are kept
-in the first of the kit's own, `https://grove.bitblocks.network/items/`.
+**What a maker's site learns:** the visitor's address and the time, for each
+file, once for as long as it is kept; the browser's language and its own
+name; and the world's site, which a browser names (`Origin`) on any request
+whose answer a page reads. Not who the visitor is, nor what else they hold.
+
+People's own avatar models are fetched the same way, with the same bounds.
 
 As built: `fetchByHash(sha256, hint)` in the kit, with the list as
-`fileHosts()`; every file of an item (its model, its sounds, its script,
-the things it sends out) is fetched this way, in every engine, since the
-page fetches for all of them.
+`fileHosts()`, the address held to its bounds by `hintProblem` (core) and
+`hintAsked`, and the stricter choice as `ownHostsOnly()`; every file of an
+item (its model, its sounds, its script, the things it sends out) is
+fetched this way, in every engine, since the page fetches for all of them.
 
 **Made once, for every world.** An item is a description, a binary glTF,
 small sounds and perhaps a script: nothing in it belongs to an engine, so
