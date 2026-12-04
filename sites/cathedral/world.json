@@ -1,0 +1,67 @@
+{
+  "d": "cathedral",
+  "title": "The Cathedral",
+  "url": "https://cathedral.bitblocks.network/",
+  "summary": "A cathedral of black glass trees, snow falling outside, and a stage for a choir.",
+  "description": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
+  "modes": [
+    "immersive-vr",
+    "inline-3d"
+  ],
+  "capabilities": [
+    "webxr",
+    "spatial-portals",
+    "rooms",
+    "voice",
+    "avatars"
+  ],
+  "comfort": {
+    "locomotion": "teleport",
+    "intensity": "low",
+    "seated": "supported"
+  },
+  "inputs": [
+    "controllers",
+    "hands",
+    "gaze",
+    "keyboard-mouse",
+    "touch"
+  ],
+  "perf": "mobile",
+  "topics": [
+    "music",
+    "cathedral",
+    "performance"
+  ],
+  "languages": [
+    "en"
+  ],
+  "status": "beta",
+  "audience": "general",
+  "category": "experience",
+  "items": "allowed",
+  "items_offered": [
+    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"
+  ],
+  "entryPoints": [
+    "main-entrance"
+  ],
+  "acoustics": {
+    "reverb": {
+      "decay": 5,
+      "wet": 0.33,
+      "predelay": 0.08,
+      "tone": 3200,
+      "way": "room"
+    }
+  },
+  "previews": [
+    {
+      "url": "https://cathedral.bitblocks.network/previews/2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36.webp",
+      "type": "pano",
+      "sha256": "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
+      "width": 2048,
+      "height": 1024
+    }
+  ]
+}
