@@ -123,6 +123,8 @@ export interface UiAction {
 export interface UiCard {
   /** Their name. */
   title: string;
+  /** The world's name, on a card a world described in a tab its client draws: said over it, as its rows are marked. */
+  world?: string;
   /** A word for how they are known here: "By name", "Guest". */
   tag: string;
   /** Whether that word is one to trust a little more: a name their own client vouched for. */
@@ -201,6 +203,13 @@ export interface UiItemView {
    * under this name, so that a world's part is never taken for the client's.
    */
   from?: string;
+  /**
+   * The world's name on every row a world described to a client drawing the menu above it, wherever it stands: in a
+   * tab both fill, a tab of the world's own, on the bar, or in hand. The menu draws such a row in a look of its own,
+   * apart from the client's, and says the name with it, so a world's row is never taken for the client's own, whatever
+   * its words: a world may have its own "Pay" for its shop, and it is plainly the world's.
+   */
+  world?: string;
 }
 export interface UiSectionView {
   id: string;

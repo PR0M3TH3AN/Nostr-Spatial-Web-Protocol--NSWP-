@@ -411,6 +411,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .person blockquote { grid-column: 1 / -1; margin: ${LOOK.card.quote}px 0 0; padding: 1px 0 1px 10px; border-left: 2px solid rgba(var(--accent), .6); overflow-wrap: anywhere; }
 .person .now { grid-column: 1 / -1; margin: 5px 0 0; font-size: .9em; color: rgb(var(--accent)); }
 
+/* A row or a key a world described, in a menu its client draws: a look of its own, apart from the client's (a broken
+   edge and a lighter face), so that it is never taken for the client's, whatever its words. */
+.row.world { border-left: 2px dashed rgba(var(--ink), .7); background: rgba(var(--ink), .04); }
+.key.world .arch { outline: 1.5px dashed rgba(var(--ink), .7); outline-offset: -3px; }
+.key.world .name { font-style: italic; }
+.swatch.world, .tile.world { outline: 1px dashed rgba(var(--ink), .5); outline-offset: 1px; }
+.person.world { border-left: 2px dashed rgba(var(--ink), .5); }
 /* A world's part of a tab its client draws: the world's name over its rows, and before its words. */
 .from { grid-column: 1 / -1; margin: ${LOOK.from.top}px 0 0; padding: 0 ${LOOK.from.padX}px; font-size: ${a(LOOK.from.text)}em; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: rgba(var(--ink), ${a(LOOK.from.ink)}); }
 .note.said { border-left-color: rgba(var(--ink), .3); }
@@ -1001,13 +1008,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (card.draw) {
       return el(
         "div",
-        { class: "person thing", role: "group", "aria-label": `About ${card.title}` },
+        { class: `person thing${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` },
+        card.world ? el("p", { class: "from" }, card.world) : null,
         face,
         el("div", { class: "about" }, head, key, words, now),
         acts.length > 0 && el("div", { class: "acts" }, ...acts),
       );
     }
-    return el("div", { class: "person", role: "group", "aria-label": `About ${card.title}` }, face, head, key, words, now);
+    return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now);
   };
 
   // ---- the chat panel. "closed" shows nothing, "peek" the newest lines for a few seconds, "open" all of it.
@@ -1656,6 +1664,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (barNow !== barDrawn) {
       barDrawn = barNow;
       const firstKept = view.hotbar.findIndex((i) => i.kept);
+      const firstWorld = view.hotbar.findIndex((i) => !!i.world && !i.kept);
       hotbar.replaceChildren(
         ...view.hotbar.flatMap((item, i) => {
           // A thing they keep there: its picture, drawn small, where the place's own keys have an icon.
@@ -1673,7 +1682,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
           }
           const b = el(
             "button",
-            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}`, type: "button", "aria-label": item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
             el("span", { class: "arch" }, face),
             el("span", { class: "sill" }),
             el("span", { class: "name" }, item.short),
@@ -1681,7 +1690,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
           );
           b.style.setProperty("--i", String(i));
           b.addEventListener("click", () => press(item));
-          // The things they keep, apart from the place's own keys.
+          // The world's keys, apart from the client's own; and the things they keep, apart from the place's own keys.
+          if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
           return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
         }),
         // The tabs they pinned, after the place's own keys: each brings the menu up on its tab, or puts it away.
@@ -1753,7 +1763,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     });
     const current = view.sections.find((s) => s.id === section);
     const drawSwatch = (item: UiItemView) => {
-      const b = el("button", { class: "swatch", type: "button", "aria-label": item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+      const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
       b.style.setProperty("--c", item.color);
       b.addEventListener("click", () => press(item));
       return b;
@@ -1770,7 +1780,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       }
       const b = el(
         "button",
-        { class: item.faint ? "tile faint" : "tile", type: "button", "aria-label": item.label, "aria-pressed": String(item.on === true) },
+        { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
         shown,
         el("span", {}, item.label),
         ...(item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []),
@@ -1781,7 +1791,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const drawRow = (item: UiItemView) => {
       const b = el(
         "button",
-        { class: `row ${item.tone}`, type: "button", ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+        // A world's row says whose it is to someone who can't see its look.
+        { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
         el("span", { class: "grow" }, item.label),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
