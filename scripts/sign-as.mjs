@@ -365,7 +365,7 @@ export function runTesseraStack(asked, key, { env = process.env, core, proven } 
 }
 
 /** Run BitGate's list command with the checked key file. Its exit, or 1 where the checkout isn't there. */
-function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
+export function runBitgate(asked, key, { home = homedir(), env = process.env } = {}) {
   const checkout = bitgateCheckout(home, env);
   const bin = join(checkout, "packages", "cli", "src", "bin.js");
   if (!existsSync(bin)) return (console.error(`sign-as: there is no BitGate command at ${bin}. Set BITGATE_CHECKOUT to a BitGate checkout.`), 1);

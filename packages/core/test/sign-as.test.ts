@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, runTessera, runTesseraStack, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraNamed, tesseraProven } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, runBitgate, runTessera, runTesseraStack, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraNamed, tesseraProven } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -36,6 +36,22 @@ const homeWith = (keys: { secret: Uint8Array; mode?: number; as?: string }[], o:
   return home;
 };
 const secret = () => schnorr.utils.randomSecretKey();
+
+/**
+ * Run a command in this process, with a Tessera already proven (`proven`, a test's own option): what is passed
+ * and what is refused, with no trial of child processes each time. What it says is caught, so a test can read it.
+ */
+const inProcess = (run: () => number) => {
+  const said: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...a) => void said.push(a.join(" ")));
+  const err = vi.spyOn(console, "error").mockImplementation((...a) => void said.push(a.join(" ")));
+  try {
+    return { status: run(), said: said.join("\n") };
+  } finally {
+    log.mockRestore();
+    err.mockRestore();
+  }
+};
 
 describe("sign-as: which key file, checked", () => {
   it("gives the key file keys.json names when its key is the npub's, from ~/ or a whole path", () => {
@@ -85,7 +101,9 @@ describe("sign-as, run", () => {
     if (!existsSync(join(root, "packages", "cli", "dist", "nswp.mjs"))) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
   }, 120000);
 
-  it("signs as the npub asked for with the kit's own command, says nothing of the key, and publishes nothing", () => {
+  // The real path, end to end: this script, then the kit's own command, then this script again (three node processes):
+  // 30 s, so a busy machine finishes it.
+  it("signs as the npub asked for with the kit's own command, says nothing of the key, and publishes nothing", { timeout: 30_000 }, () => {
     const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
@@ -161,6 +179,49 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
 
   it("runs BitGate's lists command with the checked key file: a dry run, or with --yes its publishing; never the key in what it says", () => {
     const mine = secret();
+    const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    const checkout = standIn();
+    const env = { ...process.env, HOME: home, BITGATE_CHECKOUT: checkout };
+    const handed = () => JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"));
+    const file = join(home, "keys", "0.key");
+    // Each case in this process: only BitGate's own command (the stand-in) is started.
+    const cases: [string[], string[], RegExp][] = [
+      [["add", "worlds-blocked", COORD], ["lists", "add", "worlds-blocked", COORD, "--key-file", file], /dry run\. Nothing was signed or sent/],
+      [["remove", "worlds-blocked", COORD, "--yes"], ["lists", "remove", "worlds-blocked", COORD, "--key-file", file, "--yes"], /BitGate signed the change and sent it to the relays/],
+      // A list nobody has yet: started with --new, as a dry run and then with --yes.
+      [["add", "worlds-blocked", COORD, "--new"], ["lists", "add", "worlds-blocked", COORD, "--key-file", file, "--new"], /dry run/],
+      [["add", "worlds-blocked", COORD, "--new", "--yes"], ["lists", "add", "worlds-blocked", COORD, "--key-file", file, "--new", "--yes"], /BitGate signed/],
+      // An empty list started: no entry is handed on, as a dry run and with --yes.
+      [["new", "people-blocked"], ["lists", "new", "people-blocked", "--key-file", file], /dry run\. Nothing was signed or sent/],
+      [["new", "people-blocked", "--yes"], ["lists", "new", "people-blocked", "--key-file", file, "--yes"], /BitGate signed/],
+    ];
+    const hex = bytesToHex(mine);
+    for (const [args, expected, said] of cases) {
+      const ran = inProcess(() => runBitgate(bitgateArgs(args), key, { home, env }));
+      expect(ran.status, ran.said).toBe(0);
+      expect(handed()).toEqual(expected);
+      expect(ran.said).toMatch(said);
+      expect(ran.said.includes(hex)).toBe(false);
+    }
+  });
+
+  it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
+    const mine = secret();
+    const other = core.encodeNpub(core.getPublicKey(secret()));
+    expect((keyFileFor(other, { home: homeWith([{ secret: mine, as: other }]), core }) as { refused?: string }).refused).toMatch(/Nothing was signed/);
+    const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    const checkout = standIn();
+    const nowhere = inProcess(() => runBitgate(bitgateArgs(["add", "worlds-blocked", COORD]), key, { home, env: { ...process.env, BITGATE_CHECKOUT: join(checkout, "not-here") } }));
+    expect(nowhere.status).toBe(1);
+    expect(nowhere.said).toMatch(/no BitGate command at .* Set BITGATE_CHECKOUT/);
+    expect(existsSync(join(checkout, "ran.json"))).toBe(false);
+  });
+
+  it("from the command line, as the owner runs it: BitGate's dry run with the checked key file", { timeout: 30_000 }, () => {
+    // Two node processes (this script, then BitGate's): 30 s, so a busy machine finishes it.
+    const mine = secret();
     const npub = core.encodeNpub(core.getPublicKey(mine));
     const home = homeWith([{ secret: mine }]);
     const checkout = standIn();
@@ -168,43 +229,7 @@ describe("sign-as bitgate-list: BitGate's own list command, with the checked key
     expect(dry.status, dry.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key")]);
     expect(dry.stdout).toMatch(/dry run\. Nothing was signed or sent/);
-    const sent = run(home, checkout, [npub, "bitgate-list", "remove", "worlds-blocked", COORD, "--yes"]);
-    expect(sent.status, sent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "remove", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--yes"]);
-    expect(sent.stdout).toMatch(/BitGate signed the change and sent it to the relays/);
-    // A list nobody has yet: started with --new, as a dry run and then with --yes.
-    const started = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new"]);
-    expect(started.status, started.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new"]);
-    const startedSent = run(home, checkout, [npub, "bitgate-list", "add", "worlds-blocked", COORD, "--new", "--yes"]);
-    expect(startedSent.status, startedSent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "add", "worlds-blocked", COORD, "--key-file", join(home, "keys", "0.key"), "--new", "--yes"]);
-    // An empty list started: no entry is handed on, as a dry run and with --yes.
-    const empty = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked"]);
-    expect(empty.status, empty.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key")]);
-    expect(empty.stdout).toMatch(/dry run\. Nothing was signed or sent/);
-    const emptySent = run(home, checkout, [npub, "bitgate-list", "new", "people-blocked", "--yes"]);
-    expect(emptySent.status, emptySent.stderr).toBe(0);
-    expect(JSON.parse(readFileSync(join(checkout, "ran.json"), "utf8"))).toEqual(["lists", "new", "people-blocked", "--key-file", join(home, "keys", "0.key"), "--yes"]);
-    const hex = bytesToHex(mine);
-    for (const said of [dry.stdout, dry.stderr, sent.stdout, sent.stderr, empty.stdout, empty.stderr, emptySent.stdout, emptySent.stderr]) expect(said.includes(hex)).toBe(false);
-  });
-
-  it("refuses before BitGate runs: a key that isn't the npub's, and a checkout with no BitGate command", () => {
-    const mine = secret();
-    const other = core.encodeNpub(core.getPublicKey(secret()));
-    const home = homeWith([{ secret: mine, as: other }]);
-    const checkout = standIn();
-    const wrong = run(home, checkout, [other, "bitgate-list", "add", "worlds-blocked", COORD, "--yes"]);
-    expect(wrong.status).toBe(1);
-    expect(wrong.stderr).toMatch(/Nothing was signed/);
-    expect(existsSync(join(checkout, "ran.json"))).toBe(false);
-    const npub = core.encodeNpub(core.getPublicKey(mine));
-    const right = homeWith([{ secret: mine }]);
-    const nowhere = run(right, join(checkout, "not-here"), [npub, "bitgate-list", "add", "worlds-blocked", COORD]);
-    expect(nowhere.status).toBe(1);
-    expect(nowhere.stderr).toMatch(/no BitGate command at .* Set BITGATE_CHECKOUT/);
+    for (const said of [dry.stdout, dry.stderr]) expect(said.includes(bytesToHex(mine))).toBe(false);
   });
 });
 
@@ -240,21 +265,6 @@ const runAs = (home: string, tessera: string | null, args: string[], env: Record
   return spawnSync(process.execPath, [SCRIPT, ...args], { env: base as NodeJS.ProcessEnv, encoding: "utf8" });
 };
 
-/**
- * Run a Tessera command in this process, with a Tessera already proven (`proven`, a test's own option): what is passed
- * and what is refused, with no trial of child processes each time. What it says is caught, so a test can read it.
- */
-const inProcess = (run: () => number) => {
-  const said: string[] = [];
-  const log = vi.spyOn(console, "log").mockImplementation((...a) => void said.push(a.join(" ")));
-  const err = vi.spyOn(console, "error").mockImplementation((...a) => void said.push(a.join(" ")));
-  try {
-    return { status: run(), said: said.join("\n") };
-  } finally {
-    log.mockRestore();
-    err.mockRestore();
-  }
-};
 /** The real trial runs node four times or more, each a whole Tessera: 60 s, so a busy machine finishes it. */
 const TRIAL_MS = 60_000;
 
