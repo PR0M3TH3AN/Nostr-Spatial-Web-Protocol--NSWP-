@@ -78,7 +78,7 @@ surfaces. Every device gets the gloss; a device with less gets fewer levels of b
 | **A mirror floor** | everything that glows (windows, tubes, lamps, stars, the stage's light) drawn a second time upside down under a part-clear black floor, fading with depth. The black trees need no copy: black mirrors as black | yes | yes | yes |
 | **Glow round lights** | soft halos (the kit's `halo`) and a faint lit fan under each window, in place of bloom | fewer | yes | yes |
 | **Glass** | lit cells, a little see-through where a window looks out on trees | yes | yes | yes |
-| **Haze** | the kit's own drifting dust, and three veils of faint light across the nave | dust only | yes | dust only |
+| **Haze** | the kit's own drifting dust, and two veils of faint light across the nave | dust only | yes | dust only |
 | **Branch levels** | | 2 | 3 | 2 |
 
 Budget: the kit's own (about 100,000 triangles, 50 draw calls). The hall is one mesh in the world's alloy, one of
@@ -200,9 +200,10 @@ Against the owner's picture, the first pass was flat colour and thin lines. What
 no pass over the picture:
 
 - **Darker and wetter.** The walls and vault are painted darker. Light now lies on things: a pool on the floor under
-  every window in its own colour, a wash on the wall beside it, a haze round each trunk's tubes, a glow behind the
-  choir and on the floor before the stage. Each is added light that falls away to nothing at its edge.
-- **Haze.** Three veils across the nave, blue above and magenta below, take the far end. They cover the whole view,
+  every window in its own colour, a faint wash on the wall beside it, a glow behind the choir and on the floor
+  before the stage. Each is added light that falls away to nothing at its edge, and each is kept low: a first try
+  with more of it, and a haze round every trunk, washed the hall out and stood panes of frosted glass in the nave.
+- **Haze.** Two faint veils across the nave, blue above and magenta below, take the far end. They cover the whole view,
   which is dear on a phone and in a headset, so they are drawn at a desk only; the other two keep the kit's dust.
 - **The floor's mirror fades with depth:** what stands low is held brightly, what stands high is almost gone, so it
   reads as polished stone and not a second hall.
