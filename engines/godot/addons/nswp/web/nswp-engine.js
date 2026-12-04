@@ -17625,6 +17625,14 @@ ${e.o.says}`;
       pan: side * (0.08 + random() * 0.1)
     };
   }
+  var OTHERS_STEPS = { most: 4, far: 15, pace: 0.4, settle: 0.25 };
+  function stepsHeard(distances, most = OTHERS_STEPS.most, far = OTHERS_STEPS.far) {
+    return distances.map((d, i) => ({ d, i })).filter((x) => Number.isFinite(x.d) && x.d <= far).sort((a, b) => a.d - b.d).slice(0, Math.max(0, most)).map((x) => x.i);
+  }
+  function stepHeardFrom(step, place) {
+    const there = heardFrom(place);
+    return { gain: Math.round(step.gain * there.gain * 1e3) / 1e3, rate: step.rate, cutoff: Math.min(step.cutoff, there.cutoff), pan: there.pan };
+  }
   function nextVariant(count3, last, random = Math.random) {
     if (count3 <= 1) return 0;
     if (last < 0 || last >= count3) return Math.min(count3 - 1, Math.floor(random() * count3));
@@ -17985,7 +17993,7 @@ ${e.o.says}`;
     const sound = (cue, at, from, louder = 1) => {
       const now = at;
       const stepped = cue === "step" ? stepShape(foot++) : null;
-      const shape = stepped ? { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
+      const shape = stepped ? from ? stepHeardFrom(stepped, from) : { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
       const out = shape ? shaped2(shape) : DRY_CUES.includes(cue) ? ui : effects;
       const files2 = own2.get(cue) ?? fromKit.get(cue);
       if (files2?.length) {
@@ -18012,6 +18020,7 @@ ${e.o.says}`;
       last.set("step", now + JUMP_STEPS.gap);
     };
     let walked = 0;
+    let stepsFrom = 0;
     const moved2 = (metres) => {
       if (!(metres > 5e-4)) return;
       if (metres > JUMP) {
@@ -18362,6 +18371,15 @@ ${e.o.says}`;
       play: play2,
       moved: moved2,
       bump: () => play2("bump"),
+      stepFrom(from) {
+        if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
+        if (theme.cues.step === null) return;
+        stepsFrom++;
+        sound("step", ctx.currentTime, from);
+      },
+      get stepsFrom() {
+        return stepsFrom;
+      },
       jumped: jumped2,
       get levels() {
         return levels;
@@ -60194,6 +60212,9 @@ if (fuv.x <= 1.0) {
     };
     placeVoices();
     d.sounds?.onChange?.(() => placeVoices());
+    const stepTurn = new Quaternion();
+    const stepRight = new Vector3();
+    const stepToward = new Vector3();
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
@@ -61626,6 +61647,7 @@ if (fuv.x <= 1.0) {
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
         const docents = [];
+        const walkers = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
           const near2 = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
@@ -61645,6 +61667,17 @@ if (fuv.x <= 1.0) {
           apply(a.head, a.target.head, snap);
           a.placed = true;
           a.root.visible = !hiddenAll;
+          const was = a.stepWas;
+          const moved2 = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+          a.stepWas = { x: a.head.position.x, z: a.head.position.z };
+          if (!was || dt <= 0 || a.member.size?.sitting || moved2 > STRIDE * 1.5 || moved2 / dt < OTHERS_STEPS.pace) {
+            a.walkingFor = 0;
+            a.walked = 0;
+          } else {
+            a.walkingFor = (a.walkingFor ?? 0) + dt;
+            a.walked = (a.walked ?? 0) + moved2;
+            if (a.walkingFor >= OTHERS_STEPS.settle && a.root.visible) walkers.push({ a, far: a.head.position.distanceTo(v2) });
+          }
           euler.setFromQuaternion(a.head.quaternion, "YXZ");
           a.torso.position.set(a.head.position.x, a.head.position.y - 0.45, a.head.position.z);
           a.torso.rotation.set(0, euler.y, 0);
@@ -61666,6 +61699,19 @@ if (fuv.x <= 1.0) {
             if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
             a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new Vector3()).y : null);
             docents.push({ a, far: a.head.position.distanceTo(v2) });
+          }
+        }
+        if (walkers.length && d.sounds?.stepFrom) {
+          const heard = new Set(stepsHeard(walkers.map((w) => w.far)).map((i) => walkers[i].a));
+          d.camera.getWorldQuaternion(stepTurn);
+          stepRight.set(1, 0, 0).applyQuaternion(stepTurn).setY(0).normalize();
+          for (const w of walkers) {
+            if ((w.a.walked ?? 0) < STRIDE) continue;
+            w.a.walked = 0;
+            if (!heard.has(w.a) || mutedKeys.has(w.a.member.pubkey)) continue;
+            stepToward.subVectors(w.a.head.position, v2).setY(0);
+            const pan = stepToward.lengthSq() > 1e-6 ? stepToward.normalize().dot(stepRight) : 0;
+            d.sounds.stepFrom({ distance: w.far, pan });
           }
         }
         const plan = docentPlan(docents.map((x) => x.far));
