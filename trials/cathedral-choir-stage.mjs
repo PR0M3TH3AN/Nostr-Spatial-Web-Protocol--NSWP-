@@ -1,10 +1,9 @@
 // The Cathedral's choir on its stage (sites/cathedral/src/choir.ts): this checkout's Cathedral as built, under its built
-// rules, with a work's files the trial serves at music/hymns-doxology-old-hundredth/ (a made-up four-part hymn of four
-// singers' lines in each of S, A, T, B, three singers a part: the archive's own files are not in the hall yet). At a
-// desk, after a real click (a browser starts no sound before one): twelve Docents stand on the hall's marks, the choir
-// sings by the wall clock, every voice is the kit's stand-in (the engine's files aren't served, and the page's rules
-// refuse WebAssembly), the board says so, and the hall's own music is held back while it sings. Pictures from the
-// front pew and the back of the nave at a desk, on a phone-sized screen and in a made-up headset.
+// rules (WebAssembly allowed for it alone), with the Doxology its files hold (music/hymns-doxology-old-hundredth/) and the
+// archive's engine the build serves at music/kit/. At a desk, after a real click (a browser starts no sound before one):
+// twelve Docents stand on the hall's marks, the choir sings by the wall clock, and a singer's own part is made on this
+// device end to end and sung in place of its stand-in. Pictures from the front pew and before the stage at a desk, on a
+// phone-sized screen and in a made-up headset.
 // Sealed: no name resolves; nothing but the hall's build and the trial's work is answered.
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-choir-stage.mjs
@@ -21,30 +20,6 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scr
 mkdirSync(SHOTS, { recursive: true });
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 
-/** A made-up four-part hymn line: eight syllables, a chord a syllable, three singers to a part. Only for this trial. */
-const words = ["Praise", "God", "from", "whom", "all", "bless", "ings", "flow"];
-const vowels = ["e", "a", "o", "u", "a", "e", "i", "o"];
-const lines = { S: [67, 67, 66, 64, 62, 67, 69, 71], A: [62, 62, 62, 59, 59, 62, 62, 62], T: [59, 59, 57, 55, 55, 59, 57, 55], B: [43, 43, 50, 52, 55, 52, 50, 43] };
-const SOUND = { S: "soprano", A: "alto", T: "tenor", B: "bass" };
-const performance = {
-  format: "nswp-performance/0.1",
-  work: { id: WORK, title: "A trial's hymn", composer: "", credits: [{ role: "music", title: "made up for this trial", license: "public domain" }] },
-  seconds: 10,
-  timeline: { beatsPerBar: 4, barStarts: [0, 4, 8], tempo: [[0, 0, 1]] },
-  parts: Object.entries(lines).map(([part, midi], p) => ({
-    id: part,
-    label: part,
-    kind: "singer",
-    sound: SOUND[part],
-    performers: [1, 2, 3].map((n) => ({
-      id: `${part}${n}`,
-      seed: 1000 * (p + 1) + n,
-      notes: midi.map((m, i) => [0.5 + i, 0.9, m]),
-      syllables: words.map((w, i) => ({ text: w, vowel: vowels[i], start: 0.5 + i, end: 1.4 + i, wordEnd: w !== "bless", phraseEnd: i === 7, stress: i % 2 ? 0 : 1 })),
-    })),
-  })),
-};
-
 const results = {};
 const fail = [];
 const asked = new Set();
@@ -54,9 +29,9 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 setTimeout(() => {
-  console.error("cathedral-choir-stage: over eight minutes, stopped");
+  console.error("cathedral-choir-stage: over fourteen minutes, stopped");
   process.exit(2);
-}, 8 * 60 * 1000).unref();
+}, 14 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 async function open(way) {
@@ -70,7 +45,6 @@ async function open(way) {
       asked.add(url.origin);
       return route.abort();
     }
-    if (url.pathname === `/music/${WORK}/performance.json`) return route.fulfill({ status: 200, contentType: "application/json", headers: siteRules(DIST)(url.pathname), body: JSON.stringify(performance) });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -110,7 +84,11 @@ try {
     // It sings by the wall clock: within one programme's length (the work, and its rest).
     const sang = await until(() => ev(() => (window.__nswpTest.state.choir?.singing ? window.__nswpTest.state.choir : null)), 45000);
     check("desk: the choir sings by the clock", !!sang, await ev(() => window.__nswpTest.state.choir));
-    check("desk: every voice is the stand-in here (the engine's files aren't served), and it says so", !!sang && sang.ready === 0 && (await until(() => ev(() => window.__nswpTest.state.choir?.made === "cannot"), 30000)) && warned.some((w) => /stand-in voices/.test(w)), { choir: await ev(() => window.__nswpTest.state.choir), warned });
+    // Each singer's own part, made on this device by the archive's engine (WebAssembly, allowed for this world alone)
+    // from the hall's own files: at least the first, end to end, in place of its stand-in.
+    const first = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 1 ? window.__nswpTest.state.choir : null)), 420000);
+    results["desk: the first own part"] = first;
+    check("desk: a singer's own part is made here end to end and sung in place of its stand-in", !!first && first.ready >= 1 && first.made !== "cannot", { choir: await ev(() => window.__nswpTest.state.choir), warned });
     // Where its Docents stand: on the hall's marks, two rows of six.
     const feet = await ev(() => {
       let top = window.__nswpTest.console.group;

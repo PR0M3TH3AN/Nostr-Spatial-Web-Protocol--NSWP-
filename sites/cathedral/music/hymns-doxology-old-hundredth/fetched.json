@@ -1,0 +1,55 @@
+{
+  "work": "hymns-doxology-old-hundredth",
+  "title": "Doxology — OLD HUNDREDTH (source-transcription draft)",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-05T03:26:00.035Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/hymns-doxology-old-hundredth.json",
+      "bytes": 68308,
+      "sha256": "14c061b171a519b7a6ac62dd9c54cb6174fd4cf5df7aea127f473ecac7f6d5d6"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/hymns-doxology-old-hundredth/timeline.json",
+      "bytes": 581,
+      "sha256": "5a24f56913c1244ea9758d40951e9b630cd961ec53522e8b0c49fa083c01cbb8"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/hymns-doxology-old-hundredth/render/render.json",
+      "bytes": 4562,
+      "sha256": "d0fad00985d122751e4a41825d9e7391f85b056648e516b7a782f37d79cfc775"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/hymns-doxology-old-hundredth/render/data.json",
+      "bytes": 37576,
+      "sha256": "10026a97004bb49200a9cd6efafbb71420b7976620d23dab5144be6e62401163"
+    }
+  ],
+  "soundfonts": [],
+  "sources": [
+    {
+      "role": "edition",
+      "title": "Cyber Hymnal 1260: Old 100th, LM — complete SATB MusicXML",
+      "editor": "Cyber Hymnal; individual arranger not named in retained XML",
+      "url": "https://hymnary.org/hymn/CYBER/1260",
+      "download_url": "https://hymnary.org/media/fetch/129601",
+      "sha256": "2e002f23c9ac5845c7421f4fa236f9dd4280e288818fe085dc97d00f5ed89012",
+      "license": "Public Domain (explicit source MusicXML rights metadata)",
+      "files": "source/old-100th.musicxml; source/old-100th-timing-corrected.musicxml; source/corrections-manifest.json",
+      "attribution": "OLD HUNDREDTH; Louis Bourgeois attributed, 1551; Cyber Hymnal 1260",
+      "note": "Original XML unmodified. Explicit structural converter-timing repair in derivative; no independent notation-pixel verification."
+    },
+    {
+      "role": "text",
+      "title": "Praise God, from whom all blessings flow",
+      "editor": "Thomas Ken, 1674",
+      "url": "https://hymnary.org/text/praise_god_from_whom_all_blessings_ken",
+      "license": "Public Domain",
+      "note": "Historical Thomas Ken four-line text, editorially overlaid three times on the tune-only SATB edition; heav’n-ly has two syllables."
+    }
+  ]
+}

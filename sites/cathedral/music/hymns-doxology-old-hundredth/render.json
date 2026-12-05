@@ -1,0 +1,165 @@
+{
+  "format": 2,
+  "sample_rate": 48000,
+  "choir": {
+    "engine": {
+      "wasm": "chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+      "sha256": "558d6a17bde547678f6b206dced0413104f806a25bdc326b2be1ad73295c52ab",
+      "version": "cn_version 1 + Chimera 1061b987 latest-tested custom controls; score-pitch optional"
+    },
+    "parts": [
+      {
+        "id": "S",
+        "label": "Soprano",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "S1",
+            "input": "singers/S1.json",
+            "sha256": "9fadeb9ee5e2cbba145894db394f4e9893640909bcafc4d89a00c74ded3a353c"
+          },
+          {
+            "id": "S2",
+            "input": "singers/S2.json",
+            "sha256": "5742ac8288257ac6dc9fc1d6775b890b2f57ff923176515c7f7034df7e586cc6"
+          },
+          {
+            "id": "S3",
+            "input": "singers/S3.json",
+            "sha256": "9b4f5521ff644ebcabd77d65fee0668a3fff5deff8504794bf34572caca21d76"
+          }
+        ]
+      },
+      {
+        "id": "A",
+        "label": "Alto",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "A1",
+            "input": "singers/A1.json",
+            "sha256": "5eca16e653a4f42981ac052673e6b56722284f6c814642f7393e3c7b5776a617"
+          },
+          {
+            "id": "A2",
+            "input": "singers/A2.json",
+            "sha256": "b32102309a9574f7bf417e9bb2d79f1ac222ec2845efc20b1832c58cae5ea34d"
+          },
+          {
+            "id": "A3",
+            "input": "singers/A3.json",
+            "sha256": "d51f6392342ce6aaefd63de9d9e45f07c6196b9faae97080ee2718f010d66a50"
+          }
+        ]
+      },
+      {
+        "id": "T",
+        "label": "Tenor",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "T1",
+            "input": "singers/T1.json",
+            "sha256": "69e89d144cfa8234e02b8db0c453f6c9bd14acb37c3ef3144e5267e7f612c274"
+          },
+          {
+            "id": "T2",
+            "input": "singers/T2.json",
+            "sha256": "51fe21f6f9bd6e3a1441176c9758db0fecf15360bb0d8c1d4ae939589bdf6bf3"
+          },
+          {
+            "id": "T3",
+            "input": "singers/T3.json",
+            "sha256": "6fdff51f3e443beb7fb8221f6b0edde78d73ea5a1bbb37f1fd62087726fd7168"
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Bass",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "B1",
+            "input": "singers/B1.json",
+            "sha256": "9a9874901755d51c0ccdf2751da76f97212165dbd48d25992cedf766930da747"
+          },
+          {
+            "id": "B2",
+            "input": "singers/B2.json",
+            "sha256": "9f14fa78fcb395977b9880e48c7b2c0804fa590401202e955e64467f7a3727a6"
+          },
+          {
+            "id": "B3",
+            "input": "singers/B3.json",
+            "sha256": "4b1cc14d04e2baf92e9ef15fbb72292273e956a9dd752e6cfbbf4a26d7d15abf"
+          }
+        ]
+      }
+    ],
+    "choir": "choir.json",
+    "curves": "cc11-curves.json",
+    "choir_sha256": "98d85c7464c80bec538b615cbe69ac01fef043baf2d925f6104e7b03b18c16e0",
+    "curves_sha256": "8b31ca3dfee4bc79aa6738aa3471bcb58428969eeee4303664213d755b16368f"
+  },
+  "mix": {
+    "engine": "mix-v3",
+    "overrides": {
+      "rate": 48000,
+      "minInputFrames": 5206224,
+      "tailS": 4,
+      "parts": {
+        "S": {
+          "enabled": true,
+          "gainDb": -2.89,
+          "basePressure": 6.5
+        },
+        "A": {
+          "enabled": true,
+          "gainDb": -1.99,
+          "basePressure": 6.5
+        },
+        "T": {
+          "enabled": true,
+          "gainDb": -3.58,
+          "basePressure": 6.5
+        },
+        "B": {
+          "enabled": true,
+          "gainDb": 0.382,
+          "basePressure": 7.0
+        }
+      },
+      "dynamics": {
+        "enabled": false
+      },
+      "reverb": {
+        "enabled": true,
+        "sendPeak": 0.25,
+        "highpassHz": 150,
+        "lowpassHz": 6500,
+        "filterQ": 0.7071067811865476,
+        "reverberance": 62,
+        "hfDamping": 50,
+        "roomScale": 100,
+        "stereoDepth": 100,
+        "preDelayMs": 25,
+        "wetGainDb": 0,
+        "wetOnly": true,
+        "returnGain": 0.4059567925281977
+      },
+      "orchestraGain": 0,
+      "master": {
+        "gain": 0.27478941531023965,
+        "peakDbfs": -1.5,
+        "truePeakMaxDbtp": -1.5,
+        "truePeakBackoffDb": 0.3
+      }
+    }
+  },
+  "data": {
+    "file": "data.json",
+    "sha256": "10026a97004bb49200a9cd6efafbb71420b7976620d23dab5144be6e62401163",
+    "bytes": 37576
+  }
+}

@@ -132,7 +132,10 @@ export async function openChoir(kit: {
       const next = into === null ? Math.ceil(period - ((Date.now() / 1000) % period)) : 0;
       const title = work.work.title;
       const voices = `${choir.partsReady} of ${choir.partsTotal} voices are their own${made === "making" ? "; the rest are being made on this device, and stand in until then" : made === "cannot" ? "; the rest can't be made on this device, and stand in" : ""}.`;
-      return into === null ? { heading: "The choir", text: `${title} again in ${next} s. ${voices}` } : { heading: "The choir", text: `Now: ${title}. ${voices}` };
+      // Where the work comes from, as its own data says (its credits and licences shown by the stage).
+      const credits = (work.work.credits ?? []).map((c) => `${c.title} (${c.license})`).join("; ");
+      const by = credits ? ` ${credits}.` : "";
+      return into === null ? { heading: "The choir", text: `${title} again in ${next} s. ${voices}${by}` } : { heading: "The choir", text: `Now: ${title}. ${voices}${by}` };
     },
   };
 }

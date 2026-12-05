@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
+const { scriptSrc, webassemblyOf } = await import("./site-webassembly.mjs");
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
 for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(root, "sites", n, "world.json")]), ["starter", join(root, "sites", "template-demo", "world.json")], ["foundry", join(root, "engines", "godot", "world.json")]]) {
@@ -276,7 +277,8 @@ for (const s of sites) {
   }
   const csp = [
     "default-src 'self'",
-    "script-src 'self'",
+    // A world that runs WebAssembly (an engine: the Cathedral's choir) says so in sites.json; no other changes.
+    scriptSrc(webassemblyOf(s.name, config.worlds[s.name])),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     // A visitor's own files, played from where the browser keeps them: their music, and video on a panel.
