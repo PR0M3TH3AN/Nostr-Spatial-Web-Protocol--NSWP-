@@ -2751,6 +2751,27 @@
       }
     },
     {
+      "name": "settings_words_of_what_is_sung_off",
+      "word": {
+        "nswp": "menu",
+        "settings": {
+          "sound": {
+            "words": false,
+            "hum": true
+          }
+        }
+      },
+      "expect": {
+        "what": "settings",
+        "settings": {
+          "sound": {
+            "hum": true,
+            "words": false
+          }
+        }
+      }
+    },
+    {
       "name": "press",
       "word": {
         "nswp": "menu",

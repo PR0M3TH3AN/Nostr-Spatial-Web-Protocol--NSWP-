@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { captionAt, captionedPerformer, captionLines, captionStrength, LEAD_IN, LINGER, type Performance, type Syllable } from "../src/music.js";
+import { describe, expect, it, vi } from "vitest";
+import { Captions, captionAt, captionedPerformer, captionLines, captionStrength, LEAD_IN, LINGER, type Performance, type Syllable } from "../src/music.js";
 
 /**
  * The words being sung (NSWP-18, "The words on screen"), from a performance made here by hand: the first two lines of
@@ -74,5 +74,28 @@ describe("the words being sung (nswp-sdk/music, NSWP-18)", () => {
     expect(captionStrength(17)).toBeLessThan(0.8);
     expect(captionStrength(24)).toBe(0);
     for (let d = 10; d < 24; d += 0.5) expect(captionStrength(d + 0.5)).toBeLessThanOrEqual(captionStrength(d));
+  });
+});
+
+describe("the visitor's switch, \"Words of what is sung\" (sound.words)", () => {
+  it("is followed by the kit's captions, given the place's sounds: off hides them, on lets them show again", () => {
+    const el = () => ({ setAttribute: () => {}, style: {} as Record<string, string>, remove: () => {} });
+    vi.stubGlobal("document", { createElement: el, body: { append: () => {} } });
+    try {
+      const watchers = new Set<(levels: { words: boolean }) => void>();
+      const sounds = { levels: { words: false }, onChange: (fn: (levels: { words: boolean }) => void) => (watchers.add(fn), () => void watchers.delete(fn)) };
+      const singer = { id: "s", syllables: sung([["Praise"], ["God"]], 0) } as never;
+      const c = new Captions(singer, undefined, { sounds });
+      const off = () => (c as unknown as { off: boolean }).off;
+      expect(off()).toBe(true);
+      for (const fn of watchers) fn({ words: true });
+      expect(off()).toBe(false);
+      for (const fn of watchers) fn({ words: false });
+      expect(off()).toBe(true);
+      c.dispose();
+      expect(watchers.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

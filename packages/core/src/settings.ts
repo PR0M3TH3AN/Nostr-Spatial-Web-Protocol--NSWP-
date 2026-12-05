@@ -50,8 +50,11 @@ export interface WornThrough {
 
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
-  /** Their volumes, each from 0 to 1, and whether everything is off. */
-  sound?: { off?: boolean; effects?: number; music?: number; voices?: number; hum?: boolean; echo?: boolean };
+  /**
+   * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; and `words`, "Words of what
+   * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off.
+   */
+  sound?: { off?: boolean; effects?: number; music?: number; voices?: number; hum?: boolean; echo?: boolean; words?: boolean };
   /** The size of text and controls, 1 being normal. */
   text?: number;
   /** Whether things move when they open and close. */
@@ -212,6 +215,7 @@ export function cleanSettings(input: unknown): TravelSettings {
     }
     if (typeof from.hum === "boolean") sound.hum = from.hum;
     if (typeof from.echo === "boolean") sound.echo = from.echo;
+    if (typeof from.words === "boolean") sound.words = from.words;
     if (Object.keys(sound).length) out.sound = sound;
   }
   if (typeof s.text === "number" && Number.isFinite(s.text)) out.text = Math.round(Math.min(1.5, Math.max(0.85, s.text)) * 100) / 100;

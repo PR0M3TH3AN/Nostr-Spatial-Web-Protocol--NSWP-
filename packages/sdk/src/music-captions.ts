@@ -135,7 +135,15 @@ export class Captions {
   constructor(
     performer: Performer,
     parent: HTMLElement = document.body,
-    private readonly o: { near?: number; far?: number } = {},
+    private readonly o: {
+      near?: number;
+      far?: number;
+      /**
+       * The place's sounds, whose levels hold the visitor's "Words of what is sung" (`words`): given, the words follow it,
+       * hidden while it is off and back when it is on, as the visitor sets it here or in their client's menu.
+       */
+      sounds?: { levels: { words: boolean }; onChange(fn: (levels: { words: boolean }) => void): () => void };
+    } = {},
   ) {
     this.lines = captionLines(performer);
     this.box = document.createElement("div");
@@ -163,7 +171,12 @@ export class Captions {
     this.said.setAttribute("role", "status");
     Object.assign(this.said.style, { position: "fixed", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" });
     parent.append(this.box, this.said);
+    if (o.sounds) {
+      this.setOff(!o.sounds.levels.words);
+      this.unfollow = o.sounds.onChange((levels) => this.setOff(!levels.words));
+    }
   }
+  private unfollow: (() => void) | null = null;
 
   /**
    * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
@@ -259,6 +272,8 @@ export class Captions {
   }
 
   dispose(): void {
+    this.unfollow?.();
+    this.unfollow = null;
     if (this.frame) cancelAnimationFrame(this.frame);
     this.scene?.dispose();
     this.box.remove();
