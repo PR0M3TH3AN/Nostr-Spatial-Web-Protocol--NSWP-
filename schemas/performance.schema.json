@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/schemas/performance.schema.json",
+  "title": "NSWP performance",
+  "description": "What agents perform from: each performer's own line, a singer's words with the vowel each syllable is sung on, where the beats fall, how loud each part is. Times are seconds from the performance's start. This schema is structural: what it can't say (notes in order, a singer's one at a time, an id each performer's own, a length under four hours) a reader checks, and a field it doesn't know, a dynamics point out of range or a stress that isn't 0, 1 or 2 are warnings, not errors. See protocol/18-performances.md.",
+  "type": "object",
+  "required": ["format", "seconds", "timeline", "parts"],
+  "properties": {
+    "format": { "enum": ["nswp-performance/0.1", "nswp-agents/performance/0.1"], "description": "This format's name; the second is its first name, read with a warning." },
+    "work": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "composer": { "type": "string" },
+        "credits": { "type": "array", "items": { "type": "object", "properties": { "role": { "type": "string" }, "title": { "type": "string" }, "license": { "type": "string" } } } }
+      }
+    },
+    "seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "timeline": {
+      "type": "object",
+      "required": ["beatsPerBar", "barStarts", "tempo"],
+      "properties": {
+        "beatsPerBar": { "type": "number", "exclusiveMinimum": 0 },
+        "barStarts": { "type": "array", "items": { "type": "number" } },
+        "tempo": { "type": "array", "minItems": 1, "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "performers"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string" },
+          "kind": { "enum": ["singer", "instrument"] },
+          "sound": { "type": "string" },
+          "dynamics": { "type": "array", "items": { "type": "array" } },
+          "performers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "notes", "syllables"],
+              "properties": {
+                "id": { "type": "string" },
+                "seed": { "type": "number" },
+                "stem": { "type": "object", "properties": { "file": { "type": "string" }, "sha256": { "type": "string" } } },
+                "notes": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } },
+                "syllables": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["text", "vowel", "start", "end"],
+                    "properties": {
+                      "text": { "type": "string" },
+                      "vowel": { "type": "string" },
+                      "start": { "type": "number" },
+                      "end": { "type": "number" },
+                      "wordEnd": { "type": "boolean" },
+                      "phraseEnd": { "type": "boolean" },
+                      "stress": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
