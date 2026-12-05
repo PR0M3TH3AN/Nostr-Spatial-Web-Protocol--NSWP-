@@ -35,6 +35,15 @@ import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
 import { refusedWords } from "./refused.js";
 
+/**
+ * Which lobby of an open room this is, past the first (the world's "lobby-2", or an open room by name's "cyberspace-2"),
+ * or null in the first.
+ */
+function openLobbyOf(sessionName: string, base: string | null): string | null {
+  const m = sessionName.match(/^(.*)-(\d+)$/);
+  return m && m[1] === (base ?? "lobby") ? m[2]! : null;
+}
+
 function roomNameFromHash(hash: string): string | null {
   for (const part of hash.replace(/^#/, "").split("&")) {
     if (part.startsWith("room=")) {
@@ -210,7 +219,8 @@ export function addRoomControls(
     const thin = thinRelays && s.status !== "no-relays" && s.relays.length >= 2 && s.relayCount < 2 ? ` ${relaysWords(s)}` : "";
     // Say how the others see this visitor: by a name their own client vouched for, or as a guest.
     const as = s.self.guest ? "" : ` You are here as ${s.self.name}.`;
-    return `${presence.roomName ? "Private room" : s.name.startsWith("lobby-") ? `Open room, ${s.name.replace(/^lobby-/, "Lobby ")}` : "Open room"}: ${who}.${thin}${as}${presence.micOn ? " Your microphone is on." : ""}${presence.musicOn ? ` Your music is offered to people near you: ${presence.musicListeners === 0 ? "nobody is hearing it" : presence.musicListeners === 1 ? "1 person is hearing it" : `${presence.musicListeners} people are hearing it`}.` : ""}${presence.screenOn ? ` You are sharing your screen: ${presence.screenViewers === 0 ? "nobody is watching" : presence.screenViewers === 1 ? "1 person is watching" : `${presence.screenViewers} people are watching`}.` : ""}`;
+    const lobby = presence.roomPrivate ? null : openLobbyOf(s.name, presence.roomName);
+    return `${presence.roomPrivate ? "Private room" : lobby ? `Open room, Lobby ${lobby}` : "Open room"}: ${who}.${thin}${as}${presence.micOn ? " Your microphone is on." : ""}${presence.musicOn ? ` Your music is offered to people near you: ${presence.musicListeners === 0 ? "nobody is hearing it" : presence.musicListeners === 1 ? "1 person is hearing it" : `${presence.musicListeners} people are hearing it`}.` : ""}${presence.screenOn ? ` You are sharing your screen: ${presence.screenViewers === 0 ? "nobody is watching" : presence.screenViewers === 1 ? "1 person is watching" : `${presence.screenViewers} people are watching`}.` : ""}`;
   };
   // ---- Following (protocol/14-people-and-messages.md). A world follows for its visitor only once they have let
   // it, at their own sign-in address. So the first press here says what is wanted and opens that address's window;
@@ -338,7 +348,7 @@ export function addRoomControls(
   const refresh = () => {
     const s = presence.session;
     opts.onState?.(
-      s ? { name: s.name, private: !!presence.roomName, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence.micOn, screen: presence.screenOn, music: presence.musicOn, musicListeners: presence.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching.keys()] } : null,
+      s ? { name: s.name, private: presence.roomPrivate, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence.micOn, screen: presence.screenOn, music: presence.musicOn, musicListeners: presence.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching.keys()] } : null,
     );
     controls.addSection({ id: "room", label: "Room", icon: "room", note: status });
     tendChat();
@@ -769,7 +779,7 @@ export function addRoomControls(
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
         return null;
       },
-      { title: presence.roomName ? "Private room chat" : "Room chat" },
+      { title: presence.roomPrivate ? "Private room chat" : "Room chat" },
     );
     chatStops.push(
       s.on("said", (m, line) => {
@@ -930,10 +940,11 @@ export function addRoomControls(
     turning = busy = true;
     const mic = presence.micOn;
     const name = presence.roomName;
+    const open = !!name && !presence.roomPrivate;
     for (const key of [...watching.keys()]) stopWatching(key);
     presence.leave();
     try {
-      await presence.join(name);
+      await presence.join(name, open ? { open } : {});
       if (mic) await microphone();
       tell(presence.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence.session?.self.name} now.`);
     } catch {
@@ -1161,10 +1172,10 @@ export function addRoomControls(
       id: "room-invite",
       section: "room",
       icon: "link",
-      label: () => (presence.roomName ? "Copy invite link" : "Make a private room"),
+      label: () => (presence.roomPrivate ? "Copy invite link" : "Make a private room"),
       hidden: () => !presence.session,
       act: async () => {
-        if (!presence.roomName) {
+        if (!presence.roomPrivate) {
           const bytes = crypto.getRandomValues(new Uint8Array(9));
           const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
           history.replaceState(history.state, "", `${location.pathname}${location.search}#room=${code}`);
@@ -1247,7 +1258,9 @@ export function addRoomControls(
     refresh,
     following,
     messaging,
-    travelling: () => ({ joined: !!presence.session && !presence.roomName, mic: !!presence.session && !presence.roomName && presence.micOn, blocked: presence.newlyBlocked() }),
+    // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
+    // room doesn't: its people are not the next place's.
+    travelling: () => ({ joined: !!presence.session && !presence.roomPrivate, mic: !!presence.session && !presence.roomPrivate && presence.micOn, blocked: presence.newlyBlocked() }),
   };
 }
 

@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { docentFile } from "../packages/sdk/src/docent.js";
-import { Choir, SATB_LAYOUT, type Performance, type Performer, type Syllable } from "../packages/sdk/src/music.js";
+import { Choir, hostProgramme, ProgrammeRunner, SATB_LAYOUT, type Performance, type Performer, type ProgrammeHost, type Syllable } from "../packages/sdk/src/music.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(960, 640);
@@ -28,18 +28,17 @@ scene.add(stage);
 const camera = new THREE.PerspectiveCamera(55, 960 / 640, 0.05, 200);
 
 const vowels = ["e", "a", "o", "u", "i", "e", "i", "o"];
-function singer(id: string, seed: number, base: number): Performer {
-  const words = ["Praise", "God", "from", "whom", "all", "bless", "ings", "flow"];
+function singer(id: string, seed: number, base: number, words = ["Praise", "God", "from", "whom", "all", "bless", "ings", "flow"]): Performer {
   const notes: [number, number, number][] = [];
   const syllables: Syllable[] = [];
   words.forEach((w, i) => {
     const t = 0.5 + i * 0.9;
     notes.push([t, 0.8, base + [0, 2, 4, 5, 7, 9, 7, 5][i]!]);
-    syllables.push({ text: w, vowel: vowels[i]!, start: t, end: t + 0.8, wordEnd: w !== "bless", phraseEnd: i === 7, stress: i % 2 ? 0 : 1 });
+    syllables.push({ text: w, vowel: vowels[i]!, start: t, end: t + 0.8, wordEnd: !["bless", "crea", "be"].includes(w), phraseEnd: i === 7, stress: i % 2 ? 0 : 1 });
   });
   return { id, notes, syllables, seed };
 }
-const part = (id: string, label: string, base: number, seed: number): Performance["parts"][number] => ({ id, label, kind: "singer", sound: label.toLowerCase(), performers: [singer(`${id}1`, seed + 1, base), singer(`${id}2`, seed + 2, base)] });
+const part = (id: string, label: string, base: number, seed: number, words?: string[]): Performance["parts"][number] => ({ id, label, kind: "singer", sound: label.toLowerCase(), performers: [singer(`${id}1`, seed + 1, base, words), singer(`${id}2`, seed + 2, base, words)] });
 const work: Performance = {
   format: "nswp-performance/0.1",
   work: { id: "doxology-line", title: "Doxology", composer: "", credits: [{ role: "text", title: "Thomas Ken, 1674", license: "public domain" }] },
@@ -54,7 +53,14 @@ const work: Performance = {
   ],
 };
 
+// The second work of the programme: the Doxology's next line, the same singers, no organ.
+const next = ["Praise", "Him", "all", "crea", "tures", "here", "be", "low"];
+const work2: Performance = { ...work, work: { ...work.work, id: "doxology-line-2", title: "Doxology, the second line" }, parts: [part("S", "Soprano", 67, 1100, next), part("A", "Alto", 62, 2100, next), part("T", "Tenor", 55, 3100, next), part("B", "Bass", 48, 4100, next)] };
+
 let choir: Choir | null = null;
+let choir2: Choir | null = null;
+let host: ProgrammeHost | null = null;
+let runner: ProgrammeRunner | null = null;
 let audio: AudioContext | null = null;
 const eyes = { at: new THREE.Vector3(), forward: new THREE.Vector3() };
 let last = performance.now();
@@ -65,6 +71,12 @@ const frame = () => {
   camera.getWorldPosition(eyes.at);
   camera.getWorldDirection(eyes.forward);
   choir?.update(dt, eyes);
+  choir2?.update(dt, eyes);
+  // The playing work ended: tell the programme.
+  for (const c of [choir, choir2]) if (c && c.at !== null && c.at > c.performance.seconds + 1) {
+    c.stop();
+    runner?.ended();
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 };
@@ -74,6 +86,8 @@ declare global {
     choirTrial: {
       view(x: number, y: number, z: number, lookX: number, lookY: number, lookZ: number): void;
       sing(): Promise<boolean>;
+      programme(): Promise<boolean>;
+      hosting(): { line: string | null; playing: string | null; shown: string | null };
       state(): { at: number | null; performers: { id: string; kind: string; face: string; head: number[]; hands: boolean }[] };
     };
   }
@@ -91,6 +105,27 @@ window.choirTrial = {
     choir.start(audio, audio.destination);
     return true;
   },
+  async programme() {
+    if (!choir || !choir2) return false;
+    audio ??= new AudioContext();
+    await audio.resume();
+    const byId = new Map([[work.work.id, choir], [work2.work.id, choir2]]);
+    runner = new ProgrammeRunner({ id: "trial", title: "Two lines", works: [work.work.id, work2.work.id], interval: 4 }, {
+      begin: (id) => {
+        for (const [k, c] of byId) c.group.visible = k === id;
+        byId.get(id)!.start(audio!, audio!.destination);
+      },
+    });
+    host = hostProgramme(runner);
+    runner.progress(work.work.id, 1);
+    runner.progress(work2.work.id, 1);
+    host.begin();
+    return true;
+  },
+  hosting() {
+    const box = [...document.body.children].find((e) => e.getAttribute("role") === "status" && (e as HTMLElement).style.bottom === "112px" && (e as HTMLElement).style.visibility === "visible") as HTMLElement | undefined;
+    return { line: host?.line ?? null, playing: runner?.playing ?? null, shown: box?.textContent ?? null };
+  },
   state() {
     return {
       at: choir?.at ?? null,
@@ -107,7 +142,12 @@ void (async () => {
   choir = new Choir(work, SATB_LAYOUT, { captions: { near: 30, far: 40 } });
   choir.group.position.y = 0.12;
   scene.add(choir.group);
-  await Promise.all(choir.performers.map((s) => s.figure.ready));
+  // Every musician of the programme on the stage for every work: the organist waits through the second.
+  choir2 = new Choir(work2, SATB_LAYOUT, { captions: { near: 30, far: 40 }, waiting: work.parts });
+  choir2.group.position.y = 0.12;
+  choir2.group.visible = false;
+  scene.add(choir2.group);
+  await Promise.all([...choir.performers, ...choir2.performers].map((s) => s.figure.ready));
   camera.position.set(0, 1.6, 7.5);
   camera.lookAt(0, 1.3, 0);
   requestAnimationFrame(frame);

@@ -273,6 +273,9 @@ type TestHooks = {
   /** Kept for older scripts: go through the first door. */
   goThroughPortal(): Promise<void>;
   roomInfo?: () => unknown;
+  /** A trial's: join a room by name, an open one (as BitPortal's Cyberspace) or a private one, and what a door would carry now. */
+  joinRoom?: (name: string | null, open?: boolean) => Promise<void>;
+  travelling?: () => { joined: boolean; mic: boolean };
   /** How this visitor is seen now (`arrival.look`, `arrival.avatar`), and how many times it changed after the page came up. */
   seenAs?: () => { look: string | null; avatar: string | null; changed: number };
   /** Mute someone's voice, or not, by their key in the room (`Presence.mute`): what the visitor's own press does. */
@@ -1823,6 +1826,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
   }
   hooks.roomInfo = () => presence.info();
+  hooks.joinRoom = (name, open) => presence.join(name, open ? { open: true } : {});
+  hooks.travelling = () => {
+    const { joined, mic } = travelling();
+    return { joined, mic };
+  };
   let lookChanged = 0;
   arrival.onLook(() => void lookChanged++);
   hooks.seenAs = () => ({ look: arrival.look() ?? null, avatar: arrival.avatar() ?? null, changed: lookChanged });

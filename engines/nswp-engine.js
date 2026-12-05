@@ -96,7 +96,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.133.0";
+  var KIT_VERSION = "0.134.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6780,10 +6780,11 @@ var NSWP = (() => {
 ${u.origin}${u.pathname}
 ${roomName}`)));
   }
-  function lobbyName(n) {
-    if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies)
+  var OPEN_ROOM_NAME = /^[A-Za-z0-9_-]{1,44}$/;
+  function lobbyName(n, base = "lobby") {
+    if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies || typeof base !== "string" || !OPEN_ROOM_NAME.test(base))
       return null;
-    return n === 1 ? "lobby" : `lobby-${n}`;
+    return n === 1 ? base : `${base}-${n}`;
   }
   function shouldInitiate(self2, other) {
     return self2 < other;
@@ -12261,6 +12262,8 @@ postMessage({ t: "started" });
       __publicField(this, "world");
       /** Which lobby this is, where it is the world's default room ("lobby" is 1); null for a room by name. */
       __publicField(this, "lobby", null);
+      /** The name its lobbies are counted from: "lobby", or an open room's own name. */
+      __publicField(this, "base", "lobby");
       /** Whose hello this visitor has heard in this lobby: a "full" is taken only from one of them. */
       __publicField(this, "heardHello", /* @__PURE__ */ new Set());
       /** Who said "full" before their hello was heard: taken if their hello comes while it still may be. */
@@ -12353,8 +12356,9 @@ postMessage({ t: "started" });
         }
       }
       this.name = (opts.name ?? "lobby").slice(0, ROOM_LIMITS.maxNameChars);
+      this.base = this.name;
       this.world = world2;
-      this.lobby = this.name === "lobby" ? 1 : null;
+      this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
       this.topic = roomTopic(world2, this.name);
       this.relays = opts.relays ?? [...ROOM_RELAYS];
       this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
@@ -13373,7 +13377,7 @@ postMessage({ t: "started" });
      * just joining it. The sockets stay open; only what they listen for changes.
      */
     moveOn(n) {
-      const name = lobbyName(n);
+      const name = lobbyName(n, this.base);
       if (!name || this.closed) return;
       for (const pubkey of [...this.peers.keys()]) {
         try {
@@ -60583,6 +60587,7 @@ if (fuv.x <= 1.0) {
     const goneFns = /* @__PURE__ */ new Set();
     let quitting = false;
     let roomName = null;
+    let roomOpen = false;
     let sendTimer;
     let micTrack = null;
     let offsetApplied = false;
@@ -61415,9 +61420,10 @@ if (fuv.x <= 1.0) {
       pendingStreams.clear();
       changed();
     };
-    const join = async (name) => {
+    const join = async (name, options = {}) => {
       leave();
       roomName = name;
+      roomOpen = !!name && options.open === true;
       void listener.context.resume();
       if (listener.context.state !== "running") {
         const wake = () => {
@@ -61443,7 +61449,7 @@ if (fuv.x <= 1.0) {
       if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
       if (identity?.device) void devicesOut().ask(whose);
-      const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
       session2 = s;
       if (!offsetApplied) {
         offsetApplied = true;
@@ -61582,6 +61588,9 @@ if (fuv.x <= 1.0) {
       },
       get roomName() {
         return roomName;
+      },
+      get roomPrivate() {
+        return !!roomName && !roomOpen;
       },
       get micOn() {
         return !!micTrack;
@@ -69085,6 +69094,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/room-controls.ts
+  function openLobbyOf(sessionName, base) {
+    const m = sessionName.match(/^(.*)-(\d+)$/);
+    return m && m[1] === (base ?? "lobby") ? m[2] : null;
+  }
   function roomNameFromHash(hash) {
     for (const part of hash.replace(/^#/, "").split("&")) {
       if (part.startsWith("room=")) {
@@ -69128,7 +69141,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const who2 = lost && s.status !== "no-relays" ? `${reached}, and ${lost === 1 ? "1 person" : `${lost} people`} couldn't be reached` : reached;
       const thin = thinRelays && s.status !== "no-relays" && s.relays.length >= 2 && s.relayCount < 2 ? ` ${relaysWords(s)}` : "";
       const as = s.self.guest ? "" : ` You are here as ${s.self.name}.`;
-      return `${presence3.roomName ? "Private room" : s.name.startsWith("lobby-") ? `Open room, ${s.name.replace(/^lobby-/, "Lobby ")}` : "Open room"}: ${who2}.${thin}${as}${presence3.micOn ? " Your microphone is on." : ""}${presence3.musicOn ? ` Your music is offered to people near you: ${presence3.musicListeners === 0 ? "nobody is hearing it" : presence3.musicListeners === 1 ? "1 person is hearing it" : `${presence3.musicListeners} people are hearing it`}.` : ""}${presence3.screenOn ? ` You are sharing your screen: ${presence3.screenViewers === 0 ? "nobody is watching" : presence3.screenViewers === 1 ? "1 person is watching" : `${presence3.screenViewers} people are watching`}.` : ""}`;
+      const lobby = presence3.roomPrivate ? null : openLobbyOf(s.name, presence3.roomName);
+      return `${presence3.roomPrivate ? "Private room" : lobby ? `Open room, Lobby ${lobby}` : "Open room"}: ${who2}.${thin}${as}${presence3.micOn ? " Your microphone is on." : ""}${presence3.musicOn ? ` Your music is offered to people near you: ${presence3.musicListeners === 0 ? "nobody is hearing it" : presence3.musicListeners === 1 ? "1 person is hearing it" : `${presence3.musicListeners} people are hearing it`}.` : ""}${presence3.screenOn ? ` You are sharing your screen: ${presence3.screenViewers === 0 ? "nobody is watching" : presence3.screenViewers === 1 ? "1 person is watching" : `${presence3.screenViewers} people are watching`}.` : ""}`;
     };
     const askSigner = askWorldSigner(controls2, { presenting: () => !!opts.presenting?.() });
     const signedInHere = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner().pubkey : null;
@@ -69234,7 +69248,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const refresh = () => {
       const s = presence3.session;
       opts.onState?.(
-        s ? { name: s.name, private: !!presence3.roomName, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence3.micOn, screen: presence3.screenOn, music: presence3.musicOn, musicListeners: presence3.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching3.keys()] } : null
+        s ? { name: s.name, private: presence3.roomPrivate, status: s.status, self: s.self.pubkey, members: s.members.map((m) => m.pubkey), relays: s.relayCount, mic: presence3.micOn, screen: presence3.screenOn, music: presence3.musicOn, musicListeners: presence3.musicListeners, sharing: s.members.filter((m) => m.sharing).map((m) => m.pubkey), watching: [...watching3.keys()] } : null
       );
       controls2.addSection({ id: "room", label: "Room", icon: "room", note: status });
       tendChat();
@@ -69590,7 +69604,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (how === "said" && s.members.length === 0) controls2.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
           return null;
         },
-        { title: presence3.roomName ? "Private room chat" : "Room chat" }
+        { title: presence3.roomPrivate ? "Private room chat" : "Room chat" }
       );
       chatStops.push(
         s.on("said", (m, line3) => {
@@ -69711,10 +69725,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       turning = busy = true;
       const mic = presence3.micOn;
       const name = presence3.roomName;
+      const open3 = !!name && !presence3.roomPrivate;
       for (const key of [...watching3.keys()]) stopWatching(key);
       presence3.leave();
       try {
-        await presence3.join(name);
+        await presence3.join(name, open3 ? { open: open3 } : {});
         if (mic) await microphone();
         tell2(presence3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence3.session?.self.name} now.`);
       } catch {
@@ -69923,10 +69938,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         id: "room-invite",
         section: "room",
         icon: "link",
-        label: () => presence3.roomName ? "Copy invite link" : "Make a private room",
+        label: () => presence3.roomPrivate ? "Copy invite link" : "Make a private room",
         hidden: () => !presence3.session,
         act: async () => {
-          if (!presence3.roomName) {
+          if (!presence3.roomPrivate) {
             const bytes = crypto.getRandomValues(new Uint8Array(9));
             const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
             history.replaceState(history.state, "", `${location.pathname}${location.search}#room=${code}`);
@@ -69984,7 +69999,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh,
       following,
       messaging,
-      travelling: () => ({ joined: !!presence3.session && !presence3.roomName, mic: !!presence3.session && !presence3.roomName && presence3.micOn, blocked: presence3.newlyBlocked() })
+      // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
+      // room doesn't: its people are not the next place's.
+      travelling: () => ({ joined: !!presence3.session && !presence3.roomPrivate, mic: !!presence3.session && !presence3.roomPrivate && presence3.micOn, blocked: presence3.newlyBlocked() })
     };
   }
   function carriedOver(arrived3, kept2) {

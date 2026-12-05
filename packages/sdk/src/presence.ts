@@ -266,14 +266,19 @@ export interface Presence {
   readonly session: RoomSession | null;
   /** Whether the visitor is in a headset now. */
   readonly presenting: boolean;
-  /** The private room's name, or null in a world's open room. */
+  /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
   readonly roomName: string | null;
+  /**
+   * Whether the room is private: joined by a name that is its invitation (`#room=`), not the world's open room and not
+   * an open room by name (`join(name, { open: true })`). A private room doesn't travel through doors.
+   */
+  readonly roomPrivate: boolean;
   readonly micOn: boolean;
   /**
    * Join the room. Refused, with plain words in the error, where the world's rules would keep this visitor out of
    * it: a guest in a world whose rooms show only named people, or someone the world's owner keeps out.
    */
-  join(name: string | null): Promise<void>;
+  join(name: string | null, options?: { open?: boolean }): Promise<void>;
   /** The world's rules for its rooms have changed (its gate read a newer list): the room here takes them at once. */
   rulesChanged(): void;
   leave(): void;
@@ -780,6 +785,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const goneFns = new Set<(pubkey: string, at: THREE.Vector3 | null) => void>();
   let quitting = false;
   let roomName: string | null = null;
+  /** Whether the room joined by name is open to everyone in the place (Cyberspace's), not a private one. */
+  let roomOpen = false;
   let sendTimer: ReturnType<typeof setInterval> | undefined;
   let micTrack: MediaStreamTrack | null = null;
   let offsetApplied = false;
@@ -1789,9 +1796,10 @@ export function createPresence(d: PresenceOptions): Presence {
     changed();
   };
 
-  const join = async (name: string | null) => {
+  const join = async (name: string | null, options: { open?: boolean } = {}) => {
     leave();
     roomName = name;
+    roomOpen = !!name && options.open === true;
     void listener.context.resume();
     // Joined without a press (kept from the last world, or through a refresh), a browser holds sound back until the
     // visitor touches the page. So the first touch lets the others be heard.
@@ -1827,7 +1835,7 @@ export function createPresence(d: PresenceOptions): Presence {
     // Going by a headset's pass: their own identity's list of devices signed out is read now and then, as everyone
     // else's is when they meet them; a device signed out is a guest here from the next look (`arrival.identity`).
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
     session = s;
     if (!offsetApplied) {
       offsetApplied = true;
@@ -1987,6 +1995,9 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     get roomName() {
       return roomName;
+    },
+    get roomPrivate() {
+      return !!roomName && !roomOpen;
     },
     get micOn() {
       return !!micTrack;
