@@ -10,3 +10,6 @@ export * from "./music-sing.js";
 export * from "./music-idle.js";
 export * from "./music-hands.js";
 export { Captions, captionAt, captionedPerformer, captionLines, captionStrength, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";
+export * from "./music-keep.js";
+export { makeSingerParts, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakeProgress } from "./music-make-parts.js";
+export { makeInstrumentParts, toMono, type MakeInstrumentsFrom } from "./music-make-instruments.js";
