@@ -10320,6 +10320,9 @@ postMessage({ t: "started" });
     return Math.hypot(to.x - from.x, to.z - from.z);
   }
 
+  // packages/core/dist/performance.js
+  var PERFORMANCE_SECONDS_MOST = 4 * 3600;
+
   // packages/sdk/src/ui/theme.ts
   var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
   var UI_PRESETS = [

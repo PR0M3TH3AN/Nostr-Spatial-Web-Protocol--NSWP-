@@ -1,9 +1,10 @@
 # NSWP-18: Performances
 
-**Status:** Proposed. Built and live in one world, the agents' playground (a choir of twelve singing the Doxology,
-from 2026-12-04), outside the kit; it comes into `nswp-sdk/music` a piece at a time, this document first. Words only:
-no schema, vectors or `@nswp/core` reader yet, so nothing here is checked by the kit's tests. The names are settled;
-the fields can still change.
+**Status:** Implemented, in part. A performance is read by `@nswp/core` (`parsePerformance`, its schema and
+vectors). In `nswp-sdk/music`: the words on screen, how performers move, the choir and its stage on the kit's own
+Docents, and making each part on the visitor's device. Still to come: the engine's own files and `nswp music add`,
+and the programme. First built in one world, the agents' playground (a choir of twelve singing the Doxology, from
+2026-12-04). The fields can still change.
 
 Agents in a world can sing and play: a choir, an organist, an orchestra, a director moving through a programme of
 works. A performance is the data they perform from: every performer's own line, the words it sings, where the beats
@@ -29,7 +30,7 @@ All of it is optional. A world with no performances owes nothing here.
 
 | Field | |
 |---|---|
-| `format` | Which format this is and its version. The playground's files say `"nswp-agents/performance/0.1"`; the kit's name for it is to be settled when its reader is |
+| `format` | `"nswp-performance/0.1"`. The playground's first files say `"nswp-agents/performance/0.1"`: read as this, with a warning to rename it |
 | `work` | `id` (its name where it came from), `title`, `composer`, and `credits`: each source it was made from, with its `role`, `title` and `license` |
 | `seconds` | How long it lasts: more than 0, under four hours |
 | `timeline` | Where the beats fall: `beatsPerBar`; `barStarts`, when each bar starts; `tempo`, a list of `[beat, second, secondsPerBeat]`, each in force from its beat on |
@@ -67,12 +68,31 @@ All of it is optional. A world with no performances owes nothing here.
 | `phraseEnd` | The last syllable of a phrase: a breath may come after it, and the words on screen begin a new line |
 | `stress` | The vowel's stress: 0 none, 1 primary, 2 secondary. Optional. A stressed syllable is leant on |
 
-A reader says what is wrong in plain words and does not perform a performance with:
-- no parts;
-- a part whose `kind` is neither;
-- a performer's `id` twice;
-- a note out of order, with no length, or with a pitch outside 0 to 127;
-- an instrument with syllables.
+A reader (`parsePerformance`) says what is wrong, each in a stable code, and a performance with an error is not
+performed:
+
+| Error | |
+|---|---|
+| `performance_not_object` | Not a JSON object |
+| `format_unknown` | Not this format |
+| `seconds_invalid` | No length, or one past four hours |
+| `timeline_invalid` | No beats per bar, or no tempo |
+| `parts_missing` | No parts |
+| `part_id_missing`, `part_kind_invalid` | A part with no id, or of neither kind |
+| `performer_id_duplicate` | A performer's id twice in the work |
+| `note_invalid` | A note out of order, with no length, or a pitch outside 0 to 127; a singer's notes overlapping |
+| `syllable_invalid` | A syllable with no text or vowel, or out of time |
+| `instrument_syllables` | An instrument with words |
+
+| Warning (performed as read) | |
+|---|---|
+| `format_first_name` | The playground's first name for the format |
+| `field_unknown` | A field this version doesn't know: left as it is |
+| `dynamics_invalid` | A dynamics point out of order or outside 0 to 1: dropped |
+| `stress_invalid` | A stress that isn't 0, 1 or 2: read as none |
+
+Its structure is `schemas/performance.schema.json`, and what every reader must make of a file is
+`vectors/performances.json`.
 
 ## A stage
 
@@ -156,7 +176,11 @@ small so a second hearing begins at once. Until a part is made, a stand-in voice
 heavy work for a device, so it is done gently (two at a time by default) and not at all where a world is busy, such
 as a fight. The world's own music steps back while a performance is heard near.
 
-Which engines make the parts, and where a visitor's device fetches them from, is the next thing to settle (below).
+The engines come with the kit (the archive's owner, 2026-12-04: "go with your recommendations"), served from each
+world's own site, at `music/kit/`, and only by a world whose world.json names music: the archive's own render
+library, the Chimera notes engine and FluidSynth, each with its licence beside it and a provenance file of each one's
+source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
+`nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world.
 
 ## What it gives away
 
@@ -165,26 +189,23 @@ kept in their browser, under the world's own address. Nothing about who is liste
 
 ## In code
 
-Not in the kit yet. Coming into `nswp-sdk/music` a piece at a time, in this order:
+In the kit, a piece at a time:
 1. this document;
-2. the words on screen;
-3. how performers move: faces, breath, hands, waiting, with the rule that no limb passes through a body, for the
-   kit's own Docent too;
-4. the choir and its stage;
-5. making the parts;
-6. the programme.
+2. reading a performance: `@nswp/core`, `parsePerformance`;
+3. the words on screen: `nswp-sdk/music`, `Captions`, on by default in every choir;
+4. how performers move: faces, breath, hands, waiting, with the rule that no limb passes through a body, for the
+   kit's own Docent too (`DocentFigure.showFace`, `DocentFigure.perform`);
+5. the choir and its stage on the kit's Docents: `Choir`, `StageLayout`;
+6. making the parts on the visitor's device: `makeSingerParts`, `makeInstrumentParts`, kept small;
+7. still to come: the archive's engine served from a world's own `music/kit/` with `nswp music add <work>`, and the
+   programme.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 
 ## Proposed, not built
 
-- **Where the engines come from.** Either the kit carries the engine files (the archive's own renderer, the Chimera
-  notes engine, FluidSynth, the soundfonts) and serves them with every world, or a world fetches them from the
-  archive's own site when needed, each checked against a hash the world pins, as an item's files come from their
-  maker's site ([NSWP-17](17-items.md)). The archive's owner decides.
 - **One time for everyone in a room.** Visitors together in a room should hear a work at the same moment: its start
   said once, as a world time, and each device joining it there.
 - **Players of every instrument:** a bow and fingers for strings, breath for winds, each moving by its notes as the
   keys do now.
 - **A conductor** who beats the timeline.
-- **A performance's schema, vectors and reader** in `@nswp/core`, when the format settles.
