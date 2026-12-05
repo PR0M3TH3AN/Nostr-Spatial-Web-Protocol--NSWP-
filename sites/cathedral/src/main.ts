@@ -399,6 +399,10 @@ void startWorld({
         hall.box([long, 0.07, 0.5], [x, 0.45, z], { shade: 1.15 });
         hall.box([long, 0.45, 0.07], [x, 0.675, z + 0.27], { shade: 1.05 });
         for (const end of [-1, 1]) hall.box([0.07, 0.45, 0.5], [x + (end * (long - 0.07)) / 2, 0.225, z], dark);
+        // Its back and its ends are solid (the kit's, docs/plans/seats.md); its seat is not yet, since stopping on a
+        // cushion is how a seat is taken until the kit has seats (part 3).
+        kit.solid({ at: [x, z + 0.27], w: long, d: 0.07, facing: 0, height: 0.9 });
+        for (const end of [-1, 1]) kit.solid({ at: [x + (end * (long - 0.07)) / 2, z], w: 0.07, d: 0.5, facing: 0, height: 0.45 });
         // A cushion for every seat, dimly lit: any of them may be sat on.
         for (let j = 0; j < SEATS; j++) {
           const sx = side * (PEWS.from + ((j + 0.5) * long) / SEATS);
@@ -547,22 +551,12 @@ void startWorld({
     let front = false;
     let stillSince = 0;
     const was = new THREE.Vector3();
-    /** The pew's back, and its ends: a seat itself may be stood on, which is how it is taken. */
-    const inPew = (x: number, z: number): boolean => {
-      const ax = Math.abs(x);
-      if (ax < PEWS.from - 0.25 || ax > PEWS.to + 0.25) return false;
-      const row = Math.round((PEWS.first + 0.3 - z) / PEWS.apart);
-      if (row < 0 || row >= PEWS.rows) return false;
-      const rz = PEWS.first - row * PEWS.apart;
-      return z > rz + 0.08 && z < rz + 0.56;
-    };
     return {
       canStand: (x, z) => {
         // Inside the walls and nowhere else: the door is shut.
         if (!(Math.abs(x) < HALL.x - 0.95 && Math.abs(z) < HALL.z - 0.6)) return false;
-        // Not in a tree, a pew's back, the risers or the conductor's stand.
+        // Not in a tree, the risers or the conductor's stand. (The pews are the kit's solid things, above.)
         if (trees.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < 1.05)) return false;
-        if (inPew(x, z)) return false;
         if (z < STAGE.front + 0.3 && Math.abs(x) < STAGE.wide / 2 + 1.4) return false;
         if (Math.abs(x) < 0.85 && Math.abs(z - (STAGE.pit + 0.9)) < 0.85) return false;
         return true;

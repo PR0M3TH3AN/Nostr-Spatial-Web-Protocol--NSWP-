@@ -10,7 +10,7 @@ import {
 import { startWorld } from "../../shared/world.js";
 
 
-type Exhibit = [name: string, about: string, make: (b: MeshBuilder, soft: THREE.Color) => void, glow?: [number, number]];
+type Exhibit = [name: string, about: string, make: (b: MeshBuilder, soft: THREE.Color) => unknown, glow?: [number, number]];
 
 // Down the left: the ready-made parts. Down the right: the four ways of making a shape.
 const parts: Exhibit[] = [
@@ -64,7 +64,9 @@ void startWorld({
         stand(x, z, 1.05);
         // Each part faces the aisle.
         shop.at([x, 0.1, z], x < 0 ? 90 : -90);
-        make(shop, kit.soft);
+        const made = make(shop, kit.soft);
+        // The bench on show is a bench: solid, as every bench is (docs/plans/seats.md).
+        if (name === "addBench") kit.solid((made as ReturnType<typeof addBench>).footprint);
         if (glow) kit.halo([x + glow[0], 0.1 + glow[1], z], 1.3);
         kit.sign(name, about, [x * 0.5, 0.62, z + 0.75], 1.3);
       });

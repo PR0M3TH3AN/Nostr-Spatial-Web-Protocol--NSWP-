@@ -43,8 +43,9 @@ void startWorld({
       kit.halo([x, 1.64, z], 1.1);
     }
     // Seats facing the sky.
-    addBench(terrace.at([-2.6, 0, 1.6], 172), kit.soft);
-    addBench(terrace.at([2.6, 0, 1.6], -172), kit.soft);
+    // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
+    kit.solid(addBench(terrace.at([-2.6, 0, 1.6], 172), kit.soft).footprint);
+    kit.solid(addBench(terrace.at([2.6, 0, 1.6], -172), kit.soft).footprint);
     kit.sign("The lines between the stars", "They are drawn like a map of a network. Each point is a relay, and each light moving along a line is a message on its way.", [3.4, 1.5, -0.2], 2);
 
     // The orrery: a stand, three great hoops turning round a light, and three small bodies in orbit.
