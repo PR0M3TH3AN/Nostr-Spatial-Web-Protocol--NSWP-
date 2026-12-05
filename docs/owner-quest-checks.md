@@ -971,3 +971,23 @@ The Cathedral at https://cathedral.bitblocks.network/ (also in Cyberspace's Feed
 - **Look for:** your view where it should be for sitting; the five-second ring of the hall when you or others speak
   (the hall's own echo); snow outside the windows.
 - **Say back:** the view, the sound, and anything that feels wrong for a hall made for a choir.
+
+## 49. Does your voice come back? The echo check (fifteen minutes; on this laptop and your Quest, any time)
+
+Before the microphone is handed from the portal's own page to the worlds in it on a Quest (one press, no reload),
+one thing only your headset can tell: whether a person talking to you hears their own voice come back, a moment late,
+through your Quest's speakers. The pages are a trial's, served only by this laptop, never deployed
+(docs/plans/the-microphone-is-the-clients.md). Tried both ways on this machine; the echo itself only the Quest can say.
+
+1. On the laptop, in NSWP: `node scripts/echo-check.mjs`, then `npm run build`, then
+   `npm run serve:local -- --lan --https`. It prints the Gallery's address.
+2. On the Quest, open that address with `/trial-pages/echo-check/` after it (accept the certificate warning the first
+   time). Press **Handed**, allow the microphone, and keep the Quest's speakers on.
+3. On the laptop, with headphones, open the address with `/trial-pages/echo-check/talk.html`, type the four numbers,
+   press Start and allow the microphone. Talk for a minute: does your own voice come back, a moment late?
+4. Reload the Quest's page, press **Its own**, and do step 3 again with the new numbers.
+5. **Say back:** Handed, echo yes or no; Its own, echo yes or no.
+
+What the answers decide: if Handed echoes where Its own doesn't, handing the sound can't be the design on a Quest and
+the one reload after the first press stays. If neither echoes, handing it is the design (the kit about three days,
+BitPortal about one), and the reload goes.
