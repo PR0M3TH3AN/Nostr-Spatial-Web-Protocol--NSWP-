@@ -6,7 +6,8 @@
   astetic."
 - **Who:** BitPortal (Cyberspace is its own scene). If the glowing wall is a piece any world could use, it comes to the
   kit afterwards, as the doors did.
-- **State:** asked; handed to BitPortal the same day, after its doors PR (390) went live.
+- **State:** live in Cyberspace (BitPortal 391, 2026-12-05). Seeing it, the owner said, word for word: "Keep the tint"
+  (a wall seen at an angle tints the far doors, never covers them). Next: the kit's own `createGlowWalls`, below.
 
 ## What it is, from the visitor's side
 
@@ -23,3 +24,12 @@
   view, as the water doors' was.
 - Under reduced motion, stand still (the traces stop; the glow stays).
 - Never sit in front of a door, the search panel or a person, and never be mistaken for something to press.
+
+## In the kit, for every world (asked of the builder, 2026-12-05)
+
+`createGlowWalls`, from BitPortal's `src/walk/cyberspace-walls.ts` (452ff27): wall segments or runs (a length may be a
+function, read a few times a second); a door hall's `walls: true` standing its own behind its doors and following its
+end arch; the look as built (floor line fading up, traces in lanes, faint level lines, distance fade; colour, height and
+density as options); traces still under reduced motion, the glow kept; light only (never pointed at, pressed or stood
+on); its frame cost measured; its docs saying a wall seen at an angle tints what is beyond, never covers it. In the
+builder's queue after the template's sitting catch-up. BitPortal then takes it from the kit and drops its own.
