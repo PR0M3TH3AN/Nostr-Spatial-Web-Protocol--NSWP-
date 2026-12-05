@@ -9,6 +9,7 @@
 - **State:** asked. It waits behind the door pictures' live fault of the same day (below), which is BitPortal's and
   the builder's first.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (`arriving`, `again()`, `endWords`).
+  **Built 2026-12-04, the kit's half:** `createDoorHall({ arriving: true, endWords })`, `hall.again()` and `info().settled` (doors-come-to-be-seen PR 3). BitPortal builds its search hall on them.
 
 ## Wanted
 

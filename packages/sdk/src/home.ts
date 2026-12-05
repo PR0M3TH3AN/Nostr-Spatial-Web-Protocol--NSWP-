@@ -85,7 +85,7 @@ export interface PortalGate {
    * keeps pictures to show again (a hall of doors keeps the last few by their hash). A window taken out of the doorway
    * (`removeFromParent`) is the caller's to dispose; the doorway forgets it at its next `showThrough`.
    */
-  showThrough(pano: THREE.Texture, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion"> & { keepPicture?: boolean }): THREE.Mesh;
+  showThrough(pano: THREE.Texture | null, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion" | "field"> & { keepPicture?: boolean }): THREE.Mesh;
   update(t: number, dt: number): void;
   /**
    * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
@@ -403,7 +403,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
         for (const u of Object.values(material.uniforms ?? {}))
-          if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask && !(w.userData.keepPicture && (u as { value: THREE.Texture }).value === material.uniforms.pano?.value)) (u as { value: THREE.Texture }).value.dispose();
+          if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask && !(u as { value: THREE.Texture }).value.userData.shared && !(w.userData.keepPicture && (u as { value: THREE.Texture }).value === material.uniforms.pano?.value)) (u as { value: THREE.Texture }).value.dispose();
         material.dispose();
       }
       windows.length = 0;

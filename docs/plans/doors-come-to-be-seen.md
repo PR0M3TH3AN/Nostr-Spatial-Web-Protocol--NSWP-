@@ -215,7 +215,7 @@ Each its own PR, one at a time, after kit 0.134.0's release and ask 3's PR:
    knowing it; our sites' own preview build making the soft file from the same capture. The PR says what an older
    reader does: it drops a preview of a type it doesn't know, with a warning, and keeps the rest (section 1), so an
    announcement naming both reads in an older kit as one naming the full picture alone. About three quarters of a day.
-3. **The hall's arriving and the window water-first** (section 5a): `arriving`, `again()`, `info()`'s `arriving`,
+3. **Built (the PR that marks this):** **The hall's arriving and the window water-first** (section 5a): `arriving`, `again()`, `info()`'s `arriving`,
    `end` and `settled`, `endWords`, and the window's water over the world's own colour from the first frame, a picture
    fading up under it. Trials at a desk, on an upright phone and in the made-up headset. About a day and a half.
 4. **Soft pictures on every door, and the switch** (sections 3, 6, 7 and 7a): every standing door soft, `sharpen`,

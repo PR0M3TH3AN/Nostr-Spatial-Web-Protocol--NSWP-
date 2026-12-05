@@ -476,7 +476,25 @@ scene.add(hall.group);
   `loadPicture` takes the same names, and still follows redirects.
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
-  for now". Those words are the kit's. Yours are a door's `label` and `why`.
+  for now". Those words are the kit's. Yours are a door's `label` and `why`,
+  and, over the end arch, `endWords(doors)`: your words ("Search above" over
+  a search hall nobody has searched yet), `null` for no sign, or `undefined`
+  for the kit's own.
+- **Every doorway is water from its first frame,** over the door's own
+  colour, and its picture fades up under the same water when it comes
+  (`setPortalPicture`, `PORTAL_PICTURE_FADE_S`). A window made with no
+  picture (`createPortalWindow(geometry, null, { field })`) is that water
+  alone.
+- **Doors that arrive** (`arriving: true`): a page's doors appear nearest
+  first, each drawing up from the floor and settling a little after the one
+  before (`HALL_ARRIVING`), and the end arch travels back to the end of what
+  stands over the same time. A door is among `hall.gates()` (pressable,
+  walked into, in the menu) only once it has settled. `hall.again()` starts
+  over in the same hall: what stands leaves backwards, the arch comes back
+  toward the mouth, and your feeder is asked for its first page again. The
+  floor never moves out from under the visitor. With the visitor's Motion
+  off, all of it is in place at once. `hall.info()` says `arriving`,
+  `end: { at, to }` and `settled`, which a trial waits for.
 - Doors come and go. A page takes them with `followHall(hall, { add,
   drop, travel, controls, section })`: told of each doorway as it stands
   and before it goes, for walking into and aiming at, with the hall's
