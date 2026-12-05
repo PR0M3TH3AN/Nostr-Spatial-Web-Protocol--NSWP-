@@ -57,6 +57,9 @@ export const ICONS = {
   tip: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z",
   // An envelope: a world that is by invitation (the eighth thing a door shows).
   invite: "M4 6h16v12H4ZM4 7l8 6 8-6",
+  /** A seat seen from the side, and someone getting up from one (docs/plans/seats.md, part 3). */
+  sit: "M7 3v10h10v8M7 13v8M7 9h9",
+  stand: "M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 9v7M9 21l3-5 3 5M8 12h8",
   coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM14.6 9.6c-.5-1-1.4-1.6-2.6-1.6-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.1-.6-2.6-1.6M12 6.5V8M12 16v1.5",
 } as const;
 

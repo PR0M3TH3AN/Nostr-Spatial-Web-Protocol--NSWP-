@@ -175,7 +175,9 @@ so the first singing part's are shown unless a world names another.
 Each part's sound is made on the visitor's device from the score, by the engines its source names, and kept there
 small so a second hearing begins at once. Until a part is made, a stand-in voice sings its line. Making parts is
 heavy work for a device, so it is done gently (two at a time by default) and not at all where a world is busy, such
-as a fight. The world's own music steps back while a performance is heard near.
+as a fight. One voice of each section is made first (S1 A1 T1 B1, then S2 A2 …), so the first whole chord is the
+choir's own soonest: for the Doxology on one laptop, at 120 s, where all the sopranos first took 303 s. The world's
+own music steps back while a performance is heard near.
 
 The engines come with the kit (the archive's owner, 2026-12-04: "go with your recommendations"), served from each
 world's own site, at `music/kit/`, and only by a world whose world.json names music (`"music": ["<work>", …]`, the

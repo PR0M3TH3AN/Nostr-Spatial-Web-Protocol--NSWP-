@@ -197,7 +197,7 @@ const solids = createSolids();
 const seats = createSeats();
 const bench = addBench(builder.at([4.4, 0, 4.4], -90), soft); // { footprint, seat }
 solids.add(bench.footprint);
-seats.add(bench.seat);                       // a seat for two, kept as data until sitting comes
+seats.add(bench.seat);                       // a seat for two: where one may sit
 solids.add({ at: [0, -3], w: 2, d: 0.6, facing: 0, height: 1.1 }); // a pew of your own
 const canStand = (x, z) => insideMyWorld(x, z) && !solids.blocks(x, z);
 const input = createXrInput({ /* … */ canStand, canFlyThrough: (x, z, y) => insideMyWorld(x, z) && !solids.blocks(x, z, { y, pad: 0 }) });
@@ -209,6 +209,30 @@ toward +z, 90 toward +x) and its height, the agents' playground's own words.
 `blocks` keeps a person's width (`BODY_RADIUS`, 0.2 m) off each thing; given a
 height, only what is taller blocks, so a thrown ball goes over a bench. In our
 worlds' page it is `kit.solid(footprint)` and `kit.seat(seat)`.
+
+**Sitting** (docs/plans/seats.md, part 3): in our worlds' page, `kit.seat(seat, {
+says, onSit, onStand })` is one press to take, in every way of playing:
+
+- A click, a tap or a headset's trigger on the seat, or its row on the bar
+  while a free one is within `SEAT_NEAR_M` (3 m): "Sit down", or your own
+  `says` ("Sit on the bench", "Sit in the third pew"), for the keys and a
+  screen reader too.
+- From afar they are walked to its front, from its sitting side only (round
+  its nearer end from behind, never through it: `routeTo`); in a headset, a
+  jump there. Then the view fades and they are on the nearest free place,
+  facing out. A place someone's head is within `SEAT_TAKEN_M` of is taken: the
+  next one along is offered, and a seat with none free says "Someone is
+  sitting there".
+- Seated at a desk or on a phone, the view is a crouch's lower (0.45 m); in a
+  headset it is their own head's. Everyone in the room sees them seated on the
+  seat, at its height (their size says `sitting`; each page draws a seated
+  Docent on a seat of its own world's, with no small seat of its own).
+- "Stand up" leads the bar while seated; any walk stands them too (a key, a
+  stick, a tap or a step on the floor, or walking off it in their own room
+  in a headset). They stand just in front of it, facing as they sat.
+- `onSit` and `onStand` are told as they do: a pew that starts the choir.
+  The pieces of it are `seating.ts` in `nswp-sdk/home` (`placesOf`,
+  `freePlace`, `routeTo`, `frontOf`).
 
 | A visitor does this | And this happens |
 |---|---|

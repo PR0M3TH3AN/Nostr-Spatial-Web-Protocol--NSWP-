@@ -15,6 +15,6 @@ export { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.j
 export { Choir, LONG_REST, performerLook, SATB_LAYOUT, type StageLayout } from "./music-choir.js";
 export { CAPTION_BOX, Captions, captionAt, captionedPerformer, captionLines, captionStrength, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";
 export * from "./music-keep.js";
-export { makeSingerParts, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakeProgress } from "./music-make-parts.js";
+export { inOrder, makeSingerParts, sectionsFirst, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakeProgress } from "./music-make-parts.js";
 export { makeInstrumentParts, toMono, type MakeInstrumentsFrom } from "./music-make-instruments.js";
 export { hostProgramme, HOST_LINES, MUSIC_CALLS, MUSIC_EVENTS, ProgrammeRunner, type MusicEvent, type MusicEventName, type Programme, type ProgrammeHost } from "./music-programme.js";
