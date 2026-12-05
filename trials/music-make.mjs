@@ -7,6 +7,9 @@
 //
 //   npm run build && npm run trial -- trials/music-make.mjs <a folder holding the work's four files> [work id]
 //
+// With CHORD=1 it waits instead for the first whole chord, a part of every section of the choir, and says when that
+// came and in what order the parts were made (one voice of each section first: S1 A1 T1 B1 S2 …).
+//
 // The work's files come from a folder (`nswp music add --from`), so the trial fetches nothing: a builder's copy of a
 // work of the Thesaurus Musicae Sacrae, which stays on their machine and is not part of the kit.
 import { execFileSync } from "node:child_process";
@@ -20,6 +23,9 @@ const FROM = process.argv[2];
 const WORK = process.argv[3] ?? "hymns-doxology-old-hundredth";
 if (!FROM || !existsSync(join(FROM, "data.json"))) throw new Error("Name a folder holding the work's four files (work.json, timeline.json, render.json, data.json).");
 const PAGE = "https://music.test";
+const CHORD = process.env.CHORD === "1";
+/** The choir's sections, as the work's render.json lists them (S, A, T, B). */
+const SECTIONS = (JSON.parse(readFileSync(join(FROM, "render.json"), "utf8")).choir?.parts ?? []).map((p) => ({ id: p.id, singers: p.singers.map((x) => x.id) }));
 const DIST = join(NSWP, "sites", "grove", "dist");
 const CLI = join(NSWP, "packages", "cli", "dist", "nswp.mjs");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm" };
@@ -100,9 +106,27 @@ try {
   await page.goto(`${PAGE}/`);
   await page.waitForFunction(() => document.title === "ready", null, { timeout: 60000 });
   await page.evaluate((w) => window.makeTrial.begin(w), WORK);
-  // The first parts: a singer takes most of a minute with the page's own workers, two at once.
-  await page.waitForFunction(() => window.makeTrial.state().parts.length >= 2 || window.makeTrial.state().failed, null, { timeout: 6 * 60 * 1000 }).catch(() => {});
+  // The first parts: a singer takes most of a minute with the page's own workers, two at once. Or, with CHORD=1, the
+  // first whole chord: a part of every section.
+  await page
+    .waitForFunction(
+      (sections) => {
+        const s = window.makeTrial.state();
+        if (s.failed) return true;
+        if (!sections) return s.parts.length >= 2;
+        return sections.every((sec) => s.parts.some((p) => sec.includes(p.id)));
+      },
+      CHORD ? SECTIONS.map((x) => x.singers) : null,
+      { timeout: 9 * 60 * 1000 },
+    )
+    .catch(() => {});
   const s = await page.evaluate(() => window.makeTrial.state());
+  if (CHORD) {
+    const whole = SECTIONS.every((sec) => s.parts.some((p) => sec.singers.includes(p.id)));
+    check("a whole chord: a part of every section made", whole, s.parts);
+    results.chord = { seconds: whole ? Math.max(...SECTIONS.map((sec) => Math.min(...s.parts.filter((p) => sec.singers.includes(p.id)).map((p) => p.at)))) : null, made: s.parts.map((p) => `${p.id}@${p.at}s`).join(" ") };
+    console.log(`first whole chord at ${results.chord.seconds} s: ${results.chord.made}`);
+  }
   console.log(`made ${s.parts.length} part(s) in ${s.seconds} s of ${s.progress?.total ?? "?"}: ${JSON.stringify(s.parts)}`);
   check("no part failed to be made", !s.failed, s.failed);
   check("parts made on this device from music/kit/", s.parts.length >= 1, s);

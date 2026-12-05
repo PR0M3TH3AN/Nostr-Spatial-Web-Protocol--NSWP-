@@ -77,7 +77,9 @@ export async function makeSingerParts(
   const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
   const ids = r.choirParts.map((p) => p.id);
   const ctx = r._ctx(undefined, ids);
-  const singers = r.choirParts.flatMap((p) => p.singerList.map((s) => ({ s, voice: p.voice })));
+  // One voice of each section first, so a whole chord is the choir's own soonest (the Worlds session: "a whole real
+  // chord sounds better than real sopranos over buzzing lower parts").
+  const singers = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
   const threads = (globalThis.navigator?.hardwareConcurrency as number | undefined) ?? 2;
   const budget = (): number => {
     const asked = typeof from.workers === "function" ? from.workers() : (from.workers ?? WORKERS_DEFAULT);
@@ -104,42 +106,83 @@ export async function makeSingerParts(
 
   const mod = await r._chimeraModule();
   const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
-  /** Each singer begins only when the budget has room for it; a budget of 0 holds every one not yet begun. */
-  let running = 0;
-  const room = async () => {
-    while (running >= budget()) await new Promise((ok) => setTimeout(ok, 500));
-    running++;
-  };
   try {
-    await Promise.all(
-      todo.map(async ({ s, voice }) => {
-        await room();
-        try {
-        const inp = await r._input(s);
-        const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
-        const res = await workerPool.run("chimera", (wm) => {
-          const msg: Record<string, unknown> = { jsonText, voice };
-          if (!wm.module) {
-            msg.module = mod;
-            wm.module = true;
-          }
-          return { msg };
-        });
-        onPart(s.id, res.samples, res.rate);
-        state.made++;
-        tell();
-        const kept = await compress(res.samples, res.rate);
-        const ok = await keep(ctx.K.singer[s.id], kept);
-        state.keptHere &&= ok;
-        if (ok) state.keptBytes += keptBytes(kept);
-        state.codec = kept.codec;
-        tell();
-        } finally {
-          running--;
+    await inOrder(todo, budget, async ({ s, voice }) => {
+      const inp = await r._input(s);
+      const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
+      const res = await workerPool.run("chimera", (wm) => {
+        const msg: Record<string, unknown> = { jsonText, voice };
+        if (!wm.module) {
+          msg.module = mod;
+          wm.module = true;
         }
-      }),
-    );
+        return { msg };
+      });
+      onPart(s.id, res.samples, res.rate);
+      state.made++;
+      tell();
+      const kept = await compress(res.samples, res.rate);
+      const ok = await keep(ctx.K.singer[s.id], kept);
+      state.keptHere &&= ok;
+      if (ok) state.keptBytes += keptBytes(kept);
+      state.codec = kept.codec;
+      tell();
+    });
   } finally {
     workerPool.cancel();
   }
+}
+
+/**
+ * The singers in the order they are made: the first of each section, then the second of each, and so on, the sections
+ * in the work's own order (S1 A1 T1 B1 S2 A2 …). A section with fewer singers is left out of the rounds it has none for.
+ */
+export function sectionsFirst<P extends { singerList: readonly unknown[] }>(parts: readonly P[]): { part: P; singer: P["singerList"][number] }[] {
+  const out: { part: P; singer: P["singerList"][number] }[] = [];
+  const most = Math.max(0, ...parts.map((p) => p.singerList.length));
+  for (let i = 0; i < most; i++) for (const part of parts) if (i < part.singerList.length) out.push({ part, singer: part.singerList[i]! });
+  return out;
+}
+
+/**
+ * Runs `make` on each job, beginning them strictly in the list's order, never more at once than `budget()` says (asked
+ * again as each ends, and every half second while one waits, so a budget that rises lets more begin, and one at 0
+ * holds every job not yet begun). Resolves when all have ended; rejects with the first failure, beginning no more.
+ */
+export function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>): Promise<void> {
+  return new Promise((done, fail) => {
+    let next = 0;
+    let running = 0;
+    let failed = false;
+    let waiting: ReturnType<typeof setTimeout> | null = null;
+    const pump = () => {
+      if (failed) return;
+      while (next < jobs.length && running < budget()) {
+        const job = jobs[next++]!;
+        running++;
+        make(job).then(
+          () => {
+            running--;
+            pump();
+          },
+          (e: unknown) => {
+            failed = true;
+            if (waiting) clearTimeout(waiting);
+            fail(e);
+          },
+        );
+      }
+      if (next >= jobs.length) {
+        if (!running) done();
+        return;
+      }
+      if (!waiting) {
+        waiting = setTimeout(() => {
+          waiting = null;
+          pump();
+        }, 500);
+      }
+    };
+    pump();
+  });
 }
