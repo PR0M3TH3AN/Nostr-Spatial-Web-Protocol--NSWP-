@@ -1,0 +1,243 @@
+{
+  "what": "The Thesaurus Musicae Sacrae's own render library and its engines, served by a world that performs from its own site at music/kit/ (protocol/18-performances.md, \"Where the sound comes from\"). Copied from the agents' playground's checked copy (nswp-agents worlds/playground/music-engine/provenance.json), each file the same bytes as there and as the archive served it.",
+  "site": "https://music.theologyinsights.org",
+  "fetched": "2026-12-04T17:33:02.703Z",
+  "said": [
+    {
+      "when": "2026-12-04",
+      "said": "yes copy whatever files you need",
+      "about": "copying the archive's files"
+    },
+    {
+      "when": "2026-12-04",
+      "said": "go with your recommendations",
+      "about": "the engines carried in the kit and served from each world's own site, his render library under MIT"
+    },
+    {
+      "when": "2026-12-04",
+      "said": "thePR0M3TH3AN",
+      "about": "the copyright holder's name on his render library's MIT licence, asked: \"Whose name should go on your render library's MIT licence: \\\"Thesaurus Musicae Sacrae\\\", \\\"thePR0M3TH3AN\\\", or another name you give me?\""
+    }
+  ],
+  "notIncluded": "The soundfonts (MuseScore General, MIT): a world takes only those its works name, with their licence, by nswp music add.",
+  "files": [
+    {
+      "path": "render/renderer.js",
+      "from": "https://music.theologyinsights.org/assets/render/renderer.js",
+      "bytes": 26459,
+      "sha256": "af30b9d46c6a22f47a20ff4f0ea55c09162c2a2bb37dd6be78f3775973508478",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)",
+      "reaches": [
+        "54: const { Renderer: ScopedRenderer } = await import('./renderer-no9.js');",
+        "154: const w = new Worker(new URL('./mix-worker.js', import.meta.url), { type: 'module' }), pend = new Map(); let seq = 0;"
+      ]
+    },
+    {
+      "path": "render/core.js",
+      "from": "https://music.theologyinsights.org/assets/render/core.js",
+      "bytes": 13723,
+      "sha256": "ab7bdc556cd679ad0eeba67ee18305050e07badc5c4d80dc23bad8567a77ddf3",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/store.js",
+      "from": "https://music.theologyinsights.org/assets/render/store.js",
+      "bytes": 12933,
+      "sha256": "f2054e93ac09a7cc136e0d093e30370254b2ec3454f85f836aa843e5b22dc110",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)",
+      "reaches": [
+        "24: async function zlibNode() { if (zlibMod === undefined) { try { zlibMod = await import('node:zlib'); } catch { zlibMod = null; } } return zlibMod; }",
+        "173: const r = await fetch(href); if (!r.ok) throw new Error(`fetch ${href}: HTTP ${r.status}`);",
+        "179: export async function fetchJson(url) { const r = await fetch(String(url)); if (!r.ok) throw new Error(`fetch ${url}: HTTP ${r.status}`); return r.json(); }",
+        "180: export async function fetchText(url) { const r = await fetch(String(url)); if (!r.ok) throw new Error(`fetch ${url}: HTTP ${r.status}`); return r.text(); }"
+      ]
+    },
+    {
+      "path": "render/data.js",
+      "from": "https://music.theologyinsights.org/assets/render/data.js",
+      "bytes": 2708,
+      "sha256": "184ee4ddfe826192d7aade05ab358d40a9e2a111bf894b20d218270f741a51f0",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/engine-selection.js",
+      "from": "https://music.theologyinsights.org/assets/render/engine-selection.js",
+      "bytes": 927,
+      "sha256": "6cfb3cf83b6a9544eda073ec6195bbb079a6f2da618500710e6986622d2179e3",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/pool.js",
+      "from": "https://music.theologyinsights.org/assets/render/pool.js",
+      "bytes": 2748,
+      "sha256": "cfb005a723e2c7a4ca46276b4a1559d69eb06206ef9e91ba8e9088ab100116de",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)",
+      "reaches": [
+        "13: const worker = new Worker(URLS[kind], { type: 'module' });"
+      ]
+    },
+    {
+      "path": "render/export.js",
+      "from": "https://music.theologyinsights.org/assets/render/export.js",
+      "bytes": 10402,
+      "sha256": "f54a095e96ebdfc47f19c985228d3af91dac4a4fa33e0a3602899960373a76fd",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/renderer-no9.js",
+      "from": "https://music.theologyinsights.org/assets/render/renderer-no9.js",
+      "bytes": 26192,
+      "sha256": "bfeda68b3218d48376bfe497223e492639e1a0e78db26aa986faee6fbe276400",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)",
+      "reaches": [
+        "150: const w = new Worker(new URL('./mix-worker-no9.js', import.meta.url), { type: 'module' }), pend = new Map(); let seq = 0;"
+      ]
+    },
+    {
+      "path": "render/mix-worker.js",
+      "from": "https://music.theologyinsights.org/assets/render/mix-worker.js",
+      "bytes": 4471,
+      "sha256": "fc49798fe02181fad34988e224c7bb66621a338b9468c40067b67be3718a6285",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/mix-v3.js",
+      "from": "https://music.theologyinsights.org/assets/render/mix-v3.js",
+      "bytes": 41486,
+      "sha256": "d1f5e266cc9d99af881d24d8e82f326f1dde3d88c534d722675a6b93454e29fb",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/sha256.js",
+      "from": "https://music.theologyinsights.org/assets/render/sha256.js",
+      "bytes": 4198,
+      "sha256": "252bd32ae3cd6b8d64ee23bedc2e2e45014950f552c557ea68fffbdb29bd8720",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/chimera-worker.js",
+      "from": "https://music.theologyinsights.org/assets/render/chimera-worker.js",
+      "bytes": 985,
+      "sha256": "860331733ef7b74e2fba73c421435207891a1c7181995ed6323ca17948ccd84c",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/fluid-worker.js",
+      "from": "https://music.theologyinsights.org/assets/render/fluid-worker.js",
+      "bytes": 1567,
+      "sha256": "dcbd8fca30e59d6177070063e3762514c7f5af9f0fdb7872b149e71267216f50",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)",
+      "reaches": [
+        "12: const create = (await import(d.engineJs)).default;"
+      ]
+    },
+    {
+      "path": "render/core-no9.js",
+      "from": "https://music.theologyinsights.org/assets/render/core-no9.js",
+      "bytes": 14161,
+      "sha256": "3657aceefe1d6c64c2c4c773c8ea7e6ac86736bcfcfda483455d4f159852ae3a",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/mix-worker-no9.js",
+      "from": "https://music.theologyinsights.org/assets/render/mix-worker-no9.js",
+      "bytes": 4475,
+      "sha256": "16a42fa6608499c28a7bcb0b304eb8a3349ef4e9ef39deb6b36177cd5d1f8776",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/mix-session.js",
+      "from": "https://music.theologyinsights.org/assets/render/mix-session.js",
+      "bytes": 12424,
+      "sha256": "a3e3a41f943748deb690aa94112ab0d745fd49d4e7b712c0125ab5d8045bbe77",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/chimera-engine.js",
+      "from": "https://music.theologyinsights.org/assets/render/chimera-engine.js",
+      "bytes": 1543,
+      "sha256": "77ff51793105450a634eef1be43d317c3370f4d7946c7295d36c039211f38631",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/fluid-core.js",
+      "from": "https://music.theologyinsights.org/assets/render/fluid-core.js",
+      "bytes": 3095,
+      "sha256": "9e4ee89bd280aef0145b2cafed301baa4ab3c0b5071692a5507728024cd05b27",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "render/mix-session-no9.js",
+      "from": "https://music.theologyinsights.org/assets/render/mix-session-no9.js",
+      "bytes": 13048,
+      "sha256": "5ae66222f1c353171b221666252fbbf7d7bac6f23a68ba45e1990c91576a5fea",
+      "licence": "MIT, render/LICENSE (Copyright (c) thePR0M3TH3AN)"
+    },
+    {
+      "path": "engine/engines.json",
+      "from": "https://music.theologyinsights.org/engine/engines.json",
+      "bytes": 1041,
+      "sha256": "51143953ee1978f3c0d749c596945b8b1b79a9900db48b2606c89a4fc2b6db30",
+      "licence": "MIT, render/LICENSE (the archive's own list of its engines)"
+    },
+    {
+      "path": "engine/chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+      "from": "https://music.theologyinsights.org/engine/chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+      "bytes": 1714127,
+      "sha256": "558d6a17bde547678f6b206dced0413104f806a25bdc326b2be1ad73295c52ab",
+      "licence": "MIT, engine/CHIMERA-LICENSE.txt (Copyright (c) 2026 Jameson Hodge)"
+    },
+    {
+      "path": "engine/instruments/instruments.json",
+      "from": "https://music.theologyinsights.org/engine/instruments/instruments.json",
+      "bytes": 1633,
+      "sha256": "791ed09c423b338e8b1ce099b0bb5d5ed6a2f90c7face884e13e8b82f2a62a4b",
+      "licence": "MIT, render/LICENSE (the archive's own list of its soundfonts; the soundfonts themselves are MuseScore General, MIT, and come into a world with nswp music add)"
+    },
+    {
+      "path": "engine/fluidsynth.js",
+      "from": "https://music.theologyinsights.org/engine/fluidsynth.js",
+      "bytes": 58848,
+      "sha256": "fd6c66df0e0b719c76c0dfb13009888f37e1849f2e7b0031424154dfb60995ff",
+      "licence": "LGPL-2.1, engine/FLUIDSYNTH-LICENSE.txt and engine/FLUIDSYNTH-NOTICE.txt: its own unmodified files, loaded by path, never bundled",
+      "reaches": [
+        "1: async function createFluidSynth(moduleArg={}){var Module=moduleArg;var ENVIRONMENT_IS_WEB=!!globalThis.window;var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGloba"
+      ]
+    },
+    {
+      "path": "engine/fluidsynth.wasm",
+      "from": "https://music.theologyinsights.org/engine/fluidsynth.wasm",
+      "bytes": 220635,
+      "sha256": "693e5b20322d33dbf7643ea42b3ddf794be2ca9fcf93f33aef0ebbe331099d45",
+      "licence": "LGPL-2.1, engine/FLUIDSYNTH-LICENSE.txt and engine/FLUIDSYNTH-NOTICE.txt: its own unmodified files, loaded by path, never bundled"
+    },
+    {
+      "path": "engine/CHIMERA-LICENSE.txt",
+      "from": "this repository: public/chimera/CHIMERA-LICENSE.txt (the Chimera engine's MIT licence, as vendored at vendor/chimera/provenance.json)",
+      "bytes": 1070,
+      "sha256": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
+      "licence": "the Chimera notes engine's MIT licence"
+    },
+    {
+      "path": "engine/FLUIDSYNTH-LICENSE.txt",
+      "from": "this machine: /usr/share/common-licenses/LGPL-2.1 (the LGPL-2.1 text; the site serves none beside FluidSynth)",
+      "bytes": 26530,
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "licence": "FluidSynth's licence text and notice"
+    },
+    {
+      "path": "engine/FLUIDSYNTH-NOTICE.txt",
+      "from": "written here: what FluidSynth is, that it is unmodified and replaceable, and where its source is",
+      "bytes": 391,
+      "sha256": "2e76d418ff63d5c2452fb062cac8cb0077817ce9a3927bb40e3673697a40a493",
+      "licence": "FluidSynth's licence text and notice"
+    },
+    {
+      "path": "render/LICENSE",
+      "from": "written here: the MIT licence (its text as engine/CHIMERA-LICENSE.txt's), the copyright holder as the owner named him, 2026-12-04 (`said`, below)",
+      "bytes": 1065,
+      "sha256": "ed3cefb2b981692f661ede16e8ca13ca9bdbd6d48974e22114e83c8aa4a0c080",
+      "licence": "the render library's MIT licence"
+    }
+  ]
+}
