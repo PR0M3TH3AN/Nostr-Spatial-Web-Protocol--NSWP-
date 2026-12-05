@@ -51,9 +51,19 @@ describe("pressOf: the kit's one order", () => {
     for (const [hit, way, does] of steps) expect(pressOf(way, hit).does, JSON.stringify(hit)).toBe(does);
   });
 
-  it("a headset's trigger takes the same order, with no meant things", () => {
+  it("a headset's trigger takes the same order, a meant thing after the held thing", () => {
     expect(pressOf("trigger", { panel: true, person: true, door: near })).toEqual({ does: "panel" });
-    expect(pressOf("trigger", { meant: { meaning: "take", far: 1 }, floor: true })).toEqual({ does: "floor" });
+    // A thing the world named is meant by the trigger as by a click: at once within reach, walked to beyond it.
+    expect(pressOf("trigger", { meant: { meaning: "take", far: 1 }, floor: true })).toEqual({ does: "mean", walk: false });
+    expect(pressOf("trigger", { meant: { meaning: "take", far: PRESS.meanReach + 0.01 }, door: near, floor: true })).toEqual({ does: "mean", walk: true });
+    expect(pressOf("trigger", { meant: { meaning: "fire", far: 40 }, floor: true })).toEqual({ does: "mean", walk: false });
+    // The hand holding something that fires fires at it; the other hand means it.
+    expect(pressOf("trigger", { meant: { meaning: "fire", far: 5 }, item: { hand: true }, floor: true })).toEqual({ does: "item" });
+    expect(pressOf("trigger", { meant: { meaning: "take", far: 1 }, item: { hand: false }, floor: true })).toEqual({ does: "mean", walk: false });
+    // A panel in front of it is still the panel's.
+    expect(pressOf("trigger", { panel: true, meant: { meaning: "take", far: 1 } })).toEqual({ does: "panel" });
+    // "use" never means a thing.
+    expect(pressOf("use", { meant: { meaning: "take", far: 1 }, floor: true })).toEqual({ does: "nothing" });
     expect(pressOf("trigger", { person: true, door: near })).toEqual({ does: "person" });
     expect(pressOf("trigger", { door: far, gate: { far: 2 } })).toEqual({ does: "gate" });
   });

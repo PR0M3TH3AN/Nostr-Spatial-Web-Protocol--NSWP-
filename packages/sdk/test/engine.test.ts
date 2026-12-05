@@ -225,6 +225,9 @@ describe("crossing into a world made in another engine", () => {
     expect(ask({ way: "click", from: [0, 1.6, 0], hit: { door: { door: 3, at: [0, 0, -2] }, floor: true } })).toEqual({ does: "door", door: 3 });
     expect(ask({ way: "click", from: [0, 1.6, 0], hit: { door: { door: 3, at: [0, 9, -7] }, floor: true } })).toEqual({ does: "towards-door", door: 3 });
     expect(ask({ way: "trigger", from: [0, 1.6, 0], hit: { door: { door: 0, far: 7 }, item: { hand: true } } })).toEqual({ does: "item" });
+    // A headset's trigger on a thing the world named means it, as a click does: beyond reach, walked (jumped) to first.
+    expect(ask({ way: "trigger", from: [0, 1.6, 0], hit: { meant: { meaning: "take", at: [0, 1, -1] }, floor: true } })).toEqual({ does: "mean", walk: false });
+    expect(ask({ way: "trigger", from: [0, 1.6, 0], hit: { meant: { meaning: "take", at: [0, 1, -6] }, floor: true } })).toEqual({ does: "mean", walk: true });
     expect(ask({ way: "use", from: [0, 1.6, 0], hit: { door: { door: 0, at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
     // What it can't read is nothing: no way, a door with no number or no distance, a meaning it doesn't know.
     expect(ask({ way: "poke", hit: { door: { door: 0, far: 1 } } })).toEqual({ does: "nothing" });
