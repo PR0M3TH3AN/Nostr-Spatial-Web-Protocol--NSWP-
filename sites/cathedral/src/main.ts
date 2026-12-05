@@ -70,10 +70,10 @@ function limb(b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, r0: number
 void startWorld({
   site: "cathedral",
   title: "The Cathedral",
-  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
-  // as its world.json's items_offered says: the build checks the two agree.
-  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
-  items: "allowed",
+  // Nothing carried is drawn or works in the hall (the owner, 2026-12-04: "lets disable items in the cathedral. So we
+  // dont get distracting shootings with the dart gun lol"). It offers nothing to take, and what visitors carry stays in
+  // their bag. It must be what the world's announcement says, and the build checks that it is.
+  items: "none",
   // A great stone church: a five-second echo on every sound, as its world.json says (the visitor may turn it off).
   acoustics: world.acoustics,
   // No music of its own yet: the hall is for listening, and a piece for it is to be made and heard by the owner first.
