@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The starter world's soft picture** (sites/template-demo: `previews/1e3d99b4….webp`, 256x128 and 1,952 bytes, made with the template's `npm run preview -- --soft-only` from its kept picture; `world.json` names it; `signed/world.event.json` signed by the orchestrator with the official key, 2026-12-05, its one change the `pano-soft` tag). Mirrored into sites/previews/ for our worlds' doors to it. Published to the relays once the file answers on starter.bitblocks.network after the next release.
 - **Our nine worlds' announcements carry their soft pictures** (sites/announcements/: arcade, cathedral (new here), foundry, gallery, grove, library, observatory, tour, workshop), signed by the orchestrator with the official key on 2026-12-05 and published; copied as signed.
 ## 0.135.0
 
