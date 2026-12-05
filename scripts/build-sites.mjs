@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
+const { serveMusic } = await import("./music-site.mjs");
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
 for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(root, "sites", n, "world.json")]), ["starter", join(root, "sites", "template-demo", "world.json")], ["foundry", join(root, "engines", "godot", "world.json")]]) {
@@ -251,6 +252,9 @@ for (const s of sites) {
     // The kit's Docent, the figure other people are drawn as (packages/sdk/src/docent.ts): served by the world itself
     // the same way, with where it comes from.
     cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
+    // A world that performs (protocol/18-performances.md): the archive's engine at music/kit/ and the works its
+    // world.json names under `music`, each as its pins say (scripts/music-site.mjs). One that names none, none of it.
+    serveMusic(s.name, world, dir, out);
     if (existsSync(join(dir, "sounds"))) copySounds(join(dir, "sounds"), join(out, "sounds"));
     // Previews this world mirrors by hash: its own, and those of the worlds its portals lead to.
     mkdirSync(join(out, "previews"), { recursive: true });
