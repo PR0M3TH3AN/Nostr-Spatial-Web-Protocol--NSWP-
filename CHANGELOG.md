@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A choir of the kit's Docents** (SDK `music-choir.ts`: `Choir`, `StageLayout`, `SATB_LAYOUT`, `performerLook`; `music-acoustics.ts`, `music-instruments.ts`, `music-stand-in-voice.ts`; from `nswp-sdk/music`; protocol/18-performances.md; trials/choir.mjs). A performance's performers on a stage (`stage.json`), each a `DocentFigure` driven as a world drives one: where it looks is its head's turn (out over the audience while it sings, a high note lifting the chin; about the room and to its neighbours while it waits), its face the vowel it holds (`showFace`), its body the breath, the sway, a nod and the music's lean (`perform`), its hands places its arms reach for (each singer's own way, never through its body; a player's over its keys). Every performer of a programme can stand on the stage for every work, waiting through one it has nothing in. Its words on the visitor's screen by default. Heard from where each stands: its own part where a world has made it (`useSamples`), else a stand-in voice; into the world's own sound (`ctx.audio.music`), carrying as its room says. Making the parts and the programme come next.
+
 ## 0.132.0
 
 - **The kit's plugin, cut for kit 0.132.0** (`plugins/bitportal-kit/`, version 0.132.0): changed since kit 0.131.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
