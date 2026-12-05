@@ -44,7 +44,7 @@ void startWorld({
     // Two benches, solid (nobody walks through them) and each a seat for two (docs/plans/seats.md).
     for (const bench of [addBench(room.at([-4.4, 0, 4.4], 90), kit.soft), addBench(room.at([4.4, 0, 4.4], -90), kit.soft)]) {
       kit.solid(bench.footprint);
-      kit.seat(bench.seat);
+      kit.seat(bench.seat, { says: "Sit on the bench" });
     }
     for (const x of [-4.4, 4.4]) {
       addLamp(room.at([x, 0, -8.6]));

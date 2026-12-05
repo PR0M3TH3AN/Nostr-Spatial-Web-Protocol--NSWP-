@@ -116,6 +116,12 @@ So `kit.solid({ at, footprint, facing })` and `kit.seat({ at, facing, height })`
 3. Sitting and standing: the press, the walk from the sitting side, the fade and turn, the seated view, `sitting`
    in their size, "Stand up", any walk standing them, and a seat already taken not offered. Trials at a desk, on an
    upright phone and in the made-up headset, two visitors seeing each other seated.
+   **Built:** SDK `seating.ts` (`placesOf`, `freePlace`, `taken`, `frontOf`, `routeTo`, `seatWords`); presence
+   `setSeated` and `heads()`, and `seatAt` so a seated Docent sits on the world's seat at its height with no small
+   seat of its own (Docent `setSeat`); our worlds' page: `kit.seat(seat, { says, onSit, onStand })`, an invisible box
+   over each seat meaning `use` (a click, a tap, a headset's trigger), the walk to its front from the sitting side, a
+   short fade at a desk and on a phone, the seated view a crouch's lower, "Sit on …" on the bar while a free seat is
+   within 3 m and "Stand up" leading it while seated, any walk standing them. trials/seats-sitting.mjs.
 4. `kit.bench` (and `ctx.bench`) as one line; a home layout's bench with seats.
 5. Our worlds: the worlds session listed every bench and seat (sixteen benches in seven worlds, and the Cathedral's
    22 pews; its notes folder, worlds-benches-inventory-2026-12-04.md), and each becomes `kit.bench`. The Cathedral's

@@ -16286,6 +16286,9 @@ postMessage({ t: "started" });
     tip: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z",
     // An envelope: a world that is by invitation (the eighth thing a door shows).
     invite: "M4 6h16v12H4ZM4 7l8 6 8-6",
+    /** A seat seen from the side, and someone getting up from one (docs/plans/seats.md, part 3). */
+    sit: "M7 3v10h10v8M7 13v8M7 9h9",
+    stand: "M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 9v7M9 21l3-5 3 5M8 12h8",
     coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM14.6 9.6c-.5-1-1.4-1.6-2.6-1.6-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.1-.6-2.6-1.6M12 6.5V8M12 16v1.5"
   };
 
@@ -57961,6 +57964,7 @@ if (fuv.x <= 1.0) {
     const materials = [];
     let sized = null;
     let floorSaid = null;
+    let seatSaid = null;
     const seatUnder = new Mesh(new CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new MeshStandardMaterial({ color: new Color(wearing.light), emissive: new Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
     seatUnder.name = "seat-under";
     seatUnder.userData.nswpNoHit = true;
@@ -58152,9 +58156,14 @@ if (fuv.x <= 1.0) {
       const ground = new Vector3(at.x, 0, at.z);
       const lift = new Vector3(0, file.ankleY, 0);
       const jointAt = (o) => model2.worldToLocal(docentPlaceOf(o));
-      seatUnder.visible = seated;
+      seatUnder.visible = seated && seatSaid === null;
       if (seated) {
-        const hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+        let hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+        if (seatSaid !== null) {
+          model2.position.y += seatSaid - (hipsWorld.y - DOCENT_SEAT.belowHips * scale);
+          model2.updateWorldMatrix(true, true);
+          hipsWorld = docentPlaceOf(b.limbs.legs[0].up).add(docentPlaceOf(b.limbs.legs[1].up)).multiplyScalar(0.5);
+        }
         const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
         const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
         const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
@@ -58284,6 +58293,9 @@ if (fuv.x <= 1.0) {
         return walker?.steps ?? 0;
       },
       step,
+      setSeat(top) {
+        seatSaid = top !== null && Number.isFinite(top) ? top : null;
+      },
       setFloor(y) {
         floorSaid = y;
       },
@@ -61350,9 +61362,11 @@ if (fuv.x <= 1.0) {
     drawnAtOwnSize();
     let sizeReader = null;
     let sizeToldRoom = null;
+    let seatedHere = false;
+    const sizeSaid2 = () => seatedHere ? { ...sizeToldRoom ?? { eye: DOCENT_STANDING_EYES, reach: 0.5 }, sitting: true } : sizeToldRoom;
     const saySize = (size) => {
       sizeToldRoom = size;
-      session2?.setSize(size);
+      session2?.setSize(sizeSaid2());
     };
     const sizeHead = new Vector3();
     const sizeTurn = new Quaternion();
@@ -61488,7 +61502,7 @@ if (fuv.x <= 1.0) {
         if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
         changed();
       });
-      if (sizeToldRoom) s.setSize(sizeToldRoom);
+      if (sizeSaid2()) s.setSize(sizeSaid2());
       s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
       s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
       s.on("play", (m, said3) => said3.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said3) : play2?.heard(m.pubkey, said3));
@@ -62076,7 +62090,9 @@ if (fuv.x <= 1.0) {
           if (isDocent(a.figure) && !a.model && a.root.visible) {
             const size = a.member.size;
             if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
-            a.figure.setFloor(size?.sitting ? a.stoodOn ?? d.rig.getWorldPosition(new Vector3()).y : null);
+            const onSeat = size?.sitting ? d.seatAt?.(a.head.position.x, a.head.position.z) ?? null : null;
+            a.figure.setSeat(onSeat);
+            a.figure.setFloor(size?.sitting ? onSeat !== null ? d.rig.getWorldPosition(new Vector3()).y : a.stoodOn ?? d.rig.getWorldPosition(new Vector3()).y : null);
             docents.push({ a, far: a.head.position.distanceTo(v2) });
           }
         }
@@ -62117,6 +62133,14 @@ if (fuv.x <= 1.0) {
           worn: a.worn?.model ?? null
         }));
       },
+      heads() {
+        return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z]);
+      },
+      setSeated(seated) {
+        if (seatedHere === seated) return;
+        seatedHere = seated;
+        session2?.setSize(sizeSaid2());
+      },
       info() {
         const buf = new Float32Array(512);
         return [...avatars.values()].map((a) => {
@@ -62143,6 +62167,9 @@ if (fuv.x <= 1.0) {
             // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
             size: a.member.size ?? null,
             drawnSize: isDocent(a.figure) ? a.figure.size : null,
+            // Seated on one of this world's seats (its top's height), and whether their Docent shows a small seat of its own.
+            onSeat: a.member.size?.sitting ? d.seatAt?.(a.head.position.x, a.head.position.z) ?? null : null,
+            ownSeat: isDocent(a.figure) ? a.figure.seatUnder.visible : null,
             // How closed they said their hands are, and what their Docent's hands are doing about it: for tests.
             handsClosed: a.member.hands ?? null,
             closing: isDocent(a.figure) ? a.figure.closing : null,
