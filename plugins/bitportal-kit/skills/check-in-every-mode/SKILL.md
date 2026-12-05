@@ -57,7 +57,7 @@ Check each of these in a browser on this machine:
 - Casual, which a visitor gets: click where you want to stand, drag to look round. W, A, S, D walk.
 - Intense, chosen in the menu: the mouse looks, W A S D walk, Shift runs, F or a click uses what is in the middle of the view, Escape brings up the menu. While it is on, the mouse pointer has no position. A scene that reacts to clicks must aim from the middle of the view.
 - A click on a portal leaves for the Airlock.
-- The visitor cannot walk into a wall or past an edge (`canStand`).
+- The visitor cannot walk into a wall or past an edge (`canStand`), nor through a bench or anything else made solid (`ctx.solid`), by the keys or a click on the floor beyond it.
 - The key left of 1 brings the visitor's controls up, whatever the scene has done with the keys. Do not use that key for anything else.
 - Keys 1 to 6 press the row at the bottom, unless the scene freed them.
 
@@ -81,6 +81,7 @@ For a world from the template:
 |---|---|
 | Enter VR and point at the floor | Show a ring, and step there when you select |
 | Try to step where the scene's `canStand` says no, such as into a wall | Refuse |
+| Point at the floor beyond a bench made solid (`ctx.solid`) and select | Stop just short of the bench, never on it |
 | Step close to a doorway and read its sign | Show the world's name and, under it, its address |
 | Walk or step through a doorway | Leave for the Airlock |
 | Open the console (raise the left wrist, or select the small Menu button low in front) | Show you already in the room under Room (Leave where Join was, the microphone off and one press away, and the Arrive unseen switch), and Turn around and Leave VR under View |
