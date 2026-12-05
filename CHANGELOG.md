@@ -5,6 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Our nine worlds' announcements carry their soft pictures** (sites/announcements/: arcade, cathedral (new here), foundry, gallery, grove, library, observatory, tour, workshop), signed by the orchestrator with the official key on 2026-12-05 and published; copied as signed.
+- **The archive's music engine, in the kit** (NSWP-18, "Where the sound comes from"; the archive's owner, 2026-12-04: "go with your recommendations"). `packages/sdk/assets/music/`, to serve at a world's own `music/kit/`: the archive's render library (MIT, copyright thePR0M3TH3AN, his words quoted in its `provenance.json`), the Chimera notes engine (MIT) and FluidSynth (LGPL, unmodified, never bundled), each file with its source, bytes and SHA-256; no soundfonts. `trials/music-make.mjs` makes the Doxology's parts end to end from `music/kit/`, fetching from nowhere else. Found there: the engines are WebAssembly, so a world that performs needs `"webassembly": true` in its world.json; NSWP-18 says so, and `nswp music add` says so when the line is missing.
+
 ## 0.135.0
 
 - **The kit's plugin, cut for kit 0.135.0** (`plugins/bitportal-kit/`, version 0.135.0): nothing in it changed since kit 0.134.0, so there is nothing new to publish.

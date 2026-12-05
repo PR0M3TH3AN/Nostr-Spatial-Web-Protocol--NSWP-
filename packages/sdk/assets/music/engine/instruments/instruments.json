@@ -1,0 +1,62 @@
+{
+  "msg-violin": {
+    "file": "msg-violin.sf2",
+    "bank": 0,
+    "program": 40,
+    "name": "Violin",
+    "sha256": "ae7c17cbf2491e7f6dc17590f35ca9e8748a24a28ad8ac68c8cb8bc69c7438cc",
+    "bytes": 1526088,
+    "source": "MuseScore General",
+    "license": "MIT"
+  },
+  "msg-viola": {
+    "file": "msg-viola.sf2",
+    "bank": 0,
+    "program": 41,
+    "name": "Viola",
+    "sha256": "f61a9c6acde5d5ab7d4b30e968b4e396f4a228a46fa926d414db71517914dc6a",
+    "bytes": 1690548,
+    "source": "MuseScore General",
+    "license": "MIT"
+  },
+  "msg-cello": {
+    "file": "msg-cello.sf2",
+    "bank": 0,
+    "program": 42,
+    "name": "Cello",
+    "sha256": "a10b7bcbf44ad7d75821b1c01e7f158412709678556b274bd7fda054e5d207ac",
+    "bytes": 973638,
+    "source": "MuseScore General",
+    "license": "MIT"
+  },
+  "msg-contrabass": {
+    "file": "msg-contrabass.sf2",
+    "bank": 0,
+    "program": 43,
+    "name": "Contrabass",
+    "sha256": "38d913ac1a6fd69400593a73ff05e9a6fa1ec437ddd400ff5b2b6132863c31c9",
+    "bytes": 1996764,
+    "source": "MuseScore General",
+    "license": "MIT"
+  },
+  "msg-oboe": {
+    "file": "msg-oboe.sf2",
+    "bank": 0,
+    "program": 68,
+    "name": "Oboe",
+    "sha256": "f21915e4686e4b76b5ed60fb4b24ee7db83deaf72b1ae9b681c0530dddf6db09",
+    "bytes": 441414,
+    "source": "MuseScore General",
+    "license": "MIT"
+  },
+  "msg-church-organ": {
+    "file": "msg-church-organ.sf2",
+    "bank": 0,
+    "program": 19,
+    "name": "Church Organ",
+    "sha256": "543738e40c3fe06fcad5c8808f190d0988b01815feff5df4ce462f085e623e13",
+    "bytes": 3106268,
+    "source": "MuseScore General",
+    "license": "MIT"
+  }
+}

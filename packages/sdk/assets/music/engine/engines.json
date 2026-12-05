@@ -1,0 +1,24 @@
+{
+  "chimera": {
+    "wasm": "chimera_notes.wasm",
+    "version": "cn_version 1 + chimera-local-controls.patch sha256:bb65957de924",
+    "sha256": "daf8476eafebd1a550d602be34667a7120891ca3a63b93ddc712de7ece506f41"
+  },
+  "fluidsynth": {
+    "js": "fluidsynth.js",
+    "wasm": "fluidsynth.wasm",
+    "version": "2.3.4",
+    "sha256": "693e5b20322d33dbf7643ea42b3ddf794be2ca9fcf93f33aef0ebbe331099d45",
+    "js_sha256": "fd6c66df0e0b719c76c0dfb13009888f37e1849f2e7b0031424154dfb60995ff"
+  },
+  "chimera-score-pitch-v1": {
+    "wasm": "chimera_notes-score-pitch-v1.wasm",
+    "version": "cn_version 1 + scoped score-pitch-v1 (20ms ramp / 8ms smoothing optional)",
+    "sha256": "bb95db3eafb06c06db718a2053b84a1bbcac78c343653832d5e7bc6bd0c20976"
+  },
+  "chimera-latest-1061b987": {
+    "wasm": "chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+    "sha256": "558d6a17bde547678f6b206dced0413104f806a25bdc326b2be1ad73295c52ab",
+    "version": "cn_version 1 + Chimera 1061b987 latest-tested custom controls; score-pitch optional"
+  }
+}

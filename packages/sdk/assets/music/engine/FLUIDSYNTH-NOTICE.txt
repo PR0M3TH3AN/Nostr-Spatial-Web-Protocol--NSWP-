@@ -1,0 +1,4 @@
+fluidsynth.js and fluidsynth.wasm are FluidSynth 2.3.4, built for the web by the Thesaurus Musicae Sacrae
+(https://music.theologyinsights.org/engine/), unmodified here and loaded by path, so either may be replaced by another build.
+FluidSynth is licensed under the GNU Lesser General Public License, version 2.1 (FLUIDSYNTH-LICENSE.txt).
+Its source: https://github.com/FluidSynth/fluidsynth

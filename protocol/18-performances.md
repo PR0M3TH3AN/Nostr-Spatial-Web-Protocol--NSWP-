@@ -3,7 +3,7 @@
 **Status:** Implemented, in part. A performance is read by `@nswp/core` (`parsePerformance`, its schema and
 vectors). In `nswp-sdk/music`: the words on screen, how performers move, the choir and its stage on the kit's own
 Docents, making each part on the visitor's device, and a programme hosted with no runtime; `nswp music add` brings a
-work into a world. Still to come: the engine's own files. First built in one world, the agents' playground (a choir of twelve singing the Doxology, from
+work into a world; the archive's engine is in the kit, to serve at a world's own `music/kit/`. First built in one world, the agents' playground (a choir of twelve singing the Doxology, from
 2026-12-04). The fields can still change.
 
 Agents in a world can sing and play: a choir, an organist, an orchestra, a director moving through a programme of
@@ -183,6 +183,11 @@ library, the Chimera notes engine and FluidSynth, each with its licence beside i
 source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
 `nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world.
 
+The engines are WebAssembly. A world that makes its parts on the device turns WebAssembly on for its own pages, one
+line in its world.json beside `world`: `"webassembly": true` (`'wasm-unsafe-eval'` in its `script-src`, and nothing
+else; never `'unsafe-eval'`). Without it the browser refuses the engines and only the stand-in voices sing;
+`nswp music add` says so when the line is missing.
+
 ## What it gives away
 
 Nothing. A performance is fetched like any of a world's own files. The parts are made on the visitor's device and
@@ -202,7 +207,9 @@ In the kit, a piece at a time:
    onEvent })`, its lines shown where the words of what is sung are, its intervals in real seconds; a world's own
    director takes a step over by answering `"mine"` to its event;
 8. a work into a world's own files: `nswp music add <work>` (pinned, read back by core);
-9. still to come: the archive's engine served from a world's own `music/kit/`.
+9. the archive's engine, to serve from a world's own `music/kit/`: `packages/sdk/assets/music/`, each file with its
+   source, hash and licence in its `provenance.json` (no soundfonts: a world takes its own with `nswp music add`).
+   Its trial, `trials/music-make.mjs`, makes a work's parts end to end from `music/kit/` under a world's own rules.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 

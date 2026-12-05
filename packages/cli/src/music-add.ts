@@ -286,6 +286,10 @@ export async function musicAdd(id: string, o: MusicAddOptions): Promise<MusicAdd
   const record = { work: id, title: work.title ?? "", site: o.from ? null : site, added: new Date().toISOString(), files: files.map(({ body: _b, ...f }) => f), soundfonts: fonts, sources: work.sources ?? [] };
   writeFileSync(pinsFile, `${JSON.stringify(record, null, 2)}\n`);
   said.push(`${id}: ${files.map((f) => `${f.file} ${f.bytes} B`).join(", ")}${fonts.length ? `; ${fonts.filter((f) => f.file.endsWith(".sf2")).length} soundfont(s)` : ""}; performance.json read back (${back.value.parts.length} part(s), ${back.warnings.length} warning(s)); pinned in music/${id}/fetched.json.`);
+  // The engine that makes the parts on the device is WebAssembly: under a world's own rules without it, refused.
+  const worldFile = join(o.world, "world.json");
+  const wasm = existsSync(worldFile) && (JSON.parse(readFileSync(worldFile, "utf8")) as { webassembly?: unknown }).webassembly === true;
+  if (!wasm) said.push(`To make its parts on the visitor's device, this world's world.json needs "webassembly": true beside "world" (it adds 'wasm-unsafe-eval' to the page's script-src, and nothing else); without it the browser refuses the engine.`);
   return { ok: true, said, performance: back.value };
 }
 
