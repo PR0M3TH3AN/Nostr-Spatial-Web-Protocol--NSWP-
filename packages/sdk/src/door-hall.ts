@@ -218,6 +218,8 @@ export interface DoorHall {
     arriving: number;
     end: { at: number; to: number };
     settled: boolean;
+    /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
+    time: number;
   };
   /** Take it all away. */
   dispose(): void;
@@ -903,6 +905,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       arriving: arriving.size,
       end: { at: Math.round(end.at * 1000) / 1000, to: Math.round(end.to * 1000) / 1000 },
       settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
+      time: Math.round(t * 1000) / 1000,
     }),
     dispose() {
       if (disposed) return;
