@@ -991,3 +991,21 @@ through your Quest's speakers. The pages are a trial's, served only by this lapt
 What the answers decide: if Handed echoes where Its own doesn't, handing the sound can't be the design on a Quest and
 the one reload after the first press stays. If neither echoes, handing it is the design (the kit about three days,
 BitPortal about one), and the reload goes.
+
+## 50. Doors as water, and does a full hall stutter? (five minutes; live since kit 0.135.0)
+
+Your two asks of 2026-12-04: doors that are water at once with a soft picture under them, and a hall that fills as you
+search. Every door in a hall is now water from its first moment, its soft picture under it, and the nearest few
+sharpen to their full picture as you come close. On a phone-sized view this machine measured 16 doors of water at
+about today's cost (4% more, inside the noise); only your Quest can say whether it feels the same.
+
+- **In your Quest,** in the portal, go into Cyberspace and search for something that finds 12 or more worlds (try
+  "world").
+- **Look for:** the doors coming in nearest first and the end arch drawing back; every door water at once, never an
+  empty frame; a soft picture under the water, sharpening on the door you walk up to.
+- **Say back:** whether the hall stutters or feels slower than it did before today. If it does, the kit keeps water
+  on the nearest 8 only. Also, if you have a view already: "sharpen as you near" or "always soft" (pictures and short
+  films of both are coming from BitPortal).
+
+Cyberspace's own hall takes up the arriving and the soft pictures with BitPortal's next change; until then its doors
+are water at once with the full pictures fading up as before.
