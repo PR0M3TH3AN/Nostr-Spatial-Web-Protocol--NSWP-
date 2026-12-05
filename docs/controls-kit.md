@@ -518,10 +518,12 @@ scene.add(hall.group);
   full one near. A world may choose `sharpen: "near"`: the full picture
   (`picture`) sharpens over the soft one on the nearest few as the visitor
   nears.
-- **Deeper water over a soft picture** (`PORTAL_SOFT_WATER`): a closer swell
-  that bends what is seen and light caught across it, so a 256x128 picture
-  reads as a place under water, never as blurry pixels. Under reduced motion
-  it stands still, as deep; over a full picture the water is as it was. A full picture stays until its door is
+- **Finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
+  crossing ripples that bend what is seen along their slope, and light
+  gathered into thin lines curving round uneven cells, as at the bottom of a
+  pool. The eye goes to the liquid, not to a 256x128 picture's blur, and the
+  place still reads through it. Under reduced motion it stands still, as
+  strong; over a full picture the water is as it was. A full picture stays until its door is
   `HALL_PICTURE_HOLD_M` (2 m) further off than the nearest few's furthest,
   so a step back and forth changes nothing, and it fades back down to the
   soft one when it goes.

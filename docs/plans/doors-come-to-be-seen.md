@@ -179,8 +179,9 @@ kit's default is what he chooses.
 
 **He chose A, 2026-12-05:** "always soft seems to load in better". The kit's default is `sharpen: "never"` for every
 hall; "near" stays a world's choice. And: "can we make the water shader more pronounced to hide the lower quality?" So
-the water over a soft picture is deeper (`PORTAL_SOFT_WATER`): more swell and light over it, still see-through, and
-as deep under reduced motion, standing still.
+the water over a soft picture is stronger (`PORTAL_SOFT_WATER`), and then, at his "a smaller pattern so we can see the
+liquid and not notice the blured 360 image so much", finer: small crossing ripples and pool-floor light over the soft
+picture, still see-through, as strong under reduced motion, standing still.
 
 ## 7a. A slow connection
 
