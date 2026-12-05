@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A guest's first bag, started where one relay is slow or refuses** (the orchestrator, 2026-12-05; SDK `relay-book.ts`, `askOwn`: where a look for a visitor's own note found nothing and too few relays answered to say so, up to two more of the usual relays not yet asked are asked (`ASK_WIDER`) before the slow ones are asked again; a relay that answered CLOSED "auth-required:" or "restricted:" takes no place in the count). A guest, with no relay list, was asked of three relays and needed all three: one slow or refusing relay meant "Too few of your relays answered", and no bag. Starting anyway and merging later was not chosen: a bag on a relay not reached would be replaced. Also closes a second look asking only the two that answered before and saying "none" from them. docs/backlog/items-quick-and-for-guests.md.
+
 ## 0.136.0
 
 - **The kit's plugin, cut for kit 0.136.0** (`plugins/bitportal-kit/`, version 0.136.0): changed since kit 0.135.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

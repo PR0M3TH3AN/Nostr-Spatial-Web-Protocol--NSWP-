@@ -211,3 +211,28 @@ offers the dart blaster in its `items_offered` (its manifest, never its
 signed announcement). The Starter Home's world.json says it too, and its
 manifest will carry it once the template writes `items_offered`. The
 Foundry doesn't yet: its engine's Bag doesn't add by `bagAdd`.
+
+## 2026-12-05: one slow or refusing relay cost a guest their first bag
+
+The orchestrator, 2026-12-05: a guest has no relay list, so the first look
+asks three of the four usual relays, and "none" needed all three to
+answer to the end. One that was slow, or answered CLOSED asking for a
+sign-in, and no bag was started ("Too few of your relays answered to be
+sure you have no bag"). The three ways offered: ask one or two more, try
+once more a few seconds later, or start the bag anyway and merge later.
+
+- **Chosen:** ask up to two more of the usual relays not yet asked, then
+  ask the slow ones once more as before (`RELAY_PICK.lateMs`); a relay
+  that refused to be read takes no place in the count (SDK
+  `relay-book.ts`, `askOwn`, `ASK_WIDER`).
+- **Not chosen: start anyway and merge later.** A bag on a relay that
+  wasn't reached would be replaced on every relay that took the new one
+  (the newest wins), and the merge could be made only once that relay
+  answered again, re-signed by the guest's signer, and only on a device
+  that still remembers it started one. Asking more makes the case rare
+  without that.
+- **Found on the way:** after one look, the relay book passes over relays
+  that didn't answer, so the next look (the start's own) could ask only
+  two, and "all, where fewer than three could be asked" let two answers
+  say "none" with two relays never heard from. Asking more closes it too:
+  the two not yet asked are asked before anything is said.
