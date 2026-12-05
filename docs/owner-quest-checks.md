@@ -1009,3 +1009,29 @@ about today's cost (4% more, inside the noise); only your Quest can say whether 
 
 Cyberspace's own hall takes up the arriving and the soft pictures with BitPortal's next change; until then its doors
 are water at once with the full pictures fading up as before.
+
+## 51. The choir in the Cathedral (ten minutes; live since kit 0.136.0)
+
+Your ask: "let me know when the choir is in game in the cathedral". Twelve singers on the Cathedral's stage sing the
+Doxology by the clock, everyone in the hall hearing the same bar, then 25 s of quiet, again. Each singer starts on a
+stand-in voice and turns to its own as its part is made on your device (about a minute each on this laptop, two at a
+time; a whole chord sounds after about two minutes). Parts are kept, so a return visit sings with every voice its own.
+Nobody has heard it by ear yet.
+
+- **At a desk first,** then in your Quest: open https://cathedral.bitblocks.network/ (or its door in Cyberspace) and
+  walk to the front. Leave it a few minutes the first time.
+- **Look and listen for:** the words of what is sung on screen (and in the headset); the hall's music stepping back
+  while they sing; the five-second ring of the hall on the voices; the board by the stage saying what is on and how
+  many voices are their own.
+- **Also:** your dart blaster can't be taken out here ("Nothing carried is drawn or works in this place").
+- **Say back:** how it sounds, how long until it sounded like a choir, and anything wrong.
+
+## 52. Sitting on a bench (three minutes; live since kit 0.136.0)
+
+One press seats you: a click, a tap, your trigger, or "Sit on the bench" on the bar near one. From behind, you're walked
+round its end. At a desk or on a phone the view lowers; in a headset it doesn't. Others see you seated on the bench.
+
+- **In your Quest,** in The Gallery, take a seat standing: does your view feel right (unchanged)? With a second device
+  in the same room, does it see you seated on the bench, not floating?
+- **Then** stand up ("Stand up" leads the bar, or just walk off).
+- **Say back:** the view, how others see you, and anything awkward about getting on or off.
