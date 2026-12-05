@@ -1,0 +1,23 @@
+# The door water finer, and no items in the Cathedral
+
+Two asks of the owner's on 2026-12-05, word for word, written down the day they were asked.
+
+## A smaller water pattern over the soft pictures
+
+- **Asked:** "can we make the water shader more pronounced to hide the lower quality?", then "lets make that water
+  shader have a smaller pattern so we can see the liquid and not notice the blured 360 image so much." Before them, his
+  choice of the two door looks: "always soft seems to load in better".
+- **Who:** the NSWP builder (the kit's `createPortalWindow` and the door hall), in the doors PR after sitting.
+- **What:** a finer, denser ripple that reads as liquid over the soft picture, strong enough that the eye goes to the
+  water and not the blur, the place still recognisable through it; `sharpen: "never"` as the kit's default for every
+  hall. Pictures before and after (desk, phone, headset height, a close crop of one door) and the frame cost on a phone
+  against today.
+- **State:** asked; with the builder. Cyberspace is already on "never" (BitPortal 392, live).
+
+## No items in the Cathedral
+
+- **Asked:** "lets disable items in the cathedral. So we dont get distracting shootings with the dart gun lol"
+- **Who:** the worlds session (the Cathedral's world.json, sites.json and page), then the orchestrator re-signs and
+  publishes its announcement with the official key after the release that carries it.
+- **What:** `"items": "none"` for the Cathedral, `items_offered` dropped. A trial that the dart blaster can't fire there.
+- **State:** asked; with the worlds session.
