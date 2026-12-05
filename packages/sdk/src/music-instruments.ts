@@ -1,0 +1,69 @@
+/**
+ * THE INSTRUMENTS, stand-ins made from code until the artist's models replace them by name (the owner: "code
+ * stand-ins first"). Each is described as data (`instrument.json`'s shape, settled name): what it is, where its player
+ * stands to it, and how its player's hands meet it. The model is built here from plain shapes.
+ *
+ * - **keys** (organ, piano): a console before the player; each hand over the keys by the notes sounding, the left on
+ *   the lowest, the right on the highest, pressed as a note begins.
+ * - any other: a music stand before the player, its hands held as a singer's, until its own model and motion come
+ *   (strings' bows and fingers, a wind player's breath: the plan, section 10).
+ */
+import * as THREE from "three";
+
+export interface InstrumentDecl {
+  /** Its id, as the archive names its sound ("church-organ", "violin"). */
+  id: string;
+  kind: "keys" | "stand";
+  /** The lowest and highest key its keyboard spans (MIDI), for where a hand goes. */
+  keys?: [number, number];
+  /** The keyboard's width (metres), height and how far before the player. */
+  keyboard?: { width: number; y: number; z: number };
+}
+
+export const INSTRUMENTS: Record<string, InstrumentDecl> = {
+  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.95, z: 0.42 } },
+};
+
+export const instrumentFor = (sound: string): InstrumentDecl => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
+
+/**
+ * Where a hand goes for a key, across the keyboard, in the player's own frame (+z the way it faces, so +x is its left):
+ * the lowest key at its left, the highest at its right, as a keyboard is.
+ */
+export function keyX(d: InstrumentDecl, key: number): number {
+  const [lo, hi] = d.keys ?? [36, 96];
+  const w = d.keyboard?.width ?? 0.9;
+  return (0.5 - (Math.max(lo, Math.min(hi, key)) - lo) / (hi - lo)) * w;
+}
+
+/** The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. */
+export function instrumentModel(d: InstrumentDecl): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2f1f, roughness: 0.7 });
+  if (d.kind === "keys") {
+    const kb = d.keyboard ?? { width: 0.9, y: 0.95, z: 0.42 };
+    const body = new THREE.Mesh(new THREE.BoxGeometry(kb.width + 0.3, kb.y - 0.05, 0.55), wood);
+    body.position.set(0, (kb.y - 0.05) / 2, kb.z + 0.3);
+    g.add(body);
+    const keys = new THREE.Mesh(new THREE.BoxGeometry(kb.width, 0.04, 0.16), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.4 }));
+    keys.position.set(0, kb.y, kb.z);
+    g.add(keys);
+    // Pipes behind, tallest in the middle: a church organ's front, plainly.
+    const metal = new THREE.MeshStandardMaterial({ color: 0xc9c2b0, metalness: 0.8, roughness: 0.3 });
+    for (let i = -5; i <= 5; i++) {
+      const h = 1.2 + (5 - Math.abs(i)) * 0.18;
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 10), metal);
+      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, kb.z + 0.52);
+      g.add(pipe);
+    }
+  } else {
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    stand.position.set(0, 0.525, 0.5);
+    g.add(stand);
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    desk.position.set(0, 1.1, 0.5);
+    desk.rotation.x = -0.4;
+    g.add(desk);
+  }
+  return g;
+}

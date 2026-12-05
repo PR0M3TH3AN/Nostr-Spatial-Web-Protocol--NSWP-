@@ -1,0 +1,467 @@
+/**
+ * A CHOIR of the kit's Docents (NSWP-18, protocol/18-performances.md): the performers of a performance, each a
+ * `DocentFigure` standing where a stage puts it, each moving by its own line and heard from where it stands.
+ *
+ *   const choir = new Choir(performance, layout);          // a stage: SATB_LAYOUT, or a world's own
+ *   scene.add(choir.group);                                // +z toward the audience
+ *   choir.start(ctx.audio.context, ctx.audio.music);       // the world's own sound: the visitor's level, its echo
+ *   choir.update(dt, { at: eyes, forward, immersive });    // every frame
+ *
+ * How each performer moves is the kit's own Docent driven as a world drives it:
+ * - **where it looks** is its head's turn: out over the audience while it sings, a little up for a high note; about
+ *   the room and to its neighbours while it waits (`music-idle.ts`), its body turning to follow as a person's does;
+ * - **its face** is the vowel it holds, a face of the artist's set (`showFace`), and its own while it waits;
+ * - **its body** is the breath before a phrase, the sway on the beat, a nod, the music's lean (`perform`);
+ * - **its hands** are places its arms reach for (its tracked hands, as a headset's are): each singer's own way of
+ *   holding them, from its body's own shape and never through it (`music-hands.ts`); a player's over its keys.
+ *
+ * Every performer of a programme can stand on the stage for every work (`waiting`): one with nothing in this work
+ * waits through it, quiet. Its words are on the visitor's screen while it sings, by default (`music-captions.ts`).
+ * Each part is its own part where a world has made it (`useSamples`), else a stand-in voice (`music-stand-in-voice.ts`).
+ */
+import * as THREE from "three";
+import { generatedLook, type Look } from "@nswp/core";
+import { createDocent, docentFileNow, docentPlan, DOCENT_LIMITS, DOCENT_STANDING_EYES, type DocentFigure } from "./docent.js";
+import { beatAt, doingAt, soundingAt, type Performance, type Performer } from "./music-performance.js";
+import { expressionAt, gesture, singerPose, temperament } from "./music-sing.js";
+import { chatting, hash01, idlePose, idleTemper, type Around, type IdleTemper } from "./music-idle.js";
+import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.js";
+import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
+import { Captions, captionedPerformer } from "./music-captions.js";
+import { ACOUSTICS, placeInRoom, type Acoustics } from "./music-acoustics.js";
+import { instrumentFor, instrumentModel, keyX, type InstrumentDecl } from "./music-instruments.js";
+import type { Torso } from "./docent-walk.js";
+
+/** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
+export const LONG_REST = 6;
+
+/**
+ * A STAGE (`stage.json`, NSWP-18): where each part stands, in the stage's own metres (x across, +z toward the audience,
+ * 0 at the middle of its front edge). A world places the stage's group where its venue is.
+ */
+export interface StageLayout {
+  /** For each part, its row and the span across it fills (its performers spread evenly from `from` to `to`). */
+  parts: Record<string, { row: number; from: number; to: number }>;
+  /** Each row's distance back from the front (metres) and its riser's height. */
+  rows: readonly { back: number; up: number }[];
+  /** Where the conductor stands, facing the performers (−z). */
+  conductor?: { x: number; z: number };
+  /** Where the audience's ears are, for a world placing seats: a middle and a depth. */
+  audience?: { x: number; z: number; depth: number };
+  /** Where each instrument part's player stands, and which way it faces (radians about y, 0 toward the audience). */
+  players?: Record<string, { x: number; z: number; facing: number }>;
+  /** The room: how far back a performer carries (`music-acoustics.ts`). Left out, open air. The echo is the world's. */
+  acoustics?: Acoustics;
+}
+
+/** The usual layout of an SATB choir: sopranos and altos in front, tenors and basses behind on a riser. */
+export const SATB_LAYOUT: StageLayout = {
+  // The back row stands between the front row's singers, so every face is seen from the front.
+  parts: { S: { row: 0, from: -3, to: -0.5 }, A: { row: 0, from: 0.5, to: 3 }, T: { row: 1, from: -3.6, to: -1.1 }, B: { row: 1, from: 1.1, to: 3.6 } },
+  rows: [
+    { back: 0, up: 0 },
+    { back: 1.4, up: 0.6 },
+  ],
+  conductor: { x: 0, z: 2 },
+  audience: { x: 0, z: 7, depth: 8 },
+};
+
+/** A performer's own look, by default: the robe and halo of a choir, its colours by its part, its mark by its seed. */
+export function performerLook(part: Performance["parts"][number], performer: Performer): Look {
+  const base = generatedLook(`performer:${performer.seed ?? performer.id}`);
+  const accent = part.kind === "instrument" ? "#ffd27f" : part.id === "S" || part.id === "T" ? "#b48cff" : "#7ff5c4";
+  return { ...base, color: "#e8e2f2", accent, light: accent, accessory: "halo", body: "robe", finish: "matte" };
+}
+
+interface Performing {
+  /** A singer, or a player at its instrument. `waits`: on the stage with nothing in this work. */
+  kind: "singer" | "player";
+  instrument: InstrumentDecl | null;
+  waits?: boolean;
+  part: string;
+  performer: Performer;
+  figure: DocentFigure;
+  /** Where its feet are on the stage, and which way it faces (radians about y, 0 toward the audience). */
+  place: THREE.Vector3;
+  facing: number;
+  dynamics: readonly (readonly [number, number])[] | undefined;
+  temper: { scale: number; phase: number };
+  now: { lift: number; lean: number; raise: number; open: number };
+  /** Where its hands are going, in its body's own space: what its arms reach for. */
+  hands: { right: HandPlace; left: HandPlace };
+  face: string | null;
+  side: number;
+  voice: StandInVoice | null;
+  made: { buffer: AudioBuffer | null; samples: Float32Array; rate: number } | null;
+  playing: { source: AudioBufferSourceNode; panner: PannerNode } | null;
+  idle: IdleTemper;
+  around: Around;
+}
+
+const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
+
+export class Choir {
+  /** Put this in the scene where the stage is: its +z faces the audience. */
+  readonly group = new THREE.Group();
+  readonly performers: Performing[] = [];
+  /** Its words on the visitor's screen, unless the world said not. */
+  readonly captions: Captions | null;
+  /** The room it performs in. */
+  readonly room: Acoustics;
+  private carry: Acoustics = ACOUSTICS.open;
+  private startAt: number | null = null;
+  private level = 1;
+  private audio: { ctx: BaseAudioContext; out: GainNode } | null = null;
+  private heardFrom: THREE.Vector3 | null = null;
+  private rows: Performing[][] | null = null;
+  private readonly world = new THREE.Vector3();
+  /** Where the world serves the kit's Docent files. */
+  private readonly docentAt: string | undefined;
+
+  constructor(
+    readonly performance: Performance,
+    layout: StageLayout = SATB_LAYOUT,
+    o: {
+      /** Where the world serves the kit's Docent files. Left out, "/docent/kit/". */
+      at?: string;
+      /** Each performer's look. Left out, `performerLook`. */
+      look?: (part: Performance["parts"][number], performer: Performer) => Look;
+      /** The words on the visitor's screen while it sings: on unless `false`; a part to follow, and distances. */
+      captions?: boolean | { part?: string; near?: number; far?: number };
+      /** The rest of a programme's performers, with nothing in this work: each stands in its place and waits. */
+      waiting?: readonly Performance["parts"][number][];
+    } = {},
+  ) {
+    this.room = layout.acoustics ?? ACOUSTICS.open;
+    this.docentAt = o.at;
+    const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
+    const words = cap && typeof document !== "undefined" ? captionedPerformer(performance, cap.part) : null;
+    this.captions = words && cap ? new Captions(words, document.body, cap) : null;
+    // Risers: one step for each row above the floor, as wide as the parts on it.
+    layout.rows.forEach((r, i) => {
+      if (r.up <= 0) return;
+      const spans = Object.values(layout.parts).filter((p) => p.row === i);
+      if (!spans.length) return;
+      const from = Math.min(...spans.map((p) => p.from)) - 0.7;
+      const to = Math.max(...spans.map((p) => p.to)) + 0.7;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(to - from, r.up, 1.2), new THREE.MeshStandardMaterial({ color: 0x3a2f45, roughness: 0.8 }));
+      riser.position.set((from + to) / 2, r.up / 2, -r.back);
+      this.group.add(riser);
+    });
+    const own = new Set(performance.parts.map((p) => `${p.kind}:${p.id}`));
+    const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: undefined }));
+    let n = 0;
+    for (const part of [...performance.parts, ...quiet]) {
+      const waits = quiet.includes(part as (typeof quiet)[number]);
+      const look = o.look ?? performerLook;
+      if (part.kind === "instrument") {
+        const performer = part.performers[0];
+        if (!performer) continue;
+        const decl = instrumentFor(part.sound);
+        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: Math.PI / 2 };
+        const model = instrumentModel(decl);
+        model.position.set(spot.x, 0, spot.z);
+        model.rotation.y = spot.facing;
+        this.group.add(model);
+        this.add(part, performer, look(part, performer), { emoji: "🎹", title: part.label }, new THREE.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        continue;
+      }
+      const at = layout.parts[part.id];
+      if (!at) continue;
+      const row = layout.rows[at.row] ?? { back: 0, up: 0 };
+      part.performers.forEach((performer, k) => {
+        const x = part.performers.length === 1 ? (at.from + at.to) / 2 : at.from + ((at.to - at.from) * k) / (part.performers.length - 1);
+        this.add(part, performer, look(part, performer), { emoji: "🎵", title: `${part.label} ${k + 1}` }, new THREE.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
+      });
+    }
+  }
+
+  private add(part: Performance["parts"][number], performer: Performer, look: Look, designation: { emoji: string; title: string }, place: THREE.Vector3, facing: number, kind: "singer" | "player", instrument: InstrumentDecl | null, n: number, waits: boolean, at?: string): void {
+    const figure = createDocent(look, { designation, ...(at ? { at } : {}) });
+    this.group.add(figure.group);
+    const seed = performer.seed ?? n + 1;
+    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, idle: idleTemper(seed), around: { left: null, right: null } });
+  }
+
+  /** Where the performance is now, in its seconds; null when it is not playing. */
+  get at(): number | null {
+    return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
+  }
+
+  /**
+   * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
+   * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
+   * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
+   * world's echo is on here, and its voices carry twice as far, as the kit's echo follows each one's fall-off.
+   */
+  start(ctx: BaseAudioContext, out: AudioNode, from = 0, o: { echo?: boolean } = {}): void {
+    this.stop();
+    const gain = ctx.createGain();
+    gain.gain.value = this.level;
+    gain.connect(out);
+    this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
+    this.audio = { ctx, out: gain };
+    this.startAt = ctx.currentTime + 0.15 - from;
+    this.group.updateMatrixWorld(true);
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      if (s.made) this.playPart(s);
+      else if (s.kind === "player") continue; // silent until its own part is made: no stand-in for an instrument
+      else {
+        s.voice = new StandInVoice(ctx, gain, { room: this.carry });
+        this.voiceAt(s);
+        s.voice.at(this.world.x, this.world.y, this.world.z);
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
+      }
+    }
+  }
+
+  /** A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. */
+  useSamples(performer: string, samples: Float32Array, rate: number): boolean {
+    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
+    if (!s) return false;
+    s.made = { buffer: null, samples, rate };
+    if (this.audio && this.startAt !== null) {
+      s.voice?.dispose();
+      s.voice = null;
+      this.playPart(s);
+    }
+    return true;
+  }
+
+  /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
+  setLevel(v: number): void {
+    this.level = Math.max(0, Math.min(1, v));
+    if (this.audio) this.audio.out.gain.setTargetAtTime(this.level, this.audio.ctx.currentTime, 0.05);
+  }
+
+  /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
+  get partsReady(): number {
+    return this.performers.filter((s) => s.made).length;
+  }
+  get partsTotal(): number {
+    return this.performers.filter((s) => !s.waits).length;
+  }
+
+  /** Where a performer's voice comes from: its head, in the world. */
+  private voiceAt(s: Performing): void {
+    this.world.copy(s.place).add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0));
+    this.group.localToWorld(this.world);
+  }
+
+  private playPart(s: Performing): void {
+    if (!this.audio || this.startAt === null || !s.made) return;
+    const { ctx, out } = this.audio;
+    s.playing?.source.stop();
+    if (!s.made.buffer) {
+      s.made.buffer = ctx.createBuffer(1, s.made.samples.length, s.made.rate);
+      s.made.buffer.copyToChannel(s.made.samples as Float32Array<ArrayBuffer>, 0);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = s.made.buffer;
+    const panner = ctx.createPanner();
+    panner.panningModel = "HRTF";
+    placeInRoom(panner, this.carry);
+    this.voiceAt(s);
+    panner.positionX.value = this.world.x;
+    panner.positionY.value = this.world.y;
+    panner.positionZ.value = this.world.z;
+    source.connect(panner).connect(out);
+    const into = ctx.currentTime - this.startAt;
+    if (into < 0) source.start(this.startAt, 0);
+    else if (into < s.made.buffer.duration) source.start(ctx.currentTime, into);
+    s.playing = { source, panner };
+  }
+
+  stop(): void {
+    for (const s of this.performers) {
+      s.voice?.dispose();
+      s.voice = null;
+      try {
+        s.playing?.source.stop();
+      } catch {
+        /* never started: past its end */
+      }
+      s.playing?.panner.disconnect();
+      s.playing = null;
+    }
+    this.audio?.out.disconnect();
+    this.audio = null;
+    this.startAt = null;
+  }
+
+  /**
+   * Each frame: every performer from the music (or waiting), and the listener where the visitor's head is. `head` is
+   * the visitor's eyes and the way they face, in the world; `immersive` in a headset (the words are then drawn in the
+   * scene).
+   */
+  update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
+    const t = this.at;
+    if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
+    let root: THREE.Object3D = this.group;
+    while (root.parent) root = root.parent;
+    const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE.Vector3())) : Infinity, xr);
+    if (head && this.audio) {
+      const l = this.audio.ctx.listener;
+      l.positionX.value = head.at.x;
+      l.positionY.value = head.at.y;
+      l.positionZ.value = head.at.z;
+      l.forwardX.value = head.forward.x;
+      l.forwardY.value = head.forward.y;
+      l.forwardZ.value = head.forward.z;
+    }
+    const file = docentFileNow(this.docentAt);
+    const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
+    const waiting = t === null || !beat || t > this.performance.seconds + 1;
+    // The wall clock, not the performance's: every device shows the same performer looking the same way while it waits.
+    const now = (Date.now() / 1000) % 86_400;
+    const talks = waiting ? this.talking(now) : null;
+    // How much of each Docent to work out, nearest first, as a room does (the kit's limits).
+    this.group.updateMatrixWorld(true);
+    const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0))));
+    const plan = docentPlan(eyes.map((e) => (this.heardFrom ? e.distanceTo(this.heardFrom) : 0)), DOCENT_LIMITS);
+    this.performers.forEach((s, i) => {
+      // Waiting: before a work, between works, a long rest in one, or (a programme's other performer) all through it.
+      const rest = waiting ? 0 : s.waits ? Infinity : s.kind === "singer" ? doingAt(s.performer, t!).next : 0;
+      const idle = waiting || rest > LONG_REST ? idlePose(s.idle, now, s.around, talks?.get(s) ?? null, !waiting) : null;
+      let gaze = { yaw: 0, pitch: 4 };
+      let to: { right: HandPlace; left: HandPlace } | null = null;
+      let k = 1 - Math.exp(-dt / 0.45);
+      const torso = file?.torso;
+      const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
+      if (idle) {
+        gaze = idle.gaze;
+        if (s.face !== null) s.figure.showFace(null);
+        s.face = null;
+        s.figure.perform({ sway: idle.sway, breath: 0.5 * idle.breath, nod: idle.nod, lean: 0 });
+        if (torso) to = handsFor(idle.hands, bodyEyes, torso, 0, 0, idle.breath);
+      } else if (t !== null && beat && s.kind === "player" && s.instrument?.kind === "keys" && s.instrument.keyboard) {
+        // At the keys: the left hand over the lowest note sounding, the right over the highest, pressed as a note
+        // begins; its eyes on the keys; a little sway on the beat while it plays.
+        const notes = soundingAt(s.performer, t);
+        const kb = s.instrument.keyboard;
+        const down = { fingers: new THREE.Vector3(0, -0.6, 1).normalize(), palm: new THREE.Vector3(0, -1, 0.1).normalize() };
+        const place = (x: number, y: number): HandPlace => ({ at: new THREE.Vector3(x, y, kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
+        if (notes.length) {
+          const lo = notes.reduce((a, b) => (b[2] < a[2] ? b : a));
+          const hi = notes.reduce((a, b) => (b[2] > a[2] ? b : a));
+          const press = (nt: (typeof notes)[number]) => (t - nt[0] < 0.12 ? 0.02 : 0);
+          const lx = keyX(s.instrument, lo[2]);
+          const rx = Math.min(lx - 0.12, keyX(s.instrument, hi[2]));
+          to = { left: place(lx, kb.y + 0.05 - press(lo)), right: place(rx, kb.y + 0.05 - press(hi)) };
+        } else to = { left: place(0.12, kb.y + 0.1), right: place(-0.12, kb.y + 0.1) };
+        k = 1 - Math.exp(-dt / 0.08);
+        gaze = { yaw: 0, pitch: -20 };
+        const face = notes.length ? "happy" : null;
+        if (face !== s.face) s.figure.showFace(face);
+        s.face = face;
+        s.figure.perform({ sway: notes.length ? 0.03 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)) : 0, breath: 0, nod: 0, lean: 0.04 });
+      } else if (t !== null && beat) {
+        const doing = doingAt(s.performer, t);
+        // What the music asks of this singer now, its body glided toward it in about a fifth of a second.
+        const e = expressionAt(s.performer, doing, t, s.dynamics);
+        const g = gesture(e, s.temper);
+        const kk = 1 - Math.exp(-dt / 0.2);
+        s.now.lift += (g.lift - s.now.lift) * kk;
+        s.now.lean += (g.lean - s.now.lean) * kk;
+        s.now.raise += (g.raise - s.now.raise) * kk;
+        s.now.open += (g.open - s.now.open) * kk;
+        const pose = singerPose(doing, { beat: beat.beat, phase: (beat.phase + s.temper.phase) % 1 }, e.loud * (0.6 + 0.4 * s.temper.scale), s.side);
+        if (pose.face !== s.face) s.figure.showFace(pose.face);
+        s.face = pose.face;
+        // A higher note lifts the chin: the head's pitch, in degrees.
+        gaze = { yaw: 0, pitch: 4 + (s.now.lift * 180) / Math.PI };
+        s.figure.perform({ sway: pose.sway, breath: pose.breath, nod: pose.nod, lean: s.now.lean });
+        const way = singHandsAt(s.performer.seed ?? s.idle.seed, s.performer, t);
+        if (torso) to = handsFor(way, bodyEyes, torso, s.now.raise, s.now.open, pose.breath);
+        k = 1 - Math.exp(-dt / 0.18);
+      }
+      // Its head: on its place, at its eyes, turned to where it looks (+ to its left, up), facing the way it faces.
+      s.figure.head.position.copy(s.place).add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0));
+      s.figure.head.quaternion.setFromEuler(new THREE.Euler((gaze.pitch * Math.PI) / 180, s.facing + Math.PI + (gaze.yaw * Math.PI) / 180, 0, "YXZ"));
+      const p = plan[i] ?? { level: 0 as const, moves: "full" as const };
+      s.figure.step(dt, p.level, p.moves);
+      // Its hands: glided toward their places, kept out of its body as they go, and given to its arms to reach for.
+      if (to && torso) {
+        moveHand(s.hands.right, to.right, k, torso, -1);
+        moveHand(s.hands.left, to.left, k, torso, 1);
+        this.reachFor(s, torso);
+      }
+    });
+  }
+
+  /**
+   * Its hands' places, in its body's own space, given to its arms as tracked hands (the kit's Docent reaches for a
+   * hand made visible; its fingers along the grip's -Y, its palm along ±X), in its figure's group's space.
+   */
+  private reachFor(s: Performing, _torso: Torso): void {
+    const model = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+    model.updateWorldMatrix(true, false);
+    s.figure.group.updateWorldMatrix(true, false);
+    const modelTurn = new THREE.Quaternion();
+    const groupTurn = new THREE.Quaternion();
+    const v = new THREE.Vector3();
+    model.matrixWorld.decompose(v, modelTurn, v.clone());
+    s.figure.group.matrixWorld.decompose(v, groupTurn, v.clone());
+    const toGroup = groupTurn.clone().invert().multiply(modelTurn);
+    ([[s.figure.hands[0], s.hands.left, 1], [s.figure.hands[1], s.hands.right, -1]] as const).forEach(([tracked, h, side]) => {
+      const y = h.fingers.clone().negate().normalize();
+      const x = h.palm.clone().multiplyScalar(side);
+      x.addScaledVector(y, -x.dot(y));
+      if (x.lengthSq() < 1e-9) x.set(side, 0, 0);
+      x.normalize();
+      const z = new THREE.Vector3().crossVectors(x, y);
+      const inModel = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+      tracked.quaternion.copy(toGroup).multiply(inModel);
+      tracked.position.copy(s.figure.group.worldToLocal(model.localToWorld(h.at.clone())));
+      tracked.visible = true;
+    });
+  }
+
+  /** Who stands beside whom: the singers row by row, and each one's neighbours as a turn of its head. */
+  private neighbours(): Performing[][] {
+    if (this.rows) return this.rows;
+    const byRow = new Map<string, Performing[]>();
+    for (const s of this.performers) {
+      if (s.kind !== "singer") continue;
+      const key = `${s.place.z.toFixed(2)}:${s.place.y.toFixed(2)}`;
+      byRow.set(key, [...(byRow.get(key) ?? []), s]);
+    }
+    this.rows = [...byRow.values()].map((row) => row.sort((a, b) => a.place.x - b.place.x));
+    const turn = (dx: number) => (Math.atan2(dx, 0.35) * 180) / Math.PI;
+    for (const row of this.rows)
+      row.forEach((s, i) => {
+        const left = row[i + 1];
+        const right = row[i - 1];
+        s.around = { left: left ? turn(left.place.x - s.place.x) : null, right: right ? turn(right.place.x - s.place.x) : null };
+      });
+    return this.rows;
+  }
+
+  /** Which waiting singers are turned to a neighbour and talking now: both of a pair at once, never both ways. */
+  private talking(now: number): Map<Performing, "left" | "right"> {
+    const out = new Map<Performing, "left" | "right">();
+    for (const row of this.neighbours()) {
+      let before = false;
+      for (let i = 0; i + 1 < row.length; i++) {
+        const a = row[i]!;
+        const b = row[i + 1]!;
+        const talk: boolean = !before && chatting(hash01(a.idle.seed, b.idle.seed), (a.idle.sociable + b.idle.sociable) / 2, now);
+        if (talk) {
+          out.set(a, "left");
+          out.set(b, "right");
+        }
+        before = talk;
+      }
+    }
+    return out;
+  }
+
+  dispose(): void {
+    this.stop();
+    this.captions?.dispose();
+    for (const s of this.performers) s.figure.dispose();
+    this.group.removeFromParent();
+  }
+}
