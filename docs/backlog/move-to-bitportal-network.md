@@ -1,0 +1,42 @@
+# Moving to bitportal.network
+
+- **Asked:** 2026-12-05, by the owner, word for word: "also, i know it might throw a wrench in things but i did purchase
+  bitportal.network domain. Id like to move us over to that soon for all our worlds and our main domain. The old one can
+  still function the same way."
+- **Who:** BitPortal leads the plan, with the NSWP builder (our worlds, the kit, the template's defaults) and BitLogin
+  (its family of sites). The orchestrator re-signs every announcement. The owner adds the DNS records, as before.
+- **Found the same day:** bitportal.network's nameservers are the same Cloudflare ones as bitblocks.network's
+  (milan/susan.ns.cloudflare.com); no records yet.
+
+## The names, settled by the owner
+
+To the orchestrator's question ("Shall bitportal.network itself be the portal, with worlds at
+<world>.bitportal.network?"), the owner, 2026-12-05: "Yes, that mapping".
+
+- **The main address:** `bitportal.network` itself is the portal: the landing that leads with Cyberspace, and
+  everything at portal.bitblocks.network today. `www.` the same.
+- **Our worlds:** `<world>.bitportal.network` (gallery, grove, tour, arcade, observatory, workshop, library, cathedral,
+  starter, foundry, playground).
+- **The old addresses keep working, the same builds**: each Vercel project carries both names.
+
+## What the plan has to answer (BitPortal's design note, before any build)
+
+1. **What a visitor carries that lives per address.** A guest's account, saved doors, settings and keep-sakes are kept
+   in the browser per origin, so on bitportal.network a returning visitor would start empty. The move has to carry
+   them: the old address hands its records to the new one once, in the visitor's own browser, and nothing is lost.
+   This is the move's hardest part, and the reason for the plan first.
+2. **Every place an address is written:** world.json urls and previews; each site's manifest; the signed announcements
+   (re-signed, their `r` and preview urls on the new names); the shell's list of worlds and its content rules; the
+   kit's and the template's defaults (the airlock, the portal's address); BitLogin's family list (its main is the
+   owner's word); the trials; the docs.
+3. **What the old addresses do:** serve the same, as the owner said; whether a door or link on the old address
+   leads on to the new one is the plan's question.
+4. **Order:** DNS and Vercel names first (both addresses live, nothing else changed), then the carry, then the
+   switch of what is announced, then the docs.
+
+## Done so far (2026-12-05)
+
+- The owner added the DNS records (`@` A 76.76.21.21, `*` CNAME cname.vercel-dns.com, DNS only).
+- The orchestrator attached bitportal.network, www.bitportal.network and every world's `<name>.bitportal.network` to
+  its Vercel project, each sending visitors on (307) to its old name for now, so nobody lands on a new origin empty
+  before the hand-over is built. BitPortal's plan flips them at its switch step.
