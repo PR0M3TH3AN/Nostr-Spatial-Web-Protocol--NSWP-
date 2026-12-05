@@ -44,15 +44,7 @@
     "status": "beta",
     "audience": "general",
     "category": "experience",
-    "previews": [
-      {
-        "url": "https://starter.bitblocks.network/previews/521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56.webp",
-        "type": "pano",
-        "sha256": "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56",
-        "width": 2048,
-        "height": 1024
-      }
-    ]
+    "previews": [{ "url": "https://starter.bitblocks.network/previews/521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56.webp", "type": "pano", "sha256": "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56", "width": 2048, "height": 1024 },{ "url": "https://starter.bitblocks.network/previews/1e3d99b411b3213f92386f6056291b79b7433f47f72e1f917cc3ca0f70de2882.webp", "type": "pano-soft", "sha256": "1e3d99b411b3213f92386f6056291b79b7433f47f72e1f917cc3ca0f70de2882", "width": 256, "height": 128 }]
   },
   "airlock": "https://portal.bitblocks.network/go/",
   "relays": [
