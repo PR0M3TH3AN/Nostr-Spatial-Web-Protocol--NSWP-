@@ -333,3 +333,125 @@ describe("a hall of doors", () => {
     }
   });
 });
+
+describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)", () => {
+  /** Step the hall `seconds` on, in frames, standing at `along`. */
+  const step = async (hall: DoorHall, seconds: number, along = 0) => {
+    for (let s = 0; s < seconds; s += 0.05) {
+      hall.update(0.05, head(along));
+      await settled(hall);
+    }
+  };
+
+  it("is water at every doorway from its first frame, and a picture fades up under it", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { portalPictureShown } = await import("../src/three.js");
+    const { fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 6, pages: 1 }).feed, fetch: fetchFn });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    hall.update(0.016, head(0));
+    // Every doorway has its window from the first frame, whether or not its picture has come.
+    const shown = () => hall.gates().map((gate) => portalPictureShown(gate.target.children.find((c) => portalPictureShown(c) !== null)!));
+    expect(hall.gates()).toHaveLength(6);
+    expect(shown().every((v) => v !== null)).toBe(true);
+    await settled(hall);
+    await step(hall, 0.2);
+    expect(hall.info().pictures).toBeGreaterThan(0);
+    // The fade runs on the window's own clock, the page's: the nearest ones' pictures faded up over it, and the rest
+    // are water over the door's colour.
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(shown().filter((v) => v === 1).length).toBe(hall.info().pictures);
+    expect(shown().filter((v) => v === 0).length).toBe(6 - hall.info().pictures);
+    hall.dispose();
+  });
+
+  it("stands a first page nearest first, each door pressable once it has settled, the end arch travelling back meanwhile", async () => {
+    const { createDoorHall, HALL_ARRIVING } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1 }).feed, arriving: true });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    hall.update(0.016, head(0));
+    const start = hall.info();
+    expect(start.arriving).toBe(8);
+    expect(start.settled).toBe(false);
+    expect(hall.gates()).toHaveLength(0);
+    expect(start.end.to).toBeGreaterThan(start.end.at);
+    // The nearest settles first: after one door's settling, the first is pressable and the last is still to come.
+    await step(hall, HALL_ARRIVING.settleS + 0.05);
+    const first = hall.gates().map((gate) => -gate.group.position.z);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThan(8);
+    expect(Math.max(...first)).toBeLessThan(10);
+    await step(hall, 8 * HALL_ARRIVING.gapS + HALL_ARRIVING.settleS + 3);
+    const done = hall.info();
+    expect(done).toMatchObject({ arriving: 0, settled: true, gates: 8 });
+    expect(done.end.at).toBe(done.end.to);
+    expect(hall.gates().every((gate) => gate.group.scale.y === 1 && gate.group.position.y === 0)).toBe(true);
+    hall.dispose();
+  });
+
+  it("puts everything in place at once where motion is turned down", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1 }).feed, arriving: true, motion: () => false });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    hall.update(0.016, head(0));
+    expect(hall.info()).toMatchObject({ arriving: 0, settled: true, gates: 8 });
+    hall.dispose();
+  });
+
+  it("starts over with again(): what stood leaves, the first page is asked again, the arch comes back, and nobody is left off the floor", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const f = feeder({ size: 8, pages: 1 });
+    const hall = createDoorHall({ feed: f.feed, arriving: true });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    await step(hall, 4);
+    const before = hall.info();
+    expect(before).toMatchObject({ settled: true, gates: 8, doors: 8 });
+    const left = hall.gates();
+    // Standing well down the hall when it starts over.
+    hall.update(0.016, head(10));
+    hall.again();
+    expect(hall.gates()).toHaveLength(0);
+    expect(hall.canStand(0, -10)).toBe(true);
+    await settled(hall);
+    await step(hall, 4, 10);
+    expect(f.asked).toEqual([null, null]);
+    expect(hall.info()).toMatchObject({ settled: true, gates: 8, doors: 8 });
+    // The doorways that stood before left, and were given back: none of them stands now.
+    expect(hall.gates().some((gate) => left.includes(gate))).toBe(false);
+    expect(left.every((gate) => gate.group.parent === null)).toBe(true);
+    hall.dispose();
+  });
+
+  it("says the page's own words over the end of an empty hall, or none, and the kit's once doors stand", async () => {
+    const { createDoorHall, HALL_WORDS } = await import("../src/door-hall.js");
+    let pages: HallPage[] = [{ doors: [], next: null }];
+    const words = (n: number) => (n === 0 ? "Search above" : undefined);
+    const hall = createDoorHall({ feed: async () => pages.shift() ?? { doors: [], next: null }, arriving: true, endWords: words });
+    // Not settled before it has taken its first page (the trial read a hall stood a moment before its first frame).
+    expect(hall.info().settled).toBe(false);
+    hall.update(0.016, head(0));
+    await settled(hall);
+    await step(hall, 1);
+    expect(hall.info()).toMatchObject({ doors: 0, state: "done", says: "Search above", settled: true });
+    // Up close: the end arch stands at the hall's mouth while it is empty.
+    expect(hall.info().end.at).toBeLessThan(3);
+    pages = [{ doors: [door(1), door(2)], next: null }];
+    hall.again();
+    await settled(hall);
+    await step(hall, 3);
+    expect(hall.info()).toMatchObject({ doors: 2, says: HALL_WORDS.end, settled: true });
+    expect(hall.info().end.at).toBeGreaterThan(3);
+    hall.dispose();
+    const none = createDoorHall({ feed: async () => ({ doors: [], next: null }), endWords: () => null });
+    none.update(0.016, head(0));
+    await settled(none);
+    none.update(0.016, head(0));
+    expect(none.info().says).toBeNull();
+    expect(none.group.getObjectByName("hall-beyond")!.children.some((c) => (c as THREE.Sprite).isSprite)).toBe(false);
+    none.dispose();
+  });
+});

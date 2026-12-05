@@ -171,18 +171,70 @@ export interface PortalWindowOptions {
    * reduced-motion preference.
    */
   motion?: () => boolean;
+  /**
+   * What shows under the water where there is no picture yet, or none at all (docs/plans/doors-come-to-be-seen.md,
+   * "Every door is water at once"): a soft field of this colour, darker at the window's edges and lighter where the
+   * arch glows. Left out, a dim blue. A picture fades up over it (`setPortalPicture`).
+   */
+  field?: THREE.ColorRepresentation;
 }
+
+/** How long a picture takes to fade up under a window's water, and back down, in seconds (`setPortalPicture`). */
+export const PORTAL_PICTURE_FADE_S = 0.4;
 
 /** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
 export const PORTAL_WATER = { ripples: 8, rippleS: 2.5 } as const;
 
-/** What `ripplePortal` needs of a window: kept beside the mesh it made. */
+/** What `ripplePortal` and `setPortalPicture` need of a window: kept beside the mesh it made. */
 interface WaterHold {
   material: THREE.ShaderMaterial;
   clock: () => number;
   /** Where the window's surface lies in its own space, to take a point to its texture. */
   box: THREE.Box3;
   next: number;
+  /** How much of its picture shows over its field: from `from` at `at` (its clock) to `to` over `s` seconds. */
+  amount: { from: number; to: number; at: number; s: number };
+}
+/** One texture for every window with no picture yet: it is never read, but a sampler wants one. */
+let noPicture: THREE.DataTexture | null = null;
+const blank = (): THREE.Texture => {
+  if (!noPicture) {
+    noPicture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    // Every window's: never given back with one.
+    noPicture.userData.shared = true;
+    noPicture.needsUpdate = true;
+  }
+  return noPicture;
+};
+/** How much of a window's picture shows now, 0 to 1, eased. */
+const amountNow = (hold: WaterHold): number => {
+  const a = hold.amount;
+  const k = a.s <= 0 ? 1 : THREE.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
+  const e = k * k * (3 - 2 * k);
+  return a.from + (a.to - a.from) * e;
+};
+
+/**
+ * Give a window its picture, or take it away (null): it fades up under the water over `fade` seconds (default
+ * `PORTAL_PICTURE_FADE_S`), and back down to its field; 0 is at once. The texture stays the caller's. Nothing happens
+ * on a mesh that isn't a window.
+ */
+export function setPortalPicture(window: THREE.Object3D, pano: THREE.Texture | null, o: { fade?: number } = {}): void {
+  const hold = waters.get(window);
+  if (!hold) return;
+  const fade = Math.max(0, o.fade ?? PORTAL_PICTURE_FADE_S);
+  const now = amountNow(hold);
+  if (pano) hold.material.uniforms.pano!.value = pano;
+  hold.amount = { from: now, to: pano ? 1 : 0, at: hold.clock(), s: fade };
+  // Gone at once: nothing of the old picture is read again.
+  if (!pano && fade === 0) hold.material.uniforms.pano!.value = blank();
+  hold.material.uniforms.amount!.value = amountNow(hold);
+}
+
+/** How much of a window's picture shows now, 0 (its field alone) to 1: for tests and trials. Null for a mesh that isn't a window. */
+export function portalPictureShown(window: THREE.Object3D): number | null {
+  const hold = waters.get(window);
+  return hold ? amountNow(hold) : null;
 }
 const waters = new WeakMap<THREE.Object3D, WaterHold>();
 
@@ -215,7 +267,7 @@ export function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength
  * One material and one pass; its time is kept by the mesh itself as it is
  * drawn, so no world has to tick it.
  */
-export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture, opts: PortalWindowOptions = {}): THREE.Mesh {
+export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture | null, opts: PortalWindowOptions = {}): THREE.Mesh {
   const reach = opts.reach ?? 1.5;
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const box = geometry.boundingBox!.clone();
@@ -231,7 +283,9 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   const motion = opts.motion ?? (() => !reduced());
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      pano: { value: pano },
+      pano: { value: pano ?? blank() },
+      amount: { value: pano ? 1 : 0 },
+      field: { value: new THREE.Color(opts.field ?? 0x1d3a52) },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
       toLocal: { value: new THREE.Matrix3() },
@@ -248,7 +302,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D pano; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
+    fragmentShader: `uniform sampler2D pano; uniform float amount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
       uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
       uniform vec4 ripples[${PORTAL_WATER.ripples}];
       varying vec3 vWorld; varying vec2 vUv;
@@ -287,9 +341,15 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
             glint += max(ring, 0.0) * 0.05;
           }
         }
-        vec3 colour;
-        if (flatPicture > 0.5) {
-          colour = texture2D(pano, clamp(vUv + bend, 0.0, 1.0)).rgb;
+        // Under the water before any picture: a soft field of the door's own colour, dim at the foot and the sides and
+        // lighter towards the top of the arch, bent by the same water so it reads as depth, not paint.
+        vec2 q = vUv + bend * 6.0;
+        vec3 under = field * (0.28 + 0.5 * smoothstep(0.0, 1.0, q.y) * (1.0 - 0.6 * abs(q.x - 0.5)));
+        vec3 colour = under;
+        if (amount <= 0.001) {
+          // No picture: nothing to read.
+        } else if (flatPicture > 0.5) {
+          colour = mix(under, texture2D(pano, clamp(vUv + bend, 0.0, 1.0)).rgb, amount);
         } else {
           vec3 eye = cameraPosition;
           if (reach > 0.0) {
@@ -299,7 +359,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
           vec3 dir = normalize(toLocal * (vWorld - eye));
           float lon = atan(dir.x, -dir.z);
           float lat = asin(clamp(dir.y, -1.0, 1.0));
-          colour = texture2D(pano, vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend).rgb;
+          colour = mix(under, texture2D(pano, vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend).rgb, amount);
         }
         if (water > 0.5) {
           // A soft glow at the edge: the arch, where there is one, else the window's own border.
@@ -323,8 +383,10 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   // Its own clock, from when it was made: small numbers keep the water smooth however long a world stays open.
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1000;
-  waters.set(mesh, { material, clock, box, next: 0 });
+  const hold: WaterHold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 } };
+  waters.set(mesh, hold);
   mesh.onBeforeRender = () => {
+    material.uniforms.amount!.value = amountNow(hold);
     rotation.extractRotation(mesh.matrixWorld);
     (material.uniforms.toLocal!.value as THREE.Matrix3).setFromMatrix4(rotation).invert();
     (material.uniforms.center!.value as THREE.Vector3).setFromMatrixPosition(mesh.matrixWorld);

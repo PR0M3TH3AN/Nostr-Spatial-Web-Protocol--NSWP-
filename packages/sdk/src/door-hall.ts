@@ -17,6 +17,14 @@
  * A page that is slow never leaves a blank wall: the corridor goes on as unlit arches under a sign saying more doors
  * are on their way, a page that failed is asked again with growing gaps, and a feed that has no more ends the hall
  * in a lit arch, facing back the way they came.
+ *
+ * Every doorway is water from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
+ * the door's own colour under the water, and its picture fading up under the same water when it comes.
+ *
+ * Arriving (`arriving: true`, §5a): a page's doors appear nearest first, each drawing in and settling a little after
+ * the one before, and the end arch travels back to its new end over the same time; a door can be pressed (it is among
+ * `gates()`) once it has settled. `again()` starts over in the same hall: what stands leaves, the arch comes back
+ * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
 import { checkPreviewBytes, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
@@ -24,7 +32,7 @@ import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
-import { decodePanorama } from "./three.js";
+import { decodePanorama, PORTAL_PICTURE_FADE_S, setPortalPicture } from "./three.js";
 
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
 export interface HallDoor {
@@ -106,7 +114,23 @@ export interface DoorHallOptions {
   fetch?: typeof fetch;
   /** The time now, in milliseconds. For tests. */
   now?: () => number;
+  /**
+   * Doors appear as they come (§5a of docs/plans/doors-come-to-be-seen.md): a page's doors nearest first, each
+   * drawing in and settling `HALL_ARRIVING.gapS` after the one before, the end arch travelling back to its new end over
+   * the same time. Left out (false), a page's doors stand at once, as they always did. Under `motion()` false, in
+   * place at once either way.
+   */
+  arriving?: boolean;
+  /**
+   * The words over the end arch, by how many doors the hall holds: the page's own ("Search above" over a search hall
+   * nobody has searched yet), or null for no sign at all. `undefined` gives the kit's own (`HALL_WORDS.end`). Left
+   * out, always the kit's. Kept to the arch's width.
+   */
+  endWords?: (doors: number) => string | null | undefined;
 }
+
+/** How doors arrive in a hall that says `arriving` (§5a): the gap between one door and the next, how long one takes to settle, how far above it starts. */
+export const HALL_ARRIVING = { gapS: 0.15, settleS: 0.6, rise: 0.25, riseHeadset: 0.08 } as const;
 
 export interface DoorHall {
   /** Place and turn this: the corridor runs from its origin along its local −Z. */
@@ -128,8 +152,29 @@ export interface DoorHall {
   doorOf(gate: PortalGate): HallDoor | null;
   /** The visitor's own press on a door whose picture was held: it loads, for that door. */
   seeWhereItLeads(gate: PortalGate): void;
-  /** How it stands, for a page's tests and trials. */
-  info(): { doors: number; gates: number; pictures: number; asking: boolean; state: "more" | "asking" | "retrying" | "done"; says: string | null; to: number };
+  /**
+   * Start over in this hall, without making a new one: what stands leaves (backwards under motion, at once without),
+   * its pages are forgotten, the end arch comes back toward the mouth, and the feeder is asked for its first page
+   * again. Pictures already kept stay kept.
+   */
+  again(): void;
+  /**
+   * How it stands, for a page's tests and trials. `arriving`: doors still drawing in or settling. `end`: where the end
+   * arch stands now and where it is going, in metres along the hall. `settled`: nothing arriving, the arch where it is
+   * going, a page answered since it began (or since `again()`), and none being asked for: what a trial waits for.
+   */
+  info(): {
+    doors: number;
+    gates: number;
+    pictures: number;
+    asking: boolean;
+    state: "more" | "asking" | "retrying" | "done";
+    says: string | null;
+    to: number;
+    arriving: number;
+    end: { at: number; to: number };
+    settled: boolean;
+  };
   /** Take it all away. */
   dispose(): void;
 }
@@ -249,8 +294,23 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const doorAt = new Map<PortalGate, number>();
   /** Doors the visitor asked to see, by their place in the list. */
   const asked = new Set<number>();
-  /** Each standing doorway's picture: loading, or its window. */
-  const pictures = new Map<number, { window: THREE.Mesh | null; sha: string | null; loading: boolean }>();
+  /** Each standing doorway's window: water over the door's colour from its first frame, its picture fading up in it. */
+  const windows = new Map<number, THREE.Mesh>();
+  /** Each nearest doorway's picture: loading, or shown (its hash). */
+  const pictures = new Map<number, { sha: string | null; loading: boolean }>();
+  /** A page's doors not yet stood, which arrive as they are (`arriving`): each a little after the one before. */
+  const fresh = new Set<number>();
+  /** When the next door to arrive may start (the hall's own clock, in seconds). */
+  let nextArrival = 0;
+  /** Doorways standing that are still drawing in or settling, by the door's place, with when they started. */
+  const arriving = new Map<number, number>();
+  /** Doorways leaving after `again()`, with when they started: gone, and disposed, once they have. */
+  const leaving: { gate: PortalGate; window: THREE.Mesh | null; at: number }[] = [];
+  /** Each `again()` begins a new run of pages: a page asked for before it is not taken. */
+  let run = 0;
+  /** Whether a page has been answered in this run: a hall that hasn't asked yet isn't settled. */
+  let answered = false;
+  const moving = (): boolean => o.motion?.() ?? true;
   /** Doorways taken away behind the visitor and kept to stand again, by the door's place, the longest ago first. */
   const keptGates = new Map<number, PortalGate>();
   const watchers = new Set<() => void>();
@@ -264,7 +324,9 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   beyond.name = "hall-beyond";
   group.add(beyond);
   let beyondShows: "coming" | "retrying" | "end" | null = null;
-  let beyondAt = -1;
+  let beyondWords: string | null = null;
+  /** Where the end stands, in metres along the hall: now, where it is going, and from where, since when, over how long. */
+  const end = { at: FIRST - DOOR_SPACING / 2, to: FIRST - DOOR_SPACING / 2, from: FIRST - DOOR_SPACING / 2, since: 0, s: 0 };
   const dim = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
   const lit = new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const clearBeyond = () => {
@@ -277,30 +339,48 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       }
     }
   };
-  const drawBeyond = (shows: "coming" | "retrying" | "end", fromRow: number) => {
-    if (shows === beyondShows && fromRow === beyondAt) return;
+  /** The words over the end: the page's own where it gives them (null for none), else the kit's. */
+  const wordsFor = (shows: "coming" | "retrying" | "end"): string | null => {
+    if (shows === "retrying") return HALL_WORDS.retrying;
+    if (shows === "coming") return HALL_WORDS.coming;
+    const own = o.endWords ? o.endWords(doors.length) : undefined;
+    return own === undefined ? HALL_WORDS.end : own === null ? null : clean(own, 40) || null;
+  };
+  /** What stands past the last door, drawn about the end's own place (`beyond` is moved to where the end is). */
+  const drawBeyond = (shows: "coming" | "retrying" | "end") => {
+    const words = wordsFor(shows);
+    if (shows === beyondShows && words === beyondWords) return;
     clearBeyond();
     beyondShows = shows;
-    beyondAt = fromRow;
-    const words = shows === "end" ? HALL_WORDS.end : shows === "retrying" ? HALL_WORDS.retrying : HALL_WORDS.coming;
+    beyondWords = words;
     if (shows === "end") {
       // A lit arch across the corridor's end, facing back the way they came.
       const arch = new THREE.Mesh(wireFrameGeometry(), lit);
-      arch.position.set(0, 0, rowZ(fromRow) + DOOR_SPACING / 2);
       beyond.add(arch);
     } else {
       for (let r = 0; r < PLACEHOLDER_ROWS; r++)
         for (const side of [-1, 1]) {
           const arch = new THREE.Mesh(wireFrameGeometry(), dim);
-          arch.position.set(side * SIDE, 0, rowZ(fromRow + r));
+          arch.position.set(side * SIDE, 0, -DOOR_SPACING / 2 - r * DOOR_SPACING);
           arch.rotation.y = (-side * Math.PI) / 2;
           beyond.add(arch);
         }
     }
-    const sign = textSprite(words, textColor, 2.6);
-    sign.userData.words = words;
-    sign.position.set(0, PORTAL_HEIGHT + 0.4, rowZ(fromRow) + (shows === "end" ? DOOR_SPACING / 2 : 0));
-    beyond.add(sign);
+    if (words) {
+      const sign = textSprite(words, textColor, 2.6);
+      sign.userData.words = words;
+      sign.position.set(0, PORTAL_HEIGHT + 0.4, shows === "end" ? 0 : -DOOR_SPACING / 2);
+      beyond.add(sign);
+    }
+  };
+  /** Send the end to `to` metres along: at once, or travelling there over `s` seconds. */
+  const endTo = (to: number, s: number) => {
+    if (Math.abs(to - end.to) < 1e-6 && (s > 0 || end.at === to)) return;
+    end.from = end.at;
+    end.to = to;
+    end.since = t;
+    end.s = s;
+    if (s <= 0) end.at = to;
   };
 
   // ---- Pages.
@@ -308,11 +388,15 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     if (asking || done || disposed) return;
     asking = true;
     const at = cursor;
+    const mine = run;
     void Promise.resolve()
       .then(() => o.feed(at))
       .then(
         (page) => {
+          // A page asked for before `again()` belongs to no hall now.
+          if (mine !== run) return;
           asking = false;
+          answered = true;
           if (disposed) return;
           failures = 0;
           const before = doors.length;
@@ -330,6 +414,11 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
             });
           }
           const came = doors.slice(before);
+          // Arriving: this page's doors, each a little after the one before as it stands, nearest first, from now.
+          if (o.arriving && moving()) {
+            for (let i = before; i < doors.length; i++) fresh.add(i);
+            nextArrival = t;
+          }
           if (came.length) for (const fn of [...pageWatchers]) fn(came);
           const next = typeof page?.next === "string" && page.next ? page.next : null;
           cursor = next;
@@ -337,6 +426,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           drawEnd();
         },
         () => {
+          if (mine !== run) return;
           asking = false;
           failures++;
           // Asked again with growing gaps: a second, two, four, at most half a minute.
@@ -350,16 +440,18 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const loadPicture = async (index: number) => {
     const door = doors[index];
     const slot = pictures.get(index);
-    if (!door?.picture || !slot || slot.loading || slot.window) return;
+    if (!door?.picture || !slot || slot.loading || slot.sha) return;
     const sha = door.picture.sha256.toLowerCase();
+    const myRun = run;
     const show = () => {
-      const gate = standing.get(index);
-      // Gone, or no longer among the nearest, meanwhile: not shown.
-      if (!gate || pictures.get(index) !== slot || disposed) return;
+      const window = windows.get(index);
+      // Gone, or no longer among the nearest, or the hall started over, meanwhile: not shown.
+      if (!window || pictures.get(index) !== slot || disposed || myRun !== run) return;
       const texture = takePicture(sha);
       if (!texture) return;
       slot.sha = sha;
-      slot.window = gate.showThrough(texture, { motion: () => o.motion?.() ?? true, keepPicture: true });
+      // Faded up under the water that is already there.
+      setPortalPicture(window, texture, { fade: PORTAL_PICTURE_FADE_S });
     };
     // Kept already (this hall's or another's): shown at once, with nothing fetched.
     if (kept.has(sha)) return show();
@@ -374,12 +466,16 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const slot = pictures.get(index);
     if (!slot) return;
     pictures.delete(index);
-    if (slot.window) {
-      slot.window.removeFromParent();
-      (slot.window.material as THREE.Material).dispose();
-    }
-    // The picture itself is kept by its hash, for the next doorway that shows it.
+    // Its window goes back to water over its colour; the picture itself is kept by its hash, for the next doorway.
+    const window = windows.get(index);
+    if (window && slot.sha) setPortalPicture(window, null, { fade: 0 });
     if (slot.sha) givePicture(slot.sha);
+  };
+  /** A doorway's window, out of it and given back. */
+  const dropWindow = (window: THREE.Mesh | null | undefined) => {
+    if (!window) return;
+    window.removeFromParent();
+    (window.material as THREE.Material).dispose();
   };
 
   // ---- Doorways.
@@ -400,6 +496,29 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     group.add(gate.group);
     standing.set(index, gate);
     doorAt.set(gate, index);
+    // Water from its first frame, over the door's own colour.
+    windows.set(index, gate.showThrough(null, { motion: moving, field: color, keepPicture: true }));
+    // Arriving, where a page said so and it hasn't yet: drawn in and settled from when its turn comes.
+    if (fresh.has(index) && moving()) {
+      const at = Math.max(t, nextArrival);
+      nextArrival = at + HALL_ARRIVING.gapS;
+      arriving.set(index, at);
+      pose(gate, 0);
+    } else {
+      arriving.delete(index);
+      pose(gate, 1);
+    }
+    fresh.delete(index);
+  };
+  /**
+   * A doorway part way in (0: not yet there, 1: settled): drawn up from the floor and settling from a little above, less
+   * in a headset, where nothing near the eyes should move much.
+   */
+  const pose = (gate: PortalGate, k: number) => {
+    const e = k * k * (3 - 2 * k);
+    gate.group.visible = k > 0;
+    gate.group.scale.set(1, Math.max(0.001, e), 1);
+    gate.group.position.y = (1 - e) * (device() === "headset" ? HALL_ARRIVING.riseHeadset : HALL_ARRIVING.rise);
   };
   /**
    * Doorways taken away this step: once the page has been told, so it drops them while they still stand, each is kept
@@ -410,6 +529,10 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const gate = standing.get(index);
     if (!gate) return;
     dropPicture(index);
+    dropWindow(windows.get(index));
+    windows.delete(index);
+    arriving.delete(index);
+    pose(gate, 1);
     standing.delete(index);
     if (!keep) doorAt.delete(gate);
     goneNow.push({ gate, index, keep });
@@ -437,13 +560,28 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   /**
    * Past the last door the feed has given: the end, or arches while more come. Drawn each step, and the moment a page
    * comes or fails, so the end says it is the end at once, even where nothing steps the hall until the visitor moves.
+   * Arriving, the end travels to its new place over the time the page's doors take to come; else it is there at once.
    */
   const drawEnd = () => {
     if (disposed) return;
-    lastRow = Math.ceil(doors.length / 2);
-    if (done) drawBeyond("end", lastRow);
-    else drawBeyond(failures > 0 ? "retrying" : "coming", lastRow);
+    const rows = Math.ceil(doors.length / 2);
+    const grew = rows - lastRow;
+    lastRow = rows;
+    const shows = done ? "end" : failures > 0 ? "retrying" : "coming";
+    drawBeyond(shows);
+    // In metres along the hall: the lit end half a spacing past the last row; the arches still to come from the next.
+    const to = -(rowZ(lastRow) + DOOR_SPACING / 2);
+    // Over the time the doors standing take to come: at most as many as stand at once.
+    const coming = Math.min(Math.abs(grew) * 2, HALL_DOORS_MOST[device()]);
+    const travel = o.arriving && moving() ? Math.min(4, coming * HALL_ARRIVING.gapS + HALL_ARRIVING.settleS) : 0;
+    endTo(Math.max(FIRST - DOOR_SPACING / 2, to), travel);
   };
+  /**
+   * The far end of the floor, in the hall's own z: where the end is going, at once where that is further on; where it is
+   * coming back (after `again()`), never past where the visitor stands, so nobody is left standing off the floor.
+   */
+  let floorEnd = 0;
+  const floorTo = (): number => (done ? -end.to + 0.6 : -end.to - DOOR_SPACING / 2 - (PLACEHOLDER_ROWS - 1) * DOOR_SPACING - 0.4);
   const local = new THREE.Vector3();
   const update = (dt: number, head: THREE.Vector3) => {
     if (disposed) return;
@@ -452,6 +590,38 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     local.copy(head);
     group.worldToLocal(local);
     const along = Math.max(0, -local.z);
+    // The end, travelling or there; and the floor, never shorter than where the visitor stands.
+    if (end.at !== end.to) {
+      const k = end.s <= 0 ? 1 : Math.min(1, (t - end.since) / end.s);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      end.at = k >= 1 ? end.to : end.from + (end.to - end.from) * e;
+    }
+    beyond.position.z = -end.at;
+    const target = floorTo();
+    floorEnd = target <= floorEnd ? target : Math.max(floorEnd, Math.min(target, local.z - 0.6));
+    // Doorways arriving: drawn in, and among `gates()` once settled.
+    let settledNow = false;
+    for (const [index, since] of arriving) {
+      const gate = standing.get(index);
+      if (!gate) continue;
+      const k = moving() ? THREE.MathUtils.clamp((t - since) / HALL_ARRIVING.settleS, 0, 1) : 1;
+      pose(gate, k);
+      if (k >= 1) {
+        arriving.delete(index);
+        settledNow = true;
+      }
+    }
+    // Doorways leaving after `again()`: backwards, then gone.
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      const l = leaving[i]!;
+      const k = moving() ? THREE.MathUtils.clamp(1 - (t - l.at) / HALL_ARRIVING.settleS, 0, 1) : 0;
+      pose(l.gate, k);
+      if (k <= 0) {
+        leaving.splice(i, 1);
+        dropWindow(l.window);
+        l.gate.dispose();
+      }
+    }
     const rows = Math.max(1, Math.floor(HALL_DOORS_MOST[device()] / 2));
     const behind = Math.max(1, Math.floor(rows / 4));
     const rowNow = Math.max(0, Math.round((along - FIRST) / DOOR_SPACING));
@@ -490,11 +660,11 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     for (const index of [...pictures.keys()]) if (!near.includes(index)) dropPicture(index);
     for (const index of near)
       if (!pictures.has(index)) {
-        pictures.set(index, { window: null, sha: null, loading: false });
+        pictures.set(index, { sha: null, loading: false });
         void loadPicture(index);
       }
     for (const gate of standing.values()) gate.update(t, dt);
-    if (moved) changed();
+    if (moved || settledNow) changed();
     putAway();
   };
 
@@ -504,12 +674,13 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       if (disposed) return false;
       group.updateWorldMatrix(true, false);
       const p = group.worldToLocal(new THREE.Vector3(x, 0, z));
-      // From the entrance, along the corridor, short of the end arch or the last of the arches still to come.
-      const end = done ? rowZ(lastRow) + DOOR_SPACING / 2 + 0.6 : rowZ(lastRow + PLACEHOLDER_ROWS - 1) - 0.4;
-      return Math.abs(p.x) < FLOOR_HALF && p.z <= FIRST && p.z >= end;
+      // From the entrance, along the corridor, short of the end arch or the last of the arches still to come: as far
+      // as the end is going from the moment a page is taken, so nobody stands on an end still travelling.
+      return Math.abs(p.x) < FLOOR_HALF && p.z <= FIRST && p.z >= Math.min(floorEnd, floorTo());
     },
     update,
-    gates: () => [...standing.values()],
+    // Only doorways that have settled: one still drawing in can't be pressed or walked into.
+    gates: () => [...standing.entries()].filter(([index]) => !arriving.has(index)).map(([, gate]) => gate),
     onGates(fn) {
       watchers.add(fn);
       return () => void watchers.delete(fn);
@@ -529,18 +700,61 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       gate.setLabel(label(index));
       // The door's own press: its picture loads now, among the nearest.
       if (!pictures.has(index)) {
-        pictures.set(index, { window: null, sha: null, loading: false });
+        pictures.set(index, { sha: null, loading: false });
         void loadPicture(index);
       }
+    },
+    again() {
+      if (disposed) return;
+      run++;
+      // What stands leaves: backwards under motion, at once without. Its pictures are kept by their hash.
+      for (const index of [...standing.keys()]) {
+        const gate = standing.get(index)!;
+        dropPicture(index);
+        const window = windows.get(index) ?? null;
+        windows.delete(index);
+        standing.delete(index);
+        doorAt.delete(gate);
+        const was = arriving.get(index);
+        arriving.delete(index);
+        // One still arriving leaves from as far as it had come.
+        const k = was === undefined ? 1 : THREE.MathUtils.clamp((t - was) / HALL_ARRIVING.settleS, 0, 1);
+        if (moving() && k > 0) leaving.push({ gate, window, at: t - (1 - k) * HALL_ARRIVING.settleS });
+        else {
+          dropWindow(window);
+          gate.dispose();
+        }
+      }
+      for (const gate of keptGates.values()) gate.dispose();
+      keptGates.clear();
+      doorAt.clear();
+      for (const l of leaving) doorAt.delete(l.gate);
+      doors.length = 0;
+      asked.clear();
+      fresh.clear();
+      pictures.clear();
+      cursor = null;
+      done = false;
+      asking = false;
+      failures = 0;
+      retryAt = 0;
+      answered = false;
+      changed();
+      // The arch comes back toward the mouth, and the first page is asked for again.
+      drawEnd();
+      ask();
     },
     info: () => ({
       doors: doors.length,
       gates: standing.size,
-      pictures: [...pictures.values()].filter((p) => !!p.window).length,
+      pictures: [...pictures.values()].filter((p) => !!p.sha).length,
       asking,
       state: done ? "done" : asking ? "asking" : failures > 0 ? "retrying" : "more",
-      says: beyondShows === "end" ? HALL_WORDS.end : beyondShows === "retrying" ? HALL_WORDS.retrying : beyondShows === "coming" ? HALL_WORDS.coming : null,
+      says: beyondWords,
       to: lastRow,
+      arriving: arriving.size,
+      end: { at: Math.round(end.at * 1000) / 1000, to: Math.round(end.to * 1000) / 1000 },
+      settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
     }),
     dispose() {
       if (disposed) return;
@@ -548,6 +762,10 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       for (const index of [...standing.keys()]) takeAway(index, false);
       changed();
       putAway();
+      for (const l of leaving.splice(0)) {
+        dropWindow(l.window);
+        l.gate.dispose();
+      }
       for (const gate of keptGates.values()) gate.dispose();
       keptGates.clear();
       doorAt.clear();

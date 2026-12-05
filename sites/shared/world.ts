@@ -372,7 +372,9 @@ type TestHooks = {
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
   /** Stand a hall of doors (`kit.useHall`) at a spot, fed these pages. */
-  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string }) => boolean;
+  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null }) => boolean;
+  /** A trial's: the hall it stood starts over (`again()`), fed these pages from now. */
+  hallAgain?: (pages: HallPage[]) => void;
   /** The hall stood, and its standing doorways. */
   hall?: () => unknown;
   /** Set a thing ahead of the visitor that this world offers (`kit.offerItem`), named "offered-thing". */
@@ -1883,13 +1885,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
   // A hall of doors stood where a trial says, fed the pages it gives, as a world's code would stand one (`kit.useHall`).
   hooks.standHall = (o) => {
-    const pages = o.pages;
+    let pages = o.pages;
     const hall = createDoorHall({
       feed: async (cursor) => pages[Number(cursor ?? 0)] ?? { doors: [], next: null },
       device: () => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk"),
       ...(o.look ? { look: o.look } : {}),
       motion: () => controls.theme.motion,
+      ...(o.arriving ? { arriving: true } : {}),
+      // The trial's words over an empty hall's end (null: none), and the kit's once a door stands.
+      ...(o.endWords !== undefined ? { endWords: (n: number) => (n === 0 ? o.endWords : undefined) } : {}),
     });
+    hooks.hallAgain = (next) => {
+      pages = next;
+      hall.again();
+    };
     hall.group.position.set(o.at[0], 0, o.at[1]);
     hall.group.rotation.y = o.heading ?? 0;
     scene.add(hall.group);
