@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A door's light in its own picture's colour** (the owner, 2026-12-05: "can the glow of light from the doors be colored by the average sample of the 360 image?"; docs/plans/door-glow-from-its-picture.md; core `doorGlowOf`, `DOOR_GLOW`; SDK `pictureAverage`, `PortalGate.setGlow` and `glowColor`, `DOOR_GLOW_FADE_S`; `createDoorHall({ glow })`; our worlds' page, `doorGlow`). The glow round each door's arch and its pool on the floor take its soft picture's far-room colour, lifted so a dark or grey picture still glows; the hall's colour before it comes and for a door with none; at once with Motion off. trials/door-glow.mjs.
+
 ## 0.136.0
 
 - **The kit's plugin, cut for kit 0.136.0** (`plugins/bitportal-kit/`, version 0.136.0): changed since kit 0.135.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
