@@ -121,6 +121,17 @@ describe("the fade for a jump", () => {
     expect(input.info().dark).toBe(1);
   });
 
+  it("makes a jump asked for by a jump in the same dark: a step there that ends by taking a seat (seats part 3)", async () => {
+    const { input } = await make();
+    const seat = vi.fn();
+    const step = vi.fn(() => input.jump(seat));
+    input.jump(step);
+    input.update(0.13);
+    expect([step.mock.calls.length, seat.mock.calls.length, input.info().dark]).toEqual([1, 1, 1]);
+    input.update(0.13);
+    expect(input.info().dark).toBe(0);
+  });
+
   it("makes a waiting jump at once when the headset session ends, and leaves nothing dark", async () => {
     const { input } = await make();
     const jump = vi.fn();

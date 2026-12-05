@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createStandIn } from "./stand-in.js";
-import { createDocent, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
+import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
@@ -55,6 +55,12 @@ export interface PresenceOptions {
    * whose `fade` is on). Left out, they are stepped a little way round their spot as before (`spawnOffset`).
    */
   arrival?: () => { places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null;
+  /**
+   * A seat of this world's under (x, z), over the floor (docs/plans/seats.md, part 3): its top's height. Someone whose
+   * size says they are seated over one is drawn sitting on it, on its height, with no small seat of their Docent's
+   * own. Left out, every seated Docent sits on its own.
+   */
+  seatAt?: (x: number, z: number) => number | null;
   /**
    * The world's own rules for its rooms (protocol/10-identity.md, "A world's own lists"), as its gate last read
    * them: the identity keys its owner keeps out, and whether its rooms show only named people. Asked each time a
@@ -211,6 +217,10 @@ export interface AvatarInfo {
   name: string;
   visible: boolean;
   opacity: number;
+  /** Seated on one of this world's seats: its top's height; else null. */
+  onSeat: number | null;
+  /** Whether their Docent shows the small seat of its own (seated on nothing of the world's); null for no Docent. */
+  ownSeat: boolean | null;
   head: number[] | null;
   hands: [boolean, boolean];
   audioLevel: number;
@@ -476,6 +486,14 @@ export interface Presence {
   update(dt: number): void;
   /** What this visitor currently sees of each member (for tests and debugging). */
   info(): AvatarInfo[];
+  /** Where everyone else's head is now, over the floor (x, z): for a seat already taken. */
+  heads(): [number, number][];
+  /**
+   * This visitor is seated on one of the world's seats, or has stood up: the room is told they are seated (their size
+   * says `sitting`, with their own measurements where a headset read them, else the Docent's), whatever their headset
+   * reads, so everyone sees them seated.
+   */
+  setSeated(seated: boolean): void;
   /**
    * Everyone who is being drawn, as what they are drawn with: for a world that draws people with something other
    * than Three.js (engine-people.ts). Their figures, names, pictures and words are made here whatever draws them,
@@ -1712,9 +1730,13 @@ export function createPresence(d: PresenceOptions): Presence {
   drawnAtOwnSize();
   let sizeReader: SizeReader | null = null;
   let sizeToldRoom: PlayerSize | null = null;
+  /** On one of the world's seats (`setSeated`): what the room is told says `sitting`, whatever was read. */
+  let seatedHere = false;
+  /** What the room is told: what was read, said seated while on a world's seat (the Docent's own size where nothing was read). */
+  const sizeSaid = (): PlayerSize | null => (seatedHere ? { ...(sizeToldRoom ?? { eye: DOCENT_STANDING_EYES, reach: 0.5 }), sitting: true } : sizeToldRoom);
   const saySize = (size: PlayerSize | null) => {
     sizeToldRoom = size;
-    session?.setSize(size);
+    session?.setSize(sizeSaid());
   };
   const sizeHead = new THREE.Vector3();
   const sizeTurn = new THREE.Quaternion();
@@ -1880,8 +1902,8 @@ export function createPresence(d: PresenceOptions): Presence {
       if (a && isDocent(a.figure)) a.figure.setSize(size, { ease: performance.now() - (a.madeAt ?? 0) > SIZE_EASE_AFTER_MS });
       changed();
     });
-    // And this visitor's own, where it has been read.
-    if (sizeToldRoom) s.setSize(sizeToldRoom);
+    // And this visitor's own, where it has been read, or seated.
+    if (sizeSaid()) s.setSize(sizeSaid());
     // Others' hands: their Docents' close as theirs do.
     s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
     // A proof shown beside a paid thing: what they hold or wear is looked at again.
@@ -2508,7 +2530,10 @@ export function createPresence(d: PresenceOptions): Presence {
           // Seated, their Docent sits over the floor they last stood on, or this visitor's own where never seen standing.
           const size = a.member.size;
           if (size && !size.sitting) a.stoodOn = a.head.position.y - size.eye;
-          a.figure.setFloor(size?.sitting ? (a.stoodOn ?? d.rig.getWorldPosition(new THREE.Vector3()).y) : null);
+          // On a seat of this world's: on it, at its height, with no seat of its own.
+          const onSeat = size?.sitting ? (d.seatAt?.(a.head.position.x, a.head.position.z) ?? null) : null;
+          a.figure.setSeat(onSeat);
+          a.figure.setFloor(size?.sitting ? (onSeat !== null ? d.rig.getWorldPosition(new THREE.Vector3()).y : (a.stoodOn ?? d.rig.getWorldPosition(new THREE.Vector3()).y)) : null);
           docents.push({ a, far: a.head.position.distanceTo(v) });
         }
       }
@@ -2554,6 +2579,14 @@ export function createPresence(d: PresenceOptions): Presence {
           worn: a.worn?.model ?? null,
         }));
     },
+    heads() {
+      return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z] as [number, number]);
+    },
+    setSeated(seated) {
+      if (seatedHere === seated) return;
+      seatedHere = seated;
+      session?.setSize(sizeSaid());
+    },
     info() {
       const buf = new Float32Array(512);
       return [...avatars.values()].map((a) => {
@@ -2580,6 +2613,9 @@ export function createPresence(d: PresenceOptions): Presence {
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
+          // Seated on one of this world's seats (its top's height), and whether their Docent shows a small seat of its own.
+          onSeat: a.member.size?.sitting ? (d.seatAt?.(a.head.position.x, a.head.position.z) ?? null) : null,
+          ownSeat: isDocent(a.figure) ? a.figure.seatUnder.visible : null,
           // How closed they said their hands are, and what their Docent's hands are doing about it: for tests.
           handsClosed: a.member.hands ?? null,
           closing: isDocent(a.figure) ? a.figure.closing : null,
