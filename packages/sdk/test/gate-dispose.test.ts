@@ -51,8 +51,9 @@ describe("a doorway taken away for good", () => {
     expect(gate.group.parent).toBeNull();
     const shared = archFrameGeometry();
     const kept = [...things].filter(([t, done]) => !done && t !== (shared as never) && t !== spriteShape);
-    // The opening's mask is every doorway's too: kept. Everything else given back, the picture it was handed included.
-    expect(kept.map(([t]) => (t as unknown as { constructor: { name: string } }).constructor.name)).toEqual(["CanvasTexture"]);
+    // The opening's mask is every doorway's too: kept; and so is the empty picture every window's soft layer starts with
+    // (three.ts `blank`). Everything else given back, the picture it was handed included.
+    expect(kept.map(([t]) => (t as unknown as { constructor: { name: string } }).constructor.name).sort()).toEqual(["CanvasTexture", "DataTexture"]);
     expect(things.get(pano as never)).toBe(true);
     expect(things.get(shared as never)).toBe(false);
     // Twice, or a frame after: nothing.

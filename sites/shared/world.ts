@@ -372,7 +372,7 @@ type TestHooks = {
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
   /** Stand a hall of doors (`kit.useHall`) at a spot, fed these pages. */
-  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null }) => boolean;
+  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null; sharpen?: "near" | "never"; waterMost?: number }) => boolean;
   /** A trial's: the hall it stood starts over (`again()`), fed these pages from now. */
   hallAgain?: (pages: HallPage[]) => void;
   /** The hall stood, and its standing doorways. */
@@ -1892,6 +1892,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       ...(o.look ? { look: o.look } : {}),
       motion: () => controls.theme.motion,
       ...(o.arriving ? { arriving: true } : {}),
+      ...(o.sharpen ? { sharpen: o.sharpen } : {}),
+      ...(o.waterMost !== undefined ? { waterMost: o.waterMost } : {}),
       // The trial's words over an empty hall's end (null: none), and the kit's once a door stands.
       ...(o.endWords !== undefined ? { endWords: (n: number) => (n === 0 ? o.endWords : undefined) } : {}),
     });

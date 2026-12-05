@@ -403,7 +403,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
         for (const u of Object.values(material.uniforms ?? {}))
-          if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask && !(u as { value: THREE.Texture }).value.userData.shared && !(w.userData.keepPicture && (u as { value: THREE.Texture }).value === material.uniforms.pano?.value)) (u as { value: THREE.Texture }).value.dispose();
+          if ((u as { value?: unknown }).value instanceof THREE.Texture && (u as { value: THREE.Texture }).value !== archMask && !(u as { value: THREE.Texture }).value.userData.shared && !(w.userData.keepPicture && ((u as { value: THREE.Texture }).value === material.uniforms.pano?.value || (u as { value: THREE.Texture }).value === material.uniforms.soft?.value))) (u as { value: THREE.Texture }).value.dispose();
         material.dispose();
       }
       windows.length = 0;

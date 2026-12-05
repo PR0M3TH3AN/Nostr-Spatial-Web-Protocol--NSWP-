@@ -11,6 +11,7 @@
   `cyberspace-search-hall-empty-until-searched` (2026-12-04): all three are about how a door comes to be seen. A
   design page with pictures or a short film for the owner first.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PRs 2 to 5.
+  **Built 2026-12-04, the kit's half** (PRs 2 to 4): `pano-soft` in NSWP-04 and core, our worlds' soft pictures, every hall door water over its colour with its soft picture, the full one near or never (`sharpen`). Left: the template (PR 5), and BitPortal's copies of the soft pictures.
 
 ## What is true today
 

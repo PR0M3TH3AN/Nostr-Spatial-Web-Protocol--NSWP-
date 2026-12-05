@@ -485,6 +485,23 @@ scene.add(hall.group);
   (`setPortalPicture`, `PORTAL_PICTURE_FADE_S`). A window made with no
   picture (`createPortalWindow(geometry, null, { field })`) is that water
   alone.
+- **Soft pictures on every door** (a door's `soft`: its world's `pano-soft`,
+  protocol/04-previews.md): every doorway standing shows its soft picture
+  under the water, a place seen through water at a few kilobytes, fetched
+  nearest first. The full picture (`picture`) sharpens over it on the nearest
+  few as the visitor nears (`sharpen: "near"`, the default), or never
+  (`sharpen: "never"`: nothing large is fetched; a door with no soft picture
+  still shows its full one near). A full picture stays until its door is
+  `HALL_PICTURE_HOLD_M` (2 m) further off than the nearest few's furthest,
+  so a step back and forth changes nothing, and it fades back down to the
+  soft one when it goes.
+- **A slow connection never holds a door** (`HALL_FETCHING`): soft pictures
+  come first, three at a time, each given up on after 8 s for the visit (the
+  door stays water); full ones only once every standing door's soft one has
+  come or been given up on, two at a time, each dropped the moment no doorway
+  wants it.
+- **Moving water on the nearest few** (`waterMost`, `HALL_WATER_MOST`), still
+  water beyond: the cheapest form of the same window.
 - **Doors that arrive** (`arriving: true`): a page's doors appear nearest
   first, each drawing up from the floor and settling a little after the one
   before (`HALL_ARRIVING`), and the end arch travels back to the end of what
