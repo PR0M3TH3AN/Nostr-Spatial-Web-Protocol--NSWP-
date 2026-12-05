@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type Performer } from "nswp-sdk/music";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN } from "@nswp/core";
-import { createAlloy, createEnvironment, createHalo, createPortalGate, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type PortalGate } from "nswp-sdk/home";
+import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat } from "nswp-sdk/home";
 import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
@@ -51,6 +51,18 @@ export interface WorldKit {
    */
   captions(performer: Performer, options?: { near?: number; far?: number }): Captions;
   accent: THREE.Color;
+  /**
+   * Make a thing solid: no one walks through it (docs/plans/seats.md). Its footprint, as the kit's pieces hand it
+   * back (`addBench(...).footprint`) or as a world says it for a model of its own: `{ at: [x, z], w, d, facing, height }`.
+   * The keys, a tap's walk, a stick and a headset's step all stop at its edge; a thing thrown passes over it above its
+   * height. Returns how to take it away.
+   */
+  solid(footprint: Footprint): () => void;
+  /**
+   * A place to sit (docs/plans/seats.md): `addBench(...).seat`, or `{ at: [x, y, z], facing, height, w? }` for a seat of
+   * a world's own. Kept as data for now; sitting on it comes with the seats' part 3. Returns how to take it away.
+   */
+  seat(seat: Seat): () => void;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -238,6 +250,9 @@ export interface WorldConfig {
 }
 
 type TestHooks = {
+  /** What is solid here, and where one may sit (docs/plans/seats.md): for a trial. */
+  solids?: () => readonly Footprint[];
+  seats?: () => readonly Seat[];
   /** The kit's touch pad: whether it is up, and each part's words and box. */
   touchPad?: () => ReturnType<TouchPad["info"]> | null;
   /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
@@ -729,8 +744,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
+  // What no one walks through, and where one may sit (docs/plans/seats.md): one list each for this page, which its
+  // walking asks (`canStand`, below).
+  const solids = createSolids();
+  const seats = createSeats();
+  hooks.solids = () => solids.list;
+  hooks.seats = () => seats.list;
   const kit: WorldKit = {
     scene,
+    solid: (footprint) => solids.add(footprint),
+    seat: (seat) => seats.add(seat),
     captions: (performer, options = {}) => new Captions(performer, document.body, { ...options, sounds }),
     accent,
     builder,
@@ -979,7 +1002,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.crossing = () => crossing.state;
   // Past a shut gate nobody may stand: everything before it is free.
   // Within reach of the place, where the world lets them; or along a hall of doors it stands, however far it runs.
-  const canStand = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((Math.hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
+  const groundAllows = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((Math.hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
+  // And nobody stands in a solid thing (a bench, a plinth): the keys, a tap's walk, a stick and a headset's step all
+  // stop at its edge, a person's width away.
+  const canStand = (x: number, z: number) => groundAllows(x, z) && !solids.blocks(x, z);
+  // A thing thrown goes where the ground lets it, and over a solid thing above its height, never through it.
+  const canFlyThrough = (x: number, z: number, y: number) => groundAllows(x, z) && !solids.blocks(x, z, { y, pad: 0 });
   const headAt = new THREE.Vector3();
   /** Move the visitor's head towards (x, z) in a straight line, stopping at the first place they may not stand. */
   const moveTowards = (x: number, z: number) => {
@@ -1388,6 +1416,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     rig,
     camera,
     canStand,
+    canFlyThrough,
     controls,
     // They left a headset moving the intense way: the same here.
     arrivedIntense: context?.moving === "intense" && !!context.immersive,

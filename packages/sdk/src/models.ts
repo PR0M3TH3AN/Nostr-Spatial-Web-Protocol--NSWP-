@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import type { Frame, MeshBuilder, P2, V3 } from "./mesh.js";
+import type { Footprint, Seat } from "./solids.js";
 
 import { PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 
@@ -39,6 +40,18 @@ export function mouldingPaint(side: number): { glow?: number; shade?: number } {
  * the other, with a channel of light let into its face. It stands on two
  * blocks and a threshold, and has a keystone at the top.
  */
+/**
+ * A piece's footprint where the builder has placed it (`at`): its middle on the floor in the piece's own frame, its
+ * size before it is turned, and its height, made into the builder's coordinates (solids.ts). For a builder at the
+ * scene's origin, as a world's own is, that is where it stands in the world.
+ */
+function footprintOf(b: MeshBuilder, x: number, z: number, w: number, d: number, height: number): Footprint {
+  const [px, , pz] = b.placedAt([x, 0, z]);
+  const k = b.placedScale();
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return { at: [r(px), r(pz)], w: r(w * k), d: r(d * k), facing: b.placedFacing(), height: r(height * k) };
+}
+
 export function addArchFrame(b: MeshBuilder): void {
   const hw = 0.09; // half the moulding's width, across the opening
   const hd = 0.11; // half its depth, front to back
@@ -100,14 +113,20 @@ export function addWall(b: MeshBuilder, length: number, height: number, o: { col
   }
 }
 
-export function addPlinth(b: MeshBuilder): void {
+/** A plinth for a thing on show. Returns its footprint (solids.ts), for a world to make solid. */
+export function addPlinth(b: MeshBuilder): { footprint: Footprint } {
   b.box([0.7, 0.08, 0.7], [0, 0.04, 0], { bevel: 0.02, shade: 1.15 });
   b.box([0.54, 0.76, 0.54], [0, 0.46, 0], { bevel: 0.02, panel: { margin: 0.07, depth: 0.02 } });
   b.box([0.46, 0.04, 0.46], [0, 0.86, 0], { glow: 0.85 });
   b.box([0.66, 0.1, 0.66], [0, 0.95, 0], { bevel: 0.03, shade: 1.2 });
+  return { footprint: footprintOf(b, 0, 0, 0.7, 0.7, 1) };
 }
 
-export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): void {
+/**
+ * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
+ * the builder placed it: two places on its 1.4 m, at its seat's height.
+ */
+export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): { footprint: Footprint; seat: Seat } {
   b.box([1.4, 0.07, 0.46], [0, 0.45, 0], { bevel: 0.02, color: soft });
   b.line([-0.66, 0.412, 0.2], [0.66, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
   // The back is on the far side, so someone sitting faces +Z like everything else: slats under a rail.
@@ -119,9 +138,14 @@ export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): void 
     b.box([0.06, 0.04, 0.46], [x, 0.02, 0], { bevel: 0.01, shade: 1.2 });
     b.box([0.05, 0.035, 0.36], [x, 0.4, 0], { bevel: 0.008 });
   }
+  const [sx, sy, sz] = b.placedAt([0, 0.485, 0.03]);
+  const k = b.placedScale();
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return { footprint: footprintOf(b, 0, -0.01, 1.4, 0.48, 0.9), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(1.4 * k) } };
 }
 
-export function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): void {
+/** A table. Returns its footprint (solids.ts). */
+export function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): { footprint: Footprint } {
   b.box([1.2, 0.05, 0.7], [0, 0.725, 0], { bevel: 0.018, color: soft });
   // A line of light let into the top, a hand's width in from the edge.
   const y = 0.751;
@@ -133,9 +157,11 @@ export function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): void 
   b.box([1.06, 0.07, 0.56], [0, 0.665, 0], { bevel: 0.012, shade: 0.8 });
   for (const [lx, lz] of [[-0.5, -0.24], [0.5, -0.24], [-0.5, 0.24], [0.5, 0.24]] as const)
     b.lathe([[0.022, 0], [0.03, 0.04], [0.04, 0.63]], [lx, 0, lz], 4, () => ({ shade: 1.1 }), { turn: Math.PI / 4 });
+  return { footprint: footprintOf(b, 0, 0, 1.2, 0.7, 0.75) };
 }
 
-export function addLamp(b: MeshBuilder): void {
+/** A standing lamp. Returns its footprint (solids.ts): its base. */
+export function addLamp(b: MeshBuilder): { footprint: Footprint } {
   b.lathe([[0.21, 0], [0.21, 0.03], [0.1, 0.07], [0.035, 0.11]], [0, 0, 0], 8, (row) => ({ shade: row === 1 ? 1.3 : 1 }));
   b.lathe([[0.03, 0.11], [0.022, 1.42]], [0, 0, 0], 6);
   b.lathe([[0.022, 1.42], [0.15, 1.46], [0.15, 1.49], [0.13, 1.49]], [0, 0, 0], 8, () => ({ shade: 1.2 }));
@@ -146,10 +172,14 @@ export function addLamp(b: MeshBuilder): void {
   }
   b.lathe([[0.001, 1.5], [0.085, 1.64], [0.001, 1.78]], [0, 0, 0], 4, () => ({ glow: 1 }), { turn: Math.PI / 4 });
   b.lathe([[0.16, 1.79], [0.16, 1.82], [0.06, 1.88], [0.001, 1.9]], [0, 0, 0], 8, () => ({ shade: 1.2 }));
+  return { footprint: footprintOf(b, 0, 0, 0.42, 0.42, 1.9) };
 }
 
-/** A planter with a spray of blades growing from it, their tips lit. */
-export function addPlant(b: MeshBuilder, soft: THREE.ColorRepresentation, seed = 1): void {
+/**
+ * A planter with a spray of blades growing from it, their tips lit.
+ * A plant in a pot. Returns its footprint (solids.ts): its pot.
+ */
+export function addPlant(b: MeshBuilder, soft: THREE.ColorRepresentation, seed = 1): { footprint: Footprint } {
   b.lathe([[0.17, 0], [0.25, 0.32], [0.27, 0.34], [0.27, 0.37], [0.22, 0.37]], [0, 0, 0], 4, (row) => ({ shade: row >= 2 ? 1.3 : 1 }), { turn: Math.PI / 4 });
   b.line([-0.2, 0.2, 0.211], [0.2, 0.2, 0.211], 0.016, [0, 0, 1], { glow: 0.7 });
   b.line([0.2, 0.2, -0.211], [-0.2, 0.2, -0.211], 0.016, [0, 0, -1], { glow: 0.7 });
@@ -180,6 +210,7 @@ export function addPlant(b: MeshBuilder, soft: THREE.ColorRepresentation, seed =
     b.tri(l, tip, keel, { color: soft, shade: 0.7 }, down);
     b.tri(keel, tip, r, { color: soft, shade: 0.6 }, down);
   }
+  return { footprint: footprintOf(b, 0, 0, 0.54, 0.54, 1) };
 }
 
 /** The border of a picture: `w` by `h` inside, centred on the builder's place, facing +Z. */
