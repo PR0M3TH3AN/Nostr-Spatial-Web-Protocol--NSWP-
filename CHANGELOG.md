@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The echo check, for the owner's Quest 3S and a laptop** (trials/pages/echo-check/, made by scripts/echo-check.mjs and served only by the local service; trials/echo-check/; trials/echo-check.mjs; docs/plans/the-microphone-is-the-clients.md, the plan of the microphone as the client's own, with the check and his steps). One question: does the laptop hear its own voice back when the Quest's client page opens the microphone and hands its sound to a sandboxed world that plays the room's voices, against the world opening it itself as today. And the write-a-scene skill says `ctx.captions`.
 - **A performance, read by the core** (core `performance.ts`: `parsePerformance`, `PERFORMANCE_FORMAT` "nswp-performance/0.1", the types; `schemas/performance.schema.json`; `vectors/performances.json` from scripts/generate-vectors.ts; protocol/18-performances.md, its errors and warnings; SDK `music-performance.ts` takes its types from core). Errors, not performed: not an object, another format, no length or past four hours, no tempo, no parts, a part of no kind or no id, a performer twice, a note out of order or past the keyboard or a singer's overlapping, a syllable out of time, an instrument with words. Warnings, performed as read: the agents' playground's first format name, a field this version doesn't know, a dynamics point out of range (dropped), a stress that isn't 0, 1 or 2. `engines/nswp-engine.js` and its Godot copy rebuilt.
 
 ## 0.133.0

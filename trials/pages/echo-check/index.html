@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo check: the Quest</title>
+<link rel="icon" href="data:,">
+<!--
+  The Quest's page of the echo check (docs/plans/the-microphone-is-the-clients.md, "What must be heard before it is
+  built: echo"). A trial's page: answered by the local service under the Gallery's local copy at
+  /trial-pages/echo-check/, with the Gallery's own headers, and never part of any site's build
+  (scripts/trial-pages.mjs). Its scripts are made beside it by scripts/echo-check.mjs and are not in the repository.
+-->
+<style>
+  html, body { margin: 0; background: #040b10; color: #eef5fb; font: 500 20px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 22px; }
+  h1 { font-size: 27px; margin: 0 0 8px; }
+  .question { font-size: 24px; color: #ffd36a; margin: 0 0 18px; }
+  button { font: inherit; font-size: 22px; padding: 14px 22px; margin: 6px 10px 6px 0; border-radius: 12px; border: 1px solid #58c8f0; background: #0e1a26; color: #eef5fb; }
+  button:disabled { opacity: .45; }
+  #code { font-size: 48px; letter-spacing: .2em; color: #9fe8ff; }
+  #status { color: #9fe8ff; min-height: 1.5em; }
+  iframe { width: 100%; height: 60px; border: 1px solid #23364a; border-radius: 10px; }
+  ol { padding-left: 26px; }
+</style>
+<main>
+  <h1>Echo check: the Quest</h1>
+  <p class="question">The one question: does the person on the laptop hear their own voice come back, a moment late?</p>
+  <ol>
+    <li>On the laptop, wear headphones, open the laptop's page, and type the four numbers shown here.</li>
+    <li>Press <b>Handed</b> here, allow the microphone, and leave the Quest's own speakers on. Talk from the laptop for a
+      minute, and listen there: is your voice coming back? Then press reload here and do the same with <b>Its own</b>.</li>
+  </ol>
+  <p>
+    <button id="handed" type="button">Handed: the client's microphone, the world plays</button>
+    <button id="own" type="button">Its own: the world's microphone, as today</button>
+  </p>
+  <div id="shown" hidden>
+    <p>The code for the laptop: <span id="code"></span></p>
+    <p id="status">Starting…</p>
+    <div id="world"></div>
+  </div>
+</main>
+<script type="module" src="top.js"></script>
