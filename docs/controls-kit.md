@@ -1810,6 +1810,19 @@ close. Say it in world.json, and the kit hears the place through it:
   visitor's would rule it, and it would be the one dry thing in the hall.
 - A builder's check: core `acousticsProblems(world.acoustics)` says each
   number out of its bounds.
+- **A world that performs** (protocol/18-performances.md, "Where the sound
+  comes from"): bring each work in with
+  `nswp music add <work> --world <the world's folder>` (its files into
+  `music/<work>/`, pinned by hash, with the soundfonts it names), then
+  name the works in world.json, at its top level: `"music": ["<work>"]`.
+  The build then serves the archive's engine at `music/kit/` (the kit's
+  `packages/sdk/assets/music/`, with its provenance and licences) and each
+  work beside it, each file as its pins say, and stops on one that isn't.
+  A world that names no music serves none of it. The engine is
+  WebAssembly, so the world needs `"webassembly": true` too, or the
+  browser refuses it and only the stand-in voices sing. Then
+  `makeSingerParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "/music/<work>/" }, onPart)`
+  from `nswp-sdk/music` makes each singer's part on the visitor's device.
 
 ## Casual and intense: the two ways of moving
 

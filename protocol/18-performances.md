@@ -178,7 +178,8 @@ heavy work for a device, so it is done gently (two at a time by default) and not
 as a fight. The world's own music steps back while a performance is heard near.
 
 The engines come with the kit (the archive's owner, 2026-12-04: "go with your recommendations"), served from each
-world's own site, at `music/kit/`, and only by a world whose world.json names music: the archive's own render
+world's own site, at `music/kit/`, and only by a world whose world.json names music (`"music": ["<work>", …]`, the
+works it performs, at its top level; not part of its announcement): the archive's own render
 library, the Chimera notes engine and FluidSynth, each with its licence beside it and a provenance file of each one's
 source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
 `nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world.
@@ -209,7 +210,8 @@ In the kit, a piece at a time:
 8. a work into a world's own files: `nswp music add <work>` (pinned, read back by core);
 9. the archive's engine, to serve from a world's own `music/kit/`: `packages/sdk/assets/music/`, each file with its
    source, hash and licence in its `provenance.json` (no soundfonts: a world takes its own with `nswp music add`).
-   Its trial, `trials/music-make.mjs`, makes a work's parts end to end from `music/kit/` under a world's own rules.
+   Our sites' build serves it, and each work named, where a world.json names music (`scripts/music-site.mjs`). Its
+   trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 
