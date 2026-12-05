@@ -1,6 +1,10 @@
 # A door's glow from its own picture: the design
 
-**Status:** a design, for the owner to see in pictures before anything is built (`docs/backlog/door-glow-from-its-picture.md`).
+**Status:** built in the kit, 2026-12-05, for a hall's doors and our worlds' own (the owner asked again that day): core
+`doorGlowOf`, SDK `pictureAverage` and `PortalGate.setGlow`, from each door's soft picture rather than a 32 × 16 copy
+of its full one (the soft one is already small and already there; every hall door has it since soft by default). At
+today's glow strength: the stronger one (picture 3) stays the owner's to choose. Owed: engines and Godot carrying
+`glow`, after the glowing walls (`docs/backlog/game-worlds-kit-gaps.md`, item 8); `doorGlow` in the template.
 **Written by:** the NSWP builder, 2026-12-03.
 **Pictures:** made with the kit's own doors, its environment and real 360° pictures from `sites/previews/`, on a scratch
 page. They are sent to the owner by the orchestrator, not committed (see "The pictures", below).

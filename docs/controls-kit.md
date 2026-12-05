@@ -518,6 +518,20 @@ scene.add(hall.group);
   full one near. A world may choose `sharpen: "near"`: the full picture
   (`picture`) sharpens over the soft one on the nearest few as the visitor
   nears.
+- **A door's light in its own picture's colour** (`glow`, default
+  `"picture"`; docs/plans/door-glow-from-its-picture.md): the glow round each
+  door's arch and the pool on the floor in front of it take the average of the
+  far room in its soft picture (its middle band, in linear light:
+  `pictureAverage`), lifted to a light colour (core `doorGlowOf`: lightness
+  0.55 + 0.25 × its own, saturation at least 0.35 and at most 0.9, a near-grey
+  picture a soft white), so the room's light seems to fall round its door.
+  Worked out once as the picture is decoded, never per frame; eased in over
+  0.6 s (`DOOR_GLOW_FADE_S`), at once with Motion off. Before its picture
+  comes, and for a door with none, the hall's colour. The frame, its veil,
+  its sign and its tiles keep the hall's colour. `glow: "accent"` keeps the
+  hall's colour for every door's light; our worlds' own doors do the same
+  unless a world says `doorGlow: "accent"`. A page's own doorway takes
+  `gate.setGlow(colour)`.
 - **Finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
   crossing ripples that bend what is seen along their slope, and light
   gathered into thin lines curving round uneven cells, as at the bottom of a

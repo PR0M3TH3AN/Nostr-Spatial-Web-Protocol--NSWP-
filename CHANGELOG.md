@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A door's light in its own picture's colour** (the owner, 2026-12-05: "can the glow of light from the doors be colored by the average sample of the 360 image?"; docs/plans/door-glow-from-its-picture.md; core `doorGlowOf`, `DOOR_GLOW`; SDK `pictureAverage`, `PortalGate.setGlow` and `glowColor`, `DOOR_GLOW_FADE_S`; `createDoorHall({ glow })`; our worlds' page, `doorGlow`). The glow round each door's arch and its pool on the floor take its soft picture's far-room colour, lifted so a dark or grey picture still glows; the hall's colour before it comes and for a door with none; at once with Motion off. trials/door-glow.mjs.
 - **trials/hall-arriving.mjs waits on states, not on this machine's clock** (SDK `door-hall.ts`: `info().time`, the hall's own clock). Under load 14 to 23 its headset part failed on wall-clock waits (15 s for a button, 30 s to present, 20 s to settle) and wall-clock checks: each wait is now on the page's own state, bounded by frames drawn, and the arriving is judged in the hall's own time (settled within 3 s of it; with Motion off, within 0.3 s). No limit raised.
 
 ## 0.136.0
