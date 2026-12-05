@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **"Words of what is sung", the visitor's switch for the words of a performance** (core `settings.ts`, `sound.words`; vectors from the generator; SDK `sound-store.ts`, `words` in the levels, on by default; `sound.ts`, row `sound-words` under Sound, carried with the volumes; `visitor-switches.ts`, the client's own row; `music-captions.ts`, `Captions` given the place's `sounds` follows it; `sites/shared/world.ts`, `kit.captions(performer)`; protocol/18-performances.md and NSWP-11; docs/controls-kit.md). Off, the words are hidden at once, here and in the next world. trials/fire-above.mjs is brought to the bar's one order (the client's own keys first, then the world's Join, Fire and Reload).
+
 ## 0.132.0
 
 - **The kit's plugin, cut for kit 0.132.0** (`plugins/bitportal-kit/`, version 0.132.0): changed since kit 0.131.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
