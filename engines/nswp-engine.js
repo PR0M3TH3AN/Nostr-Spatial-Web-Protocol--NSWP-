@@ -56519,6 +56519,22 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       this.rotation.setFromMatrix4(this.matrix);
       return this;
     }
+    /** Where a point given in the frame now placed (`at`, `place`) is, in this builder's own coordinates. */
+    placedAt(local2) {
+      const v2 = new Vector3(...local2).applyMatrix4(this.matrix);
+      return [v2.x, v2.y, v2.z];
+    }
+    /** Which way the frame now placed faces, in degrees round the vertical: 0 toward +z, 90 toward +x. */
+    placedFacing() {
+      const e = this.matrix.elements;
+      const deg = Math.atan2(e[8], e[10]) * 180 / Math.PI;
+      return Math.round((deg % 360 + 360) % 360 * 1e3) / 1e3;
+    }
+    /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
+    placedScale() {
+      const e = this.matrix.elements;
+      return Math.hypot(e[0], e[1], e[2]);
+    }
     /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
     quad(a, b, c, d, paint2 = {}, out) {
       const f = paint2.flow;

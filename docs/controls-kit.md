@@ -186,6 +186,30 @@ const input = createXrInput({
 input.grabbable(mesh, { release: "return" });
 ```
 
+**Solid things** (docs/plans/seats.md): a bench, a plinth or a model of your own that
+nobody should walk through goes in one list, which your `canStand` asks. The kit's
+pieces hand back their footprints where you placed them, and a bench its seat:
+
+```js
+import { addBench, createSolids, createSeats } from "nswp-sdk/home";
+
+const solids = createSolids();
+const seats = createSeats();
+const bench = addBench(builder.at([4.4, 0, 4.4], -90), soft); // { footprint, seat }
+solids.add(bench.footprint);
+seats.add(bench.seat);                       // a seat for two, kept as data until sitting comes
+solids.add({ at: [0, -3], w: 2, d: 0.6, facing: 0, height: 1.1 }); // a pew of your own
+const canStand = (x, z) => insideMyWorld(x, z) && !solids.blocks(x, z);
+const input = createXrInput({ /* … */ canStand, canFlyThrough: (x, z, y) => insideMyWorld(x, z) && !solids.blocks(x, z, { y, pad: 0 }) });
+```
+
+A footprint is `{ at: [x, z], w, d, facing, height }`: its middle on the floor, its size
+across (`w`) and back to front (`d`) before it is turned, `facing` in degrees (0
+toward +z, 90 toward +x) and its height, the agents' playground's own words.
+`blocks` keeps a person's width (`BODY_RADIUS`, 0.2 m) off each thing; given a
+height, only what is taller blocks, so a thrown ball goes over a bench. In our
+worlds' page it is `kit.solid(footprint)` and `kit.seat(seat)`.
+
 | A visitor does this | And this happens |
 |---|---|
 | Flicks a stick left or right | Turns 30° at once. Held, it turns once |
