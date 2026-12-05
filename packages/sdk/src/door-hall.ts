@@ -134,10 +134,10 @@ export interface DoorHallOptions {
    */
   endWords?: (doors: number) => string | null | undefined;
   /**
-   * Whether a door's full picture comes as the visitor nears it (`"near"`, the default: it sharpens over the soft one
-   * on the nearest few, `HALL_PICTURES_MOST`), or never (`"never"`: every door stays a place seen softly through water,
+   * Whether a door's full picture comes as the visitor nears it (`"near"`: it sharpens over the soft one on the nearest
+   * few, `HALL_PICTURES_MOST`), or never (`"never"`, the default: every door stays a place seen softly through water,
    * and nothing large is fetched). A door with no soft picture shows its full one on the nearest few either way
-   * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, from pictures of both).
+   * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, 2026-12-05, "always soft seems to load in better").
    */
   sharpen?: "near" | "never";
   /**
@@ -776,7 +776,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     // Full pictures on the nearest few: where the hall sharpens, or the door has no soft one. Kept while their door is
     // within `HALL_PICTURE_HOLD_M` of the nearest few's furthest, so a step back and forth changes nothing.
     const most = HALL_PICTURES_MOST[device()];
-    const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && (o.sharpen !== "never" || !doors[index]!.soft || asked.has(index));
+    const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && (o.sharpen === "near" || !doors[index]!.soft || asked.has(index));
     const wanted = byNear.filter((n) => fullOk(n.index));
     const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1]!.far : 0;
     // Those showing one already keep it while they are within the hold (a door the visitor asked about always); the

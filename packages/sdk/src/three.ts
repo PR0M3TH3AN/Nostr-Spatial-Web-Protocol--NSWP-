@@ -184,6 +184,16 @@ export const PORTAL_PICTURE_FADE_S = 0.4;
 
 /** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
 export const PORTAL_WATER = { ripples: 8, rippleS: 2.5 } as const;
+/**
+ * The deeper water over a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
+ * water shader more pronounced to hide the lower quality?", then "a smaller pattern so we can see the liquid and not
+ * notice the blured 360 image so much"): fine ripples, three short wave trains crossing (each a fifth to a tenth of
+ * the door's height), bending what is seen along their slope (`bend`, in the picture's own measure, at the most about
+ * three times this), shading it with their rise and fall (`light`), and gathering light where the surface lies level
+ * into thin lines curving round uneven cells, as at the bottom of a pool (`sparkle`). The eye goes to the liquid, not to the blur; the place still reads through it. Under reduced motion it
+ * stands still, as strong.
+ */
+export const PORTAL_SOFT_WATER = { bend: 0.0045, light: 0.04, sparkle: 0.12 } as const;
 
 /** What `ripplePortal` and `setPortalPicture` need of a window: kept beside the mesh it made. */
 interface WaterHold {
@@ -335,6 +345,29 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
             float t = time;
             bend += 0.0011 * vec2(sin(p.y * 7.0 + t * 0.6) + sin((p.x + p.y) * 4.5 - t * 0.45), sin(p.x * 6.0 - t * 0.5) + sin((p.x - p.y) * 4.0 + t * 0.35));
             light += 0.03 * sin(p.x * 11.0 + p.y * 7.0 + t * 0.9) * sin(p.y * 9.0 - t * 0.8);
+          }
+          // Over a soft picture with no full one over it, finer, stronger water (\`PORTAL_SOFT_WATER\`): three short wave
+          // trains crossing at odd angles, each a little warped so they never fall in a grid. What is seen bends along
+          // their slope, their rise and fall shades it, and their crests catch sparkles. Still under reduced motion.
+          float deep = softAmount * (1.0 - amount);
+          if (deep > 0.001) {
+            float tt = still > 0.5 ? 0.0 : time;
+            vec2 k1 = vec2(54.0, 21.0);
+            vec2 k2 = vec2(-31.0, 47.0);
+            vec2 k3 = vec2(13.0, -61.0);
+            float f1 = dot(p, k1) + sin(p.y * 17.0 + tt * 0.9) * 1.3 + tt * 2.3;
+            float f2 = dot(p, k2) + sin(p.x * 15.0 - tt * 0.7) * 1.3 - tt * 2.0;
+            float f3 = dot(p, k3) + sin((p.x + p.y) * 11.0 + tt * 0.6) * 1.1 + tt * 1.7;
+            float h = (sin(f1) + sin(f2) + sin(f3)) / 3.0;
+            vec2 slope = (k1 * cos(f1) / length(k1) + k2 * cos(f2) / length(k2) + k3 * cos(f3) / length(k3));
+            bend += deep * ${PORTAL_SOFT_WATER.bend} * slope;
+            light += deep * ${PORTAL_SOFT_WATER.light} * h;
+            // Light gathered where the surface is level between its rises (h near nothing), as at the bottom of a pool: thin
+            // bright lines that curve round uneven cells, brighter in some places than others.
+            float level = 1.0 - min(1.0, abs(h) * 2.2);
+            level *= level; level *= level; level *= level;
+            float patchy = 0.55 + 0.45 * sin(p.x * 5.0 + p.y * 3.0 + tt * 0.4);
+            glint += deep * ${PORTAL_SOFT_WATER.sparkle} * level * patchy;
           }
           // The ripples, only while one is spreading (said from the mesh as it is drawn): nothing to work out otherwise.
           if (rippling > 0.5) for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {

@@ -486,7 +486,7 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
   it("shows a soft picture on every doorway standing, a few fetched at a time, nearest first, and full ones only after", async () => {
     const { createDoorHall, HALL_FETCHING, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
     const p = pacing();
-    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: p.fetchFn });
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: p.fetchFn, sharpen: "near" });
     for (let i = 0; i < 40; i++) {
       hall.update(0.05, head(0));
       await settled(hall);
@@ -500,6 +500,19 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
     const firstFull = p.urls.findIndex((u) => !u.includes("/soft-"));
     expect(p.urls.slice(0, firstFull).every((u) => u.includes("/soft-"))).toBe(true);
     expect(p.urls.slice(0, 2).map((u) => Number(/soft-(\d+)/.exec(u)![1]))).toEqual([0, 1]);
+    hall.dispose();
+  });
+
+  it("is soft by default: no full picture fetched for a door that has a soft one (the owner, 2026-12-05)", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn });
+    for (let i = 0; i < 20; i++) {
+      hall.update(0.05, head(0));
+      await settled(hall);
+    }
+    expect(urls.every((u) => u.includes("/soft-"))).toBe(true);
+    expect(hall.info()).toMatchObject({ softs: 8, pictures: 0 });
     hall.dispose();
   });
 
@@ -530,7 +543,7 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
     // The hall's own give-up timer, run by the test when it says so.
     globalThis.setTimeout = ((fn: () => void, ms?: number) => (ms === HALL_FETCHING.softS * 1000 ? (late.push(fn), 0) : real(fn, ms))) as unknown as typeof setTimeout;
     try {
-      const hall = createDoorHall({ feed: feeder({ size: 4, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn });
+      const hall = createDoorHall({ feed: feeder({ size: 4, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn, sharpen: "near" });
       for (let i = 0; i < 10; i++) {
         hall.update(0.05, head(0));
         await new Promise((ok) => setImmediate(ok));
