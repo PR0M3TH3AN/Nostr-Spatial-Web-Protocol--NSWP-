@@ -3118,6 +3118,8 @@ const files: Record<string, unknown> = {
     // "Arrive unseen", from the visitor's own client: both ways.
     { name: "settings_arrive_unseen", word: { nswp: "menu", settings: { unseen: true } }, expect: { what: "settings", settings: { unseen: true } } },
     { name: "settings_arrive_seen_again", word: { nswp: "menu", settings: { unseen: false } }, expect: { what: "settings", settings: { unseen: false } } },
+    // "Words of what is sung" (protocol/18-performances.md): with the other sound settings.
+    { name: "settings_words_of_what_is_sung_off", word: { nswp: "menu", settings: { sound: { words: false, hum: true } } }, expect: { what: "settings", settings: { sound: { hum: true, words: false } } } },
     { name: "press", word: { nswp: "menu", press: "room-join" }, expect: { what: "press", press: "room-join" } },
     { name: "press_with_what_was_typed", word: { nswp: "menu", press: "guests-key", field: " npub1ana\n" }, expect: { what: "press", press: "guests-key", field: " npub1ana\n" } },
     { name: "press_with_too_much_typed", word: { nswp: "menu", press: "guests-key", field: "k".repeat(MENU_LIMITS.field + 1) }, expect: null },

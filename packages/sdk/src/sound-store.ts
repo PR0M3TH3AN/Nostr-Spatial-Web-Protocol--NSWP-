@@ -421,9 +421,14 @@ export interface SoundLevels {
    * "Room echo". On unless they turned it off, and it goes with them, as their volumes do.
    */
   echo: boolean;
+  /**
+   * "Words of what is sung" (protocol/18-performances.md, "The words on screen"): the words of a performance shown as
+   * they are sung, on the screen and in a headset. On unless they turned it off, and it goes with them.
+   */
+  words: boolean;
 }
 
-export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true };
+export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true };
 /** The steps a volume goes through when its control is pressed. */
 export const LEVEL_STEPS = [0, 0.35, 0.7, 1] as const;
 export const LEVEL_WORDS = ["off", "low", "medium", "high"] as const;
@@ -441,6 +446,7 @@ export function cleanLevels(input: unknown): SoundLevels {
     shared: unit(i.shared, DEFAULT_LEVELS.shared),
     hum: i.hum !== false,
     echo: i.echo !== false,
+    words: i.words !== false,
   };
 }
 

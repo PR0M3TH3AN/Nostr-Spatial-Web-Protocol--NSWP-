@@ -38,6 +38,7 @@ export const VISITOR_SWITCHES: readonly string[] = [
   "sound-music",
   "sound-voices",
   "sound-hum",
+  "sound-words",
   "juke-add",
   "juke-play",
   "juke-next",

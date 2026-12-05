@@ -143,9 +143,10 @@ so the first singing part's are shown unless a world names another.
 - **In a headset too.** No page is seen over the world there, so the same line is drawn in the scene: low in the
   view, a little way ahead, following the head gently, behind anything nearer such as the visitor's console.
 - **A screen reader** hears each line once, as it comes up, not every syllable.
-- **The visitor's switch,** to come with the words into the kit: "Words of what is sung", beside the other sound
-  settings (row `sound-words`, settings key `sound.words`). On unless they turn it off, and it travels with their
-  other settings ([NSWP-11](11-the-visitors-console.md)).
+- **The visitor's switch:** "Words of what is sung", beside the other sound settings (row `sound-words`, settings key
+  `sound.words`). On unless they turn it off, and it travels with their other settings
+  ([NSWP-11](11-the-visitors-console.md)). Where a client draws the menu, the row is the client's own, as the other
+  sound settings are. The reference kit's captions follow it when given the place's sounds.
 - **A world** that shows the words its own way may turn the kit's off for its performance. It may not show the words
   where the visitor turned them off.
 
