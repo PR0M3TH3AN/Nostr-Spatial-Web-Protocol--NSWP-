@@ -13,6 +13,7 @@ import { MeshBuilder, type Paint } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
 import world from "../world.json";
 import { FRONT, FRONT_LINE } from "./acoustics.js";
+import { openChoir, type HallChoir } from "./choir.js";
 
 type V3 = [number, number, number];
 
@@ -69,10 +70,10 @@ function limb(b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, r0: number
 void startWorld({
   site: "cathedral",
   title: "The Cathedral",
-  // What this world offers to put in a visitor's bag (the dart blaster everywhere, the owner's word of 2026-12-02),
-  // as its world.json's items_offered says: the build checks the two agree.
-  itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
-  items: "allowed",
+  // Nothing carried is drawn or works in the hall (the owner, 2026-12-04: "lets disable items in the cathedral. So we
+  // dont get distracting shootings with the dart gun lol"). It offers nothing to take, and what visitors carry stays in
+  // their bag. It must be what the world's announcement says, and the build checks that it is.
+  items: "none",
   // A great stone church: a five-second echo on every sound, as its world.json says (the visitor may turn it off).
   acoustics: world.acoustics,
   // No music of its own yet: the hall is for listening, and a piece for it is to be made and heard by the owner first.
@@ -327,8 +328,9 @@ void startWorld({
       hall.line([-wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], [wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], 0.05, [0, 1, 0], { glow: 0.7 });
       // A footlight along each riser's face.
       lights.line([-wide / 2 + 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], [wide / 2 - 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], 0.05, [0, 0, 1], { glow: 0, color: new THREE.Color(GOLD).multiplyScalar(0.8) });
-      // Twelve places to begin with: six on each of the first two risers.
-      if (k < 2) for (let i = 0; i < 6; i++) lights.lathe([[0.2, top + 0.01], [0.13, top + 0.01]], [-4.4 + i * 1.76, 0, zc], 10, () => ({ color: new THREE.Color(GOLD) }));
+      // Twelve places to begin with: six on each of the first two risers, the second row between the first's.
+      const marks = k === 0 ? [-4.4, -2.64, -0.88, 0.88, 2.64, 4.4] : k === 1 ? [-3.52, -1.98, -0.44, 0.44, 1.98, 3.52] : [];
+      for (const x of marks) lights.lathe([[0.2, top + 0.01], [0.13, top + 0.01]], [x, 0, zc], 10, () => ({ color: new THREE.Color(GOLD) }));
     }
     // Where sixty would be: a choir of forty across the four risers, and an orchestra of nineteen in three arcs before
     // the conductor. Faint marks, so the stage can be read before anyone stands on it.
@@ -387,7 +389,30 @@ void startWorld({
         }
       }
     }
-    const boards = [kit.sign("The stage", "Four risers for a choir, an orchestra's ground before them, a conductor's stand. Nobody performs yet.", [-10.4, 2.6, STAGE.pit], 3)];
+    const boards = [kit.sign("The stage", "Four risers for a choir, an orchestra's ground before them, a conductor's stand.", [-10.4, 2.6, STAGE.pit], 3)];
+    // The choir, where the hall has a work's files: on the stage's front edge, singing by the clock (./choir.ts).
+    let hallChoir: HallChoir | null = null;
+    let choirBoard: THREE.Sprite | null = null;
+    let choirSaid = "";
+    void openChoir(kit, STAGE.front).then((c) => void (hallChoir = c));
+    const showChoir = () => {
+      if (!hallChoir) return;
+      const { heading, text } = hallChoir.words();
+      if (`${heading}${text}` === choirSaid) return;
+      choirSaid = `${heading}${text}`;
+      if (choirBoard) {
+        kit.scene.remove(choirBoard);
+        choirBoard.material.map?.dispose();
+        choirBoard.material.dispose();
+        boards.splice(boards.indexOf(choirBoard), 1);
+      }
+      choirBoard = kit.sign(heading, text, [10.4, 2.6, STAGE.pit], 3);
+      boards.push(choirBoard);
+    };
+    // Which way the visitor faces, for where each voice is heard from: the page's camera, found once in the scene.
+    let eye: THREE.Camera | null = null;
+    const forward = new THREE.Vector3();
+    let shownAt = -1;
 
     // ---- The pews: eleven rows either side of a middle aisle, facing the stage.
     const seats: [number, number][] = [];
@@ -561,8 +586,17 @@ void startWorld({
         if (Math.abs(x) < 0.85 && Math.abs(z - (STAGE.pit + 0.9)) < 0.85) return false;
         return true;
       },
-      update(t) {
+      update(t, dt) {
         falling.uniforms.uTime!.value = t;
+        if (hallChoir) {
+          if (!eye) kit.scene.traverse((o) => void (!eye && (o as THREE.PerspectiveCamera).isPerspectiveCamera && o.parent && (eye = o as THREE.Camera)));
+          if (eye) eye.getWorldDirection(forward);
+          hallChoir.update(dt, kit.head, forward, kit.controls.moving() === "headset");
+          if (t - shownAt > 1) {
+            shownAt = t;
+            showChoir();
+          }
+        }
         const way = kit.controls.moving();
         haze.visible = way !== "headset" && way !== "touch";
         // One room, heard two ways: the nave's echo, and a shorter, brighter one at the front, changed where the pews end.

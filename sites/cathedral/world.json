@@ -39,10 +39,7 @@
   "status": "beta",
   "audience": "general",
   "category": "experience",
-  "items": "allowed",
-  "items_offered": [
-    "37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"
-  ],
+  "items": "none",
   "entryPoints": [
     "main-entrance"
   ],
@@ -70,5 +67,8 @@
       "width": 256,
       "height": 128
     }
+  ],
+  "music": [
+    "hymns-doxology-old-hundredth"
   ]
 }
