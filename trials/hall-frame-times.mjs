@@ -69,7 +69,8 @@ const measure = async (name, { touch, hall, today = false }) => {
       const t = window.__nswpTest;
       t.face(0);
       const [x, z] = t.where();
-      t.standHall({ at: [x, z], heading: 0, pages: [{ doors: o.doors, next: null }], ...o.hall });
+      // Full pictures on the nearest few, as these ways measured them (kit 0.135.0's "near"; a hall is soft by default since).
+      t.standHall({ at: [x, z], heading: 0, pages: [{ doors: o.doors, next: null }], sharpen: "near", ...o.hall });
     }, { doors, hall });
     // Every soft picture and the nearest full ones in: the hall says so.
     stood = await until(async () => {

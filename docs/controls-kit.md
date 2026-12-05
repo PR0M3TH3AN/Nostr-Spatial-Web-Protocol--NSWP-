@@ -488,10 +488,16 @@ scene.add(hall.group);
 - **Soft pictures on every door** (a door's `soft`: its world's `pano-soft`,
   protocol/04-previews.md): every doorway standing shows its soft picture
   under the water, a place seen through water at a few kilobytes, fetched
-  nearest first. The full picture (`picture`) sharpens over it on the nearest
-  few as the visitor nears (`sharpen: "near"`, the default), or never
-  (`sharpen: "never"`: nothing large is fetched; a door with no soft picture
-  still shows its full one near). A full picture stays until its door is
+  nearest first. Every door stays soft (`sharpen: "never"`, the default since
+  the owner chose it on 2026-12-05: "always soft seems to load in better"):
+  nothing large is fetched, and a door with no soft picture still shows its
+  full one near. A world may choose `sharpen: "near"`: the full picture
+  (`picture`) sharpens over the soft one on the nearest few as the visitor
+  nears.
+- **Deeper water over a soft picture** (`PORTAL_SOFT_WATER`): a closer swell
+  that bends what is seen and light caught across it, so a 256x128 picture
+  reads as a place under water, never as blurry pixels. Under reduced motion
+  it stands still, as deep; over a full picture the water is as it was. A full picture stays until its door is
   `HALL_PICTURE_HOLD_M` (2 m) further off than the nearest few's furthest,
   so a step back and forth changes nothing, and it fades back down to the
   soft one when it goes.

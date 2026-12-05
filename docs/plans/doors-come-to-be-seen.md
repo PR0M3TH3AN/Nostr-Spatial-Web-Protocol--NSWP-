@@ -177,6 +177,11 @@ the pictures** (section 8). So it is built as a switch, `createDoorHall({ sharpe
 window's own), and the pictures show both from the same places. A world may say which it wants for its own hall; the
 kit's default is what he chooses.
 
+**He chose A, 2026-12-05:** "always soft seems to load in better". The kit's default is `sharpen: "never"` for every
+hall; "near" stays a world's choice. And: "can we make the water shader more pronounced to hide the lower quality?" So
+the water over a soft picture is deeper (`PORTAL_SOFT_WATER`): more swell and light over it, still see-through, and
+as deep under reduced motion, standing still.
+
 ## 7a. A slow connection
 
 The owner's "for faster loading", and Cyberspace on a phone on a train:
