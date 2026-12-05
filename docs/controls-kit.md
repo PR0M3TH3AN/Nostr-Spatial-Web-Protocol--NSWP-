@@ -1728,6 +1728,13 @@ close. Say it in world.json, and the kit hears the place through it:
 - **The visitor's own:** "Room echo", under Sound, shown only where the
   place has one, turns it off whatever the world says. It goes with them,
   as their volumes do. Their volumes still rule what goes in.
+- **"Words of what is sung"** (protocol/18-performances.md, "The words on
+  screen"): the visitor's own switch under Sound (`sound-words`), on unless
+  they turn it off, carried as `sound.words`. The kit's captions follow it
+  when given the place's sounds: `new Captions(singer, parent, { sounds })`
+  from `nswp-sdk/music`, or in our worlds `kit.captions(singer)`. Off, the
+  words are hidden at once and stay hidden until it is on again; a world
+  may not show the words its own way where it is off.
 - **A room that changes as they walk** (a nave, then a crypt):
   `kit.acoustics({ reverb: { decay: 1.2 } })`, or `null` for a dry room.
   What was ringing fades out as the new room begins. With your own

@@ -271,7 +271,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -1168,6 +1168,18 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
       hidden: () => !(opts.hasEcho ? opts.hasEcho() : !!sounds.room?.reverb),
       label: () => (sounds.levels.echo ? "Room echo: on" : "Room echo: off"),
       act: () => sounds.setLevels({ echo: !sounds.levels.echo }),
+    },
+    // "Words of what is sung" (protocol/18-performances.md, "The words on screen"): the visitor's own, and it travels.
+    {
+      id: "sound-words",
+      section: "sound",
+      icon: "note",
+      on: () => sounds.levels.words,
+      label: () => (sounds.levels.words ? "Words of what is sung: on" : "Words of what is sung: off"),
+      act: () => {
+        sounds.setLevels({ words: !sounds.levels.words });
+        controls.say(sounds.levels.words ? "The words of what is sung are shown as they are sung, near the singers." : "No words of what is sung are shown, here or in the next world.");
+      },
     },
     // ---- The visitor's own music. What is playing and where in it, with a bar to move along; the song before, play
     // and pause, the song after; a little way back and on, for a menu that draws no bar (a headset's console); how it

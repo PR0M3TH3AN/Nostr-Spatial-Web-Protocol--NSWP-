@@ -106,7 +106,10 @@ try {
     // Both, once the blaster's logic has said what each press does (Reload can come a moment after Fire).
     const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("world:item-use:")) && (await bar()).some((x) => x.startsWith("world:item-second:")) ? bar() : null), 10000);
     results["desk: the client's bar, with one key of its own"] = one ?? (await bar());
-    check("desk: Fire and Reload lead the client's bar, ahead of its Home", JSON.stringify(one?.slice(0, 3)) === JSON.stringify(["world:item-use:Fire", "world:item-second:Reload", "home:Home"]), one ?? (await bar()));
+    // The bar's one order (39aa7a34), the client's own keys first and the world's after them (1196): its Home, then the
+    // world's Join (Leave, as the visitor arrives in the room), then Fire and Reload.
+    const lead = ["home:", "world:room-join:", "world:item-use:Fire", "world:item-second:Reload"];
+    check("desk: the client's bar: its Home, then the world's Join, then Fire and Reload", !!one && lead.every((want, i) => (one[i] ?? "").startsWith(want)), one ?? (await bar()));
     await v.page.screenshot({ path: join(shots, "desk-client-bar.png") });
     // A press on Fire on the client's bar is the world's first press.
     const before = await v.sent();
@@ -132,7 +135,9 @@ try {
     await v.page.waitForTimeout(800);
     const full = await bar();
     results["desk: the client's bar, with six keys of its own"] = full;
-    check("desk: with six keys of the client's own, Fire and Reload still lead it, and the world's Join is what is left off", JSON.stringify(full.slice(0, 2)) === JSON.stringify(["world:item-use:Fire", "world:item-second:Reload"]) && full.length === 8 && !full.some((x) => x.startsWith("world:room-join")), full);
+    // All six of the client's own first, then the world's Join, Fire and Reload; the world's other keys are what is left off.
+    const own = ["home:", "own-0:", "own-1:", "own-2:", "own-3:", "own-4:"];
+    check("desk: with six keys of the client's own, they lead it, then the world's Join, Fire and Reload, and nothing else of the world's", own.every((want, i) => (full[i] ?? "").startsWith(want)) && (full[6] ?? "").startsWith("world:room-join:") && full[7] === "world:item-use:Fire" && full[8] === "world:item-second:Reload" && full.length === 9, full);
     await v.page.screenshot({ path: join(shots, "desk-client-bar-full.png") });
     check("desk: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
