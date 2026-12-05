@@ -7,6 +7,7 @@
   nothing found before anyone has searched.
 - **Who:** the NSWP builder (the kit's `createDoorHall`); BitPortal uses it.
 - **State:** asked.
+  Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (`endWords`).
 
 ## Wanted
 

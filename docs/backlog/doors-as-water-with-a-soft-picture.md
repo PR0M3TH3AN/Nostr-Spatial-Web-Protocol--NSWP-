@@ -10,6 +10,7 @@
 - **State:** asked. One design with `hall-doors-materialise` (2026-12-03, briefed) and
   `cyberspace-search-hall-empty-until-searched` (2026-12-04): all three are about how a door comes to be seen. A
   design page with pictures or a short film for the owner first.
+  Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PRs 2 to 5.
 
 ## What is true today
 
