@@ -53,6 +53,13 @@
       "sha256": "204ede78478eff8e6f623cbbdaf37fbf1eed194c7a15ab63e3504eac38693915",
       "width": 2048,
       "height": 1024
+    },
+    {
+      "url": "https://observatory.bitblocks.network/previews/6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380.webp",
+      "type": "pano-soft",
+      "sha256": "6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380",
+      "width": 256,
+      "height": 128
     }
   ]
 }

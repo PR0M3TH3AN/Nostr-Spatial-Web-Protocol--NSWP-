@@ -62,6 +62,13 @@
       "sha256": "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
       "width": 2048,
       "height": 1024
+    },
+    {
+      "url": "https://cathedral.bitblocks.network/previews/4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382.webp",
+      "type": "pano-soft",
+      "sha256": "4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382",
+      "width": 256,
+      "height": 128
     }
   ]
 }

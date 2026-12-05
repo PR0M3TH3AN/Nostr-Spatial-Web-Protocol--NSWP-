@@ -281,8 +281,11 @@ npm run previews -- --only foundry
 
 `npm run previews` opens each built world in headless Chrome (it needs Google
 Chrome installed), asks the world to photograph itself, and saves the file
-under its SHA-256 in `sites/previews/`. It records the hash in each
-`world.json`, so re-sign the announcements afterwards. Each world also serves
+under its SHA-256 in `sites/previews/`, with its small, soft copy (`pano-soft`,
+256 × 128, a few KB, from the same capture, under its own hash). It records
+both in each `world.json`, so re-sign the announcements afterwards. To make the
+soft copies of the pictures already kept, without retaking any (so no full
+picture's hash changes): `npm run previews -- --soft-only`. Each world also serves
 the *other* world's preview from its own address, so its portal can show where
 it leads without contacting the destination.
 

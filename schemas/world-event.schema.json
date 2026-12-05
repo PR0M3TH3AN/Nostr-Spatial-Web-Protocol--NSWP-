@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/schemas/world-event.schema.json",
   "title": "NSWP Spatial World Announcement (kind 37300)",
-  "description": "Structural rules only. A validator must also check: exactly one d/title/r/alt, https URLs, the id hash and signature (NIP-01), and that every l tag has a matching L (NIP-32). See spec §5.",
+  "description": "Structural rules only. A validator must also check: exactly one d/title/r/alt, https URLs, the id hash and signature (NIP-01), and that every l tag has a matching L (NIP-32). See spec §5. A preview tag (NSWP-04) is [\"preview\", url, type, sha256, \"WxH\"] with type pano, flat or pano-soft; a reader drops a preview of a type it does not know and keeps the rest, so the type is not held here.",
   "type": "object",
   "required": ["kind", "created_at", "tags", "content"],
   "properties": {

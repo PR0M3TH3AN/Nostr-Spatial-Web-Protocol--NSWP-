@@ -8,6 +8,10 @@
 // and in each world.json. Re-sign and republish the announcements afterwards.
 //
 //   npm run previews -- --only foundry    take only the named worlds' pictures, and keep the rest
+//   npm run previews -- --soft-only       take no pictures: make each kept picture's small, soft copy from it
+//
+// Each picture comes with its small, soft copy (`pano-soft`, protocol/04-previews.md): the same capture drawn down to
+// 256x128, soft, at most 16 KB, its own file under its own hash. Both go into each world.json's `previews`.
 //
 // The world made with Godot (engines/godot, `npm run build:godot` first) is asked the same way:
 // its engine takes six views and the kit paints them into one picture (NSWP.capturePreview).
@@ -45,17 +49,56 @@ const elsewhereOnly = process.argv.includes("--elsewhere-only");
 // --only a b: take only these worlds' pictures. Every other picture is kept as it is, so its hash doesn't change.
 const onlyAt = process.argv.indexOf("--only");
 const only = onlyAt < 0 ? null : process.argv.slice(onlyAt + 1).filter((a) => !a.startsWith("--"));
-const wanted = (name) => !elsewhereOnly && (!only || only.includes(name));
+const softOnly = process.argv.includes("--soft-only");
+const wanted = (name) => !elsewhereOnly && !softOnly && (!only || only.includes(name));
 const before = existsSync(join(outDir, "index.json")) ? JSON.parse(readFileSync(join(outDir, "index.json"), "utf8")) : {};
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const index = elsewhereOnly || only ? Object.fromEntries(Object.entries(before).filter(([, p]) => !p.elsewhere)) : {};
-const keep = (name, shot) => {
+const index = elsewhereOnly || only || softOnly ? Object.fromEntries(Object.entries(before).filter(([, p]) => !p.elsewhere)) : {};
+/** The soft picture's size and ceiling (core's PREVIEW_LIMITS["pano-soft"]). */
+const SOFT = { width: 256, height: 128, bytes: 16 * 1024 };
+/** A page to draw the soft copies in: nothing loads in it. */
+let softPage = null;
+/**
+ * The small, soft copy of a picture (its bytes, base64): drawn down small and back up to 256x128, which softens it
+ * without darkening its edges, then saved as WebP at the highest quality that keeps it within 16 KB.
+ */
+const softOf = async (base64) => {
+  softPage ??= await browser.newPage();
+  return softPage.evaluate(
+    async ({ b64, soft }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const full = await createImageBitmap(new Blob([bytes], { type: "image/webp" }));
+      const small = new OffscreenCanvas(96, 48);
+      const s = small.getContext("2d");
+      s.imageSmoothingQuality = "high";
+      s.drawImage(full, 0, 0, 96, 48);
+      const out = new OffscreenCanvas(soft.width, soft.height);
+      const o = out.getContext("2d");
+      o.imageSmoothingQuality = "high";
+      o.drawImage(small, 0, 0, soft.width, soft.height);
+      for (const quality of [0.85, 0.7, 0.5, 0.3]) {
+        const blob = await out.convertToBlob({ type: "image/webp", quality });
+        if (blob.size <= soft.bytes) {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          let bin = "";
+          for (const b of buf) bin += String.fromCharCode(b);
+          return { base64: btoa(bin), width: soft.width, height: soft.height };
+        }
+      }
+      throw new Error("the soft picture would be over 16 KB");
+    },
+    { b64: base64, soft: SOFT },
+  );
+};
+const keepFile = (name, shot, what) => {
   const bytes = Buffer.from(shot.base64, "base64");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   writeFileSync(join(outDir, `${sha256}.webp`), bytes);
-  console.log(`${name}: ${shot.width}x${shot.height}, ${bytes.length} bytes, ${sha256}`);
+  console.log(`${name}${what}: ${shot.width}x${shot.height}, ${bytes.length} bytes, ${sha256}`);
   return { sha256, width: shot.width, height: shot.height, bytes: bytes.length };
 };
+/** A picture taken, and its soft copy made from the same capture. */
+const keep = async (name, shot) => ({ ...keepFile(name, shot, ""), soft: keepFile(name, await softOf(shot.base64), " (soft)") });
 try {
   for (const name of Object.keys(sites.worlds).filter(wanted)) {
     const dist = join(root, "sites", name, "dist");
@@ -71,7 +114,7 @@ try {
     await page.close();
     server.close();
     if (errors.length) throw new Error(`${name}: ${errors.join("; ")}`);
-    index[name] = keep(name, shot);
+    index[name] = await keep(name, shot);
   }
   // The world made with Godot. Its engine takes the views; the page hands back the finished picture.
   if (wanted(GODOT.name)) {
@@ -87,7 +130,15 @@ try {
     await page.close();
     server.close();
     if (errors.length) throw new Error(`${GODOT.name}: ${errors.join("; ")}`);
-    index[GODOT.name] = { ...keep(GODOT.name, shot), godot: true };
+    index[GODOT.name] = { ...(await keep(GODOT.name, shot)), godot: true };
+  }
+  // --soft-only: each kept picture's soft copy, made from its file, so the picture's own hash stays as it is.
+  if (softOnly) {
+    for (const [name, p] of Object.entries(index)) {
+      const file = join(outDir, `${p.sha256}.webp`);
+      if (!existsSync(file)) throw new Error(`${name}: sites/previews/${p.sha256}.webp is missing`);
+      index[name] = { ...p, soft: keepFile(name, await softOf(readFileSync(file).toString("base64")), " (soft)") };
+    }
   }
 } finally {
   await browser.close();
@@ -98,22 +149,30 @@ try {
 for (const [name, place] of Object.entries(sites.elsewhere ?? {})) {
   const from = join(root, "sites", "template-demo");
   const world = JSON.parse(readFileSync(join(from, "world.json"), "utf8")).world;
-  const p = world.d === place.d ? world.previews?.[0] : undefined;
+  const p = world.d === place.d ? world.previews?.find((x) => x.type === "pano") : undefined;
   if (!p) continue;
   writeFileSync(join(outDir, `${p.sha256}.webp`), readFileSync(join(from, "previews", `${p.sha256}.webp`)));
-  index[name] = { sha256: p.sha256, width: p.width, height: p.height, elsewhere: true };
+  // Its soft copy too, where its own repository made one.
+  const s = world.previews.find((x) => x.type === "pano-soft");
+  const softFile = s ? join(from, "previews", `${s.sha256}.webp`) : null;
+  if (softFile && existsSync(softFile)) writeFileSync(join(outDir, `${s.sha256}.webp`), readFileSync(softFile));
+  index[name] = { sha256: p.sha256, width: p.width, height: p.height, elsewhere: true, ...(softFile && existsSync(softFile) ? { soft: { sha256: s.sha256, width: s.width, height: s.height } } : {}) };
 }
 
 // Drop preview files that no world uses any more.
-const used = new Set(Object.values(index).map((p) => `${p.sha256}.webp`));
+const used = new Set(Object.values(index).flatMap((p) => [`${p.sha256}.webp`, ...(p.soft ? [`${p.soft.sha256}.webp`] : [])]));
 for (const f of readdirSync(outDir)) if (f.endsWith(".webp") && !used.has(f)) rmSync(join(outDir, f));
 writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
 for (const [name, p] of Object.entries(index)) {
-  if (p.elsewhere || !wanted(name)) continue;
+  if (p.elsewhere || !(wanted(name) || softOnly)) continue;
   const path = p.godot ? GODOT.world : join(root, "sites", name, "world.json");
   const world = JSON.parse(readFileSync(path, "utf8"));
-  world.previews = [{ url: new URL(`/previews/${p.sha256}.webp`, (sites.worlds[name] ?? sites.elsewhere[name]).url).href, type: "pano", sha256: p.sha256, width: p.width, height: p.height }];
+  const at = (sha) => new URL(`/previews/${sha}.webp`, (sites.worlds[name] ?? sites.elsewhere[name]).url).href;
+  world.previews = [
+    { url: at(p.sha256), type: "pano", sha256: p.sha256, width: p.width, height: p.height },
+    ...(p.soft ? [{ url: at(p.soft.sha256), type: "pano-soft", sha256: p.soft.sha256, width: p.soft.width, height: p.soft.height }] : []),
+  ];
   writeFileSync(path, `${JSON.stringify(world, null, 2)}\n`);
 }
 console.log("updated sites/previews/index.json and each world.json");

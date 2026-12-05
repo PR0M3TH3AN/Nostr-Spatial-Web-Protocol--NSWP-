@@ -306,6 +306,24 @@ const worldVectors: WorldVector[] = [
     expect: { valid: true, signatureValid: null, errors: [], warnings: ["preview_too_large"] },
   },
   {
+    name: "preview_soft_beside_pano",
+    description: "A world's 360° picture and its small, soft copy from the same capture (`pano-soft`, protocol/04-previews.md), each with its own hash. A reader that doesn't know `pano-soft` drops it with `unknown_value` and keeps the `pano`, as preview_unknown_type shows.",
+    event: withTags((t) => [...t, ["preview", "https://blossom.example/pano.webp", "pano", "ab".repeat(32), "2048x1024"], ["preview", "https://blossom.example/pano-soft.webp", "pano-soft", "cd".repeat(32), "256x128"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: [] },
+  },
+  {
+    name: "preview_soft_over_ceiling",
+    description: "A soft picture larger than 256x128 is no soft picture: it is ignored, and the pano beside it kept.",
+    event: withTags((t) => [...t, ["preview", "https://blossom.example/pano.webp", "pano", "ab".repeat(32), "2048x1024"], ["preview", "https://blossom.example/pano-soft.webp", "pano-soft", "cd".repeat(32), "512x256"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["preview_too_large"] },
+  },
+  {
+    name: "preview_soft_not_panorama",
+    description: "A soft picture is a 360° picture too, twice as wide as it is tall; one that isn't is ignored.",
+    event: withTags((t) => [...t, ["preview", "https://blossom.example/pano-soft.webp", "pano-soft", "cd".repeat(32), "200x128"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["preview_not_panorama"] },
+  },
+  {
     name: "preview_unknown_type",
     description: "A preview type this version doesn't know is ignored, so newer types don't break older clients.",
     event: withTags((t) => [...t, ["preview", "https://blossom.example/scene.glb", "diorama", "ab".repeat(32)]]),
