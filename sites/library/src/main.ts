@@ -48,8 +48,9 @@ void startWorld({
     });
     for (const z of [0.9, -7.5]) {
       addTable(hall.at([0, 0, z], 90), kit.soft);
-      addBench(hall.at([-1.15, 0, z], 90), kit.soft);
-      addBench(hall.at([1.15, 0, z], -90), kit.soft);
+      // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
+      kit.solid(addBench(hall.at([-1.15, 0, z], 90), kit.soft).footprint);
+      kit.solid(addBench(hall.at([1.15, 0, z], -90), kit.soft).footprint);
     }
     for (const [x, z] of [[-4.9, 5.2], [4.9, 5.2], [-4.9, -12.1], [4.9, -12.1]] as const) {
       addLamp(hall.at([x, 0, z]));
