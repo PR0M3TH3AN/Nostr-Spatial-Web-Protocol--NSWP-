@@ -86,7 +86,8 @@ try {
     check("desk: the choir sings by the clock", !!sang, await ev(() => window.__nswpTest.state.choir));
     // Where its Docents stand: on the hall's marks, two rows of six. Looked at as it begins: a singer that has rested a
     // while shifts its feet a little, as people do.
-    const feet = await ev(() => {
+    // Once their bodies have come (each Docent's file is fetched; until then it stands as a place with nothing drawn).
+    const feet = await until(() => ev(() => {
       let top = window.__nswpTest.console.group;
       while (top.parent) top = top.parent;
       const choir = top.getObjectByName("cathedral-choir");
@@ -94,8 +95,8 @@ try {
       choir.updateMatrixWorld(true);
       const out = [];
       choir.traverse((o) => { if (o.name === "docent") { const p = o.getWorldPosition(o.position.clone()); out.push([Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100]); } });
-      return out;
-    });
+      return out.length === 12 ? out : null;
+    }), 90000);
     results["desk: where the singers stand"] = feet;
     check("desk: twelve Docents on the risers, six in each row, each on its mark", !!feet && feet.length === 12 && feet.filter((f) => Math.abs(f[2] + 24.9) < 0.1 && Math.abs(f[1] - 0.3) < 0.02).length === 6 && feet.filter((f) => Math.abs(f[2] + 26.0) < 0.1 && Math.abs(f[1] - 0.6) < 0.02).length === 6, feet);
     // Each singer's own part, made on this device by the archive's engine (WebAssembly, allowed for this world alone)
