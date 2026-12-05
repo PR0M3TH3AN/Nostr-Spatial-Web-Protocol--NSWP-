@@ -73,6 +73,7 @@ import {
   KIT_VERSION,
   servedFresh,
   doorPictureOwed,
+  softPictureMissing,
   leastSalePrice,
   readPlatformTerms,
   readThingForSale,
@@ -609,6 +610,9 @@ function signWorld(inputPath: string): number {
     );
     return 1;
   }
+  // Its small, soft picture (NSWP-04, `pano-soft`): not owed, so said and signed. A hall shows it on every door.
+  if (softPictureMissing(input))
+    console.log(`${WARN} ${input.d} has no small, soft copy of its 360° picture ("previews", type "pano-soft", at most 256x128 and 16 KB, from the same capture). It is signed without one: a hall of doors shows its door as water until one is given.`);
   // Its own lists of the items it takes (protocol/17-items.md, "A world's lists"): signed only as a reader will take
   // them, every entry an item or a maker and none past the most, and never refusing what it offers itself.
   const listed = itemListsIssue(input);

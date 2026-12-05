@@ -54,6 +54,13 @@
       "sha256": "9342a7bca85354f743f269b9f99199094949568c1a2a6c3ad75ee4ca074c1971",
       "width": 2048,
       "height": 1024
+    },
+    {
+      "url": "https://grove.bitblocks.network/previews/a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084.webp",
+      "type": "pano-soft",
+      "sha256": "a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084",
+      "width": 256,
+      "height": 128
     }
   ]
 }

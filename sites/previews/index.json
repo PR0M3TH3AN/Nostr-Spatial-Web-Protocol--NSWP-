@@ -3,56 +3,110 @@
     "sha256": "3f6cfd9b33bc230696e03b6b03113e11d7cccdf183070566fb38fd3fd578f31e",
     "width": 2048,
     "height": 1024,
-    "bytes": 86570
+    "bytes": 86570,
+    "soft": {
+      "sha256": "bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69",
+      "width": 256,
+      "height": 128,
+      "bytes": 1870
+    }
   },
   "grove": {
     "sha256": "9342a7bca85354f743f269b9f99199094949568c1a2a6c3ad75ee4ca074c1971",
     "width": 2048,
     "height": 1024,
-    "bytes": 117960
+    "bytes": 117960,
+    "soft": {
+      "sha256": "a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084",
+      "width": 256,
+      "height": 128,
+      "bytes": 2152
+    }
   },
   "tour": {
     "sha256": "022d009727fa780364a4d880c921969be2d41c9e4f7808d47ccb31b6686e4736",
     "width": 2048,
     "height": 1024,
-    "bytes": 117242
+    "bytes": 117242,
+    "soft": {
+      "sha256": "b424368f2fdd2f80cc51bcd34f8530a45c35cbf652bc62ca9a2e3a918c419917",
+      "width": 256,
+      "height": 128,
+      "bytes": 2366
+    }
   },
   "arcade": {
     "sha256": "5947f0ee5b38c5c2f109949e49e62fca076ce760726f66d78f208685bf8d2f8f",
     "width": 2048,
     "height": 1024,
-    "bytes": 97592
+    "bytes": 97592,
+    "soft": {
+      "sha256": "3998332a530e038a568a6dbd633c7d1840dfce0f7ccb68c04d445307e3c2df11",
+      "width": 256,
+      "height": 128,
+      "bytes": 2014
+    }
   },
   "observatory": {
     "sha256": "204ede78478eff8e6f623cbbdaf37fbf1eed194c7a15ab63e3504eac38693915",
     "width": 2048,
     "height": 1024,
-    "bytes": 109268
+    "bytes": 109268,
+    "soft": {
+      "sha256": "6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380",
+      "width": 256,
+      "height": 128,
+      "bytes": 2130
+    }
   },
   "workshop": {
     "sha256": "c1f839aa8f309a7521257adcbbd5bf6ff8b9d241e000ef4f8d84522154299288",
     "width": 2048,
     "height": 1024,
-    "bytes": 106972
+    "bytes": 106972,
+    "soft": {
+      "sha256": "8938e10b42cc10d482019d3886dd2ff8cf8b130dec8854e802ec2b4db61ea204",
+      "width": 256,
+      "height": 128,
+      "bytes": 2126
+    }
   },
   "library": {
     "sha256": "5b2a5efad94e836203f53a5b2359e9b4e87baba3299c1e3c432f216625a1e02e",
     "width": 2048,
     "height": 1024,
-    "bytes": 92224
+    "bytes": 92224,
+    "soft": {
+      "sha256": "dbb87dfc13ee936e962958eff262604376a652e0692d3baa5a8a99ceac06efed",
+      "width": 256,
+      "height": 128,
+      "bytes": 1942
+    }
   },
   "foundry": {
     "sha256": "095384b8781a9413b733ec091bbb810b114d3ca9af9a707b973e4707044f292a",
     "width": 2048,
     "height": 1024,
     "bytes": 44650,
-    "godot": true
+    "godot": true,
+    "soft": {
+      "sha256": "adaf20d96bedfaefb0157bdc7ccc734e454d26bd3232a2b6672f2749268a5cc3",
+      "width": 256,
+      "height": 128,
+      "bytes": 1014
+    }
   },
   "cathedral": {
     "sha256": "2da465c4d1a1e7c347e07cb811925a2031d32d02aba26e9071619e0d44f43a36",
     "width": 2048,
     "height": 1024,
-    "bytes": 250868
+    "bytes": 250868,
+    "soft": {
+      "sha256": "4bcd06e5e83b18cf11b818d2605a1fefa33b5cc929cd41ea9c57ed8cb9fce382",
+      "width": 256,
+      "height": 128,
+      "bytes": 3686
+    }
   },
   "starter": {
     "sha256": "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56",

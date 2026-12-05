@@ -15,6 +15,8 @@ import {
   checkDestination,
   checkPreviewBytes,
   doorPictureOwed,
+  softPictureMissing,
+  PREVIEW_LIMITS,
   previewOnWorldOrigin,
   decodeArrival,
   decodeNaddr,
@@ -418,6 +420,24 @@ describe("previews (spec §5.8)", () => {
     // One that doesn't say what it is, is taken to be a place.
     expect(doorPictureOwed({})).toBe("pano");
     expect(doorPictureOwed({ modes: [], previews: [flat] })).toBe("pano");
+    // A soft copy alone is not the picture.
+    expect(doorPictureOwed({ modes: ["inline-3d"], previews: [{ type: "pano-soft" }] })).toBe("pano");
+    expect(doorPictureOwed({ modes: ["inline-3d"], previews: [pano, { type: "pano-soft" }] })).toBeNull();
+  });
+
+  it("says when a world with a 360° picture has no soft copy of it, without owing one", () => {
+    expect(softPictureMissing({ previews: [{ type: "pano" }] })).toBe(true);
+    expect(softPictureMissing({ previews: [{ type: "pano" }, { type: "pano-soft" }] })).toBe(false);
+    expect(softPictureMissing({ previews: [{ type: "flat" }] })).toBe(false);
+    expect(softPictureMissing({})).toBe(false);
+  });
+
+  it("holds a soft picture to its own ceiling, 16 KB, and its hash", () => {
+    const bytes = new Uint8Array(4 * 1024).fill(7);
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    expect(PREVIEW_LIMITS["pano-soft"]).toEqual({ width: 256, height: 128, bytes: 16 * 1024 });
+    expect(checkPreviewBytes({ url: "https://b.example/s.webp", type: "pano-soft", sha256: sha }, bytes)).toEqual({ ok: true });
+    expect(checkPreviewBytes({ url: "https://b.example/s.webp", type: "pano-soft", sha256: sha }, new Uint8Array(17 * 1024))).toMatchObject({ ok: false, code: "preview_too_large" });
   });
 
   it("knows when a preview lives on the world's own site", () => {

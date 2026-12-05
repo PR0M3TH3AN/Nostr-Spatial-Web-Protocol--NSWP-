@@ -307,8 +307,8 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
         drop("preview_too_large", `A ${type} preview may be at most ${max.width}x${max.height}.`);
         continue;
       }
-      if (type === "pano" && preview.width !== preview.height * 2) {
-        drop("preview_not_panorama", "A pano preview must be twice as wide as it is tall.");
+      if ((type === "pano" || type === "pano-soft") && preview.width !== preview.height * 2) {
+        drop("preview_not_panorama", `A ${type} preview must be twice as wide as it is tall.`);
         continue;
       }
     }
@@ -492,10 +492,22 @@ export function checkPreviewBytes(preview: Preview, bytes: Uint8Array): PreviewC
  */
 export function doorPictureOwed(world: { modes?: readonly string[]; previews?: readonly { type: string }[] }): PreviewType | null {
   const has = (type: PreviewType) => (world.previews ?? []).some((p) => p.type === type);
+  // A soft picture alone is not the picture: it is a small copy of one.
   if (has("pano")) return null;
   const onlyAPage = !!world.modes?.length && world.modes.every((m) => m === "2d");
   if (onlyAPage) return has("flat") ? null : "flat";
   return "pano";
+}
+
+/**
+ * Whether a world with a 360° picture should also give its small, soft copy (`pano-soft`, protocol/04-previews.md):
+ * true where it has a `pano` and no `pano-soft`. Not owed as the picture is: a world without one is signed, and its
+ * doors show water over their colour, and its full picture near, where a client would show the soft one. Its maker's
+ * tools say so, so the next capture makes one.
+ */
+export function softPictureMissing(world: { previews?: readonly { type: string }[] }): boolean {
+  const types = (world.previews ?? []).map((p) => p.type);
+  return types.includes("pano") && !types.includes("pano-soft");
 }
 
 /**

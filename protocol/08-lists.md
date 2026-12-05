@@ -101,7 +101,8 @@ compliant client drops other people's listings of it.
   manifest, its page, a picture on its server) merely because the world is on
   a list. It does so when the visitor opens that world's door, or reaches the
   Airlock. Pictures come from a mirror, checked by hash
-  ([NSWP-04](04-previews.md)).
+  ([NSWP-04](04-previews.md)), a world's small, soft picture as much as its
+  full one.
 - **Retired worlds stay readable.** A world whose `status` is `retired` is
   shown as closed, not hidden, so a saved door to it still explains itself.
 - **Keep the list of relays visible and editable.** A default list is a

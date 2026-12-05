@@ -56,6 +56,13 @@
       "sha256": "5947f0ee5b38c5c2f109949e49e62fca076ce760726f66d78f208685bf8d2f8f",
       "width": 2048,
       "height": 1024
+    },
+    {
+      "url": "https://arcade.bitblocks.network/previews/3998332a530e038a568a6dbd633c7d1840dfce0f7ccb68c04d445307e3c2df11.webp",
+      "type": "pano-soft",
+      "sha256": "3998332a530e038a568a6dbd633c7d1840dfce0f7ccb68c04d445307e3c2df11",
+      "width": 256,
+      "height": 128
     }
   ]
 }

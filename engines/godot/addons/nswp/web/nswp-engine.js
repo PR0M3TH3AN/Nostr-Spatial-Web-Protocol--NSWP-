@@ -111,7 +111,8 @@ var NSWP = (() => {
   }
   var PREVIEW_LIMITS = {
     pano: { width: 4096, height: 2048, bytes: 2 * 1024 * 1024 },
-    flat: { width: 1920, height: 1080, bytes: 500 * 1024 }
+    flat: { width: 1920, height: 1080, bytes: 500 * 1024 },
+    "pano-soft": { width: 256, height: 128, bytes: 16 * 1024 }
   };
   var LIMITS = {
     manifestBytes: 64 * 1024,
