@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The echo check, for the owner's Quest 3S and a laptop** (trials/pages/echo-check/, made by scripts/echo-check.mjs and served only by the local service; trials/echo-check/; trials/echo-check.mjs; docs/plans/the-microphone-is-the-clients.md, the plan of the microphone as the client's own, with the check and his steps). One question: does the laptop hear its own voice back when the Quest's client page opens the microphone and hands its sound to a sandboxed world that plays the room's voices, against the world opening it itself as today. And the write-a-scene skill says `ctx.captions`.
+
 ## 0.133.0
 
 - **The kit's plugin, cut for kit 0.133.0** (`plugins/bitportal-kit/`, version 0.133.0): nothing in it changed since kit 0.132.0, so there is nothing new to publish.
