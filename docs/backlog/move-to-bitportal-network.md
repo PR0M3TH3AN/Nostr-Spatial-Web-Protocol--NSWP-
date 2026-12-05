@@ -8,7 +8,10 @@
 - **Found the same day:** bitportal.network's nameservers are the same Cloudflare ones as bitblocks.network's
   (milan/susan.ns.cloudflare.com); no records yet.
 
-## The orchestrator's proposal, to be settled with the owner
+## The names, settled by the owner
+
+To the orchestrator's question ("Shall bitportal.network itself be the portal, with worlds at
+<world>.bitportal.network?"), the owner, 2026-12-05: "Yes, that mapping".
 
 - **The main address:** `bitportal.network` itself is the portal: the landing that leads with Cyberspace, and
   everything at portal.bitblocks.network today. `www.` the same.
