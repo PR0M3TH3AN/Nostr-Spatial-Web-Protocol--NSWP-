@@ -147,6 +147,12 @@ export interface Member {
 export interface JoinOptions {
   /** Room name. People who share a world URL and a name share a room. Default "lobby". */
   name?: string;
+  /**
+   * A room by name that is open to everyone in the place (protocol/06-rooms.md, "Open rooms by name"): it fills one
+   * lobby at a time as the default room does ("cyberspace", "cyberspace-2", …), and is no secret. Left out, a room by
+   * name is one room. A name `OPEN_ROOM_NAME` refuses is one room whatever this says.
+   */
+  open?: boolean;
   /** The world this room is in. Default: this page, without query or fragment. */
   world?: string;
   /** The relays its handshake goes through. Default `ROOM_RELAYS`, eight; a world that names its own uses those. */
@@ -511,6 +517,8 @@ export class RoomSession {
   private readonly world: string;
   /** Which lobby this is, where it is the world's default room ("lobby" is 1); null for a room by name. */
   private lobby: number | null = null;
+  /** The name its lobbies are counted from: "lobby", or an open room's own name. */
+  private base = "lobby";
   /** Whose hello this visitor has heard in this lobby: a "full" is taken only from one of them. */
   private readonly heardHello = new Set<string>();
   /** Who said "full" before their hello was heard: taken if their hello comes while it still may be. */
@@ -607,9 +615,11 @@ export class RoomSession {
       }
     }
     this.name = (opts.name ?? "lobby").slice(0, ROOM_LIMITS.maxNameChars);
+    this.base = this.name;
     this.world = world;
-    // Only the default room fills a lobby at a time: always from the first, so the first fills back up first.
-    this.lobby = this.name === "lobby" ? 1 : null;
+    // The default room fills a lobby at a time, and so does an open room by name: always from the first, so the first
+    // fills back up first.
+    this.lobby = this.name === "lobby" || (opts.open === true && lobbyName(1, this.name) !== null) ? 1 : null;
     this.topic = roomTopic(world, this.name);
     this.relays = opts.relays ?? [...ROOM_RELAYS];
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
@@ -1776,7 +1786,7 @@ export class RoomSession {
    * just joining it. The sockets stay open; only what they listen for changes.
    */
   private moveOn(n: number): void {
-    const name = lobbyName(n);
+    const name = lobbyName(n, this.base);
     if (!name || this.closed) return;
     for (const pubkey of [...this.peers.keys()]) {
       try {

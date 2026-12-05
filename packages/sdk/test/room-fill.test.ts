@@ -46,8 +46,8 @@ afterEach(() => {
 type Inside = { key: Uint8Array; peers: Map<string, { open: boolean; member: { pubkey: string } }>; createPeer(pubkey: string): { open: boolean }; onEvent(raw: unknown): Promise<void>; offerTo(pubkey: string): Promise<void>; joinedAtOf: Map<string, number> };
 const now = () => Math.floor(Date.now() / 1000);
 /** A room of `name`, its sockets stood up, and `others` already connected in it. */
-function room(o: { name?: string; others?: string[] } = {}) {
-  const s = new RoomSession({ world: WORLD, relays: ["wss://relay.example"], ...(o.name ? { name: o.name } : {}) });
+function room(o: { name?: string; open?: boolean; others?: string[] } = {}) {
+  const s = new RoomSession({ world: WORLD, relays: ["wss://relay.example"], ...(o.name ? { name: o.name } : {}), ...(o.open ? { open: true } : {}) });
   const inside = s as unknown as Inside;
   inside.offerTo = async () => {};
   s.start();
@@ -67,8 +67,14 @@ const high = (n: number) => `${"f".repeat(60)}${n.toString(16).padStart(4, "0")}
 describe("the lobby rule", () => {
   it("is \"lobby\", then \"lobby-2\" and on, to 32", () => {
     expect(ROOM_LIMITS.lobbies).toBe(32);
-    expect([1, 2, 3, 32].map(lobbyName)).toEqual(["lobby", "lobby-2", "lobby-3", "lobby-32"]);
+    expect([1, 2, 3, 32].map((n) => lobbyName(n))).toEqual(["lobby", "lobby-2", "lobby-3", "lobby-32"]);
     for (const n of [0, 33, 1.5, -1, NaN]) expect(lobbyName(n)).toBeNull();
+  });
+
+  it("counts an open room by name's lobbies from its own name, and refuses a name that couldn't hold its last", () => {
+    expect([1, 2, 32].map((n) => lobbyName(n, "cyberspace"))).toEqual(["cyberspace", "cyberspace-2", "cyberspace-32"]);
+    expect(lobbyName(32, "c".repeat(44))!.length).toBe(ROOM_LIMITS.maxNameChars - 1);
+    for (const base of ["", "c".repeat(45), "cyber space", "cyberspace/", "ćyberspace"]) expect(lobbyName(1, base)).toBeNull();
   });
 });
 
@@ -135,6 +141,15 @@ describe("someone told a lobby is full", () => {
     expect(JSON.parse(hello!.content)).toEqual({ t: "hello", v: 1, first: true });
     expect(hello!.tags).toEqual([["x", roomTopic(WORLD, "lobby-2")]]);
     expect(statuses.length).toBeGreaterThan(0);
+  });
+
+  it("goes on in an open room by name as in the world's default room: \"cyberspace\", then \"cyberspace-2\"", async () => {
+    const r = room({ name: "cyberspace", open: true, others: [high(1)] });
+    const member = key(22);
+    await r.inside.onEvent(buildHello(r.s.topic, member, now()));
+    await r.inside.onEvent(buildSignal(r.s.topic, member, getPublicKey(r.inside.key), { t: "full" }));
+    expect(r.s.name).toBe("cyberspace-2");
+    expect(r.s.topic).toBe(roomTopic(WORLD, "cyberspace-2"));
   });
 
   it("stays in a room by name, and at the last lobby", async () => {

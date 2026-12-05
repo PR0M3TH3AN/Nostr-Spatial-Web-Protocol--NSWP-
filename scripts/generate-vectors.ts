@@ -3388,14 +3388,19 @@ if (failures.length) {
   const world = "https://grove.example/";
   const lobbies = [1, 2, 3, 32].map((n) => ({ n, name: lobbyName(n), topic: roomTopic(world, lobbyName(n)!) }));
   expectEqual("rooms/lobby names", lobbies.map((l) => l.name), ["lobby", "lobby-2", "lobby-3", "lobby-32"]);
-  expectEqual("rooms/no lobby past the last", [0, 33].map(lobbyName), [null, null]);
+  expectEqual("rooms/no lobby past the last", [0, 33].map((n) => lobbyName(n)), [null, null]);
+  // An open room by name (Cyberspace's) fills the same way, counted from its own name.
+  const openLobbies = [1, 2, 32].map((n) => ({ n, name: lobbyName(n, "cyberspace"), topic: roomTopic(world, lobbyName(n, "cyberspace")!) }));
+  expectEqual("rooms/open room by name's lobbies", openLobbies.map((l) => l.name), ["cyberspace", "cyberspace-2", "cyberspace-32"]);
+  expectEqual("rooms/no open room by a name that can't hold its last lobby", ["", "c".repeat(45), "cyber space"].map((b) => lobbyName(1, b)), [null, null, null]);
   files["rooms.json"] = {
     description:
-      "Rooms (protocol/06-rooms.md). `lobbies`: the names a world's default room fills one at a time, \"lobby\" then \"lobby-2\" and on, at most `lobbiesMost`, each with its topic for the world at `world` (the SHA-256 of \"nswp/room/spike-1\", the world's origin and path, and the name, on three lines). `noLobby`: numbers that name none. `full`: what a member of a full room sends someone joining it, before it is encrypted to them as any message to one member is. `relays`: where the kit's rooms meet when a world names none.",
+      "Rooms (protocol/06-rooms.md). `lobbies`: the names a world's default room fills one at a time, \"lobby\" then \"lobby-2\" and on, at most `lobbiesMost`, each with its topic for the world at `world` (the SHA-256 of \"nswp/room/spike-1\", the world's origin and path, and the name, on three lines). `noLobby`: numbers that name none. `openRoom`: an open room by name (Cyberspace's) fills the same way, its lobbies counted from its own name (`base`, then \"<base>-2\" and on), a name being 1 to 44 of `namePattern` so its last lobby's name fits; `notOpenNames` are none. `full`: what a member of a full room sends someone joining it, before it is encrypted to them as any message to one member is. `relays`: where the kit's rooms meet when a world names none.",
     world,
     lobbiesMost: ROOM_LIMITS.lobbies,
     lobbies,
     noLobby: [0, 33],
+    openRoom: { base: "cyberspace", namePattern: "^[A-Za-z0-9_-]{1,44}$", lobbies: openLobbies, notOpenNames: ["", "c".repeat(45), "cyber space"] },
     full: { t: "full" },
     relays: [...ROOM_RELAYS],
   };

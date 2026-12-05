@@ -37,12 +37,20 @@ export function roomTopic(worldUrl: string, roomName: string): string {
 }
 
 /**
- * The name of a world's `n`th lobby, counting from 1: "lobby", then "lobby-2", "lobby-3" and on, to
- * `ROOM_LIMITS.lobbies`. Null for anything else. Only the default room fills this way; a room by name is one room.
+ * What an open room by name may be called: 1 to 44 of `A-Z a-z 0-9 _ -`, so that its last lobby's name ("-32" after
+ * it) is within `ROOM_LIMITS.maxNameChars`.
  */
-export function lobbyName(n: number): string | null {
-  if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies) return null;
-  return n === 1 ? "lobby" : `lobby-${n}`;
+export const OPEN_ROOM_NAME = /^[A-Za-z0-9_-]{1,44}$/;
+
+/**
+ * The name of a room's `n`th lobby, counting from 1: "lobby", then "lobby-2", "lobby-3" and on, to
+ * `ROOM_LIMITS.lobbies`. Null for anything else. The world's default room fills this way, and so does an open room by
+ * name (`base`, protocol/06-rooms.md, "Open rooms by name"): "cyberspace", then "cyberspace-2". A private room is one
+ * room.
+ */
+export function lobbyName(n: number, base = "lobby"): string | null {
+  if (!Number.isInteger(n) || n < 1 || n > ROOM_LIMITS.lobbies || typeof base !== "string" || !OPEN_ROOM_NAME.test(base)) return null;
+  return n === 1 ? base : `${base}-${n}`;
 }
 
 /** Of two members, the one with the lower session pubkey makes the offer. */

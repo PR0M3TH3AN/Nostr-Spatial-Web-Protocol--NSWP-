@@ -133,6 +133,23 @@ by name is one room, and never moves anyone on.
   before their `hello` waits for it, within the same 15 seconds). Past that,
   it is ignored, so nobody settled in a lobby can be sent on by anyone.
 
+### Open rooms by name
+
+A place may have an open room of its own besides the world's default one: a
+site's square where everyone there meets (BitPortal's Cyberspace, the room
+`cyberspace` on the portal's site). Its name is no secret, 1 to 44 of
+`A-Z a-z 0-9 _ -`, and it fills in lobbies exactly as the default room does,
+counted from its own name: `cyberspace`, then `cyberspace-2` and on, at most
+32. Everything in "Lobbies that fill" holds for it.
+
+- **It is open, not private.** A client says so as for the world's open room
+  ("Open room"), never "private room", and offers no invitation link for it.
+- **It travels as an open room does.** Going through a door from it, a member
+  who was in it arrives in the next place's open room, with their microphone as
+  it was ([NSWP-02](02-doors.md)); a private room never travels.
+- A client that doesn't know open rooms by name joins the first lobby as one
+  room, and is never sent on.
+
 ## The connection
 
 Each pair of members has one WebRTC connection, with:

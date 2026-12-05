@@ -241,9 +241,10 @@ It travels as a claim, and the rules are about who may make it and who may
 act on it:
 
 - **A world says it** by adding `joined=1` to the link it sends the visitor
-  through, and `mic=1` beside it. It says so only for its **open** room. A
-  private room does not travel: the open room in the next world is other
-  people.
+  through, and `mic=1` beside it. It says so only for an **open** room: its
+  own, or an open room by name such as Cyberspace's
+  ([NSWP-06](06-rooms.md), "Open rooms by name"). A private room does not
+  travel: the open room in the next world is other people.
 - **A link is something anyone can write.** A link in a message can say
   `joined=1&mic=1` as easily as a world can. So neither flag is ever an
   instruction to the destination. The visitor's own client reads them and
