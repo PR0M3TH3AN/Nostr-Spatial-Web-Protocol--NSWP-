@@ -923,3 +923,51 @@ not matter what world they go to", and your look going with you. Tried in trials
   strangers' worlds yet (the next piece).
 - **In your Quest:** the same; and whether the browser asks you about the microphone once, for the portal, or more.
 - **Say back:** any world where the microphone came up off, or the look was wrong or plain when it shouldn't be.
+
+## 45. Your hands round the controller's handle (two minutes; live since kit 0.132.0)
+
+The hands you posed in the artist's rig ("ok i think that pose file is a good starting point"), now the kit's: only
+the grip moved, 4 cm onto the handle's line, the artist's numbers. Tried in a made-up headset on this machine.
+
+- **In your Quest,** in The Grove, enter VR and look at your own hands.
+- **Look for:** each hand wrapped round the controller's handle, not floating beside it. Then press into your bag
+  and hold the dart blaster: it should sit in your real hand by its grip and point along the controller. A lantern
+  should hang upright.
+- **Say back:** a hand that sits off the handle, a thumb or finger through the controller, or a held thing pointing
+  the wrong way.
+
+## 46. Arriving in the room, and "Arrive unseen" (five minutes; live since kit 0.132.0)
+
+Your pick on the list: in a world you arrive already in its open room, seen, your microphone off. Leave stands where
+Join was. A switch of yours, "Arrive unseen" in Room, keeps you out until you join, and it travels with you. Tried in
+trials on this machine with two made-up visitors; not yet by people.
+
+- **At a desk and in your Quest,** go to The Grove from a fresh tab.
+- **Look for:** a line saying you are in the room and seen; Leave on the bar where Join was, and Mic beside it,
+  off. With a second device in The Grove at the same time, each sees the other without pressing anything.
+- **Then** turn "Arrive unseen" on in Room (directly on a world's page: inside the portal the switch comes with
+  BitPortal's next change) and go to another world: you should arrive out of the room, Join shown.
+- **Say back:** anything that felt like a surprise on arriving, and whether a visitor can tell they are seen.
+
+## 47. Your microphone in a stranger's world (five minutes; live since 2026-12-04, BitPortal 382)
+
+Your rule carried into strangers' worlds: "if a user turns on their mic, it should not matter what world they go
+to". In the portal, a stranger's world is handed the microphone where yours was on as you left; one press of its Mic
+lends it where it wasn't; nothing lends it because a world asked. Tried in trials on this machine; not by a person.
+
+- **At a desk,** in the portal, turn your microphone on in The Grove, then go to The Tide Clock.
+- **Look for:** your microphone already on there. Then start with it off, go to The Tide Clock, and press its Mic
+  once: the world reloads once and comes up with it on.
+- **In your Quest:** the same press. The reload ends VR, so expect one press back into VR; say whether that is
+  acceptable or needs to change.
+- **Say back:** any time the microphone came on without your press or your earlier choice, or stayed off after one.
+
+## 48. Sitting in the Cathedral, and how it sounds (five minutes; live since 2026-12-04)
+
+The Cathedral at https://cathedral.bitblocks.network/ (also in Cyberspace's Feed). Sitting is still the world's own
+(the kit's seats are next): rest on a lit cushion and your view lowers; in a headset nothing is lowered.
+
+- **In your Quest,** walk the nave to the stage and stop on a cushion.
+- **Look for:** your view where it should be for sitting; the five-second ring of the hall when you or others speak
+  (the hall's own echo); snow outside the windows.
+- **Say back:** the view, the sound, and anything that feels wrong for a hall made for a choir.
