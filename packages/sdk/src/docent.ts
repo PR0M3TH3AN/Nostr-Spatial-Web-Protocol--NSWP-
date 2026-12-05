@@ -172,6 +172,11 @@ export interface DocentFigure extends Figure {
    */
   setFloor(y: number | null): void;
   /**
+   * The top of a world's seat its visitor sits on, in the world (docs/plans/seats.md, part 3), or null for none: while
+   * their size says seated, its hips go onto that seat, at its height, and its own small seat (`seatUnder`) is not shown.
+   */
+  setSeat(top: number | null): void;
+  /**
    * The small seat it sits on while seated with no seat of the world's under it (`seatUnder`): a plain low pedestal in
    * its look's glow colour, from the floor to its hips, gone when it stands. Shown or not, for tests and engines.
    */
@@ -806,6 +811,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let sized: PlayerSize | null = null;
   /** The floor its visitor sits over, where known (`setFloor`). */
   let floorSaid: number | null = null;
+  /** The top of the world's seat it sits on, where it is on one (`setSeat`). */
+  let seatSaid: number | null = null;
   // The small seat it sits on while seated (`seatUnder`): a plain pedestal in its look's glow, a unit tall, scaled to fit.
   const seatUnder = new THREE.Mesh(new THREE.CylinderGeometry(DOCENT_SEAT.radius, DOCENT_SEAT.radius * 1.15, 1, 24), new THREE.MeshStandardMaterial({ color: new THREE.Color(wearing.light), emissive: new THREE.Color(wearing.light), emissiveIntensity: 0.25, roughness: 0.6 }));
   seatUnder.name = "seat-under";
@@ -1040,9 +1047,16 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     const lift = new THREE.Vector3(0, file.ankleY, 0);
     const jointAt = (o: THREE.Object3D) => model.worldToLocal(docentPlaceOf(o));
 
-    seatUnder.visible = seated;
+    seatUnder.visible = seated && seatSaid === null;
     if (seated) {
-      const hipsWorld = docentPlaceOf(b.limbs.legs[0]!.up).add(docentPlaceOf(b.limbs.legs[1]!.up)).multiplyScalar(0.5);
+      let hipsWorld = docentPlaceOf(b.limbs.legs[0]!.up).add(docentPlaceOf(b.limbs.legs[1]!.up)).multiplyScalar(0.5);
+      // On a world's seat: the body comes down (or up) so its hips are on the seat's top, whatever height its visitor's
+      // head is at (in a headset they may be standing in their own room).
+      if (seatSaid !== null) {
+        model.position.y += seatSaid - (hipsWorld.y - DOCENT_SEAT.belowHips * scale);
+        model.updateWorldMatrix(true, true);
+        hipsWorld = docentPlaceOf(b.limbs.legs[0]!.up).add(docentPlaceOf(b.limbs.legs[1]!.up)).multiplyScalar(0.5);
+      }
       // The floor: as said, else as low as its shins put its feet; never above its own seat.
       const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
       const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
@@ -1216,6 +1230,9 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       return walker?.steps ?? 0;
     },
     step,
+    setSeat(top) {
+      seatSaid = top !== null && Number.isFinite(top) ? top : null;
+    },
     setFloor(y) {
       floorSaid = y;
     },

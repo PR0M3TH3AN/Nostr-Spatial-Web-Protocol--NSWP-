@@ -16,8 +16,8 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type Performer } from "nswp-sdk/music";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN } from "@nswp/core";
-import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, MeshBuilder, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat } from "nswp-sdk/home";
-import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -60,9 +60,12 @@ export interface WorldKit {
   solid(footprint: Footprint): () => void;
   /**
    * A place to sit (docs/plans/seats.md): `addBench(...).seat`, or `{ at: [x, y, z], facing, height, w? }` for a seat of
-   * a world's own. Kept as data for now; sitting on it comes with the seats' part 3. Returns how to take it away.
+   * a world's own. One press takes it (a click, a tap, a headset's trigger, or its row on the bar, "Sit down" or your
+   * own `says`: "Sit in the third pew"): the visitor is walked to its front and seated, facing out, the view lowered at
+   * a desk and on a phone, and everyone sees them seated on it. "Stand up", or any walk, stands them. `onSit` and
+   * `onStand` are told as they do (a pew that starts the choir). Returns how to take it away.
    */
-  seat(seat: Seat): () => void;
+  seat(seat: Seat, options?: { says?: string; onSit?: () => void; onStand?: () => void }): () => void;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -253,6 +256,10 @@ type TestHooks = {
   /** What is solid here, and where one may sit (docs/plans/seats.md): for a trial. */
   solids?: () => readonly Footprint[];
   seats?: () => readonly Seat[];
+  /** Where the visitor sits (docs/plans/seats.md, part 3), whether they are being walked to a seat, and how far the seated view is down. */
+  seating?: () => { place: { seat: number; place: number } | null; going: boolean; drop: number };
+  /** A trial's: a bench-sized seat, solid, at (x, z) facing `facing`, as a world's code would make one (`kit.solid`, `kit.seat`). */
+  addSeat?: (x: number, z: number, facing: number, says?: string) => number;
   /** The kit's touch pad: whether it is up, and each part's words and box. */
   touchPad?: () => ReturnType<TouchPad["info"]> | null;
   /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
@@ -755,10 +762,50 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const seats = createSeats();
   hooks.solids = () => solids.list;
   hooks.seats = () => seats.list;
+  // Sitting on them (docs/plans/seats.md, part 3; nswp-sdk/home seating.ts): each seat's words, what it does, and the
+  // invisible box a press on it meets. What sitting does is made further down, once the page can walk and fade.
+  const seatsHad = new Map<Seat, { says: string; onSit?: () => void; onStand?: () => void; box: THREE.Mesh; means: ReturnType<Controls["means"]> }>();
+  const sitting = {
+    /** Where they sit now, or null. */
+    place: null as SeatPlace | null,
+    /** Being walked to a seat: the place, the rest of the way, and where this leg of it ends. */
+    going: null as { place: SeatPlace; route: [number, number][]; aim: [number, number] | null } | null,
+    press: (_seat: Seat): void => {},
+    standUp: (): void => {},
+  };
+  const seatBox = new THREE.BoxGeometry(1, 1, 1);
+  const seatBoxLook = new THREE.MeshBasicMaterial({ visible: false });
+  const addSeat = (seat: Seat, o: { says?: string; onSit?: () => void; onStand?: () => void } = {}) => {
+    const before = seats.list.length;
+    const remove = seats.add(seat);
+    const kept = seats.list.length > before ? seats.list[seats.list.length - 1]! : null;
+    if (!kept) return remove;
+    // A box over the seat to press: as wide as it, half a metre deep, a little higher than it. Never seen.
+    const box = new THREE.Mesh(seatBox, seatBoxLook);
+    box.name = `seat-${seats.list.length - 1}`;
+    const high = kept.height + 0.15;
+    box.scale.set(Math.max(0.5, kept.w ?? 0.5), high, 0.5);
+    box.position.set(kept.at[0], high / 2, kept.at[2]);
+    box.rotation.y = (kept.facing * Math.PI) / 180;
+    scene.add(box);
+    const says = seatWords(o.says);
+    const means = controls.means([{ meaning: "use", says, things: [box] }]);
+    means.on("use", (on, which) => {
+      if (on && which === box) sitting.press(kept);
+    });
+    seatsHad.set(kept, { says, ...(o.onSit ? { onSit: o.onSit } : {}), ...(o.onStand ? { onStand: o.onStand } : {}), box, means });
+    return () => {
+      if (sitting.place && seats.list[sitting.place.seat] === kept) sitting.standUp();
+      remove();
+      box.removeFromParent();
+      means.done();
+      seatsHad.delete(kept);
+    };
+  };
   const kit: WorldKit = {
     scene,
     solid: (footprint) => solids.add(footprint),
-    seat: (seat) => seats.add(seat),
+    seat: (seat, options) => addSeat(seat, options),
     captions: (performer, options = {}) => new Captions(performer, document.body, { ...options, sounds }),
     accent,
     builder,
@@ -1132,6 +1179,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.marks = () => marks.info();
   hooks.path = () => stroll.path.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
   const stepTo = (spot: THREE.Vector3) => {
+    // Seated, a step anywhere stands them first (docs/plans/seats.md, part 3): the walk is theirs again after. And a
+    // step of their own puts aside a walk to a seat.
+    sitting.going = null;
+    if (sitting.place) return sitting.standUp();
     if (!floorIsClear()) return;
     camera.getWorldPosition(headAt);
     // In a headset a step is a jump, which is what sits well there, at the pace of someone running: a press that
@@ -1528,6 +1579,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const stick = touchPad?.up ? touchPad.stick : null;
     const pushed = !!stick && (stick.x !== 0 || stick.y !== 0);
     if (!forward && !strafe && !pushed) return;
+    // A walk stands a sitter up (and is theirs once they are), and takes over from a walk to a seat.
+    sitting.going = null;
+    if (sitting.place) return sitting.standUp();
     stroll.stop(); // the keys take over from a walk a tap began
     // Shift runs, moving the casual way as it does the intense way. Crouched, a slower walk and no run (crouch.ts).
     const pace = 2.4 * (crouch.down ? CROUCH_PACE : keys.has("ShiftLeft") || keys.has("ShiftRight") || (pushed && stick!.run) ? RUN : 1);
@@ -1568,7 +1622,118 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
   const cancelledLists = SELLING_OPEN || trialSelling ? createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) }) : undefined;
   const paidShown = cancelledLists ? createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, open: true, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) }) : undefined;
-  const presence = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  // ---- Sitting on the world's seats (docs/plans/seats.md, part 3). A press on a seat walks them to its front, from its
+  // sitting side, then the view fades and they are on it, facing out; seated, the view is lower at a desk and on a phone
+  // (a headset's is their own), and everyone is told they are seated. "Stand up", or any walk, stands them in front of
+  // it, facing as they sat.
+  /** The eye's drop while seated at a desk or on a phone: a crouch's (crouch.ts `CROUCH_DROP`). */
+  const SEATED_DROP = CROUCH_DROP;
+  /** How long the view takes to go dark, or come back, as they sit or stand at a desk or on a phone. */
+  const SEAT_FADE_MS = 220;
+  const fadeSheet = document.createElement("div");
+  fadeSheet.setAttribute("aria-hidden", "true");
+  Object.assign(fadeSheet.style, { position: "fixed", inset: "0", background: "#000", opacity: "0", pointerEvents: "none", transition: `opacity ${SEAT_FADE_MS}ms linear`, zIndex: "2147483000" });
+  document.body.append(fadeSheet);
+  /** A place change of the kit's: made while the view is dark, at a desk and on a phone as in a headset (its own fade). */
+  const faded = (fn: () => void) => {
+    if (renderer.xr.isPresenting) return input ? input.jump(fn) : fn();
+    fadeSheet.style.opacity = "1";
+    setTimeout(() => {
+      fn();
+      fadeSheet.style.opacity = "0";
+    }, SEAT_FADE_MS);
+  };
+  /** Put the visitor's head at (x, z) over the floor, turned (where `facing` is given) to look that way: 0 toward +z. */
+  const lookAhead = new THREE.Vector3();
+  const putHead = (x: number, z: number, facing?: number) => {
+    if (facing !== undefined) {
+      camera.getWorldDirection(lookAhead).setY(0);
+      const now = Math.atan2(-lookAhead.x, -lookAhead.z);
+      rig.rotation.y += THREE.MathUtils.degToRad(facing + 180) - now;
+    }
+    rig.updateMatrixWorld(true);
+    camera.getWorldPosition(headAt);
+    rig.position.x += x - headAt.x;
+    rig.position.z += z - headAt.z;
+  };
+  const headXZ = (): [number, number] => {
+    camera.getWorldPosition(headAt);
+    return [headAt.x, headAt.z];
+  };
+  let seatDrop = 0;
+  let standing = false;
+  const sitOn = (place: SeatPlace) =>
+    faded(() => {
+      stroll.stop();
+      putHead(place.at[0], place.at[2], place.facing);
+      sitting.place = place;
+      presence.setSeated(true);
+      seatsHad.get(seats.list[place.seat]!)?.onSit?.();
+      state.seated = true;
+      seatRows();
+    });
+  /** Stood up where they sat: no fade, as in a headset where they walked off it in their own room. */
+  const leftSeat = () => {
+    const place = sitting.place;
+    if (!place) return;
+    sitting.place = null;
+    presence.setSeated(false);
+    state.seated = false;
+    seatsHad.get(seats.list[place.seat]!)?.onStand?.();
+    seatRows();
+  };
+  sitting.standUp = () => {
+    const place = sitting.place;
+    if (!place || standing) return;
+    standing = true;
+    faded(() => {
+      standing = false;
+      const [x, z] = frontOf(place);
+      putHead(x, z);
+      leftSeat();
+    });
+  };
+  sitting.press = (seat) => {
+    if (sitting.place) return;
+    const from = headXZ();
+    const place = freePlace(seats.list, presence.heads(), from, seats.list.indexOf(seat));
+    if (!place) return void controls.say("Someone is sitting there.");
+    // In a headset: there at once, faded, as a step there is.
+    if (renderer.xr.isPresenting) return sitOn(place);
+    sitting.going = { place, route: routeTo(seats.list, place, from), aim: null };
+  };
+  /** The free place nearest the visitor, within reach of a row: null where none is. */
+  const nearFree = (): SeatPlace | null => {
+    const from = headXZ();
+    const p = freePlace(seats.list, presence.heads(), from);
+    return p && Math.hypot(p.at[0] - from[0], p.at[2] - from[1]) <= SEAT_NEAR_M ? p : null;
+  };
+  // Its row on the bar, for the keys, a reader and a headset's console: while a free seat is near, in its own words.
+  // Added again as that changes, as every row that comes and goes is, so the menu is drawn again.
+  let seatRowShows = false;
+  const seatRows = () => controls.add({
+    id: "seat-sit",
+    icon: "sit",
+    label: () => seatsHad.get(seats.list[nearFree()?.seat ?? -1]!)?.says ?? "Sit down",
+    short: "Sit",
+    hotbar: true,
+    hidden: () => !!sitting.place || !nearFree(),
+    act: () => {
+      const p = nearFree();
+      if (p) sitting.press(seats.list[p.seat]!);
+    },
+  },
+  // And while seated, the way up leads the bar.
+  { id: "seat-stand", icon: "stand", label: "Stand up", short: "Stand", hotbar: true, lead: true, hidden: () => !sitting.place, act: () => sitting.standUp() });
+  hooks.addSeat = (x, z, facing, says) => {
+    kit.solid({ at: [x, z], w: 1.4, d: 0.48, facing, height: 0.9 });
+    kit.seat({ at: [x, 0.485, z], facing, height: 0.485, w: 1.4 }, says ? { says } : {});
+    return seats.list.length - 1;
+  };
+  hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
+  const presence = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => Math.hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  // The seats' rows, now that who is where can be asked (`presence.heads`).
+  seatRows();
   playNow = presence.play;
   // The kit's own stick and buttons on a touch screen, while a place's pad is taken (controls.offer({ pad })): each
   // button its meaning, and the held item's own press where something is held.
@@ -2071,8 +2236,47 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // And not while they are in the air.
       if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
       movedFrom.copy(rig.position);
-      // Crouched at a desk or on a phone, the eye goes down (crouch.ts); in a headset their own body does it.
-      rig.position.y = floorY + jump.update(dt) - crouch.update(dt, !renderer.xr.isPresenting);
+      // Crouched at a desk or on a phone, the eye goes down (crouch.ts); in a headset their own body does it. Seated,
+      // the same (seats.md, part 3), eased as a crouch is.
+      const seatedLow = !!sitting.place && !renderer.xr.isPresenting;
+      seatDrop = seatedLow ? Math.min(SEATED_DROP, seatDrop + (SEATED_DROP * dt) / CROUCH_EASE_S) : Math.max(0, seatDrop - (SEATED_DROP * dt) / CROUCH_EASE_S);
+      rig.position.y = floorY + jump.update(dt) - crouch.update(dt, !renderer.xr.isPresenting) - seatDrop;
+    });
+    guard("seats", () => {
+      // Walking to a seat: each leg of the way in turn, then seated. Given up where a leg was stopped short of its end
+      // (a wall, a crowd), and put aside by a walk of their own.
+      const g = sitting.going;
+      if (g && !stroll.going) {
+        const [x, z] = headXZ();
+        if (g.aim && Math.hypot(g.aim[0] - x, g.aim[1] - z) > 0.6) {
+          sitting.going = null;
+          controls.say("Couldn't get to the seat.");
+        } else {
+          const next = g.route.shift();
+          if (next) {
+            g.aim = next;
+            stroll.to(next[0], next[1]);
+          } else {
+            sitting.going = null;
+            sitOn(g.place);
+          }
+        }
+      }
+      if (sitting.place && renderer.xr.isPresenting) {
+        // In a headset: a stick pushed stands them; walking off it in their own room is standing up, with no fade.
+        const pushed = input?.info().slots.some((sl) => Math.hypot(sl.pad.stick[0], sl.pad.stick[1]) > 0.5);
+        const [x, z] = headXZ();
+        if (pushed) sitting.standUp();
+        else if (Math.hypot(sitting.place.at[0] - x, sitting.place.at[2] - z) > 0.5) leftSeat();
+      }
+      // Moving the intense way, the keys walk through its own code: a sitter is stood up first.
+      if (sitting.place && fps?.enabled && ["KeyW", "KeyS", "KeyA", "KeyD"].some((k) => keys.has(k))) sitting.standUp();
+      // Its row comes and goes as a free seat is near.
+      const shows = !sitting.place && !!nearFree();
+      if (shows !== seatRowShows) {
+        seatRowShows = shows;
+        seatRows();
+      }
     });
     guard("people", () => {
       // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
