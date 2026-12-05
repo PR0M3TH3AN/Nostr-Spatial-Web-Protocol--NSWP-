@@ -33,3 +33,10 @@ To the orchestrator's question ("Shall bitportal.network itself be the portal, w
    leads on to the new one is the plan's question.
 4. **Order:** DNS and Vercel names first (both addresses live, nothing else changed), then the carry, then the
    switch of what is announced, then the docs.
+
+## Done so far (2026-12-05)
+
+- The owner added the DNS records (`@` A 76.76.21.21, `*` CNAME cname.vercel-dns.com, DNS only).
+- The orchestrator attached bitportal.network, www.bitportal.network and every world's `<name>.bitportal.network` to
+  its Vercel project, each sending visitors on (307) to its old name for now, so nobody lands on a new origin empty
+  before the hand-over is built. BitPortal's plan flips them at its switch step.
