@@ -15,7 +15,7 @@ import { createServer } from "node:https";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as K, siteRules } from "./lib.mjs";
+import { HOST, ROOT as K, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 
@@ -62,7 +62,7 @@ const visitor = async (name) => {
   for (let i = 0; i < 120; i++) { if (await page.evaluate(() => window.__nswpTest?.crossing?.() === "none").catch(() => false)) break; await page.waitForTimeout(300); }
   await page.waitForTimeout(800);
   const ev = (fn, arg) => page.evaluate(fn, arg);
-  return { name, page, errors, ev, join: () => ev(() => window.__nswpTest.controls.run("room-join")) };
+  return { name, page, errors, ev, join: () => ev(JOIN_ROOM) };
 };
 const ada = await visitor("Ada");
 const ben = await visitor("Ben");

@@ -12,7 +12,7 @@
 //   npm run build && npm run trial -- trials/item-trying.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -99,9 +99,9 @@ try {
     }
     const ben = await visitor("Ben", false);
     check(`${where}: Ada's Bag shows "Try: My mug", saying it is seen only by her`, tries.length === 1 && tries[0].label === "Try: My mug. Not published: seen only by you, on this machine.", tries);
-    await ada.ev(() => window.__nswpTest.controls.run("room-join"));
+    await ada.ev(JOIN_ROOM);
     await ada.page.waitForTimeout(2000);
-    await ben.ev(() => window.__nswpTest.controls.run("room-join"));
+    await ben.ev(JOIN_ROOM);
     for (let i = 0; i < 60 && (await ben.ev(() => window.__nswpTest.roomInfo()?.length ?? 0)) < 1; i++) await ben.page.waitForTimeout(500);
     check(`${where}: Ada and Ben are in the room together`, (await ben.ev(() => window.__nswpTest.roomInfo()?.length ?? 0)) === 1);
     await ada.ev(() => window.__nswpTest.controls.run("bag-try-my-mug"));

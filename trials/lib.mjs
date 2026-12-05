@@ -53,3 +53,13 @@ export async function blasterNote(who) {
   console.log(`The blaster's signed note names model ${signedModel?.slice(0, 8)}…, and items.json ${described.model.sha256.slice(0, 8)}…, not signed yet: this trial signs items.json's description with a stand-in key.`);
   return core.finalizeEvent(core.buildItem({ ...described, now: Math.floor(Date.now() / 1000) }), standIn);
 }
+
+/**
+ * In the room, as a visitor is now on arriving (protocol/06-rooms.md, "Arriving in the room"): for a page's own
+ * `evaluate`, in a page of the kit's own worlds. It waits for the world's own join on arrival (some seconds at most),
+ * and presses Join only where that didn't happen: a press while already in the room would leave it.
+ */
+export const JOIN_ROOM = async () => {
+  for (let i = 0; i < 40 && !window.__nswpTest?.state?.room; i++) await new Promise((done) => setTimeout(done, 250));
+  if (!window.__nswpTest?.state?.room) window.__nswpTest.controls.run("room-join");
+};

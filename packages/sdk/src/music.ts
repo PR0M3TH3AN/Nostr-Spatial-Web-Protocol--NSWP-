@@ -2,13 +2,17 @@
  * `nswp-sdk/music`: agents performing from a work's data (NSWP-18, protocol/18-performances.md). It comes into the kit a
  * piece at a time: the words being sung, on the visitor's screen and in a headset; and how a performer moves by its
  * own line (its face, its breath, its sway, what the music asks of its chin, lean and hands, how it waits, and where
- * its hands go, outside its body).
+ * its hands go, outside its body); and the choir that puts them on a stage, on the kit's own Docents.
  */
 export type { Doing, Note, Part, Performance, Performer, Syllable, Timeline } from "./music-performance.js";
 export { BREATH_S, beatAt, doingAt, lastAtOrBefore, soundingAt } from "./music-performance.js";
 export * from "./music-sing.js";
 export * from "./music-idle.js";
 export * from "./music-hands.js";
+export * from "./music-acoustics.js";
+export * from "./music-instruments.js";
+export { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
+export { Choir, LONG_REST, performerLook, SATB_LAYOUT, type StageLayout } from "./music-choir.js";
 export { Captions, captionAt, captionedPerformer, captionLines, captionStrength, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";
 export * from "./music-keep.js";
 export { makeSingerParts, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakeProgress } from "./music-make-parts.js";

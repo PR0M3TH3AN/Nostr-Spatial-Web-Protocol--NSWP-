@@ -29,6 +29,7 @@ export const VISITOR_SWITCHES: readonly string[] = [
   "people-pictures",
   "people-models",
   "room-chat-show",
+  "room-arrive-unseen",
   "fov",
   // In Sound, which both fill: the volumes, the hum's switch and the visitor's own music are the client's (sound.ts).
   // What is the world's there is the piece it is playing.
@@ -106,6 +107,62 @@ export const chatSwitch = (tell: (text: string) => void): UiAction => ({
     act: () => {
       setShowsChat(!showsChat());
       tell(showsChat() ? "What people write in a room is shown to you, and you can write. It goes only to the people in the room, and is kept nowhere." : "Nothing anyone writes is shown to you, here or in the next world, and nobody is told.");
+    },
+  });
+
+/** Where a page keeps "Arrive unseen" for its visitor, where no client keeps it for them. */
+export const UNSEEN_KEY = "nswp:unseen";
+let unseen: boolean | null = null;
+/**
+ * Whether this visitor arrives unseen (protocol/06-rooms.md, "Arriving in the room"): out of the room, nobody seeing
+ * them until they join. Left off, they arrive in the world's open room, seen, their microphone off. Theirs, and it
+ * travels: their own client says it both ways; an arrival only ever turns it on.
+ */
+export function arrivesUnseen(): boolean {
+  if (unseen !== null) return unseen;
+  const came = arrivedSettings().unseen;
+  let kept: string | null = null;
+  try {
+    kept = localStorage.getItem(UNSEEN_KEY);
+  } catch {
+    /* nothing kept */
+  }
+  unseen = came ?? kept === "1";
+  if (came !== undefined) keepUnseen(unseen);
+  reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== undefined && now.unseen !== unseen && setArrivesUnseen(now.unseen)));
+  return unseen;
+}
+const keepUnseen = (on: boolean): void => {
+  try {
+    if (on) localStorage.setItem(UNSEEN_KEY, "1");
+    else localStorage.removeItem(UNSEEN_KEY);
+  } catch {
+    /* it lasts for this visit */
+  }
+};
+export function setArrivesUnseen(on: boolean): void {
+  arrivesUnseen();
+  unseen = on;
+  keepUnseen(on);
+}
+/** For tests: forget it, so it is read afresh. */
+export function forgetArrivesUnseen(): void {
+  unseen = null;
+}
+
+/**
+ * "Arrive unseen", in Room: the visitor's own switch, the client's where a client draws the menu. It changes how they
+ * arrive in the next world, and in this one the next time; it never takes them out of a room they are in (Leave does).
+ */
+export const unseenSwitch = (tell: (text: string) => void): UiAction => ({
+    id: "room-arrive-unseen",
+    section: "room",
+    icon: "you",
+    label: () => (arrivesUnseen() ? "Arrive unseen: on" : "Arrive unseen: off"),
+    on: () => arrivesUnseen(),
+    act: () => {
+      setArrivesUnseen(!arrivesUnseen());
+      tell(arrivesUnseen() ? "Next time, you'll arrive out of the room: nobody sees you until you join." : "Next time, you'll arrive in the room: others there see you, your microphone off.");
     },
   });
 

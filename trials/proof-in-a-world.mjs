@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -193,9 +193,9 @@ try {
   const pass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(sessionKey), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Ada" }), adaKey);
   const ada = await visitor("Ada", { buys: true, me: ADA, arrival: { airlock: "https://client.example/airlock/", pass, sessionKey: hex(sessionKey) } });
   const ben = await visitor("Ben");
-  await ada.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ada.ev(JOIN_ROOM);
   await ada.page.waitForTimeout(2000);
-  await ben.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ben.ev(JOIN_ROOM);
   const seen = await until(ben, (people) => people.length === 1 && people[0].figure === "docent" && people[0].visible && people[0]);
   check("Ben sees Ada as the Docent, wearing nothing paid", !!seen && !seen.hatDrawn, seen);
 
@@ -245,7 +245,7 @@ try {
 
   // Cal, coming in after, never sees it on her.
   const cal = await visitor("Cal");
-  await cal.ev(() => window.__nswpTest.controls.run("room-join"));
+  await cal.ev(JOIN_ROOM);
   const calSees = await until(cal, (people) => people.find((p) => p.figure === "docent" && p.visible && p.wearing === CROWN), 30000);
   await cal.page.waitForTimeout(4000);
   const calNow = (await cal.info()).find((p) => p.wearing === CROWN);
