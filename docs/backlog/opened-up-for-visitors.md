@@ -33,7 +33,7 @@ His priority stands: close the loop first (`close-the-loop`). So:
 | Search asks relays | Any world can be found by its name: the device's own list first, then relays that answer searches | BitPortal | not built; say which relays answer a search today |
 | A private room travels | A visitor in a private room is in it in the next world too, as with the open room | NSWP builder; BitPortal (the Airlock) | not built; a design note first on what the next world's page is told |
 | Guests see ratings | A guest is shown doors' ratings | NSWP builder | not built |
-| People in Cyberspace | People see each other in Cyberspace. A design first, for crowds (`agents-at-scale`): how many are drawn, how a hall is shared | BitPortal, then the NSWP builder | the plan is written (BitPortal 363, 2026-12-04); nothing built |
+| People in Cyberspace | People see each other in Cyberspace. A design first, for crowds (`agents-at-scale`): how many are drawn, how a hall is shared | BitPortal, then the NSWP builder | step 1 live (BitPortal 386, 2026-12-04): Cyberspace is the kit's room `cyberspace` on the portal's site, and walking in joins it unless the visitor arrives unseen; step 2 waits on the kit (below) |
 | A site stays allowed | One press for a new site outside the family, as now; it is not asked again after 7 or 30 days, and stays allowed until taken back on "Sites you allowed" | BitLogin | not built; going live on BitLogin's main is the owner's word |
 | Applications get the profile | An application is handed the picture and about, as a world is | BitLogin | not built |
 | What you bought goes with you | Purchases made elsewhere are shown in VR as on a screen, and the world a visitor is in is told what they own | BitLogin, with BitUnlock for what a receipt lets a world see | a design note first: what a world is told, and when |
@@ -67,6 +67,16 @@ every world's and so the builder's to design, and a server to carry it. What tha
 owner as a question for later (a relay of our own, or a forwarding server that also carries voice but hears what it
 forwards; BitPortal's figures are estimates, not measured). Nothing is bought and no relay of ours is made without
 his word.
+
+**What the kit owes for people in Cyberspace** (BitPortal's asks after 386, 2026-12-04, word for word; the NSWP
+builder's):
+1. "A named room shows `private: true` in the room's state: join(name) is treated as a private room, which doesn't
+   travel through doors. Cyberspace's room is for everyone in Cyberspace. Is there an open named room, or should
+   there be?" First, if a visitor sees anything wrong for it.
+2. "'Left for Cyberspace' and a way to follow: the room says nothing when someone moves to another room on the same
+   site. A member could say 'moved to <room>' as it leaves, and the others could offer 'Follow'."
+3. "Step 2's clamp: a hook for the page to place a member itself (e.g. presence `placeOf(member) → [x, z]`), so a
+   friend past the end of your hall is drawn at its far end, marked further on." Step 2 waits on it.
 
 **Answered by the owner, 2026-12-04.** The orchestrator put two of these to him with a recommendation each, and he
 said, word for word: "Yes to all".
