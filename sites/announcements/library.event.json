@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304983,
+  "created_at": 1796438917,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "5b2a5efad94e836203f53a5b2359e9b4e87baba3299c1e3c432f216625a1e02e",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://library.bitblocks.network/previews/dbb87dfc13ee936e962958eff262604376a652e0692d3baa5a8a99ceac06efed.webp",
+      "pano-soft",
+      "dbb87dfc13ee936e962958eff262604376a652e0692d3baa5a8a99ceac06efed",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "A reading room. Eight notes on its walls explain worlds, doors, the page between them, signing, verifying, and what stays private.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "6f300181fc4362826ce2811ad952111910cafdc5a53df72d6b27afbccb003256",
-  "sig": "88b5227aa55524e33fda8bc481ff3eba8e9eb36862028c378d66c4ab064e055b3ff9cc2fcbae202840ce948486984cccd23f2c29abf37859a848307585d03489"
+  "id": "893c15f9ea66659a1833f41754624e6207e2428f805893a5ec14ba40c3e5bebf",
+  "sig": "cea4eb055ec5cc6a1d723500a4c3a25f69fe20f9f531a17b7f133e395bebcf657e595e7361ea3f391f471b9d5f057e907829eeef21d2b3d0c6e3f5e424dbdd12"
 }

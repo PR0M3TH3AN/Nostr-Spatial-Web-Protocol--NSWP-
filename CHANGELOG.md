@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Our nine worlds' announcements carry their soft pictures** (sites/announcements/: arcade, cathedral (new here), foundry, gallery, grove, library, observatory, tour, workshop), signed by the orchestrator with the official key on 2026-12-05 and published; copied as signed.
 ## 0.135.0
 
 - **The kit's plugin, cut for kit 0.135.0** (`plugins/bitportal-kit/`, version 0.135.0): nothing in it changed since kit 0.134.0, so there is nothing new to publish.

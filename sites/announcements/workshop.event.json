@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304982,
+  "created_at": 1796438916,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "c1f839aa8f309a7521257adcbbd5bf6ff8b9d241e000ef4f8d84522154299288",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://workshop.bitblocks.network/previews/8938e10b42cc10d482019d3886dd2ff8cf8b130dec8854e802ec2b4db61ea204.webp",
+      "pano-soft",
+      "8938e10b42cc10d482019d3886dd2ff8cf8b130dec8854e802ec2b4db61ea204",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "For people who want to build a world: the ready-made parts and the four ways of making a shape, each labelled with the name it has in code.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "42e559172de42653e24dfb57fb97de6997eb5bb7e871db8e988797f964bf29b6",
-  "sig": "4fbecca3cdf2291dbb9f1639e5311ca990d02edc00404ffb47759d22af60e9355140d1d67e9380d4d20a9dd1fb4e913057dfe2da3ebbc51c22f59b61fad69b41"
+  "id": "e98c09b4e0549d730181bbab0bc264212edef357f69fdf124996fc796cf87328",
+  "sig": "840e9b20b99aec74ade217fa579ba928f2071df5c0dd46e1bbbaac26e3869beab79f0065f6c9795232724421e21a562709e600bfa3e6b324daf8e25e2aaddba1"
 }

@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304982,
+  "created_at": 1796438916,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "204ede78478eff8e6f623cbbdaf37fbf1eed194c7a15ab63e3504eac38693915",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://observatory.bitblocks.network/previews/6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380.webp",
+      "pano-soft",
+      "6cbce851815c9d27c29371905ac5d349852b05d4b3dcff5ac4c42b51c1aff380",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "A round terrace with an orrery turning at its middle, under a sky with a ringed world and constellations drawn like a network.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "dbd76f424d90d0787b251500c4e9886d2dca2bb11f967c94c99977dfc2702fca",
-  "sig": "c82d448af497d1cad42a5880253d9875c410ca0c256172a46ad761f7c4c94313f464f3f3f74b32da79455ecbc2fb1bd11a25faad2066cad2a7914415900a9ff0"
+  "id": "09dc722300f423c573b8d4736d8be8de9ad5e9bf8076a0a3f7e4d3a9c1ee98a2",
+  "sig": "e3a9334521ebcbbd9ea015e6e1f93c20ba32a11d956f09fdc7a01e20fb8e99acba22c0d1df8e7388f2b97411a3338deba27ccbe6b54577cc8b7c60e76396ac02"
 }

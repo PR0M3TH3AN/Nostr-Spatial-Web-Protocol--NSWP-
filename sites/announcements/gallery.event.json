@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304981,
+  "created_at": 1796438915,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "3f6cfd9b33bc230696e03b6b03113e11d7cccdf183070566fb38fd3fd578f31e",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://gallery.bitblocks.network/previews/bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69.webp",
+      "pano-soft",
+      "bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "Six sculptures, each a few lines of code turned into a shape, on plinths down a long hall. Doors lead to the Grove and the Workshop.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "55a1173758f732b99f7f714275b91220df2473e25bef0b07324dc22e1daff24f",
-  "sig": "83d5f3e00578b76ca61baf066568f8c90c388aca2b397b63e347432a12ae0d4569c4ece754bf5bba582b1d91859335561d3cc9502eb1d90f192b1548c03c01cc"
+  "id": "e86eaaba804fbf350825b3783d27966cc9494c9d9f33bdc75ff7fca9ff1c1f91",
+  "sig": "f7cd4f77a5b1e909cf72fea6673dfeb9203a10e4800205a92743fb3e1b6d79d236010528803dee2689263e296f97114a5a479ff4e5f98fd7c9a64c631def1b34"
 }
