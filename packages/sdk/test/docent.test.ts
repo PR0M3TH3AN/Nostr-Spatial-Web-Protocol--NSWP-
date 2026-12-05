@@ -522,6 +522,24 @@ describe("drawn to a player's size (phase 2, slice 1)", () => {
     walk(d, 0.3, () => new THREE.Vector3(1, 1.7, -2));
     expect(docentStance(d)!.seat.shown).toBe(false);
   });
+  it("sits on a world's seat at the seat's own height, with no seat of its own, wherever its visitor's head is (seats part 3)", () => {
+    ready();
+    const d = createDocent(look);
+    // Seated on a bench whose top is 0.485 m up, in a headset, standing in their own room: their head at 1.6.
+    d.setSize({ eye: 1.6, reach: 0.5, sitting: true });
+    d.setFloor(0);
+    d.setSeat(0.485);
+    walk(d, 0.5, () => new THREE.Vector3(1, 1.6, -2));
+    const s = docentStance(d)!;
+    expect(s.seat.shown).toBe(false);
+    // Its hips on the bench: just above its top, as on its own small seat.
+    expect(s.seat.hips - 0.485).toBeGreaterThan(0);
+    expect(s.seat.hips - 0.485).toBeLessThan(0.1);
+    // Off the seat (no longer over one): its own small seat again.
+    d.setSeat(null);
+    walk(d, 0.2, () => new THREE.Vector3(1, 1.15, -2));
+    expect(docentStance(d)!.seat.shown).toBe(true);
+  });
   it("with no floor said, sits as low as its own shins put its feet: never on nothing", () => {
     ready();
     const d = createDocent(look);

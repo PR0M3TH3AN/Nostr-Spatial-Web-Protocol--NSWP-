@@ -380,7 +380,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     if (fading === "out") {
       dark = Math.min(1, dark + dt / FADE_S);
       if (dark >= 1) {
-        for (const fn of jumps.splice(0)) made(fn);
+        // A jump asked for by one of these (a step that ends by taking a seat) is made in the same dark, not left
+        // waiting for a jump that may never come.
+        for (let n = 0; jumps.length && n < 4; n++) for (const fn of jumps.splice(0)) made(fn);
         fading = "in";
       }
     } else if (fading === "in") {
