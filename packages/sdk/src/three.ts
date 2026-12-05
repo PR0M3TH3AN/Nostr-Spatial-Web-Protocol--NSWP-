@@ -194,6 +194,8 @@ interface WaterHold {
   next: number;
   /** How much of its picture shows over its field: from `from` at `at` (its clock) to `to` over `s` seconds. */
   amount: { from: number; to: number; at: number; s: number };
+  /** The same for its soft picture, which lies under the full one. */
+  soft: { from: number; to: number; at: number; s: number };
 }
 /** One texture for every window with no picture yet: it is never read, but a sampler wants one. */
 let noPicture: THREE.DataTexture | null = null;
@@ -206,35 +208,45 @@ const blank = (): THREE.Texture => {
   }
   return noPicture;
 };
-/** How much of a window's picture shows now, 0 to 1, eased. */
-const amountNow = (hold: WaterHold): number => {
-  const a = hold.amount;
+/** How much of a window's picture (or its soft one) shows now, 0 to 1, eased. */
+const fadeNow = (hold: WaterHold, a: WaterHold["amount"]): number => {
   const k = a.s <= 0 ? 1 : THREE.MathUtils.clamp((hold.clock() - a.at) / a.s, 0, 1);
   const e = k * k * (3 - 2 * k);
   return a.from + (a.to - a.from) * e;
 };
+const amountNow = (hold: WaterHold): number => fadeNow(hold, hold.amount);
 
 /**
  * Give a window its picture, or take it away (null): it fades up under the water over `fade` seconds (default
- * `PORTAL_PICTURE_FADE_S`), and back down to its field; 0 is at once. The texture stays the caller's. Nothing happens
- * on a mesh that isn't a window.
+ * `PORTAL_PICTURE_FADE_S`), and back down; 0 is at once. `layer: "soft"` is the small, soft picture (`pano-soft`),
+ * which lies under the full one: the full one fades in over it, and back down to it. The texture stays the caller's.
+ * Nothing happens on a mesh that isn't a window.
  */
-export function setPortalPicture(window: THREE.Object3D, pano: THREE.Texture | null, o: { fade?: number } = {}): void {
+export function setPortalPicture(window: THREE.Object3D, pano: THREE.Texture | null, o: { fade?: number; layer?: "full" | "soft" } = {}): void {
   const hold = waters.get(window);
   if (!hold) return;
   const fade = Math.max(0, o.fade ?? PORTAL_PICTURE_FADE_S);
-  const now = amountNow(hold);
-  if (pano) hold.material.uniforms.pano!.value = pano;
-  hold.amount = { from: now, to: pano ? 1 : 0, at: hold.clock(), s: fade };
+  const soft = o.layer === "soft";
+  const which = soft ? hold.soft : hold.amount;
+  const uniform = soft ? hold.material.uniforms.soft! : hold.material.uniforms.pano!;
+  const now = fadeNow(hold, which);
+  if (pano) uniform.value = pano;
+  const next = { from: now, to: pano ? 1 : 0, at: hold.clock(), s: fade };
+  if (soft) hold.soft = next;
+  else hold.amount = next;
   // Gone at once: nothing of the old picture is read again.
-  if (!pano && fade === 0) hold.material.uniforms.pano!.value = blank();
+  if (!pano && fade === 0) uniform.value = blank();
   hold.material.uniforms.amount!.value = amountNow(hold);
+  hold.material.uniforms.softAmount!.value = fadeNow(hold, hold.soft);
 }
 
-/** How much of a window's picture shows now, 0 (its field alone) to 1: for tests and trials. Null for a mesh that isn't a window. */
-export function portalPictureShown(window: THREE.Object3D): number | null {
+/**
+ * How much of a window's picture shows now, 0 (its field, or its soft picture, alone) to 1, or of its soft picture
+ * (`layer: "soft"`): for tests and trials. Null for a mesh that isn't a window.
+ */
+export function portalPictureShown(window: THREE.Object3D, layer: "full" | "soft" = "full"): number | null {
   const hold = waters.get(window);
-  return hold ? amountNow(hold) : null;
+  return hold ? fadeNow(hold, layer === "soft" ? hold.soft : hold.amount) : null;
 }
 const waters = new WeakMap<THREE.Object3D, WaterHold>();
 
@@ -285,6 +297,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     uniforms: {
       pano: { value: pano ?? blank() },
       amount: { value: pano ? 1 : 0 },
+      soft: { value: blank() },
+      softAmount: { value: 0 },
       field: { value: new THREE.Color(opts.field ?? 0x1d3a52) },
       mask: { value: opts.mask ?? null },
       useMask: { value: opts.mask ? 1 : 0 },
@@ -302,7 +316,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
       void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D pano; uniform float amount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
+    fragmentShader: `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
       uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
       uniform vec4 ripples[${PORTAL_WATER.ripples}];
       varying vec3 vWorld; varying vec2 vUv;
@@ -315,10 +329,13 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
         float glint = 0.0;
         if (water > 0.5) {
           vec2 p = vec2(vUv.x * aspect, vUv.y);
-          float t = still > 0.5 ? 0.0 : time;
-          // Calm until touched: a slow swell, and a faint shimmer on it.
-          bend += 0.0011 * vec2(sin(p.y * 7.0 + t * 0.6) + sin((p.x + p.y) * 4.5 - t * 0.45), sin(p.x * 6.0 - t * 0.5) + sin((p.x - p.y) * 4.0 + t * 0.35));
-          light += 0.03 * sin(p.x * 11.0 + p.y * 7.0 + t * 0.9) * sin(p.y * 9.0 - t * 0.8);
+          // Calm until touched: a slow swell, and a faint shimmer on it. Still water (reduced motion, or a door far down a
+          // hall) has neither, and costs nothing for it.
+          if (still < 0.5) {
+            float t = time;
+            bend += 0.0011 * vec2(sin(p.y * 7.0 + t * 0.6) + sin((p.x + p.y) * 4.5 - t * 0.45), sin(p.x * 6.0 - t * 0.5) + sin((p.x - p.y) * 4.0 + t * 0.35));
+            light += 0.03 * sin(p.x * 11.0 + p.y * 7.0 + t * 0.9) * sin(p.y * 9.0 - t * 0.8);
+          }
           // The ripples, only while one is spreading (said from the mesh as it is drawn): nothing to work out otherwise.
           if (rippling > 0.5) for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {
             vec4 r = ripples[i];
@@ -346,20 +363,25 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
         vec2 q = vUv + bend * 6.0;
         vec3 under = field * (0.28 + 0.5 * smoothstep(0.0, 1.0, q.y) * (1.0 - 0.6 * abs(q.x - 0.5)));
         vec3 colour = under;
-        if (amount <= 0.001) {
-          // No picture: nothing to read.
-        } else if (flatPicture > 0.5) {
-          colour = mix(under, texture2D(pano, clamp(vUv + bend, 0.0, 1.0)).rgb, amount);
-        } else {
-          vec3 eye = cameraPosition;
-          if (reach > 0.0) {
-            vec3 away = cameraPosition - center;
-            eye = center + away * (reach / (length(away) + reach));
+        // Its pictures: the small soft one over the field, and the full one over that. Neither is read where it
+        // doesn't show, and the soft one isn't where the full one covers it.
+        if (amount > 0.001 || softAmount > 0.001) {
+          vec2 at;
+          if (flatPicture > 0.5) {
+            at = clamp(vUv + bend, 0.0, 1.0);
+          } else {
+            vec3 eye = cameraPosition;
+            if (reach > 0.0) {
+              vec3 away = cameraPosition - center;
+              eye = center + away * (reach / (length(away) + reach));
+            }
+            vec3 dir = normalize(toLocal * (vWorld - eye));
+            float lon = atan(dir.x, -dir.z);
+            float lat = asin(clamp(dir.y, -1.0, 1.0));
+            at = vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend;
           }
-          vec3 dir = normalize(toLocal * (vWorld - eye));
-          float lon = atan(dir.x, -dir.z);
-          float lat = asin(clamp(dir.y, -1.0, 1.0));
-          colour = mix(under, texture2D(pano, vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend).rgb, amount);
+          if (softAmount > 0.001 && amount < 0.999) colour = mix(colour, texture2D(soft, at).rgb, softAmount);
+          if (amount > 0.001) colour = mix(colour, texture2D(pano, at).rgb, amount);
         }
         if (water > 0.5) {
           // A soft glow at the edge: the arch, where there is one, else the window's own border.
@@ -383,10 +405,11 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   // Its own clock, from when it was made: small numbers keep the water smooth however long a world stays open.
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1000;
-  const hold: WaterHold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 } };
+  const hold: WaterHold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 } };
   waters.set(mesh, hold);
   mesh.onBeforeRender = () => {
     material.uniforms.amount!.value = amountNow(hold);
+    material.uniforms.softAmount!.value = fadeNow(hold, hold.soft);
     rotation.extractRotation(mesh.matrixWorld);
     (material.uniforms.toLocal!.value as THREE.Matrix3).setFromMatrix4(rotation).invert();
     (material.uniforms.center!.value as THREE.Vector3).setFromMatrixPosition(mesh.matrixWorld);

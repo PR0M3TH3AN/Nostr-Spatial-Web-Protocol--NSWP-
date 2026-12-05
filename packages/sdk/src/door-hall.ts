@@ -45,6 +45,12 @@ export interface HallDoor {
   /** The place's 360° picture, checked against its hash before it is shown. */
   picture?: { url: string; sha256: string };
   /**
+   * The place's small, soft copy of it (`pano-soft`, protocol/04-previews.md: at most 256x128 and 16 KB), checked
+   * against its own hash: shown on every doorway standing, under its water, before (or instead of) the full one. It
+   * loads by the same rule as `picture` (`pictureNow`, or the visitor's own press).
+   */
+  soft?: { url: string; sha256: string };
+  /**
    * Whether its picture may load as the visitor nears it. False for a stranger's (their server would see the visitor's
    * address): then it loads only at the visitor's own press on that door (`seeWhereItLeads`).
    */
@@ -127,7 +133,40 @@ export interface DoorHallOptions {
    * out, always the kit's. Kept to the arch's width.
    */
   endWords?: (doors: number) => string | null | undefined;
+  /**
+   * Whether a door's full picture comes as the visitor nears it (`"near"`, the default: it sharpens over the soft one
+   * on the nearest few, `HALL_PICTURES_MOST`), or never (`"never"`: every door stays a place seen softly through water,
+   * and nothing large is fetched). A door with no soft picture shows its full one on the nearest few either way
+   * (docs/plans/doors-come-to-be-seen.md §7: the owner's choice, from pictures of both).
+   */
+  sharpen?: "near" | "never";
+  /**
+   * How many of the nearest doorways have moving water; those further off are still (their swell stopped, the
+   * cheapest form of the same window). Left out, `HALL_WATER_MOST` for how the visitor plays.
+   */
+  waterMost?: number;
 }
+
+/**
+ * How many of the nearest doorways have moving water, for how the visitor plays: the rest are still. Every doorway
+ * standing, as things are: trials/hall-frame-times.mjs (2026-12-04, made-up graphics on a phone-sized view) found 16
+ * windows of water within a few per cent of the 4 a hall drew before, and still water no cheaper than moving, so
+ * nothing is stilled by default. A world may still ask for fewer (`waterMost`).
+ */
+export const HALL_WATER_MOST: Readonly<Record<HallDevice, number>> = { desk: 24, phone: 16, headset: 16 };
+/** A soft picture's size, as its window reads it (`pano-soft`'s own). */
+export const HALL_SOFT_SIZE: Readonly<{ width: number; height: number }> = { width: 256, height: 128 };
+/** Soft pictures kept by their hash beyond those shown, every hall on the page sharing them: they are small (128 KB each on the graphics card). */
+export const HALL_SOFTS_KEPT = 48;
+/**
+ * A slow connection (docs/plans/doors-come-to-be-seen.md §7a): soft pictures fetched at most `softs` at a time,
+ * nearest first, each given up on after `softS` seconds for this visit; full ones only once every standing door's soft
+ * one has come or been given up on, at most `full` at a time, each given up on after `fullS`, and dropped the moment
+ * no doorway wants it. A door never waits for any of it.
+ */
+export const HALL_FETCHING = { softs: 3, softS: 8, full: 2, fullS: 20 } as const;
+/** A full picture shown stays until its door is this much further off than the nearest few's furthest: a step back and forth changes nothing. */
+export const HALL_PICTURE_HOLD_M = 2;
 
 /** How doors arrive in a hall that says `arriving` (§5a): the gap between one door and the next, how long one takes to settle, how far above it starts. */
 export const HALL_ARRIVING = { gapS: 0.15, settleS: 0.6, rise: 0.25, riseHeadset: 0.08 } as const;
@@ -166,7 +205,12 @@ export interface DoorHall {
   info(): {
     doors: number;
     gates: number;
+    /** Full pictures showing. */
     pictures: number;
+    /** Soft pictures showing. */
+    softs: number;
+    /** Doorways standing whose water is still (past the nearest `waterMost`). */
+    still: number;
     asking: boolean;
     state: "more" | "asking" | "retrying" | "done";
     says: string | null;
@@ -191,82 +235,106 @@ const PLACEHOLDER_ROWS = 2;
 /** The most doors kept from one page. */
 const PAGE_MOST = 60;
 
-/**
- * The pictures every hall on the page has, by their hash: how many doorways show each, and those none does, the least
- * recently shown first. One fetch, check and decode for each hash, however many doors show it.
- */
-const kept = new Map<string, { texture: THREE.Texture; users: number }>();
-const coming = new Map<string, Promise<THREE.Texture | null>>();
-/**
- * How the hall's pictures stand, for tests and trials: kept, kept with no doorway showing them (`idle`), and on their
- * way now (`coming`: being fetched, checked and decoded), so that a test can wait for them rather than for a while.
- */
-export function hallPicturesInfo(): { kept: number; idle: number; coming: number } {
-  return { kept: kept.size, idle: [...kept.values()].filter((k) => k.users === 0).length, coming: coming.size };
-}
-const takePicture = (sha: string): THREE.Texture | null => {
-  const k = kept.get(sha);
-  if (!k) return null;
-  kept.delete(sha); // to the end: the most recently shown
-  k.users++;
-  kept.set(sha, k);
-  return k.texture;
-};
-const givePicture = (sha: string) => {
-  const k = kept.get(sha);
-  if (!k) return;
-  k.users = Math.max(0, k.users - 1);
-  let idle = 0;
-  for (const v of kept.values()) if (v.users === 0) idle++;
-  for (const [key, v] of kept) {
-    if (idle <= HALL_PICTURES_KEPT) break;
-    if (v.users > 0) continue;
-    kept.delete(key);
-    v.texture.dispose();
-    idle--;
-  }
-};
 const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** A picture's bytes against its hash: by the browser's own hashing where it has it, which keeps the page's thread free. */
-const matches = async (url: string, sha: string, bytes: Uint8Array): Promise<boolean> => {
-  if (bytes.length > PREVIEW_LIMITS.pano.bytes) return false;
-  const subtle = globalThis.crypto?.subtle;
-  if (subtle) return hex(await subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)) === sha.toLowerCase();
-  return checkPreviewBytes({ url, type: "pano", sha256: sha }, bytes).ok;
-};
-/** Fetch, check and decode a picture once, however many doorways ask for it meanwhile; null when it can't be had. */
-const fetchPicture = (picture: { url: string; sha256: string }, fetchFn: typeof fetch): Promise<THREE.Texture | null> => {
-  // An address an announcement wrote, fetched as the visitor walks: a public name, and no redirect followed. Told
-  // before anything is on its way, so nothing is kept coming for it.
-  if (!mayFetchUnasked(picture.url)) return Promise.resolve(null);
-  const sha = picture.sha256.toLowerCase();
-  let p = coming.get(sha);
-  if (!p) {
-    p = (async () => {
+
+/**
+ * The pictures every hall on the page has of one kind (full or soft), by their hash: how many doorways show each, and
+ * those none does, the least recently shown first. One fetch, check and decode for each hash, however many doors show
+ * it; a fetch no doorway wants any more is dropped, and one that takes too long is given up on.
+ */
+function pictureStore(o: { keptMost: number; size: { width: number; height: number }; type: "pano" | "pano-soft" }) {
+  const kept = new Map<string, { texture: THREE.Texture; users: number }>();
+  const coming = new Map<string, { promise: Promise<THREE.Texture | null>; wanted: number; stop: AbortController }>();
+  const take = (sha: string): THREE.Texture | null => {
+    const k = kept.get(sha);
+    if (!k) return null;
+    kept.delete(sha); // to the end: the most recently shown
+    k.users++;
+    kept.set(sha, k);
+    return k.texture;
+  };
+  const give = (sha: string) => {
+    const k = kept.get(sha);
+    if (!k) return;
+    k.users = Math.max(0, k.users - 1);
+    let idle = 0;
+    for (const v of kept.values()) if (v.users === 0) idle++;
+    for (const [key, v] of kept) {
+      if (idle <= o.keptMost) break;
+      if (v.users > 0) continue;
+      kept.delete(key);
+      v.texture.dispose();
+      idle--;
+    }
+  };
+  /** A picture's bytes against its hash and its kind's ceiling: by the browser's own hashing where it has it, which keeps the page's thread free. */
+  const matches = async (url: string, sha: string, bytes: Uint8Array): Promise<boolean> => {
+    if (bytes.length > PREVIEW_LIMITS[o.type].bytes) return false;
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) return hex(await subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)) === sha.toLowerCase();
+    return checkPreviewBytes({ url, type: o.type, sha256: sha }, bytes).ok;
+  };
+  /**
+   * Fetch, check and decode a picture once, however many doorways ask for it meanwhile; null when it can't be had,
+   * took longer than `giveUpS`, or every doorway that wanted it let go (`release`).
+   */
+  const fetchOne = (picture: { url: string; sha256: string }, fetchFn: typeof fetch, giveUpS: number): Promise<THREE.Texture | null> => {
+    // An address an announcement wrote, fetched as the visitor walks: a public name, and no redirect followed. Told
+    // before anything is on its way, so nothing is kept coming for it.
+    if (!mayFetchUnasked(picture.url)) return Promise.resolve(null);
+    const sha = picture.sha256.toLowerCase();
+    const was = coming.get(sha);
+    if (was) {
+      was.wanted++;
+      return was.promise;
+    }
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), giveUpS * 1000);
+    const promise = (async () => {
       try {
-        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+        const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: stop.signal });
         if (!res.ok) return null;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        if (!(await matches(picture.url, sha, bytes))) return null;
-        const texture = await decodePanorama(bytes, HALL_PICTURE_SIZE);
+        if (stop.signal.aborted || !(await matches(picture.url, sha, bytes))) return null;
+        const texture = await decodePanorama(bytes, o.size);
         if (kept.has(sha)) {
           texture.dispose();
           return kept.get(sha)!.texture;
         }
         // Kept from the start with no one showing it: whoever asked takes it, and it waits its turn to go if no one does.
         kept.set(sha, { texture, users: 1 });
-        givePicture(sha);
+        give(sha);
         return texture;
       } catch {
         return null;
       } finally {
+        clearTimeout(late);
         coming.delete(sha);
       }
     })();
-    coming.set(sha, p);
-  }
-  return p;
-};
+    coming.set(sha, { promise, wanted: 1, stop });
+    return promise;
+  };
+  /** A doorway no longer wants a picture still on its way: dropped once nobody does. */
+  const release = (sha: string) => {
+    const c = coming.get(sha.toLowerCase());
+    if (!c) return;
+    c.wanted--;
+    if (c.wanted <= 0) c.stop.abort();
+  };
+  return { kept, coming, take, give, fetchOne, release };
+}
+const full = pictureStore({ keptMost: HALL_PICTURES_KEPT, size: HALL_PICTURE_SIZE, type: "pano" });
+const softs = pictureStore({ keptMost: HALL_SOFTS_KEPT, size: HALL_SOFT_SIZE, type: "pano-soft" });
+
+/**
+ * How the hall's pictures stand, for tests and trials: full pictures kept, kept with no doorway showing them
+ * (`idle`), and pictures of either kind on their way now (`coming`: being fetched, checked and decoded), so that a test
+ * can wait for them rather than for a while; and the soft ones kept.
+ */
+export function hallPicturesInfo(): { kept: number; idle: number; coming: number; softKept: number } {
+  return { kept: full.kept.size, idle: [...full.kept.values()].filter((k) => k.users === 0).length, coming: full.coming.size + softs.coming.size, softKept: softs.kept.size };
+}
 
 const clean = (text: unknown, most: number): string => (typeof text === "string" ? [...text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, most).join("") : "");
 const rowZ = (row: number): number => -(FIRST + row * DOOR_SPACING);
@@ -296,8 +364,16 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const asked = new Set<number>();
   /** Each standing doorway's window: water over the door's colour from its first frame, its picture fading up in it. */
   const windows = new Map<number, THREE.Mesh>();
-  /** Each nearest doorway's picture: loading, or shown (its hash). */
-  const pictures = new Map<number, { sha: string | null; loading: boolean }>();
+  /** Each nearest doorway's full picture: loading, or shown (its hash). */
+  const pictures = new Map<number, { sha: string | null; loading: boolean; wants: string | null }>();
+  /** Each standing doorway's soft picture: loading, or shown (its hash). */
+  const softOf = new Map<number, { sha: string | null; loading: boolean; wants: string | null }>();
+  /** Soft pictures given up on for this visit (by hash): too slow, or not to be had. Never asked again. */
+  const softGivenUp = new Set<string>();
+  /** Full pictures fading back down to the soft one, given back once they have (the hall's clock). */
+  const fadingOut: { sha: string; at: number }[] = [];
+  /** The doorways whose water is still, past the nearest `waterMost`. */
+  const stillWater = new Set<number>();
   /** A page's doors not yet stood, which arrive as they are (`arriving`): each a little after the one before. */
   const fresh = new Set<number>();
   /** When the next door to arrive may start (the hall's own clock, in seconds). */
@@ -408,6 +484,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
               label: clean(d.label, 60) || "A door",
               ...(clean(d.why, 80) ? { why: clean(d.why, 80) } : {}),
               ...(d.picture && typeof d.picture.url === "string" && typeof d.picture.sha256 === "string" ? { picture: { url: d.picture.url, sha256: d.picture.sha256 } } : {}),
+              ...(d.soft && typeof d.soft.url === "string" && typeof d.soft.sha256 === "string" ? { soft: { url: d.soft.url, sha256: d.soft.sha256 } } : {}),
               pictureNow: d.pictureNow === true,
               ...(hasEventShape(d.announcement) ? { announcement: d.announcement } : {}),
               ...(hasEventShape(d.listedBy) ? { listedBy: d.listedBy } : {}),
@@ -437,39 +514,62 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   };
 
   // ---- Pictures.
-  const loadPicture = async (index: number) => {
+  /** Load a doorway's full picture (or soft one), into its window, faded up under the water that is already there. */
+  const load = async (index: number, kind: "full" | "soft") => {
     const door = doors[index];
-    const slot = pictures.get(index);
-    if (!door?.picture || !slot || slot.loading || slot.sha) return;
-    const sha = door.picture.sha256.toLowerCase();
+    const slots = kind === "soft" ? softOf : pictures;
+    const store = kind === "soft" ? softs : full;
+    const picture = kind === "soft" ? door?.soft : door?.picture;
+    const slot = slots.get(index);
+    if (!picture || !slot || slot.loading || slot.sha) return;
+    const sha = picture.sha256.toLowerCase();
     const myRun = run;
     const show = () => {
       const window = windows.get(index);
-      // Gone, or no longer among the nearest, or the hall started over, meanwhile: not shown.
-      if (!window || pictures.get(index) !== slot || disposed || myRun !== run) return;
-      const texture = takePicture(sha);
+      // Gone, or no longer wanted, or the hall started over, meanwhile: not shown.
+      if (!window || slots.get(index) !== slot || disposed || myRun !== run) return;
+      const texture = store.take(sha);
       if (!texture) return;
       slot.sha = sha;
-      // Faded up under the water that is already there.
-      setPortalPicture(window, texture, { fade: PORTAL_PICTURE_FADE_S });
+      setPortalPicture(window, texture, { fade: PORTAL_PICTURE_FADE_S, layer: kind });
     };
     // Kept already (this hall's or another's): shown at once, with nothing fetched.
-    if (kept.has(sha)) return show();
+    if (store.kept.has(sha)) return show();
     slot.loading = true;
+    slot.wants = sha;
     try {
-      if (await fetchPicture(door.picture, fetchFn)) show();
+      const got = await store.fetchOne(picture, fetchFn, kind === "soft" ? HALL_FETCHING.softS : HALL_FETCHING.fullS);
+      if (got) show();
+      // A soft one that couldn't be had (too slow, or wrong) is given up on for this visit: the door stays water.
+      else if (kind === "soft" && slots.get(index) === slot) softGivenUp.add(sha);
     } finally {
       slot.loading = false;
+      slot.wants = null;
     }
   };
-  const dropPicture = (index: number) => {
+  /** A doorway's full picture taken away: back down to its soft one (or its water), and given back once it has faded. */
+  const dropPicture = (index: number, fade = 0) => {
     const slot = pictures.get(index);
     if (!slot) return;
     pictures.delete(index);
-    // Its window goes back to water over its colour; the picture itself is kept by its hash, for the next doorway.
+    if (slot.wants) full.release(slot.wants);
     const window = windows.get(index);
-    if (window && slot.sha) setPortalPicture(window, null, { fade: 0 });
-    if (slot.sha) givePicture(slot.sha);
+    if (window && slot.sha) setPortalPicture(window, null, { fade });
+    // The picture itself is kept by its hash, for the next doorway: once it no longer shows here.
+    if (slot.sha) {
+      if (fade > 0) fadingOut.push({ sha: slot.sha, at: t + fade + 0.05 });
+      else full.give(slot.sha);
+    }
+  };
+  /** A doorway's soft picture taken away, with the doorway. */
+  const dropSoft = (index: number) => {
+    const slot = softOf.get(index);
+    if (!slot) return;
+    softOf.delete(index);
+    if (slot.wants) softs.release(slot.wants);
+    const window = windows.get(index);
+    if (window && slot.sha) setPortalPicture(window, null, { fade: 0, layer: "soft" });
+    if (slot.sha) softs.give(slot.sha);
   };
   /** A doorway's window, out of it and given back. */
   const dropWindow = (window: THREE.Mesh | null | undefined) => {
@@ -497,7 +597,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     standing.set(index, gate);
     doorAt.set(gate, index);
     // Water from its first frame, over the door's own colour.
-    windows.set(index, gate.showThrough(null, { motion: moving, field: color, keepPicture: true }));
+    windows.set(index, gate.showThrough(null, { motion: () => moving() && !stillWater.has(index), field: color, keepPicture: true }));
     // Arriving, where a page said so and it hasn't yet: drawn in and settled from when its turn comes.
     if (fresh.has(index) && moving()) {
       const at = Math.max(t, nextArrival);
@@ -529,6 +629,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const gate = standing.get(index);
     if (!gate) return;
     dropPicture(index);
+    dropSoft(index);
     dropWindow(windows.get(index));
     windows.delete(index);
     arriving.delete(index);
@@ -648,20 +749,59 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           moved = true;
         }
     drawEnd();
-    // Pictures: on the nearest doorways whose picture may load now, or was asked for. A door the visitor asked to see
-    // shows first, however many cleared ones stand nearer, for as long as it stands.
+    // How far each doorway standing is, nearest first; a door the visitor asked to see counts as nearest.
+    const where = new THREE.Vector3();
+    const byNear = [...standing.entries()]
+      .map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head), asked: asked.has(index) }))
+      .sort((a, b) => (a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1));
+    // Moving water on the nearest few; still beyond, the cheapest form of the same window.
+    const moves = o.waterMost ?? HALL_WATER_MOST[device()];
+    stillWater.clear();
+    byNear.forEach((n, rank) => rank >= moves && stillWater.add(n.index));
+    const mayLoad = (index: number) => doors[index]!.pictureNow || asked.has(index);
+    // Soft pictures on every doorway standing whose picture may load, nearest first, a few at a time.
+    let softsComing = [...softOf.values()].filter((s) => s.loading).length;
+    let softsWaiting = 0;
+    for (const { index } of byNear) {
+      const soft = doors[index]!.soft;
+      if (!soft || !mayLoad(index) || softGivenUp.has(soft.sha256.toLowerCase())) continue;
+      const slot = softOf.get(index);
+      if (slot?.sha) continue;
+      softsWaiting++;
+      if (slot || softsComing >= HALL_FETCHING.softs) continue;
+      softOf.set(index, { sha: null, loading: false, wants: null });
+      softsComing++;
+      void load(index, "soft");
+    }
+    // Full pictures on the nearest few: where the hall sharpens, or the door has no soft one. Kept while their door is
+    // within `HALL_PICTURE_HOLD_M` of the nearest few's furthest, so a step back and forth changes nothing.
     const most = HALL_PICTURES_MOST[device()];
-    const near = [...standing.entries()]
-      .filter(([index]) => !!doors[index]!.picture && (doors[index]!.pictureNow || asked.has(index)))
-      .map(([index, gate]) => ({ index, far: (asked.has(index) ? -1e6 : 0) + gate.group.getWorldPosition(new THREE.Vector3()).distanceTo(head) }))
-      .sort((a, b) => a.far - b.far)
-      .slice(0, most)
-      .map((n) => n.index);
-    for (const index of [...pictures.keys()]) if (!near.includes(index)) dropPicture(index);
-    for (const index of near)
-      if (!pictures.has(index)) {
-        pictures.set(index, { sha: null, loading: false });
-        void loadPicture(index);
+    const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && (o.sharpen !== "never" || !doors[index]!.soft || asked.has(index));
+    const wanted = byNear.filter((n) => fullOk(n.index));
+    const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1]!.far : 0;
+    // Those showing one already keep it while they are within the hold (a door the visitor asked about always); the
+    // nearest of the rest fill what is left, never more than `most` at once.
+    const keep = new Set<number>();
+    for (const n of wanted) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
+    for (const n of wanted) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
+    const near = wanted.filter((n) => keep.has(n.index));
+    for (const index of [...pictures.keys()]) if (!keep.has(index)) dropPicture(index, PORTAL_PICTURE_FADE_S);
+    // Only once every soft picture standing has come or been given up on, and a couple at a time: a slow connection
+    // fills the hall softly first.
+    let fullComing = [...pictures.values()].filter((p) => p.loading).length;
+    if (softsWaiting === 0)
+      for (const n of near) {
+        if (pictures.has(n.index)) continue;
+        if (fullComing >= HALL_FETCHING.full) break;
+        pictures.set(n.index, { sha: null, loading: false, wants: null });
+        fullComing++;
+        void load(n.index, "full");
+      }
+    // Full pictures that have faded back down, given back.
+    for (let i = fadingOut.length - 1; i >= 0; i--)
+      if (t >= fadingOut[i]!.at) {
+        full.give(fadingOut[i]!.sha);
+        fadingOut.splice(i, 1);
       }
     for (const gate of standing.values()) gate.update(t, dt);
     if (moved || settledNow) changed();
@@ -698,10 +838,14 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       if (index === undefined || asked.has(index) || !doors[index]?.picture) return;
       asked.add(index);
       gate.setLabel(label(index));
-      // The door's own press: its picture loads now, among the nearest.
+      // The door's own press: its pictures load now, first among the nearest.
       if (!pictures.has(index)) {
-        pictures.set(index, { sha: null, loading: false });
-        void loadPicture(index);
+        pictures.set(index, { sha: null, loading: false, wants: null });
+        void load(index, "full");
+      }
+      if (doors[index]!.soft && !softOf.has(index)) {
+        softOf.set(index, { sha: null, loading: false, wants: null });
+        void load(index, "soft");
       }
     },
     again() {
@@ -711,6 +855,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       for (const index of [...standing.keys()]) {
         const gate = standing.get(index)!;
         dropPicture(index);
+        dropSoft(index);
         const window = windows.get(index) ?? null;
         windows.delete(index);
         standing.delete(index);
@@ -733,6 +878,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       asked.clear();
       fresh.clear();
       pictures.clear();
+      softOf.clear();
       cursor = null;
       done = false;
       asking = false;
@@ -748,6 +894,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       doors: doors.length,
       gates: standing.size,
       pictures: [...pictures.values()].filter((p) => !!p.sha).length,
+      softs: [...softOf.values()].filter((p) => !!p.sha).length,
+      still: [...standing.keys()].filter((index) => stillWater.has(index)).length,
       asking,
       state: done ? "done" : asking ? "asking" : failures > 0 ? "retrying" : "more",
       says: beyondWords,
@@ -766,6 +914,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
         dropWindow(l.window);
         l.gate.dispose();
       }
+      for (const f of fadingOut.splice(0)) full.give(f.sha);
       for (const gate of keptGates.values()) gate.dispose();
       keptGates.clear();
       doorAt.clear();

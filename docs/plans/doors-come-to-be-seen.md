@@ -218,7 +218,7 @@ Each its own PR, one at a time, after kit 0.134.0's release and ask 3's PR:
 3. **Built (the PR that marks this):** **The hall's arriving and the window water-first** (section 5a): `arriving`, `again()`, `info()`'s `arriving`,
    `end` and `settled`, `endWords`, and the window's water over the world's own colour from the first frame, a picture
    fading up under it. Trials at a desk, on an upright phone and in the made-up headset. About a day and a half.
-4. **Soft pictures on every door, and the switch** (sections 3, 6, 7 and 7a): every standing door soft, `sharpen`,
+4. **Built (the PR that marks this):** **Soft pictures on every door, and the switch** (sections 3, 6, 7 and 7a): every standing door soft, `sharpen`,
    the fades and the hysteresis, a slow connection. Trials: the network slowed, and the frame times with 4, 16 and 24
    windows of water on a phone-sized view against today's. About a day.
 5. **The template:** `npm run preview` making both, `npm run check` saying when one is missing, and the hall's new

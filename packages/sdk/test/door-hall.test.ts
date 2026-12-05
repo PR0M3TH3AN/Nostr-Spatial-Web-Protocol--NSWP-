@@ -455,3 +455,111 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
     none.dispose();
   });
 });
+
+describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-come-to-be-seen.md §3, §6, §7, §7a)", () => {
+  const softAt = (i: number) => `https://pictures.example/soft-${i}.webp`;
+  const withSoft = (i: number, o: Partial<HallDoor> = {}): HallDoor => door(i, { soft: { url: softAt(i), sha256: bytesToHex(sha256(bytesOf(softAt(i)))) }, ...o });
+  /** A fetch that answers each address a turn later, counting how many are on their way at once, of each kind. */
+  const pacing = () => {
+    const urls: string[] = [];
+    let soft = 0;
+    let fullNow = 0;
+    const most = { soft: 0, full: 0, fullBeforeSofts: 0 };
+    let softsDone = 0;
+    const fetchFn = (async (url: string) => {
+      const u = String(url);
+      urls.push(u);
+      const isSoft = u.includes("/soft-");
+      if (isSoft) most.soft = Math.max(most.soft, ++soft);
+      else {
+        most.full = Math.max(most.full, ++fullNow);
+        if (softsDone === 0) most.fullBeforeSofts++;
+      }
+      await new Promise((ok) => setImmediate(ok));
+      if (isSoft) soft--, softsDone++;
+      else fullNow--;
+      return { ok: true, arrayBuffer: async () => bytesOf(u).buffer };
+    }) as unknown as typeof fetch;
+    return { urls, fetchFn, most };
+  };
+
+  it("shows a soft picture on every doorway standing, a few fetched at a time, nearest first, and full ones only after", async () => {
+    const { createDoorHall, HALL_FETCHING, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    const p = pacing();
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: p.fetchFn });
+    for (let i = 0; i < 40; i++) {
+      hall.update(0.05, head(0));
+      await settled(hall);
+    }
+    const info = hall.info();
+    expect(info.softs).toBe(info.gates);
+    expect(info.pictures).toBe(HALL_PICTURES_MOST.desk);
+    expect(p.most.soft).toBeLessThanOrEqual(HALL_FETCHING.softs);
+    expect(p.most.full).toBeLessThanOrEqual(HALL_FETCHING.full);
+    // Every soft one was asked before any full one, and the first soft ones were the nearest doors'.
+    const firstFull = p.urls.findIndex((u) => !u.includes("/soft-"));
+    expect(p.urls.slice(0, firstFull).every((u) => u.includes("/soft-"))).toBe(true);
+    expect(p.urls.slice(0, 2).map((u) => Number(/soft-(\d+)/.exec(u)![1]))).toEqual([0, 1]);
+    hall.dispose();
+  });
+
+  it("never fetches a full picture where the hall doesn't sharpen, but a door with no soft one still shows its full one near", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => (i === 3 ? door(i) : withSoft(i)) }).feed, fetch: fetchFn, sharpen: "never" });
+    for (let i = 0; i < 20; i++) {
+      hall.update(0.05, head(0));
+      await settled(hall);
+    }
+    expect(urls.filter((u) => !u.includes("/soft-"))).toEqual([pictureAt(3)]);
+    expect(hall.info()).toMatchObject({ softs: 7, pictures: 1 });
+    hall.dispose();
+  });
+
+  it("gives a slow soft picture up after a while, leaving the door as water, and goes on to the full ones", async () => {
+    const { createDoorHall, HALL_FETCHING } = await import("../src/door-hall.js");
+    const asked: string[] = [];
+    // One door's soft picture never comes, until the hall gives up on it (its signal).
+    const fetchFn = ((url: string, init?: RequestInit) => {
+      asked.push(String(url));
+      if (String(url) === softAt(0)) return new Promise((_ok, no) => init?.signal?.addEventListener("abort", () => no(new Error("given up"))));
+      return Promise.resolve({ ok: true, arrayBuffer: async () => bytesOf(String(url)).buffer });
+    }) as unknown as typeof fetch;
+    const real = globalThis.setTimeout;
+    const late: (() => void)[] = [];
+    // The hall's own give-up timer, run by the test when it says so.
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => (ms === HALL_FETCHING.softS * 1000 ? (late.push(fn), 0) : real(fn, ms))) as unknown as typeof setTimeout;
+    try {
+      const hall = createDoorHall({ feed: feeder({ size: 4, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn });
+      for (let i = 0; i < 10; i++) {
+        hall.update(0.05, head(0));
+        await new Promise((ok) => setImmediate(ok));
+      }
+      // Held by the slow one: no full picture asked for yet.
+      expect(asked.filter((u) => !u.includes("/soft-"))).toEqual([]);
+      for (const fn of late.splice(0)) fn();
+      for (let i = 0; i < 20; i++) {
+        hall.update(0.05, head(0));
+        await settled(hall);
+      }
+      expect(hall.info().softs).toBe(3);
+      expect(asked.filter((u) => !u.includes("/soft-")).length).toBeGreaterThan(0);
+      // Never asked again this visit.
+      expect(asked.filter((u) => u === softAt(0))).toHaveLength(1);
+      hall.dispose();
+    } finally {
+      globalThis.setTimeout = real;
+    }
+  });
+
+  it("keeps moving water on the nearest few and still water beyond", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1 }).feed, waterMost: 6 });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    hall.update(0.016, head(0));
+    expect(hall.info().still).toBe(hall.info().gates - 6);
+    hall.dispose();
+  });
+});
+
