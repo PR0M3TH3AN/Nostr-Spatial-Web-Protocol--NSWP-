@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Plan: how a door comes to be seen** (docs/plans/doors-come-to-be-seen.md, agreed with the orchestrator): every door water at once, a small soft picture (`pano-soft`) on every door, a hall whose doors arrive nearest first with its end arch travelling back (`arriving`, `again()`, `endWords`), "sharpens as you near" as a switch shown both ways for the owner's choice, and a slow connection never holding a door. Five PRs, in order. The backlog's four asks point at it.
+
 ## 0.134.0
 
 - **The kit's plugin, cut for kit 0.134.0** (`plugins/bitportal-kit/`, version 0.134.0): changed since kit 0.133.0: check-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

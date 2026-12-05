@@ -12,6 +12,7 @@
   (Cyberspace's scene and its neon look).
 - **State:** briefed 2026-12-03. A design with a short film or pictures
   for the owner first.
+  Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (arriving) and PR 4 (leaving, the fades).
 
 ## Why the pictures pop today (read at kit 523a1de2)
 

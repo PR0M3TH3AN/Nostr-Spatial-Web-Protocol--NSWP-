@@ -8,6 +8,7 @@
   has to learn to change its length while it stands.
 - **State:** asked. It waits behind the door pictures' live fault of the same day (below), which is BitPortal's and
   the builder's first.
+  Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (`arriving`, `again()`, `endWords`).
 
 ## Wanted
 
