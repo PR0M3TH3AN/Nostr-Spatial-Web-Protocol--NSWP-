@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1796438917,
+  "created_at": 1796446318,
   "tags": [
     [
       "d",
@@ -130,7 +130,7 @@
     ],
     [
       "items",
-      "allowed"
+      "none"
     ],
     [
       "status",
@@ -143,6 +143,6 @@
   ],
   "content": "A nave of branching columns under a vault of light, windows warm on one side and cool on the other, fir trees in the snow beyond the glass, and a stage at the front for a choir and an orchestra. Sit on any pew and listen: the hall rings for five seconds.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "6fd8bca17cd61b7ebbfa8f57b4a9f332194d6fd32f4f796d80e953f8062e74fc",
-  "sig": "1a4ab57839cbc6aaaa7cee86da9632d79faccdcc2def04bcac11628980a465e814e964ff48a2c249a1a21c2c4f52d749a9b64356f06a349494e9c977c4b93e03"
+  "id": "66a6b406b59f9bd394fa1e335724fe7c8732a6c50403880447bf5a28f7bc0170",
+  "sig": "71846b4f4b3cd553b2c40790da1867835fab9181fa13b5e2163cc8812aa7c200812d79b84e7a1a75ec2617401bc8c2f4e696cc9452aab2ecb320d8fff326e15b"
 }
