@@ -27,12 +27,12 @@
  * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
-import { checkPreviewBytes, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { checkPreviewBytes, doorGlowOf, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
-import { createPortalGate, wireFrameGeometry, type PortalGate } from "./home.js";
+import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
-import { decodePanorama, PORTAL_PICTURE_FADE_S, setPortalPicture } from "./three.js";
+import { decodePanorama, pictureAverage, PORTAL_PICTURE_FADE_S, setPortalPicture } from "./three.js";
 
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
 export interface HallDoor {
@@ -145,6 +145,13 @@ export interface DoorHallOptions {
    * cheapest form of the same window). Left out, `HALL_WATER_MOST` for how the visitor plays.
    */
   waterMost?: number;
+  /**
+   * The light each door gives off (the glow round its arch and the pool in front of it): `"picture"`, the default, its
+   * own picture's colour, lifted (`doorGlowOf`), from its soft picture as it comes, eased in over `DOOR_GLOW_FADE_S`
+   * (at once under reduced motion); a door with no picture, or before it comes, in the hall's colour. `"accent"`: every
+   * door in the hall's colour. The frames, the signs and the tiles are the hall's colour either way.
+   */
+  glow?: "picture" | "accent";
 }
 
 /**
@@ -297,6 +304,10 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (stop.signal.aborted || !(await matches(picture.url, sha, bytes))) return null;
         const texture = await decodePanorama(bytes, o.size);
+        // Its light's colour, worked out once as it is decoded and kept with it (docs/plans/door-glow-from-its-picture.md).
+        const average = pictureAverage(texture.image as CanvasImageSource);
+        const glow = average ? doorGlowOf(average) : null;
+        if (glow) texture.userData.glow = glow;
         if (kept.has(sha)) {
           texture.dispose();
           return kept.get(sha)!.texture;
@@ -374,6 +385,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const fadingOut: { sha: string; at: number }[] = [];
   /** The doorways whose water is still, past the nearest `waterMost`. */
   const stillWater = new Set<number>();
+  /** The doorways whose light has taken their picture's colour (`glow`). */
+  const glowing = new Set<number>();
   /** A page's doors not yet stood, which arrive as they are (`arriving`): each a little after the one before. */
   const fresh = new Set<number>();
   /** When the next door to arrive may start (the hall's own clock, in seconds). */
@@ -532,6 +545,13 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       if (!texture) return;
       slot.sha = sha;
       setPortalPicture(window, texture, { fade: PORTAL_PICTURE_FADE_S, layer: kind });
+      // Its light in its own picture's colour, from the first picture of it that comes (the soft one, mostly).
+      const gate = standing.get(index);
+      const glow = texture.userData.glow as string | undefined;
+      if (gate && glow && o.glow !== "accent" && !glowing.has(index)) {
+        glowing.add(index);
+        gate.setGlow(glow, { fade: moving() ? DOOR_GLOW_FADE_S : 0 });
+      }
     };
     // Kept already (this hall's or another's): shown at once, with nothing fetched.
     if (store.kept.has(sha)) return show();
@@ -642,6 +662,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const putAway = () => {
     for (const { gate, index, keep } of goneNow.splice(0)) {
       if (!keep) {
+        glowing.delete(index);
         gate.dispose();
         continue;
       }
@@ -652,6 +673,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       if (keptGates.size <= HALL_GATES_KEPT) break;
       keptGates.delete(index);
       doorAt.delete(gate);
+      glowing.delete(index);
       gate.dispose();
     }
   };
@@ -879,6 +901,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       fresh.clear();
       pictures.clear();
       softOf.clear();
+      glowing.clear();
       cursor = null;
       done = false;
       asking = false;
