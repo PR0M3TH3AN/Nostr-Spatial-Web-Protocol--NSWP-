@@ -120,6 +120,7 @@ import {
   type ItemInput,
   type NostrEvent,
 } from "../packages/core/src/index.js";
+import { parsePerformance, PERFORMANCE_FORMAT, PERFORMANCE_FORMAT_FIRST } from "../packages/core/src/performance.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "vectors");
@@ -3324,6 +3325,59 @@ const files: Record<string, unknown> = {
 
 // Every expectation above is checked here, last, so that none can be added below a check and never be looked at.
 // (Until 2026-11-23 the only check stood partway up this file: everything after it could disagree and still be written.)
+// ---- Performances (protocol/18-performances.md, NSWP-18): what a performance file must be read as.
+{
+  // A line of Thomas Ken's Doxology (1674, in the public domain) on made-up notes: one soprano, and an organ's chords.
+  const syl = (text: string, vowel: string, start: number, end: number, more: Record<string, unknown> = {}) => ({ text, vowel, start, end, wordEnd: true, phraseEnd: false, ...more });
+  const soprano = { id: "S1", seed: 1101, notes: [[0.5, 0.9, 67], [1.5, 0.9, 69], [2.5, 1.8, 71]], syllables: [syl("Praise", "e", 0.5, 1.4, { stress: 1 }), syl("God", "a", 1.5, 2.4, { stress: 1 }), syl("flow", "o", 2.5, 4.3, { phraseEnd: true })] };
+  const organ = { id: "organ", notes: [[0, 2, 43], [0, 2, 55], [0, 2, 62], [2, 2.5, 48], [2, 2.5, 55]], syllables: [] as unknown[] };
+  const good = {
+    format: PERFORMANCE_FORMAT,
+    work: { id: "doxology-line", title: "Doxology", composer: "", credits: [{ role: "text", title: "Thomas Ken, 1674", license: "public domain" }] },
+    seconds: 5,
+    timeline: { beatsPerBar: 4, barStarts: [0, 3.6], tempo: [[0, 0, 0.9]] },
+    parts: [
+      { id: "S", label: "Soprano", kind: "singer", sound: "soprano", performers: [soprano], dynamics: [[0, 0.8], [2.5, 1]] },
+      { id: "organ", label: "Organ", kind: "instrument", sound: "church-organ", performers: [organ] },
+    ],
+  };
+  const withPart = (i: number, over: Record<string, unknown>) => ({ ...good, parts: good.parts.map((p, j) => (j === i ? { ...p, ...over } : p)) });
+  const withSoprano = (over: Record<string, unknown>) => withPart(0, { performers: [{ ...soprano, ...over }] });
+  const cases: { name: string; description: string; performance: unknown; errors: string[]; warnings: string[] }[] = [
+    { name: "a_singer_and_an_organ", description: "One soprano singing three syllables, and an organ holding chords (an instrument's notes may sound together).", performance: good, errors: [], warnings: [] },
+    { name: "the_first_name", description: `The agents' playground's first files say "${PERFORMANCE_FORMAT_FIRST}": read as this format, with a warning to rename it.`, performance: { ...good, format: PERFORMANCE_FORMAT_FIRST }, errors: [], warnings: ["format_first_name"] },
+    { name: "a_field_this_version_does_not_know", description: "Read as it is, with a warning: a later version may add fields.", performance: { ...good, conductor: "Ken" }, errors: [], warnings: ["field_unknown"] },
+    { name: "dynamics_out_of_range", description: "A level past 1 is dropped, with a warning; the rest of the curve is read.", performance: withPart(0, { dynamics: [[0, 0.8], [1, 1.4], [2.5, 1]] }), errors: [], warnings: ["dynamics_invalid"] },
+    { name: "a_stress_that_is_not_one", description: "A stress that isn't 0, 1 or 2 is read as none, with a warning.", performance: withSoprano({ syllables: [syl("Praise", "e", 0.5, 1.4, { stress: 5 }), soprano.syllables[1], soprano.syllables[2]] }), errors: [], warnings: ["stress_invalid"] },
+    { name: "not_an_object", description: "A performance is a JSON object.", performance: [good], errors: ["performance_not_object"], warnings: [] },
+    { name: "another_format", description: "Not this format.", performance: { ...good, format: "midi" }, errors: ["format_unknown"], warnings: [] },
+    { name: "longer_than_four_hours", description: "Its length is more than 0 seconds and at most four hours.", performance: { ...good, seconds: 4 * 3600 + 1 }, errors: ["seconds_invalid"], warnings: [] },
+    { name: "no_tempo", description: "A timeline with no tempo has no beats to move by.", performance: { ...good, timeline: { beatsPerBar: 4, barStarts: [0], tempo: [] } }, errors: ["timeline_invalid"], warnings: [] },
+    { name: "no_parts", description: "Nobody to perform it.", performance: { ...good, parts: [] }, errors: ["parts_missing"], warnings: [] },
+    { name: "a_part_of_no_kind", description: "A part is a singer's or an instrument's.", performance: withPart(0, { kind: "dancer" }), errors: ["part_kind_invalid"], warnings: [] },
+    { name: "a_performer_twice", description: "Each performer's id is its own in the work.", performance: withPart(1, { performers: [{ ...organ, id: "S1" }] }), errors: ["performer_id_duplicate"], warnings: [] },
+    { name: "a_singer_singing_two_notes_at_once", description: "A singer's notes come one after another; only an instrument's may sound together.", performance: withSoprano({ notes: [[0.5, 0.9, 67], [1.0, 0.9, 69], [2.5, 1.8, 71]] }), errors: ["note_invalid"], warnings: [] },
+    { name: "a_pitch_past_the_keyboard", description: "A pitch is MIDI, 0 to 127.", performance: withSoprano({ notes: [[0.5, 0.9, 67], [1.5, 0.9, 128], [2.5, 1.8, 71]] }), errors: ["note_invalid"], warnings: [] },
+    { name: "an_instrument_with_words", description: "An instrument sings no words.", performance: withPart(1, { performers: [{ ...organ, syllables: [syl("Praise", "e", 0, 1)] }] }), errors: ["instrument_syllables"], warnings: [] },
+    { name: "a_syllable_out_of_time", description: "A syllable ends after it starts, and each starts after the last.", performance: withSoprano({ syllables: [soprano.syllables[1], soprano.syllables[0], soprano.syllables[2]] }), errors: ["syllable_invalid"], warnings: [] },
+  ];
+  const vectors = cases.map((v) => {
+    const r = parsePerformance(v.performance);
+    const got = { valid: r.ok, errors: r.ok ? [] : codes(r.errors), warnings: codes(r.warnings) };
+    expectEqual(`performances/${v.name}`, got, { valid: v.errors.length === 0, errors: [...v.errors].sort(), warnings: [...v.warnings].sort() });
+    return { name: v.name, description: v.description, performance: v.performance, expect: { ...got, ...(r.ok ? { read: r.value } : {}) } };
+  });
+  // What is read is what was given, but for a point dropped: the curve without its 1.4.
+  const dropped = parsePerformance(cases.find((v) => v.name === "dynamics_out_of_range")!.performance);
+  expectEqual("performances/the dropped point", dropped.ok ? dropped.value.parts[0]!.dynamics : null, [[0, 0.8], [2.5, 1]]);
+  files["performances.json"] = {
+    description:
+      "Performances (protocol/18-performances.md, NSWP-18). Read each `performance`: `expect.valid` is whether it is performed, `errors` and `warnings` its sorted issue codes, and `read` (where valid) what a reader makes of it, the format always this one's name.",
+    format: PERFORMANCE_FORMAT,
+    vectors,
+  };
+}
+
 if (failures.length) {
   console.error(`@nswp/core disagrees with ${failures.length} vector expectation(s):\n\n${failures.join("\n\n")}`);
   process.exit(1);
