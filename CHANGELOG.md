@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **trials/hall-arriving.mjs waits on states, not on this machine's clock** (SDK `door-hall.ts`: `info().time`, the hall's own clock). Under load 14 to 23 its headset part failed on wall-clock waits (15 s for a button, 30 s to present, 20 s to settle) and wall-clock checks: each wait is now on the page's own state, bounded by frames drawn, and the arriving is judged in the hall's own time (settled within 3 s of it; with Motion off, within 0.3 s). No limit raised.
+
 ## 0.136.0
 
 - **The kit's plugin, cut for kit 0.136.0** (`plugins/bitportal-kit/`, version 0.136.0): changed since kit 0.135.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
