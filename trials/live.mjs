@@ -92,33 +92,78 @@ for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height
   // (BitPortal), a fresh guest's room has no doors (`__bitportalTest.doors()` is []): the starter set's doors stand in
   // Cyberspace's Feed hall.
   const press = async (x, y) => (name === "mobile" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  /** Whether the page has settled: the shell's bar no longer coming in, the room ready and no crossing under way. */
+  const settled = async () => !(await page.locator("nswp-hud.arriving").count().catch(() => 0)) && !!(await frame().evaluate(() => window.__bitportalTest?.state?.ready === true && (window.__bitportalTest.crossing?.() ?? "none") === "none").catch(() => false));
   const cyberKey = page.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first();
-  await until(async () => await cyberKey.isVisible().catch(() => false), 40000);
-  const keyAt = await cyberKey.boundingBox().catch(() => null);
-  if (keyAt) await press(keyAt.x + keyAt.width / 2, keyAt.y + keyAt.height / 2);
+  await until(async () => (await cyberKey.isVisible().catch(() => false)) && (await settled()), 40000);
   const feedGallery = () => frame().evaluate(() => window.__bitportalTest?.cyberspace?.()?.doorsAt?.find((d) => d.arm === "feed" && /Gallery/.test(d.title)) ?? null);
-  const inCyber = await until(async () => (new URL(frame().url()).pathname === "/walk/cyberspace/" && (await feedGallery())) || null, 120000);
-  want(`${name} 2d the bar's Cyberspace key goes to Cyberspace, still inside the page that keeps the screen, and its Feed hall has a door to the Gallery`, [new URL(page.url()).pathname, !!keyAt, !!inCyber], ["/shell/", true, true]);
+  const inCyberspace = async () => (new URL(frame().url()).pathname === "/walk/cyberspace/" && (await feedGallery())) || null;
+  // A press, and if a minute later they are not in Cyberspace, a second: how many it took is said in the report, so a
+  // press that went unanswered is seen for what it is (2026-12-04: 3 of 34 probes on the live site never got there
+  // after one press at a busy hour, and 0 of 22 at a quiet one; why is not known).
+  let inCyber = null;
+  const keyPresses = [];
+  for (let k = 0; k < 2 && !inCyber; k++) {
+    const keyAt = await cyberKey.boundingBox().catch(() => null);
+    if (!keyAt) break;
+    await press(keyAt.x + keyAt.width / 2, keyAt.y + keyAt.height / 2);
+    const t = Date.now();
+    inCyber = await until(inCyberspace, k ? 120000 : 60000);
+    keyPresses.push({ press: k + 1, there: !!inCyber, after: Math.round((Date.now() - t) / 100) / 10, path: new URL(frame().url()).pathname });
+  }
+  r[`${name} Cyberspace key presses`] = keyPresses;
+  want(`${name} 2d the bar's Cyberspace key goes to Cyberspace, still inside the page that keeps the screen, and its Feed hall has a door to the Gallery`, [new URL(page.url()).pathname, keyPresses.length > 0, !!inCyber], ["/shell/", true, true]);
   // ---- through the Feed's door to the Gallery, as a visitor goes through one: stood 1.5 m in front of it, facing
-  // it, and a real press (a tap on a phone) on its middle. The hall stands its doors again as the visitor moves, so
-  // where it is is read again each time.
+  // it, and a real press (a tap on a phone) on its middle, once everything has settled: they stand where they were put
+  // (three readings in a row), the hall has not been made again, and the door stands where it stood. Each try is said
+  // in the report.
   let opened = false;
-  for (let i = 0; i < 6 && inCyber && !opened; i++) {
-    const d = await feedGallery().catch(() => null);
-    if (!d) break;
+  const doorTries = [];
+  const cyberNow = () => frame().evaluate(() => ({ where: window.__bitportalTest.where(), made: window.__bitportalTest.cyberspace?.()?.hallsMade ?? null }));
+  // First, Cyberspace's halls made for good: once the room's first read of the relays is done it makes them again (as
+  // BitPortal's own trials/hall-door-reach.mjs waits for), and while one is being made its doors are gone for a moment.
+  if (inCyber) {
+    await until(() => frame().evaluate(() => typeof window.__bitportalTest.state.relays === "number"), 30000);
+    let made = null;
+    let same = 0;
+    await until(async () => {
+      const now = await frame().evaluate(() => window.__bitportalTest.cyberspace?.()?.hallsMade ?? null);
+      same = now !== null && now === made && (await feedGallery()) ? same + 1 : 0;
+      made = now;
+      return same >= 3;
+    }, 30000);
+  }
+  for (let i = 0; i < 4 && inCyber && !opened; i++) {
+    const d = await until(() => feedGallery(), 20000);
+    if (!d) {
+      doorTries.push({ door: null });
+      continue;
+    }
     const [x, z] = [d.x + d.fx * 1.5, d.z + d.fz * 1.5];
     await frame().evaluate(([x, z, a]) => { const h = window.__bitportalTest; h.teleport(x, z); h.face(a); }, [x, z, (Math.atan2(-(d.x - x), -(d.z - z)) * 180) / Math.PI]);
-    // Until they stand there and the page has settled: Cyberspace can still be settling an arrival, and a press made
-    // while it does can be taken as a look. (A phone's tap went unanswered so in one run, and opened the door in the next.)
-    await until(async () => { const [hx, hz] = await frame().evaluate(() => window.__bitportalTest.where()); return Math.hypot(hx - x, hz - z) < 0.3; }, 8000);
-    await page.waitForTimeout(2500);
+    let still = 0;
+    let last = null;
+    const steady = await until(async () => {
+      const now = await cyberNow();
+      const door = await feedGallery();
+      const same = last && door && Math.hypot(now.where[0] - x, now.where[1] - z) < 0.3 && now.made === last.made && Math.hypot(door.x - d.x, door.z - d.z) < 0.01 && (await settled());
+      still = same ? still + 1 : 0;
+      last = now;
+      return still >= 3 ? now : null;
+    }, 20000);
     const at = await frame().evaluate(([t, x, z]) => window.__bitportalTest.gateOnScreen?.(t, [x, z]) ?? null, [d.title, d.x, d.z]).catch(() => null);
     const size = await frame().evaluate(() => [innerWidth, innerHeight]).catch(() => [0, 0]);
-    if (!at || at[0] < 0 || at[1] < 0 || at[0] > size[0] || at[1] > size[1]) continue;
+    const onScreen = !!at && at[0] >= 0 && at[1] >= 0 && at[0] <= size[0] && at[1] <= size[1];
+    const tried = { steady: !!steady, at, where: steady?.where ?? last?.where ?? null, made: steady?.made ?? null };
+    doorTries.push(tried);
+    if (!steady || !onScreen) continue;
     const box = (await (await frame().frameElement()).boundingBox()) ?? { x: 0, y: 0 };
     await press(box.x + at[0], box.y + at[1]);
     opened = !!(await until(async () => new URL(frame().url()).pathname !== "/walk/cyberspace/" || (await frame().evaluate(() => !!window.__bitportalTest?.state?.leaving)), 8000));
+    tried.opened = opened;
+    if (!opened) tried.after = await cyberNow().catch(() => null);
   }
+  r[`${name} Gallery door tries`] = doorTries;
   want(`${name} 2e a press on the Feed's Gallery door, from 1.5 m, opens it`, opened, true);
   await until(async () => { const f = frame(); const u = new URL(f.url()); if (/\/go\//.test(u.pathname)) await f.click("#continue", { timeout: 400 }).catch(() => null); return u.host === "gallery.bitblocks.network" && (await f.evaluate(() => !!window.__nswpTest?.controls && window.__nswpTest.crossing() === "none")); });
   await page.waitForTimeout(2500);
