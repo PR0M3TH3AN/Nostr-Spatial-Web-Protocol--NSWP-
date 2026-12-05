@@ -5576,6 +5576,8 @@ var NSWP = (() => {
     }
     if (typeof s.ownSize === "boolean")
       out.ownSize = s.ownSize;
+    if (typeof s.unseen === "boolean")
+      out.unseen = s.unseen;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -5912,6 +5914,8 @@ var NSWP = (() => {
     }
     if (json.settings !== void 0) {
       const settings = cleanSettings(json.settings);
+      if (settings.unseen === false)
+        delete settings.unseen;
       if (hasSettings(settings))
         out.settings = settings;
       else
@@ -62558,6 +62562,7 @@ if (fuv.x <= 1.0) {
     "people-pictures",
     "people-models",
     "room-chat-show",
+    "room-arrive-unseen",
     "fov",
     // In Sound, which both fill: the volumes, the hum's switch and the visitor's own music are the client's (sound.ts).
     // What is the world's there is the piece it is playing.
@@ -62623,6 +62628,44 @@ if (fuv.x <= 1.0) {
     act: () => {
       setShowsChat(!showsChat());
       tell2(showsChat() ? "What people write in a room is shown to you, and you can write. It goes only to the people in the room, and is kept nowhere." : "Nothing anyone writes is shown to you, here or in the next world, and nobody is told.");
+    }
+  });
+  var UNSEEN_KEY = "nswp:unseen";
+  var unseen2 = null;
+  function arrivesUnseen() {
+    if (unseen2 !== null) return unseen2;
+    const came = arrivedSettings().unseen;
+    let kept2 = null;
+    try {
+      kept2 = localStorage.getItem(UNSEEN_KEY);
+    } catch {
+    }
+    unseen2 = came ?? kept2 === "1";
+    if (came !== void 0) keepUnseen(unseen2);
+    reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
+    return unseen2;
+  }
+  var keepUnseen = (on3) => {
+    try {
+      if (on3) localStorage.setItem(UNSEEN_KEY, "1");
+      else localStorage.removeItem(UNSEEN_KEY);
+    } catch {
+    }
+  };
+  function setArrivesUnseen(on3) {
+    arrivesUnseen();
+    unseen2 = on3;
+    keepUnseen(on3);
+  }
+  var unseenSwitch = (tell2) => ({
+    id: "room-arrive-unseen",
+    section: "room",
+    icon: "you",
+    label: () => arrivesUnseen() ? "Arrive unseen: on" : "Arrive unseen: off",
+    on: () => arrivesUnseen(),
+    act: () => {
+      setArrivesUnseen(!arrivesUnseen());
+      tell2(arrivesUnseen() ? "Next time, you'll arrive out of the room: nobody sees you until you join." : "Next time, you'll arrive in the room: others there see you, your microphone off.");
     }
   });
 
@@ -69026,6 +69069,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sounds2 = opts.sharedMusic === false ? null : opts.sounds ?? null;
     let invited = roomNameFromHash(location.hash);
     let busy = false;
+    let leftHere = false;
+    try {
+      leftHere = sessionStorage.getItem(JOINED_KEY()) === "left";
+    } catch {
+    }
     let reloadingForMic = false;
     let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
     const tell2 = (text2) => {
@@ -69161,6 +69209,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       try {
         if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
         else if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
+        else if (leftHere) sessionStorage.setItem(JOINED_KEY(), "left");
         else if (!busy) sessionStorage.removeItem(JOINED_KEY());
       } catch {
       }
@@ -69691,6 +69740,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
       },
       chatSwitch(tell2),
+      unseenSwitch(tell2),
       {
         id: "room-join",
         section: "room",
@@ -69701,9 +69751,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         on: () => !!presence3.session,
         hidden: () => busy,
         act: async () => {
+          if (busy) return;
           if (presence3.session) {
             for (const key of [...watching3.keys()]) stopWatching(key);
             presence3.leave();
+            leftHere = true;
             controls2.signal("leave");
             tell2("You left the room.");
             return refresh();
@@ -69711,6 +69763,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           busy = true;
           try {
             await presence3.join(invited);
+            leftHere = false;
             controls2.signal("join");
           } catch (err) {
             const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
@@ -69862,22 +69915,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     } catch {
     }
     refresh();
-    const carried2 = carriedOver(opts.arrived, kept2);
+    const carried2 = carriedOver(opts.arrived, kept2) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
     if (carried2 && (carried2.from === "refresh" || !invited)) {
       busy = true;
       void (async () => {
         try {
-          const word = carried2.from === "there" ? await clientRoomWord(namedHere) : null;
+          const word = carried2.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+          if (carried2.from === "arrived" && arrivesUnseen()) return;
           await presence3.join(carried2.from === "refresh" ? invited : null);
-          const open3 = carried2.mic || word?.mic === true;
+          const open3 = carried2.mic || carried2.from === "there" && word?.mic === true;
           const lent = micLentHere() !== false;
           const heard = open3 && lent ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(carriedWords(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic ? { from: carried2.from, mic: true } : carried2, heard));
+          tell2(carriedWords(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic && carried2.from === "there" ? { from: carried2.from, mic: true } : carried2, heard));
         } catch (err) {
-          tell2(`Couldn't stay joined: ${err instanceof Error ? err.message : String(err)}`);
+          const why = `${carried2.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
+          if (/Sign in, then join\.$/.test(why)) {
+            last = why;
+            signInFirst(controls2, why);
+          } else tell2(why);
         } finally {
           busy = false;
           refresh();
@@ -69893,9 +69951,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function carriedOver(arrived3, kept2) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
-    return kept2 ? { from: "refresh", mic: kept2 === "mic" } : null;
+    return kept2 && kept2 !== "left" ? { from: "refresh", mic: kept2 === "mic" } : null;
   }
   function carriedWords(carried2, heard) {
+    if (carried2.from === "arrived") return "You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.";
     const there = carried2.from === "there" ? ", as you were where you came from" : "";
     if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
     return `You are still in the room${there}: others here can see you.${carried2.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried2.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;

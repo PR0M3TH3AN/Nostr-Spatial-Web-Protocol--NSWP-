@@ -17,7 +17,7 @@
 //   npm run trial -- trials/hits-landed.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const GROVE = "https://grove.localhost";
@@ -106,7 +106,7 @@ try {
       if (await p.evaluate(() => window.__nswpTest?.crossing?.() === "none" && window.__nswpTest?.state?.ready === true).catch(() => false)) break;
       await p.waitForTimeout(300);
     }
-    await p.evaluate(() => window.__nswpTest.controls.run("room-join"));
+    await p.evaluate(JOIN_ROOM);
     return { name, page: p, errs, ctx: c, ev: (fn, arg) => p.evaluate(fn, arg) };
   };
   const until = async (page, ask, ms = 30000) => {

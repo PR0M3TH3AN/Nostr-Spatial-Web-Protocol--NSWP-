@@ -7,7 +7,7 @@
 //   npm run build && npm run trial -- trials/docent-stand-in.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const WORLD = "https://grove.test";
@@ -93,9 +93,9 @@ try {
     const where = phone ? "on a phone" : "at a desk";
     const ada = await visitor("Ada");
     const ben = await visitor("Ben", null, phone);
-    await ada.ev(() => window.__nswpTest.controls.run("room-join"));
+    await ada.ev(JOIN_ROOM);
     await ada.page.waitForTimeout(2000);
-    await ben.ev(() => window.__nswpTest.controls.run("room-join"));
+    await ben.ev(JOIN_ROOM);
     check(`${where}: Ben sees Ada as the stand-in, never the old figure`, !!(await until(ben, (people) => people.length === 1 && people[0].figure === "stand-in")), (await ben.info()).map((p) => p.figure));
     check(`${where}: and Ada sees Ben so`, !!(await until(ada, (people) => people.length === 1 && people[0].figure === "stand-in")), (await ada.info()).map((p) => p.figure));
     // Ada a step in front of Ben, facing him, for a picture and what drawing costs.

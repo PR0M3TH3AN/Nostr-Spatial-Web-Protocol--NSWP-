@@ -11,7 +11,7 @@
 //   node scripts/make-items.mjs && npm run build && npm run trial -- trials/hat-items.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -100,9 +100,9 @@ try {
   const pass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(sessionKey), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Ada" }), adaKey);
   const ada = await visitor("Ada", { airlock: "https://client.example/airlock/", pass, sessionKey: hex(sessionKey) });
   const ben = await visitor("Ben");
-  await ada.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ada.ev(JOIN_ROOM);
   await ada.page.waitForTimeout(2000);
-  await ben.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ben.ev(JOIN_ROOM);
   const until = async (who, ask, ms = 30000) => {
     const end = Date.now() + ms;
     for (;;) {

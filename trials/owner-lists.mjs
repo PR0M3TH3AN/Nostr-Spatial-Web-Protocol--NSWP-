@@ -148,7 +148,11 @@ async function visitor(who, { knows = true, namedOnly = false, invitation = fals
   /** Press Join as a visitor would, and wait until they are in, or told why not. */
   const joinRoom = async () => {
     await page.bringToFront();
-    const pressed = await page.evaluate(() => window.__nswpTest.controls.run("room-join"));
+    // Arriving joins by itself (protocol/06-rooms.md, "Arriving in the room"), or says why not: Join pressed only where
+    // it did neither.
+    await until(async () => (await page.evaluate(() => window.__nswpTest.state.room?.self ?? null)) || (await said()).find((w) => /^Couldn't join/.test(w)), 10000);
+    const already = (await page.evaluate(() => !!window.__nswpTest.state.room?.self)) || (await said()).some((w) => /^Couldn't join/.test(w));
+    const pressed = already ? "arrived" : await page.evaluate(() => window.__nswpTest.controls.run("room-join"));
     const got = await until(async () => {
       const room = await page.evaluate(() => window.__nswpTest.state.room);
       if (room?.self) return { joined: true, self: room.self };

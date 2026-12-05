@@ -32,7 +32,9 @@ describe("arriving still among people", () => {
 
   it("asks for the microphone only where it is to be opened, and shows it on the bar before the words", () => {
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
-    expect(src).toMatch(/const carried = carriedOver\(opts\.arrived, kept\);/);
+    expect(src).toMatch(/const carried = carriedOver\(opts\.arrived, kept\) \?\? \(!invited && !leftHere && opts\.arrive !== "asked" \? \{ from: "arrived" as const, mic: false \} : null\);/);
+    // Arriving unseen is read after the client's first word, which says it for them under a client.
+    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(namedHere\) : null;\n(\s*\/\/[^\n]*\n)*\s*if \(carried\.from === "arrived" && arrivesUnseen\(\)\) return;/);
     expect(src).toMatch(/kept = wasRefreshed\(\) \? sessionStorage\.getItem\(JOINED_KEY\(\)\) : null;/);
     const at = src.indexOf("const heard = open && lent ? await microphone() : false;");
     // A frame the browser says has no microphone is never asked for it unpressed: offered, one press away.
@@ -40,7 +42,7 @@ describe("arriving still among people", () => {
     expect(at).toBeGreaterThan(0);
     // Opened only on this page's own record (a refresh), or the client's word from its own record: never the arrival's `mic`.
     // The client's word is waited for before the join, so they join as they will be seen (the look it says).
-    expect(src).toMatch(/const word = carried\.from === "there" \? await clientRoomWord\(namedHere\) : null;\n\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n\s*const open = carried\.mic \|\| word\?\.mic === true;/);
+    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(namedHere\) : null;\n(\s*\/\/[^\n]*\n|\s*if \(carried[^\n]*\n)*\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n(\s*\/\/[^\n]*\n)*\s*const open = carried\.mic \|\| \(carried\.from === "there" && word\?\.mic === true\);/);
     expect(src.indexOf("if (heard) refresh();", at)).toBeGreaterThan(at);
     expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(carriedWords(", at));
   });
@@ -110,5 +112,19 @@ describe("the microphone row in a client's frame that may not have lent it", () 
     expect(row).toMatch(/Your microphone is off here: the page this place is shown in didn't lend it\. Turn it on there, in its own menu\./);
     expect(row).toMatch(/opts\.presenting\?\.\(\) \? "Your microphone is off here: the page this place is shown in lends it from its own menu\. Leave VR for a moment and turn it on there\."/);
     expect(src).toMatch(/if \(reloadingForMic\) sessionStorage\.setItem\(JOINED_KEY\(\), "mic"\);/);
+  });
+});
+
+describe("arriving in the room (protocol/06-rooms.md, \"Arriving in the room\")", () => {
+  it("is told at once that others see them, the microphone off and one press away, and how to arrive unseen", () => {
+    const words = carriedWords({ from: "arrived", mic: false }, false);
+    expect(words).toBe("You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.");
+  });
+
+  it("leaves a tab where they pressed Leave out of the room, a refresh included", () => {
+    expect(carriedOver(null, "left")).toBeNull();
+    const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
+    expect(src).toMatch(/else if \(leftHere\) sessionStorage\.setItem\(JOINED_KEY\(\), "left"\);/);
+    expect(src).toMatch(/presence\.leave\(\);\n\s*leftHere = true;/);
   });
 });
