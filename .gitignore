@@ -9,3 +9,4 @@ trials/pages/quest-hands/*.js
 
 # The kit plugin's archive (npm run plugin:pack): built at each release, never committed.
 release/
+trials/pages/echo-check/*.js
