@@ -95,7 +95,8 @@ try {
       choir.updateMatrixWorld(true);
       const out = [];
       choir.traverse((o) => { if (o.name === "docent") { const p = o.getWorldPosition(o.position.clone()); out.push([Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100]); } });
-      return out.length === 12 ? out : null;
+      // Twelve bodies, each placed on its own spot (until the choir has stepped them once they all stand at its middle).
+      return out.length === 12 && new Set(out.map((f) => `${f[0]},${f[2]}`)).size === 12 ? out : null;
     }), 90000);
     results["desk: where the singers stand"] = feet;
     check("desk: twelve Docents on the risers, six in each row, each on its mark", !!feet && feet.length === 12 && feet.filter((f) => Math.abs(f[2] + 24.9) < 0.1 && Math.abs(f[1] - 0.3) < 0.02).length === 6 && feet.filter((f) => Math.abs(f[2] + 26.0) < 0.1 && Math.abs(f[1] - 0.6) < 0.02).length === 6, feet);
