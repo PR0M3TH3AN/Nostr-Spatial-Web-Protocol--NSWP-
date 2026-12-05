@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304983,
+  "created_at": 1796438917,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "095384b8781a9413b733ec091bbb810b114d3ca9af9a707b973e4707044f292a",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://foundry.bitblocks.network/previews/adaf20d96bedfaefb0157bdc7ccc734e454d26bd3232a2b6672f2749268a5cc3.webp",
+      "pano-soft",
+      "adaf20d96bedfaefb0157bdc7ccc734e454d26bd3232a2b6672f2749268a5cc3",
+      "256x128"
     ],
     [
       "mode",
@@ -116,6 +123,6 @@
   ],
   "content": "For people who build with another engine: a small place made in Godot 4 with the NSWP addon. You arrive in the same room you left the last world from, move the same way, and sign in in the same window. It is about forty megabytes, since the engine comes with it.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "ead33c98e21734600b46c8e496d8a855de95885f3d9c731d557bebb6cfc125eb",
-  "sig": "e9174b24c9efc14ffdb91730d8fd034664d9638e727b4efc49ee5aa88dd774c977dc6f4944d910429c08dd58a5283fe130ba005760ae104ac01e7abe9b582071"
+  "id": "9f89882b53cf99f591ebb7b88e40d0cacb59a15463456f8616d41a526c192f4e",
+  "sig": "7d3f2f431ff83cef69d7012eb957f7c32bd3ddd4ffe0af7f8012536067ae19fb81cff70861b0db9fa7e6eed3365b17a38856c1a1e15a60c2b8d778cd4d526fe9"
 }

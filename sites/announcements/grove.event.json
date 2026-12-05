@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304981,
+  "created_at": 1796438915,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "9342a7bca85354f743f269b9f99199094949568c1a2a6c3ad75ee4ca074c1971",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://grove.bitblocks.network/previews/a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084.webp",
+      "pano-soft",
+      "a3214713bbdb8d80637317832daced8fb9d716818e552790921249da59806084",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "A ring of seats round a hearth in a clearing of lantern trees. Press Join to see and hear whoever else is there.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "9fb0e7aa819e011bf6c541894ec2414ba2e9ae47efe938405719cc18d057a513",
-  "sig": "09148fc5ad06960abf34385f626a17a32493ed5fb730c27fccc1a9f0d220809240e5696ccfc325dd23825a22d0b7ffbd3cab9712e83638594cc7a5664c828398"
+  "id": "ae5847ae1a21bc1e43648b0581e31fc5de153a62517adf5c50f926db16e9496f",
+  "sig": "efcfdd023ade86e4a9e78c7430eb526fd81090a15cb2bb774b3374c425c88a318c21a46da85ae317565feac9b2b837bdfb602fd70fb22f48fbc74f658319ce88"
 }

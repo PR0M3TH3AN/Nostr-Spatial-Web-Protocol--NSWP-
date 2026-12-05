@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795304981,
+  "created_at": 1796438916,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "022d009727fa780364a4d880c921969be2d41c9e4f7808d47ccb31b6686e4736",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://tour.bitblocks.network/previews/b424368f2fdd2f80cc51bcd34f8530a45c35cbf652bc62ca9a2e3a918c419917.webp",
+      "pano-soft",
+      "b424368f2fdd2f80cc51bcd34f8530a45c35cbf652bc62ca9a2e3a918c419917",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "A short path with five stops for someone's first minute on the spatial web: looking round, moving, doors, the page between places, and getting home.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "d3a13473324e3d164d4747cbc06b1f715e2d6ab200191299430d0c0271c967b8",
-  "sig": "3595ece5c0669a9893d64f46f0402048f3d593b466e73d92bfd0a2185946e9e58aaaa9b1f486d6027febc246bbe094e9e97a59689bd421e7216c1ccb50c461f2"
+  "id": "feedfc40ff795fbbd53888163829f196b9e191d6928123fd88eb248020e30ae0",
+  "sig": "3f1678fdb2516df74269d4fd49c64015235e5d44476f397947e4e21eb5231ba5e1526ca2d97d92fb965ff3c74177c6eb4ca46fe4a29fd2e8c3e09946e968434d"
 }
