@@ -2,8 +2,8 @@
 
 **Status:** Implemented, in part. A performance is read by `@nswp/core` (`parsePerformance`, its schema and
 vectors). In `nswp-sdk/music`: the words on screen, how performers move, the choir and its stage on the kit's own
-Docents, and making each part on the visitor's device. Still to come: the engine's own files and `nswp music add`,
-and the programme. First built in one world, the agents' playground (a choir of twelve singing the Doxology, from
+Docents, making each part on the visitor's device, and a programme hosted with no runtime; `nswp music add` brings a
+work into a world. Still to come: the engine's own files. First built in one world, the agents' playground (a choir of twelve singing the Doxology, from
 2026-12-04). The fields can still change.
 
 Agents in a world can sing and play: a choir, an organist, an orchestra, a director moving through a programme of
@@ -198,8 +198,11 @@ In the kit, a piece at a time:
    kit's own Docent too (`DocentFigure.showFace`, `DocentFigure.perform`);
 5. the choir and its stage on the kit's Docents: `Choir`, `StageLayout`;
 6. making the parts on the visitor's device: `makeSingerParts`, `makeInstrumentParts`, kept small;
-7. still to come: the archive's engine served from a world's own `music/kit/` with `nswp music add <work>`, and the
-   programme.
+7. a programme, hosted with no runtime: `ProgrammeRunner`, and `hostProgramme(runner, { lines, intervalSec,
+   onEvent })`, its lines shown where the words of what is sung are, its intervals in real seconds; a world's own
+   director takes a step over by answering `"mine"` to its event;
+8. a work into a world's own files: `nswp music add <work>` (pinned, read back by core);
+9. still to come: the archive's engine served from a world's own `music/kit/`.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 

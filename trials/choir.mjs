@@ -77,6 +77,23 @@ try {
   await page.evaluate(() => window.choirTrial.view(-1.5, 1.5, 3.2, -1.2, 1.1, 0));
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(shots, "choir-singing-close.png") });
+  // A programme of two works, hosted: the first sung, the host's line between, the second begun after its interval.
+  await page.reload();
+  await page.waitForFunction(() => document.title === "ready", null, { timeout: 90000 });
+  check("a programme begins", await page.evaluate(() => window.choirTrial.programme()));
+  await page.waitForTimeout(1500);
+  const first = await page.evaluate(() => window.choirTrial.hosting());
+  check("the programme's first work plays", first.playing === "doxology-line", first);
+  await page.waitForFunction(() => window.choirTrial.hosting().line !== null, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  const between = await page.evaluate(() => window.choirTrial.hosting());
+  await page.screenshot({ path: join(shots, "choir-programme-between.png") });
+  check("between works, the host's line is on the screen where the words are", between.line === "Thank you. We will be back in a moment." && between.shown === between.line, between);
+  await page.waitForFunction(() => window.choirTrial.hosting().playing === "doxology-line-2", null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const second = await page.evaluate(() => window.choirTrial.hosting());
+  await page.screenshot({ path: join(shots, "choir-programme-second.png") });
+  check("then the second work, the line gone", second.playing === "doxology-line-2" && second.line === null && second.shown === null, second);
   check("no page errors", errors.length === 0, errors);
   check("nothing fetched from anywhere else", elsewhere.size === 0, [...elsewhere]);
 } finally {

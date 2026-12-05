@@ -120,6 +120,26 @@ export function captionStrength(distance: number, near = 10, far = 24): number {
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
  */
+/** How a line of words looks on the visitor's screen: the captions, and a programme's host's lines too. */
+export const CAPTION_BOX = {
+  position: "fixed",
+  left: "50%",
+  bottom: "112px",
+  transform: "translateX(-50%)",
+  maxWidth: "min(86vw, 760px)",
+  padding: "10px 18px",
+  borderRadius: "12px",
+  background: "rgba(8, 12, 16, 0.62)",
+  color: "#f2f3f6",
+  font: "600 clamp(17px, 2.4vw, 26px)/1.35 system-ui, sans-serif",
+  textAlign: "center",
+  letterSpacing: "0.01em",
+  textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+  pointerEvents: "none",
+  opacity: "0",
+  zIndex: "5",
+} satisfies Partial<CSSStyleDeclaration>;
+
 export class Captions {
   private readonly box: HTMLDivElement;
   private readonly said: HTMLDivElement;
@@ -148,24 +168,7 @@ export class Captions {
     this.lines = captionLines(performer);
     this.box = document.createElement("div");
     this.box.setAttribute("aria-hidden", "true");
-    Object.assign(this.box.style, {
-      position: "fixed",
-      left: "50%",
-      bottom: "112px",
-      transform: "translateX(-50%)",
-      maxWidth: "min(86vw, 760px)",
-      padding: "10px 18px",
-      borderRadius: "12px",
-      background: "rgba(8, 12, 16, 0.62)",
-      color: "#f2f3f6",
-      font: "600 clamp(17px, 2.4vw, 26px)/1.35 system-ui, sans-serif",
-      textAlign: "center",
-      letterSpacing: "0.01em",
-      textShadow: "0 1px 2px rgba(0,0,0,0.6)",
-      pointerEvents: "none",
-      opacity: "0",
-      zIndex: "5",
-    } satisfies Partial<CSSStyleDeclaration>);
+    Object.assign(this.box.style, CAPTION_BOX);
     this.said = document.createElement("div");
     this.said.setAttribute("aria-live", "polite");
     this.said.setAttribute("role", "status");
