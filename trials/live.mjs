@@ -99,7 +99,7 @@ for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height
   const feedGallery = () => frame().evaluate(() => window.__bitportalTest?.cyberspace?.()?.doorsAt?.find((d) => d.arm === "feed" && /Gallery/.test(d.title)) ?? null);
   const inCyberspace = async () => (new URL(frame().url()).pathname === "/walk/cyberspace/" && (await feedGallery())) || null;
   // A press, and if a minute later they are not in Cyberspace, a second: how many it took is said in the report, so a
-  // press that went unanswered is seen for what it is (2026-12-04: 3 of 34 probes on the live site never got there
+  // press that went unanswered is seen for what it is (2026-12-04: 3 of 12 probes on the live site never got there
   // after one press at a busy hour, and 0 of 22 at a quiet one; why is not known).
   let inCyber = null;
   const keyPresses = [];
