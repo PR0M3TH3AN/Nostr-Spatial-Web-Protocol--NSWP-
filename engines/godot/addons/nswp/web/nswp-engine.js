@@ -10297,15 +10297,18 @@ postMessage({ t: "started" });
       return { does: "panel" };
     if (way === "use")
       return h.person === true ? { does: "person" } : { does: "nothing" };
-    if ((way === "click" || way === "touch") && h.meant && typeof h.meant.meaning === "string") {
-      return { does: "mean", walk: h.meant.meaning !== "fire" && !near(h.meant.far, PRESS.meanReach) };
-    }
+    const meant = h.meant && typeof h.meant.meaning === "string" ? h.meant : null;
+    const mean = (m) => ({ does: "mean", walk: m.meaning !== "fire" && !near(m.far, PRESS.meanReach) });
+    if ((way === "click" || way === "touch") && meant)
+      return mean(meant);
     if (h.item) {
       if (way === "click" && (typeof h.item.heldMs !== "number" || h.item.heldMs < PRESS.tapMs))
         return { does: "item" };
       if (way === "trigger" && h.item.hand === true)
         return { does: "item" };
     }
+    if (way === "trigger" && meant)
+      return mean(meant);
     if (h.person === true)
       return { does: "person" };
     const door2 = isDoor(h.door) ? h.door : null;

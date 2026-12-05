@@ -124,8 +124,8 @@ So `kit.solid({ at, footprint, facing })` and `kit.seat({ at, facing, height })`
    knows of; thrown things passing over (built, above); and a seat facing its bench's own way (as `facing` does).
 6. The template (its catch-up PR after the kit is vendored), and the plugin's skills.
 
-The headset's trigger on a seat waits on ask 3 (a thing named for a meaning pressed by a headset's trigger), already
-queued ahead of this.
+The headset's trigger on a seat waited on ask 3 (a thing named for a meaning pressed by a headset's trigger). Built
+2026-12-04: a headset's trigger now means a named thing as a click does (`pressOf`, docs/backlog/game-worlds-kit-gaps.md).
 
 ## 5. Size
 

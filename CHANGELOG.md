@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A headset's trigger means a thing a world named** (core `press.ts`: `pressOf("trigger", …)` answers `mean` for a `meant` thing, after the held thing of the hand that pressed; `sites/shared/world.ts`: the headset's select names the meant thing under the ray, and `meanThere`, the click's, jumps to just inside reach first in a headset). "Press the bell to start" now has a headset way, as every flat function must. `NSWP.press` answers the same for engines. trials/clicks-by-meaning.mjs gains the made-up headset: from afar, near, and for `fire`.
 - **Trial: through a door from Cyberspace with the microphone on** (trials/open-named-room.mjs): in the open room `cyberspace` with the microphone on, no "Private room" or invitation word anywhere in the menu, and the first door's link saying `joined=1` and `mic=1`; arrived by that link in the stand-in client's frame, its record saying the microphone was on, the visitor is told "You are still in the room", the microphone on without a press.
 
 - **Plan: how a door comes to be seen** (docs/plans/doors-come-to-be-seen.md, agreed with the orchestrator): every door water at once, a small soft picture (`pano-soft`) on every door, a hall whose doors arrive nearest first with its end arch travelling back (`arriving`, `again()`, `endWords`), "sharpens as you near" as a switch shown both ways for the owner's choice, and a slow connection never holding a door. Five PRs, in order. The backlog's four asks point at it.

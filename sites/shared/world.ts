@@ -1251,16 +1251,34 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     camera.getWorldPosition(headAt);
     return Math.hypot(meantThingAt.x - headAt.x, meantThingAt.z - headAt.z);
   };
-  /** A click or a tap on a thing: its meaning, at once where it reaches (fire reaches anywhere), else walked to first. */
-  const meanThere = (m: { meaning: Meaning; thing: THREE.Object3D }) => {
+  /**
+   * A click, a tap or a headset's trigger on a thing: its meaning, at once where it reaches (fire reaches anywhere),
+   * else walked to first. In a headset the walk is a jump, as a step is there, and it is meant on landing if they got
+   * within reach. Says whether it was meant or set going.
+   */
+  const meanThere = (m: { meaning: Meaning; thing: THREE.Object3D }): boolean => {
     meaningAfterWalk = null;
     const far = farFromThing(m.thing);
-    if (m.meaning === "fire" || far <= MEAN_REACH) return controls.meanOn(m.meaning, m.thing);
+    if (m.meaning === "fire" || far <= MEAN_REACH) return controls.meanOn(m.meaning, m.thing), true;
     // Stopped just inside the reach, facing it: the same walk a press on the floor makes. Not nearer: a thing low
     // down, close by, is under the foot of the view, where the bar is.
     const back = (MEAN_REACH * 0.9) / far;
-    stroll.to(meantThingAt.x + (headAt.x - meantThingAt.x) * back, meantThingAt.z + (headAt.z - meantThingAt.z) * back);
+    const x = meantThingAt.x + (headAt.x - meantThingAt.x) * back;
+    const z = meantThingAt.z + (headAt.z - meantThingAt.z) * back;
+    if (renderer.xr.isPresenting) {
+      if (!pace.take(far - MEAN_REACH * 0.9)) return false;
+      const there = () => {
+        moveTowards(x, z);
+        if (farFromThing(m.thing) <= MEAN_REACH + 0.25) controls.meanOn(m.meaning, m.thing);
+      };
+      if (input) input.jump(there);
+      else there();
+      state.steps = ((state.steps as number | undefined) ?? 0) + 1;
+      return true;
+    }
+    stroll.to(x, z);
     meaningAfterWalk = m;
+    return true;
   };
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (gameControls()) return;
@@ -1373,10 +1391,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const key = panels!.keyboard.pick(raycaster);
       const button = key ? null : xrConsole.pick(raycaster);
       const onPanel = key ?? (button ? null : panels!.pick(raycaster));
+      // A thing the world said a meaning of, where this hand points ("Press the bell to start"): the trigger means it,
+      // as a click does.
+      const meant = button || key || onPanel ? null : meantAt();
       // The same rule as a click (`pressOf`): the console and the keyboard are a panel, and the hand that holds
       // something that does something has its trigger taken by it, on anything but a panel.
       const hit: PressHit = {
         ...(button || key || onPanel ? { panel: true } : {}),
+        ...(meant ? { meant: { meaning: meant.meaning, far: farFromThing(meant.thing) } } : {}),
         ...(presence.play?.does?.use ? { item: { hand: i === presence.holdingHand } } : {}),
         ...(presence.personAt(raycaster) ? { person: true } : {}),
         ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
@@ -1390,7 +1412,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         press = pressOf("trigger", rest);
       }
       if (press.does === "panel" || press.does === "person" || press.does === "door" || press.does === "gate") input?.pulse(i, 0.5, 30);
-      if (press.does === "panel") {
+      if (press.does === "mean") {
+        if (meanThere(meant!)) input?.pulse(i, 0.5, 30);
+      } else if (press.does === "panel") {
         if (button) xrConsole.press(button);
         else panels!.press((key ?? onPanel)!);
       } else if (press.does === "person") presence.pressAt(raycaster);

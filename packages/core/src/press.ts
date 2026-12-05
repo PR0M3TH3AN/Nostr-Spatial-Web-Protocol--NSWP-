@@ -6,6 +6,9 @@
  * (`NSWP.press`, for Godot and other engines), and a client's own pages all ask it. The owner, 2026-12-03: "These
  * things need to be really consistent across all worlds."
  *
+ * A thing a world gave a meaning ("Press the bell to start") is meant by a click, a touch and a headset's trigger alike:
+ * at once within `PRESS.meanReach`, and further off walked to first (in a headset, a jump to just inside reach).
+ *
  * A door answers a press only from within `PRESS.doorReach`, with or without something in hand, by a mouse, a
  * finger, a headset's trigger or "use". A door further off is walked towards, never gone through. A press that is
  * the held thing's (it fires) is never also a door's. A hit the page didn't name is nothing: `pressOf` never guesses
@@ -82,9 +85,11 @@ const isDoor = (d: unknown): d is { door: number; far: number } =>
  * What a press does, in the kit's one order:
  *
  * 1. a panel (the headset's console and keyboard count as one);
- * 2. a thing the world gave a meaning (not from a headset's trigger, nor "use");
+ * 2. a thing the world gave a meaning, by a click or a touch (never "use");
  * 3. the held thing's first press: a click held less than `PRESS.tapMs`, or the trigger of the hand that holds it.
  *    Never a touch, and never "use";
+ * 3a. a thing the world gave a meaning, by a headset's trigger: after the held thing, as the hand that holds something
+ *    that fires has its trigger taken by it (aimed at the thing, it fires at it), and the other hand means the thing.
  * 4. someone's picture;
  * 5. a door within `PRESS.doorReach`;
  * 6. a shut gate within `PRESS.doorReach`;
@@ -97,13 +102,14 @@ export function pressOf(way: PressWay, hit: PressHit): PressDoes {
   const h = hit && typeof hit === "object" ? hit : {};
   if (h.panel === true) return { does: "panel" };
   if (way === "use") return h.person === true ? { does: "person" } : { does: "nothing" };
-  if ((way === "click" || way === "touch") && h.meant && typeof h.meant.meaning === "string") {
-    return { does: "mean", walk: h.meant.meaning !== "fire" && !near(h.meant.far, PRESS.meanReach) };
-  }
+  const meant = h.meant && typeof h.meant.meaning === "string" ? h.meant : null;
+  const mean = (m: { meaning: Meaning; far: number }): PressDoes => ({ does: "mean", walk: m.meaning !== "fire" && !near(m.far, PRESS.meanReach) });
+  if ((way === "click" || way === "touch") && meant) return mean(meant);
   if (h.item) {
     if (way === "click" && (typeof h.item.heldMs !== "number" || h.item.heldMs < PRESS.tapMs)) return { does: "item" };
     if (way === "trigger" && h.item.hand === true) return { does: "item" };
   }
+  if (way === "trigger" && meant) return mean(meant);
   if (h.person === true) return { does: "person" };
   const door = isDoor(h.door) ? h.door : null;
   if (door && near(door.far, PRESS.doorReach)) return { does: "door", door: door.door };

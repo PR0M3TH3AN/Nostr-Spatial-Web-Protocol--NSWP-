@@ -404,6 +404,12 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    (`sites/shared/world.ts`), and the headset's `select` builds its press without `meant`; the template's page the
    same. "Press the bell to start" has no headset way but `grabbable` or a ring to walk into. A VR gap: every flat
    function works in a headset. One helper in both pages and the engine's select, with a made-up-headset trial.
+   **Built, 2026-12-04 (NSWP, the PR that adds this line):** `pressOf("trigger", …)` means a meant thing, after the
+   held thing of the hand that pressed (so a blaster's hand fires at it, the other hand means it); our page's select
+   names the meant thing under the ray and the same `meanThere` a click uses jumps to just inside reach first, then
+   means it, beyond reach. `NSWP.press` answers the same for engines. trials/clicks-by-meaning.mjs: the made-up
+   headset's trigger from afar, near, and for `fire`. **Owed:** the template's select (its next catch-up PR), and an
+   engine's own select (Godot's script) passing `meant`.
 3. **A world's code can't ask what its visitor holds or wears.** Presence has both; neither `WorldKit` nor the
    template's `ctx` hands them on. **The ask:** `holding()`, `wearing()`, `onHoldingChange(fn)`, and `NSWP.holding()`
    for engines. About half a day.

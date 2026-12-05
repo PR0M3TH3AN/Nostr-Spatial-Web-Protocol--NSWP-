@@ -1865,8 +1865,11 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   A page casts its own ray and hands over what it met (a panel, a thing
   given a meaning, the held thing, someone, a door and how far it is, a
   shut gate, the floor). The answer says what the press does, in one order
-  for every world and engine: a panel, a meant thing, the held thing's
-  first press, someone, a door within `PRESS.doorReach`, a shut gate within
+  for every world and engine: a panel, a meant thing (by a click or a
+  touch), the held thing's first press, a meant thing (by a headset's
+  trigger: the hand holding something that fires fires at it, the other
+  hand means it; within reach at once, beyond it a jump to just inside
+  reach and then meant), someone, a door within `PRESS.doorReach`, a shut gate within
   reach, a door beyond reach (towards it), the floor. Measure distances
   with `floorFar` (over the floor, head to the door's foot) and light a door
   only where `doorLit(far)`. A thing you don't name is nothing: a door is
