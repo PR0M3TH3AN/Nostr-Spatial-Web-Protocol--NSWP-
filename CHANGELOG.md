@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Backlog: what ask 3 still owes** (docs/backlog/game-worlds-kit-gaps.md): the template's headset select, Godot's select passing `meant`, and a headset's ray showing a named thing's words, after the doors work.
 - **A headset's trigger means a thing a world named** (core `press.ts`: `pressOf("trigger", …)` answers `mean` for a `meant` thing, after the held thing of the hand that pressed; `sites/shared/world.ts`: the headset's select names the meant thing under the ray, and `meanThere`, the click's, jumps to just inside reach first in a headset). "Press the bell to start" now has a headset way, as every flat function must. `NSWP.press` answers the same for engines. trials/clicks-by-meaning.mjs gains the made-up headset: from afar, near, and for `fire`.
 - **Trial: through a door from Cyberspace with the microphone on** (trials/open-named-room.mjs): in the open room `cyberspace` with the microphone on, no "Private room" or invitation word anywhere in the menu, and the first door's link saying `joined=1` and `mic=1`; arrived by that link in the stand-in client's frame, its record saying the microphone was on, the visitor is told "You are still in the room", the microphone on without a press.
 
