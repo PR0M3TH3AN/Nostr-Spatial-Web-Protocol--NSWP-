@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1795305006,
+  "created_at": 1796439307,
   "tags": [
     [
       "d",
@@ -24,6 +24,13 @@
       "pano",
       "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56",
       "2048x1024"
+    ],
+    [
+      "preview",
+      "https://starter.bitblocks.network/previews/1e3d99b411b3213f92386f6056291b79b7433f47f72e1f917cc3ca0f70de2882.webp",
+      "pano-soft",
+      "1e3d99b411b3213f92386f6056291b79b7433f47f72e1f917cc3ca0f70de2882",
+      "256x128"
     ],
     [
       "mode",
@@ -136,6 +143,6 @@
   ],
   "content": "The NSWP world template, deployed unchanged: a hall, some furniture, and two doors. It is where a world of your own begins.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "89e2950f509797179da21e7ff99249d61b48e2e24155846b69cc164bd57e53bd",
-  "sig": "a770892fea0bf2c8210af2fa9521e193535e4afc4f1a6618e7431a10799ba723ed75c31ba6cb0edcddce26b8786740cb44e163a306602ab190d9e6dd93fadea6"
+  "id": "a20429eb38e5d6d9bc3e0a91c635eeadf75d1a14e1fb75e8b0fad61d61e84b16",
+  "sig": "ea23a47ffcf2110ce0a64f7bd4689d74e3329e12f788ce50c1948092d0b2d50d00654a726baf072516b9c156b5c7ef19b390ebfcd010905e2fc262982d9ce368"
 }
