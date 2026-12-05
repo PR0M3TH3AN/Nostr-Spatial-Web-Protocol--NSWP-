@@ -14,6 +14,8 @@
  *   nswp address <event.json> [--relays ...]
  *   nswp worlds [--relays ...] [--verify] [--not-on <list-event.json>] [--json]
  *   nswp publish <event.json> [--relays ...]
+ *   nswp music add <work> [--world <dir>] [--from <dir>] [--update]
+ *   nswp music check <work> [--world <dir>]
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -21,6 +23,7 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { checkItemFiles, fileLine } from "./item-files.js";
+import { musicAdd, musicCheck } from "./music-add.js";
 import {
   itemListsIssue,
   stockIssue,
@@ -86,7 +89,7 @@ const flag = (name: string) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const has = (name: string) => argv.includes(`--${name}`);
-const positional = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1]!.startsWith("--") && !["json", "verify"].includes(argv[i - 1]!.slice(2))));
+const positional = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1]!.startsWith("--") && !["json", "verify", "update"].includes(argv[i - 1]!.slice(2))));
 
 const tty = process.stdout.isTTY;
 const paint = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -829,6 +832,15 @@ async function main(): Promise<number> {
     case "address":
       if (arg) return address(arg);
       break;
+    case "music": {
+      const work = positional[2];
+      if (!work) break;
+      const world = flag("world") ?? ".";
+      const r = arg === "add" ? await musicAdd(work, { world, ...(flag("from") ? { from: flag("from")! } : {}), update: has("update") }) : arg === "check" ? musicCheck(work, world) : null;
+      if (!r) break;
+      for (const line of r.said) console.log(`${r.ok ? OK : BAD} ${line}`);
+      return r.ok ? 0 : 1;
+    }
     case "version":
     case undefined:
       if (has("version") || cmd === "version") {
@@ -853,7 +865,11 @@ async function main(): Promise<number> {
                                                           sign an item's description, or a list of them (NSWP-17), and say its address
   nswp address <event.json> [--relays ...]                the coordinate and naddr of a signed item, world or list
   nswp worlds [--verify] [--not-on <list.json>] [--json]  every world announced on the relays, newest first
-  nswp publish <event.json> [--relays ...]                publish a signed event`);
+  nswp publish <event.json> [--relays ...]                publish a signed event
+  nswp music add <work> [--world dir] [--from dir] [--update]
+                                                          a work of the Thesaurus Musicae Sacrae into the world's music/<work>/,
+                                                          pinned, its soundfonts checked, read as a performance (NSWP-18)
+  nswp music check <work> [--world dir]                  whether its files still match their pins`);
   return cmd ? 1 : 0;
 }
 
