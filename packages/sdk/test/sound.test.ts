@@ -73,8 +73,10 @@ describe("a world's own sounds", () => {
 describe("the visitor's volumes", () => {
   it("are theirs, within bounds, with sensible ones to start", () => {
     expect(cleanLevels(null)).toEqual(DEFAULT_LEVELS);
-    expect(cleanLevels({ off: true, effects: 5, music: -1, voices: "loud" })).toEqual({ off: true, effects: 1, music: 0, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true });
+    expect(cleanLevels({ off: true, effects: 5, music: -1, voices: "loud" })).toEqual({ off: true, effects: 1, music: 0, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true });
     expect(cleanLevels({ hum: false }).hum).toBe(false);
+    // "Words of what is sung": on unless they turned it off, and only off is off.
+    expect([DEFAULT_LEVELS.words, cleanLevels({ words: false }).words, cleanLevels({ words: "no" }).words]).toEqual([true, false, true]);
     // Hearing other people's music is off until the visitor turns it on, and "yes" in a kept file isn't that.
     expect(DEFAULT_LEVELS.hearShared).toBe(false);
     expect(cleanLevels({ hearShared: "yes" }).hearShared).toBe(false);
