@@ -104,16 +104,18 @@ try {
     const v = await visit("desk", { viewport: { width: 1280, height: 800 } });
     const bar = () => v.page.evaluate(() => window.__client.below.port.view().hotbar.map((i) => `${i.id}:${i.label}`));
     // Both, once the blaster's logic has said what each press does (Reload can come a moment after Fire).
-    const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("world:item-use:")) && (await bar()).some((x) => x.startsWith("world:item-second:")) ? bar() : null), 10000);
+    // And in the room, as a visitor is on arriving (its Leave and Mic on the bar).
+    const one = await v.until(async () => ((await bar()).some((x) => x.startsWith("world:item-use:")) && (await bar()).some((x) => x.startsWith("world:item-second:")) && (await bar()).some((x) => x.startsWith("world:room-mic:")) ? bar() : null), 20000);
     results["desk: the client's bar, with one key of its own"] = one ?? (await bar());
     // The bar's one order (39aa7a34), the client's own keys first and the world's after them (1196): its Home, then the
-    // world's Join (Leave, as the visitor arrives in the room), then Fire and Reload.
-    const lead = ["home:", "world:room-join:", "world:item-use:Fire", "world:item-second:Reload"];
-    check("desk: the client's bar: its Home, then the world's Join, then Fire and Reload", !!one && lead.every((want, i) => (one[i] ?? "").startsWith(want)), one ?? (await bar()));
+    // world's Join and Mic (Leave, and the microphone off, as the visitor arrives in the room), then Fire and Reload.
+    const lead = ["home:", "world:room-join:", "world:room-mic:", "world:item-use:Fire", "world:item-second:Reload"];
+    check("desk: the client's bar: its Home, then the world's Join and Mic, then Fire and Reload", !!one && lead.every((want, i) => (one[i] ?? "").startsWith(want)), one ?? (await bar()));
     await v.page.screenshot({ path: join(shots, "desk-client-bar.png") });
     // A press on Fire on the client's bar is the world's first press.
     const before = await v.sent();
-    const fireKey = v.page.locator("nswp-hud").getByRole("button", { name: "Fire", exact: true }).first();
+    // A world's key says whose it is with its words (1196): "Fire, from …".
+    const fireKey = v.page.locator("nswp-hud").getByRole("button", { name: /^Fire, from / }).first();
     const pressed = await fireKey.click({ timeout: 5000 }).then(() => true, () => false);
     results["desk: the buttons the client's HUD draws"] = await v.page.locator("nswp-hud").getByRole("button").allInnerTexts().catch(() => null);
     const after = pressed ? await v.until(async () => ((await v.sent()) > before ? v.sent() : null), 8000) : null;
@@ -135,9 +137,10 @@ try {
     await v.page.waitForTimeout(800);
     const full = await bar();
     results["desk: the client's bar, with six keys of its own"] = full;
-    // All six of the client's own first, then the world's Join, Fire and Reload; the world's other keys are what is left off.
+    // All six of the client's own first, then the world's Join and Mic, Fire and Reload; the world's other keys are what
+    // is left off.
     const own = ["home:", "own-0:", "own-1:", "own-2:", "own-3:", "own-4:"];
-    check("desk: with six keys of the client's own, they lead it, then the world's Join, Fire and Reload, and nothing else of the world's", own.every((want, i) => (full[i] ?? "").startsWith(want)) && (full[6] ?? "").startsWith("world:room-join:") && full[7] === "world:item-use:Fire" && full[8] === "world:item-second:Reload" && full.length === 9, full);
+    check("desk: with six keys of the client's own, they lead it, then the world's Join and Mic, Fire and Reload, and nothing else of the world's", own.every((want, i) => (full[i] ?? "").startsWith(want)) && (full[6] ?? "").startsWith("world:room-join:") && (full[7] ?? "").startsWith("world:room-mic:") && full[8] === "world:item-use:Fire" && full[9] === "world:item-second:Reload" && full.length === 10, full);
     await v.page.screenshot({ path: join(shots, "desk-client-bar-full.png") });
     check("desk: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
