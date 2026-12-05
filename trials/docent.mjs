@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 // The pictures a named visitor's pass says are theirs (slice 2: the Docent's face and chest), kept on the world's own
@@ -56,6 +56,21 @@ try {
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
   const fetched = [];
   const elsewhere = new Set();
+  // The sign-in address's hidden signer, as a stand-in (as trials/front-room-lib.mjs has it): signed in as the key the
+  // visitor's pass is made by, or nobody. Since kit 0.130.0 a pass counts only while a signer the page has is unlocked
+  // for this world and holds the pass's own key (`hereAs`, "Who the visitor is here, by one gate"): a pass alone, with
+  // no signer, is a guest's.
+  const signerPage = (who) => `<!doctype html><meta charset="utf-8"><title>stand-in signer</title><script>
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(WORLD)});
+const who = ${JSON.stringify(who)};
+const state = (id) => say({ t: "state", ...(id ? { id } : {}), unlocked: !!who, ...(who ? { pubkey: who, name: "Trial visitor", remembered: true } : {}) });
+addEventListener("message", (e) => {
+  if (e.origin !== ${JSON.stringify(WORLD)} || e.data?.nswp !== "nswp-signer") return;
+  if (e.data.t === "state") state(e.data.id);
+});
+say({ t: "ready" });
+state();
+</script>`;
   const visitor = async (name, arrival = null) => {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
@@ -82,6 +97,7 @@ try {
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === "https://bitlogin.network" && url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage(arrival?.pass?.pubkey ?? null) });
       if (url.origin !== WORLD) {
         elsewhere.add(url.origin);
         return route.abort();
@@ -114,9 +130,9 @@ try {
   const pass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(sessionKey), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Ada", picture: `${WORLD}/trial/face.png`, banner: `${WORLD}/trial/banner.webp` }), adaKey);
   const ada = await visitor("Ada", { airlock: "https://client.example/airlock/", pass, sessionKey: hex(sessionKey) });
   const ben = await visitor("Ben");
-  await ada.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ada.ev(JOIN_ROOM);
   await ada.page.waitForTimeout(2000);
-  await ben.ev(() => window.__nswpTest.controls.run("room-join"));
+  await ben.ev(JOIN_ROOM);
   const until = async (who, ask, ms = 30000) => {
     const end = Date.now() + ms;
     for (;;) {
@@ -227,7 +243,7 @@ try {
   const cyLook = core.encodeLook({ ...core.generatedLook(cyPub), eye: "🦊", chest: "picture" }, cyPub);
   const cyPass = core.finalizeEvent(core.buildRoomPass({ session: core.getPublicKey(cySession), origin: `${WORLD}/`, createdAt: Math.floor(Date.now() / 1000), name: "Cy", picture: `${WORLD}/trial/face.png`, banner: `${WORLD}/trial/banner.webp` }), cyKey);
   const cy = await visitor("Cy", { airlock: "https://client.example/airlock/", pass: cyPass, sessionKey: hex(cySession), look: cyLook });
-  await cy.ev(() => window.__nswpTest.controls.run("room-join"));
+  await cy.ev(JOIN_ROOM);
   const cyAs = async () => (await ben.info()).find((p) => p.name === "Cy") ?? null;
   const onlyCy = (people) => people.find((p) => p.name === "Cy");
   check("Ben sees Cy's chosen eye, 🦊, with nothing written, and her picture on her chest", !!(await until(ben, (people) => onlyCy(people)?.faceEmoji === "🦊" && onlyCy(people)?.chestShows === "picture", 30000)), await cyAs());

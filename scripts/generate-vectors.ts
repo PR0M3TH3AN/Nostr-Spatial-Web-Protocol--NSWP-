@@ -640,6 +640,17 @@ const arrivalVectors = [
     },
   },
   {
+    name: "arrive_unseen_from_a_link",
+    description: "\"Arrive unseen\" (protocol/06-rooms.md, \"Arriving in the room\") from an arrival: only on. A link can make a visitor more private, never less; off comes only from their own client's word.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { unseen: true, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1, unseen: true } }, warnings: [] },
+  },
+  {
+    name: "arrive_unseen_off_from_a_link_dropped",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { unseen: false, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
+  },
+  {
     name: "settings_keep_what_is_known_and_in_range",
     value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { music: 7, effects: -2, voices: "loud", bass: 1 }, text: 9, wrist: "ankle", turn: 60, full: "yes", theme: "dark" } })).toString("base64url"),
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { effects: 0, music: 1 }, text: 1.5 } }, warnings: [] },
@@ -3104,6 +3115,9 @@ const files: Record<string, unknown> = {
     { name: "settings_can_turn_files_from_anywhere_off", word: { nswp: "menu", settings: { filesAnywhere: false } }, expect: { what: "settings", settings: { filesAnywhere: false } } },
     { name: "settings_can_keep_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: true } }, expect: { what: "settings", settings: { filesOwnHosts: true } } },
     { name: "settings_cant_loosen_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: false, text: 1.1 } }, expect: { what: "settings", settings: { text: 1.1 } } },
+    // "Arrive unseen", from the visitor's own client: both ways.
+    { name: "settings_arrive_unseen", word: { nswp: "menu", settings: { unseen: true } }, expect: { what: "settings", settings: { unseen: true } } },
+    { name: "settings_arrive_seen_again", word: { nswp: "menu", settings: { unseen: false } }, expect: { what: "settings", settings: { unseen: false } } },
     { name: "press", word: { nswp: "menu", press: "room-join" }, expect: { what: "press", press: "room-join" } },
     { name: "press_with_what_was_typed", word: { nswp: "menu", press: "guests-key", field: " npub1ana\n" }, expect: { what: "press", press: "guests-key", field: " npub1ana\n" } },
     { name: "press_with_too_much_typed", word: { nswp: "menu", press: "guests-key", field: "k".repeat(MENU_LIMITS.field + 1) }, expect: null },

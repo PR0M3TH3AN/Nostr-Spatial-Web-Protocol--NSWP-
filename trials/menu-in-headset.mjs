@@ -22,7 +22,7 @@
 //   npm run build && npm run trial -- trials/menu-in-headset.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.test";
@@ -246,7 +246,7 @@ try {
   await page.screenshot({ path: join(SHOTS, "menu-in-headset-kinds.png") });
 
   // ---- In a room: the bar's Chat key brings the chat panel up beside the sheet, and its box asks the keyboard.
-  await page.evaluate(() => window.__nswpTest.controls.run("room-join"));
+  await page.evaluate(JOIN_ROOM);
   await until(() => page.evaluate(() => window.__nswpTest.controls.view().chat.ready), 15000);
   await page.waitForTimeout(600);
   const chatKey = await where("bar:Chat");

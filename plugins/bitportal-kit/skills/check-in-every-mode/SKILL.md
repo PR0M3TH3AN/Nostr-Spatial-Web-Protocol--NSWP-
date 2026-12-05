@@ -83,7 +83,7 @@ For a world from the template:
 | Try to step where the scene's `canStand` says no, such as into a wall | Refuse |
 | Step close to a doorway and read its sign | Show the world's name and, under it, its address |
 | Walk or step through a doorway | Leave for the Airlock |
-| Open the console (raise the left wrist, or select the small Menu button low in front) | Offer Join the room under Room, and Turn around and Leave VR under View |
+| Open the console (raise the left wrist, or select the small Menu button low in front) | Show you already in the room under Room (Leave where Join was, the microphone off and one press away, and the Arrive unseen switch), and Turn around and Leave VR under View |
 | Open **Display** and choose another colour | Change the console's colour at once, and keep it on the next visit |
 
 Things to notice throughout:

@@ -18,7 +18,7 @@
 //   npm run build && npm run trial -- trials/turn-live.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const ICE = "https://bitblocks-ice.bitunlock.workers.dev";
@@ -127,7 +127,7 @@ try {
   const a = await visitor("a");
   const b = await visitor("b");
   for (const v of [a, b]) await until(v.page, () => v.page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
-  for (const v of [a, b]) await v.page.evaluate(() => window.__nswpTest.controls.run("room-join"));
+  for (const v of [a, b]) await v.page.evaluate(JOIN_ROOM);
   const self = async (v) => (await until(v.page, () => v.page.evaluate(() => window.__nswpTest.state.room?.self ?? null), 20000));
   const [ka, kb] = [await self(a), await self(b)];
   check("both joined the room", !!ka && !!kb, { ka, kb });
