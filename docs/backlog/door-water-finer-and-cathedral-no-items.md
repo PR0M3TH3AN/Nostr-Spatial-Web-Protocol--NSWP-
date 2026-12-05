@@ -21,3 +21,13 @@ Two asks of the owner's on 2026-12-05, word for word, written down the day they 
   publishes its announcement with the official key after the release that carries it.
 - **What:** `"items": "none"` for the Cathedral, `items_offered` dropped. A trial that the dart blaster can't fire there.
 - **State:** asked; with the worlds session.
+
+## The door's glow in its own picture's colour
+
+- **Asked:** 2026-12-05, word for word: "can the glow of light from the doors be colored by the average sample of the 360
+  image?"
+- **Who:** the NSWP builder, with the doors PR it is tuning or the next small one after.
+- **What:** each door's glow takes the average colour of its own picture, sampled at runtime from the soft picture the
+  hall already fetches (no protocol field); the world's colour until the picture arrives; a too-dark or grey average
+  lifted so the glow still reads; instant under reduced motion. Pictures of several doors' glows side by side.
+- **State:** asked; with the builder.
