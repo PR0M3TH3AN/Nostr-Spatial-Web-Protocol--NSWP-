@@ -41,8 +41,11 @@ void startWorld({
     // Two long walls, open at both ends, with the pieces down each side.
     addWall(room.at([-5.2, 0, -1.5], 90), 16, 4);
     addWall(room.at([5.2, 0, -1.5], -90), 16, 4);
-    addBench(room.at([-4.4, 0, 4.4], 90), kit.soft);
-    addBench(room.at([4.4, 0, 4.4], -90), kit.soft);
+    // Two benches, solid (nobody walks through them) and each a seat for two (docs/plans/seats.md).
+    for (const bench of [addBench(room.at([-4.4, 0, 4.4], 90), kit.soft), addBench(room.at([4.4, 0, 4.4], -90), kit.soft)]) {
+      kit.solid(bench.footprint);
+      kit.seat(bench.seat);
+    }
     for (const x of [-4.4, 4.4]) {
       addLamp(room.at([x, 0, -8.6]));
       kit.halo([x, 1.64, -8.6]);

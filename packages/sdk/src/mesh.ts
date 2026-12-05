@@ -88,6 +88,25 @@ export class MeshBuilder {
     return this;
   }
 
+  /** Where a point given in the frame now placed (`at`, `place`) is, in this builder's own coordinates. */
+  placedAt(local: V3): V3 {
+    const v = new THREE.Vector3(...local).applyMatrix4(this.matrix);
+    return [v.x, v.y, v.z];
+  }
+
+  /** Which way the frame now placed faces, in degrees round the vertical: 0 toward +z, 90 toward +x. */
+  placedFacing(): number {
+    const e = this.matrix.elements;
+    const deg = (Math.atan2(e[8]!, e[10]!) * 180) / Math.PI;
+    return Math.round((((deg % 360) + 360) % 360) * 1000) / 1000;
+  }
+
+  /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
+  placedScale(): number {
+    const e = this.matrix.elements;
+    return Math.hypot(e[0]!, e[1]!, e[2]!);
+  }
+
   /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
   quad(a: V3, b: V3, c: V3, d: V3, paint: Paint = {}, out?: V3): void {
     const f = paint.flow;
