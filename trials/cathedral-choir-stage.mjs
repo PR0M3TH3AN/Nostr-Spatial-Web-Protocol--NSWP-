@@ -84,12 +84,8 @@ try {
     // It sings by the wall clock: within one programme's length (the work, and its rest).
     const sang = await until(() => ev(() => (window.__nswpTest.state.choir?.singing ? window.__nswpTest.state.choir : null)), 45000);
     check("desk: the choir sings by the clock", !!sang, await ev(() => window.__nswpTest.state.choir));
-    // Each singer's own part, made on this device by the archive's engine (WebAssembly, allowed for this world alone)
-    // from the hall's own files: at least the first, end to end, in place of its stand-in.
-    const first = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 1 ? window.__nswpTest.state.choir : null)), 420000);
-    results["desk: the first own part"] = first;
-    check("desk: a singer's own part is made here end to end and sung in place of its stand-in", !!first && first.ready >= 1 && first.made !== "cannot", { choir: await ev(() => window.__nswpTest.state.choir), warned });
-    // Where its Docents stand: on the hall's marks, two rows of six.
+    // Where its Docents stand: on the hall's marks, two rows of six. Looked at as it begins: a singer that has rested a
+    // while shifts its feet a little, as people do.
     const feet = await ev(() => {
       let top = window.__nswpTest.console.group;
       while (top.parent) top = top.parent;
@@ -102,6 +98,11 @@ try {
     });
     results["desk: where the singers stand"] = feet;
     check("desk: twelve Docents on the risers, six in each row, each on its mark", !!feet && feet.length === 12 && feet.filter((f) => Math.abs(f[2] + 24.9) < 0.1 && Math.abs(f[1] - 0.3) < 0.02).length === 6 && feet.filter((f) => Math.abs(f[2] + 26.0) < 0.1 && Math.abs(f[1] - 0.6) < 0.02).length === 6, feet);
+    // Each singer's own part, made on this device by the archive's engine (WebAssembly, allowed for this world alone)
+    // from the hall's own files: at least the first, end to end, in place of its stand-in.
+    const first = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 1 ? window.__nswpTest.state.choir : null)), 420000);
+    results["desk: the first own part"] = first;
+    check("desk: a singer's own part is made here end to end and sung in place of its stand-in", !!first && first.ready >= 1 && first.made !== "cannot", { choir: await ev(() => window.__nswpTest.state.choir), warned });
     await look("1-front-pew", [-1.83, 15.6], 0, 2);
     await look("2-before-the-stage", [0, -10], 0, 6);
     await look("3-from-the-back", [0, 22], 0, 2);
