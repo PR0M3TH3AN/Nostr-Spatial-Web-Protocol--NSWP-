@@ -9,7 +9,7 @@
  * and nothing is worked out again each frame. The engine eases its door's light to it over `fade` seconds (0 where the
  * visitor turned Motion off), with the kit's own strength (`kit().doorGlowStrength`).
  */
-import { checkPreviewBytes, doorGlowOf } from "@nswp/core";
+import { checkPreviewBytes, doorGlowOf, PREVIEW_LIMITS } from "@nswp/core";
 import { engineParts, tellEngine } from "./engine-menu.js";
 import { DOOR_GLOW_FADE_S } from "./gate-size.js";
 import { pictureAverage } from "./picture-average.js";
@@ -19,6 +19,36 @@ import { mayFetchUnasked } from "./unasked.js";
 export const DOOR_GLOWS_MOST = 256;
 /** Doors asked for, by the engine's own id. */
 const glowsAsked = new Set<string>();
+
+/**
+ * A response's bytes, read as they come and given up the moment they pass `most`: null where there are more, so a
+ * public name serving a huge file never has the page take it all. A length said beforehand that is already more is
+ * not read at all.
+ */
+async function glowBytesUpTo(res: Response, most: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const body = res.body;
+  if (Number(res.headers.get("content-length")) > most || !body) {
+    void body?.cancel().catch(() => {});
+    return null;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > most) {
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const c of chunks) (bytes.set(c, at), (at += c.byteLength));
+  return bytes;
+}
 
 const glowEntry = (text: unknown): Record<string, unknown> => {
   try {
@@ -35,7 +65,8 @@ const glowEntry = (text: unknown): Record<string, unknown> => {
  * protocol/04-previews.md), or its full one, as this world serves it. Fetched by the rule for what a page fetches
  * unasked (its own site, or a public name), with no credentials, no referrer and no redirect. The answer is a `glow`
  * event, once; a door whose picture can't be had, or doesn't match its hash, is told nothing and keeps the world's
- * colour. Each door is asked for once.
+ * colour. A file larger than a full picture's limit is not read past it. Each door is asked for once, and a second
+ * ask for the same `id` is never answered: the engine keeps each door's colour itself.
  */
 export function doorGlow(entry: string): void {
   const d = glowEntry(entry);
@@ -49,7 +80,9 @@ export function doorGlow(entry: string): void {
     try {
       const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (!res.ok) return;
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      // Read no further than the largest picture it could be, a full one's limit.
+      const bytes = await glowBytesUpTo(res, PREVIEW_LIMITS.pano.bytes);
+      if (!bytes) return;
       // A soft picture's limit, then a full one's: either, if it is the picture its hash says.
       if (!checkPreviewBytes({ url, type: "pano-soft", sha256 }, bytes).ok && !checkPreviewBytes({ url, type: "pano", sha256 }, bytes).ok) return;
       if (typeof createImageBitmap !== "function") return;
