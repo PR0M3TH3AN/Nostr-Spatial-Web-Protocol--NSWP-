@@ -1,7 +1,8 @@
 /**
- * `nswp music make <work>` (protocol/18-performances.md, "Parts a world serves made"): each singer's part of a work the
+ * `nswp music make <work>` (protocol/18-performances.md, "Parts a world serves made"): each instrument's part (the
+ * organ, the strings: first, by FluidSynth with the soundfonts the work names) and each singer's part of a work the
  * world has brought in (`nswp music add`), made once on the builder's machine, so a visitor hears the choir's own voices
- * within seconds instead of waiting while their device makes each one.
+ * and its organ within seconds instead of waiting while their device makes each one.
  *
  * The parts are made by the same engine a visitor's device would use (the archive's render library and its Chimera
  * notes engine, served from the world's own music kit), in headless Chrome, as the world's `npm run preview` opens its
@@ -128,7 +129,39 @@ window.makeParts = async (work, bitrate, workers) => {
   const most = Math.max(0, ...r.choirParts.map((p) => p.singerList.length));
   const singers = [];
   for (let i = 0; i < most; i++) for (const part of r.choirParts) if (i < part.singerList.length) singers.push({ s: part.singerList[i], section: part.id, voice: part.voice });
-  await window.handOrder(singers.map((x) => ({ singer: x.s.id, section: x.section })));
+  // The instruments first (the organ, the strings): quick, by FluidSynth with the soundfonts the work names, as a
+  // visitor's device would make them (makeInstrumentParts), each folded to mono.
+  const orch = r.events ? r.orchParts : [];
+  await window.handOrder([...orch.map((p) => ({ singer: p.id, section: p.id, kind: "instrument" })), ...singers.map((x) => ({ singer: x.s.id, section: x.section }))]);
+  if (orch.length) {
+    const fluid = new pool.WorkerPool(1);
+    try {
+      const wasm = await r._fluidWasm();
+      let first = true;
+      const sent = new Set();
+      for (const p of orch) {
+        const begun = performance.now();
+        const sf2s = await Promise.all(p.instruments.map((i) => r._sf2(i)));
+        const ev = r.events.parts[p.evIndex];
+        const res = await fluid.run("fluid", () => {
+          const sf2 = {};
+          p.instruments.forEach((i, k) => { if (!sent.has(i)) { sf2[i] = sf2s[k]; sent.add(i); } });
+          const msg = { engineJs: r.engineBase + r.engines.fluidsynth.js, sf2, instruments: p.instruments, events: ev.events, nFrames: r.events.n_frames, rate: r.rate, synth: (r.render.orchestra && r.render.orchestra.synth) || {} };
+          if (first) { msg.wasm = wasm; first = false; }
+          return { msg };
+        });
+        const mono = new Float32Array(res.stem.length >> 1);
+        for (let i = 0; i < mono.length; i++) mono[i] = 0.5 * (res.stem[2 * i] + res.stem[2 * i + 1]);
+        const made = Math.round((performance.now() - begun) / 1000);
+        const { head, packets } = await encode(mono, r.rate, bitrate);
+        const file = await window.handPart({ singer: p.id, section: p.id, kind: "instrument", rate: r.rate, frames: mono.length, head, packets, made });
+        const bytes = await (await fetch("/music/" + work + "/" + file, { cache: "no-store" })).arrayBuffer();
+        const back = (await new OfflineAudioContext(1, 1, r.rate).decodeAudioData(bytes)).getChannelData(0);
+        await window.handCheck({ singer: p.id, frames: mono.length, decoded: back.length, lag: lagOf(mono, back) });
+      }
+    } finally { fluid.cancel(); }
+  }
+  if (!singers.length) return;
   const mod = await r._chimeraModule();
   const workerPool = new pool.WorkerPool(workers);
   let next = 0;
@@ -184,7 +217,7 @@ interface Browser {
   close(): Promise<void>;
 }
 
-/** Makes every singer's part of `id` into `music/<id>/parts/`, and pins them in parts.json. */
+/** Makes every instrument's and singer's part of `id` into `music/<id>/parts/`, and pins them in parts.json. */
 export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicAddResult> {
   const said: string[] = [];
   const say = o.say ?? (() => {});
@@ -229,7 +262,7 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
     return null;
   };
   const parts = new Map<string, MadePart>();
-  let order: { singer: string; section: string }[] = [];
+  let order: { singer: string; section: string; kind?: "instrument" }[] = [];
   const bad: string[] = [];
   const begun = Date.now();
   try {
@@ -243,16 +276,18 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
       if (!file) return route.fulfill({ status: 404, body: "" });
       return route.fulfill({ status: 200, body: readFileSync(file), headers: { "content-type": TYPES[extname(file)] ?? "application/octet-stream" } });
     });
-    await page.exposeFunction("handOrder", ((list: { singer: string; section: string }[]) => {
+    await page.exposeFunction("handOrder", ((list: { singer: string; section: string; kind?: "instrument" }[]) => {
       order = list;
-      say(`${list.length} singers to make (${list.map((x) => x.singer).join(" ")}), ${workers} at once`);
+      const players = list.filter((x) => x.kind === "instrument");
+      const singing = list.filter((x) => x.kind !== "instrument");
+      say(`${players.length ? `${players.length} instrument part${players.length === 1 ? "" : "s"} to make first (${players.map((x) => x.singer).join(" ")}), then ` : ""}${singing.length} singers (${singing.map((x) => x.singer).join(" ")}), ${workers} at once`);
     }) as never);
-    await page.exposeFunction("handPart", ((p: { singer: string; section: string; rate: number; frames: number; head: string | null; packets: { t: number; data: string }[]; made: number }) => {
+    await page.exposeFunction("handPart", ((p: { singer: string; section: string; kind?: "instrument"; rate: number; frames: number; head: string | null; packets: { t: number; data: string }[]; made: number }) => {
       if (p.rate !== MADE_PARTS_CODEC.rate) throw new Error(`${p.singer} was made at ${p.rate} Hz, not ${MADE_PARTS_CODEC.rate}`);
       const name = p.singer.replace(/[^A-Za-z0-9_.-]/g, "_");
       const bytes = webmOpus({ head: p.head ? Buffer.from(p.head, "base64") : null, channels: 1, rate: p.rate, frames: p.frames, packets: p.packets.map((x) => ({ timestamp: x.t, data: Buffer.from(x.data, "base64") })), writer: `nswp music make (kit ${KIT_VERSION})` });
       writeFileSync(join(fresh, `${name}.webm`), bytes);
-      parts.set(p.singer, { singer: p.singer, section: p.section, file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000 });
+      parts.set(p.singer, { singer: p.singer, section: p.section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000 });
       say(`${p.singer}: made in ${p.made} s, ${(bytes.length / 1e6).toFixed(2)} MB`);
       return `parts/${name}.webm`;
     }) as never);
