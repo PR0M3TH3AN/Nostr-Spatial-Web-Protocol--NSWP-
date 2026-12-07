@@ -797,7 +797,9 @@ items, and puts it away again.
 - **Not one that has to be granted,** yet: nothing checks a grant.
 - **A world that draws items reaches further.** It fetches models from
   wherever their makers keep them, so its page has to be allowed to. A
-  world with no items reaches only itself and relays. Since a world has
+  world with no items reaches only itself, relays and, by name, its room's
+  ICE service (for TURN), and a paid world the services that signed its
+  receipts. Since a world has
   items unless it says otherwise, that wider reach is what most worlds'
   pages allow: whoever wants the narrow one says `none`.
 

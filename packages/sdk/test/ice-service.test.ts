@@ -90,10 +90,16 @@ describe("bitblocks-ice", () => {
     expect(got).toEqual({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }], ttl: 3600 });
   });
 
-  it("is only for pages of bitblocks.network", async () => {
+  it("is only for pages of bitblocks.network and bitportal.network", async () => {
     for (const origin of ["https://bitblocks.network", "https://portal.bitblocks.network", "https://a.b.bitblocks.network"]) expect(allowedOrigin(origin), origin).toBe(true);
+    // The main address from the move (the owner, 2026-12-05), its www and its worlds.
+    for (const origin of ["https://bitportal.network", "https://www.bitportal.network", "https://grove.bitportal.network"]) expect(allowedOrigin(origin), origin).toBe(true);
     for (const origin of [null, "http://bitblocks.network", "https://bitblocks.network.example", "https://evilbitblocks.network", "https://bitblocks.network:8443", "null"]) expect(allowedOrigin(origin), String(origin)).toBe(false);
+    for (const origin of ["http://bitportal.network", "https://bitportal.network.example", "https://evilbitportal.network", "https://bitportal.network:8443", "https://bitportal.networks"]) expect(allowedOrigin(origin), origin).toBe(false);
     const cf = cloudflare();
+    // A page of the new main address is answered, as its worlds' rooms will ask from there.
+    expect((await handle(ask({ origin: "https://grove.bitportal.network" }), ENV, { fetcher: cf.fetcher, now: NOW })).headers.get("access-control-allow-origin")).toBe("https://grove.bitportal.network");
+    cf.asked.length = 0;
     const refused = await handle(ask({ origin: "https://elsewhere.example" }), ENV, { fetcher: cf.fetcher, now: NOW });
     expect(refused.status).toBe(403);
     expect(refused.headers.get("access-control-allow-origin")).toBeNull();

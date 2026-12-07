@@ -201,6 +201,12 @@ const manifest = (world) => ({
   relays: config.relays,
 });
 
+// The clients that may show a world in a frame: the one its Airlock is on, and the others sites.json names
+// (`trustedClients`: BitPortal at bitportal.network while it moves there, the owner, 2026-12-05). The same list a world
+// believes a client's words from (sites/shared/world.ts, `configure({ trustedClients })`).
+const framers = [...new Set([new URL(config.airlock).origin, ...(config.trustedClients ?? []).map((a) => new URL(a).origin)])];
+for (const f of framers) if (!/^https:\/\/[a-z0-9.-]+$/.test(f)) throw new Error(`sites.json: a client that may frame a world must be a plain https site, not ${f}`);
+
 const common = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
@@ -304,7 +310,7 @@ for (const s of sites) {
     // world by showing each in a frame of its own page (protocol/02-doors.md, "A client that keeps the screen").
     // Only the client these worlds send their visitors through is let: any other page that framed a world could
     // lay something over it. The Airlock is framed by nobody.
-    s.world ? `frame-ancestors 'self' ${new URL(config.airlock).origin}` : "frame-ancestors 'none'",
+    s.world ? `frame-ancestors 'self' ${framers.join(" ")}` : "frame-ancestors 'none'",
   ].join("; ");
   const headers = [
     {
@@ -337,7 +343,7 @@ for (const s of sites) {
     }
   }
   if (s.world && carries(s)) {
-    headers.push({ source: "/item-box\\.html", headers: [...common, { key: "Content-Security-Policy", value: itemBoxCsp(new URL(config.airlock).origin) }, { key: "Cache-Control", value: "no-cache" }] });
+    headers.push({ source: "/item-box\\.html", headers: [...common, { key: "Content-Security-Policy", value: itemBoxCsp(framers) }, { key: "Cache-Control", value: "no-cache" }] });
   }
   if (s.world) {
     headers.push({

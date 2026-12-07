@@ -17,8 +17,11 @@ import type { NostrEvent } from "./event.js";
 /** The kind of a person's list of the file hosts they keep their files on (Blossom's user server list, NIP-B7). */
 export const FILE_HOST_LIST_KIND = 10063;
 
-/** The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. */
-export const FILE_HOSTS: readonly string[] = ["https://grove.bitblocks.network/items/"];
+/**
+ * The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. The Grove keeps
+ * them, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the same files.
+ */
+export const FILE_HOSTS: readonly string[] = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
 
 /** The most file hosts taken from one person's list, and the longest a host's address may be. */
 export const FILE_HOST_LIMITS = { list: 6, url: 200 } as const;

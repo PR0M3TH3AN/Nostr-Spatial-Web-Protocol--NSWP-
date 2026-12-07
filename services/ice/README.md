@@ -4,7 +4,8 @@ A small Cloudflare Worker that hands a room's visitors short-lived TURN credenti
 can't reach each other directly still meet. The kit asks it once per room per visit (`iceFrom`), waits at most 3
 seconds, and uses STUN alone where it doesn't answer.
 
-- `GET /` answers `{ iceServers, ttl }`, to pages of bitblocks.network only.
+- `GET /` answers `{ iceServers, ttl }`, to pages of bitportal.network and bitblocks.network only (each site and
+  any of its own, such as `grove.bitportal.network`).
 - Credentials last **1 hour**. The kit asks again before they run out.
 - URLs on port 53 are left out, because browsers block that port.
 - Each address may ask **10 times a minute**.
@@ -25,6 +26,11 @@ visitor (https://developers.cloudflare.com/realtime/turn/).
 - Cloudflare's analytics measure all traffic, which is more than it bills, so the count is on the safe side.
 
 **Deployed 2026-11-25** on the owner's word, at `https://bitblocks-ice.bitunlock.workers.dev/`, with all four secrets in. The kit's `ICE_FROM` names it, and `trials/turn-live.mjs` has two visitors with no direct path meet through it. The commands below are how it was set up, and how it is set up again.
+
+**bitportal.network, 2026-12-07:** pages of bitportal.network are answered too, from the move (the owner, 2026-12-05:
+"bitportal.network is the main one going forward"). Nothing changes on the Worker until it is deployed again, which
+is the owner's, under his Cloudflare login; the secrets stay as they are. From this folder: `npx wrangler deploy`,
+then the two `curl` checks under "Then deploy it" below (one origin of each name).
 
 ## What the owner does, once
 
@@ -67,8 +73,12 @@ Then deploy it:
 npx wrangler deploy
 ```
 
-Check that it answers. Your browser gets `{ "iceServers": [...], "ttl": 3600 }` from a bitblocks.network page,
-and anything else is refused:
+Check that it answers. Your browser gets `{ "iceServers": [...], "ttl": 3600 }` from a bitportal.network or
+bitblocks.network page, and anything else is refused:
+
+```bash
+curl -s -H "Origin: https://bitportal.network" https://bitblocks-ice.<your-subdomain>.workers.dev/
+```
 
 ```bash
 curl -s -H "Origin: https://bitblocks.network" https://bitblocks-ice.<your-subdomain>.workers.dev/

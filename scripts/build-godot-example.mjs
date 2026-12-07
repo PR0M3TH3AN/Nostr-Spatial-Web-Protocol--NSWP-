@@ -58,6 +58,8 @@ cpSync(join(project, "addons", "nswp", "web"), dist, { recursive: true, filter: 
 // announce it, and what its host is to send with each file.
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
+/** The clients that may show it in a frame, as every world here (scripts/build-sites.mjs): its Airlock's and sites.json's `trustedClients`. */
+const framers = [...new Set([new URL(config.airlock).origin, ...(config.trustedClients ?? []).map((a) => new URL(a).origin)])];
 const world = JSON.parse(readFileSync(join(project, "world.json"), "utf8"));
 // Its own lists of the items it takes (protocol/17-items.md, "A world's lists"), as `nswp sign-world` takes them.
 const listed = itemListsIssue(world);
@@ -137,7 +139,7 @@ const csp = [
   "base-uri 'none'",
   "form-action 'none'",
   // It may be shown inside the client it sends its visitors through, and by nobody else (as every reference world).
-  `frame-ancestors 'self' ${new URL(config.airlock).origin}`,
+  `frame-ancestors 'self' ${framers.join(" ")}`,
 ].join("; ");
 writeFileSync(
   join(dist, "vercel.json"),
@@ -155,7 +157,7 @@ writeFileSync(
             { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self), camera=()" },
           ],
         },
-        ...(carries ? [{ source: "/item-box\\.html", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Content-Security-Policy", value: itemBoxCsp(new URL(config.airlock).origin) }] }] : []),
+        ...(carries ? [{ source: "/item-box\\.html", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Content-Security-Policy", value: itemBoxCsp(framers) }] }] : []),
         // Always the latest (protocol/09-what-a-world-owes.md): a browser asks before it uses a copy it kept. The
         // engine is forty megabytes, and a browser that has the latest is told so in a few bytes.
         { source: "/((?!previews/|\\.well-known/nswp\\.json).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },

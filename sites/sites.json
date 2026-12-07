@@ -3,6 +3,7 @@
   "relays": ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"],
   "lobby": "https://portal.bitblocks.network/",
   "airlock": "https://portal.bitblocks.network/go/",
+  "trustedClients": ["https://bitportal.network", "https://www.bitportal.network"],
   "signer": "https://bitlogin.network/",
   "main": { "title": "Cyberspace", "url": "https://portal.bitblocks.network/walk/cyberspace/" },
   "keepsItems": "grove",
