@@ -101,22 +101,30 @@ try {
     const built = await ev(() => window.__nswpTest.state.cathedral);
     check(`${way}: the hall is built (twelve trees, twelve windows, snow)`, built?.trees === 12 && built?.windows === 12 && built?.flakes > 0 && built?.seats === 132, built);
     for (const l of LOOKS) await look(l);
-    // A seat is taken by coming to rest on its cushion, and left by walking on. At a desk and on a phone the view is
-    // lowered by the kit's own crouch; in a headset nothing is, and only the seat is told.
-    await ev(() => (window.__nswpTest.teleport(-1.83, 15.6), window.__nswpTest.face(0, 2)));
-    const sat = await until(() => ev(() => (window.__nswpTest.state.seat >= 0 ? { seat: window.__nswpTest.state.seat, crouch: window.__nswpTest.crouch?.() ?? null } : null)), 6000);
-    // The view is lowered over the frames that follow: waited for, since a slow page draws few of them.
-    const down = await until(async () => { const c = await ev(() => window.__nswpTest.crouch?.() ?? null); return c?.down === true && c.drop > 0.3 ? c : null; }, 12000) ?? (await ev(() => window.__nswpTest.crouch?.() ?? null));
-    // How fast this page draws, for what it is worth: printed, never judged (a scripted Chrome draws without a graphics card).
+    // A pew is the kit's seat (docs/plans/seats.md): a press on it (a click, a tap) walks the visitor to a free place
+    // in it and sits them, facing the stage, the view lower; walking on stands them. In a headset the trigger does the
+    // same, and the kit's own trials/seats-sitting.mjs tries that: here, the press at a desk and on a phone.
     const f0 = await ev(() => window.__nswpTest.framesDrawn());
     await page.waitForTimeout(2000);
+    // How fast this page draws, for what it is worth: printed, never judged (a scripted Chrome draws without a graphics card).
     results[`${way}: frames a second here (not judged)`] = ((await ev(() => window.__nswpTest.framesDrawn())) - f0) / 2;
-    check(`${way}: coming to rest on a cushion takes that seat`, !!sat && sat.seat >= 0, sat);
-    if (way !== "headset") check(`${way}: seated, the view is lowered`, !!down && down.down === true && down.drop > 0.3, down);
-    await look(["11-seated", null, 0, 2]);
-    await ev(() => window.__nswpTest.teleport(0, 12));
-    const up = await until(() => ev(() => window.__nswpTest.state.seat === -1), 6000);
-    check(`${way}: walking on leaves the seat`, !!up, await ev(() => window.__nswpTest.state.seat));
+    const pews = await ev(() => window.__nswpTest.seats?.() ?? []);
+    check(`${way}: the 22 pews are the kit's seats, six places each`, pews.length === 22 && pews.every((s) => s.w === 4 && s.facing === 180), pews.length);
+    if (way !== "headset") {
+      // The front pew on the left of the aisle, from the aisle behind it.
+      const i = pews.findIndex((s) => s.at[0] < 0 && Math.abs(s.at[2] - 15.98) < 0.1);
+      await ev(() => (window.__nswpTest.teleport(-0.6, 18.5), window.__nswpTest.face(30, -10)));
+      await page.waitForTimeout(1500);
+      const at = await ev((i) => window.__nswpTest.screenOf(`seat-${i}`), i);
+      if (at) await (way === "phone" ? page.touchscreen.tap(at[0], at[1]) : page.mouse.click(at[0], at[1]));
+      const sat = await until(() => ev(() => { const g = window.__nswpTest.seating(); return g.place && g.drop >= 0.25 ? g : null; }), 40000) ?? (await ev(() => window.__nswpTest.seating()));
+      results[`${way}: a press on a pew`] = { i, at, sat, where: await ev(() => window.__nswpTest.where()) };
+      check(`${way}: a press on a pew sits the visitor in it, the view lower`, !!sat && sat.place.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
+      await look(["11-seated", null, 0, 2]);
+      await ev(() => window.__nswpTest.teleport(0, 12));
+      const up = await until(() => ev(() => !window.__nswpTest.seating().place), 8000);
+      check(`${way}: walking on stands them up`, !!up, await ev(() => window.__nswpTest.seating()));
+    }
     // The hall's echo: the nave's as its world.json declares it, and the front's once the pews are passed.
     const echo = () => ev(() => { const v = window.__nswpTest.sounds?.room?.reverb; return v ? { decay: v.decay, wet: v.wet, way: v.way } : null; });
     const nave = await echo();

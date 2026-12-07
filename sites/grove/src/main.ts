@@ -54,7 +54,10 @@ void startWorld({
     for (const turn of [65, 125, 180, 235, 295]) {
       const a = (turn * Math.PI) / 180;
       // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
-      kit.solid(addBench(grove.at([hx + Math.sin(a) * 3.6, 0, hz + Math.cos(a) * 3.6], turn + 180), kit.soft).footprint);
+      const bench = addBench(grove.at([hx + Math.sin(a) * 3.6, 0, hz + Math.cos(a) * 3.6], turn + 180), kit.soft);
+      kit.solid(bench.footprint);
+      // And a seat for two, facing the hearth: one press sits a visitor (docs/plans/seats.md).
+      kit.seat(bench.seat, { says: "Sit on the bench" });
     }
     for (const [x, z] of [[-2.4, 3.2], [2.4, 3.2], [-5.4, -6.4], [5.4, -6.4]] as const) {
       addLamp(grove.at([x, 0, z]));
