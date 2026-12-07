@@ -12,13 +12,16 @@ const hash = bytesToHex(sha256(picture));
 /** The far room the stand-in canvas reads: a warm orange, in 0 to 255. */
 const ORANGE = [220, 140, 60];
 let fetched: { url: string; init: RequestInit | undefined }[] = [];
+/** What the stand-in site answers for an address of its own choosing; the Gallery's picture for any other. */
+let given = new Map<string, () => Response>();
 
 beforeEach(() => {
   fetched = [];
+  given = new Map();
   g.location = new URL("https://foundry.example/");
   g.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     fetched.push({ url: String(url), init });
-    return { ok: true, arrayBuffer: async () => picture.slice().buffer } as unknown as Response;
+    return given.get(String(url))?.() ?? new Response(picture.slice());
   });
   g.createImageBitmap = vi.fn(async () => ({ close: () => {} }));
   g.OffscreenCanvas = class {
@@ -68,6 +71,56 @@ describe("a door's light for an engine (doorGlow)", () => {
     doorGlow("not json");
     await settle();
     expect(fetched.map((f) => f.url)).toEqual(["/previews/other.webp"]);
+    expect(await told()).toEqual([]);
+  });
+
+  it("reads a huge file no further than a full picture's limit, and one that says it is too large not at all", async () => {
+    const { PREVIEW_LIMITS } = await import("@nswp/core");
+    const most = PREVIEW_LIMITS.pano.bytes;
+    const CHUNK = 64 * 1024;
+    let sent = 0;
+    let stopped = false;
+    // A file that never ends, as a public name could serve.
+    given.set("/previews/endless.webp", () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull: (c) => {
+            sent += CHUNK;
+            c.enqueue(new Uint8Array(CHUNK));
+          },
+          cancel: () => {
+            stopped = true;
+          },
+        }),
+      ),
+    );
+    let saidSent = 0;
+    let saidStopped = false;
+    given.set("/previews/says-huge.webp", () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull: (c) => {
+            saidSent += CHUNK;
+            c.enqueue(new Uint8Array(CHUNK));
+          },
+          cancel: () => {
+            saidStopped = true;
+          },
+        }),
+        { headers: { "content-length": String(most + 1) } },
+      ),
+    );
+    const { doorGlow } = await import("../src/engine-glow.js");
+    doorGlow(JSON.stringify({ id: "endless", picture: { url: "/previews/endless.webp", sha256: hash } }));
+    doorGlow(JSON.stringify({ id: "says-huge", picture: { url: "/previews/says-huge.webp", sha256: hash } }));
+    for (let i = 0; i < 400 && !(stopped && saidStopped); i++) await new Promise((ok) => setImmediate(ok));
+    expect(stopped).toBe(true);
+    // Past the limit by at most what the stream had already queued.
+    expect(sent).toBeGreaterThan(most);
+    expect(sent).toBeLessThanOrEqual(most + 4 * CHUNK);
+    expect(saidStopped).toBe(true);
+    // Nothing taken but what the stream queued by itself as it was made.
+    expect(saidSent).toBeLessThanOrEqual(CHUNK);
     expect(await told()).toEqual([]);
   });
 

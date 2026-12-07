@@ -70607,6 +70607,32 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/engine-glow.ts
   var DOOR_GLOWS_MOST = 256;
   var glowsAsked = /* @__PURE__ */ new Set();
+  async function glowBytesUpTo(res, most) {
+    const body = res.body;
+    if (Number(res.headers.get("content-length")) > most || !body) {
+      void body?.cancel().catch(() => {
+      });
+      return null;
+    }
+    const reader = body.getReader();
+    const chunks = [];
+    let length = 0;
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > most) {
+        void reader.cancel().catch(() => {
+        });
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let at = 0;
+    for (const c of chunks) bytes.set(c, at), at += c.byteLength;
+    return bytes;
+  }
   var glowEntry = (text2) => {
     try {
       const v2 = typeof text2 === "string" && text2 ? JSON.parse(text2) : text2;
@@ -70627,7 +70653,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       try {
         const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
         if (!res.ok) return;
-        const bytes = new Uint8Array(await res.arrayBuffer());
+        const bytes = await glowBytesUpTo(res, PREVIEW_LIMITS.pano.bytes);
+        if (!bytes) return;
         if (!checkPreviewBytes({ url, type: "pano-soft", sha256: sha2562 }, bytes).ok && !checkPreviewBytes({ url, type: "pano", sha256: sha2562 }, bytes).ok) return;
         if (typeof createImageBitmap !== "function") return;
         const bitmap = await createImageBitmap(new Blob([bytes]));
