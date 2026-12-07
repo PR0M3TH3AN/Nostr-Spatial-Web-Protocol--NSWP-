@@ -32,28 +32,42 @@ export const workFiles = (id: string, site = ARCHIVE): [file: string, url: strin
   ["data.json", `${site}/data/works/${id}/render/data.json`],
 ];
 
-/** The archive's packed JSON, unpacked: tables (`$t`, `c`) to objects, columns (`$c`) to rows, runs (`$r`) to repeats. */
+/**
+ * The archive's packed JSON, unpacked exactly as its own engine does (packages/sdk/assets/music/render/data.js,
+ * `decode`), each form inside any other to any depth: tables (`{"$t": keys, "c": columns}`) to objects, columns
+ * (`{"$c": columns}`) to rows, each as long as its shortest column; running totals (`{"$d": [first, deltas…]}`) to
+ * their values; runs (`{"$r": [value, count, …]}`) to repeats.
+ */
 export function unpack(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(unpack);
-  if (!x || typeof x !== "object") return x;
+  if (x === null || typeof x !== "object") return x;
   const o = x as Record<string, unknown>;
-  const keys = Object.keys(o);
-  if (keys.length === 1 && keys[0] === "$r" && Array.isArray(o.$r)) {
-    const r = o.$r;
+  const rows = (cols: unknown[][]) => (cols.length ? Math.min(...cols.map((c) => c.length)) : 0);
+  const columns = (c: unknown) => (Array.isArray(c) ? c : []).map((col) => {
+    const u = unpack(col);
+    return Array.isArray(u) ? u : [];
+  });
+  if ("$t" in o) {
+    const keys = (Array.isArray(o.$t) ? o.$t : []) as string[];
+    const cols = columns(o.c);
+    return Array.from({ length: rows(cols) }, (_, i) => Object.fromEntries(keys.map((k, j) => [k, cols[j]?.[i]])));
+  }
+  if ("$c" in o) {
+    const cols = columns(o.$c);
+    return Array.from({ length: rows(cols) }, (_, i) => cols.map((c) => c[i]));
+  }
+  if ("$d" in o) {
+    const d = (Array.isArray(o.$d) ? o.$d : []) as number[];
+    let acc = 0;
+    return d.map((v, i) => (acc = i ? acc + v : v));
+  }
+  if ("$r" in o) {
+    const r = (Array.isArray(o.$r) ? o.$r : []) as unknown[];
     const out: unknown[] = [];
-    for (let i = 0; i + 1 < r.length; i += 2) for (let k = 0; k < Number(r[i + 1]); k++) out.push(unpack(r[i]));
+    for (let i = 0; i < r.length; i += 2) for (let k = 0; k < Number(r[i + 1]); k++) out.push(r[i]);
     return out;
   }
-  if (keys.length === 1 && keys[0] === "$c" && Array.isArray(o.$c)) {
-    const cols = (o.$c as unknown[]).map((c) => unpack(c) as unknown[]);
-    return (cols[0] ?? []).map((_, i) => cols.map((c) => c[i]));
-  }
-  if (keys.length === 2 && "$t" in o && "c" in o && Array.isArray(o.$t)) {
-    const names = o.$t as string[];
-    const cols = (o.c as unknown[]).map((c) => unpack(c) as unknown[]);
-    return (cols[0] ?? []).map((_, i) => Object.fromEntries(names.map((n, k) => [n, cols[k]![i]])));
-  }
-  return Object.fromEntries(keys.map((k) => [k, unpack(o[k])]));
+  return Object.fromEntries(Object.keys(o).map((k) => [k, unpack(o[k])]));
 }
 
 interface SiteSyllable {
@@ -73,10 +87,10 @@ const round = (x: number) => Math.round(x * 1e4) / 1e4;
  */
 export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: unknown, dataIn: unknown): Performance {
   const work = (workIn ?? {}) as { id?: string; title?: string; composer?: { name?: string }; sources?: { role: string; title: string; license: string }[] };
-  const tl = (timelineIn ?? {}) as { beats_per_bar?: number; bar_starts?: number[]; tempo?: [number, number, number][]; total_seconds?: number };
+  const tl = (timelineIn ?? {}) as { beats_per_bar?: number | null; bar_starts?: number[]; bar_beats?: number[]; bar_durations?: number[]; tempo?: [number, number, number][]; total_seconds?: number };
   const render = (renderIn ?? {}) as { choir?: { parts: { id: string; label: string; singers: { id: string }[] }[] }; orchestra?: { parts: { id: string; label: string; instruments: string[] }[] } };
   const data = unpack(dataIn) as {
-    singers?: Record<string, { shared: { syllables: SiteSyllable[] }; own: Record<string, { notes: [number, number][]; seed?: number }> }>;
+    singers?: Record<string, { keys?: string[]; shared: Record<string, unknown>; own: Record<string, Record<string, unknown>> }>;
     choir?: { parts?: Record<string, { label: string }> };
     curves?: { ref?: number; curves?: Record<string, [number, number][]> };
     events?: { sample_rate?: number; parts?: { id: string; events: [number, number, number, number, number][] }[] };
@@ -91,15 +105,21 @@ export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: un
   for (const p of render.choir?.parts ?? []) {
     const site = data.singers?.[p.id];
     if (!site) continue;
+    // A singer's field is its part's where the part shares it, else its own (the engine's `decodeSingers`).
+    const field = <T>(id: string, k: string): T | undefined => (k in (site.shared ?? {}) ? site.shared[k] : site.own?.[id]?.[k]) as T | undefined;
     const performers: PerformancePerformer[] = p.singers.map((s) => {
       const notes: PerformanceNote[] = [];
       let t = 0;
-      for (const [midi, len] of site.own[s.id]?.notes ?? []) {
-        if (midi > 0) notes.push([round(t), round(len), midi]);
+      for (const [midi, len] of field<[number, number][]>(s.id, "notes") ?? []) {
+        // Its start and length each to a tenth of a millisecond, never ending past where the next note starts: rounded
+        // apart, 6.25 + 0.15625 ended at 6.4063 and the next began at 6.4062 (Messiah No. 7, and five others).
+        const start = round(t);
+        const end = round(t + len);
+        if (midi > 0) notes.push([start, start + round(len) > end ? round(end - start) : round(len), midi]);
         t += len;
       }
-      const seed = site.own[s.id]?.seed;
-      return { id: s.id, notes, syllables: syllablesOver(notes, site.shared.syllables), ...(seed !== undefined ? { seed } : {}) };
+      const seed = field<number>(s.id, "seed");
+      return { id: s.id, notes, syllables: syllablesOver(notes, field<SiteSyllable[]>(s.id, "syllables") ?? []), ...(seed !== undefined ? { seed } : {}) };
     });
     const dynamics = curveFor(p.label);
     parts.push({ id: p.id, label: p.label, kind: "singer", sound: p.label.toLowerCase(), performers, ...(dynamics ? { dynamics } : {}) });
@@ -113,9 +133,29 @@ export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: un
     format: PERFORMANCE_FORMAT,
     work: { id: work.id ?? "", title: work.title ?? "", composer: work.composer?.name ?? "", credits: (work.sources ?? []).map((s) => ({ role: s.role, title: s.title, license: s.license })) },
     seconds: tl.total_seconds ?? 0,
-    timeline: { beatsPerBar: tl.beats_per_bar ?? 0, barStarts: tl.bar_starts ?? [], tempo: tl.tempo ?? [] },
+    timeline: timelineOf(tl),
     parts,
   };
+}
+
+/**
+ * The archive's timeline as a performance's. A metered work's as it always was. One with no fixed bar length ("M:none",
+ * `beats_per_bar` null): the archive's `bar_beats` is the beat each bar begins on (0, 2, 6, 12 … for the Rose), so each
+ * bar's beats are the next bar's less its own, the last's to `total_beats`. Its bars' starts as given, else summed from
+ * their lengths in seconds (`bar_durations`) from the work's second 0.
+ */
+export function timelineOf(tl: { beats_per_bar?: number | null; bar_starts?: number[]; bar_beats?: number[]; bar_durations?: number[]; total_beats?: number; tempo?: [number, number, number][] }): Performance["timeline"] {
+  const tempo = tl.tempo ?? [];
+  if (typeof tl.beats_per_bar === "number" || !Array.isArray(tl.bar_beats)) return { beatsPerBar: tl.beats_per_bar ?? 0, barStarts: tl.bar_starts ?? [], tempo };
+  const begins = tl.bar_beats;
+  const barBeats = begins.map((b, i) => round((begins[i + 1] ?? tl.total_beats ?? Number.NaN) - b));
+  let at = 0;
+  const barStarts = tl.bar_starts ?? (tl.bar_durations ?? []).map((d) => {
+    const start = round(at);
+    at += d;
+    return start;
+  });
+  return { beatsPerBar: null, barStarts, barBeats, tempo };
 }
 
 function syllablesOver(notes: readonly PerformanceNote[], syl: readonly SiteSyllable[]): PerformanceSyllable[] {

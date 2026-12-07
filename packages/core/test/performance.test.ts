@@ -29,3 +29,17 @@ describe("performances, as the vectors say", () => {
     });
   }
 });
+
+describe("a timeline with no fixed bar length", () => {
+  it("reads each bar's own beats, its beats to a bar null", () => {
+    const r = parsePerformance({
+      format: PERFORMANCE_FORMAT,
+      work: { id: "a-rose", title: "", composer: "", credits: [] },
+      seconds: 6,
+      timeline: { beatsPerBar: null, barStarts: [0, 1.8, 4.5], barBeats: [2, 3, 1.5], tempo: [[0, 0, 0.9]] },
+      parts: [{ id: "S", label: "Soprano", kind: "singer", sound: "soprano", performers: [{ id: "S1", notes: [[0, 1.8, 67]], syllables: [] }] }],
+    });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (r.ok) expect(r.value.timeline).toEqual({ beatsPerBar: null, barStarts: [0, 1.8, 4.5], barBeats: [2, 3, 1.5], tempo: [[0, 0, 0.9]] });
+  });
+});

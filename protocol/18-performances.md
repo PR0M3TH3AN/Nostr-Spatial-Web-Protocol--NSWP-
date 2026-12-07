@@ -33,8 +33,16 @@ All of it is optional. A world with no performances owes nothing here.
 | `format` | `"nswp-performance/0.1"`. The playground's first files say `"nswp-agents/performance/0.1"`: read as this, with a warning to rename it |
 | `work` | `id` (its name where it came from), `title`, `composer`, and `credits`: each source it was made from, with its `role`, `title` and `license` |
 | `seconds` | How long it lasts: more than 0, under four hours |
-| `timeline` | Where the beats fall: `beatsPerBar`; `barStarts`, when each bar starts; `tempo`, a list of `[beat, second, secondsPerBeat]`, each in force from its beat on |
+| `timeline` | Where the beats fall: `beatsPerBar`; `barStarts`, when each bar starts; `barBeats`, the beats in each bar, one to each start (optional where every bar has `beatsPerBar`); `tempo`, a list of `[beat, second, secondsPerBeat]`, each in force from its beat on |
 | `parts` | At least one part (below) |
+
+A work with no fixed bar length (plainchant, a free recitative; "M:none" in its score) says `"beatsPerBar": null`
+and gives each bar's own beats in `barBeats`, its bars as long as they are: "Lo, How a Rose E'er Blooming" has 75,
+over 262.5 s. A metered work may give `barBeats` too, for a bar not as long as the rest (a pickup's one beat).
+Everything that moves by the bars (where a performer is in its bar, the beat it sways on, a conductor's beat) counts
+each bar's own beats where they are given, and `beatsPerBar` where not; words on screen and a jukebox's beginnings go
+by seconds, so they are the same either way. A timeline with no bars' starts at all is counted in bars of `beatsPerBar` from its
+tempo's own beats.
 
 ### A part
 
@@ -76,7 +84,7 @@ performed:
 | `performance_not_object` | Not a JSON object |
 | `format_unknown` | Not this format |
 | `seconds_invalid` | No length, or one past four hours |
-| `timeline_invalid` | No beats per bar, or no tempo |
+| `timeline_invalid` | No tempo; or neither beats to a bar nor each bar's beats; or `barBeats` not one to each bar, more than 0 each |
 | `parts_missing` | No parts |
 | `part_id_missing`, `part_kind_invalid` | A part with no id, or of neither kind |
 | `performer_id_duplicate` | A performer's id twice in the work |
@@ -221,7 +229,9 @@ world's own site, at `music/kit/`, and only by a world whose world.json names mu
 works it performs, at its top level; not part of its announcement): the archive's own render
 library, the Chimera notes engine and FluidSynth, each with its licence beside it and a provenance file of each one's
 source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
-`nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world.
+`nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world. It
+reads the archive's packed files exactly as the archive's own engine does (`decode` in its `data.js`): tables,
+columns, running totals and runs, each inside any other to any depth; every work in its catalog reads this way.
 
 The engines are WebAssembly. A world that makes its parts on the device turns WebAssembly on for its own pages, one
 line in its world.json beside `world`: `"webassembly": true` (`'wasm-unsafe-eval'` in its `script-src`, and nothing
