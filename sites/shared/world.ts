@@ -15,9 +15,9 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type Performer } from "nswp-sdk/music";
-import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN } from "@nswp/core";
-import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
+import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -182,6 +182,11 @@ export interface WorldConfig {
    */
   acoustics?: unknown;
   /** False where this world wants no music shared between visitors. Each still hears their own. */
+  /**
+   * The light this world's own doors give off: `"picture"`, the default, each door's own picture's colour, lifted
+   * (`doorGlowOf`, docs/plans/door-glow-from-its-picture.md); `"accent"`, this world's colour for every door's light.
+   */
+  doorGlow?: "picture" | "accent";
   sharedMusic?: boolean;
   /**
    * The boards this world keeps score on, if it keeps score at all (protocol/15-scores.md). Optional: left out,
@@ -379,7 +384,7 @@ type TestHooks = {
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
   /** Stand a hall of doors (`kit.useHall`) at a spot, fed these pages. */
-  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null; sharpen?: "near" | "never"; waterMost?: number }) => boolean;
+  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null; sharpen?: "near" | "never"; waterMost?: number; glow?: "picture" | "accent" }) => boolean;
   /** A trial's: the hall it stood starts over (`again()`), fed these pages from now. */
   hallAgain?: (pages: HallPage[]) => void;
   /** The hall stood, and its standing doorways. */
@@ -899,6 +904,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           const texture = await decodePanorama(bytes);
           // On a surface of water, still where the visitor turned Motion off.
           entry.window = gate.showThrough(texture, { motion: () => controls.theme.motion });
+          // Its light in its own picture's colour (docs/plans/door-glow-from-its-picture.md), unless the world keeps its own.
+          const average = cfg.doorGlow === "accent" ? null : pictureAverage(texture.image as CanvasImageSource);
+          const glow = average ? doorGlowOf(average) : null;
+          if (glow) gate.setGlow(glow, { fade: controls.theme.motion ? DOOR_GLOW_FADE_S : 0 });
           state.previews = ((state.previews as number | undefined) ?? 0) + 1;
         } catch {
           /* the doorway keeps its field of light */
@@ -2059,6 +2068,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       ...(o.arriving ? { arriving: true } : {}),
       ...(o.sharpen ? { sharpen: o.sharpen } : {}),
       ...(o.waterMost !== undefined ? { waterMost: o.waterMost } : {}),
+      ...(o.glow ? { glow: o.glow } : {}),
       // The trial's words over an empty hall's end (null: none), and the kit's once a door stands.
       ...(o.endWords !== undefined ? { endWords: (n: number) => (n === 0 ? o.endWords : undefined) } : {}),
     });
@@ -2075,7 +2085,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       standing: hall.gates().map((gt) => {
         const at = gt.group.getWorldPosition(new THREE.Vector3());
         const mid = gt.target.getWorldPosition(new THREE.Vector3()).project(camera);
-        return { label: hall.doorOf(gt)?.label ?? "", at: at.toArray().map((n) => Math.round(n * 100) / 100), screen: mid.z > 1 ? null : [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+        return { label: hall.doorOf(gt)?.label ?? "", glow: gt.glowColor, at: at.toArray().map((n) => Math.round(n * 100) / 100), screen: mid.z > 1 ? null : [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
       }),
     });
     return true;

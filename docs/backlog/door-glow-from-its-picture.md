@@ -7,7 +7,13 @@
 - **Who:** the NSWP builder (the kit, so every world and every engine has
   it); BitPortal (Cyberspace's hall and the room take it from the kit).
 - **State:** briefed 2026-12-03. A design first, with pictures for the
-  owner, before it is built everywhere.
+  owner, before it is built everywhere. Asked again 2026-12-05 ("can the glow
+  of light from the doors be colored by the average sample of the 360
+  image?"). **Built in the kit, 2026-12-05** (the PR that marks this): a
+  hall's doors and our worlds' own doors, from each door's soft picture
+  (`doorGlowOf`, `pictureAverage`, `PortalGate.setGlow`). Owed: the engine
+  script and Godot carrying `glow` (game-worlds-kit-gaps, item 8), the
+  template's page, and BitPortal's room and Cyberspace with the kit release.
 
 ## Wanted
 
