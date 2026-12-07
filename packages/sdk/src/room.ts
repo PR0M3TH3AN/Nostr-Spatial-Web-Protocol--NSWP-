@@ -246,6 +246,8 @@ interface Events {
   proofs: (member: Member, proofs: readonly string[]) => void;
   /** A member said something of an item in play (protocol/17-items.md): a thing sent out, a hit, a sound, their state. */
   play: (member: Member, said: string) => void;
+  /** A member said something of the room's jukebox (`juke:`, NSWP-18, "A jukebox"): their ask, or what plays. */
+  juke: (member: Member, said: string) => void;
   audio: (member: Member, stream: MediaStream) => void;
   /** A member started or stopped offering their screen. */
   screen: (member: Member, on: boolean) => void;
@@ -324,6 +326,8 @@ interface Peer {
   words: ChatGate;
   /** How much this member may say of items in play: a burst, and then so many a second. */
   plays: { take(nowMs: number): boolean };
+  /** How much this member may say of the jukebox: a few, and then one a second. */
+  jukes: { take(nowMs: number): boolean };
   /** When their pass stops, in seconds. */
   passUntil?: number;
   pose?: RTCDataChannel;
@@ -339,6 +343,9 @@ interface Peer {
 /** What may be said of an item in play, and how much of it one member may say. */
 const PLAY_WORD = /^(shot|hit|did|st|tint):/;
 const PLAY_SAID = { burst: 40, perSecond: 30 } as const;
+/** What may be said of the room's jukebox (NSWP-18, "A jukebox"), and how much of it one member may say. */
+const JUKE_WORD = /^juke:(here|now):/;
+export const JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 } as const;
 
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 /**
@@ -501,6 +508,7 @@ export class RoomSession {
     face: new Set(),
     proofs: new Set(),
     play: new Set(),
+    juke: new Set(),
     screen: new Set(),
     video: new Set(),
     tune: new Set(),
@@ -869,6 +877,7 @@ export class RoomSession {
       refused: 0,
       words: createChatGate(),
       plays: createRate(PLAY_SAID.burst, PLAY_SAID.perSecond),
+      jukes: createRate(JUKE_SAID.burst, JUKE_SAID.perSecond),
       open: false,
       lastSeen: Date.now(),
       startedAt: Date.now(),
@@ -1038,6 +1047,10 @@ export class RoomSession {
           // Something of an item in play. Passed on as it was said: whoever draws the room reads it, and reads it
           // strictly. No more than so many from one member, whatever their client does.
           if (peer.plays.take(Date.now())) this.emit("play", peer.member, e.data);
+        }
+        else if (JUKE_WORD.test(e.data)) {
+          // Of the room's jukebox: an ask, or what plays. Read strictly by whoever runs one; a few from each member.
+          if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
         }
         else if (e.data.startsWith("say:")) {
           // A few words to the room. Each is sent several times; the first is taken, and no more than a few in a while.
@@ -1695,6 +1708,22 @@ export class RoomSession {
     // The channel doesn't try again, and a dart nobody else heard of can't reach them. So everything but a sound or
     // an animation (which would be heard twice) is said a second time a moment later; a reader takes the first.
     if (!said.startsWith("did:")) setTimeout(() => !this.closed && this.tellAll(said), 90);
+  }
+
+  /**
+   * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
+   * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+   */
+  tellJuke(said: string, to?: string): void {
+    if (this.closed || typeof said !== "string" || said.length > JUKE_SAID.longest || !JUKE_WORD.test(said)) return;
+    const who = to ? (peer: Peer) => peer.member.pubkey === to : undefined;
+    this.tellAll(said, who);
+    setTimeout(() => !this.closed && this.tellAll(said, who), 90);
+  }
+
+  /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
+  get joinedSince(): number {
+    return this.joinedAt;
   }
 
   setRecording(on: boolean): void {
