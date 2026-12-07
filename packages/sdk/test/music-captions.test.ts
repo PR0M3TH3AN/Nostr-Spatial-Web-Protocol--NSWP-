@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Captions, captionAt, captionedPerformer, captionLines, captionStrength, LEAD_IN, LINGER, type Performance, type Syllable } from "../src/music.js";
+import { ACOUSTICS, CAPTION_GONE_DB, Captions, captionAt, captionedPerformer, captionLines, captionStrength, captionStrengthOfLevel, LEAD_IN, levelAt, LINGER, type Performance, type Syllable } from "../src/music.js";
 
 /**
  * The words being sung (NSWP-18, "The words on screen"), from a performance made here by hand: the first two lines of
@@ -74,6 +74,26 @@ describe("the words being sung (nswp-sdk/music, NSWP-18)", () => {
     expect(captionStrength(17)).toBeLessThan(0.8);
     expect(captionStrength(24)).toBe(0);
     for (let d = 10; d < 24; d += 0.5) expect(captionStrength(d + 0.5)).toBeLessThanOrEqual(captionStrength(d));
+  });
+});
+
+describe("the words follow the sound (the owner: \"visible anywhere the music is heard and fade out with the sound\")", () => {
+  it("full wherever the voices are heard well (−12 dB, the room's heardTo), fading on their decibels, gone 36 dB down", () => {
+    expect(captionStrengthOfLevel(1)).toBe(1);
+    expect(captionStrengthOfLevel(10 ** (-12 / 20))).toBe(1);
+    expect(captionStrengthOfLevel(10 ** (-24 / 20))).toBeCloseTo(0.5, 5);
+    expect(captionStrengthOfLevel(10 ** (CAPTION_GONE_DB / 20))).toBe(0);
+    expect(captionStrengthOfLevel(0)).toBe(0);
+    for (let db = -12; db > -36; db -= 0.5) expect(captionStrengthOfLevel(10 ** ((db - 0.5) / 20))).toBeLessThanOrEqual(captionStrengthOfLevel(10 ** (db / 20)));
+  });
+  it("by the room's own fall-off: the back of a cathedral's nave, its echo on (heardTo 160 m), sees every word", () => {
+    const nave = { ...ACOUSTICS.cathedral, heardTo: 160 };
+    for (const d of [10, 40, 80, 120, 160]) expect(captionStrengthOfLevel(levelAt(nave, d))).toBe(1);
+    // Where the old rule had them gone (24 m), the voices are heard well, in the open too: the words are there.
+    expect(captionStrength(24)).toBe(0);
+    expect(captionStrengthOfLevel(levelAt(ACOUSTICS.open, 24))).toBe(1);
+    // Never a shorter range than the sound: where the voices are still above the floor, so are the words.
+    for (let d = 2; d < 600; d += 7) if (20 * Math.log10(levelAt(ACOUSTICS.open, d)) > CAPTION_GONE_DB) expect(captionStrengthOfLevel(levelAt(ACOUSTICS.open, d))).toBeGreaterThan(0);
   });
 });
 

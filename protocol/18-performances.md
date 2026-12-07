@@ -159,7 +159,13 @@ before it begins and stays a moment after. Words already sung are bright, the wo
 go by, and words to come are dimmer. A line is a phrase (`phraseEnd`), and in a hymn every part sings the same words,
 so the first singing part's are shown unless a world names another.
 
-- **As strong as the visitor is near.** Full within 10 metres of the stage, fading out by 24, gone further off.
+- **Wherever the music is heard, fading out with it.** The words follow the voices' own level where the visitor is,
+  by the same fall-off their voices have in the room, the echo's longer reach included: full wherever the singers are
+  heard well (within the room's `heardTo`, their level −12 dB or more), fading on the same decibel scale as they fall,
+  and gone only where they are 36 dB down. So the back of a cathedral's nave, where the choir is heard, sees every
+  word; in open air (heard well to 25 m) they fade out over a few hundred metres, as the voices do. Never a shorter
+  range than the sound. (Before, they were full within 10 m and gone by 24 m, while the choir was still heard at the
+  back: the owner, 2026-12-07.)
 - **In a headset too.** No page is seen over the world there, so the same line is drawn in the scene: low in the
   view, a little way ahead, following the head gently, behind anything nearer such as the visitor's console.
 - **A screen reader** hears each line once, as it comes up, not every syllable.
