@@ -37,6 +37,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
+  now sings within seconds.
 - **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
   rebuilt with it), with a laptop in the same room.
 - **36. "Your look" in your room, in your Quest** (two minutes; live since kit 0.124.0): the card shows no small
@@ -1013,10 +1015,10 @@ are water at once with the full pictures fading up as before.
 ## 51. The choir in the Cathedral (ten minutes; live since kit 0.136.0)
 
 Your ask: "let me know when the choir is in game in the cathedral". Twelve singers on the Cathedral's stage sing the
-Doxology by the clock, everyone in the hall hearing the same bar, then 25 s of quiet, again. Each singer starts on a
-stand-in voice and turns to its own as its part is made on your device (about a minute each on this laptop, two at a
-time; a whole chord sounds after about two minutes). Parts are kept, so a return visit sings with every voice its own.
-Nobody has heard it by ear yet.
+Doxology by the clock, everyone in the hall hearing the same bar, then 25 s of quiet, again. **Since kit 0.139.0
+the singers' parts are made ahead and served by the hall**: on this laptop one voice of each part sang 2.8 s after the
+press (2.5 s on a made-up phone), all twelve by 3.4 s, where before a whole chord took about two minutes. Parts are
+kept, so a return visit sings at once. Nobody has heard it by ear yet, or on a real iPhone.
 
 - **At a desk first,** then in your Quest: open https://cathedral.bitblocks.network/ (or its door in Cyberspace) and
   walk to the front. Leave it a few minutes the first time.
@@ -1024,7 +1026,8 @@ Nobody has heard it by ear yet.
   while they sing; the five-second ring of the hall on the voices; the board by the stage saying what is on and how
   many voices are their own.
 - **Also:** your dart blaster can't be taken out here ("Nothing carried is drawn or works in this place").
-- **Say back:** how it sounds, how long until it sounded like a choir, and anything wrong.
+- **Say back:** how it sounds, how many seconds until it sounded like a choir (at a desk, on your phone, in your
+  Quest), and anything wrong.
 
 ## 52. Sitting on a bench (three minutes; live since kit 0.136.0)
 
@@ -1035,3 +1038,20 @@ round its end. At a desk or on a phone the view lowers; in a headset it doesn't.
   in the same room, does it see you seated on the bench, not floating?
 - **Then** stand up ("Stand up" leads the bar, or just walk off).
 - **Say back:** the view, how others see you, and anything awkward about getting on or off.
+
+## 53. The Cathedral's jukebox, and the words as far as the sound (ten minutes; live since kit 0.139.0)
+
+Your asks: "a jukebox kinda system where users can call up what they want to play next. If no one chooses it can pick
+on its own", and the lyrics "visible anywhere the music is heard and fade out with the sound". In the Cathedral a board
+over the orchestra's ground says what plays now and next, and the menu has **Ask for the next piece**. Everyone in the
+room hears the same piece begin together. The words now follow the voices: full as far back as they are heard well (in
+the Cathedral, the whole nave), fading as they fade. For now its only piece is the Doxology, until you choose the
+carols and the Messiah. The board is small from the back for now; a larger one comes with the next kit.
+
+- **At a desk, then in your Quest:** open https://cathedral.bitblocks.network/, walk to the back pews while it sings,
+  and watch the words. Then open the menu, **Ask for the next piece**, and ask.
+- **With a second device in the same room:** does it see your ask on the board, and do both begin the next piece at
+  the same moment?
+- **Say back:** whether the words stayed while you could hear the singing and faded with it; whether the board and the
+  menu row were clear; whether the two devices were together.
+
