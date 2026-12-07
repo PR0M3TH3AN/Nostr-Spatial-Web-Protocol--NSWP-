@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type Performer } from "nswp-sdk/music";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
-import { addBench, createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
@@ -87,6 +87,15 @@ export interface WorldKit {
   sign(heading: string, text: string, at: V3, width?: number): THREE.Sprite;
   /** A soft glow, for round anything that gives off light. */
   halo(at: V3, size?: number): THREE.Sprite;
+  /**
+   * Glowing walls where the place ends (nswp-sdk/home `createGlowWalls`): `segments` from one point on the floor to
+   * another, `runs` for a corridor's two sides, with `color`, `height`, `density` and `motes`. A wall of light rising
+   * from a line on the floor and fading to nothing, with traces running in lanes along it; light only (never pointed
+   * at, pressed or stood on: what is solid is `kit.solid`), tinting what is seen through it, never covering it. Added
+   * to the scene and kept in time here, standing still for a visitor with Motion off. For a hall of doors, its own
+   * `walls: true`.
+   */
+  glowWalls(options: Omit<GlowWallsOptions, "motion">): GlowWalls;
   /** Leave a note for tests: it shows up in `__nswpTest.state`. */
   note(key: string, value: unknown): void;
   /**
@@ -391,7 +400,7 @@ type TestHooks = {
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
   screenOf?: (name: string) => number[] | null;
   /** Stand a hall of doors (`kit.useHall`) at a spot, fed these pages. */
-  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null; sharpen?: "near" | "never"; waterMost?: number; glow?: "picture" | "accent" }) => boolean;
+  standHall?: (o: { at: [number, number]; heading?: number; pages: HallPage[]; look?: "plain" | "neon"; section?: string; arriving?: boolean; endWords?: string | null; sharpen?: "near" | "never"; waterMost?: number; glow?: "picture" | "accent"; walls?: boolean }) => boolean;
   /** A trial's: the hall it stood starts over (`again()`), fed these pages from now. */
   hallAgain?: (pages: HallPage[]) => void;
   /** The hall stood, and its standing doorways. */
@@ -819,6 +828,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     };
   };
   const soft = builder.tone.clone().lerp(accent, 0.03);
+  // The world's glowing walls (`kit.glowWalls`), kept in time each frame.
+  const glowWalls = new Set<GlowWalls>();
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   const kit: WorldKit = {
@@ -855,6 +866,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sprite.position.set(...at);
       scene.add(sprite);
       return sprite;
+    },
+    glowWalls(options) {
+      const made = createGlowWalls({ ...options, motion: () => controls.theme.motion });
+      scene.add(made.group);
+      glowWalls.add(made);
+      const dispose = made.dispose;
+      made.dispose = () => {
+        glowWalls.delete(made);
+        dispose();
+      };
+      return made;
     },
     halo(at, size = 1.5) {
       const halo = createHalo(accent, size);
@@ -2092,6 +2114,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       ...(o.sharpen ? { sharpen: o.sharpen } : {}),
       ...(o.waterMost !== undefined ? { waterMost: o.waterMost } : {}),
       ...(o.glow ? { glow: o.glow } : {}),
+      ...(o.walls ? { walls: true } : {}),
       // The trial's words over an empty hall's end (null: none), and the kit's once a door stands.
       ...(o.endWords !== undefined ? { endWords: (n: number) => (n === 0 ? o.endWords : undefined) } : {}),
     });
@@ -2319,6 +2342,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("the place", () => {
       environment.update(t);
       for (const a of alloys) a.tick(t);
+      for (const w of glowWalls) w.update(dt);
       for (const docent of docents) docent.step(dt);
     });
     guard("the world's own update", () => {
