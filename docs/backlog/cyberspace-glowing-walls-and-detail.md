@@ -8,7 +8,7 @@
   kit afterwards, as the doors did.
 - **State:** live in Cyberspace (BitPortal 391, 2026-12-05). Seeing it, the owner said, word for word: "Keep the tint"
   (a wall seen at an angle tints the far doors, never covers them). The kit's own `createGlowWalls` is built
-  (2026-12-07, below): BitPortal takes it from the kit next and drops its own.
+  (2026-12-07, below), and in the template (its PR 235): BitPortal takes it from the kit next and drops its own.
 
 ## What it is, from the visitor's side
 
@@ -41,5 +41,6 @@ times a second), and a run may be closed. A door hall's `walls: true` (or `{ col
 its own, `HALL_WALL_X` out, from its origin to `HALL_WALLS_PAST_END` past its end arch, following it; `info().walls`.
 Our worlds' page: `kit.glowWalls(options)`. Light only (nothing a ray finds, drawn added); still under reduced motion,
 the glow kept. Cyberspace's crossing pool is not part of it (a world's own detail). docs/controls-kit.md, "Glowing
-walls". trials/glow-walls.mjs measures a hall with and without them on a phone-sized view. Still to come: the
-template's `ctx.glowWalls`, with its catch-up.
+walls". trials/glow-walls.mjs measures a hall with and without them on a phone-sized view. In the template since
+its PR 235 (2026-12-07): `ctx.glowWalls(options)`, kept in time by its plumbing, and a hall's `walls: true` with the
+kit it vendors. Still to come: BitPortal takes the kit's walls and drops its own.

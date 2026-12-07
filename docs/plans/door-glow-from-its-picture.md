@@ -6,7 +6,8 @@ of its full one (the soft one is already small and already there; every hall doo
 stronger glow (picture 3, 1.8 ×) is the kit's default since 2026-12-07, the owner's choice ("Make it stronger"):
 `DOOR_GLOW_STRENGTH`, for every door's light. Other engines since 2026-12-07 (engine version 27): the script's
 `NSWP.doorGlow` and its `glow` event, and Godot's `NswpGate` taking it (`docs/backlog/game-worlds-kit-gaps.md`, item 8).
-Owed: `doorGlow` in the template.
+In the template: world.json's `doorGlow` (`"picture"` or `"accent"`) and its hall doors' `setGlow` were already
+there; the stronger glow came with the kit it vendors in its PR 235 (2026-12-07).
 **Written by:** the NSWP builder, 2026-12-03.
 **Pictures:** made with the kit's own doors, its environment and real 360° pictures from `sites/previews/`, on a scratch
 page. They are sent to the owner by the orchestrator, not committed (see "The pictures", below).
