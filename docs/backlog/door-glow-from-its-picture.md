@@ -14,6 +14,8 @@
   (`doorGlowOf`, `pictureAverage`, `PortalGate.setGlow`). Owed: the engine
   script and Godot carrying `glow` (game-worlds-kit-gaps, item 8), the
   template's page, and BitPortal's room and Cyberspace with the kit release.
+  **Stronger, 2026-12-07:** the owner, "Make it stronger": the design's
+  1.8 × is the kit's default (`DOOR_GLOW_STRENGTH`), for every door's light.
 
 ## Wanted
 
