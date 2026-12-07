@@ -59,6 +59,7 @@ It contacts the relays and each linked world's own server from this machine, so 
 - A door given as a plain https address has no picture to fetch.
 - A world that announced no picture keeps a field of light in its doorway. That is not a fault.
 - `npm run check` says, with a `!`, when a door in `home.json` has no picture.
+- Each door's light is its picture's colour once the picture has come. `doorGlow` set to `"accent"` in `world.json` lights every door in the home's own colour instead. It is the owner's choice.
 
 ## Announcing a world made from the template
 
@@ -107,6 +108,19 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
 10. **You:** run step 7 again. It ends with `Verified world.` when the site's own file vouches for the key that announced it.
 
 After any later change to `world.json` or `home.json`: sign, check, upload and announce again. That includes its rule for items and its own lists of items (`items_only`, `items_refused`, from the kit release after 0.114.0), which the announcement carries so that a door says "Only some items here" before anyone goes in. After a new picture too, because the picture's hash is part of the announcement.
+
+## Moving a world to a new address
+
+A browser keeps what a world stores by its address, so at a new address a returning visitor would start with nothing. The template carries it over once, in the visitor's own browser.
+
+1. **HUMAN: the new address, and keeping the old one.** The owner chooses the new address, and the host must keep serving the same `dist/` at the old address too. The old address must not redirect at the host: the hand-over runs in the old address's own page. Do not change the host's settings yourself.
+2. **You:** set `url` in `world.json` to the new address, and set `moved` to the old one: its `from` is a list of the old addresses, each an https site. Then build and check.
+3. **You, then HUMAN:** sign and announce again (steps 5 to 10 above), because the announcement carries the address.
+
+What a visitor sees:
+- The first time they open the old address, three quick blank loads, then the world at the new address with their settings, saves and the world's own things.
+- After that, the old address only sends them on, with the rest of the address kept.
+- Their own music and pictures stay with the old address: the new one says so once, and they choose them again.
 
 ## Getting listed
 

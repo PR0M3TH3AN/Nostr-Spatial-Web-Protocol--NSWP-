@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The kit's plugin: sitting, a door's light, and moving a world** (`plugins/bitportal-kit/`): write-a-scene says a seat said with `ctx.seat` can be sat on, with its own words, `onSit` and `onStand`, and never to seat anyone yourself (the template's catch-up, its PR 231). doors-and-announcing says each door's light is its picture's colour unless `doorGlow` is "accent", and how to move a world to a new address with world.json's `moved` (core carry.ts, NSWP 1262; the template's names-and-carry PR): the owner keeps the old address serving, never redirecting, and the world is signed and announced again.
+
 ## 0.138.0
 
 - **The kit's plugin, cut for kit 0.138.0** (`plugins/bitportal-kit/`, version 0.138.0): nothing in it changed since kit 0.137.0, so there is nothing new to publish.
