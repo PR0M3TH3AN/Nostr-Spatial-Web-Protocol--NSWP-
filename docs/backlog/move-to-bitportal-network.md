@@ -40,3 +40,12 @@ To the orchestrator's question ("Shall bitportal.network itself be the portal, w
 - The orchestrator attached bitportal.network, www.bitportal.network and every world's `<name>.bitportal.network` to
   its Vercel project, each sending visitors on (307) to its old name for now, so nobody lands on a new origin empty
   before the hand-over is built. BitPortal's plan flips them at its switch step.
+
+## Settled with the owner (2026-12-05)
+
+BitPortal's design note (its PR 395) found that rooms are found by their world's address, so old and new addresses
+serving in full would split every room in two; and that a guest lives in BitLogin's frame per top site. Put to him:
+the old addresses hand over once and send on (recommended), or both in full, apart. His answer, word for word: "well if
+we need to get rid of the old domains that is fine. bitportal.network is the main one going forward". So: the old
+addresses hand a visitor's things over once and then send on, with path, query and fragment kept; they may be retired
+later. A guest stays at the old address until BitLogin's carry exists (the note's recommendation, not overruled).

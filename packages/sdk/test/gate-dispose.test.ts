@@ -179,3 +179,23 @@ describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12
     expect(drawnForOne).toBeGreaterThan(1);
   });
 });
+
+describe("a doorway's light in its own picture's colour (docs/plans/door-glow-from-its-picture.md)", () => {
+  it("eases its light to the colour it is given, keeps its frame's own, and goes back on null; at once with no fade", async () => {
+    const { createPortalGate, DOOR_GLOW_FADE_S } = await import("../src/home.js");
+    const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world", color: 0x4cc9f0 });
+    expect(gate.glowColor).toBe("#4cc9f0");
+    gate.setGlow("#fac36e");
+    gate.update(0, DOOR_GLOW_FADE_S / 2);
+    const half = gate.glowColor;
+    expect(half).not.toBe("#4cc9f0");
+    expect(half).not.toBe("#fac36e");
+    gate.update(0, DOOR_GLOW_FADE_S);
+    expect(gate.glowColor).toBe("#fac36e");
+    // Back to the colour it was made with, at once.
+    gate.setGlow(null, { fade: 0 });
+    expect(gate.glowColor).toBe("#4cc9f0");
+    gate.dispose();
+  });
+});
+

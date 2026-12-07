@@ -441,9 +441,12 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    has an echo; quieter with distance and held to the nearest few at once (say the number, and why); never for a
    person the visitor has muted or blocked; under the visitor's effects level. Built in the PR that adds this line:
    the nearest four walking, within 15 m (`OTHERS_STEPS`, sound-store.ts, says why).
+8. **A door's light in its own picture's colour, in every engine** (the orchestrator, 2026-12-05). The kit's own doors
+   take it (core `doorGlowOf`, SDK `pictureAverage`, `PortalGate.setGlow`; docs/plans/door-glow-from-its-picture.md).
+   **Owed:** the engine script's doors carrying `glow` (`"#rrggbb"`, never a picture), and Godot's door glow material
+   taking it with the same 0.6 s ease, so every engine's doors read the same. Queued after the kit's glowing walls.
 
 Already fixed the same day: the plugin's two skills that said the kit did less than it does (NSWP 1138).
-
 
 ## 2026-12-04: a world can't seat a visitor (the Cathedral; the worlds session)
 
