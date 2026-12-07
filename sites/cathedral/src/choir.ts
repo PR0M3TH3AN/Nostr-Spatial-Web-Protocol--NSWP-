@@ -1,9 +1,11 @@
 /**
  * The Cathedral's choir (docs/plans/worlds-cathedral.md, "Where the choir stands"; nswp-sdk/music, NSWP-18): twelve of
  * the kit's Docents on the hall's first two risers, singing the work its files hold, by the wall clock, so everyone in
- * the hall hears the same bar. Each singer sings with the kit's stand-in voice until its own part is made on this
- * device (makeSingerParts, the archive's engine served from the hall's own `music/kit/`), then with its own; a part
- * made once is kept in this browser, so a second visit begins with every voice its own.
+ * the hall hears the same bar. Each singer's own part is served made from the hall's own files (`music/<work>/parts/`,
+ * made once by `nswp music make`), the nearest singers' first, so the music engine isn't loaded at all; until a part
+ * comes, its singer sings with the kit's stand-in voice. Where the hall served none, they are made on this device
+ * (makeSingerParts, the archive's engine from the hall's own `music/kit/`). Either way a part is kept in this browser,
+ * so a second visit begins with every voice its own.
  *
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
@@ -86,8 +88,10 @@ export async function openChoir(kit: {
   // The singers' own parts, made (or read back) on this device. Where the engine can't be had (its files not served,
   // or the page's rules refusing it), every voice stays the stand-in, and the board says so.
   let made: "making" | "made" | "cannot" = "making";
+  // Where the visitor is, each frame (`update`): of the parts the hall serves made, the nearest singers' come first.
+  const visitorAt = new THREE.Vector3(0, 1.6, 30);
   void makeSingerParts(
-    { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${WORK}/` },
+    { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${WORK}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
     (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
     (p) => void (progress = p),
   ).then(
@@ -111,6 +115,7 @@ export async function openChoir(kit: {
       return progress;
     },
     update(dt, at, forward, immersive) {
+      visitorAt.copy(at);
       const into = clockAt();
       // The audio can only start once the visitor has pressed something (the browser's rule): until then, nothing.
       const running = ctx.state === undefined || ctx.state === "running";
@@ -125,13 +130,13 @@ export async function openChoir(kit: {
         letGo = null;
       }
       choir.update(dt, { at, forward, immersive });
-      kit.note("choir", { singing, at: choir.at === null ? null : Math.round(choir.at * 10) / 10, ready: choir.partsReady, total: choir.partsTotal, made });
+      kit.note("choir", { singing, at: choir.at === null ? null : Math.round(choir.at * 10) / 10, ready: choir.partsReady, total: choir.partsTotal, made, served: progress?.fromWorld ?? 0 });
     },
     words() {
       const into = clockAt();
       const next = into === null ? Math.ceil(period - ((Date.now() / 1000) % period)) : 0;
       const title = work.work.title;
-      const voices = `${choir.partsReady} of ${choir.partsTotal} voices are their own${made === "making" ? "; the rest are being made on this device, and stand in until then" : made === "cannot" ? "; the rest can't be made on this device, and stand in" : ""}.`;
+      const voices = `${choir.partsReady} of ${choir.partsTotal} voices are their own${made === "making" ? "; the rest are on their way, and stand in until then" : made === "cannot" ? "; the rest can't be made on this device, and stand in" : ""}.`;
       // Where the work comes from, as its own data says (its credits and licences shown by the stage).
       const credits = (work.work.credits ?? []).map((c) => `${c.title} (${c.license})`).join("; ");
       const by = credits ? ` ${credits}.` : "";
