@@ -111,9 +111,18 @@ middle of its front edge. A world places the stage where its venue is.
 |---|---|
 | `parts` | For each part's `id`: its `row`, and the span across it fills (`from`, `to`). Its performers stand evenly along it |
 | `rows` | Each row's distance back from the front (`back`) and the height of its riser (`up`) |
-| `players` | For each instrument part's `id`: where its player is (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional |
+| `players` | For each instrument part's `id`: where its player is (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional: a part left out is placed by the kit, as an orchestra sits (below) |
 | `conductor` | Where the conductor stands, facing the performers. Optional |
 | `audience` | Where the audience's ears are, for a world placing seats: a middle (`x`, `z`) and a `depth`. Optional |
+
+Players a stage's `players` leaves out sit as an orchestra does before a choir, every one facing the conductor's
+mark: on rings about it toward the choir, 2.3 m out and then every 1.2 m, each player 1.2 m from every other in a
+straight line, within 61° either side of the line to the choir (further round only where there is no room), and none
+within 0.8 m of the front of the choir's rows or their risers. Strings sit on the inner rings, from the audience's left:
+violins (the firsts before the seconds), violas, cellos, basses; winds and any other instrument on the ring after
+theirs; keys at the audience's left of everyone, turned across the stage and a little toward the choir. The same
+instruments sit the same way in every work, by what they are and their names, not by where a work lists them. Where a
+stage gives no conductor, its mark is 3.3 m before the clear line in the middle.
 
 Every performer a world has on a stage stays on it for every work, waiting quietly when it has nothing in the one
 being performed. Nobody appears or disappears between works.
@@ -128,9 +137,10 @@ being performed. Nobody appears or disappears between works.
 | `kind` | `"keys"` (an organ, a piano: the hands over the keys by the notes sounding, the left on the lowest, the right on the highest) or `"stand"` (a music stand before the player, until its own model and motion come) |
 | `keys` | The lowest and highest key its keyboard spans, as MIDI. For `"keys"` |
 | `keyboard` | How wide the keyboard is, how high, and how far before the player, in metres. For `"keys"` |
-| `seat` | What its player sits on: `{ "kind": "bench", "length" }`, the kit's own bench without its back, as an organ's is. Left out, its player stands |
+| `seat` | What its player sits on: `{ "kind": "bench", "length" }`, the kit's own bench without its back, as an organ's is; `{ "kind": "chair" }`, the kit's bench a seat wide with its back, as a string or wind player's chair; `{ "kind": "stool", "height" }`, the kit's tall stool (0.45 to 0.9 m), as a double bass player's. Left out, its player stands |
 
-Players sit, as an orchestra's do: an organist on a bench, its manual at a seated player's height (0.78 m), its hips
+Players sit, as an orchestra's do: violins, violas, cellos and oboes on chairs, a double bass on a stool 0.72 m
+high, its music stand's desk 0.5 m above its seat; an organist on a bench, its manual at a seated player's height (0.78 m), its hips
 on the bench's top and its hands on the keys. Its bench is drawn in a world's own furniture alloy where the world gives
 one, so it matches the world's other benches. An organ's console is best on the audience's left, facing across the
 stage and turned a little toward the choir (`facing` 2π/3 there): its hands are then seen from the audience over its
@@ -299,7 +309,10 @@ In the kit, a piece at a time:
    seated (`InstrumentDecl.seat`, `instrumentSeat`, the kit's `addBench(b, soft, { back: false })`, drawn in the
    choir's `furniture`). Its trial, `trials/organ.mjs`, a made-up carol-shaped work with an organ, on a stage laid
    out as the Cathedral's: the organ's part served and handed first, the organist seated at its keys, heard from
-   where it sits, and pictures from the nave.
+   where it sits, and pictures from the nave. Where its players go when a stage doesn't say: `orchestraLayout(stage,
+   parts)` and `choirFront(stage)`, its measures in `ORCHESTRA`, seated on the kit's chair or `addStool`
+   (`STOOL_HEIGHT`). Its trial, `trials/orchestra.mjs`, lays out Messiah No. 4's band on a stage laid out as the
+   Cathedral's, with pictures from the nave.
 11. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
    rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
    room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's

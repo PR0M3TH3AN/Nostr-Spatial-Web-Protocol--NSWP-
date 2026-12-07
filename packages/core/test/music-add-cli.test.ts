@@ -3,7 +3,7 @@
 // its own, the work's four files given with --from (no network): a work made here by hand in the archive's own layout,
 // one soprano on a line of Thomas Ken's Doxology (1674, in the public domain) and an organ given as note events, its
 // singers' table packed as the archive packs one. Nothing is fetched.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,8 +41,10 @@ const newestSource = () =>
 
 beforeAll(() => {
   // This runs the built CLI (packages/cli/dist), so a build older than its source tests the old code: it failed a
-  // reviewer with the reader's old error after NSWP 1293 changed the source. Built again here whenever it is older.
-  if (!existsSync(CLI) || statSync(CLI).mtimeMs < newestSource()) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
+  // reviewer with the reader's old error after NSWP 1293 changed the source. It stops here instead, saying so; it never
+  // builds itself, as tests run side by side and two could build at once.
+  if (!existsSync(CLI) || statSync(CLI).mtimeMs < newestSource())
+    throw new Error("packages/cli/dist is missing or older than its source: run `npm run build -w @nswp/cli` first, then this test.");
   dir = mkdtempSync(join(tmpdir(), "music-add-"));
   archive(join(dir, "from"));
 }, 120000);
