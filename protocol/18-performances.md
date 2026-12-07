@@ -103,7 +103,7 @@ middle of its front edge. A world places the stage where its venue is.
 |---|---|
 | `parts` | For each part's `id`: its `row`, and the span across it fills (`from`, `to`). Its performers stand evenly along it |
 | `rows` | Each row's distance back from the front (`back`) and the height of its riser (`up`) |
-| `players` | For each instrument part's `id`: where its player stands (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional |
+| `players` | For each instrument part's `id`: where its player is (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional |
 | `conductor` | Where the conductor stands, facing the performers. Optional |
 | `audience` | Where the audience's ears are, for a world placing seats: a middle (`x`, `z`) and a `depth`. Optional |
 
@@ -120,6 +120,14 @@ being performed. Nobody appears or disappears between works.
 | `kind` | `"keys"` (an organ, a piano: the hands over the keys by the notes sounding, the left on the lowest, the right on the highest) or `"stand"` (a music stand before the player, until its own model and motion come) |
 | `keys` | The lowest and highest key its keyboard spans, as MIDI. For `"keys"` |
 | `keyboard` | How wide the keyboard is, how high, and how far before the player, in metres. For `"keys"` |
+| `seat` | What its player sits on: `{ "kind": "bench", "length" }`, the kit's own bench without its back, as an organ's is. Left out, its player stands |
+
+Players sit, as an orchestra's do: an organist on a bench, its manual at a seated player's height (0.78 m), its hips
+on the bench's top and its hands on the keys. Its bench is drawn in a world's own furniture alloy where the world gives
+one, so it matches the world's other benches. An organ's console is best on the audience's left, facing across the
+stage and turned a little toward the choir (`facing` 2π/3 there): its hands are then seen from the audience over its
+right shoulder, the console beyond them. Turned toward the audience instead, the console stands between them and its
+hands. Its pipes face the audience whichever way the console is turned.
 
 A model of the instrument, where a world has one, replaces the stand-in by the instrument's `id`.
 
@@ -223,8 +231,10 @@ else; never `'unsafe-eval'`). Without it the browser refuses the engines and onl
 ### Parts a world serves made
 
 Making the parts takes a device minutes: the Doxology's first whole chord came at 113 s on a desk. So a world may serve
-its singers' parts made, once, by its builder: `nswp music make <work>` makes each part with the same engine a visitor's
-device would use, in headless Chrome on the builder's machine, and writes it into `music/<work>/parts/<singer>.webm`.
+its parts made, once, by its builder: `nswp music make <work>` makes each part with the same engine a visitor's device
+would use, in headless Chrome on the builder's machine, and writes it into `music/<work>/parts/<performer>.webm`: each
+instrument's part first (an organ's, its own synth on the work's soundfont, folded to mono where it is made in
+stereo), then each singer's. In `parts.json` an instrument's part says `"kind": "instrument"`; a singer's says no kind.
 `music/<work>/parts.json`, beside `fetched.json`, lists each file with its size and SHA-256, and says what the parts were
 made from: the work's `render.json` and `data.json` as pinned, and the engine's `provenance.json`. `nswp music check`
 says when either has changed since: the parts are then made again.
@@ -240,6 +250,8 @@ again before each fetch. Each file is checked against its size and hash before i
 it came, so a second visit fetches nothing. A stand-in voice sings each line until its part comes. Where every part
 comes this way, the engines aren't loaded at all. A part that can't be fetched, isn't as pinned, or won't decode on
 the device is made there instead, and a world that serves no made parts makes every part on the device, as above.
+Instruments' parts are fetched before any singer's, as they are made before them: the organ under the choir is heard
+as soon as the first chord is.
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
@@ -271,7 +283,13 @@ In the kit, a piece at a time:
    trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules;
 10. parts a world serves made: `nswp music make <work>` (Opus in WebM, pinned in `parts.json`, `@nswp/core`'s
    `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`). Its
-   trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone.
+   trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone. Every
+   part, instruments then singers, in one call: `makeParts({ ...from, instruments: choir.players }, onPart)`, its
+   progress counting the players apart (`players: { made, total }`); `makeSingerParts` is as it was. Its players
+   seated (`InstrumentDecl.seat`, `instrumentSeat`, the kit's `addBench(b, soft, { back: false })`, drawn in the
+   choir's `furniture`). Its trial, `trials/organ.mjs`, a made-up carol-shaped work with an organ, on a stage laid
+   out as the Cathedral's: the organ's part served and handed first, the organist seated at its keys, heard from
+   where it sits, and pictures from the nave.
 11. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
    rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
    room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's
