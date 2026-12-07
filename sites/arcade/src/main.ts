@@ -77,8 +77,11 @@ void startWorld({
       field.lathe([[0.3, 0], [0.3, 0.08], [0.12, 0.16], [0.09, 2.2], [0.2, 2.26], [0.2, 2.34], [0.0005, 2.6]], [Math.sin(a) * 16.6, 0, Math.cos(a) * 16.6], 6, (row) => (row === 4 ? { glow: 0.9 } : { shade: 1 + (row % 2) * 0.2 }));
     }
     // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
-    kit.solid(addBench(field.at([-3.2, 0, 6.6], 150), kit.soft).footprint);
-    kit.solid(addBench(field.at([3.2, 0, 6.6], -150), kit.soft).footprint);
+    // And each a seat for two: one press sits a visitor (docs/plans/seats.md).
+    for (const bench of [addBench(field.at([-3.2, 0, 6.6], 150), kit.soft), addBench(field.at([3.2, 0, 6.6], -150), kit.soft)]) {
+      kit.solid(bench.footprint);
+      kit.seat(bench.seat, { says: "Sit on the bench" });
+    }
     for (const [x, z] of [[-6.4, 0.4], [6.4, 0.4]] as const) {
       addLamp(field.at([x, 0, z]));
       kit.halo([x, 1.64, z]);
