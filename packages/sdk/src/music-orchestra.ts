@@ -4,7 +4,7 @@
  *
  * - On rings about the conductor's mark, toward the choir, 2.3 m out and then every 1.2 m (the Cathedral's own marks
  *   for an orchestra of nineteen), each ring's places 1.2 m apart in a straight line, within 61° either side of the line to
- *   the choir, further round only where the choir leaves no room.
+ *   the choir, further round only where the choir leaves no room; a ring part filled, even about the middle.
  * - Strings first, on the inner rings, from the audience's left: violins (the firsts before the seconds), violas,
  *   cellos, basses. Winds and any other instrument on the ring after the strings'. Keys at the audience's left side of
  *   everyone, turned across the stage and a little toward the choir, so its hands are seen (the organ's console).
@@ -89,8 +89,22 @@ export function orchestraLayout(stage: Rows & { players?: Record<string, PlayerP
     return [];
   };
 
+  /**
+   * Just `k` places on a ring, 1.2 m apart and centred on the line to the choir, or null where one isn't free: a family's
+   * last ring, part filled, sits even about the middle, two winds in the gaps between the strings before them rather
+   * than one straight behind the middle string (the trial's pictures: hidden from the middle of the nave).
+   */
+  const centredOn = (r: number, k: number): { x: number; z: number }[] | null => {
+    const step = 2 * Math.asin(Math.min(1, ORCHESTRA.apart / (2 * r)));
+    const at = Array.from({ length: k }, (_, i) => {
+      const a = -((k - 1) * step) / 2 + i * step;
+      return { x: c.x + r * Math.sin(a), z: c.z - r * Math.cos(a) };
+    });
+    return at.every((p) => p.z >= clear && free(p.x, p.z)) ? at : null;
+  };
+
   // Strings, then the rest, ring by ring; each family starts on a ring of its own, filling its rings from the inside,
-  // the last one's places taken from its middle; then its players sit across them from the audience's left.
+  // the last one's places centred on its middle; then its players sit across them from the audience's left.
   let ring = 0;
   for (const fam of [0, 1]) {
     const players = seated.filter((p) => family(p.instrument) === fam);
@@ -102,7 +116,7 @@ export function orchestraLayout(stage: Rows & { players?: Record<string, PlayerP
       const at = placesOn(r);
       const want = Math.min(at.length, players.length - chosen.length);
       const from = Math.floor((at.length - want) / 2);
-      chosen.push(...at.slice(from, from + want));
+      chosen.push(...((want < at.length && centredOn(r, want)) || at.slice(from, from + want)));
     }
     chosen.sort((a, b) => a.x - b.x);
     players.forEach((p, i) => {

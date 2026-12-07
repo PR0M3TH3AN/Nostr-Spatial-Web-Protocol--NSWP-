@@ -44,7 +44,7 @@ beforeAll(() => {
   // reviewer with the reader's old error after NSWP 1293 changed the source. It stops here instead, saying so; it never
   // builds itself, as tests run side by side and two could build at once.
   if (!existsSync(CLI) || statSync(CLI).mtimeMs < newestSource())
-    throw new Error("packages/cli/dist is missing or older than its source: run `npm run build -w @nswp/cli` first, then this test.");
+    throw new Error("packages/cli/dist is missing or older than its source: run npm run -w @nswp/cli build");
   dir = mkdtempSync(join(tmpdir(), "music-add-"));
   archive(join(dir, "from"));
 }, 120000);

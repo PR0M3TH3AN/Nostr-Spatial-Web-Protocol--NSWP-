@@ -117,8 +117,8 @@ middle of its front edge. A world places the stage where its venue is.
 
 Players a stage's `players` leaves out sit as an orchestra does before a choir, every one facing the conductor's
 mark: on rings about it toward the choir, 2.3 m out and then every 1.2 m, each player 1.2 m from every other in a
-straight line, within 61° either side of the line to the choir (further round only where there is no room), and none
-within 0.8 m of the front of the choir's rows or their risers. Strings sit on the inner rings, from the audience's left:
+straight line, within 61° either side of the line to the choir (further round only where there is no room), a ring
+part filled even about the middle, and none within 0.8 m of the front of the choir's rows or their risers. Strings sit on the inner rings, from the audience's left:
 violins (the firsts before the seconds), violas, cellos, basses; winds and any other instrument on the ring after
 theirs; keys at the audience's left of everyone, turned across the stage and a little toward the choir. The same
 instruments sit the same way in every work, by what they are and their names, not by where a work lists them. Where a

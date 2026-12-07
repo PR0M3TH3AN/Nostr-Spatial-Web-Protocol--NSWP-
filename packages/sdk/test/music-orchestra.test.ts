@@ -57,6 +57,15 @@ describe("where players go, when a world doesn't say", () => {
     check(SATB_LAYOUT, orchestraLayout(SATB_LAYOUT, BAND));
   });
 
+  it("Messiah No. 4's band: two oboes even about the middle, in the gaps between the strings before them", () => {
+    const part = (id: string, label: string, sound: string) => ({ id, label, instrument: instrumentFor(sound) });
+    const at = orchestraLayout(CATHEDRAL, [part("violino1", "Violin I", "violin"), part("violino2", "Violin II", "violin"), part("viola", "Viola", "viola"), part("bassi", "Bassi", "cello"), part("bassi-divisi", "Bassi (divisi)", "cello"), part("oboe1", "Oboe I", "oboe"), part("oboe2", "Oboe II", "oboe")]);
+    expect(at.oboe1!.x).toBeCloseTo(-at.oboe2!.x, 6);
+    expect(at.oboe1!.x).toBeLessThan(0);
+    // Each oboe at least 0.4 m across from every string: seen between them from the nave, not straight behind one.
+    for (const o of [at.oboe1!, at.oboe2!]) for (const s of ["violino1", "violino2", "viola", "bassi", "bassi-divisi"]) expect(Math.abs(o.x - at[s]!.x)).toBeGreaterThan(0.4);
+  });
+
   it("the same places whatever order a work lists its parts in", () => {
     expect(orchestraLayout(CATHEDRAL, [...BAND].reverse())).toEqual(orchestraLayout(CATHEDRAL, BAND));
   });
