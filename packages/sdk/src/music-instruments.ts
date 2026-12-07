@@ -20,7 +20,7 @@ export interface InstrumentDecl {
   keys?: [number, number];
   /** The keyboard's width (metres), height and how far before the player. */
   keyboard?: { width: number; y: number; z: number };
-  /** Its player sits, as an orchestra's do: on a kit bench (`addBench`) this long across, under them. Left out, stands. */
+  /** Its player sits, as an orchestra's do: on a kit bench (`addBench`, backless) this long across. Left out, stands. */
   seat?: { kind: "bench"; length: number };
 }
 
@@ -51,14 +51,18 @@ export function keyX(d: InstrumentDecl, key: number): number {
 export function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null {
   if (!d.seat) return null;
   const b = new MeshBuilder().at();
-  addBench(b, "#3a2f45", { length: d.seat.length });
+  addBench(b, "#3a2f45", { length: d.seat.length, back: false });
   const bench = b.build(material);
   bench.name = `seat-${d.id}`;
   return bench;
 }
 
-/** The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. */
-export function instrumentModel(d: InstrumentDecl): THREE.Group {
+/**
+ * The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. `front`:
+ * which way an organ's pipes face, turned from the player's +z (radians about y): a console turned across a stage keeps
+ * its pipes' front to the audience (`-facing`), never seen edge-on. Left out, the way its player faces.
+ */
+export function instrumentModel(d: InstrumentDecl, o: { front?: number } = {}): THREE.Group {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a2f1f, roughness: 0.7 });
   if (d.kind === "keys") {
@@ -69,14 +73,19 @@ export function instrumentModel(d: InstrumentDecl): THREE.Group {
     const keys = new THREE.Mesh(new THREE.BoxGeometry(kb.width, 0.04, 0.16), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.4 }));
     keys.position.set(0, kb.y, kb.z);
     g.add(keys);
-    // Pipes behind, tallest in the middle: a church organ's front, plainly.
+    // Pipes behind, tallest in the middle: a church organ's front, plainly, turned to face where `front` says.
     const metal = new THREE.MeshStandardMaterial({ color: 0xc9c2b0, metalness: 0.8, roughness: 0.3 });
+    const pipes = new THREE.Group();
+    pipes.name = "pipes";
+    pipes.position.set(0, 0, kb.z + 0.52);
+    pipes.rotation.y = o.front ?? 0;
     for (let i = -5; i <= 5; i++) {
       const h = 1.2 + (5 - Math.abs(i)) * 0.18;
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 10), metal);
-      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, kb.z + 0.52);
-      g.add(pipe);
+      pipe.position.set(i * 0.1, kb.y + 0.25 + h / 2, 0);
+      pipes.add(pipe);
     }
+    g.add(pipes);
   } else {
     const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
     stand.position.set(0, 0.525, 0.5);

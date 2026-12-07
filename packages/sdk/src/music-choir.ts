@@ -49,7 +49,11 @@ export interface StageLayout {
   conductor?: { x: number; z: number };
   /** Where the audience's ears are, for a world placing seats: a middle and a depth. */
   audience?: { x: number; z: number; depth: number };
-  /** Where each instrument part's player stands, and which way it faces (radians about y, 0 toward the audience). */
+  /**
+   * Where each instrument part's player is, and which way it faces (radians about y, 0 toward the audience): by its
+   * part's id. An organ's console is best on the audience's left at 2π/3, across the stage and a little toward the
+   * choir, so its hands are seen from the audience and its console is not between them.
+   */
   players?: Record<string, { x: number; z: number; facing: number }>;
   /** The room: how far back a performer carries (`music-acoustics.ts`). Left out, open air. The echo is the world's. */
   acoustics?: Acoustics;
@@ -170,8 +174,12 @@ export class Choir {
         const performer = part.performers[0];
         if (!performer) continue;
         const decl = instrumentFor(part.sound);
-        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: Math.PI / 2 };
-        const model = instrumentModel(decl);
+        // Left out, on the audience's left, facing across the stage and turned 30° from that toward the choir: its hands
+        // are seen from the audience over its right shoulder, its console beyond them (turned toward the audience, the
+        // console stood between them and its hands).
+        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: (2 * Math.PI) / 3 };
+        // Its pipes' front to the audience, however its console is turned.
+        const model = instrumentModel(decl, { front: -spot.facing });
         model.position.set(spot.x, 0, spot.z);
         model.rotation.y = spot.facing;
         this.group.add(model);
