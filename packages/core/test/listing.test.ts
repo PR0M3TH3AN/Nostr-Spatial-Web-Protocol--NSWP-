@@ -205,7 +205,8 @@ describe("access: what a paid world says it is entered by", () => {
     for (const free of [undefined, null, [], "", "paid", ["paid"], [`37303:${SELLER}:a-lantern`], {}]) expect(paidWorldReaches(free), JSON.stringify(free)).toEqual([]);
     // The site build asks this, and writes no rule of its own for it.
     const build = readFileSync(join(root, "scripts/build-sites.mjs"), "utf8");
-    expect(build).toContain(`["connect-src 'self' blob: wss:", ...paidWorldReaches(accessOf(world))].join(" ")`);
+    expect(build).toContain("paid: s.world && !carries(s) ? paidWorldReaches(accessOf(world)) : []");
+    expect(readFileSync(join(root, "scripts/site-connect.mjs"), "utf8")).toContain(`["connect-src 'self' blob: wss:", ROOM_ICE_ORIGIN, ...paid].join(" ")`);
     expect(build).not.toContain("api.bitunlock.network");
   });
 

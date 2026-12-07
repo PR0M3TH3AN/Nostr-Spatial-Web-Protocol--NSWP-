@@ -8,6 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, webassemblyOf } = await import("./site-webassembly.mjs");
+const { connectSrc } = await import("./site-connect.mjs");
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
 for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(root, "sites", n, "world.json")]), ["starter", join(root, "sites", "template-demo", "world.json")], ["foundry", join(root, "engines", "godot", "world.json")]]) {
@@ -292,7 +293,8 @@ for (const s of sites) {
     // And every page reads its models' own pictures from where the browser keeps them (`blob:`): three's loader
     // takes a model's pictures out of its file that way, and in Chromium it fetches them, so without it no picture
     // in any model is had, and the Docent, whose paint is read from its pictures, isn't drawn at all.
-    s.world && !carries(s) ? ["connect-src 'self' blob: wss:", ...paidWorldReaches(accessOf(world))].join(" ") : "connect-src 'self' blob: https: wss:",
+    // A world with no items still reaches the room's ICE service, by name (scripts/site-connect.mjs).
+    connectSrc({ world: !!s.world, carries: !s.world || carries(s), paid: s.world && !carries(s) ? paidWorldReaches(accessOf(world)) : [] }),
     // A world embeds one thing from elsewhere: its visitor's own client's signer, which it can't read
     // (protocol/10-identity.md, "Signing from a world"). Which client that is, is the visitor's choice.
     ...(s.world ? ["frame-src 'self' https:"] : []),

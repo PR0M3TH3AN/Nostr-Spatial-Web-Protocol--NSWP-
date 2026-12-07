@@ -86,6 +86,15 @@ export interface PortalGate {
    * (`removeFromParent`) is the caller's to dispose; the doorway forgets it at its next `showThrough`.
    */
   showThrough(pano: THREE.Texture | null, opts?: Pick<PortalWindowOptions, "surface" | "picture" | "motion" | "field"> & { keepPicture?: boolean }): THREE.Mesh;
+  /**
+   * The colour of the light the doorway gives off (the glow round its arch and the pool on the floor in front of it):
+   * a door's own, as its picture gives it (`doorGlowOf`, docs/plans/door-glow-from-its-picture.md), or null for its
+   * colour as made. Eased there over `fade` seconds (`DOOR_GLOW_FADE_S`); 0 is at once. The frame, its veil, its sign
+   * and its tiles keep the colour it was made with.
+   */
+  setGlow(color: THREE.ColorRepresentation | null, opts?: { fade?: number }): void;
+  /** The colour its light is now, as `"#rrggbb"`: for tests and trials. */
+  readonly glowColor: string;
   update(t: number, dt: number): void;
   /**
    * Take the doorway away for good: out of whatever holds it, and everything it made given back to the GPU (its sign,
@@ -281,6 +290,9 @@ export function wireFrameGeometry(): THREE.BufferGeometry {
   return wireGeometry;
 }
 
+/** How long a door's light takes to come to its picture's colour, in seconds (`PortalGate.setGlow`). */
+export const DOOR_GLOW_FADE_S = 0.6;
+
 export function createPortalGate(destination: PortalDestination, opts: PortalGateOptions = {}): PortalGate {
   const color = new THREE.Color(opts.color ?? 0x4cc9f0);
   const textColor = opts.textColor ?? "#f2f3f6";
@@ -295,7 +307,10 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const target = new THREE.Mesh(plane, veil);
   target.name = "portal";
   target.position.y = PORTAL_HEIGHT / 2;
-  const glow = gateGlow(color);
+  // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise.
+  const glowColor = color.clone();
+  const glow = gateGlow(glowColor);
+  const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   group.add(frame, target, glow.group, offers.group);
 
@@ -375,8 +390,26 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       windows.push(through);
       return through;
     },
+    setGlow(next, o = {}) {
+      if (gone) return;
+      const to = next === null ? color : new THREE.Color(next);
+      const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
+      glowEase.from.copy(glowColor);
+      glowEase.to.copy(to);
+      glowEase.s = s;
+      glowEase.left = s;
+      if (s === 0) glowColor.copy(to);
+    },
+    get glowColor() {
+      return `#${glowColor.getHexString()}`;
+    },
     update(t, dt) {
       if (gone) return;
+      if (glowEase.left > 0) {
+        glowEase.left = Math.max(0, glowEase.left - Math.max(0, dt));
+        const k = 1 - glowEase.left / glowEase.s;
+        glowColor.copy(glowEase.from).lerp(glowEase.to, k * k * (3 - 2 * k));
+      }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
       veil.uniforms.uTime!.value = t;
       veil.uniforms.uAim!.value = aim;
