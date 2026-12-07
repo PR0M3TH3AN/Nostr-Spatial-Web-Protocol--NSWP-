@@ -1871,6 +1871,15 @@ close. Say it in world.json, and the kit hears the place through it:
   browser refuses it and only the stand-in voices sing. Then
   `makeSingerParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "/music/<work>/" }, onPart)`
   from `nswp-sdk/music` makes each singer's part on the visitor's device.
+  That takes a device minutes, so serve the parts made:
+  `nswp music make <work> --world <the world's folder>` makes each once on
+  your machine (headless Chrome, as `npm run preview`; about four minutes
+  for the Doxology) into `music/<work>/parts/`, Opus in WebM, pinned in
+  `parts.json`. The build serves them with the work, and `makeSingerParts`
+  fetches them first, one voice of each section first and the nearest
+  first with `distance: (id) => choir.distanceTo(id, visitorAt)`: the
+  first whole chord in seconds, and the engine not loaded at all. Make
+  them again when `nswp music check` says the work or the engine changed.
 
 ## Casual and intense: the two ways of moving
 

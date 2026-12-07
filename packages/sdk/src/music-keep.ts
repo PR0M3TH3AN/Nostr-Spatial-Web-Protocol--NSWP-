@@ -19,7 +19,9 @@ export const PCM_RATE = 24000;
 /** A part as kept. */
 export type Kept =
   | { codec: "opus"; rate: number; frames: number; description: ArrayBuffer | null; chunks: { t: number; d: number; data: ArrayBuffer }[] }
-  | { codec: "pcm16"; rate: number; frames: number; data: ArrayBuffer };
+  | { codec: "pcm16"; rate: number; frames: number; data: ArrayBuffer }
+  /** A part its world served made (`music-served.ts`), kept as it came: WebM holding Opus, read back by Web Audio. */
+  | { codec: "webm"; rate: number; frames: number; data: ArrayBuffer };
 
 /** Its size in bytes, as kept. */
 export const keptBytes = (k: Kept): number => (k.codec === "opus" ? k.chunks.reduce((n, c) => n + c.data.byteLength, 0) + (k.description?.byteLength ?? 0) : k.data.byteLength);
@@ -92,6 +94,10 @@ export async function compress(samples: Float32Array, rate: number): Promise<Kep
 /** A kept part back to samples, at the rate it was kept at. */
 export async function expand(k: Kept): Promise<{ samples: Float32Array; rate: number }> {
   if (k.codec === "pcm16") return { samples: fromPcm16(new Int16Array(k.data)), rate: k.rate };
+  if (k.codec === "webm") {
+    const b = await new OfflineAudioContext(1, 1, k.rate).decodeAudioData(k.data.slice(0));
+    return { samples: b.getChannelData(0), rate: b.sampleRate };
+  }
   const out = new Float32Array(k.frames);
   let at = 0;
   const dec = new AudioDecoder({

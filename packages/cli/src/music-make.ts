@@ -1,0 +1,300 @@
+/**
+ * `nswp music make <work>` (protocol/18-performances.md, "Parts a world serves made"): each singer's part of a work the
+ * world has brought in (`nswp music add`), made once on the builder's machine, so a visitor hears the choir's own voices
+ * within seconds instead of waiting while their device makes each one.
+ *
+ * The parts are made by the same engine a visitor's device would use (the archive's render library and its Chimera
+ * notes engine, served from the world's own music kit), in headless Chrome, as the world's `npm run preview` opens its
+ * pictures: nothing is fetched from anywhere, every file is served to the browser from disk. Each part is encoded by
+ * the browser's own Opus encoder (WebCodecs), written as WebM (`webm-opus.ts`) into `music/<work>/parts/<singer>.webm`,
+ * decoded back with Web Audio's `decodeAudioData` and compared with what was made (its length, and that it starts at
+ * the work's second 0), and pinned with its SHA-256 in `music/<work>/parts.json` beside `fetched.json`.
+ *
+ * It needs `playwright-core` (the world template has it for its pictures) and Google Chrome, or the Chromium
+ * playwright keeps.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, parseMadeParts, type MadePart, type MadeParts } from "@nswp/core";
+import { musicCheck, type MusicAddResult } from "./music-add.js";
+import { webmOpus } from "./webm-opus.js";
+
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const PAGE = "https://music.make";
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm", ".sf2": "application/octet-stream", ".webm": "audio/webm" };
+
+export interface MusicMakeOptions {
+  world: string;
+  /** The music kit (the engine and render library): where it is looked for unless said. */
+  kit?: string;
+  /** Bits a second for each part (MADE_PARTS_BITRATE). */
+  bitrate?: number;
+  /** Parts made at once. */
+  workers?: number;
+  /** Each line as it happens, for a long run. */
+  say?: (line: string) => void;
+}
+
+/**
+ * Where the music kit is for a world: its own vendored copy (a world made from the template: vendor/nswp/music/), the
+ * one beside this command where it is vendored (vendor/nswp/music/ beside nswp-cli.js), or the kit's own
+ * (packages/sdk/assets/music/, for the kit's own sites).
+ */
+export function musicKitFor(world: string, here = dirname(fileURLToPath(import.meta.url))): string | null {
+  const ways = [join(world, "vendor", "nswp", "music"), join(here, "music"), join(here, "..", "..", "sdk", "assets", "music")];
+  return ways.find((d) => existsSync(join(d, "provenance.json")) && existsSync(join(d, "render", "renderer.js"))) ?? null;
+}
+
+/** What a made parts.json says is wrong with the parts beside it: their files, and whether the work or engine changed since. */
+export function madePartsProblems(id: string, world: string, kit: string | null): string[] {
+  const dir = join(world, "music", id);
+  const file = join(dir, "parts.json");
+  if (!existsSync(file)) return [];
+  const read = parseMadeParts(JSON.parse(readFileSync(file, "utf8")));
+  if (!read.ok) return [`music/${id}/parts.json: ${read.errors.map((e) => e.message).join(" ")}`];
+  const made = read.value;
+  const out: string[] = [];
+  const bad = made.parts.filter((p) => {
+    const at = join(dir, p.file);
+    if (!existsSync(at)) return true;
+    const b = new Uint8Array(readFileSync(at));
+    return b.length !== p.bytes || sha(b) !== p.sha256;
+  });
+  if (bad.length) out.push(`music/${id}: made parts not as pinned: ${bad.map((p) => p.file).join(", ")}. Make them again: nswp music make ${id}`);
+  const pins = JSON.parse(readFileSync(join(dir, "fetched.json"), "utf8")) as { files: { file: string; sha256: string }[] };
+  const pin = (f: string) => pins.files.find((p) => p.file === f)?.sha256 ?? "";
+  const engine = kit && existsSync(join(kit, "provenance.json")) ? sha(new Uint8Array(readFileSync(join(kit, "provenance.json")))) : made.from.engine;
+  if (made.from.render !== pin("render.json") || made.from.data !== pin("data.json")) out.push(`music/${id}: its made parts are from an earlier copy of the work. Make them again: nswp music make ${id}`);
+  else if (made.from.engine !== engine) out.push(`music/${id}: its made parts are from another version of the music engine. Make them again: nswp music make ${id}`);
+  return out;
+}
+
+/** `nswp music check`, with the made parts too where there are any. */
+export function musicCheckAll(id: string, world: string): MusicAddResult {
+  const r = musicCheck(id, world);
+  if (!r.ok || !existsSync(join(world, "music", id, "parts.json"))) return r;
+  const problems = madePartsProblems(id, world, musicKitFor(world));
+  if (problems.length) return { ok: false, said: [...r.said, ...problems] };
+  const made = JSON.parse(readFileSync(join(world, "music", id, "parts.json"), "utf8")) as MadeParts;
+  return { ok: true, said: [...r.said, `music/${id}: ${made.parts.length} made parts, each as pinned, from this copy of the work and engine.`] };
+}
+
+/** The page the parts are made in: the library's own steps, as the kit's `makeSingerParts` takes them (packages/sdk/src/music-make-parts.ts). */
+export const MAKE_PAGE_SCRIPT = `
+const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+async function encode(samples, rate, bitrate) {
+  const packets = [];
+  let head = null;
+  let failed = null;
+  const enc = new AudioEncoder({
+    output: (chunk, meta) => {
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      packets.push({ t: chunk.timestamp, data: b64(data) });
+      const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+      if (d && !head) head = b64(d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+    },
+    error: (e) => (failed = e),
+  });
+  enc.configure({ codec: "opus", sampleRate: rate, numberOfChannels: 1, bitrate, opus: { application: "audio" } });
+  for (let i = 0; i < samples.length; i += rate) {
+    const part = samples.slice(i, Math.min(samples.length, i + rate));
+    const data = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((i / rate) * 1e6), data: part });
+    enc.encode(data);
+    data.close();
+  }
+  await enc.flush();
+  enc.close();
+  if (failed) throw failed;
+  return { head, packets };
+}
+// How far the decoded part is from what was made, in samples (0: it starts at the work's second 0), over its loudest half second.
+function lagOf(made, back) {
+  const win = 24000, reach = 2400;
+  let at = 0, loud = 0;
+  for (let i = reach; i + win + reach < made.length; i += win) { let e = 0; for (let k = 0; k < win; k += 8) e += made[i + k] * made[i + k]; if (e > loud) { loud = e; at = i; } }
+  let best = 0, bestC = -Infinity;
+  for (let lag = -reach; lag <= reach; lag++) { let c = 0; for (let k = 0; k < win; k += 4) c += made[at + k] * (back[at + k + lag] || 0); if (c > bestC) { bestC = c; best = lag; } }
+  return best;
+}
+window.makeParts = async (work, bitrate, workers) => {
+  const base = "/music/kit/render/";
+  const [lib, core, pool, store] = await Promise.all([import(base + "renderer.js"), import(base + "core.js"), import(base + "pool.js"), import(base + "store.js")]);
+  const r = await lib.Renderer.open({ workBase: "/music/" + work + "/", engineBase: "/music/kit/engine/", store: await store.StemStore.open({ memory: true }) });
+  const ctx = r._ctx(undefined, r.choirParts.map((p) => p.id));
+  const most = Math.max(0, ...r.choirParts.map((p) => p.singerList.length));
+  const singers = [];
+  for (let i = 0; i < most; i++) for (const part of r.choirParts) if (i < part.singerList.length) singers.push({ s: part.singerList[i], section: part.id, voice: part.voice });
+  await window.handOrder(singers.map((x) => ({ singer: x.s.id, section: x.section })));
+  const mod = await r._chimeraModule();
+  const workerPool = new pool.WorkerPool(workers);
+  let next = 0;
+  const one = async () => {
+    while (next < singers.length) {
+      const { s, section, voice } = singers[next++];
+      const begun = performance.now();
+      const inp = await r._input(s);
+      const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
+      const res = await workerPool.run("chimera", (wm) => { const msg = { jsonText, voice }; if (!wm.module) { msg.module = mod; wm.module = true; } return { msg }; });
+      const made = Math.round((performance.now() - begun) / 1000);
+      const { head, packets } = await encode(res.samples, res.rate, bitrate);
+      const file = await window.handPart({ singer: s.id, section, rate: res.rate, frames: res.samples.length, head, packets, made });
+      const bytes = await (await fetch("/music/" + work + "/" + file, { cache: "no-store" })).arrayBuffer();
+      const back = (await new OfflineAudioContext(1, 1, res.rate).decodeAudioData(bytes)).getChannelData(0);
+      await window.handCheck({ singer: s.id, frames: res.samples.length, decoded: back.length, lag: lagOf(res.samples, back) });
+    }
+  };
+  try { await Promise.all(Array.from({ length: Math.max(1, workers) }, one)); } finally { workerPool.cancel(); }
+};
+document.title = "ready";
+`;
+
+/** playwright-core: the world's own (the template has it), else one beside this command. */
+async function playwright(world: string): Promise<{ chromium: { launch(o: object): Promise<Browser> } } | null> {
+  for (const from of [join(resolve(world), "package.json"), fileURLToPath(import.meta.url)]) {
+    try {
+      const at = createRequire(from).resolve("playwright-core");
+      const m = (await import(pathToFileURL(at).href)) as { chromium?: unknown; default?: { chromium?: unknown } };
+      const chromium = (m.chromium ?? m.default?.chromium) as { launch(o: object): Promise<Browser> } | undefined;
+      if (chromium) return { chromium };
+    } catch {
+      /* the next */
+    }
+  }
+  return null;
+}
+
+interface Route {
+  request(): { url(): string };
+  fulfill(o: { status: number; body?: Buffer | string; headers?: Record<string, string> }): Promise<void>;
+}
+interface Page {
+  route(url: string, handler: (r: Route) => Promise<void>): Promise<void>;
+  exposeFunction(name: string, fn: (...a: never[]) => unknown): Promise<void>;
+  goto(url: string): Promise<unknown>;
+  waitForFunction(fn: string): Promise<unknown>;
+  evaluate<T>(fn: string): Promise<T>;
+  on(event: "console" | "pageerror", fn: (x: { text?(): string; message?: string }) => void): void;
+}
+interface Browser {
+  newPage(): Promise<Page>;
+  close(): Promise<void>;
+}
+
+/** Makes every singer's part of `id` into `music/<id>/parts/`, and pins them in parts.json. */
+export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicAddResult> {
+  const said: string[] = [];
+  const say = o.say ?? (() => {});
+  if (!/^[a-z0-9-]{3,120}$/.test(id)) return { ok: false, said: ["Name a work by its id, as its folder in music/ is named."] };
+  const world = resolve(o.world);
+  const dir = join(world, "music", id);
+  const pinned = musicCheck(id, world);
+  if (!pinned.ok) return { ok: false, said: [...pinned.said, `Bring it in first: nswp music add ${id}`] };
+  const kit = o.kit ? resolve(o.kit) : musicKitFor(world);
+  if (!kit || !existsSync(join(kit, "render", "renderer.js"))) return { ok: false, said: ["No music kit found: a world from the template has it at vendor/nswp/music/ (kit 0.136.0 on); else say where with --kit <folder>."] };
+  const bitrate = o.bitrate ?? MADE_PARTS_BITRATE.usual;
+  if (!Number.isInteger(bitrate) || bitrate < MADE_PARTS_BITRATE.least || bitrate > MADE_PARTS_BITRATE.most) return { ok: false, said: [`The bit rate is ${MADE_PARTS_BITRATE.least} to ${MADE_PARTS_BITRATE.most} bits a second.`] };
+  const workers = Math.max(1, Math.min(8, o.workers ?? 4));
+  const pw = await playwright(world);
+  if (!pw) return { ok: false, said: ["This needs playwright-core, as `npm run preview` does: npm install playwright-core"] };
+
+  let browser: Browser;
+  try {
+    browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+  } catch {
+    try {
+      browser = await pw.chromium.launch({ headless: true });
+    } catch (e) {
+      return { ok: false, said: [`No Chrome to make the parts in (Google Chrome, or the Chromium playwright keeps): ${String(e).split("\n")[0]}`] };
+    }
+  }
+  const out = join(dir, "parts");
+  const fresh = join(dir, `parts.making-${process.pid}`);
+  rmSync(fresh, { recursive: true, force: true });
+  mkdirSync(fresh, { recursive: true });
+  const fontDir = join(world, "music", "kit", "engine", "instruments");
+  const serve = (path: string): string | null => {
+    const p = normalize(decodeURIComponent(path));
+    const inside = (base: string, rest: string) => {
+      const f = join(base, rest);
+      return f.startsWith(base + sep) && existsSync(f) ? f : null;
+    };
+    if (p.startsWith("/music/kit/engine/instruments/")) return inside(fontDir, p.slice("/music/kit/engine/instruments/".length)) ?? inside(kit, p.slice("/music/kit/".length));
+    if (p.startsWith("/music/kit/")) return inside(kit, p.slice("/music/kit/".length));
+    if (p.startsWith(`/music/${id}/parts/`)) return inside(fresh, p.slice(`/music/${id}/parts/`.length));
+    if (p.startsWith(`/music/${id}/`)) return inside(dir, p.slice(`/music/${id}/`.length));
+    return null;
+  };
+  const parts = new Map<string, MadePart>();
+  let order: { singer: string; section: string }[] = [];
+  const bad: string[] = [];
+  const begun = Date.now();
+  try {
+    const page = await browser.newPage();
+    page.on("pageerror", (e) => bad.push(`the page: ${e.message ?? ""}`));
+    await page.route(`${PAGE}/**`, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/make.html") return route.fulfill({ status: 200, body: '<!doctype html><meta charset="utf-8"><title>making</title><script type="module" src="/make.js"></script>', headers: { "content-type": TYPES[".html"]! } });
+      if (path === "/make.js") return route.fulfill({ status: 200, body: MAKE_PAGE_SCRIPT, headers: { "content-type": TYPES[".js"]! } });
+      const file = serve(path);
+      if (!file) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ status: 200, body: readFileSync(file), headers: { "content-type": TYPES[extname(file)] ?? "application/octet-stream" } });
+    });
+    await page.exposeFunction("handOrder", ((list: { singer: string; section: string }[]) => {
+      order = list;
+      say(`${list.length} singers to make (${list.map((x) => x.singer).join(" ")}), ${workers} at once`);
+    }) as never);
+    await page.exposeFunction("handPart", ((p: { singer: string; section: string; rate: number; frames: number; head: string | null; packets: { t: number; data: string }[]; made: number }) => {
+      if (p.rate !== MADE_PARTS_CODEC.rate) throw new Error(`${p.singer} was made at ${p.rate} Hz, not ${MADE_PARTS_CODEC.rate}`);
+      const name = p.singer.replace(/[^A-Za-z0-9_.-]/g, "_");
+      const bytes = webmOpus({ head: p.head ? Buffer.from(p.head, "base64") : null, channels: 1, rate: p.rate, frames: p.frames, packets: p.packets.map((x) => ({ timestamp: x.t, data: Buffer.from(x.data, "base64") })), writer: `nswp music make (kit ${KIT_VERSION})` });
+      writeFileSync(join(fresh, `${name}.webm`), bytes);
+      parts.set(p.singer, { singer: p.singer, section: p.section, file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000 });
+      say(`${p.singer}: made in ${p.made} s, ${(bytes.length / 1e6).toFixed(2)} MB`);
+      return `parts/${name}.webm`;
+    }) as never);
+    await page.exposeFunction("handCheck", ((c: { singer: string; frames: number; decoded: number; lag: number }) => {
+      // Decoded back, it is as long as what was made (within an Opus frame or two at its end) and starts where it did.
+      if (Math.abs(c.decoded - c.frames) > 2 * 960 || Math.abs(c.lag) > 48) bad.push(`${c.singer}: decoded back ${c.decoded} samples, made ${c.frames}, ${c.lag} samples off its start`);
+    }) as never);
+    await page.goto(`${PAGE}/make.html`);
+    await page.waitForFunction("document.title === 'ready'");
+    await page.evaluate(`window.makeParts(${JSON.stringify(id)}, ${bitrate}, ${workers})`);
+  } catch (e) {
+    bad.push(String(e instanceof Error ? e.message : e).split("\n")[0]!);
+  } finally {
+    await browser.close();
+  }
+  if (bad.length || parts.size !== order.length || !order.length) {
+    rmSync(fresh, { recursive: true, force: true });
+    return { ok: false, said: [`music/${id}: the parts weren't made${bad.length ? `: ${bad.slice(0, 4).join("; ")}` : "."} Nothing was changed.`] };
+  }
+  const pins = JSON.parse(readFileSync(join(dir, "fetched.json"), "utf8")) as { files: { file: string; sha256: string }[] };
+  const pin = (f: string) => pins.files.find((p) => p.file === f)?.sha256 ?? "";
+  const made: MadeParts = {
+    format: MADE_PARTS_FORMAT,
+    work: id,
+    ...MADE_PARTS_CODEC,
+    bitrate,
+    from: { render: pin("render.json"), data: pin("data.json"), engine: sha(new Uint8Array(readFileSync(join(kit, "provenance.json")))) },
+    kit: KIT_VERSION,
+    parts: order.map((x) => parts.get(x.singer)!),
+  };
+  const check = parseMadeParts(made);
+  if (!check.ok) {
+    rmSync(fresh, { recursive: true, force: true });
+    return { ok: false, said: [`music/${id}: ${check.errors.map((e) => e.message).join(" ")}`] };
+  }
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  for (const f of readdirSync(fresh)) writeFileSync(join(out, f), readFileSync(join(fresh, f)));
+  rmSync(fresh, { recursive: true, force: true });
+  writeFileSync(join(dir, "parts.json"), `${JSON.stringify(made, null, 2)}\n`);
+  const total = made.parts.reduce((n, p) => n + p.bytes, 0);
+  said.push(`music/${id}/parts/: ${made.parts.length} parts, Opus at ${bitrate / 1000} kbit/s in WebM, ${(total / 1e6).toFixed(1)} MB in all (${(Math.min(...made.parts.map((p) => p.bytes)) / 1e6).toFixed(2)}–${(Math.max(...made.parts.map((p) => p.bytes)) / 1e6).toFixed(2)} MB a part), made in ${Math.round((Date.now() - begun) / 1000)} s.`);
+  said.push(`Each decoded back with Web Audio and starts at the work's second 0. Pinned in music/${id}/parts.json. A visitor's device fetches them in place of making them.`);
+  return { ok: true, said };
+}

@@ -229,6 +229,15 @@ export class Choir {
     return true;
   }
 
+  /**
+   * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
+   * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
+   */
+  distanceTo(performer: string, from: THREE.Vector3): number {
+    const s = this.performers.find((x) => x.performer.id === performer);
+    return s ? s.figure.group.getWorldPosition(new THREE.Vector3()).distanceTo(from) : Number.POSITIVE_INFINITY;
+  }
+
   /** Its level, 0 to 1, for a world playing it on its own output. On the kit's `ctx.audio.music` leave it at 1. */
   setLevel(v: number): void {
     this.level = Math.max(0, Math.min(1, v));

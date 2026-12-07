@@ -15,6 +15,7 @@
  *   nswp worlds [--relays ...] [--verify] [--not-on <list-event.json>] [--json]
  *   nswp publish <event.json> [--relays ...]
  *   nswp music add <work> [--world <dir>] [--from <dir>] [--update]
+ *   nswp music make <work> [--world <dir>] [--bitrate <kbit/s>] [--workers <n>] [--kit <dir>]
  *   nswp music check <work> [--world <dir>]
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +24,8 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { checkItemFiles, fileLine } from "./item-files.js";
-import { musicAdd, musicCheck } from "./music-add.js";
+import { musicAdd } from "./music-add.js";
+import { musicCheckAll, musicMake } from "./music-make.js";
 import {
   itemListsIssue,
   stockIssue,
@@ -840,7 +842,15 @@ async function main(): Promise<number> {
       const work = positional[2];
       if (!work) break;
       const world = flag("world") ?? ".";
-      const r = arg === "add" ? await musicAdd(work, { world, ...(flag("from") ? { from: flag("from")! } : {}), update: has("update") }) : arg === "check" ? musicCheck(work, world) : null;
+      const num = (k: string) => (flag(k) === undefined ? undefined : Number(flag(k)));
+      const r =
+        arg === "add"
+          ? await musicAdd(work, { world, ...(flag("from") ? { from: flag("from")! } : {}), update: has("update") })
+          : arg === "check"
+            ? musicCheckAll(work, world)
+            : arg === "make"
+              ? await musicMake(work, { world, ...(flag("kit") ? { kit: flag("kit")! } : {}), ...(num("bitrate") !== undefined ? { bitrate: num("bitrate")! * 1000 } : {}), ...(num("workers") !== undefined ? { workers: num("workers")! } : {}), say: (line) => console.log(`  ${line}`) })
+              : null;
       if (!r) break;
       for (const line of r.said) console.log(`${r.ok ? OK : BAD} ${line}`);
       return r.ok ? 0 : 1;
@@ -873,7 +883,10 @@ async function main(): Promise<number> {
   nswp music add <work> [--world dir] [--from dir] [--update]
                                                           a work of the Thesaurus Musicae Sacrae into the world's music/<work>/,
                                                           pinned, its soundfonts checked, read as a performance (NSWP-18)
-  nswp music check <work> [--world dir]                  whether its files still match their pins`);
+  nswp music make <work> [--world dir] [--bitrate kbit/s] [--workers n] [--kit dir]
+                                                          each singer's part made once, here, into music/<work>/parts/ (Opus in
+                                                          WebM, pinned in parts.json), so visitors fetch them instead of waiting
+  nswp music check <work> [--world dir]                  whether its files, and any made parts, still match their pins`);
   return cmd ? 1 : 0;
 }
 

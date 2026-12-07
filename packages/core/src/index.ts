@@ -59,6 +59,7 @@ export * from "./fresh.js";
 export * from "./meanings.js";
 export * from "./press.js";
 export * from "./performance.js";
+export * from "./made-parts.js";
 
 export const VERSION = "0.1.0";
 export * from "./door-glow.js";
