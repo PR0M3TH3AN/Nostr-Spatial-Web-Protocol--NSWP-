@@ -36,9 +36,17 @@ export function lastAtOrBefore<T>(items: readonly T[], start: (x: T) => number, 
  * has its own beats where the timeline gives each bar's (`barBeats`: an unmetered work's), else `beatsPerBar`.
  */
 export function beatAt(tl: Timeline, t: number): { bar: number; beat: number; phase: number } {
-  const b = Math.max(0, lastAtOrBefore(tl.barStarts, (x) => x, t));
   const seg = tl.tempo[Math.max(0, lastAtOrBefore(tl.tempo, (x) => x[1], t))];
   const spb = seg[2];
+  // A timeline with no bars' starts (some of the archive's Messiah numbers give only a count of bars and the tempo
+  // map): its bars counted from the tempo map's own beats, `beatsPerBar` to each. Counted from a single bar instead,
+  // the beat stopped at the bar's last, and every singer swayed to one side on each beat for the whole work.
+  if (!tl.barStarts.length && tl.beatsPerBar) {
+    const at = seg[0] + Math.max(0, t - seg[1]) / spb;
+    const whole = Math.floor(at + 1e-9);
+    return { bar: Math.floor(whole / tl.beatsPerBar) + 1, beat: (whole % tl.beatsPerBar) + 1, phase: at - Math.floor(at) };
+  }
+  const b = Math.max(0, lastAtOrBefore(tl.barStarts, (x) => x, t));
   const since = Math.max(0, t - (tl.barStarts[b] ?? 0));
   const beats = since / spb;
   const own = tl.barBeats?.[b];

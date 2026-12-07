@@ -41,7 +41,8 @@ and gives each bar's own beats in `barBeats`, its bars as long as they are: "Lo,
 over 262.5 s. A metered work may give `barBeats` too, for a bar not as long as the rest (a pickup's one beat).
 Everything that moves by the bars (where a performer is in its bar, the beat it sways on, a conductor's beat) counts
 each bar's own beats where they are given, and `beatsPerBar` where not; words on screen and a jukebox's beginnings go
-by seconds, so they are the same either way.
+by seconds, so they are the same either way. A timeline with no bars' starts at all is counted in bars of `beatsPerBar` from its
+tempo's own beats.
 
 ### A part
 

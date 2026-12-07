@@ -19,4 +19,16 @@ describe("where the music is", () => {
     expect(beatAt(tl, 6)).toMatchObject({ bar: 3, beat: 1 });
     expect(beatAt(tl, 4.6).phase).toBeCloseTo(0.111, 2);
   });
+
+  it("no bars' starts, only the tempo map: its bars counted from the map's own beats, so the sway goes side to side", () => {
+    const tl = { beatsPerBar: 4, barStarts: [], tempo: [[0, 0, 0.625], [8, 5, 0.5]] as const };
+    expect(beatAt(tl, 0.7)).toMatchObject({ bar: 1, beat: 2 });
+    expect(beatAt(tl, 3.2)).toMatchObject({ bar: 2, beat: 2 });
+    // Past the tempo's change: beat 8 at 5 s, then half a second each, so 5.6 s is the map's beat 9.2.
+    expect(beatAt(tl, 5.6)).toMatchObject({ bar: 3, beat: 2 });
+    // The sway (music-sing.ts: sin π(beat − 1 + phase)) leans both ways over the work, not one.
+    const sway = [...Array(40)].map((_, i) => beatAt(tl, 0.1 + i * 0.25)).map((b) => Math.sin(Math.PI * (b.beat - 1 + b.phase)));
+    expect(Math.min(...sway)).toBeLessThan(-0.5);
+    expect(Math.max(...sway)).toBeGreaterThan(0.5);
+  });
 });
