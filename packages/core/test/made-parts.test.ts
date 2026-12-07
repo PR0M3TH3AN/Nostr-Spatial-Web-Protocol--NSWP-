@@ -38,6 +38,13 @@ describe("parts.json", () => {
     expect(parseMadeParts(made({ bitrate: 8000 })).ok).toBe(false);
     expect(parseMadeParts(made({ from: { render: H("a"), data: H("b"), engine: "" } })).ok).toBe(false);
     expect(parseMadeParts("parts").ok).toBe(false);
+    expect(parseMadeParts(made({ parts: [{ ...made().parts[0]!, kind: "drum" as never }] })).ok).toBe(false);
+  });
+  it("lists an instrument's part beside the singers', said as such; a singer's says no kind", () => {
+    const organ = { singer: "organ", section: "organ", kind: "instrument" as const, file: "parts/organ.webm", bytes: 10, sha256: H("e"), seconds: 108.4 };
+    const r = parseMadeParts(made({ parts: [organ, ...made().parts] }));
+    expect(r.ok && r.value.parts[0]).toEqual(organ);
+    expect(r.ok && "kind" in r.value.parts[1]!).toBe(false);
   });
 });
 
