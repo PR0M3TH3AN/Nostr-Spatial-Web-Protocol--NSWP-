@@ -131,3 +131,15 @@ name's frame rules and the kit's carry, and the orchestrator re-signs its announ
 
 What is not carried, said once to the visitor at the new address: their own music and hung pictures (their own files,
 still on their device), to be chosen again.
+
+### The Starter Home at the switch (the builder's list, 2026-12-07)
+
+release:all copies NSWP's `sites/template-demo/world.json`, `signed/` and `previews/` over a fresh template, so its move is
+one NSWP commit before the switch's release: `world.url` to `https://starter.bitportal.network/`, `"moved": { "from":
+["https://starter.bitblocks.network"] }`, `airlock` to `https://bitportal.network/go/` (the template's carry goes back to
+its Airlock's site first); `signed/` re-signed for the new url (the official key); `sites/vercel-projects.json`
+`templateDemo.url` and `sites/sites.json` `elsewhere.starter.url` on the new name; `sites/announcements/starter.event.json`
+refreshed. In Vercel the template's project serves both names, the old never redirected. It is not in our worlds' chain:
+BitPortal sends a visitor to `https://starter.bitportal.network/carry/#start=1&back=<its path>` on its own. The Foundry
+gets no `moved` until its build and Godot's engine script take the carry; until then a Foundry visitor's things stay at
+the old name.
