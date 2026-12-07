@@ -14,6 +14,8 @@ uniform float spring = 1.35;
 // The arch's own radius: half the opening and half the frame.
 uniform float radius = 0.84;
 uniform bool on_floor = false;
+// How strong the light is against the doorway's own: the kit's (`DOOR_GLOW_STRENGTH`, kit().doorGlowStrength).
+uniform float strength = 1.8;
 
 varying vec2 at;
 
@@ -35,5 +37,5 @@ void fragment() {
 		a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, at.y);
 	}
 	ALBEDO = accent;
-	ALPHA = a * (0.8 + 0.6 * aim);
+	ALPHA = a * (0.8 + 0.6 * aim) * strength;
 }

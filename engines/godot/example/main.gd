@@ -14,6 +14,10 @@ extends Node3D
 ## - `_add_door`: an `NswpGate`, which needs only to be told where it leads.
 
 const GALLERY := "https://gallery.bitblocks.network/"
+## The Gallery's small soft 360° picture (its `pano-soft`), served here under its hash: its door's
+## light takes the colour of the far room in it, as the kit's own doors do. The build copies it from
+## sites/previews/ and stops if the Gallery's picture has changed since (scripts/build-godot-example.mjs).
+const GALLERY_PICTURE := "bc851d420e8670c9057b243188dd0a35e158d5d29f05df0448209abd5ac4ca69"
 const WORKSHOP := "https://workshop.bitblocks.network/"
 ## What this place is called: on the crossing's room as they arrive, over the menu, and in its announcement.
 const TITLE := "The Foundry"
@@ -85,7 +89,7 @@ func _ready() -> void:
 	Nswp.gate(NEEDS_GATE)
 	_tend_gate()
 
-	_gate = _add_door("The Gallery", GALLERY, "experience", Vector3(-2.2, 0.0, -5.0))
+	_gate = _add_door("The Gallery", GALLERY, "experience", Vector3(-2.2, 0.0, -5.0), GALLERY_PICTURE)
 	_add_door("The Workshop", WORKSHOP, "experience", Vector3(2.2, 0.0, -5.0))
 	Nswp.refused.connect(func(reason: String) -> void: _say("That door can't be gone through: %s." % reason))
 	_say(_arrival_words())
@@ -223,11 +227,15 @@ func _tend_gate() -> void:
 		Nswp.place(_visitor)
 
 
-## A door: the standard doorway, told where it leads and what colour this place is.
-func _add_door(label: String, url: String, category: String, at: Vector3) -> NswpGate:
+## A door: the standard doorway, told where it leads and what colour this place is, and, given the
+## hash of the picture of where it leads as served here, a light in that picture's colour.
+func _add_door(label: String, url: String, category: String, at: Vector3, picture: String = "") -> NswpGate:
 	var gate := NswpGate.new()
 	gate.name = label
 	gate.url = url
+	if picture != "":
+		gate.picture_url = "/previews/%s.webp" % picture
+		gate.picture_sha256 = picture
 	gate.label = label
 	gate.category = category
 	gate.accent = ACCENT
@@ -283,6 +291,7 @@ func _report() -> void:
 		"menu_open": Nswp.menu_open,
 		"looking": _visitor.looking(),
 		"aimed": _gate.aimed,
+		"door_glow": _gate.glow_colour.to_html(false),
 		"in_headset": Nswp.in_headset(),
 		"kit": Nswp.kit,
 		"door_at": [roundi(door_on_screen.x), roundi(door_on_screen.y)],

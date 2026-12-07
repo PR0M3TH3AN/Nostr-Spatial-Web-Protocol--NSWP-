@@ -145,6 +145,7 @@ A site whose engine exports to a web page uses one script from the NSWP reposito
 - `NSWP.start(options)`: call once. `options` is JSON; `airlock` names the Airlock for a visitor who arrived without one, and `main` (`{ "title", "url" }`, on that Airlock's site) the main place offered to them.
 - `NSWP.arrival()`: how they arrived, as JSON. `NSWP.go(destination, state)`: through a door. `NSWP.home(state)`: to their own start.
 - `NSWP.menu(options)`: call once. Puts the kit's menu over the canvas and starts the sounds. `NSWP.events()`: what the visitor did in the menu, asked every frame.
+- `NSWP.doorGlow(entry)`: a door's light in its far world's colour, from that world's soft picture as your own site serves it. The engine is told only the colour, in a `glow` event. In Godot, set an `NswpGate`'s `picture_url` and `picture_sha256`.
 - `NSWP.KIT` is the kit's version: put it in the manifest as `"kit"`.
 
 This skill names the calls only. Their arguments and events are in `docs/other-engines.md` in the NSWP repository. Read that file from a checkout before you write engine code, and do not guess a call that is not there.
