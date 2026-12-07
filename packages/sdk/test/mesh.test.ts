@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { MeshBuilder } from "../src/mesh.js";
-import { addArchFrame, addBench, addCrystal, addGyro, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, PORTAL_HEIGHT, PORTAL_WIDTH } from "../src/models.js";
+import { addArchFrame, addBench, addStool, addCrystal, addGyro, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, PORTAL_HEIGHT, PORTAL_WIDTH } from "../src/models.js";
 
 /** Each triangle of a geometry: its middle and the normal its corners carry. */
 function faces(g: THREE.BufferGeometry): { mid: THREE.Vector3; normal: THREE.Vector3; area: number }[] {
@@ -81,6 +81,7 @@ describe("the modelled pieces", () => {
     ["plinth", (b) => addPlinth(b), 2],
     ["bench", (b) => addBench(b, "#123"), 2],
     ["backless bench", (b) => addBench(b, "#123", { length: 0.9, back: false }), 1],
+    ["tall stool", (b) => addStool(b, "#123"), 1],
     ["table", (b) => addTable(b, "#123"), 2],
     ["lamp", (b) => addLamp(b), 2.5],
     ["plant", (b) => addPlant(b, "#123", 3), 2.5],
@@ -118,6 +119,17 @@ describe("the modelled pieces", () => {
     const backed = addBench(new MeshBuilder().at(), "#123", { length: 0.9 });
     expect(backless.seat).toEqual(backed.seat);
     expect(backed.footprint.height).toBe(0.9);
+  });
+
+  it("a tall stool, as a double bass player's: its seat at the height asked, kept to 0.45 to 0.9 m, one place", () => {
+    const b = new MeshBuilder().at();
+    const stool = addStool(b, "#123", { height: 0.72 });
+    const g = b.geometry();
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeCloseTo(0.72, 3);
+    expect(stool.seat.height).toBe(0.72);
+    expect(stool.footprint.height).toBe(0.72);
+    expect(addStool(new MeshBuilder().at(), "#123", { height: 2 }).seat.height).toBe(0.9);
   });
 
   it("the doorway frame leaves the opening clear", () => {
