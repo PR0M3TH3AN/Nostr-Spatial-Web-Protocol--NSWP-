@@ -5,7 +5,7 @@ import { CATEGORIES, categoryWords } from "@nswp/core";
 import { describe, expect, it } from "vitest";
 import { check, kit } from "../src/engine-menu.js";
 import { LOOK_SPEED, PITCH_LIMIT, SPRINT } from "../src/fps.js";
-import { PORTAL_HEIGHT, PORTAL_WIDTH } from "../src/gate-size.js";
+import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_WIDTH } from "../src/gate-size.js";
 import { CUES } from "../src/sound-store.js";
 import { DRAG_LOOK, LEVEL_RATE, TAP_REACH, TILT_LIMIT, WALK_SPEED } from "../src/stroll.js";
 
@@ -51,6 +51,11 @@ describe("what another engine takes from the kit", () => {
     expect(godot("gate/veil.gdshader")).toContain(`uniform vec2 size = vec2(${k.gateWidth}, ${k.gateHeight});`);
     for (const file of ["gate/veil.gdshader", "gate/glow.gdshader"]) expect(godot(file)).toContain(`uniform float spring = ${k.gateSpring};`);
     expect(godot("gate/glow.gdshader")).toContain(`uniform float radius = ${k.gateWidth / 2 + 0.09};`);
+    // A door's light at the kit's strength (`DOOR_GLOW_STRENGTH`), as the kit's own doors.
+    expect(k.doorGlowStrength).toBe(DOOR_GLOW_STRENGTH);
+    expect(k.doorGlowFade).toBe(DOOR_GLOW_FADE_S);
+    expect(godot("gate/glow.gdshader")).toContain(`uniform float strength = ${k.doorGlowStrength};`);
+    expect(godot("gate/glow.gdshader")).toContain("ALPHA = a * (0.8 + 0.6 * aim) * strength;");
   });
 
   it("gives a paid world's gate as text, and makes nothing for a world that says it isn't paid", async () => {
@@ -60,7 +65,7 @@ describe("what another engine takes from the kit", () => {
     // The script hands it on, and says it changed what its functions give.
     const engine = await import("../src/engine.js");
     expect(typeof engine.gate).toBe("function");
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
   });
 
   it("has the Godot addon take the gate from the kit's script, and open it outside a browser only in the editor", () => {
@@ -206,14 +211,14 @@ describe("crossing into a world made in another engine", () => {
       engine.ready();
       engine.failed("no");
     }).not.toThrow();
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
   });
   it("says a round is being played, as text, and the Godot addon says it through the kit's script", async () => {
     const engine = await import("../src/engine.js");
     expect(typeof engine.playing).toBe("function");
     // Before there is a menu, nothing to step aside: nothing throws.
     expect(() => [engine.playing("1"), engine.playing("0"), engine.playing(true), engine.playing("nonsense")]).not.toThrow();
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func set_playing\(on: bool\) -> void:$/m);
     expect(addon).toContain(`_js.playing("1" if on else "0")`);
@@ -235,7 +240,7 @@ describe("crossing into a world made in another engine", () => {
     expect(ask({ way: "click", hit: { door: { door: 0, at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
     expect(ask({ way: "click", from: [0, 0, 0], hit: { meant: { meaning: "wave", at: [0, 0, -1] } } })).toEqual({ does: "nothing" });
     expect(JSON.parse(engine.press("not json"))).toEqual({ does: "nothing" });
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
     // Godot asks it for a tap, for lighting, for "use" and for a headset's trigger, and measures nothing itself.
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func press\(way: String, hit: Dictionary, from: Vector3\) -> Dictionary:$/m);
@@ -246,7 +251,7 @@ describe("crossing into a world made in another engine", () => {
   });
   it("hands the held thing's place with it (`held.at`), and Godot draws it there with no placing of its own", async () => {
     const engine = await import("../src/engine.js");
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
     const items = godot("nswp_items.gd");
     expect(items).toContain('var place: Variant = held.get("at")');
     expect(items).toContain("_held.rotation_order = EULER_ORDER_XYZ");
@@ -259,7 +264,7 @@ describe("crossing into a world made in another engine", () => {
     expect(typeof engine.main).toBe("function");
     // No main place known here: nothing done.
     expect(engine.main()).toBe(false);
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func go_main\(\) -> bool:$/m);
     expect(addon).toContain('return bool(_js.main(JSON.stringify(state)))');
@@ -271,7 +276,7 @@ describe("crossing into a world made in another engine", () => {
     expect(typeof engine.bounds).toBe("function");
     expect(JSON.parse(engine.cover())).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
     expect(JSON.parse(engine.bounds())).toEqual([]);
-    expect(engine.VERSION).toBe(26);
+    expect(engine.VERSION).toBe(27);
     // The Godot addon takes both from the kit's script, and has an answer outside a browser too.
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func cover\(\) -> Dictionary:$/m);

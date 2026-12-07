@@ -105,6 +105,14 @@ func _ready() -> void:
   the casual way, a press then goes through; moving the intense way, it is
   walked into. Walking in always goes through. From further off a door
   does nothing, so nobody leaves by a stray click.
+  Its light is the colour of where it leads, as the kit's own doors are:
+  set `picture_url` and `picture_sha256` to the soft 360° picture of the far
+  world, served by your own world (the example serves the Gallery's from
+  `previews/`). The script fetches and checks it and hands back only the
+  colour; the door eases to it over the kit's 0.6 s, at once where the
+  visitor turned Motion off. Without them, or where the picture can't be
+  had, the door keeps its `accent`. `set_glow(colour, fade)` sets it
+  yourself.
 - **Moving.** An `NswpVisitor` moves the casual way (click or tap the floor
   to walk there, with a ring where a press would lead and a dotted line the
   way there, drawn for them alone; drag to look) or the intense way (the mouse looks round,

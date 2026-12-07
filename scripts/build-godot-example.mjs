@@ -116,11 +116,17 @@ if (carries) writeFileSync(join(dist, "item-box.html"), ITEM_BOX_HTML);
 // The picture a door to this world shows (protocol/04-previews.md), served from here under its hash, as the
 // announcement says. `npm run previews -- --only foundry` takes it and records it in world.json.
 const pictures = (world.previews ?? []).filter((p) => /^[0-9a-f]{64}$/.test(p.sha256 ?? "") && new URL(p.url).origin === new URL(world.url).origin);
+// And the pictures of where its doors lead, for each door's light in its picture's colour (NswpGate `picture_url`):
+// each `const …_PICTURE` in the example's main.gd, the world's soft picture now (sites/previews/index.json).
+const doorPictures = [...readFileSync(join(project, "example", "main.gd"), "utf8").matchAll(/^const (\w+)_PICTURE := "([0-9a-f]{64})"$/gm)].map((m) => ({ name: m[1], sha256: m[2] }));
+const softNow = new Set(Object.values(JSON.parse(readFileSync(join(root, "sites", "previews", "index.json"), "utf8"))).map((p) => p.soft?.sha256).filter(Boolean));
+for (const p of doorPictures)
+  if (!softNow.has(p.sha256)) throw new Error(`engines/godot/example/main.gd: ${p.name}_PICTURE isn't a world's soft picture now (sites/previews/index.json). Put the world's current soft sha256 there.`);
 // A world must have one. `--before-pictures` builds it without, which is how the first one gets taken.
 if (!(world.previews ?? []).some((p) => p.type === "pano") && !process.argv.includes("--before-pictures"))
   throw new Error("engines/godot/world.json has no 360° picture for doors to show, and a world must have one. Take it: npm run build:godot -- --before-pictures, then npm run previews -- --only foundry, then npm run build:godot.");
-if (pictures.length) mkdirSync(join(dist, "previews"), { recursive: true });
-for (const p of pictures) {
+if (pictures.length || doorPictures.length) mkdirSync(join(dist, "previews"), { recursive: true });
+for (const p of [...pictures, ...doorPictures]) {
   const from = join(root, "sites", "previews", `${p.sha256}.webp`);
   if (!existsSync(from)) throw new Error(`engines/godot/world.json names a picture that isn't in sites/previews/ (${p.sha256.slice(0, 12)}…). Run npm run previews -- --only foundry.`);
   cpSync(from, join(dist, "previews", `${p.sha256}.webp`));

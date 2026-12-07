@@ -163,6 +163,8 @@ var kit: Dictionary = {
 	"gateSignHeight": 2.82,
 	"doorReach": 3.05,
 	"doorSpacing": 2.5,
+	"doorGlowStrength": 1.8,
+	"doorGlowFade": 0.6,
 	"cues": [],
 }
 
@@ -255,6 +257,11 @@ func _process(_delta: float) -> void:
 				loaded.emit(str(event.get("slot", "")), bool(event.get("found", false)), str(event.get("data", "")), str(event.get("from", "")))
 			"saved":
 				saved.emit(str(event.get("slot", "")), str(event.get("kept", "nowhere")), str(event.get("said", "")))
+			"glow":
+				# A door's light in its picture's colour, as `door_glow` asked: a colour, never a picture.
+				var lit: Variant = _glowing.get(str(event.get("id", "")))
+				if lit is Node and is_instance_valid(lit) and lit.has_method("set_glow"):
+					lit.set_glow(Color.html(str(event.get("glow", "#ffffff"))), float(event.get("fade", 0.0)))
 			"door":
 				var id := str(event.get("id", ""))
 				door_chosen.emit(id)
@@ -727,6 +734,24 @@ func add_door(door: Node, label: String) -> void:
 	_doors[id] = {"door": door, "label": label}
 	if _menu:
 		_js.door(JSON.stringify({"id": id, "label": label}))
+
+
+## Doors waiting for their light in their picture's colour (`door_glow`), by id.
+var _glowing: Dictionary = {}
+
+
+## Have a door's light take its picture's colour (docs/plans/door-glow-from-its-picture.md): the
+## far room's in the 360° picture of where it leads, as the kit's own doors do. `url` and
+## `sha256` name that picture as this world serves it: its small soft copy (`pano-soft`), or the
+## full one. The kit's script fetches it, checks it and hands back only a colour, once; the door's
+## `set_glow(colour, fade)` is called with it. A door whose picture can't be had keeps its colour.
+## `NswpGate` calls this itself when given `picture_url` and `picture_sha256`.
+func door_glow(door: Node, url: String, sha256: String) -> void:
+	if _js == null or url == "" or sha256 == "":
+		return
+	var id := str(door.get_instance_id())
+	_glowing[id] = door
+	_js.doorGlow(JSON.stringify({"id": id, "picture": {"url": url, "sha256": sha256}}))
 
 
 ## How a door's address should be read on its sign: `domain` is the part that says whose site

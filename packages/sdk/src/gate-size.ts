@@ -24,3 +24,13 @@ export const DOOR_REACH = PRESS.doorReach;
  * engine. (The owner, 2026-11-21: "Let's make sure there is a minimum distance separation between each door.")
  */
 export const DOOR_SPACING = 2.5;
+
+/** How long a door's light takes to come to its picture's colour, in seconds (`PortalGate.setGlow`, and an engine's own doors). */
+export const DOOR_GLOW_FADE_S = 0.6;
+/**
+ * How strong a door's light is (the glow round its arch and the pool on the floor in front of it), against what it was
+ * before 2026-12-07: the design's 1.8 x (docs/plans/door-glow-from-its-picture.md, picture 3), the owner's choice
+ * ("Make it stronger"). Every door's light, in its picture's colour or the world's, so none is dimmer than its
+ * neighbour while its picture comes.
+ */
+export const DOOR_GLOW_STRENGTH = 1.8;
