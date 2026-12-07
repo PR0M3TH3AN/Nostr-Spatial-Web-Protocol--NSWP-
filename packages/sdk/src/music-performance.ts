@@ -31,14 +31,20 @@ export function lastAtOrBefore<T>(items: readonly T[], start: (x: T) => number, 
   return found;
 }
 
-/** Where the music is at `t`: the bar (from 1), the beat in it (from 1), and how far through that beat (0 to 1). */
+/**
+ * Where the music is at `t`: the bar (from 1), the beat in it (from 1), and how far through that beat (0 to 1). A bar
+ * has its own beats where the timeline gives each bar's (`barBeats`: an unmetered work's), else `beatsPerBar`.
+ */
 export function beatAt(tl: Timeline, t: number): { bar: number; beat: number; phase: number } {
   const b = Math.max(0, lastAtOrBefore(tl.barStarts, (x) => x, t));
   const seg = tl.tempo[Math.max(0, lastAtOrBefore(tl.tempo, (x) => x[1], t))];
   const spb = seg[2];
   const since = Math.max(0, t - (tl.barStarts[b] ?? 0));
   const beats = since / spb;
-  return { bar: b + 1, beat: Math.min(tl.beatsPerBar, Math.floor(beats) + 1), phase: beats - Math.floor(beats) };
+  const own = tl.barBeats?.[b];
+  // A bar of its own length counts its beats to the last begun in it (2.5 beats: 1, 2, 3); a metered bar as it always has.
+  const beat = own !== undefined ? Math.min(Math.ceil(own), Math.floor(beats) + 1) : Math.min(tl.beatsPerBar ?? 1, Math.floor(beats) + 1);
+  return { bar: b + 1, beat, phase: beats - Math.floor(beats) };
 }
 
 /** What a performer is doing at `t`: the note sounding (or none), its syllable and vowel, and its breath. */

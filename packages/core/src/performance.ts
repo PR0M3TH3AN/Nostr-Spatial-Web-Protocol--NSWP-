@@ -47,8 +47,15 @@ export interface PerformancePart {
 }
 
 export interface PerformanceTimeline {
-  beatsPerBar: number;
+  /** The beats in every bar, for a metered work; null for one with no fixed bar length, whose `barBeats` say. */
+  beatsPerBar: number | null;
+  /** Where each bar starts, in seconds from the work's start. */
   barStarts: readonly number[];
+  /**
+   * The beats in each bar, one to each of `barStarts`: an unmetered work's (plainchant's, a free recitative's), or a
+   * metered work's whose bars aren't all as long. Left out, every bar has `beatsPerBar`.
+   */
+  barBeats?: readonly number[];
   tempo: readonly (readonly [beat: number, second: number, secondsPerBeat: number])[];
 }
 
@@ -71,7 +78,7 @@ const KNOWN = {
 
 /**
  * Reads a performance. Errors (it is not performed): not an object; a format it isn't; no length, or one past four
- * hours; no timeline to beat by; no parts; a part that is neither a singer's nor an instrument's, or has no id; a
+ * hours; no timeline to beat by (no tempo, or neither beats to a bar nor each bar's beats); no parts; a part that is neither a singer's nor an instrument's, or has no id; a
  * performer's id twice; a note out of order, with no length, or no pitch; a syllable with no words or out of time;
  * an instrument with syllables. Warnings (it is performed as read): the first format name; a field this version
  * doesn't know; dynamics outside 0 to 1 or out of order (that point dropped); a stress that isn't 0, 1 or 2 (none).
@@ -97,8 +104,13 @@ export function parsePerformance(input: unknown): Result<Performance> {
   const tl = isPlainObject(input.timeline) ? input.timeline : null;
   const tempo = tl && Array.isArray(tl.tempo) ? tl.tempo.filter((x): x is [number, number, number] => Array.isArray(x) && x.length === 3 && x.every(num) && x[2] > 0) : [];
   const barStarts = tl && Array.isArray(tl.barStarts) ? tl.barStarts.filter(num) : [];
-  if (!tl || !num(tl.beatsPerBar) || tl.beatsPerBar <= 0 || !tempo.length) c.error("timeline_invalid", "timeline", "A timeline gives beatsPerBar, its bars' starts, and at least one tempo: [beat, second, secondsPerBeat].");
-  const timeline: PerformanceTimeline = { beatsPerBar: tl && num(tl.beatsPerBar) ? tl.beatsPerBar : 0, barStarts, tempo };
+  // Each bar's beats, where given: one to each bar, each more than 0, the bars' starts in order.
+  const beatsIn = tl && Array.isArray(tl.barBeats) ? tl.barBeats : null;
+  const barBeats = beatsIn && beatsIn.length === barStarts.length && beatsIn.every((b) => num(b) && b > 0) && barStarts.every((x, i) => i === 0 || x > barStarts[i - 1]!) ? (beatsIn as number[]) : null;
+  const metered = tl !== null && num(tl.beatsPerBar) && tl.beatsPerBar > 0;
+  if (!tl || !tempo.length || (beatsIn !== null && !barBeats) || (!metered && !(tl.beatsPerBar === null && barBeats)))
+    c.error("timeline_invalid", "timeline", "A timeline gives its bars' starts, at least one tempo: [beat, second, secondsPerBeat], and beatsPerBar; or, with no fixed bar length, beatsPerBar null and barBeats, the beats in each bar, one to each start, each more than 0.");
+  const timeline: PerformanceTimeline = { beatsPerBar: metered ? (tl.beatsPerBar as number) : tl?.beatsPerBar === null ? null : 0, barStarts, ...(barBeats ? { barBeats } : {}), tempo };
   const partsIn = Array.isArray(input.parts) ? input.parts : [];
   if (!partsIn.length) c.error("parts_missing", "parts", "A performance has at least one part.");
   const ids = new Set<string>();
