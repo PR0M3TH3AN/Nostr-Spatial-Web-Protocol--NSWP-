@@ -1935,6 +1935,18 @@ close. Say it in world.json, and the kit hears the place through it:
   first with `distance: (id) => choir.distanceTo(id, visitorAt)`: the
   first whole chord in seconds, and the engine not loaded at all. Make
   them again when `nswp music check` says the work or the engine changed.
+- **A jukebox** (protocol/18-performances.md, "A jukebox"): a world's works
+  played one after another for everyone in its room, each the next one
+  somebody asked for, or, with nobody asking, the one played longest ago.
+  `new Jukebox(programme, { begin, stop, titles })` from `nswp-sdk/music`;
+  `jukeboxBoard(juke)` is the board by the stage (what plays and the next
+  three, with who asked), `jukeboxMenu(juke, controls)` the "Ask for the
+  next piece" tab. In our worlds' page the room comes as
+  `kit.jukeboxChannel()`: ask it each frame, and give it to
+  `juke.setChannel(...)` only when it is a different object (the same one
+  for as long as the room is the same; null out of a room, where the
+  visitor is their own host). The Cathedral's choir runs this way
+  (sites/cathedral/src/choir.ts).
 
 ## Casual and intense: the two ways of moving
 

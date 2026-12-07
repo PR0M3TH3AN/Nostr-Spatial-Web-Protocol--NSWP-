@@ -1,21 +1,30 @@
 /**
  * The Cathedral's choir (docs/plans/worlds-cathedral.md, "Where the choir stands"; nswp-sdk/music, NSWP-18): twelve of
- * the kit's Docents on the hall's first two risers, singing the work its files hold, by the wall clock, so everyone in
- * the hall hears the same bar. Each singer's own part is served made from the hall's own files (`music/<work>/parts/`,
- * made once by `nswp music make`), the nearest singers' first, so the music engine isn't loaded at all; until a part
- * comes, its singer sings with the kit's stand-in voice. Where the hall served none, they are made on this device
- * (makeSingerParts, the archive's engine from the hall's own `music/kit/`). Either way a part is kept in this browser,
- * so a second visit begins with every voice its own.
+ * the kit's Docents on the hall's first two risers, singing the hall's programme through the kit's jukebox
+ * (protocol/18-performances.md, "A jukebox"). Anyone in the room may ask for what plays next, from the menu's "Ask for
+ * the next piece"; with nobody asking, it plays the work played longest ago. Whoever has been in the room longest
+ * chooses, and says when each work begins, so everyone in the hall hears the same bar; alone, or with no room, the
+ * visitor is their own host and it plays as before.
+ *
+ * Each singer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
+ * make`), the nearest singers' first, so the music engine isn't loaded at all; until a part comes, its singer sings with
+ * the kit's stand-in voice. Where the hall served none, they are made on this device (makeSingerParts, the archive's
+ * engine from the hall's own `music/kit/`). Either way a part is kept in this browser, so a second visit begins with
+ * every voice its own.
  *
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
 import * as THREE from "three";
 import { parsePerformance, type Performance } from "@nswp/core";
-import { Choir, makeSingerParts, type MakeProgress, type StageLayout } from "nswp-sdk/music";
+import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
 
-/** The work on the programme: the Doxology (OLD HUNDREDTH), the first the owner chose. */
+/**
+ * The hall's repertoire: for now the Doxology (OLD HUNDREDTH), the first the owner chose. The carols and the Messiah
+ * wait on the owner's word (docs/backlog/cathedral-jukebox-carols-messiah.md).
+ */
 export const WORK = "hymns-doxology-old-hundredth";
-/** Seconds of quiet between one singing and the next. */
+export const WORKS: readonly string[] = [WORK];
+/** Seconds of quiet between one work's end and the next's beginning. */
 const REST = 25;
 
 /**
@@ -44,18 +53,22 @@ export const CATHEDRAL_STAGE: StageLayout = {
 };
 
 export interface HallChoir {
+  /** The work playing now, or the first, where none is. */
   readonly choir: Choir;
+  readonly jukebox: Jukebox;
+  /** The board by the stage: what plays and the next three, with who asked. */
+  readonly board: THREE.Mesh;
   /** Each frame. */
   update(dt: number, at: THREE.Vector3, forward: THREE.Vector3, immersive: boolean): void;
-  /** What its board says now. */
+  /** What its sign says now: the voices and where the work comes from. */
   words(): { heading: string; text: string };
   readonly progress: MakeProgress | null;
 }
 
-/** The work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
-async function theWork(): Promise<Performance | null> {
+/** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
+async function theWork(work: string): Promise<Performance | null> {
   try {
-    const res = await fetch(`./music/${WORK}/performance.json`, { cache: "no-cache" });
+    const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
     return read.ok ? read.value : null;
@@ -65,82 +78,149 @@ async function theWork(): Promise<Performance | null> {
 }
 
 /**
- * The choir, stood on the stage at `front` (the hall's z of the stage's front edge), and singing by the clock into the
- * world's own music. Null where the hall has no work.
+ * The choir, stood on the stage at `front` (the hall's z of the stage's front edge), singing the hall's programme into
+ * the world's own music, through the jukebox over the visitor's room (`kit.jukeboxChannel()`, asked each frame). Its board is the
+ * caller's to place; its tab is added to the menu here. Null where the hall has none of its works.
  */
 export async function openChoir(kit: {
   scene: THREE.Scene;
   audio: { context: BaseAudioContext; music: AudioNode };
   holdMusicBack(reason: string): () => void;
   note(key: string, value: unknown): void;
+  controls: JukeboxControls;
+  jukeboxChannel(): JukeboxChannel | null;
 }, front: number): Promise<HallChoir | null> {
-  const work = await theWork();
-  if (!work) {
+  const read = await Promise.all(WORKS.map(async (w) => [w, await theWork(w)] as const));
+  const works = new Map(read.filter((r): r is readonly [string, Performance] => r[1] !== null));
+  if (!works.size) {
     kit.note("choir", { work: null });
     return null;
   }
-  const choir = new Choir(work, CATHEDRAL_STAGE, { captions: true });
-  choir.group.position.set(0, 0, front);
-  choir.group.name = "cathedral-choir";
-  kit.scene.add(choir.group);
-  const period = Math.ceil(work.seconds) + REST;
+  // One choir a work, all on the same marks; one sings at a time.
+  const choirs = new Map<string, Choir>();
+  for (const [w, perf] of works) {
+    const choir = new Choir(perf, CATHEDRAL_STAGE, { captions: true });
+    choir.group.position.set(0, 0, front);
+    choir.group.name = "cathedral-choir";
+    choir.group.visible = choirs.size === 0;
+    kit.scene.add(choir.group);
+    choirs.set(w, choir);
+  }
+  const first = [...choirs.values()][0]!;
   let progress: MakeProgress | null = null;
-  // The singers' own parts, made (or read back) on this device. Where the engine can't be had (its files not served,
-  // or the page's rules refusing it), every voice stays the stand-in, and the board says so.
+  // The singers' own parts, served made (or made, or read back) on this device. Where none can be had (the engine's
+  // files not served, or the page's rules refusing it), every voice stays the stand-in, and the sign says so.
   let made: "making" | "made" | "cannot" = "making";
   // Where the visitor is, each frame (`update`): of the parts the hall serves made, the nearest singers' come first.
   const visitorAt = new THREE.Vector3(0, 1.6, 30);
-  void makeSingerParts(
-    { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${WORK}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-    (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
-    (p) => void (progress = p),
-  ).then(
-    () => void (made = "made"),
-    (e) => {
+  void (async () => {
+    try {
+      for (const [w, choir] of choirs) {
+        await makeSingerParts(
+          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${w}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
+          (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
+          (p) => void (progress = p),
+        );
+      }
+      made = "made";
+    } catch (e) {
       made = "cannot";
       console.warn("The Cathedral: its singers' own voices can't be made here; the choir sings with stand-in voices.", String(e).slice(0, 200));
+    }
+  })();
+
+  const ctx = kit.audio.context as AudioContext;
+  // The audio can only start once the visitor has pressed something (the browser's rule). A work the jukebox began
+  // before then is begun where it has got to by then, by the wall clock, so the visitor still hears the room's bar.
+  const running = () => ctx.state === undefined || ctx.state === "running";
+  let playing: { work: string; startedWall: number; begun: boolean } | null = null;
+  let letGo: (() => void) | null = null;
+  const sing = () => {
+    if (!playing || playing.begun || !running()) return;
+    const choir = choirs.get(playing.work)!;
+    for (const [w, c] of choirs) c.group.visible = w === playing.work;
+    choir.start(kit.audio.context, kit.audio.music, Math.max(0, (Date.now() - playing.startedWall) / 1000), { echo: true });
+    playing.begun = true;
+    letGo ??= kit.holdMusicBack("the Cathedral's choir");
+  };
+  const quiet = (work: string) => {
+    choirs.get(work)?.stop();
+    if (playing?.work === work) playing = null;
+    letGo?.();
+    letGo = null;
+  };
+  const titles = Object.fromEntries([...works].map(([w, perf]) => [w, perf.work.title]));
+  const jukebox = new Jukebox(
+    { id: "cathedral", title: "The Cathedral's programme", works: [...works.keys()], interval: REST, loop: true },
+    {
+      begin: (work, from) => {
+        playing = { work, startedWall: Date.now() - from * 1000, begun: false };
+        sing();
+      },
+      stop: (work) => quiet(work),
+      titles,
     },
   );
-  /** Where the programme is by the wall clock: seconds into this singing, or null while the hall rests between. */
-  const clockAt = (): number | null => {
-    const into = (Date.now() / 1000) % period;
-    return into < work.seconds ? into : null;
-  };
-  let singing = false;
-  let letGo: (() => void) | null = null;
-  const ctx = kit.audio.context as AudioContext;
+  // Every work is ready to sing at once: a singer without its own part yet sings with the kit's stand-in voice.
+  for (const w of works.keys()) jukebox.progress(w, 1);
+  jukeboxMenu(jukebox, kit.controls);
+  // Wide enough to read from the back pews, some 35 m off.
+  const board = jukeboxBoard(jukebox, { width: 8 });
+  board.name = "cathedral-jukebox-board";
+  let channel: JukeboxChannel | null = null;
+  jukebox.setChannel(null);
+  jukebox.begin();
+  const now = () => (playing ? choirs.get(playing.work)! : first);
   return {
-    choir,
+    get choir() {
+      return now();
+    },
+    jukebox,
+    board,
     get progress() {
       return progress;
     },
     update(dt, at, forward, immersive) {
       visitorAt.copy(at);
-      const into = clockAt();
-      // The audio can only start once the visitor has pressed something (the browser's rule): until then, nothing.
-      const running = ctx.state === undefined || ctx.state === "running";
-      if (into !== null && !singing && running) {
-        singing = true;
-        choir.start(kit.audio.context, kit.audio.music, into, { echo: true });
-        letGo = kit.holdMusicBack("the Cathedral's choir");
-      } else if (into === null && singing) {
-        singing = false;
-        choir.stop();
-        letGo?.();
-        letGo = null;
+      // The room's channel now: given to the jukebox only when it is another (joined, left, or a different room), since
+      // the jukebox listens to the room afresh each time.
+      const given = kit.jukeboxChannel();
+      if (given !== channel) {
+        channel = given;
+        jukebox.setChannel(channel);
       }
-      choir.update(dt, { at, forward, immersive });
-      kit.note("choir", { singing, at: choir.at === null ? null : Math.round(choir.at * 10) / 10, ready: choir.partsReady, total: choir.partsTotal, made, served: progress?.fromWorld ?? 0 });
+      sing();
+      const choir = now();
+      // The work has ended here: the jukebox rests, then begins the next (the host chooses it).
+      if (playing?.begun && choir.at !== null && choir.at >= choir.performance.seconds) {
+        quiet(playing.work);
+        jukebox.ended();
+      }
+      for (const c of choirs.values()) c.update(dt, { at, forward, immersive });
+      const b = jukebox.board;
+      kit.note("choir", {
+        singing: !!playing?.begun,
+        work: playing?.work ?? null,
+        // When it began by the wall clock (milliseconds): the same for everyone in the room.
+        startedWall: playing ? Math.round(playing.startedWall) : null,
+        at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
+        ready: choir.partsReady,
+        total: choir.partsTotal,
+        made,
+        served: progress?.fromWorld ?? 0,
+        hosting: jukebox.hosting,
+        inRoom: !!channel,
+        now: b.now?.work ?? null,
+        next: b.next.map((q) => ({ work: q.work, askedBy: q.askedBy })),
+        mine: b.mine,
+      });
     },
     words() {
-      const into = clockAt();
-      const next = into === null ? Math.ceil(period - ((Date.now() / 1000) % period)) : 0;
-      const title = work.work.title;
+      const choir = now();
       const voices = `${choir.partsReady} of ${choir.partsTotal} voices are their own${made === "making" ? "; the rest are on their way, and stand in until then" : made === "cannot" ? "; the rest can't be made on this device, and stand in" : ""}.`;
       // Where the work comes from, as its own data says (its credits and licences shown by the stage).
-      const credits = (work.work.credits ?? []).map((c) => `${c.title} (${c.license})`).join("; ");
-      const by = credits ? ` ${credits}.` : "";
-      return into === null ? { heading: "The choir", text: `${title} again in ${next} s. ${voices}${by}` } : { heading: "The choir", text: `Now: ${title}. ${voices}${by}` };
+      const credits = (choir.performance.work.credits ?? []).map((c) => `${c.title} (${c.license})`).join("; ");
+      return { heading: "The choir", text: `${voices}${credits ? ` ${credits}.` : ""} Ask for the next piece from the menu.` };
     },
   };
 }

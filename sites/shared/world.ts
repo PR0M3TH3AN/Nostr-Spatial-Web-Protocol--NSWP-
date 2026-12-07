@@ -14,7 +14,8 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
-import { Captions, type Performer } from "nswp-sdk/music";
+import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
+import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
@@ -122,6 +123,13 @@ export interface WorldKit {
    * music comes up only when all have let go.
    */
   holdMusicBack(reason: string): () => void;
+  /**
+   * The room's channel for a jukebox (protocol/18-performances.md, "A jukebox"): `new Jukebox(...).setChannel(it)`, so
+   * everyone in the room hears one programme and may ask for what plays next. Null out of a room (the visitor is their
+   * own host). The same object for as long as it is the same room: ask it each frame, and give it to `setChannel` only
+   * when it is a different one (that listens to the room afresh). Only the jukebox's words: the room's others stay the kit's.
+   */
+  jukeboxChannel(): JukeboxChannel | null;
   /**
    * This world's scores (protocol/15-scores.md), where it names boards in its configuration; null where it names
    * none. `scores.record(board, score)` keeps a visitor's best on the device. Posting it is theirs to do, from
@@ -774,6 +782,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let playNow: Play | null = null;
   const landedFns = new Set<(l: Landed) => void>();
   let meNow: () => string | null = () => null;
+  // The visitor's room, once there is a presence to ask (it is made after the kit): for the jukebox's channel.
+  let roomNow: () => JukeboxRoom | null = () => null;
+  const jukeboxChannel = keptJukeboxChannel(() => roomNow());
   // What this world offers to put in a bag (its world.json's `items_offered`), and a scene's way to name a thing as one.
   const trialOffered = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.itemsOffered) ? window.__nswpTrial.itemsOffered : null;
   // Never what it refuses itself (the build refuses a world.json that offers one; a trial's offer is held to it too).
@@ -857,6 +868,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
     holdMusicBack: (reason) => sounds.holdBack(reason),
+    jukeboxChannel,
     sound(cue) {
       sounds.play(cue);
       state.sounded = [...((state.sounded as string[] | undefined) ?? []), cue].slice(-12);
@@ -1804,6 +1816,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   hooks.touchPad = () => touchPad?.info() ?? null;
   meNow = () => presence.session?.self.pubkey ?? null;
+  roomNow = () => presence.session;
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
   presence.onGone((_who, at) => {
