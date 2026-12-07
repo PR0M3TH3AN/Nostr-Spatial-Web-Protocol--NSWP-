@@ -24,6 +24,11 @@ import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type Jukebo
  */
 export const WORK = "hymns-doxology-old-hundredth";
 export const WORKS: readonly string[] = [WORK];
+/**
+ * What the hall calls each work for its visitors, where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH
+ * (source-transcription draft)"): the jukebox's board and tab say this. The work's files are as the archive pinned them.
+ */
+const SHOWN_AS: Record<string, string> = { [WORK]: "The Doxology (Old Hundredth)" };
 /** Seconds of quiet between one work's end and the next's beginning. */
 const REST = 25;
 
@@ -149,7 +154,7 @@ export async function openChoir(kit: {
     letGo?.();
     letGo = null;
   };
-  const titles = Object.fromEntries([...works].map(([w, perf]) => [w, perf.work.title]));
+  const titles = Object.fromEntries([...works].map(([w, perf]) => [w, SHOWN_AS[w] ?? perf.work.title]));
   const jukebox = new Jukebox(
     { id: "cathedral", title: "The Cathedral's programme", works: [...works.keys()], interval: REST, loop: true },
     {
@@ -164,8 +169,11 @@ export async function openChoir(kit: {
   // Every work is ready to sing at once: a singer without its own part yet sings with the kit's stand-in voice.
   for (const w of works.keys()) jukebox.progress(w, 1);
   jukeboxMenu(jukebox, kit.controls);
-  // Wide enough to read from the back pews, some 35 m off.
-  const board = jukeboxBoard(jukebox, { width: 8 });
+  // Its smallest words read from 20 m (mid-nave), as a menu row reads at a desk; narrower than the stage, and clear of
+  // the nave's columns from its middle. One line of what comes next while the hall has one work (two asks for the same
+  // work share a line): the board keeps room for as many as it shows, so more would only be empty board over the window.
+  // From further back, the menu's "Ask for the next piece" lists the same, anywhere in the hall.
+  const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, works.size) });
   board.name = "cathedral-jukebox-board";
   let channel: JukeboxChannel | null = null;
   jukebox.setChannel(null);
