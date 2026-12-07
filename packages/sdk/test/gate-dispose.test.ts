@@ -197,5 +197,21 @@ describe("a doorway's light in its own picture's colour (docs/plans/door-glow-fr
     expect(gate.glowColor).toBe("#4cc9f0");
     gate.dispose();
   });
+
+  it("is drawn at the stronger strength the owner chose, 1.8 x, whatever its colour", async () => {
+    const THREE = await import("three");
+    const { createPortalGate, DOOR_GLOW_STRENGTH } = await import("../src/home.js");
+    expect(DOOR_GLOW_STRENGTH).toBe(1.8);
+    const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world", color: 0x4cc9f0 });
+    const strengths: number[] = [];
+    gate.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m instanceof THREE.ShaderMaterial && m.uniforms.uStrength) strengths.push(m.uniforms.uStrength.value as number);
+    });
+    // The two sheets round its arch and the pool on the floor: one light, one strength.
+    expect(strengths.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(strengths)).toEqual(new Set([DOOR_GLOW_STRENGTH]));
+    gate.dispose();
+  });
 });
 
