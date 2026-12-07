@@ -9,6 +9,8 @@
  *   (strings' bows and fingers, a wind player's breath: the plan, section 10).
  */
 import * as THREE from "three";
+import { MeshBuilder } from "./mesh.js";
+import { addBench } from "./models.js";
 
 export interface InstrumentDecl {
   /** Its id, as the archive names its sound ("church-organ", "violin"). */
@@ -18,10 +20,16 @@ export interface InstrumentDecl {
   keys?: [number, number];
   /** The keyboard's width (metres), height and how far before the player. */
   keyboard?: { width: number; y: number; z: number };
+  /** Its player sits, as an orchestra's do: on a kit bench (`addBench`) this long across, under them. Left out, stands. */
+  seat?: { kind: "bench"; length: number };
 }
 
+/** The top of a kit bench's seat, where a player's hips go (models.ts, `addBench`). */
+export const BENCH_TOP = 0.485;
+
 export const INSTRUMENTS: Record<string, InstrumentDecl> = {
-  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.95, z: 0.42 } },
+  // Its organist sits on a bench, the manual at a seated player's height, as a church organ's console is.
+  "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.78, z: 0.42 }, seat: { kind: "bench", length: 0.9 } },
 };
 
 export const instrumentFor = (sound: string): InstrumentDecl => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
@@ -34,6 +42,19 @@ export function keyX(d: InstrumentDecl, key: number): number {
   const [lo, hi] = d.keys ?? [36, 96];
   const w = d.keyboard?.width ?? 0.9;
   return (0.5 - (Math.max(lo, Math.min(hi, key)) - lo) / (hi - lo)) * w;
+}
+
+/**
+ * What its player sits on, in the player's own frame (+z the way it faces): a kit bench, solid and in the kit's own
+ * style, drawn in `material` (a world's own alloy, so it matches its other benches), or null where its player stands.
+ */
+export function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null {
+  if (!d.seat) return null;
+  const b = new MeshBuilder().at();
+  addBench(b, "#3a2f45", { length: d.seat.length });
+  const bench = b.build(material);
+  bench.name = `seat-${d.id}`;
+  return bench;
 }
 
 /** The stand-in model, in the player's own frame (+z the way it faces): an organ console, or a music stand. */

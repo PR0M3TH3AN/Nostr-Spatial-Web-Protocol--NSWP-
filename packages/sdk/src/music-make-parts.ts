@@ -16,6 +16,7 @@
  */
 import { compress, expand, keep, keptBytes, recall, type Kept } from "./music-keep.js";
 import { fetchServedParts } from "./music-served.js";
+import { makeInstrumentParts } from "./music-make-instruments.js";
 
 /** Where the library and its engine are served in the world, and where a work's files are. */
 export interface MakeFrom {
@@ -82,6 +83,7 @@ export async function makeSingerParts(
   const tell = () => onProgress({ ...state });
   // The parts the world serves made, first: each as it comes, in place of its stand-in.
   const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
+    kind: "singer",
     ...(from.distance ? { distance: from.distance } : {}),
     onEach: (r) => {
       Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
@@ -89,7 +91,7 @@ export async function makeSingerParts(
     },
   });
   const got = served?.got ?? new Set<string>();
-  if (served?.listed && !served.failed.length && got.size === served.total) return;
+  if (served?.listed && served.total > 0 && !served.failed.length && got.size === served.total) return;
 
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, core, pool, store] = await Promise.all([
@@ -157,6 +159,64 @@ export async function makeSingerParts(
   } finally {
     workerPool.cancel();
   }
+}
+
+/** Where a work's parts come from, for `makeParts`. */
+export interface MakePartsFrom extends MakeFrom {
+  /**
+   * The work's instrument parts, by id (`Choir.players`). Told, a world that serves them all made loads no engine for
+   * them, and one with none asks for none; left out, the library is opened to find them where not all are served.
+   */
+  instruments?: readonly string[];
+}
+
+/** `makeParts`' progress: the singers', as `makeSingerParts` says it, and the players'. */
+export interface MakePartsProgress extends MakeProgress {
+  players: { made: number; total: number };
+}
+
+/**
+ * Every part of the work, its instruments' first (quick, and heard at once: the organ under a carol), then its
+ * singers' (`makeSingerParts`), each handed to `onPart` by its performer's id as it is ready (`Choir.useSamples`):
+ * fetched where the world serves it made, else read back from what this browser kept, else made here. An instrument
+ * part that can't be had is said (rejected) only once the singers are done: they are never held up by it.
+ */
+export async function makeParts(
+  from: MakePartsFrom,
+  onPart: (performer: string, samples: Float32Array, rate: number) => void,
+  onProgress: (p: MakePartsProgress) => void = () => {},
+): Promise<void> {
+  let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const players = { made: 0, total: from.instruments?.length ?? 0 };
+  const tell = () => onProgress({ ...singers, players: { ...players } });
+  const had = new Set<string>();
+  const take = (id: string, samples: Float32Array, rate: number) => {
+    if (had.has(id)) return;
+    had.add(id);
+    players.made = had.size;
+    players.total = Math.max(players.total, had.size);
+    onPart(id, samples, rate);
+    tell();
+  };
+  let failed: unknown = null;
+  if (from.instruments === undefined || from.instruments.length) {
+    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
+    if (served) players.total = Math.max(players.total, served.total);
+    const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
+    if (!all) {
+      try {
+        await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, take, { skip: had });
+      } catch (e) {
+        failed = e;
+      }
+    }
+    tell();
+  }
+  await makeSingerParts(from, onPart, (p) => {
+    singers = p;
+    tell();
+  });
+  if (failed) throw failed;
 }
 
 /**
