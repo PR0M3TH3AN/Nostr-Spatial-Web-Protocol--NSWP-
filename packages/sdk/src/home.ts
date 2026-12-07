@@ -208,9 +208,9 @@ function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.Sha
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: color }, uAim: { value: 0 }, uSpring: { value: SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 } },
+    uniforms: { uColor: { value: color }, uAim: { value: 0 }, uSpring: { value: SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     vertexShader: "attribute float floor; varying vec2 vAt; varying float vFloor; void main(){ vAt = position.xy; vFloor = floor; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
-    fragmentShader: `uniform vec3 uColor; uniform float uAim; uniform float uSpring; uniform float uRadius; varying vec2 vAt; varying float vFloor;
+    fragmentShader: `uniform vec3 uColor; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
       void main(){
         float a;
         if (vFloor > 0.5) {
@@ -221,7 +221,7 @@ function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.Sha
           float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
           a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
         }
-        gl_FragColor = vec4(uColor, a * (0.8 + 0.6 * uAim));
+        gl_FragColor = vec4(uColor, a * (0.8 + 0.6 * uAim) * uStrength);
         #include <colorspace_fragment>
       }`,
   });
@@ -292,6 +292,13 @@ export function wireFrameGeometry(): THREE.BufferGeometry {
 
 /** How long a door's light takes to come to its picture's colour, in seconds (`PortalGate.setGlow`). */
 export const DOOR_GLOW_FADE_S = 0.6;
+/**
+ * How strong a door's light is (the glow round its arch and the pool on the floor in front of it), against what it was
+ * before 2026-12-07: the design's 1.8 x (docs/plans/door-glow-from-its-picture.md, picture 3), the owner's choice
+ * ("Make it stronger"). Every door's light, in its picture's colour or the world's, so none is dimmer than its
+ * neighbour while its picture comes.
+ */
+export const DOOR_GLOW_STRENGTH = 1.8;
 
 export function createPortalGate(destination: PortalDestination, opts: PortalGateOptions = {}): PortalGate {
   const color = new THREE.Color(opts.color ?? 0x4cc9f0);
