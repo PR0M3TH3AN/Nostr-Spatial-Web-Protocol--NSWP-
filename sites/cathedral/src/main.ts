@@ -389,12 +389,20 @@ void startWorld({
         }
       }
     }
-    const boards = [kit.sign("The stage", "Four risers for a choir, an orchestra's ground before them, a conductor's stand.", [-10.4, 2.6, STAGE.pit], 3)];
-    // The choir, where the hall has a work's files: on the stage's front edge, singing by the clock (./choir.ts).
+    const boards: THREE.Object3D[] = [kit.sign("The stage", "Four risers for a choir, an orchestra's ground before them, a conductor's stand.", [-10.4, 2.6, STAGE.pit], 3)];
+    // The choir, where the hall has a work's files: on the stage's front edge, singing the hall's programme through the
+    // kit's jukebox (./choir.ts). Its board hangs over the stage's front edge, above the singers' heads, facing the
+    // nave: what plays now and the next three, with who asked.
     let hallChoir: HallChoir | null = null;
     let choirBoard: THREE.Sprite | null = null;
     let choirSaid = "";
-    void openChoir(kit, STAGE.front).then((c) => void (hallChoir = c));
+    void openChoir(kit, STAGE.front).then((c) => {
+      hallChoir = c;
+      if (!c) return;
+      c.board.position.set(0, 5.2, STAGE.front + 0.5);
+      kit.scene.add(c.board);
+      boards.push(c.board);
+    });
     const showChoir = () => {
       if (!hallChoir) return;
       const { heading, text } = hallChoir.words();
