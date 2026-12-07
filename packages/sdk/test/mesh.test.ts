@@ -80,6 +80,7 @@ describe("the modelled pieces", () => {
     ["wall", (b) => addWall(b, 8, 4), 9],
     ["plinth", (b) => addPlinth(b), 2],
     ["bench", (b) => addBench(b, "#123"), 2],
+    ["backless bench", (b) => addBench(b, "#123", { length: 0.9, back: false }), 1],
     ["table", (b) => addTable(b, "#123"), 2],
     ["lamp", (b) => addLamp(b), 2.5],
     ["plant", (b) => addPlant(b, "#123", 3), 2.5],
@@ -106,6 +107,18 @@ describe("the modelled pieces", () => {
       for (let i = 0; i < glow.count; i++) expect(glow.getX(i)).toBeGreaterThanOrEqual(0);
     });
   }
+
+  it("a backless bench, as an organist's: nothing above its seat, the same seat where it is sat on", () => {
+    const b = new MeshBuilder().at();
+    const backless = addBench(b, "#123", { length: 0.9, back: false });
+    const g = b.geometry();
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeLessThan(0.5);
+    expect(backless.footprint.height).toBe(0.5);
+    const backed = addBench(new MeshBuilder().at(), "#123", { length: 0.9 });
+    expect(backless.seat).toEqual(backed.seat);
+    expect(backed.footprint.height).toBe(0.9);
+  });
 
   it("the doorway frame leaves the opening clear", () => {
     const b = new MeshBuilder().at();

@@ -58,4 +58,13 @@ describe("parts a world serves made", () => {
     await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, atOnce: 1, distance: (s) => near[s]! });
     expect(asked.slice(1).map((p) => p.split("/").pop())).toEqual(["S2.webm", "A1.webm", "A2.webm", "S1.webm"]);
   });
+
+  it("an instrument's part beside the singers': makeParts asks for the instruments, makeSingerParts for the singers", async () => {
+    const both = { ...list, parts: [{ singer: "organ", section: "organ", kind: "instrument", file: "parts/organ.webm", bytes: 3, sha256: H("d"), seconds: 1 }, ...list.parts] };
+    const { f } = fake({ "/music/hymns-a-line-of-ken/parts.json": both });
+    const players = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, kind: "instrument" });
+    expect([players.listed, players.total]).toEqual([true, 1]);
+    const singers = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, kind: "singer" });
+    expect(singers.total).toBe(4);
+  });
 });

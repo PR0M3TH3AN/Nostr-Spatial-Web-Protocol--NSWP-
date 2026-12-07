@@ -29,7 +29,8 @@ import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.j
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
-import { instrumentFor, instrumentModel, keyX, type InstrumentDecl } from "./music-instruments.js";
+import { BENCH_TOP, instrumentFor, instrumentModel, instrumentSeat, keyX, type InstrumentDecl } from "./music-instruments.js";
+import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
@@ -48,7 +49,11 @@ export interface StageLayout {
   conductor?: { x: number; z: number };
   /** Where the audience's ears are, for a world placing seats: a middle and a depth. */
   audience?: { x: number; z: number; depth: number };
-  /** Where each instrument part's player stands, and which way it faces (radians about y, 0 toward the audience). */
+  /**
+   * Where each instrument part's player is, and which way it faces (radians about y, 0 toward the audience): by its
+   * part's id. An organ's console is best on the audience's left at 2π/3, across the stage and a little toward the
+   * choir, so its hands are seen from the audience and its console is not between them.
+   */
   players?: Record<string, { x: number; z: number; facing: number }>;
   /** The room: how far back a performer carries (`music-acoustics.ts`). Left out, open air. The echo is the world's. */
   acoustics?: Acoustics;
@@ -76,6 +81,8 @@ export function performerLook(part: Performance["parts"][number], performer: Per
 interface Performing {
   /** A singer, or a player at its instrument. `waits`: on the stage with nothing in this work. */
   kind: "singer" | "player";
+  /** A seated player: the top of its seat, in the stage's frame. */
+  seat?: number;
   instrument: InstrumentDecl | null;
   waits?: boolean;
   part: string;
@@ -117,6 +124,9 @@ export class Choir {
   private readonly world = new THREE.Vector3();
   /** Where the world serves the kit's Docent files. */
   private readonly docentAt: string | undefined;
+  /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
+  private readonly furniture: THREE.Material | null;
+  private ownFurniture: Alloy | null = null;
 
   constructor(
     readonly performance: Performance,
@@ -130,8 +140,14 @@ export class Choir {
       captions?: boolean | { part?: string; near?: number; far?: number };
       /** The rest of a programme's performers, with nothing in this work: each stands in its place and waits. */
       waiting?: readonly Performance["parts"][number][];
+      /**
+       * What its players' seats are drawn in: a world's own alloy (`createAlloy`), so they match its benches. Left out,
+       * an alloy of the choir's own, in the players' gold.
+       */
+      furniture?: THREE.Material;
     } = {},
   ) {
+    this.furniture = o.furniture ?? null;
     this.room = layout.acoustics ?? ACOUSTICS.open;
     this.docentAt = o.at;
     const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
@@ -158,12 +174,24 @@ export class Choir {
         const performer = part.performers[0];
         if (!performer) continue;
         const decl = instrumentFor(part.sound);
-        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: Math.PI / 2 };
-        const model = instrumentModel(decl);
+        // Left out, on the audience's left, facing across the stage and turned 30° from that toward the choir: its hands
+        // are seen from the audience over its right shoulder, its console beyond them (turned toward the audience, the
+        // console stood between them and its hands).
+        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: (2 * Math.PI) / 3 };
+        // Its pipes' front to the audience, however its console is turned.
+        const model = instrumentModel(decl, { front: -spot.facing });
         model.position.set(spot.x, 0, spot.z);
         model.rotation.y = spot.facing;
         this.group.add(model);
+        // Its seat, under where it sits: the player sits as an orchestra's do.
+        const seat = instrumentSeat(decl, this.furniture ?? (this.ownFurniture ??= createAlloy("#ffd27f", { gloss: 0.5 })));
+        if (seat) {
+          seat.position.set(spot.x, 0, spot.z);
+          seat.rotation.y = spot.facing;
+          this.group.add(seat);
+        }
         this.add(part, performer, look(part, performer), { emoji: "🎹", title: part.label }, new THREE.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        if (seat) this.performers.at(-1)!.seat = BENCH_TOP;
         continue;
       }
       const at = layout.parts[part.id];
@@ -181,6 +209,11 @@ export class Choir {
     this.group.add(figure.group);
     const seed = performer.seed ?? n + 1;
     this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, idle: idleTemper(seed), around: { left: null, right: null } });
+  }
+
+  /** Its players' parts, by their performers' ids, as `makeParts` takes them (`instruments`): the instruments of this work. */
+  get players(): string[] {
+    return this.performers.filter((s) => s.kind === "player" && !s.waits).map((s) => s.performer.id);
   }
 
   /** Where the performance is now, in its seconds; null when it is not playing. */
@@ -316,6 +349,8 @@ export class Choir {
    * scene).
    */
   update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
+    // Its own seats' alloy: its light travels along their seams, as a world's furniture's does.
+    this.ownFurniture?.tick(performance.now() / 1000);
     const t = this.at;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
     let root: THREE.Object3D = this.group;
@@ -364,7 +399,11 @@ export class Choir {
         const notes = soundingAt(s.performer, t);
         const kb = s.instrument.keyboard;
         const down = { fingers: new THREE.Vector3(0, -0.6, 1).normalize(), palm: new THREE.Vector3(0, -1, 0.1).normalize() };
-        const place = (x: number, y: number): HandPlace => ({ at: new THREE.Vector3(x, y, kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
+        // Its hands are placed in its body's own frame: where it sits, that frame is lowered onto its seat, so the keys'
+        // height is taken from where its body is now, not from the floor it would stand on.
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const ownY = (y: number) => (s.seat === undefined ? y : (s.place.y + y - body.position.y) / (body.scale.y || 1));
+        const place = (x: number, y: number): HandPlace => ({ at: new THREE.Vector3(x, ownY(y), kb.z), fingers: down.fingers.clone(), palm: down.palm.clone() });
         if (notes.length) {
           const lo = notes.reduce((a, b) => (b[2] < a[2] ? b : a));
           const hi = notes.reduce((a, b) => (b[2] > a[2] ? b : a));
@@ -399,7 +438,12 @@ export class Choir {
         if (torso) to = handsFor(way, bodyEyes, torso, s.now.raise, s.now.open, pose.breath);
         k = 1 - Math.exp(-dt / 0.18);
       }
-      // Its head: on its place, at its eyes, turned to where it looks (+ to its left, up), facing the way it faces.
+      // Its head: on its place, at its eyes, turned to where it looks (+ to its left, up), facing the way it faces. A
+      // seated player is drawn sitting, its body brought down until its hips are on its seat's top.
+      if (s.seat !== undefined && file) {
+        if (!s.figure.size?.sitting) s.figure.setSize({ eye: DOCENT_STANDING_EYES, reach: file.arms.upper + file.arms.fore, sitting: true });
+        s.figure.setSeat(this.group.localToWorld(new THREE.Vector3(s.place.x, s.place.y + s.seat, s.place.z)).y);
+      }
       s.figure.head.position.copy(s.place).add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0));
       s.figure.head.quaternion.setFromEuler(new THREE.Euler((gaze.pitch * Math.PI) / 180, s.facing + Math.PI + (gaze.yaw * Math.PI) / 180, 0, "YXZ"));
       const p = plan[i] ?? { level: 0 as const, moves: "full" as const };
@@ -484,6 +528,7 @@ export class Choir {
     this.stop();
     this.captions?.dispose();
     for (const s of this.performers) s.figure.dispose();
+    this.ownFurniture?.dispose();
     this.group.removeFromParent();
   }
 }

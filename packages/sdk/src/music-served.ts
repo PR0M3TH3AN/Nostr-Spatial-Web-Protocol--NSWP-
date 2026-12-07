@@ -51,11 +51,12 @@ async function decode(bytes: ArrayBuffer): Promise<Float32Array> {
 /**
  * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes. Resolves once every
  * listed part came or failed; never rejects. `distance` says how far each singer is from the visitor now, by its id.
+ * `kind`: only the singers' parts, or only the instruments'; left out, every part listed.
  */
 export async function fetchServedParts(
   workBase: string,
   onPart: (singer: string, samples: Float32Array, rate: number) => void,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch } = {},
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument" } = {},
 ): Promise<ServedResult> {
   const r: ServedResult = { listed: false, total: 0, got: new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [] };
   const get = o.fetch ?? fetch;
@@ -66,7 +67,8 @@ export async function fetchServedParts(
     if (!res.ok) return r;
     const read = parseMadeParts(await res.json());
     if (!read.ok) return r;
-    parts = read.value.parts;
+    // Only the singers', or only the instruments', where asked: a parts.json may list both.
+    parts = o.kind ? read.value.parts.filter((p) => (p.kind ?? "singer") === o.kind) : read.value.parts;
   } catch {
     return r;
   }
