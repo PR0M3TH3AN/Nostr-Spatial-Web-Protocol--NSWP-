@@ -139,6 +139,36 @@ describe("a look for a visitor's own bag", () => {
   });
 });
 
+describe("a guest's first bag, with no relay list anywhere (the orchestrator, 2026-12-05)", () => {
+  // Three of the four usual relays are asked first; the fourth is there to be asked more of.
+  const forBag = (n: ReturnType<typeof net>) => new Set(n.asked.filter((a) => a.kinds.includes(BAG_KIND)).map((a) => a.url));
+
+  it("is started where one of the three first asked is slow, past being asked again: a couple more are asked", async () => {
+    const n = net(all(USUAL, { [USUAL[1]!]: { kept: [], late: RELAY_PICK.lateMs + 1000 } }));
+    const bag = bagOn(n, { hand: true });
+    expect(await bag.load()).toEqual([]);
+    expect(forBag(n).has(USUAL[3]!)).toBe(true);
+    expect((await bag.start([LANTERN, BOOK])).ok).toBe(true);
+  });
+
+  it("is started where one of them refuses to be read, asking for a sign-in: it takes no place, and another is asked", async () => {
+    const n = net(all(USUAL, { [USUAL[0]!]: { kept: [], readClosed: true } }));
+    const bag = bagOn(n, { hand: true });
+    expect(await bag.load()).toEqual([]);
+    expect(forBag(n).has(USUAL[3]!)).toBe(true);
+    expect((await bag.start([LANTERN, BOOK])).ok).toBe(true);
+  });
+
+  it("is still not started where two are slow and only two answered: a bag there may not have been reached", async () => {
+    const slow = { kept: [], late: RELAY_PICK.lateMs + 1000 };
+    const n = net(all(USUAL, { [USUAL[1]!]: slow, [USUAL[2]!]: slow }));
+    const bag = bagOn(n, { hand: true });
+    expect(await bag.load()).toBeNull();
+    expect((await bag.start([LANTERN, BOOK])).ok).toBe(false);
+    expect(Object.values(n.relays).some((r) => r.kept.some((e) => e.kind === BAG_KIND))).toBe(false);
+  });
+});
+
 describe("a visitor's own bag, sent", () => {
   it("says how many relays have it where fewer than three took it, and sends it again at the next look", async () => {
     const mine = own(6);
