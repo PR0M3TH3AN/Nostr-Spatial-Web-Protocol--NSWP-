@@ -1,5 +1,6 @@
 /**
- * Each singer's own part, made on the visitor's device from the score (the owner of the archive: "generate the parts then
+ * Each singer's own part: fetched where the world serves it made (`music-served.ts`, `nswp music make`), else made on
+ * the visitor's device from the score (the owner of the archive: "generate the parts then
  * play them from cache"), by the Thesaurus Musicae Sacrae's own render library and Chimera notes engine, served from
  * the world's own site (the kit's `music/kit/`, packages/sdk/assets/music/, with their provenance).
  *
@@ -14,6 +15,7 @@
  * `_chimeraModule`, `choirParts`) are its own names at the hash in provenance.json.
  */
 import { compress, expand, keep, keptBytes, recall, type Kept } from "./music-keep.js";
+import { fetchServedParts } from "./music-served.js";
 
 /** Where the library and its engine are served in the world, and where a work's files are. */
 export interface MakeFrom {
@@ -30,15 +32,24 @@ export interface MakeFrom {
    * out: `WORKERS_DEFAULT`. At 0 nothing new is begun until it rises again; a singer begun finishes.
    */
   workers?: number | (() => number);
+  /**
+   * How far each singer is from the visitor now, by its id (`Choir.distanceTo`): of the parts the world serves made,
+   * the nearest of each section are fetched first. Asked before each fetch.
+   */
+  distance?: (singer: string) => number;
+  /** Whether to fetch the parts the world serves made (`music/<work>/parts.json`) before making any here. Left out: yes. */
+  served?: boolean;
 }
 
 export interface MakeProgress {
   /** Singers ready so far (read from what is kept, or made now), and in all. */
   made: number;
   total: number;
-  /** How many were read from what this browser kept. */
+  /** How many were read from what this browser kept of those it made. */
   fromKept: number;
-  /** The bytes kept for this work in this browser, and how (Opus, or 16-bit where there is no Opus encoder). */
+  /** How many came made from the world (fetched now, or kept here from an earlier visit's fetch). */
+  fromWorld: number;
+  /** The bytes kept for this work in this browser, and how (as the world served it, Opus, or 16-bit where there is no Opus encoder). */
   keptBytes: number;
   codec: Kept["codec"] | null;
   /** False once the browser refused to keep a part: those are used this visit only. */
@@ -58,14 +69,28 @@ interface Library {
 }
 
 /**
- * Makes (or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves when all
- * are ready. Throws if the library cannot be had or a singer fails to be made.
+ * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves
+ * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
+ * has to be made here and the library cannot be had, or a singer fails to be made.
  */
 export async function makeSingerParts(
   from: MakeFrom,
   onPart: (singer: string, samples: Float32Array, rate: number) => void,
   onProgress: (p: MakeProgress) => void = () => {},
 ): Promise<void> {
+  const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const tell = () => onProgress({ ...state });
+  // The parts the world serves made, first: each as it comes, in place of its stand-in.
+  const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
+    ...(from.distance ? { distance: from.distance } : {}),
+    onEach: (r) => {
+      Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
+      tell();
+    },
+  });
+  const got = served?.got ?? new Set<string>();
+  if (served?.listed && !served.failed.length && got.size === served.total) return;
+
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, core, pool, store] = await Promise.all([
     import(/* @vite-ignore */ from.library) as Promise<{ Renderer: { open(o: object): Promise<Library> } }>,
@@ -79,14 +104,15 @@ export async function makeSingerParts(
   const ctx = r._ctx(undefined, ids);
   // One voice of each section first, so a whole chord is the choir's own soonest (the Worlds session: "a whole real
   // chord sounds better than real sopranos over buzzing lower parts").
-  const singers = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
+  const all = sectionsFirst(r.choirParts).map(({ part, singer }) => ({ s: singer, voice: part.voice }));
+  // Those the world served are had; the rest are made here.
+  const singers = all.filter((x) => !got.has(x.s.id));
   const threads = (globalThis.navigator?.hardwareConcurrency as number | undefined) ?? 2;
   const budget = (): number => {
     const asked = typeof from.workers === "function" ? from.workers() : (from.workers ?? WORKERS_DEFAULT);
     return Math.max(0, Math.min(WORKERS_MOST, threads - 1, Math.floor(asked)));
   };
-  const state: MakeProgress = { made: 0, total: singers.length, fromKept: 0, keptBytes: 0, codec: null, keptHere: true };
-  const tell = () => onProgress({ ...state });
+  state.total = all.length;
 
   // What this browser kept, read first: a second hearing starts with every voice it has.
   const todo: typeof singers = [];
