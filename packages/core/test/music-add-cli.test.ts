@@ -4,7 +4,7 @@
 // one soprano on a line of Thomas Ken's Doxology (1674, in the public domain) and an organ given as note events, its
 // singers' table packed as the archive packs one. Nothing is fetched.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,8 +35,14 @@ function archive(at: string, title = "A line of Ken") {
   );
 }
 
+/** The newest change to the CLI's source or core's, which it is built from. */
+const newestSource = () =>
+  Math.max(...["packages/cli/src", "packages/core/src"].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => statSync(join(root, d, String(f))).mtimeMs)));
+
 beforeAll(() => {
-  if (!existsSync(CLI)) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
+  // This runs the built CLI (packages/cli/dist), so a build older than its source tests the old code: it failed a
+  // reviewer with the reader's old error after NSWP 1293 changed the source. Built again here whenever it is older.
+  if (!existsSync(CLI) || statSync(CLI).mtimeMs < newestSource()) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
   dir = mkdtempSync(join(tmpdir(), "music-add-"));
   archive(join(dir, "from"));
 }, 120000);

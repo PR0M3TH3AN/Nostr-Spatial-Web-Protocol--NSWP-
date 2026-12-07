@@ -10,7 +10,7 @@
  */
 import * as THREE from "three";
 import { MeshBuilder } from "./mesh.js";
-import { addBench } from "./models.js";
+import { addBench, addStool } from "./models.js";
 
 export interface InstrumentDecl {
   /** Its id, as the archive names its sound ("church-organ", "violin"). */
@@ -20,16 +20,28 @@ export interface InstrumentDecl {
   keys?: [number, number];
   /** The keyboard's width (metres), height and how far before the player. */
   keyboard?: { width: number; y: number; z: number };
-  /** Its player sits, as an orchestra's do: on a kit bench (`addBench`, backless) this long across. Left out, stands. */
-  seat?: { kind: "bench"; length: number };
+  /**
+   * What its player sits on, as an orchestra's do, each the kit's own piece (models.ts): a `"bench"` this long across,
+   * backless (an organ's); a `"chair"`, a kit bench one place wide with its back; a `"stool"` this tall (a double
+   * bass player's). Left out, its player stands.
+   */
+  seat?: { kind: "bench"; length: number } | { kind: "chair" } | { kind: "stool"; height: number };
 }
 
 /** The top of a kit bench's seat, where a player's hips go (models.ts, `addBench`). */
 export const BENCH_TOP = 0.485;
+/** The top of its player's seat: where its hips go. Null where its player stands. */
+export const seatTop = (d: InstrumentDecl): number | null => (!d.seat ? null : d.seat.kind === "stool" ? d.seat.height : BENCH_TOP);
 
 export const INSTRUMENTS: Record<string, InstrumentDecl> = {
   // Its organist sits on a bench, the manual at a seated player's height, as a church organ's console is.
   "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.78, z: 0.42 }, seat: { kind: "bench", length: 0.9 } },
+  // The archive's strings and oboe (its soundfonts, MuseScore General): seated on chairs, the double bass on a stool.
+  violin: { id: "violin", kind: "stand", seat: { kind: "chair" } },
+  viola: { id: "viola", kind: "stand", seat: { kind: "chair" } },
+  cello: { id: "cello", kind: "stand", seat: { kind: "chair" } },
+  contrabass: { id: "contrabass", kind: "stand", seat: { kind: "stool", height: 0.72 } },
+  oboe: { id: "oboe", kind: "stand", seat: { kind: "chair" } },
 };
 
 export const instrumentFor = (sound: string): InstrumentDecl => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
@@ -51,7 +63,9 @@ export function keyX(d: InstrumentDecl, key: number): number {
 export function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null {
   if (!d.seat) return null;
   const b = new MeshBuilder().at();
-  addBench(b, "#3a2f45", { length: d.seat.length, back: false });
+  if (d.seat.kind === "stool") addStool(b, "#3a2f45", { height: d.seat.height });
+  else if (d.seat.kind === "chair") addBench(b, "#3a2f45", { length: 0.6 });
+  else addBench(b, "#3a2f45", { length: d.seat.length, back: false });
   const bench = b.build(material);
   bench.name = `seat-${d.id}`;
   return bench;
@@ -87,11 +101,14 @@ export function instrumentModel(d: InstrumentDecl, o: { front?: number } = {}): 
     }
     g.add(pipes);
   } else {
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-    stand.position.set(0, 0.525, 0.5);
+    // Its desk at a reader's eyes less a little: standing, 1.1 m; seated, half a metre over the seat.
+    const top = seatTop(d);
+    const deskY = top === null ? 1.1 : top + 0.5;
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    stand.position.set(0, (deskY - 0.05) / 2, 0.5);
     g.add(stand);
     const desk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-    desk.position.set(0, 1.1, 0.5);
+    desk.position.set(0, deskY, 0.5);
     desk.rotation.x = -0.4;
     g.add(desk);
   }

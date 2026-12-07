@@ -29,7 +29,8 @@ import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.j
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
-import { BENCH_TOP, instrumentFor, instrumentModel, instrumentSeat, keyX, type InstrumentDecl } from "./music-instruments.js";
+import { instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
+import { orchestraLayout } from "./music-orchestra.js";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
 
@@ -167,6 +168,9 @@ export class Choir {
     const own = new Set(performance.parts.map((p) => `${p.kind}:${p.id}`));
     const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: undefined }));
     let n = 0;
+    // Where each player sits: the world's own place, else the kit's orchestra (`orchestraLayout`), for every instrument
+    // on the stage, this work's and those waiting through it, so each sits in the same place whatever is playing.
+    const placed = orchestraLayout(layout, [...performance.parts, ...quiet].filter((p) => p.kind === "instrument" && p.performers[0]).map((p) => ({ id: p.id, label: p.label, instrument: instrumentFor(p.sound) })));
     for (const part of [...performance.parts, ...quiet]) {
       const waits = quiet.includes(part as (typeof quiet)[number]);
       const look = o.look ?? performerLook;
@@ -174,10 +178,10 @@ export class Choir {
         const performer = part.performers[0];
         if (!performer) continue;
         const decl = instrumentFor(part.sound);
-        // Left out, on the audience's left, facing across the stage and turned 30° from that toward the choir: its hands
-        // are seen from the audience over its right shoulder, its console beyond them (turned toward the audience, the
-        // console stood between them and its hands).
-        const spot = layout.players?.[part.id] ?? { x: -5.2, z: 0.4, facing: (2 * Math.PI) / 3 };
+        // Left out, as the kit lays an orchestra out: keys on the audience's left, facing across the stage and turned
+        // 30° from that toward the choir, its hands seen from the audience over its right shoulder, its console beyond
+        // them (turned toward the audience, the console stood between them and its hands).
+        const spot = layout.players?.[part.id] ?? placed[part.id]!;
         // Its pipes' front to the audience, however its console is turned.
         const model = instrumentModel(decl, { front: -spot.facing });
         model.position.set(spot.x, 0, spot.z);
@@ -190,8 +194,9 @@ export class Choir {
           seat.rotation.y = spot.facing;
           this.group.add(seat);
         }
-        this.add(part, performer, look(part, performer), { emoji: "🎹", title: part.label }, new THREE.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
-        if (seat) this.performers.at(-1)!.seat = BENCH_TOP;
+        this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "🎹" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "🎻" : "🎵", title: part.label }, new THREE.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
+        const top = seatTop(decl);
+        if (seat && top !== null) this.performers.at(-1)!.seat = top;
         continue;
       }
       const at = layout.parts[part.id];

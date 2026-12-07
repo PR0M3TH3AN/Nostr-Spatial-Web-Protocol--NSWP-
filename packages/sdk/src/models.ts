@@ -166,6 +166,32 @@ export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, option
   return { footprint: footprintOf(b, 0, -0.01, L, 0.48, back ? 0.9 : 0.5), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(L * k) } };
 }
 
+/** A tall stool's seat height by default: a double bass player's, perched to reach the strings standing up. */
+export const STOOL_HEIGHT = 0.72;
+
+/**
+ * A tall stool, sat on facing +z in its own frame, in the kit's furniture's style: a square seat with its line of light
+ * underneath, four legs and a ring to rest the feet on. `height` is its seat's top (0.72 m left out, kept to 0.45 to
+ * 0.9). Returns its footprint and its seat (solids.ts), one place, as a bench does.
+ */
+export function addStool(b: MeshBuilder, soft: THREE.ColorRepresentation, options: { height?: number } = {}): { footprint: Footprint; seat: Seat } {
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const asked = options.height;
+  const h = r(typeof asked === "number" && Number.isFinite(asked) ? Math.min(0.9, Math.max(0.45, asked)) : STOOL_HEIGHT);
+  b.box([0.38, 0.05, 0.38], [0, h - 0.025, 0], { bevel: 0.015, color: soft });
+  b.line([-0.15, h - 0.056, 0.17], [0.15, h - 0.056, 0.17], 0.014, [0, -1, 0], { glow: 0.9 });
+  for (const [x, z] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]] as const) b.box([0.04, h - 0.05, 0.04], [x, (h - 0.05) / 2, z], { bevel: 0.01 });
+  // The footrest, a hand's width under a seated player's knee.
+  const foot = r(Math.min(0.32, h - 0.3));
+  b.box([0.34, 0.025, 0.03], [0, foot, 0.15], { bevel: 0.006, shade: 1.2 });
+  b.box([0.34, 0.025, 0.03], [0, foot, -0.15], { bevel: 0.006, shade: 1.2 });
+  b.box([0.03, 0.025, 0.34], [0.15, foot, 0], { bevel: 0.006, shade: 1.2 });
+  b.box([0.03, 0.025, 0.34], [-0.15, foot, 0], { bevel: 0.006, shade: 1.2 });
+  const [sx, sy, sz] = b.placedAt([0, h, 0]);
+  const k = b.placedScale();
+  return { footprint: footprintOf(b, 0, 0, 0.4, 0.4, h), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(h * k), w: r(0.4 * k) } };
+}
+
 /** A table. Returns its footprint (solids.ts). */
 export function addTable(b: MeshBuilder, soft: THREE.ColorRepresentation): { footprint: Footprint } {
   b.box([1.2, 0.05, 0.7], [0, 0.725, 0], { bevel: 0.018, color: soft });
