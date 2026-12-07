@@ -21,10 +21,13 @@
       "type": "object",
       "required": ["beatsPerBar", "barStarts", "tempo"],
       "properties": {
-        "beatsPerBar": { "type": "number", "exclusiveMinimum": 0 },
+        "beatsPerBar": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "null" }], "description": "The beats in every bar; null for a work with no fixed bar length, whose barBeats say." },
         "barStarts": { "type": "array", "items": { "type": "number" } },
+        "barBeats": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "description": "The beats in each bar, one to each of barStarts." },
         "tempo": { "type": "array", "minItems": 1, "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } }
-      }
+      },
+      "if": { "properties": { "beatsPerBar": { "type": "null" } } },
+      "then": { "required": ["barBeats"] }
     },
     "parts": {
       "type": "array",
