@@ -97,16 +97,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "import.MeshBuilder",
-      "reason": "Our worlds' own building kit. The template's scene builds with three.js and nswp-sdk/home itself.",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.createAlloy",
-      "reason": "Our worlds' own building kit (kit.alloy). The template's scene can make one itself from nswp-sdk/home.",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "import.createEnvironment",
       "reason": "Our worlds' own shared environment (sky, ground, distant city). The template's scene draws its own.",
       "accepted": "2026-12-02"
@@ -114,11 +104,6 @@
     {
       "name": "import.createHalo",
       "reason": "Our worlds' own building kit (kit.halo).",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.metalTone",
-      "reason": "Our worlds' own building kit (their metal).",
       "accepted": "2026-12-02"
     },
     {
