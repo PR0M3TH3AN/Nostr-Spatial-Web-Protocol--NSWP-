@@ -12,4 +12,14 @@
   "Open BitLogin"), the code and QR coming up, the phone not yet signed in at bitlogin.network, the scan, the answer
   over relays, the page closing, and back into VR. The owner says what he sees fail on his Quest 3S.
 - **Related checks:** docs/owner-quest-checks.md 11, 13 and 14.
-- **State:** asked; BitLogin investigating.
+- **Found (BitLogin, 2026-12-07, measured against a build identical to live):**
+  - live `/headset/` sends `Cross-Origin-Opener-Policy: same-origin`, which cuts its link to the world, so Way 1
+    cannot finish live (0 of 3 with the header, 20 of 20 reach the world without it). The orchestrator confirmed the
+    header on the live site. No check served the site's headers.
+  - Even past that, a portal asking for more than a world ends needing a second Allow in the headset.
+  - A Wi-Fi blip or the Quest sleeping leaves the headset deaf until the code runs out; a second press makes a new
+    code; a phone not signed in has to start over; "Sent." does not mean arrived.
+- **Fixes, in order:** 1 the header (beta today); 2 reconnecting and repeating; 4 the phone told it arrived; 5 sign in
+  on /pair/ and carry on; 6 a second press keeps the code; 7 finding the world again. 3, one Allow on the phone,
+  waits on the owner's word.
+- **State:** fix 1 being made on BitLogin's beta; main is the owner's word.
