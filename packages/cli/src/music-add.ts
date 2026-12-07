@@ -111,7 +111,11 @@ export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: un
       const notes: PerformanceNote[] = [];
       let t = 0;
       for (const [midi, len] of field<[number, number][]>(s.id, "notes") ?? []) {
-        if (midi > 0) notes.push([round(t), round(len), midi]);
+        // Its start and length each to a tenth of a millisecond, never ending past where the next note starts: rounded
+        // apart, 6.25 + 0.15625 ended at 6.4063 and the next began at 6.4062 (Messiah No. 7, and five others).
+        const start = round(t);
+        const end = round(t + len);
+        if (midi > 0) notes.push([start, start + round(len) > end ? round(end - start) : round(len), midi]);
         t += len;
       }
       const seed = field<number>(s.id, "seed");
@@ -136,19 +140,22 @@ export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: un
 
 /**
  * The archive's timeline as a performance's. A metered work's as it always was. One with no fixed bar length ("M:none",
- * `beats_per_bar` null) by each bar's beats (`bar_beats`), its bars' starts as given, else summed from their lengths
- * (`bar_durations`) from the work's second 0.
+ * `beats_per_bar` null): the archive's `bar_beats` is the beat each bar begins on (0, 2, 6, 12 … for the Rose), so each
+ * bar's beats are the next bar's less its own, the last's to `total_beats`. Its bars' starts as given, else summed from
+ * their lengths in seconds (`bar_durations`) from the work's second 0.
  */
-export function timelineOf(tl: { beats_per_bar?: number | null; bar_starts?: number[]; bar_beats?: number[]; bar_durations?: number[]; tempo?: [number, number, number][] }): Performance["timeline"] {
+export function timelineOf(tl: { beats_per_bar?: number | null; bar_starts?: number[]; bar_beats?: number[]; bar_durations?: number[]; total_beats?: number; tempo?: [number, number, number][] }): Performance["timeline"] {
   const tempo = tl.tempo ?? [];
   if (typeof tl.beats_per_bar === "number" || !Array.isArray(tl.bar_beats)) return { beatsPerBar: tl.beats_per_bar ?? 0, barStarts: tl.bar_starts ?? [], tempo };
+  const begins = tl.bar_beats;
+  const barBeats = begins.map((b, i) => round((begins[i + 1] ?? tl.total_beats ?? Number.NaN) - b));
   let at = 0;
   const barStarts = tl.bar_starts ?? (tl.bar_durations ?? []).map((d) => {
     const start = round(at);
     at += d;
     return start;
   });
-  return { beatsPerBar: null, barStarts, barBeats: tl.bar_beats, tempo };
+  return { beatsPerBar: null, barStarts, barBeats, tempo };
 }
 
 function syllablesOver(notes: readonly PerformanceNote[], syl: readonly SiteSyllable[]): PerformanceSyllable[] {

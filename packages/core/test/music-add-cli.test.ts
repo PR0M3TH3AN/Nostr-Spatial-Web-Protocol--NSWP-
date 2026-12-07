@@ -81,11 +81,11 @@ describe("nswp music add", () => {
   });
 
   it("brings in a work with no fixed bar length, its packings nested as the archive's newer works pack them", () => {
-    // As the Rose ("M:none"): no beats to a bar, each bar's beats and length. Its organ's events a column of running
+    // As the Rose ("M:none"): no beats to a bar; the beat each bar begins on, and each bar's length. Its organ's events a column of running
     // totals (`$d`), and its singers' automation a column that is itself a table.
     const rose = join(dir, "rose");
     archive(rose);
-    writeFileSync(join(rose, "timeline.json"), JSON.stringify({ beats_per_bar: null, bar_beats: [2, 3, 0.5], bar_durations: [1.8, 2.7, 0.45], tempo: [[0, 0, 0.9]], total_seconds: 5 }));
+    writeFileSync(join(rose, "timeline.json"), JSON.stringify({ beats_per_bar: null, bar_beats: [0, 2, 5], total_beats: 5.5, bar_durations: [1.8, 2.7, 0.45], tempo: [[0, 0, 0.9]], total_seconds: 5 }));
     const data = JSON.parse(readFileSync(join(rose, "data.json"), "utf8"));
     data.events.parts[0].events = { $c: [{ $d: [0, 0, 96000, 0] }, [0, 0, 1, 1], [0, 0, 0, 0], [43, 55, 43, 55], [90, 90, 0, 0]] };
     data.singers.S.shared.automation = { $c: [{ $t: ["t", "v"], c: [{ $d: [0, 1, 1] }, [0.2, 0.4, 0.6]] }, [1, 2, 3]] };
