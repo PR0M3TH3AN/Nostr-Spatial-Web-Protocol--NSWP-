@@ -1,6 +1,8 @@
-// Every bench in our worlds is solid (docs/plans/seats.md, part 2; the owner: collision "throughout each world"): in
+// Every bench in our worlds is solid and a seat (docs/plans/seats.md, parts 2 and 3; the owner: collision "throughout
+// each world", and "make the benches throughout each world we have now as a sitable location"): in
 // each of this checkout's worlds as built, the page says what is solid, a visitor at a desk who walks into one bench
-// with the keys stops at its edge, and every place a visitor arrives at is still somewhere they may stand. In the
+// with the keys stops at its edge, a click on one sits them on it, and every place a visitor arrives at is still
+// somewhere they may stand. In the
 // Cathedral, one pew's back. Modelled on trials/solid-benches.mjs (the Gallery, in every way of moving).
 // What is real: each world as built, its rules, the kit in it, a real Chrome and real keys. Stand-ins: every relay
 // (closed). No name resolves, and nothing but the world's own build is answered.
@@ -15,14 +17,14 @@ const SITE = "https://192.168.77.9";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
 /** Each world, how many solid things it says it has, and how far in front of the bench walked into a visitor starts. */
 const WORLDS = [
-  ["gallery", 2, 1.6],
-  ["grove", 5, 1.6],
-  ["arcade", 2, 1.6],
-  ["observatory", 2, 1.6],
-  ["workshop", 1, 1.6],
-  ["library", 4, 1.6],
-  // Twenty-two pews, each a back and two ends.
-  ["cathedral", 66, 1.2],
+  ["gallery", 2, 1.6, 2],
+  ["grove", 5, 1.6, 5],
+  ["arcade", 2, 1.6, 2],
+  ["observatory", 2, 1.6, 2],
+  ["workshop", 1, 1.6, 1],
+  ["library", 4, 1.6, 4],
+  // Twenty-two pews, each a back and two ends, and each a seat.
+  ["cathedral", 66, 1.2, 22],
 ];
 const results = {};
 const fail = [];
@@ -37,7 +39,7 @@ setTimeout(() => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
-  for (const [name, solids, start] of WORLDS) {
+  for (const [name, solids, start, seatsSaid] of WORLDS) {
     const DIST = join(NSWP, "sites", name, "dist");
     if (!existsSync(join(DIST, "app.js"))) throw new Error(`Build ${name} first: node scripts/build-sites.mjs ${name}`);
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
@@ -74,22 +76,52 @@ try {
       await ev(([x, z, yaw]) => (window.__nswpTest.teleport(x, z), window.__nswpTest.face(yaw)), [from[0], from[1], f.facing]);
       await page.waitForTimeout(800);
       const was = await ev(() => window.__nswpTest.where());
+      // W held until they stop: a page drawing a few frames a second walks in steps, so a fixed time says nothing.
       await page.keyboard.down("w");
-      await page.waitForTimeout(3000);
-      await page.keyboard.up("w");
       let now = was;
-      for (let i = 0, last = null; i < 16; i++) {
+      for (let i = 0, last = null, still = 0; i < 60 && still < 8; i++) {
         await page.waitForTimeout(250);
         now = await ev(() => window.__nswpTest.where());
-        if (last && Math.hypot(now[0] - last[0], now[1] - last[1]) < 0.001 && i > 4) break;
+        still = last && Math.hypot(now[0] - last[0], now[1] - last[1]) < 0.001 ? still + 1 : 0;
         last = now;
       }
+      await page.keyboard.up("w");
       // How far in front of its middle they stopped, along its front; and how far they walked.
       const ahead = (now[0] - f.at[0]) * front[0] + (now[1] - f.at[1]) * front[1];
       const walked = Math.hypot(now[0] - was[0], now[1] - was[1]);
       results[`${name}: walked into`] = { footprint: f, from: was, to: now, stoppedAhead: Math.round(ahead * 100) / 100, walked: Math.round(walked * 100) / 100 };
       check(`${name}: walking into a bench with the keys stops at its edge`, walked > 0.3 && ahead >= f.d / 2 + 0.1, results[`${name}: walked into`]);
     } else check(`${name}: a bench to walk into`, false, said);
+    // And every bench is a seat (docs/plans/seats.md, part 3): a real click on one, from a little way behind it,
+    // walks the visitor to it and sits them.
+    const seats = await ev(() => window.__nswpTest.seats?.() ?? null);
+    check(`${name}: says ${seatsSaid} seats`, seats?.length === seatsSaid, seats?.length ?? seats);
+    const s0 = seats?.[0];
+    if (s0) {
+      const rad = (s0.facing * Math.PI) / 180;
+      // From behind it first, where a table or the next pew can't stand in the way (the kit walks the visitor round its
+      // nearer end to its front); where behind it is a wall or the edge of the place, from in front.
+      let at = null;
+      let sat = null;
+      for (const side of [-1, 1]) {
+        if (sat?.place) break;
+        const [x, z] = [s0.at[0] + side * Math.sin(rad) * 2.2, s0.at[2] + side * Math.cos(rad) * 2.2];
+        await ev(([x, z, yaw]) => (window.__nswpTest.teleport(x, z), window.__nswpTest.face(yaw, -12)), [x, z, side < 0 ? s0.facing + 180 : s0.facing]);
+        await page.waitForTimeout(1500);
+        at = await ev(() => window.__nswpTest.screenOf("seat-0"));
+        const view = page.viewportSize();
+        if (!at || at[0] < 0 || at[1] < 0 || at[0] > view.width || at[1] > view.height) continue;
+        await page.mouse.click(at[0], at[1]);
+        // Seated, and the view lowered (it eases down over a few frames).
+        for (let i = 0; i < 80 && !(sat?.place && sat.drop >= 0.25); i++) {
+          sat = await ev(() => (window.__nswpTest.seating?.().place ? window.__nswpTest.seating() : null));
+          if (!(sat?.place && sat.drop >= 0.25)) await page.waitForTimeout(250);
+        }
+        if (sat) sat.from = side < 0 ? "behind" : "in front";
+      }
+      results[`${name}: sat`] = { at, sat };
+      check(`${name}: a click on a bench sits the visitor on it, the view lower`, !!sat?.place && sat.place.seat === 0 && sat.drop >= 0.25, results[`${name}: sat`]);
+    }
     check(`${name}: no page errors`, errors.length === 0, errors);
     await ctx.close();
   }

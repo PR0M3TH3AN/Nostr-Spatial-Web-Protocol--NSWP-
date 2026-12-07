@@ -66,7 +66,12 @@ void startWorld({
         shop.at([x, 0.1, z], x < 0 ? 90 : -90);
         const made = make(shop, kit.soft);
         // The bench on show is a bench: solid, as every bench is (docs/plans/seats.md).
-        if (name === "addBench") kit.solid((made as ReturnType<typeof addBench>).footprint);
+        if (name === "addBench") {
+          // A seat too: trying it is what an exhibit of a bench is for.
+          const bench = made as ReturnType<typeof addBench>;
+          kit.solid(bench.footprint);
+          kit.seat(bench.seat, { says: "Try the bench" });
+        }
         if (glow) kit.halo([x + glow[0], 0.1 + glow[1], z], 1.3);
         kit.sign(name, about, [x * 0.5, 0.62, z + 0.75], 1.3);
       });

@@ -2,8 +2,9 @@
 
 **Status:** built in the kit, 2026-12-05, for a hall's doors and our worlds' own (the owner asked again that day): core
 `doorGlowOf`, SDK `pictureAverage` and `PortalGate.setGlow`, from each door's soft picture rather than a 32 × 16 copy
-of its full one (the soft one is already small and already there; every hall door has it since soft by default). At
-today's glow strength: the stronger one (picture 3) stays the owner's to choose. Owed: engines and Godot carrying
+of its full one (the soft one is already small and already there; every hall door has it since soft by default). The
+stronger glow (picture 3, 1.8 ×) is the kit's default since 2026-12-07, the owner's choice ("Make it stronger"):
+`DOOR_GLOW_STRENGTH`, for every door's light. Owed: engines and Godot carrying
 `glow`, after the glowing walls (`docs/backlog/game-worlds-kit-gaps.md`, item 8); `doorGlow` in the template.
 **Written by:** the NSWP builder, 2026-12-03.
 **Pictures:** made with the kit's own doors, its environment and real 360° pictures from `sites/previews/`, on a scratch
@@ -41,6 +42,7 @@ What the averages and glows came to:
 | Library | `#212834` | `#99b3e6` |
 
 **For the owner to choose:** today's strength (2) or stronger (3). The plan below says 1.8 × until he says.
+**Chosen, 2026-12-07:** stronger, "Make it stronger" (`DOOR_GLOW_STRENGTH` = 1.8, for every door's light).
 
 ## The answers the backlog asks for
 

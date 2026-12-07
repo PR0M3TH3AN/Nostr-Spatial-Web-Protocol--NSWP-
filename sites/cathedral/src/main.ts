@@ -2,7 +2,7 @@
  * The Cathedral (docs/plans/worlds-cathedral.md): a cyber cathedral whose form is the Sagrada Família's stone
  * forest, in black glass and light. A nave of branching columns, windows warm on the west and cool on the east, a
  * stage at the north for a choir and an orchestra, snow and fir trees outside the windows. It exists to be sat in and
- * listened in: the door is shut, any lit cushion on a pew is a seat, and the hall rings for five seconds (its
+ * listened in: the door is shut, every pew is the kit's seat (a lit cushion marks each place), and the hall rings for five seconds (its
  * world.json's `acoustics`, and a shorter echo at the front: ./acoustics.ts). No performers yet.
  *
  * Metres: x east, z south, y up; the middle of the hall is (0, 0). The way in is at the south, the stage at the north.
@@ -79,7 +79,7 @@ void startWorld({
   // No music of its own yet: the hall is for listening, and a piece for it is to be made and heard by the owner first.
   // Asking for none keeps it from asking for files it doesn't have; the kit's hum still plays, and every sound rings.
   sounds: { music: null },
-  purpose: "A hall for music. Walk the nave to the stage at the far end, and stop on any lit cushion to sit and listen. It is snowing outside.",
+  purpose: "A hall for music. Walk the nave to the stage at the far end, or press a pew to sit and listen. It is snowing outside.",
   palette: { ground: 0x05040a, accent: 0xff3fa8, text: "#ffe6f4" },
   // Inside a hall: no skyline, no figures among the stars. The kit's own lit ground is the hall's floor.
   environment: { skyline: false, constellations: false },
@@ -424,11 +424,12 @@ void startWorld({
         hall.box([long, 0.07, 0.5], [x, 0.45, z], { shade: 1.15 });
         hall.box([long, 0.45, 0.07], [x, 0.675, z + 0.27], { shade: 1.05 });
         for (const end of [-1, 1]) hall.box([0.07, 0.45, 0.5], [x + (end * (long - 0.07)) / 2, 0.225, z], dark);
-        // Its back and its ends are solid (the kit's, docs/plans/seats.md); its seat is not yet, since stopping on a
-        // cushion is how a seat is taken until the kit has seats (part 3).
+        // Its back and its ends are solid, and its seat is the kit's: one press sits a visitor in a free place, faces
+        // them to the stage, and others see them seated (docs/plans/seats.md). Six places, one to each cushion.
+        kit.seat({ at: [x, 0.485, z - 0.02], facing: 180, height: 0.485, w: long }, { says: "Sit in the pew" });
         kit.solid({ at: [x, z + 0.27], w: long, d: 0.07, facing: 0, height: 0.9 });
         for (const end of [-1, 1]) kit.solid({ at: [x + (end * (long - 0.07)) / 2, z], w: 0.07, d: 0.5, facing: 0, height: 0.45 });
-        // A cushion for every seat, dimly lit: any of them may be sat on.
+        // A cushion for each place, dimly lit.
         for (let j = 0; j < SEATS; j++) {
           const sx = side * (PEWS.from + ((j + 0.5) * long) / SEATS);
           seats.push([sx, z - 0.02]);
@@ -563,19 +564,7 @@ void startWorld({
     kit.scene.add(snow);
     kit.note("cathedral", { trees: trees.length, windows: BAYS.length * 2, flakes, seats: seats.length, lit: lights.triangles, outside: outside.triangles });
 
-    // ---- Sitting. The kit has no call that seats a visitor, so a seat is taken by coming to rest on its cushion:
-    // the view is then lowered by the kit's own crouch, meant here for them, and let go as they walk on. In a
-    // headset nothing is lowered: there a visitor sits down themselves. The cushion they are on is lit.
-    const sitting = kit.controls.means([{ meaning: "crouch", says: "Sit" }]);
-    const cushion = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.36), new THREE.MeshBasicMaterial({ color: 0xffc7e6 }));
-    cushion.name = "cathedral-seat";
-    cushion.rotation.x = -Math.PI / 2;
-    cushion.visible = false;
-    kit.scene.add(cushion);
-    let seat = -1;
     let front = false;
-    let stillSince = 0;
-    const was = new THREE.Vector3();
     return {
       canStand: (x, z) => {
         // Inside the walls and nowhere else: the door is shut.
@@ -605,29 +594,6 @@ void startWorld({
           front = nowFront;
           kit.acoustics(front ? FRONT : world.acoustics);
           kit.note("room", front ? "front" : "nave");
-        }
-        // Come to rest on a cushion for half a second and it is taken; walk on and it is left.
-        const head = kit.head;
-        if (Math.hypot(head.x - was.x, head.z - was.z) > 0.02) stillSince = t;
-        was.copy(head);
-        if (seat >= 0) {
-          const [sx, sz] = seats[seat]!;
-          if (Math.abs(head.x - sx) > 0.6 || head.z < sz - 1.15 || head.z > sz + 0.35) {
-            seat = -1;
-            cushion.visible = false;
-            sitting.mean("crouch", false);
-            kit.note("seat", -1);
-          }
-        } else if (t - stillSince > 0.5) {
-          const found = seats.findIndex(([sx, sz]) => Math.abs(head.x - sx) < 0.34 && head.z > sz - 0.95 && head.z < sz + 0.2);
-          if (found >= 0) {
-            seat = found;
-            cushion.position.set(seats[found]![0], 0.496, seats[found]![1]);
-            cushion.visible = true;
-            sitting.mean("crouch", true);
-            kit.controls.say("Seated. Walk on to stand up.");
-            kit.note("seat", found);
-          }
         }
       },
       get hideFromPreview() {

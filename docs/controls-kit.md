@@ -531,7 +531,9 @@ scene.add(hall.group);
   its sign and its tiles keep the hall's colour. `glow: "accent"` keeps the
   hall's colour for every door's light; our worlds' own doors do the same
   unless a world says `doorGlow: "accent"`. A page's own doorway takes
-  `gate.setGlow(colour)`.
+  `gate.setGlow(colour)`. Every door's light is drawn at 1.8 × its strength
+  before 2026-12-07 (`DOOR_GLOW_STRENGTH`, the owner's "Make it stronger"),
+  whatever its colour.
 - **Finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
   crossing ripples that bend what is seen along their slope, and light
   gathered into thin lines curving round uneven cells, as at the bottom of a
