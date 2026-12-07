@@ -14,6 +14,8 @@ const maker = getPublicKey(MAKER);
 const bytes = utf8ToBytes("a model, or near enough");
 const hash = bytesToHex(sha256(bytes));
 const GROVE = "https://grove.bitblocks.network/items/";
+/** The Grove's new name, from the move to bitportal.network: the same files (core `SAME_FILES`). */
+const GROVE_NEW = "https://grove.bitportal.network/items/";
 let T = 1_800_000_000;
 const relays = (kept: NostrEvent[] = []) => ({
   kept,
@@ -46,7 +48,7 @@ beforeEach(() => {
 
 describe("where someone else's files are fetched from", () => {
   it("asks a file first at the address its note names, by its hash on a public site, then the hosts", async () => {
-    expect(fileHosts()).toEqual([GROVE]);
+    expect(fileHosts()).toEqual([GROVE, GROVE_NEW]);
     const maker = `https://maker.example/items/${hash}.glb`;
     expect(addressesFor(hash, maker)).toEqual([maker, `${GROVE}${hash}.glb`]);
     const net = network({ [maker]: bytes });
@@ -57,6 +59,14 @@ describe("where someone else's files are fetched from", () => {
     const gone = network({ [`${GROVE}${hash}.glb`]: bytes });
     expect(await fetchByHash(hash, maker, { fetchBytes: gone.fetchBytes, viewer: null })).toEqual(bytes);
     expect(gone.asked).toEqual([maker, `${GROVE}${hash}.glb`]);
+    // Missing everywhere: the Grove is asked once, under one of its two names, never at both.
+    const none = network({});
+    expect(await fetchByHash(hash, maker, { fetchBytes: none.fetchBytes, viewer: null })).toBeNull();
+    expect(none.asked).toEqual([maker, `${GROVE}${hash}.glb`]);
+    // A file whose own address is the Grove's new name is asked there, and not again under the old.
+    const atNew = `${GROVE_NEW}${hash}.glb`;
+    expect(addressesFor(hash, atNew)).toEqual([atNew]);
+    expect(keptElsewhere(atNew)).toBe(false);
   });
 
   it("asks an address only where it names the file by its hash, on a public name and the default port", () => {
@@ -113,7 +123,7 @@ describe("where someone else's files are fetched from", () => {
     let told = 0;
     onFileHostsChange(() => told++);
     expect(await learnFileHosts(viewer, { relays: ["wss://one.example"], query: net.query.bind(net) })).toEqual(["https://files.example/"]);
-    expect(fileHosts()).toEqual(["https://files.example/", GROVE]);
+    expect(fileHosts()).toEqual(["https://files.example/", GROVE, GROVE_NEW]);
     expect(told).toBe(1);
     // Once for each key, kept for the visit.
     await learnFileHosts(viewer, { relays: ["wss://one.example"], query: net.query.bind(net) });
@@ -123,7 +133,7 @@ describe("where someone else's files are fetched from", () => {
     expect(files.asked).toEqual([`https://files.example/${hash}.ogg`, `${GROVE}${hash}.ogg`]);
     // Signed out: only the kit's own again.
     await learnFileHosts(null);
-    expect(fileHosts()).toEqual([GROVE]);
+    expect(fileHosts()).toEqual([GROVE, GROVE_NEW]);
   });
 
   it("keeps files to the visitor's own hosts only when they choose it, and that choice goes with them", async () => {

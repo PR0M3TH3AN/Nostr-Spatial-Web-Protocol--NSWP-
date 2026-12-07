@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, getPublicKey, hintProblem, onFileHost, publicAddressProblem, parseFileHostList } from "../src/index.js";
+import { cleanSettings, cleanFileHost, fileAt, fileExtension, FILE_HOST_LIMITS, FILE_HOST_LIST_KIND, FILE_HOSTS, finalizeEvent, onceEachHost, SAME_FILES, getPublicKey, hintProblem, onFileHost, publicAddressProblem, parseFileHostList } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp core file hosts test key"));
 const me = getPublicKey(KEY);
@@ -95,6 +95,16 @@ describe("file hosts", () => {
     expect(cleanFileHost("https://me:pw@files.example/")).toBeNull();
     expect(cleanFileHost(`https://files.example/${"x".repeat(FILE_HOST_LIMITS.url)}`)).toBeNull();
     expect(FILE_HOSTS.every((h) => cleanFileHost(h) === h)).toBe(true);
+  });
+
+  it("one host under two names is asked once: the first of its names, or the one a file's own address names", () => {
+    const [old, moved] = SAME_FILES[0]!;
+    const h = "a".repeat(64);
+    expect(FILE_HOSTS).toEqual([old, moved]);
+    expect(onceEachHost([`${old}${h}.glb`, `${moved}${h}.glb`])).toEqual([`${old}${h}.glb`]);
+    expect(onceEachHost([`${moved}${h}.glb`, `${old}${h}.glb`])).toEqual([`${moved}${h}.glb`]);
+    // Other hosts are each asked, in their order, and nothing twice.
+    expect(onceEachHost([`https://maker.example/${h}.glb`, `${old}${h}.glb`, `https://files.example/${h}.glb`, `${moved}${h}.glb`, `https://maker.example/${h}.glb`])).toEqual([`https://maker.example/${h}.glb`, `${old}${h}.glb`, `https://files.example/${h}.glb`]);
   });
 
   it("serve a file at <host><sha256><ext>, the extension from the hint", () => {

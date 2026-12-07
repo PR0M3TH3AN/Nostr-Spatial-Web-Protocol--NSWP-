@@ -23,6 +23,28 @@ export const FILE_HOST_LIST_KIND = 10063;
  */
 export const FILE_HOSTS: readonly string[] = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
 
+/**
+ * File hosts that are one host under two names, each group the same files: the Grove while it moves to
+ * bitportal.network. A file missing under one name is missing under the other (one sends on to the other), so a file
+ * is asked at only the first of a group: by its own address where that is one of them, else by the first listed.
+ */
+export const SAME_FILES: readonly (readonly string[])[] = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+
+/** These addresses in order, with each after the first of its `SAME_FILES` group left out, and none twice. */
+export function onceEachHost(urls: readonly string[], same: readonly (readonly string[])[] = SAME_FILES): string[] {
+  const seen = new Set<readonly string[]>();
+  const out: string[] = [];
+  for (const url of urls) {
+    const group = same.find((g) => g.some((host) => url.startsWith(host)));
+    if (group) {
+      if (seen.has(group)) continue;
+      seen.add(group);
+    }
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
 /** The most file hosts taken from one person's list, and the longest a host's address may be. */
 export const FILE_HOST_LIMITS = { list: 6, url: 200 } as const;
 

@@ -57,7 +57,9 @@ BitPortal's ask, step 1 of its plan, before anyone is sent to the new names. In 
 - **The ICE service** (services/ice/) answers pages of bitportal.network and its own, as well as bitblocks.network.
   Nothing changes live until the owner deploys it again, under his Cloudflare login: `npx wrangler deploy` in
   services/ice, then the two `curl` checks in its README. The orchestrator puts it to him after the merge.
-- **`FILE_HOSTS`** names the Grove at both: `https://grove.bitportal.network/items/` beside the old.
+- **`FILE_HOSTS`** names the Grove at both: `https://grove.bitportal.network/items/` beside the old. Core
+  `SAME_FILES` says they are one host under two names, so a file is asked at only one of them (`onceEachHost`): a
+  missing file isn't asked for again of the same server under its other name.
 - **Who may frame our worlds, and whose words they believe:** sites.json's `trustedClients`
   (`https://bitportal.network`, `https://www.bitportal.network`), beside the Airlock's site. Every world's
   `frame-ancestors`, the item box's, the Foundry's, and each world's `configure({ trustedClients })` read it. The
