@@ -1,0 +1,113 @@
+{
+  "format": "nswp-made-parts/0.1",
+  "work": "christmas-of-the-fathers-love-begotten",
+  "container": "webm",
+  "codec": "opus",
+  "channels": 1,
+  "rate": 48000,
+  "bitrate": 48000,
+  "from": {
+    "render": "fd902aa42012bc34c544a5a1460877def0e7abcc82a6558be291082e12e6d188",
+    "data": "136c8c2f6d12d8ee4303dd0ac68695850f5bf5fbfb233ea21b9cddbc0181ff15",
+    "engine": "06f5b33c6f54c5329f5693200b2cee2937d2465bde18d890f771b5b847ff8fa6"
+  },
+  "kit": "0.139.0",
+  "parts": [
+    {
+      "singer": "S1-openhymnal",
+      "section": "S",
+      "file": "parts/S1-openhymnal.webm",
+      "bytes": 2389746,
+      "sha256": "c576d173e7a0cb3e3d992365daec6f8c8d422a61db370b29920b05165b58c5ce",
+      "seconds": 378.4
+    },
+    {
+      "singer": "A1-openhymnal",
+      "section": "A",
+      "file": "parts/A1-openhymnal.webm",
+      "bytes": 2389375,
+      "sha256": "3eb3bcea0bb8c8e947c399398a3651a62aeb4695048d3a9c8ced1d84031f22a9",
+      "seconds": 378.4
+    },
+    {
+      "singer": "T1-openhymnal",
+      "section": "T",
+      "file": "parts/T1-openhymnal.webm",
+      "bytes": 2390267,
+      "sha256": "a98044bb46e2d92c651ec2417f624472af7c82a651428c16d51c0eb9cb4659ff",
+      "seconds": 378.4
+    },
+    {
+      "singer": "B1-openhymnal",
+      "section": "B",
+      "file": "parts/B1-openhymnal.webm",
+      "bytes": 2390040,
+      "sha256": "edf6e6d70bc1a9405260bfcdff08dc60ef2f5731f3a1d84097676ea09910a4ca",
+      "seconds": 378.4
+    },
+    {
+      "singer": "S2-openhymnal",
+      "section": "S",
+      "file": "parts/S2-openhymnal.webm",
+      "bytes": 2389761,
+      "sha256": "8a01ec5cdc77c6f121966a23bbf2f84a2197108bff28962c74fffc96779dcfb9",
+      "seconds": 378.409
+    },
+    {
+      "singer": "A2-openhymnal",
+      "section": "A",
+      "file": "parts/A2-openhymnal.webm",
+      "bytes": 2389576,
+      "sha256": "3905177fee663230118a5144c65467668f7fee64f6b02022b0d53bcf36f1c10a",
+      "seconds": 378.409
+    },
+    {
+      "singer": "T2-openhymnal",
+      "section": "T",
+      "file": "parts/T2-openhymnal.webm",
+      "bytes": 2390473,
+      "sha256": "842b5585b3dc0bf190f03207a09d521842135553b81ca2b68af1bffa9b1e6c4c",
+      "seconds": 378.409
+    },
+    {
+      "singer": "B2-openhymnal",
+      "section": "B",
+      "file": "parts/B2-openhymnal.webm",
+      "bytes": 2389583,
+      "sha256": "bd33e66f8f383c7230a9022a9e090127ef70d7cbeb43a987c622dbcaf447581e",
+      "seconds": 378.409
+    },
+    {
+      "singer": "S3-openhymnal",
+      "section": "S",
+      "file": "parts/S3-openhymnal.webm",
+      "bytes": 2390599,
+      "sha256": "ac2a7fa122508f43b064294e912c5c0925674bcbbe858fbd9ff0ad13b6f4b1ab",
+      "seconds": 378.418
+    },
+    {
+      "singer": "A3-openhymnal",
+      "section": "A",
+      "file": "parts/A3-openhymnal.webm",
+      "bytes": 2389856,
+      "sha256": "638bb70070675facd001b840218274bdf95f80463fa9c6bc98c77efb5a1a1a7f",
+      "seconds": 378.418
+    },
+    {
+      "singer": "T3-openhymnal",
+      "section": "T",
+      "file": "parts/T3-openhymnal.webm",
+      "bytes": 2390393,
+      "sha256": "2c89ddf4f936d50e55cfc24a34aa068f05e4d26fde55ec89356bdcbae0f2c507",
+      "seconds": 378.418
+    },
+    {
+      "singer": "B3-openhymnal",
+      "section": "B",
+      "file": "parts/B3-openhymnal.webm",
+      "bytes": 2390166,
+      "sha256": "cbd436dacd2bfe9c840ec2ec004519ea71294eed338b5a9d052e2fc18019ee15",
+      "seconds": 378.418
+    }
+  ]
+}
