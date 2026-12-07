@@ -37,6 +37,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
   now sings within seconds.
 - **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
@@ -1054,4 +1055,25 @@ carols and the Messiah. The board is small from the back for now; a larger one c
   the same moment?
 - **Say back:** whether the words stayed while you could hear the singing and faded with it; whether the board and the
   menu row were clear; whether the two devices were together.
+
+## 54. Signing in from your phone, in your Quest (five minutes; live since 2026-12-07, BitLogin 68b6370)
+
+Your ask: "when can we get phone login working reliably? Login within the headset sucks". BitLogin's headset page cut
+its own link back to the world, so a phone sign-in could never finish, for anyone. That is fixed live. Two more fixes
+(a Wi-Fi blip or the Quest sleeping; a race on a slower headset) come with BitLogin's next release, and one Allow on
+the phone (no second step in the headset) after that.
+
+1. On your phone, be signed in at https://bitlogin.network first.
+2. In your Quest, in any of our worlds (the Gallery, say), signed out or as a guest, open the menu, You, and press
+   **Sign In using Phone**.
+3. On BitLogin's page in the headset, read the 8-letter code. On your phone open https://bitlogin.network/pair/ and
+   type it (any case, with or without the dash).
+4. Say yes on the phone, check the number matches, then go back into VR.
+
+- Say: whether BitLogin's page opened at once, or needed **Open BitLogin**.
+- Say: whether it ended signed in, and how long from the press.
+- Say: in the portal (portal.bitblocks.network), whether it then asked you a second question inside the headset
+  (expected for now, until one Allow on the phone is released).
+- Say: anything that said "This page finds the world that opened it", "The world didn't take it", or "No headset is
+  showing that code".
 
