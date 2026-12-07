@@ -3,7 +3,7 @@
  * catch them. It exists to be played, and to show that a world can be a game.
  */
 import * as THREE from "three";
-import { addBench, addCrystal, addGyro, addLamp, MeshBuilder } from "nswp-sdk/home";
+import { addCrystal, addGyro, addLamp, MeshBuilder } from "nswp-sdk/home";
 import { worldSaves, worldSigner } from "nswp-sdk/three";
 import { startWorld } from "../../shared/world.js";
 
@@ -78,9 +78,8 @@ void startWorld({
     }
     // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
     // And each a seat for two: one press sits a visitor (docs/plans/seats.md).
-    for (const bench of [addBench(field.at([-3.2, 0, 6.6], 150), kit.soft), addBench(field.at([3.2, 0, 6.6], -150), kit.soft)]) {
-      kit.solid(bench.footprint);
-      kit.seat(bench.seat, { says: "Sit on the bench" });
+    for (const [x, facing] of [[-3.2, 150], [3.2, -150]] as const) {
+      kit.bench([x, 0, 6.6], { facing, says: "Sit on the bench" });
     }
     for (const [x, z] of [[-6.4, 0.4], [6.4, 0.4]] as const) {
       addLamp(field.at([x, 0, z]));

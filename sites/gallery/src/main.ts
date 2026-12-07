@@ -3,7 +3,7 @@
  * It exists to be looked at, and to show what the modelling kit can make.
  */
 import * as THREE from "three";
-import { addBench, addCrystal, addGyro, addHelix, addKnot, addLamp, addPlinth, addSpiral, addWall, MeshBuilder } from "nswp-sdk/home";
+import { addCrystal, addGyro, addHelix, addKnot, addLamp, addPlinth, addSpiral, addWall, MeshBuilder } from "nswp-sdk/home";
 import { needsGate, startWorld } from "../../shared/world.js";
 import world from "../world.json";
 
@@ -42,9 +42,8 @@ void startWorld({
     addWall(room.at([-5.2, 0, -1.5], 90), 16, 4);
     addWall(room.at([5.2, 0, -1.5], -90), 16, 4);
     // Two benches, solid (nobody walks through them) and each a seat for two (docs/plans/seats.md).
-    for (const bench of [addBench(room.at([-4.4, 0, 4.4], 90), kit.soft), addBench(room.at([4.4, 0, 4.4], -90), kit.soft)]) {
-      kit.solid(bench.footprint);
-      kit.seat(bench.seat, { says: "Sit on the bench" });
+    for (const [x, facing] of [[-4.4, 90], [4.4, -90]] as const) {
+      kit.bench([x, 0, 4.4], { facing, says: "Sit on the bench" });
     }
     for (const x of [-4.4, 4.4]) {
       addLamp(room.at([x, 0, -8.6]));

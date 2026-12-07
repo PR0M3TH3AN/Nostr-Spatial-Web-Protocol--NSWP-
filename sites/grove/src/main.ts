@@ -3,7 +3,7 @@
  * It exists for sitting down and talking with whoever else is here.
  */
 import * as THREE from "three";
-import { addBench, addCrystal, addLamp, addTree, MeshBuilder } from "nswp-sdk/home";
+import { addCrystal, addLamp, addTree, MeshBuilder } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
 
 const HEARTH: [number, number] = [0, -2];
@@ -53,11 +53,9 @@ void startWorld({
     // Five seats in a ring, all facing the hearth, with the side towards the way in left open.
     for (const turn of [65, 125, 180, 235, 295]) {
       const a = (turn * Math.PI) / 180;
-      // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
-      const bench = addBench(grove.at([hx + Math.sin(a) * 3.6, 0, hz + Math.cos(a) * 3.6], turn + 180), kit.soft);
-      kit.solid(bench.footprint);
-      // And a seat for two, facing the hearth: one press sits a visitor (docs/plans/seats.md).
-      kit.seat(bench.seat, { says: "Sit on the bench" });
+      // The kit's bench (docs/plans/seats.md): solid, so nobody walks through it (a thrown thing still goes over it),
+      // and a seat for two facing the hearth, which one press sits a visitor on.
+      kit.bench([hx + Math.sin(a) * 3.6, 0, hz + Math.cos(a) * 3.6], { facing: turn + 180, says: "Sit on the bench" });
     }
     for (const [x, z] of [[-2.4, 3.2], [2.4, 3.2], [-5.4, -6.4], [5.4, -6.4]] as const) {
       addLamp(grove.at([x, 0, z]));

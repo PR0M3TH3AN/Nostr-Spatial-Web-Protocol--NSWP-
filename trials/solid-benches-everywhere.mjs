@@ -76,21 +76,27 @@ try {
       await ev(([x, z, yaw]) => (window.__nswpTest.teleport(x, z), window.__nswpTest.face(yaw)), [from[0], from[1], f.facing]);
       await page.waitForTimeout(800);
       const was = await ev(() => window.__nswpTest.where());
-      // W held until they stop: a page drawing a few frames a second walks in steps, so a fixed time says nothing.
+      // W held until they come no nearer: a page drawing a few frames a second walks in steps, so a fixed time says
+      // nothing. Measured along the bench's front, not by standing still: walked into a bench turned a little from
+      // square, the kit slides the visitor along its face (as it should), and held on, they'd slide off its end.
+      const aheadOf = (p) => (p[0] - f.at[0]) * front[0] + (p[1] - f.at[1]) * front[1];
       await page.keyboard.down("w");
       let now = was;
+      let nearest = aheadOf(was);
       for (let i = 0, last = null, still = 0; i < 60 && still < 8; i++) {
         await page.waitForTimeout(250);
         now = await ev(() => window.__nswpTest.where());
-        still = last && Math.hypot(now[0] - last[0], now[1] - last[1]) < 0.001 ? still + 1 : 0;
-        last = now;
+        const ahead = aheadOf(now);
+        nearest = Math.min(nearest, ahead);
+        still = last !== null && Math.abs(ahead - last) < 0.001 ? still + 1 : 0;
+        last = ahead;
       }
       await page.keyboard.up("w");
-      // How far in front of its middle they stopped, along its front; and how far they walked.
-      const ahead = (now[0] - f.at[0]) * front[0] + (now[1] - f.at[1]) * front[1];
+      // How far in front of its middle they stopped, along its front, and the nearest they came; how far they walked.
+      const ahead = aheadOf(now);
       const walked = Math.hypot(now[0] - was[0], now[1] - was[1]);
-      results[`${name}: walked into`] = { footprint: f, from: was, to: now, stoppedAhead: Math.round(ahead * 100) / 100, walked: Math.round(walked * 100) / 100 };
-      check(`${name}: walking into a bench with the keys stops at its edge`, walked > 0.3 && ahead >= f.d / 2 + 0.1, results[`${name}: walked into`]);
+      results[`${name}: walked into`] = { footprint: f, from: was, to: now, stoppedAhead: Math.round(ahead * 100) / 100, nearest: Math.round(nearest * 100) / 100, walked: Math.round(walked * 100) / 100 };
+      check(`${name}: walking into a bench with the keys stops at its edge`, walked > 0.3 && nearest >= f.d / 2 + 0.1, results[`${name}: walked into`]);
     } else check(`${name}: a bench to walk into`, false, said);
     // And every bench is a seat (docs/plans/seats.md, part 3): a real click on one, from a little way behind it,
     // walks the visitor to it and sits them.
