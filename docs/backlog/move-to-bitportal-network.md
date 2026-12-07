@@ -71,3 +71,24 @@ BitPortal's ask, step 1 of its plan, before anyone is sent to the new names. In 
 - **Owed in this part:** the template's own `frame-ancestors` and clients (its own PR), and the Godot addon naming the
   new portal as a client (`NSWP.start({ trustedClients })`, with the Foundry's next export).
 - **The trial:** trials/bitportal-network-frame.mjs.
+
+## The switch, one step (the orchestrator's runbook, 2026-12-07)
+
+The builder found that a browser keeps a cross-site frame's storage apart from the site's own: with the portal at
+bitportal.network and worlds still announced at bitblocks.network, a world framed by the portal would start empty, a
+guest included. So nothing moves piecemeal. The switch is one step, run by the orchestrator, after these are in:
+BitLogin's guest carry on bitlogin.network's main (the owner's word), BitPortal's carry, the kit's per-world carry in a
+release, the template's names, and the rooms' connection service redeployed by the owner (`cd services/ice`,
+`npx wrangler deploy`).
+
+At the switch, in this order, close together:
+1. Each world's site gets its `moved` setting; the kit release that carries it deploys all sites.
+2. In Vercel: every new name stops sending on and serves its build; every old name hands over and sends on;
+   www.bitportal.network goes 308 to the apex.
+3. Every announcement of ours is re-signed with its new url and pictures (the official key) and published; NSWP's
+   stored copies and BitPortal's bundled list are refreshed from them.
+4. The live trials against the new names, and a carry tried from the old names at a desk and on a phone.
+5. The docs.
+
+What is not carried, said once to the visitor at the new address: their own music and hung pictures (their own files,
+still on their device), to be chosen again.
