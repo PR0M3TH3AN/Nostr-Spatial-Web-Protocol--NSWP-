@@ -21,5 +21,6 @@
   Begotten, What Child Is This, Lo How a Rose E'er Blooming (SATB with organ); Messiah Nos. 1–10. Recommended first:
   the four carols (choir only until the Cathedral's page gets its organ) and Messiah Nos. 4 and 7 (full chorus).
   Solos and the Sinfony after the orchestra looks right. **Waiting on the owner's word before anything is brought in.**
-- **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: being built by
-  the agents session.
+- **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
+  (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
+  merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.
