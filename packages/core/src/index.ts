@@ -38,6 +38,7 @@ export * from "./item-lists.js";
 export * from "./stock.js";
 export * from "./play.js";
 export * from "./item-box.js";
+export * from "./carry.js";
 export * from "./stamp.js";
 export * from "./glb.js";
 export * from "./look-model.js";

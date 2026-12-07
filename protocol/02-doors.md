@@ -967,6 +967,41 @@ visitor's own can stop that. What changes is that the real one is always
 in the same place, above the world, and a world's drawing can never be
 above it; and that the way home is the client's, whatever the world does.
 
+## A world that moves
+
+A browser keeps what a world stores by the world's address: a visitor's
+settings, a guest's saves, the world's own keys. When a world moves to a new
+address, the new address starts with none of them. So, once, in the
+visitor's own browser, the old address hands what it keeps to the new one,
+and after that only sends on, with the path, query and fragment kept. No
+server is asked, nothing is pressed, and nothing is written over anything the
+new address already keeps.
+
+- **Where.** A page of the world's own, `/carry/`, at both its addresses,
+  with its own script (`/carry/carry.js`). The same script comes first in
+  the world's own page, so the old address hands over before the world
+  loads. Three loads, each replacing the one before, so nothing is added to
+  the visitor's history: the new address makes a one-time key, the old one
+  seals what it keeps to it, and the new one opens it with the key it kept
+  and forgets the key.
+- **Only to the addresses it was built with.** Each step goes only to the
+  world's own other address, never one a link names, and goes on only to a
+  path on the new address.
+- **Never in a frame.** A browser keeps a framed page's storage apart from
+  the same address at the top, so a frame would read nothing and write where
+  the visitor never looks. In a frame the carry does nothing.
+- **What goes:** everything the old address keeps for the visitor but what
+  is fetched again on its own. Nothing of identity: a sign-in is kept for one
+  tab, and a guest's account is its sign-in site's to carry.
+- **What stays:** a visitor's own music and pictures, files far bigger than
+  an address can hold, still on their device. The new address says so once:
+  "Your music and pictures from before aren't here yet: choose them again."
+- **A client's chain.** A client that showed these worlds in its frame,
+  where their old addresses were never the top page, may send the visitor
+  through each world's carry in turn, by the worlds' names from the list the
+  world was built with, and back to itself. A world with nothing to hand over
+  is passed at once, and the whole chain has a time limit.
+
 ## What this does not do
 
 A hostile world is a website, and a website can navigate anywhere without
