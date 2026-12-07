@@ -531,62 +531,158 @@ export function jukeboxMenu(juke: Jukebox, controls: JukeboxControls, o: { secti
 }
 
 /**
- * The board by the stage: what plays and the next few, with who asked, drawn on a panel `width` metres wide that
- * redraws itself as they change. Where there is no page (a test), a blank panel.
+ * How big the board's smallest words are to be: as a menu row's words read on a desk's screen (13 px of its 720 px
+ * tall view, the kit's 70° view), seen from `readFrom` metres. A phone held upright shows them a little larger (its
+ * view is taller); held on its side, about half that (its view is 390 px tall): a world that wants them read there
+ * sets `readFrom` twice as far.
  */
-export function jukeboxBoard(juke: Jukebox, o: { width?: number } = {}): THREE.Mesh {
-  const width = o.width ?? 2.4;
-  const W = 1024;
-  const H = 576;
-  const geometry = new THREE.PlaneGeometry(width, (width * H) / W);
-  if (typeof document === "undefined") return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x1b1a22 }));
+export const BOARD_READS = { px: 13, tall: 720, fov: 70 } as const;
+
+/** The height of the board's smallest words, in metres, to read from `readFrom` metres as a menu row does. */
+export function boardLetterHeight(readFrom: number): number {
+  return (readFrom * 2 * Math.tan(((BOARD_READS.fov / 2) * Math.PI) / 180) * BOARD_READS.px) / BOARD_READS.tall;
+}
+
+/** How tall words of `em` metres look, in pixels, from `distance` metres, on a view `tall` pixels high at `fov`°. */
+export function pixelsAt(em: number, distance: number, tall: number, fov = BOARD_READS.fov): number {
+  return (em / (2 * distance * Math.tan(((fov / 2) * Math.PI) / 180))) * tall;
+}
+
+/** One line of the board as laid out: its words, their size and where it sits, both in the smallest words' height. */
+export interface BoardLine {
+  text: string;
+  size: number;
+  y: number;
+  kind: "heading" | "title" | "next" | "asked" | "quiet";
+  indent: number;
+}
+
+const LINE = 1.2;
+
+/**
+ * Words to lines no wider than `width` at `size`, at most `most` lines, broken only between words. Where they won't
+ * go, smaller, down to `least`; and only then, the last line ends at a word with "…": never a word cut.
+ */
+export function fitWords(text: string, width: number, measure: (t: string, size: number) => number, o: { size: number; least: number; most: number }): { lines: string[]; size: number } {
+  const words = text.split(/\s+/).filter(Boolean);
+  const wrap = (size: number): string[] | null => {
+    const lines: string[] = [];
+    let line = "";
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w;
+      if (measure(next, size) <= width) line = next;
+      else {
+        if (!line || measure(w, size) > width) return null;
+        lines.push(line);
+        line = w;
+      }
+    }
+    if (line) lines.push(line);
+    return lines.length <= o.most ? lines : null;
+  };
+  for (let size = o.size; size >= o.least - 1e-9; size -= 0.05) {
+    const lines = wrap(size);
+    if (lines) return { lines, size };
+  }
+  // Still too long at the least size: as many whole words as fit, then "…".
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (measure(lines.length === o.most - 1 ? `${next} …` : next, o.least) <= width) line = next;
+    else if (lines.length < o.most - 1 && line) {
+      lines.push(line);
+      line = w;
+    } else break;
+  }
+  lines.push(line ? `${line} …` : "…");
+  return { lines, size: o.least };
+}
+
+/**
+ * The board's lines: "Playing now" and its title (up to two lines, smaller before it is ever cut), "Next" and the next
+ * `next` (each up to two lines, with who asked), and how many more. Sizes in the smallest words' height: nothing
+ * smaller than 1. `width` the board's, less its margins. Also its whole height, for the most it can show.
+ */
+export function boardLayout(board: JukeboxBoard, width: number, measure: (t: string, size: number) => number, next: number = JUKE.shown): { lines: BoardLine[]; tallest: number } {
+  const lines: BoardLine[] = [];
+  let y = 1;
+  const put = (text: string, size: number, kind: BoardLine["kind"], indent = 0) => {
+    y += size * LINE;
+    lines.push({ text, size, y: y - size * 0.25, kind, indent });
+  };
+  put("Playing now", 1, "heading");
+  const now = fitWords(board.now?.title ?? "In a moment", width, measure, { size: 1.7, least: 1, most: 2 });
+  for (const l of now.lines) put(l, now.size, "title");
+  y += 0.5;
+  put("Next", 1, "heading");
+  if (!board.next.length) put("Nobody has asked: the music chooses.", 1, "quiet");
+  board.next.slice(0, next).forEach((q, i) => {
+    const t = fitWords(`${i + 1}. ${q.title}`, width, measure, { size: 1.3, least: 1, most: 2 });
+    for (const l of t.lines) put(l, t.size, "next");
+    if (q.askedBy.length) {
+      const a = fitWords(`asked by ${q.askedBy.join(", ")}`, width - 1, measure, { size: 1, least: 1, most: 1 });
+      put(a.lines[0]!, 1, "asked", 1);
+    }
+    y += 0.25;
+  });
+  const more = board.queue.length - Math.min(next, board.next.length);
+  if (more > 0) for (const l of fitWords(`and ${more} more: "Ask for the next piece" in the menu`, width, measure, { size: 1, least: 1, most: 2 }).lines) put(l, 1, "quiet");
+  // The most it can ever need: two lines of title, and each of the next with two lines and who asked.
+  const tallest = 1 + 1 * LINE + 2 * 1.7 * LINE + 0.5 + 1 * LINE + next * (2 * 1.3 * LINE + LINE + 0.25) + 2 * LINE + 1;
+  return { lines, tallest };
+}
+
+/**
+ * The board by the stage: what plays and the next few, with who asked, redrawn as they change. `readFrom`: how far
+ * off it is to be read from, in metres; its smallest words are then as a menu row's read on a desk (`BOARD_READS`),
+ * and it is as wide as 24 of them unless `width` says. Without it, `width` metres wide (2.4 if not said). Its size is
+ * `userData.size` (width, height, and the smallest words' height), all in metres. Where there is no page (a test), a
+ * blank panel of that size.
+ */
+export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: number; next?: number } = {}): THREE.Mesh {
+  const em = o.readFrom ? boardLetterHeight(o.readFrom) : (o.width ?? 2.4) / 24;
+  const width = o.width ?? 24 * em;
+  const widthEm = width / em;
+  const next = o.next ?? JUKE.shown;
+  const heightEm = boardLayout({ now: null, next: [], queue: [], mine: null }, widthEm - 2, () => 0, next).tallest;
+  const height = heightEm * em;
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const size = { width, height, letters: em };
+  if (typeof document === "undefined") {
+    const blank = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x1b1a22 }));
+    blank.userData.size = size;
+    return blank;
+  }
+  // As many pixels to a smallest word's height as reads crisply close to, within what a graphics card takes.
+  const perEm = Math.max(16, Math.min(48, Math.floor(4096 / Math.max(widthEm, heightEm))));
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = Math.round(widthEm * perEm);
+  canvas.height = Math.round(heightEm * perEm);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   mesh.name = "jukebox-board";
+  mesh.userData.size = size;
   const g = canvas.getContext("2d")!;
-  const fit = (text: string, max: number) => {
-    let t = text;
-    while (t.length > 1 && g.measureText(t).width > max) t = `${t.slice(0, -2)}…`;
-    return t;
+  const font = (kind: BoardLine["kind"], size: number) => `${kind === "heading" || kind === "title" ? 600 : 400} ${size * perEm}px ${kind === "title" || kind === "next" ? "Georgia, serif" : "system-ui, sans-serif"}`;
+  const measureAs = (kind: BoardLine["kind"]) => (t: string, size: number) => {
+    g.font = font(kind, size);
+    return g.measureText(t).width / perEm;
   };
+  const colour = { heading: "#c9b98a", title: "#ffffff", next: "#ffffff", asked: "#b8b4c4", quiet: "#b8b4c4" } as const;
   const draw = () => {
-    const board = juke.board;
     g.fillStyle = "#1b1a22";
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = "#c9b98a";
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillText("Playing now", 48, 70);
-    g.fillStyle = "#ffffff";
-    g.font = "600 52px Georgia, serif";
-    g.fillText(fit(board.now?.title ?? "In a moment", W - 96), 48, 140);
-    g.fillStyle = "#c9b98a";
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillText("Next", 48, 230);
-    g.font = "40px Georgia, serif";
-    if (!board.next.length) {
-      g.fillStyle = "#a8a4b4";
-      g.fillText("Nobody has asked: the music chooses.", 48, 290);
-    }
-    board.next.forEach((q, i) => {
-      const y = 290 + i * 86;
-      g.fillStyle = "#ffffff";
-      g.font = "40px Georgia, serif";
-      g.fillText(fit(`${i + 1}. ${q.title}`, W - 96), 48, y);
-      if (q.askedBy.length) {
-        g.fillStyle = "#a8a4b4";
-        g.font = "28px system-ui, sans-serif";
-        g.fillText(fit(`asked by ${q.askedBy.join(", ")}`, W - 140), 92, y + 36);
-      }
-    });
-    const more = board.queue.length - board.next.length;
-    if (more > 0) {
-      g.fillStyle = "#a8a4b4";
-      g.font = "28px system-ui, sans-serif";
-      g.fillText(`and ${more} more: "Ask for the next piece" in the menu`, 48, H - 30);
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    // Laid out with the serif's own widths for titles, the plain face's for the rest.
+    const serif = measureAs("title");
+    const plain = measureAs("asked");
+    const { lines } = boardLayout(juke.board, widthEm - 2, (t, s) => (/^(Playing now|Next|asked by|and \d|Nobody|"Ask|in the menu)/.test(t) ? plain(t, s) : serif(t, s)), next);
+    for (const l of lines) {
+      g.font = font(l.kind, l.size);
+      g.fillStyle = colour[l.kind];
+      g.fillText(l.text, (1 + l.indent) * perEm, l.y * perEm);
     }
     texture.needsUpdate = true;
   };
