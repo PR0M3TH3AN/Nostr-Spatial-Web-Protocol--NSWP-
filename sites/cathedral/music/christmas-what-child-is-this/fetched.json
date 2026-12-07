@@ -1,0 +1,55 @@
+{
+  "work": "christmas-what-child-is-this",
+  "title": "What Child Is This?",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-07T22:44:36.253Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-what-child-is-this.json",
+      "bytes": 253350,
+      "sha256": "bf059c7c52ec00e1d006486d167108bc6c98122020e048f8d5ab43cdefaa34d8"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-what-child-is-this/timeline.json",
+      "bytes": 857,
+      "sha256": "b6be9880c7cecf42b95680646bc152f66aeb14856c4b4d39857aa6abe76ca25f"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-what-child-is-this/render/render.json",
+      "bytes": 5263,
+      "sha256": "01beea0febb8c218b8853adae520d84792516d2f5932717218263a5970b62014"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-what-child-is-this/render/data.json",
+      "bytes": 423431,
+      "sha256": "1db78daab1efc8deb0ce97015a57055f76617aeaef290b81777ba34d14b7d48c"
+    }
+  ],
+  "soundfonts": [
+    {
+      "file": "music/kit/engine/instruments/msg-church-organ.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-church-organ.sf2",
+      "bytes": 3106268,
+      "sha256": "543738e40c3fe06fcad5c8808f190d0988b01815feff5df4ce462f085e623e13"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-church-organ.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    }
+  ],
+  "sources": [
+    {
+      "role": "edition",
+      "title": "Open Hymnal Project 2005 Revision — What Child Is This / Greensleeves",
+      "url": "https://openhymnal.org/Lyrics/What_Child_Is_This-Greensleeves.html",
+      "license": "Public domain explicitly in exact ABC header and primary page. Dix 1865; Greensleeves 16th-century English traditional; traditional SATB Sunday School Hymnal and Service Book 1871, Charles Lewis Hutchins Carol 9, tiny changes via Lutheran Worship 1982 hymn 61 as acknowledged by Open Hymnal 2005 Revision. Open Hymnal states edition public domain; no independent legal review.",
+      "note": "Words William Chatterton Dix (1865); Greensleeves, traditional English sixteenth century. Hutchins 1871 Carol9 setting; tiny changes via Lutheran Worship1982 acknowledged by explicitly PD Open Hymnal edition. Printed soprano underlay; lower-voice allocation editorial, pitches/spans preserved."
+    }
+  ]
+}

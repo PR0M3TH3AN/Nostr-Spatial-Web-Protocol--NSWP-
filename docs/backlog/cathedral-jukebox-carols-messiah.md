@@ -20,7 +20,17 @@
 - **Repertoire on offer** (music.theologyinsights.org, 16 works): carols O Come O Come Emmanuel, Of the Father's Love
   Begotten, What Child Is This, Lo How a Rose E'er Blooming (SATB with organ); Messiah Nos. 1–10. Recommended first:
   the four carols (choir only until the Cathedral's page gets its organ) and Messiah Nos. 4 and 7 (full chorus).
-  Solos and the Sinfony after the orchestra looks right. **Waiting on the owner's word before anything is brought in.**
+  Solos and the Sinfony after the orchestra looks right.
+- **The owner's word (2026-12-07, "Yes to all"):** the four carols and Messiah Nos. 4 and 7 now, choir only (organ,
+  strings and oboes silent until the kit's instrument players come); the solos later. The jukebox's order is the
+  world's: the carols, then the Messiah choruses, then the Doxology.
+- **Brought in (the worlds session):** O Come O Come Emmanuel, Of the Father's Love Begotten and What Child Is This,
+  with their parts served made. Waiting on the kit, each reported to the orchestrator:
+  - **Lo, How a Rose E'er Blooming:** its timeline is unmetered (`beats_per_bar: null`, a length for each bar), and
+    core's `parsePerformance` asks for a fixed `beatsPerBar` (`timeline_invalid`).
+  - **Messiah Nos. 4 and 7:** their data.json packs columns as `{"$d": [first, deltas…]}` and a `$c` column as a `$t`
+    table, which `nswp music add`'s `unpack` doesn't read ("(cols[0] ?? []).map is not a function"); the archive's own
+    engine reads `$d` (packages/sdk/assets/music/render/data.js).
 - **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.

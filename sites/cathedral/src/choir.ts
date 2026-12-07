@@ -19,16 +19,22 @@ import { parsePerformance, type Performance } from "@nswp/core";
 import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
- * The hall's repertoire: for now the Doxology (OLD HUNDREDTH), the first the owner chose. The carols and the Messiah
- * wait on the owner's word (docs/backlog/cathedral-jukebox-carols-messiah.md).
+ * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
+ * docs/backlog/cathedral-jukebox-carols-messiah.md): the Christmas carols, then the Doxology (OLD HUNDREDTH), the first
+ * the owner chose. With nobody asking, the jukebox plays the work played longest ago, so a hall nobody has asked of
+ * goes through them in this order. Each work's `shownAs` is what the board and the menu's tab call it for visitors,
+ * where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH (source-transcription draft)"); its files are
+ * as the archive pinned them. Lo, How a Rose E'er Blooming and the Messiah's choruses Nos. 4 and 7, chosen with these,
+ * come in once the kit reads their files.
  */
-export const WORK = "hymns-doxology-old-hundredth";
-export const WORKS: readonly string[] = [WORK];
-/**
- * What the hall calls each work for its visitors, where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH
- * (source-transcription draft)"): the jukebox's board and tab say this. The work's files are as the archive pinned them.
- */
-const SHOWN_AS: Record<string, string> = { [WORK]: "The Doxology (Old Hundredth)" };
+export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
+  { work: "christmas-o-come-o-come-emmanuel", shownAs: "O Come, O Come, Emmanuel" },
+  { work: "christmas-of-the-fathers-love-begotten", shownAs: "Of the Father's Love Begotten" },
+  { work: "christmas-what-child-is-this", shownAs: "What Child Is This?" },
+  { work: "hymns-doxology-old-hundredth", shownAs: "The Doxology (Old Hundredth)" },
+];
+export const WORKS: readonly string[] = REPERTOIRE.map((r) => r.work);
+const SHOWN_AS: Record<string, string> = Object.fromEntries(REPERTOIRE.map((r) => [r.work, r.shownAs]));
 /** Seconds of quiet between one work's end and the next's beginning. */
 const REST = 25;
 
@@ -76,7 +82,10 @@ async function theWork(work: string): Promise<Performance | null> {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
-    return read.ok ? read.value : null;
+    if (!read.ok) return null;
+    // The choir alone for now: a work's organ, strings and oboes stay silent, and off the stage, until the kit's
+    // instrument players come. Each singer's own part is unchanged.
+    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument") };
   } catch {
     return null;
   }
@@ -113,26 +122,13 @@ export async function openChoir(kit: {
   }
   const first = [...choirs.values()][0]!;
   let progress: MakeProgress | null = null;
+  // How many of each work's parts came served made: none of them made on this device where the hall serves them all.
+  const served: Record<string, number> = {};
   // The singers' own parts, served made (or made, or read back) on this device. Where none can be had (the engine's
   // files not served, or the page's rules refusing it), every voice stays the stand-in, and the sign says so.
   let made: "making" | "made" | "cannot" = "making";
   // Where the visitor is, each frame (`update`): of the parts the hall serves made, the nearest singers' come first.
   const visitorAt = new THREE.Vector3(0, 1.6, 30);
-  void (async () => {
-    try {
-      for (const [w, choir] of choirs) {
-        await makeSingerParts(
-          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${w}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-          (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
-          (p) => void (progress = p),
-        );
-      }
-      made = "made";
-    } catch (e) {
-      made = "cannot";
-      console.warn("The Cathedral: its singers' own voices can't be made here; the choir sings with stand-in voices.", String(e).slice(0, 200));
-    }
-  })();
 
   const ctx = kit.audio.context as AudioContext;
   // The audio can only start once the visitor has pressed something (the browser's rule). A work the jukebox began
@@ -170,14 +166,41 @@ export async function openChoir(kit: {
   for (const w of works.keys()) jukebox.progress(w, 1);
   jukeboxMenu(jukebox, kit.controls);
   // Its smallest words read from 20 m (mid-nave), as a menu row reads at a desk; narrower than the stage, and clear of
-  // the nave's columns from its middle. One line of what comes next while the hall has one work (two asks for the same
-  // work share a line): the board keeps room for as many as it shows, so more would only be empty board over the window.
-  // From further back, the menu's "Ask for the next piece" lists the same, anywhere in the hall.
-  const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, works.size) });
+  // the nave's columns from its middle. The next three, where the hall has as many works besides the one playing (two
+  // asks for the same work share a line). From further back, the menu's "Ask for the next piece" lists the same,
+  // anywhere in the hall.
+  const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, works.size - 1) || 1 });
   board.name = "cathedral-jukebox-board";
   let channel: JukeboxChannel | null = null;
   jukebox.setChannel(null);
   jukebox.begin();
+  // Work by work, the one playing first, then the next on the board (asked for, or the jukebox's own choice), then the
+  // rest in the hall's order: what is about to be sung has its own voices first.
+  void (async () => {
+    const toMake = new Set(choirs.keys());
+    const nextToMake = () => [playing?.work, ...jukebox.board.next.map((q) => q.work), ...toMake].find((w) => !!w && toMake.has(w));
+    // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
+    for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
+    try {
+      for (let w = nextToMake(); w; w = nextToMake()) {
+        toMake.delete(w);
+        const choir = choirs.get(w)!;
+        const work = w;
+        await makeSingerParts(
+          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
+          (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
+          (p) => {
+            progress = p;
+            served[work] = p.fromWorld;
+          },
+        );
+      }
+      made = "made";
+    } catch (e) {
+      made = "cannot";
+      console.warn("The Cathedral: its singers' own voices can't be made here; the choir sings with stand-in voices.", String(e).slice(0, 200));
+    }
+  })();
   const now = () => (playing ? choirs.get(playing.work)! : first);
   return {
     get choir() {
@@ -216,6 +239,8 @@ export async function openChoir(kit: {
         total: choir.partsTotal,
         made,
         served: progress?.fromWorld ?? 0,
+        // Of each work, how many parts came served made.
+        servedOf: { ...served },
         hosting: jukebox.hosting,
         inRoom: !!channel,
         now: b.now?.work ?? null,
@@ -228,7 +253,8 @@ export async function openChoir(kit: {
       const voices = `${choir.partsReady} of ${choir.partsTotal} voices are their own${made === "making" ? "; the rest are on their way, and stand in until then" : made === "cannot" ? "; the rest can't be made on this device, and stand in" : ""}.`;
       // Where the work comes from, as its own data says (its credits and licences shown by the stage).
       const credits = (choir.performance.work.credits ?? []).map((c) => `${c.title} (${c.license})`).join("; ");
-      return { heading: "The choir", text: `${voices}${credits ? ` ${credits}.` : ""} Ask for the next piece from the menu.` };
+      const title = titles[playing?.work ?? ""] ?? null;
+      return { heading: "The choir", text: `${title ? `${title}. ` : ""}${voices}${credits ? ` ${credits}.` : ""} Ask for the next piece from the menu.` };
     },
   };
 }
