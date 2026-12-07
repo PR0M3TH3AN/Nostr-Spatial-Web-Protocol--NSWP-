@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.139.0
+
+- **The kit's plugin, cut for kit 0.139.0** (`plugins/bitportal-kit/`, version 0.139.0): changed since kit 0.138.0: add-the-kit-to-an-existing-site, doors-and-announcing, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **The kit's plugin: a jukebox's channel** (`plugins/bitportal-kit/`; the template's PR 236): write-a-scene says a scene's `Jukebox` takes the room from `ctx.jukeboxChannel()`, the same object for the same room and null out of one, handed to `setChannel` only when it changes, carrying only the jukebox's words.
 - **The Cathedral's jukebox, and a world's jukebox channel** (the owner: "a jukebox kinda system where users can call up what they want to play next. If no one chooses it can pick on its own"; protocol/18-performances.md, "A jukebox"; the orchestrator's queue after NSWP 1279). Our worlds' page: `kit.jukeboxChannel()` (sites/shared/jukebox-channel.ts) is the room's channel as a `Jukebox` needs it, null out of a room, the same object for as long as the room is the same, so a world gives it to `setChannel` only when it changes; only the jukebox's words, never the room itself. The template owes it (template:parity lists it). The Cathedral's choir now runs the hall's programme through `Jukebox` over it: whoever has been in the room longest chooses and everyone begins each work together; alone, or with no room, it plays as before. `jukeboxBoard` hangs over the orchestra's ground, 8 m wide, read from the nave; `jukeboxMenu` adds "Ask for the next piece". The repertoire is the Doxology alone until the owner says which carols and Messiah selections. `trials/cathedral-jukebox.mjs`: two visitors, a desk and a phone, in the hall's room.
 
