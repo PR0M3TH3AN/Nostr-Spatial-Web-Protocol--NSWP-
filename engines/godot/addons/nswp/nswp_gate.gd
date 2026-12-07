@@ -38,8 +38,17 @@ const CATEGORY_WORDS := {
 	"site": "A site",
 }
 
+## The 360° picture of where it leads, as this world serves it (its small soft copy,
+## `pano-soft`, or the full one), and its hash. Given both, the door's light takes the colour of
+## the far room in it, as the kit's own doors do; the kit's script fetches and checks it and hands
+## back only the colour. Its frame, veil and sign keep `accent`.
+@export var picture_url: String = ""
+@export var picture_sha256: String = ""
+
 ## Set to true while a visitor is pointing at this door; its light answers. `NswpVisitor` does this.
 var aimed: bool = false
+## The colour its light is in now: `accent`, until its picture's colour comes (`set_glow`).
+var glow_colour: Color = Color("4cc9f0")
 
 const FRAME := preload("res://addons/nswp/gate/frame.obj")
 const ALLOY := preload("res://addons/nswp/gate/alloy.gdshader")
@@ -54,6 +63,13 @@ var _veil: ShaderMaterial
 var _glows: Array[ShaderMaterial] = []
 var _aim: float = 0.0
 var _sign: Sprite3D
+## Its light's own colour, once told one (`set_glow`); until then it follows `accent`.
+var _glow_own: bool = false
+## Easing its light to a new colour: from, to, how long, and how long is left.
+var _glow_from: Color
+var _glow_to: Color
+var _glow_s: float = 0.0
+var _glow_left: float = 0.0
 
 
 func _ready() -> void:
@@ -112,9 +128,28 @@ func _ready() -> void:
 	_colour()
 	_hang_sign()
 	Nswp.add_door(self, label if label != "" else "A door")
+	if picture_url != "" and picture_sha256 != "":
+		Nswp.door_glow(self, picture_url, picture_sha256)
+
+
+## Ease its light to `colour` over `fade` seconds (0: at once), as the kit's doors do
+## (`DOOR_GLOW_FADE_S`, 0.6 s, where the visitor's Motion is on). Its frame, veil and sign keep
+## `accent`. `Nswp.door_glow` calls this with its picture's colour.
+func set_glow(colour: Color, fade: float = 0.6) -> void:
+	_glow_own = true
+	_glow_from = glow_colour
+	_glow_to = colour
+	_glow_s = maxf(0.0, fade)
+	_glow_left = _glow_s
+	if _glow_s == 0.0:
+		_light(colour)
 
 
 func _process(delta: float) -> void:
+	if _glow_left > 0.0:
+		_glow_left = maxf(0.0, _glow_left - delta)
+		var k := 1.0 - _glow_left / _glow_s
+		_light(_glow_from.lerp(_glow_to, k * k * (3.0 - 2.0 * k)))
 	var want := 1.0 if aimed else 0.0
 	if is_equal_approx(_aim, want):
 		return
@@ -153,6 +188,7 @@ func _glow_mesh(mesh: Mesh, on_floor: bool, spring: float, radius: float) -> Mes
 	material.set_shader_parameter("on_floor", on_floor)
 	material.set_shader_parameter("spring", spring)
 	material.set_shader_parameter("radius", radius)
+	material.set_shader_parameter("strength", float(Nswp.kit.get("doorGlowStrength", 1.8)))
 	_glows.append(material)
 	var instance := MeshInstance3D.new()
 	instance.name = "Pool" if on_floor else "Glow"
@@ -168,8 +204,14 @@ func _colour() -> void:
 	_alloy.set_shader_parameter("accent", accent)
 	_alloy.set_shader_parameter("ground", ground)
 	_veil.set_shader_parameter("accent", accent)
+	# Its light follows `accent` until it has a colour of its own.
+	_light(glow_colour if _glow_own else accent)
+
+
+func _light(colour: Color) -> void:
+	glow_colour = colour
 	for glow in _glows:
-		glow.set_shader_parameter("accent", accent)
+		glow.set_shader_parameter("accent", colour)
 
 
 ## The sign: a dark panel with the door's name and, under it, where it leads. Drawn once, as

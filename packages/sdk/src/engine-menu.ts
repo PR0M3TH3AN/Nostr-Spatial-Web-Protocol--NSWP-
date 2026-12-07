@@ -27,7 +27,7 @@ import { addGateControls, type PaidGate } from "./front-room.js";
 import { ICONS } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { DESK_WORDS, hasMouse, keepIntense, LOOK_SPEED, PITCH_LIMIT, SPRINT, startsIntense } from "./fps.js";
-import { DOOR_REACH, DOOR_SPACING, PORTAL_HEIGHT, PORTAL_SIGN_HEIGHT, PORTAL_SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, DOOR_REACH, DOOR_SPACING, PORTAL_HEIGHT, PORTAL_SIGN_HEIGHT, PORTAL_SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { arrival, portal } from "./index.js";
 import { addSoundControls, createSounds, CUES, type Cue, type Sounds, type SoundTheme } from "./sound.js";
 import { JUMP_GRAVITY, JUMP_HEIGHT } from "./jump.js";
@@ -163,6 +163,10 @@ export function kit(): string {
     doorReach: DOOR_REACH,
     // The least distance between two doors' middles: lay doors out no nearer than this.
     doorSpacing: DOOR_SPACING,
+    // A door's light (`doorGlow()`): how strong it is against the doorway's own, and how long it takes to come to its
+    // picture's colour where the visitor's Motion is on.
+    doorGlowStrength: DOOR_GLOW_STRENGTH,
+    doorGlowFade: DOOR_GLOW_FADE_S,
     cues: CUES,
   });
 }

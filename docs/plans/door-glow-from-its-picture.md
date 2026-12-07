@@ -4,8 +4,9 @@
 `doorGlowOf`, SDK `pictureAverage` and `PortalGate.setGlow`, from each door's soft picture rather than a 32 × 16 copy
 of its full one (the soft one is already small and already there; every hall door has it since soft by default). The
 stronger glow (picture 3, 1.8 ×) is the kit's default since 2026-12-07, the owner's choice ("Make it stronger"):
-`DOOR_GLOW_STRENGTH`, for every door's light. Owed: engines and Godot carrying
-`glow`, after the glowing walls (`docs/backlog/game-worlds-kit-gaps.md`, item 8); `doorGlow` in the template.
+`DOOR_GLOW_STRENGTH`, for every door's light. Other engines since 2026-12-07 (engine version 27): the script's
+`NSWP.doorGlow` and its `glow` event, and Godot's `NswpGate` taking it (`docs/backlog/game-worlds-kit-gaps.md`, item 8).
+Owed: `doorGlow` in the template.
 **Written by:** the NSWP builder, 2026-12-03.
 **Pictures:** made with the kit's own doors, its environment and real 360° pictures from `sites/previews/`, on a scratch
 page. They are sent to the owner by the orchestrator, not committed (see "The pictures", below).
@@ -99,8 +100,9 @@ It is exactly as today (the right-hand door in every picture).
 
 ### Other engines
 
-- The engine script hands each door's glow to the engine as a colour (`"#fac36e"`), in the doors it describes, and
-  never a picture.
+- The engine script hands each door's glow to the engine as a colour (`"#fac36e"`), and never a picture. Built
+  (2026-12-07): the engine names a door and its far world's soft picture, as it serves it, with `NSWP.doorGlow`; the
+  script answers once with a `glow` event.
 - Godot sets its door glow material's colour from it, with the same fade.
 - BitPortal's room and Cyberspace take it from the kit's gates and hall, as they take the gates now.
 

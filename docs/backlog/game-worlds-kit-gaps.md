@@ -445,6 +445,10 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    take it (core `doorGlowOf`, SDK `pictureAverage`, `PortalGate.setGlow`; docs/plans/door-glow-from-its-picture.md).
    **Owed:** the engine script's doors carrying `glow` (`"#rrggbb"`, never a picture), and Godot's door glow material
    taking it with the same 0.6 s ease, so every engine's doors read the same. Queued after the kit's glowing walls.
+   **Built** (2026-12-07, engine version 27): `NSWP.doorGlow({ id, picture: { url, sha256 } })` fetches and checks the
+   far world's picture as the world serves it and tells the engine `{ type: "glow", id, glow, fade }`; `kit()` has
+   `doorGlowStrength` and `doorGlowFade`. Godot's `NswpGate` takes `picture_url` and `picture_sha256` and eases to it,
+   its glow at the kit's 1.8 ×. docs/other-engines.md.
 
 Already fixed the same day: the plugin's two skills that said the kit did less than it does (NSWP 1138).
 

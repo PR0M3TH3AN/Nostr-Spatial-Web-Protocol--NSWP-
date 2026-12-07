@@ -41,6 +41,7 @@ var NSWP = (() => {
     crossing: () => crossing,
     docent: () => docent,
     door: () => door,
+    doorGlow: () => doorGlow,
     doors: () => doors2,
     entryPlace: () => entryPlace,
     events: () => events,
@@ -5010,6 +5011,16 @@ var NSWP = (() => {
     if (lists2.items_only && !names(lists2.items_only))
       return false;
     return true;
+  }
+
+  // packages/core/dist/world.js
+  function checkPreviewBytes(preview, bytes) {
+    const max = PREVIEW_LIMITS[preview.type].bytes;
+    if (bytes.length > max)
+      return { ok: false, code: "preview_too_large", message: `The preview file is larger than ${max} bytes.` };
+    if (bytesToHex(sha256(bytes)) !== preview.sha256)
+      return { ok: false, code: "preview_hash_mismatch", message: "The preview file doesn't match the hash in the announcement." };
+    return { ok: true };
   }
 
   // packages/core/dist/offers.js
@@ -10359,6 +10370,53 @@ postMessage({ t: "started" });
 
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
+
+  // packages/core/dist/door-glow.js
+  var DOOR_GLOW = {
+    /** Lightness becomes `base + share × its own`. */
+    lightness: { base: 0.55, share: 0.25 },
+    /** Saturation becomes its own × `times`, at least `least` and at most `most`… */
+    saturation: { times: 1.4, least: 0.35, most: 0.9 },
+    /** …except under `grey`: a near-grey picture keeps its own, and glows a soft white. */
+    grey: 0.08
+  };
+  var toSrgb = (c) => c <= 31308e-7 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  var clamp01 = (n) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+  function doorGlowOf(average) {
+    if (!Array.isArray(average) || average.length !== 3 || !average.every((n) => typeof n === "number" && Number.isFinite(n)))
+      return null;
+    const [r, g, b] = average.map((c) => toSrgb(clamp01(c)));
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    let h = 0;
+    if (d > 0) {
+      if (max === r)
+        h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g)
+        h = ((b - r) / d + 2) / 6;
+      else
+        h = ((r - g) / d + 4) / 6;
+    }
+    const L2 = DOOR_GLOW.lightness.base + DOOR_GLOW.lightness.share * l;
+    const S2 = s < DOOR_GLOW.grey ? s : Math.min(DOOR_GLOW.saturation.most, Math.max(DOOR_GLOW.saturation.least, s * DOOR_GLOW.saturation.times));
+    const q2 = L2 < 0.5 ? L2 * (1 + S2) : L2 + S2 - L2 * S2;
+    const p = 2 * L2 - q2;
+    const channel = (t) => {
+      const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+      if (u < 1 / 6)
+        return p + (q2 - p) * 6 * u;
+      if (u < 1 / 2)
+        return q2;
+      if (u < 2 / 3)
+        return p + (q2 - p) * (2 / 3 - u) * 6;
+      return p;
+    };
+    const hex = (c) => Math.round(clamp01(c) * 255).toString(16).padStart(2, "0");
+    return `#${hex(channel(h + 1 / 3))}${hex(channel(h))}${hex(channel(h - 1 / 3))}`;
+  }
 
   // packages/sdk/src/ui/theme.ts
   var DEFAULT_THEME = { accent: "#ffb65c", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566", motion: true, scale: 1, wrist: "left" };
@@ -17544,6 +17602,8 @@ ${e.o.says}`;
   var PORTAL_SIGN_HEIGHT = PORTAL_HEIGHT + 0.72;
   var DOOR_REACH = PRESS.doorReach;
   var DOOR_SPACING = 2.5;
+  var DOOR_GLOW_FADE_S = 0.6;
+  var DOOR_GLOW_STRENGTH = 1.8;
 
   // packages/sdk/src/file-store.ts
   var DB = "nswp-panels";
@@ -65366,6 +65426,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       doorReach: DOOR_REACH,
       // The least distance between two doors' middles: lay doors out no nearer than this.
       doorSpacing: DOOR_SPACING,
+      // A door's light (`doorGlow()`): how strong it is against the doorway's own, and how long it takes to come to its
+      // picture's colour where the visitor's Motion is on.
+      doorGlowStrength: DOOR_GLOW_STRENGTH,
+      doorGlowFade: DOOR_GLOW_FADE_S,
       cues: CUES
     });
   }
@@ -70512,8 +70576,74 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return "true";
   }
 
+  // packages/sdk/src/picture-average.ts
+  function pictureAverage(image) {
+    try {
+      const canvas = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(32, 16) : typeof document !== "undefined" ? Object.assign(document.createElement("canvas"), { width: 32, height: 16 }) : null;
+      const g = canvas?.getContext("2d", { willReadFrequently: true });
+      if (!g || typeof g.getImageData !== "function") return null;
+      g.drawImage(image, 0, 0, 32, 16);
+      const px = g.getImageData(0, 4, 32, 8).data;
+      const linear = (c) => {
+        const v2 = c / 255;
+        return v2 <= 0.04045 ? v2 / 12.92 : Math.pow((v2 + 0.055) / 1.055, 2.4);
+      };
+      let r = 0;
+      let gr = 0;
+      let b = 0;
+      const n = px.length / 4;
+      if (!n) return null;
+      for (let i = 0; i < px.length; i += 4) {
+        r += linear(px[i]);
+        gr += linear(px[i + 1]);
+        b += linear(px[i + 2]);
+      }
+      return [r / n, gr / n, b / n];
+    } catch {
+      return null;
+    }
+  }
+
+  // packages/sdk/src/engine-glow.ts
+  var DOOR_GLOWS_MOST = 256;
+  var glowsAsked = /* @__PURE__ */ new Set();
+  var glowEntry = (text2) => {
+    try {
+      const v2 = typeof text2 === "string" && text2 ? JSON.parse(text2) : text2;
+      return v2 && typeof v2 === "object" && !Array.isArray(v2) ? v2 : {};
+    } catch {
+      return {};
+    }
+  };
+  function doorGlow(entry) {
+    const d = glowEntry(entry);
+    const id2 = typeof d.id === "string" ? d.id.slice(0, 60) : "";
+    const picture2 = glowEntry(d.picture);
+    const url = typeof picture2.url === "string" ? picture2.url : "";
+    const sha2562 = typeof picture2.sha256 === "string" && /^[0-9a-f]{64}$/.test(picture2.sha256) ? picture2.sha256 : "";
+    if (!id2 || !url || !sha2562 || glowsAsked.has(id2) || glowsAsked.size >= DOOR_GLOWS_MOST || !mayFetchUnasked(url)) return;
+    glowsAsked.add(id2);
+    void (async () => {
+      try {
+        const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+        if (!res.ok) return;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!checkPreviewBytes({ url, type: "pano-soft", sha256: sha2562 }, bytes).ok && !checkPreviewBytes({ url, type: "pano", sha256: sha2562 }, bytes).ok) return;
+        if (typeof createImageBitmap !== "function") return;
+        const bitmap = await createImageBitmap(new Blob([bytes]));
+        const average = pictureAverage(bitmap);
+        bitmap.close();
+        const glow = average ? doorGlowOf(average) : null;
+        if (!glow) return;
+        const motion = engineParts()?.controls.theme.motion !== false;
+        tellEngine({ type: "glow", id: id2, glow, fade: motion ? DOOR_GLOW_FADE_S : 0 });
+      } catch {
+      }
+    })();
+  }
+
   // packages/sdk/src/engine.ts
-  var VERSION = 26;
+  var VERSION = 27;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
