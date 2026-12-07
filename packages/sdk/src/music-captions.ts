@@ -116,6 +116,28 @@ export function captionStrength(distance: number, near = 10, far = 24): number {
 }
 
 /**
+ * The words follow the sound (the owner, 2026-12-07: "lets make sure the lyrics that play along with the music are
+ * visible anywhere the music is heard and fade out with the sound"): full wherever the singers are heard well, that is
+ * within the room's `heardTo` (their level −12 dB or more, `music-acoustics.ts`), and fading on the same decibel scale
+ * as their voices fall to nothing at `CAPTION_GONE_DB`, where they are hardly heard at all. A choir gives its captions
+ * its voices' own level where the visitor is (`Choir.update`), so the words are seen as far as the voices carry, the
+ * echo's longer reach included, and never a shorter range.
+ */
+export const CAPTION_FULL_DB = -12;
+/** Where the words are gone: the voices 36 dB below their level near, under any room's own sound. */
+export const CAPTION_GONE_DB = -36;
+
+/** How strongly the words show where the voices are heard at `level` (a gain, 1 near them), eased at both ends. */
+export function captionStrengthOfLevel(level: number): number {
+  if (!(level > 0)) return 0;
+  const db = 20 * Math.log10(level);
+  if (db >= CAPTION_FULL_DB) return 1;
+  if (db <= CAPTION_GONE_DB) return 0;
+  const x = (db - CAPTION_GONE_DB) / (CAPTION_FULL_DB - CAPTION_GONE_DB);
+  return x * x * (3 - 2 * x);
+}
+
+/**
  * The captions drawn in the page, over the world: one line at a time, at the foot of the screen above the controls,
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
@@ -183,11 +205,14 @@ export class Captions {
 
   /**
    * Each frame: the performance's time (null when it is not playing) and how far the visitor is from the singers. In a
-   * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in.
+   * headset, `xr`: where their head is and which way it faces, and the scene to draw the line in. `level`: how loud the
+   * singers are where the visitor is (a gain, 1 near them), as a choir says it; given, the words follow it
+   * (`captionStrengthOfLevel`), and `near` and `far`, where a world set them, only ever show the words further.
    */
-  update(t: number | null, distance: number, xr?: { at: THREE.Vector3; forward: THREE.Vector3; root: THREE.Object3D } | null): void {
+  update(t: number | null, distance: number, xr?: { at: THREE.Vector3; forward: THREE.Vector3; root: THREE.Object3D } | null, level?: number): void {
     const now = t === null || this.off ? null : captionAt(this.lines, t);
-    const want = now ? captionStrength(distance, this.o.near, this.o.far) : 0;
+    const byDistance = level === undefined || this.o.near !== undefined || this.o.far !== undefined ? captionStrength(distance, this.o.near, this.o.far) : 0;
+    const want = now ? Math.max(byDistance, level === undefined ? 0 : captionStrengthOfLevel(level)) : 0;
     this.want = want;
     this.toldAt = performance.now();
     this.xr = xr ?? null;
