@@ -165,7 +165,10 @@ there asked for, or, when nobody has, the one played longest ago. Its words trav
 - **Who chooses:** the member who has been in the room longest, and on their leaving the next. A visitor just come
   into a room listens for 3 seconds first; alone, they are their own host. Only the host begins a work: it says which,
   and when, 1.5 s ahead, and each device begins it then; anyone coming in later joins it where it has got to.
-- **What is shown:** what plays and the next few on a board by the stage; the whole queue, and who asked, in the menu
+- **What is shown:** what plays and the next few on a board by the stage, sized for the distance it is read from
+  (`readFrom`: its smallest words then look as tall as a menu row's on a desk's screen, 13 px of 720, at the kit's
+  70°; larger on an upright phone, about half on one held on its side), a long title wrapped between words and made
+  smaller before it is ever cut, and then only after a whole word; the whole queue, and who asked, in the menu
   ("Ask for the next piece"), with a row for each work. Askers are shown by the name the room already shows them by.
 - **One time:** each device's own wall clock. Two devices begin together to within their clocks' difference: on one
   machine, two visitors begun together were within 11 ms of each other, one joining mid-work within 34 ms, and a

@@ -1,5 +1,6 @@
+import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Jukebox, JUKE, jukeboxHost, jukeboxMenu, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
+import { BOARD_READS, boardLayout, boardLetterHeight, fitWords, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxMenu, pixelsAt, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
 import type { RoomSession } from "../src/room.js";
 
 /**
@@ -239,5 +240,64 @@ describe("the menu's tab, \"Ask for the next piece\"", () => {
     expect(a.juke.board.queue).toEqual([]);
     a.juke.dispose();
     b.juke.dispose();
+  });
+});
+
+describe("the board, read from where it is seen", () => {
+  // How tall a line `em` metres high, `d` metres off at eye height, looks on a view `w` by `h`, through the kit's camera.
+  const seen = (em: number, d: number, w: number, h: number) => {
+    const cam = new THREE.PerspectiveCamera(70, w / h, 0.05, 700);
+    cam.position.set(0, 0, d);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const top = new THREE.Vector3(0, em / 2, 0).project(cam);
+    const foot = new THREE.Vector3(0, -em / 2, 0).project(cam);
+    return ((top.y - foot.y) / 2) * h;
+  };
+  it("from readFrom, its smallest words are as tall on a desk's screen as a menu row's (13 px), and larger on an upright phone", () => {
+    for (const d of [15, 30, 35]) {
+      const em = boardLetterHeight(d);
+      expect(seen(em, d, 1280, 720)).toBeCloseTo(BOARD_READS.px, 1);
+      expect(pixelsAt(em, d, 720)).toBeCloseTo(seen(em, d, 1280, 720), 3);
+      expect(seen(em, d, 390, 844)).toBeGreaterThan(BOARD_READS.px);
+    }
+    // A phone on its side has a view 390 px tall: about half. Read from half as far, they are a menu row's again.
+    expect(seen(boardLetterHeight(30), 30, 844, 390)).toBeCloseTo(7, 0);
+    expect(seen(boardLetterHeight(60), 30, 844, 390)).toBeGreaterThanOrEqual(BOARD_READS.px - 0.5);
+  });
+  it("its size: 24 of its smallest words wide unless told, and every line at least that size", () => {
+    expect(boardLetterHeight(30)).toBeCloseTo(0.759, 3);
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    const board = jukeboxBoard(a.juke, { readFrom: 30 });
+    expect(board.userData.size.width).toBeCloseTo(24 * 0.759, 1);
+    expect(board.userData.size.letters).toBeCloseTo(0.759, 3);
+    expect(jukeboxBoard(a.juke, { readFrom: 30, width: 8 }).userData.size.width).toBe(8);
+    a.juke.dispose();
+  });
+
+  const measure = (t: string, size: number) => t.length * 0.55 * size;
+  const TITLE = "Doxology — OLD HUNDREDTH (source-transcription draft)";
+  it("a long title wraps between words, smaller before it is cut, and never cut in a word", () => {
+    const f = fitWords(TITLE, 20, measure, { size: 1.7, least: 1, most: 2 });
+    expect(f.lines.length).toBeLessThanOrEqual(2);
+    expect(f.size).toBeGreaterThanOrEqual(1);
+    expect(f.lines.join(" ")).toBe(TITLE);
+    for (const l of f.lines) expect(measure(l, f.size)).toBeLessThanOrEqual(20);
+    // Too long for two lines even at the least size: whole words, then "…".
+    const g = fitWords(`${TITLE} ${TITLE} ${TITLE}`, 20, measure, { size: 1.7, least: 1, most: 2 });
+    expect(g.lines.length).toBe(2);
+    expect(g.lines[1]!.endsWith(" …")).toBe(true);
+    const words = new Set(`${TITLE}`.split(" "));
+    for (const w of g.lines.join(" ").replace(" …", "").split(" ")) expect(words.has(w)).toBe(true);
+  });
+  it("the board's lines: none smaller than its smallest words, who asked under each, within its height", () => {
+    const board = { now: { work: DOX, title: TITLE }, next: [0, 1, 2].map((i) => ({ work: `w${i}`, title: `${TITLE} ${i}`, askedBy: ["Guest 3bc8", "Ada"] })), queue: [0, 1, 2, 3, 4].map((i) => ({ work: `w${i}`, title: "x", askedBy: [] })), mine: null };
+    const { lines, tallest } = boardLayout(board, 22, measure);
+    expect(lines.every((l) => l.size >= 1)).toBe(true);
+    expect(lines.filter((l) => l.kind === "asked").map((l) => l.text)).toEqual(Array(3).fill("asked by Guest 3bc8, Ada"));
+    expect(lines.some((l) => l.text.startsWith("and 2 more"))).toBe(true);
+    expect(Math.max(...lines.map((l) => l.y))).toBeLessThanOrEqual(tallest);
+    expect(lines.some((l) => /\S…/.test(l.text))).toBe(false);
   });
 });
