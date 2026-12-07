@@ -16,7 +16,7 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type Performer } from "nswp-sdk/music";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
-import { createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { addBench, createAlloy, createEnvironment, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
@@ -66,6 +66,13 @@ export interface WorldKit {
    * `onStand` are told as they do (a pew that starts the choir). Returns how to take it away.
    */
   seat(seat: Seat, options?: { says?: string; onSit?: () => void; onStand?: () => void }): () => void;
+  /**
+   * The kit's bench in one line (docs/plans/seats.md): drawn at `at` facing `facing` (degrees, 0 toward +z, 90 toward
+   * +x; whoever sits on it faces that way), `length` metres across (1.4 left out, which seats two; kept to 0.6 to 12),
+   * solid, and a seat for one person every 0.6 m of it. `says`, `onSit` and `onStand` are `seat`'s. Call it while
+   * building, like `builder`; later it still comes, as a mesh of its own. Returns its footprint and its seat.
+   */
+  bench(at: V3, options?: { facing?: number; length?: number; says?: string; onSit?: () => void; onStand?: () => void }): { footprint: Footprint; seat: Seat };
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -263,8 +270,8 @@ type TestHooks = {
   seats?: () => readonly Seat[];
   /** Where the visitor sits (docs/plans/seats.md, part 3), whether they are being walked to a seat, and how far the seated view is down. */
   seating?: () => { place: { seat: number; place: number } | null; going: boolean; drop: number };
-  /** A trial's: a bench-sized seat, solid, at (x, z) facing `facing`, as a world's code would make one (`kit.solid`, `kit.seat`). */
-  addSeat?: (x: number, z: number, facing: number, says?: string) => number;
+  /** A trial's: a kit bench at (x, z) facing `facing`, `length` long, as a world's code would make one (`kit.bench`): its seat's number. */
+  addSeat?: (x: number, z: number, facing: number, says?: string, length?: number) => number;
   /** The kit's touch pad: whether it is up, and each part's words and box. */
   touchPad?: () => ReturnType<TouchPad["info"]> | null;
   /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
@@ -811,14 +818,26 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       seatsHad.delete(kept);
     };
   };
+  const soft = builder.tone.clone().lerp(accent, 0.03);
+  // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
+  let builderBuilt = false;
   const kit: WorldKit = {
     scene,
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),
+    bench(at, options = {}) {
+      const b = builderBuilt ? new MeshBuilder() : builder;
+      if (builderBuilt) b.tone = builder.tone;
+      const made = addBench(b.at(at, options.facing ?? 0), soft, options.length !== undefined ? { length: options.length } : {});
+      if (builderBuilt) scene.add(b.build(alloy()));
+      solids.add(made.footprint);
+      addSeat(made.seat, { ...(options.says !== undefined ? { says: options.says } : {}), ...(options.onSit ? { onSit: options.onSit } : {}), ...(options.onStand ? { onStand: options.onStand } : {}) });
+      return made;
+    },
     captions: (performer, options = {}) => new Captions(performer, document.body, { ...options, sounds }),
     accent,
     builder,
-    soft: builder.tone.clone().lerp(accent, 0.03),
+    soft,
     head,
     controls,
     alloy,
@@ -866,6 +885,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   const handle = cfg.build(kit) ?? {};
   scene.add(builder.build(alloy()));
+  builderBuilt = true;
 
   // What this place is for, where a visitor first looks: ahead and a little to the left.
   const yawAxis = new THREE.Vector3(0, 1, 0);
@@ -1738,9 +1758,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   },
   // And while seated, the way up leads the bar.
   { id: "seat-stand", icon: "stand", label: "Stand up", short: "Stand", hotbar: true, lead: true, hidden: () => !sitting.place, act: () => sitting.standUp() });
-  hooks.addSeat = (x, z, facing, says) => {
-    kit.solid({ at: [x, z], w: 1.4, d: 0.48, facing, height: 0.9 });
-    kit.seat({ at: [x, 0.485, z], facing, height: 0.485, w: 1.4 }, says ? { says } : {});
+  hooks.addSeat = (x, z, facing, says, length) => {
+    kit.bench([x, 0, z], { facing, ...(says ? { says } : {}), ...(length !== undefined ? { length } : {}) });
     return seats.list.length - 1;
   };
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });

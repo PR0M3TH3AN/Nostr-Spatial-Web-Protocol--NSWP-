@@ -210,6 +210,17 @@ toward +z, 90 toward +x) and its height, the agents' playground's own words.
 height, only what is taller blocks, so a thrown ball goes over a bench. In our
 worlds' page it is `kit.solid(footprint)` and `kit.seat(seat)`.
 
+**A bench in one line** (docs/plans/seats.md, part 4): `addBench(builder, soft, {
+length })` is any length across, 1.4 m left out (two places), kept to 0.6 to
+12 m; its slats, its line of light and its legs follow it, with another pair of
+legs under the middle every 1.6 m. Its seat seats one person for every 0.6 m
+(`SEAT_PLACE`: 1.8 m seats three, 2.4 m four). In our worlds' page,
+`kit.bench([x, 0, z], { facing, length, says })` draws it, makes it solid and
+makes its seat, and hands back `{ footprint, seat }`. A home layout's pieces come
+the same way: `createHome(layout)` hands back `solids` (each bench, table, lamp,
+plant and plinth's footprint) and `seats` (each bench's), in the home's own frame,
+for the page that draws it to make solid and seated where it puts the home.
+
 **Sitting** (docs/plans/seats.md, part 3): in our worlds' page, `kit.seat(seat, {
 says, onSit, onStand })` is one press to take, in every way of playing:
 

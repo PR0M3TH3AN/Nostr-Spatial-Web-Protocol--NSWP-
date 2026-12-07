@@ -2,7 +2,8 @@
 // footprint `{ w, d }` before it is turned, `facing` in degrees with 0 toward +z and 90 toward +x.
 import { describe, expect, it } from "vitest";
 import { MeshBuilder } from "../src/mesh.js";
-import { addBench, addLamp, addPlinth } from "../src/models.js";
+import { createHome } from "../src/home.js";
+import { addBench, addLamp, addPlinth, BENCH_LENGTH, BENCH_LONGEST, BENCH_SHORTEST } from "../src/models.js";
 import { BODY_RADIUS, cleanFootprint, cleanSeat, createSeats, createSolids, inFrame, onFootprint, seatPlaces } from "../src/solids.js";
 
 describe("a footprint", () => {
@@ -61,6 +62,48 @@ describe("the kit's pieces, placed, hand back where they stand", () => {
     // The two are 0.7 m apart along the bench, which runs along z when it faces +x.
     expect(Math.abs(places[0]!.at[2] - places[1]!.at[2])).toBeCloseTo(0.7, 3);
     expect(places[0]!.at[0]).toBeCloseTo(places[1]!.at[0], 6);
+  });
+
+  it("a bench of any length: its footprint and seat follow it, one place for every 0.6 m (part 4)", () => {
+    const at = (length?: number) => addBench(new MeshBuilder().at([0, 0, 0]), "#888", length === undefined ? {} : { length });
+    // Left out, the 1.4 m bench, two places.
+    expect(BENCH_LENGTH).toBe(1.4);
+    expect(at().seat.w).toBe(1.4);
+    expect(seatPlaces(at().seat)).toHaveLength(2);
+    // 1.8 m seats three; 2.4 m, a whole number of places, seats all four.
+    for (const [length, places] of [[1.8, 3], [2.4, 4], [3, 5], [6, 10]] as const) {
+      const { footprint, seat } = at(length);
+      expect(footprint).toMatchObject({ w: length, d: 0.48, height: 0.9 });
+      expect(seat).toMatchObject({ w: length, height: 0.485 });
+      expect(seatPlaces(seat)).toHaveLength(places);
+    }
+    // Kept to 0.6 to 12 m, and what isn't a length is the usual bench.
+    expect(at(0.2).footprint.w).toBe(BENCH_SHORTEST);
+    expect(seatPlaces(at(0.2).seat)).toHaveLength(1);
+    expect(at(40).footprint.w).toBe(BENCH_LONGEST);
+    expect(at(Number.NaN).footprint.w).toBe(1.4);
+  });
+
+  it("a longer bench is drawn longer: more slats, and legs under its middle", () => {
+    const triangles = (length: number) => {
+      const b = new MeshBuilder();
+      addBench(b.at(), "#888", { length });
+      return b.triangles;
+    };
+    expect(triangles(3)).toBeGreaterThan(triangles(1.4));
+    expect(triangles(6)).toBeGreaterThan(triangles(3));
+  });
+
+  it("a home layout's pieces: each one solid where it stands, and its bench a seat, in the home's own frame", () => {
+    const item = (type: string, position: [number, number, number], rotation = 0) => ({ source: "builtin" as const, type, position, rotation, args: [] });
+    const home = createHome(
+      { d: "home", room: { template: "open", color: "#101217", accent: "#3fc584" }, items: [item("bench", [2, 0, 3], 90), item("table", [-2, 0, 0]), item("plinth", [0, 0, -3]), item("plant", [4, 0, -4])], createdAt: 0 },
+      { environment: false, lights: false },
+    );
+    expect(home.solids.map((f) => f.at)).toEqual([[1.99, 3], [-2, 0], [0, -3], [4, -4]]);
+    expect(home.seats).toHaveLength(1);
+    expect(home.seats[0]).toMatchObject({ facing: 90, height: 0.485, w: 1.4 });
+    expect(home.seats[0]!.at[0]).toBeCloseTo(2.03, 3);
   });
 
   it("a plinth and a lamp: their footprints, scaled as they were placed", () => {

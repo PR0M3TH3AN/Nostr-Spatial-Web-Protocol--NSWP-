@@ -93,7 +93,8 @@ export function onFootprint(f: Footprint, x: number, z: number, pad = 0): boolea
  * each facing as the seat does. A seat with no width is one place.
  */
 export function seatPlaces(s: Seat): { at: [number, number, number]; facing: number }[] {
-  const n = s.places ?? Math.max(1, Math.floor((s.w ?? 0) / SEAT_PLACE));
+  // A hair over, so a width that is a whole number of places (2.4 m, which divides to 3.9999…) seats all of them.
+  const n = s.places ?? Math.max(1, Math.floor((s.w ?? 0) / SEAT_PLACE + 1e-9));
   const a = (s.facing * Math.PI) / 180;
   const w = s.w ?? 0;
   return Array.from({ length: n }, (_, i) => {
