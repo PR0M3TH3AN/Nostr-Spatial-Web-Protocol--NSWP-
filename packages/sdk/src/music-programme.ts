@@ -69,9 +69,14 @@ export class ProgrammeRunner {
   /** The work playing now, if any. */
   playing: string | null = null;
 
+  /**
+   * `pick`, where a world chooses what comes next itself (a jukebox, `music-jukebox.ts`): given the works ready now, in
+   * the programme's order, the one to begin, or null to wait. Works are then played again as often as they are picked,
+   * and the programme never finishes.
+   */
   constructor(
     readonly programme: Programme,
-    private readonly o: { begin(work: string): void; happen?(e: MusicEvent): void },
+    private readonly o: { begin(work: string): void; happen?(e: MusicEvent): void; pick?(ready: readonly string[]): string | null },
   ) {
     this.entries = programme.works.map((id) => ({ id, ready: false, played: false }));
   }
@@ -105,6 +110,12 @@ export class ProgrammeRunner {
   /** The call `music.next`: begin the first work in order that is ready and not yet played. */
   next(): void {
     if (this.playing) return;
+    if (this.o.pick) {
+      const chosen = this.o.pick(this.entries.filter((x) => x.ready).map((x) => x.id));
+      if (chosen && this.play(chosen)) return;
+      this.raise({ name: "music.waiting" });
+      return;
+    }
     const e = this.entries.find((x) => x.ready && !x.played);
     if (e) {
       this.playing = e.id;
@@ -122,6 +133,22 @@ export class ProgrammeRunner {
       return;
     }
     this.raise({ name: "music.waiting" });
+  }
+
+  /** Whether a work's parts are all made. */
+  isReady(work: string): boolean {
+    return this.entries.some((x) => x.id === work && x.ready);
+  }
+
+  /** Begin this work now, whatever the order: a work of the programme, ready, while nothing plays. Whether it began. */
+  play(work: string): boolean {
+    const e = this.entries.find((x) => x.id === work);
+    if (this.playing || !e || !e.ready) return false;
+    this.playing = e.id;
+    e.played = true;
+    this.o.begin(e.id);
+    this.raise({ name: "music.begun", who: e.id });
+    return true;
   }
 
   /** The playing work has ended. */

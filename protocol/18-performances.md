@@ -152,6 +152,26 @@ A programme runs on the world's director, as a level's rules do. Its events are 
 
 And one call, `music.next`: begin the next work that is ready.
 
+### A jukebox
+
+A programme whose order is asked for: everyone in a room hears the same work at the same moment, the next one somebody
+there asked for, or, when nobody has, the one played longest ago. Its words travel on the room's own channel
+([NSWP-06](06-rooms.md), `juke:here:` and `juke:now:`).
+
+- **Who may ask:** anyone in the room, wherever they stand in the world and whether or not they have signed in. One ask
+  each; a new one takes the last's place. Two asking for the same work share one place in the queue, at the earlier
+  ask. An ask goes when its asker leaves, and is spent once its work begins. So the queue is never longer than the
+  number of people present. Someone a visitor has blocked is never heard, nor are their asks.
+- **Who chooses:** the member who has been in the room longest, and on their leaving the next. A visitor just come
+  into a room listens for 3 seconds first; alone, they are their own host. Only the host begins a work: it says which,
+  and when, 1.5 s ahead, and each device begins it then; anyone coming in later joins it where it has got to.
+- **What is shown:** what plays and the next few on a board by the stage; the whole queue, and who asked, in the menu
+  ("Ask for the next piece"), with a row for each work. Askers are shown by the name the room already shows them by.
+- **One time:** each device's own wall clock. Two devices begin together to within their clocks' difference: on one
+  machine, two visitors begun together were within 11 ms of each other, one joining mid-work within 34 ms, and a
+  device whose clock was 250 ms off heard it 233 to 269 ms off (`trials/jukebox.mjs`, as each browser hears it). Phones keep their clocks by the network's time, usually within a few tens of milliseconds;
+  one set by hand can be seconds off.
+
 ## The words on screen
 
 While a performance is sung, its words are on the visitor's screen by default. The line being sung is shown a moment
@@ -249,13 +269,15 @@ In the kit, a piece at a time:
 10. parts a world serves made: `nswp music make <work>` (Opus in WebM, pinned in `parts.json`, `@nswp/core`'s
    `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`). Its
    trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone.
+11. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
+   rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
+   room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's
+   tab (`jukeboxMenu`). Its trial, `trials/jukebox.mjs`, puts two and then three visitors in one room.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 
 ## Proposed, not built
 
-- **One time for everyone in a room.** Visitors together in a room should hear a work at the same moment: its start
-  said once, as a world time, and each device joining it there.
 - **Players of every instrument:** a bow and fingers for strings, breath for winds, each moving by its notes as the
   keys do now.
 - **A conductor** who beats the timeline.
