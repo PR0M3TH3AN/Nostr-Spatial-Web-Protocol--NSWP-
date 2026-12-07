@@ -116,12 +116,18 @@ release, the template's names, and the rooms' connection service redeployed by t
 
 At the switch, in this order, close together:
 1. Each world's site gets its `moved` setting; the kit release that carries it deploys all sites.
-2. In Vercel: every new name stops sending on and serves its build; every old name hands over and sends on;
-   www.bitportal.network goes 308 to the apex.
+2. In Vercel: every new name stops sending on and serves its build; every old name keeps serving its build (no
+   Vercel redirect on an old name: the hand-over runs in the old address's own page, and a redirect would skip it,
+   leaving the visitor's things behind); www.bitportal.network goes 308 to the apex.
 3. Every announcement of ours is re-signed with its new url and pictures (the official key) and published; NSWP's
    stored copies and BitPortal's bundled list are refreshed from them.
 4. The live trials against the new names, and a carry tried from the old names at a desk and on a phone.
 5. The docs.
+
+Also at the switch: BitPortal's trials move to serving the build as https://bitportal.network in its switch
+branch (`switch-moved-to`), run before its PR opens; its bundled list is refreshed from the NSWP commit holding the
+re-signed announcements. The Agent Playground moves too ("all our worlds"): the agents session gives it the new
+name's frame rules and the kit's carry, and the orchestrator re-signs its announcement with the official key.
 
 What is not carried, said once to the visitor at the new address: their own music and hung pictures (their own files,
 still on their device), to be chosen again.
