@@ -111,6 +111,11 @@ describe("what an item's script may ask for", () => {
     expect(framed.split(";").filter((part) => !part.trim().startsWith("frame-ancestors")).join(";")).toBe(ITEM_BOX_CSP.split(";").filter((part) => !part.trim().startsWith("frame-ancestors")).join(";"));
     // Anything that isn't one plain https site leaves the box as it was: never a scheme, a star, a path or a second rule.
     for (const no of [undefined, "", "*", "https:", "http://client.example", "https://client.example/", "https://client.example; connect-src *", "https://a.example https://b.example", "'unsafe-inline'"]) expect(itemBoxCsp(no as string), String(no)).toBe(ITEM_BOX_CSP);
+    // A client under two names while it moves: both may be above it, each once, and still nothing else changes.
+    expect(itemBoxCsp(["https://portal.example", "https://new.example", "https://portal.example"])).toBe(`${ITEM_BOX_CSP} https://portal.example https://new.example`);
+    // Only the plain https sites among several: never one smuggled in beside them.
+    expect(itemBoxCsp(["https://new.example", "*", "https://a.example; connect-src *", "http://b.example"])).toBe(`${ITEM_BOX_CSP} https://new.example`);
+    expect(itemBoxCsp([])).toBe(ITEM_BOX_CSP);
     // The page itself names no address, loads nothing, and keeps nothing.
     expect(ITEM_BOX_HTML).not.toMatch(/https?:|src=|localStorage|indexedDB\.|document\.cookie/);
     expect(ITEM_BOX_HTML).toContain("worker.terminate()");

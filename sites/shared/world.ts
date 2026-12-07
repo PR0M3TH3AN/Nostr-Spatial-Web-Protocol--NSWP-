@@ -516,7 +516,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A trial's stand-in clients are named by this page, on the builder's own machine only: never by an arrival.
   const trialClients = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.trustedClients) ? window.__nswpTrial.trustedClients : null;
   const trialSigner = isLocalHost(location.hostname) && typeof window.__nswpTrial?.signer === "string" ? window.__nswpTrial.signer : undefined;
-  configure({ defaultAirlock: sites.airlock, defaultSigner: trialSigner ?? sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}), ...(trialClients ? { trustedClients: trialClients } : {}) });
+  // The clients these worlds name besides their Airlock's (sites.json, `trustedClients`): BitPortal at bitportal.network
+  // while it moves there. The same that may show them in a frame (scripts/build-sites.mjs, `frame-ancestors`).
+  const siteClients = (sites as { trustedClients?: string[] }).trustedClients ?? [];
+  const clients = [...siteClients, ...(trialClients ?? [])];
+  configure({ defaultAirlock: sites.airlock, defaultSigner: trialSigner ?? sites.signer, ...(siteMain ? { defaultMain: siteMain } : {}), ...(clients.length ? { trustedClients: clients } : {}) });
 
   const emulate = new URLSearchParams(location.search).get("xr") === "emulate";
   const state: Record<string, unknown> = { world: cfg.title, arrival: context, arrivalWarnings: warnings, emulate, xr: "idle", ready: false };

@@ -49,3 +49,25 @@ the old addresses hand over once and send on (recommended), or both in full, apa
 we need to get rid of the old domains that is fine. bitportal.network is the main one going forward". So: the old
 addresses hand a visitor's things over once and then send on, with path, query and fragment kept; they may be retired
 later. A guest stays at the old address until BitLogin's carry exists (the note's recommendation, not overruled).
+
+## The builder's part 1: every list of ours knows both (2026-12-07)
+
+BitPortal's ask, step 1 of its plan, before anyone is sent to the new names. In NSWP:
+
+- **The ICE service** (services/ice/) answers pages of bitportal.network and its own, as well as bitblocks.network.
+  Nothing changes live until the owner deploys it again, under his Cloudflare login: `npx wrangler deploy` in
+  services/ice, then the two `curl` checks in its README. The orchestrator puts it to him after the merge.
+- **`FILE_HOSTS`** names the Grove at both: `https://grove.bitportal.network/items/` beside the old. Core
+  `SAME_FILES` says they are one host under two names, so a file is asked at only one of them (`onceEachHost`): a
+  missing file isn't asked for again of the same server under its other name.
+- **Who may frame our worlds, and whose words they believe:** sites.json's `trustedClients`
+  (`https://bitportal.network`, `https://www.bitportal.network`), beside the Airlock's site. Every world's
+  `frame-ancestors`, the item box's, the Foundry's, and each world's `configure({ trustedClients })` read it. The
+  kit's `itemBoxCsp` takes several clients.
+- **Defaults that send someone to one address stay on the old name until the switch:** sites.json's `airlock`,
+  `lobby` and `main`; the bridge's `home`; the Godot addon's `DEFAULT_AIRLOCK`. The new names send on to the old ones
+  until then, so pointing a default at them now would send visitors to a new name before the carry exists. Each is
+  changed at the switch (step 3).
+- **Owed in this part:** the template's own `frame-ancestors` and clients (its own PR), and the Godot addon naming the
+  new portal as a client (`NSWP.start({ trustedClients })`, with the Foundry's next export).
+- **The trial:** trials/bitportal-network-frame.mjs.

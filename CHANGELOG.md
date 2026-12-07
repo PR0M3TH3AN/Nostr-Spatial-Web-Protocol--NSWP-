@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **bitportal.network, part 1: every list of ours knows both names** (BitPortal's move, docs/backlog/move-to-bitportal-network.md; the owner, 2026-12-05: "bitportal.network is the main one going forward"). The ICE service (services/ice/) answers pages of bitportal.network too, once the owner deploys it again. Core `FILE_HOSTS` names the Grove at both names, and `SAME_FILES` / `onceEachHost` ask one host under two names once: a missing file isn't asked for twice of the same server. sites.json's `trustedClients` (bitportal.network, www.bitportal.network) let the portal frame our worlds at its new names (`frame-ancestors`, the item box's and the Foundry's too), and our worlds believe its words (`configure({ trustedClients })`); core `itemBoxCsp` takes several clients. Defaults that send a visitor to one address stay on the old name until the switch. protocol/02-doors.md: a client under each of its names while it moves; protocol/17-items.md: a world with no items reaches its room's ICE service too. trials/bitportal-network-frame.mjs.
+
 ## 0.137.0
 
 - **The kit's plugin, cut for kit 0.137.0** (`plugins/bitportal-kit/`, version 0.137.0): nothing in it changed since kit 0.136.0, so there is nothing new to publish.

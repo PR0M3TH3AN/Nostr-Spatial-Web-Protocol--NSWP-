@@ -8973,7 +8973,23 @@ ${roomName}`)));
 
   // packages/core/dist/file-hosts.js
   var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/"];
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+  function onceEachHost(urls, same = SAME_FILES) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const url of urls) {
+      const group = same.find((g) => g.some((host) => url.startsWith(host)));
+      if (group) {
+        if (seen.has(group))
+          continue;
+        seen.add(group);
+      }
+      if (!out.includes(url))
+        out.push(url);
+    }
+    return out;
+  }
   var FILE_HOST_LIMITS = { list: 6, url: 200 };
   function cleanFileHost(input) {
     if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
@@ -12094,7 +12110,7 @@ postMessage({ t: "started" });
   function addressesFor(sha2562, hint2, hosts2 = fileHosts(), own2 = ownHostsOnly(), origin = pageOrigin()) {
     const at = hosts2.map((host) => fileAt(host, sha2562, hint2));
     const useHint = !!hint2 && hintAsked(hint2, sha2562, origin) && (!own2 || onFileHost(hint2, hosts2));
-    return [...new Set(useHint ? [hint2, ...at] : at)];
+    return onceEachHost(useHint ? [hint2, ...at] : at);
   }
   var hostOf = (url) => {
     try {

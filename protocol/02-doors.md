@@ -418,8 +418,9 @@ their Airlock, the Airlock still shows where they are going, and the next
 world still reads how they arrived: all of it happens in the frame.
 
 - **A world says who may frame it,** in its own content rules: itself, and
-  the client it sends its visitors through (`frame-ancestors`). Nobody
-  else: a page that framed a world could lay something of its own over it.
+  the client it sends its visitors through (`frame-ancestors`), under each
+  of its names while it moves from one address to another. Nobody else: a
+  page that framed a world could lay something of its own over it.
   A world that says nothing of the kind is not shown in a frame.
 - **A place that can't be framed is gone to the ordinary way.** The client
   leaves its own page for it, and the screen is filled again there at the

@@ -10,7 +10,7 @@
  * The stricter choice is the visitor's own: "Only load files from hosts I use" keeps every file to their list and the
  * kit's default. A guest has no list of their own: only `FILE_HOSTS`.
  */
-import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, hintProblem, isTryingHost, onFileHost, parseFileHostList, queryRelays } from "@nswp/core";
+import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onceEachHost, hintProblem, isTryingHost, onFileHost, parseFileHostList, queryRelays } from "@nswp/core";
 import { sha256 as hash } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { askWell } from "./relay-book.js";
@@ -198,12 +198,14 @@ async function fetchWithin(url: string, most: number): Promise<Uint8Array | null
 
 /**
  * The addresses a file is asked for at, in order: the note's own address first where it may be asked (`hintAsked`),
- * and, with the stricter choice on, only where it is on the visitor's list; then each listed host, by the hash.
+ * and, with the stricter choice on, only where it is on the visitor's list; then each listed host, by the hash. A host
+ * under two names (core `SAME_FILES`) is asked under one of them only.
  */
 export function addressesFor(sha256: string, hint: string, hosts: readonly string[] = fileHosts(), own: boolean = ownHostsOnly(), origin: string = pageOrigin()): string[] {
   const at = hosts.map((host) => fileAt(host, sha256, hint));
   const useHint = !!hint && hintAsked(hint, sha256, origin) && (!own || onFileHost(hint, hosts));
-  return [...new Set(useHint ? [hint, ...at] : at)];
+  // One host under two names (the Grove while it moves) is asked once: the same files are behind both.
+  return onceEachHost(useHint ? [hint, ...at] : at);
 }
 
 /**
