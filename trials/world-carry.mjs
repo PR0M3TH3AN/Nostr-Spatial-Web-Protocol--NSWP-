@@ -52,6 +52,7 @@ const STAYED = core.stayedWords(["files"]);
 const results = {};
 const fail = [];
 const check = (name, ok, got) => {
+  got = got === undefined ? null : JSON.parse(JSON.stringify(got));
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) (fail.push(name), console.error(`world-carry: failed: ${name}: ${JSON.stringify(got ?? null)}`));
 };
@@ -135,7 +136,11 @@ const visitor = async ({ phone = false } = {}) => {
     lines.push(text);
     for (const w of [...waiting]) w(text);
   });
-  page.on("framenavigated", (f) => f === page.mainFrame() && went.push(f.url()));
+  // Each page the top loads, as it is asked for: not the carry's taking its address off the bar, which loads nothing.
+  page.on("request", (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && went.push(r.url()));
+  // Every address the top page has been at, its fragment included.
+  const at = [];
+  page.on("framenavigated", (f) => f === page.mainFrame() && at.push(f.url()));
   /** The first line saying `what` (its JSON) after line `from`, or null after `ms`. */
   const line = (what, ms, from = 0) =>
     new Promise((ok) => {
@@ -159,7 +164,7 @@ const visitor = async ({ phone = false } = {}) => {
     await page.goto(`${OLD}/__set-up`, { timeout: 60000 });
     return !!(await line("set", 10000, from));
   };
-  return { ctx, page, lines, went, line, json, kept, setUp };
+  return { ctx, page, lines, went, at, line, json, kept, setUp };
 };
 const path = (u) => {
   const x = new URL(u);
@@ -175,7 +180,7 @@ try {
     const from = v.lines.length;
     await v.page.goto(`${OLD}/?trial=carry#here`, { timeout: 120000 });
     const ready = v.json(await v.line("ready", 150000, from));
-    check(`${where}, opening the old address lands on the new one, with its query and fragment, and the world comes up there`, !!ready && ready.top && ready.origin === NEW && new URL(ready.href).search === "?trial=carry" && v.went.at(-1) === `${NEW}/?trial=carry#here`, { ready, went: v.went });
+    check(`${where}, opening the old address lands on the new one, with its query and fragment, and the world comes up there`, !!ready && ready.top && ready.origin === NEW && new URL(ready.href).search === "?trial=carry" && v.at.includes(`${NEW}/?trial=carry#here`), { ready, at: v.at });
     check(`${where}, through the carry's three loads, each replacing the one before`, JSON.stringify(v.went.map(path)) === JSON.stringify([`${OLD}/`, `${NEW}/carry/`, `${OLD}/carry/`, `${NEW}/carry/`, `${NEW}/`]), v.went);
     const stayed = await v.line("stayed", 20000, from);
     check(`${where}, the world says once that the visitor's music and pictures stayed behind`, !!stayed, null);
