@@ -28,7 +28,7 @@ import { chatting, hash01, idlePose, idleTemper, type Around, type IdleTemper } 
 import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.js";
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
-import { ACOUSTICS, placeInRoom, type Acoustics } from "./music-acoustics.js";
+import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
 import { instrumentFor, instrumentModel, keyX, type InstrumentDecl } from "./music-instruments.js";
 import type { Torso } from "./docent-walk.js";
 
@@ -229,6 +229,17 @@ export class Choir {
     return true;
   }
 
+  /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
+  heardLevel(from: THREE.Vector3): number {
+    let most = 0;
+    const at = new THREE.Vector3();
+    for (const s of this.performers) {
+      if (s.waits) continue;
+      most = Math.max(most, levelAt(this.carry, s.figure.group.getWorldPosition(at).distanceTo(from)));
+    }
+    return most;
+  }
+
   /**
    * How far a performer stands from `from` (a point in the world), in metres: for `makeSingerParts`' `distance`, so the
    * nearest singers' parts are fetched first. Infinity for one this choir hasn't.
@@ -310,7 +321,9 @@ export class Choir {
     let root: THREE.Object3D = this.group;
     while (root.parent) root = root.parent;
     const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
-    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE.Vector3())) : Infinity, xr);
+    // The words follow the voices (`captionStrengthOfLevel`): as loud as the loudest singer is where the visitor is,
+    // by the same fall-off their voices have in this room, the echo's longer reach included.
+    if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
     if (head && this.audio) {
       const l = this.audio.ctx.listener;
       l.positionX.value = head.at.x;
