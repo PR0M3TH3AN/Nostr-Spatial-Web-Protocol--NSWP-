@@ -2,7 +2,7 @@
  * The Library: eight short notes on the walls about how the open spatial web
  * is put together. It exists so the ideas can be read where they are used.
  */
-import { addBench, addLamp, addPlant, addTable, addWall } from "nswp-sdk/home";
+import { addLamp, addPlant, addTable, addWall } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
 
 const notes: [string, string][] = [
@@ -50,9 +50,8 @@ void startWorld({
       addTable(hall.at([0, 0, z], 90), kit.soft);
       // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
       // And each a seat for two at the table: one press sits a visitor (docs/plans/seats.md).
-      for (const bench of [addBench(hall.at([-1.15, 0, z], 90), kit.soft), addBench(hall.at([1.15, 0, z], -90), kit.soft)]) {
-        kit.solid(bench.footprint);
-        kit.seat(bench.seat, { says: "Sit on the bench" });
+      for (const [x, facing] of [[-1.15, 90], [1.15, -90]] as const) {
+        kit.bench([x, 0, z], { facing, says: "Sit on the bench" });
       }
     }
     for (const [x, z] of [[-4.9, 5.2], [4.9, 5.2], [-4.9, -12.1], [4.9, -12.1]] as const) {
