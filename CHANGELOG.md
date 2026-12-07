@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral's board reads from the nave** (the orchestrator, after NSWP 1285). `jukeboxBoard(juke, { readFrom: 20, width: 10, next })`: its smallest words read from mid-nave as a menu row reads at a desk, 10 m wide (narrower than the stage, clear of the nave's columns from its middle), its foot 4.2 m up by its own size, and one line of what comes next while the hall has one work (two asks for one work share a line), so no empty board over the window. The hall names the Doxology for visitors as "The Doxology (Old Hundredth)" through the jukebox's `titles`, the archive's pinned files untouched.
+
 ## 0.139.0
 
 - **The kit's plugin, cut for kit 0.139.0** (`plugins/bitportal-kit/`, version 0.139.0): changed since kit 0.138.0: add-the-kit-to-an-existing-site, doors-and-announcing, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
