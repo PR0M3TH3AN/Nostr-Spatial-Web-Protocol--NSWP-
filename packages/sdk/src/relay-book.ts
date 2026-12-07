@@ -169,6 +169,14 @@ const mended = (): Record<string, number> => {
 };
 
 type Asked = { said: string; ids: Set<string> };
+/** A relay that answered a question with CLOSED asking for a sign-in or a payment: it won't be read by this visitor. */
+const refusedReading = (said: string) => /^closed: (auth-required|restricted):/.test(said);
+/**
+ * Where a look for a visitor's own note found nothing and too few relays answered to be sure there is none, this many
+ * more of the usual relays, not yet asked, are asked: one slow or refusing relay among the three first asked no longer
+ * decides it alone (a guest's first bag wasn't started, the orchestrator, 2026-12-05).
+ */
+const ASK_WIDER = 2;
 /** Ask each relay on its own (one socket each, as asking them together is), so what each one has is known. */
 const askEach = async (urls: string[], filter: Filter, ms: number, query: typeof queryRelays, now: () => number, into: Map<string, Asked>, events: Map<string, NostrEvent>) => {
   await Promise.all(
@@ -295,12 +303,14 @@ export async function relaysOf(who: string, o: { usual: string[]; mine?: boolean
  *   not found is never kept: it is asked for again next time.
  * - `mine`, the visitor's own note on their own device: where nothing was found, the rest of their listed relays
  *   (up to `RELAY_PICK.listed`) are asked in waves of `RELAY_PICK.wave`, each waited for `RELAY_PICK.waveMs`; then
- *   each relay that ran out of time is asked once more, waited for `RELAY_PICK.lateMs`. `onWave` is told as each wave begins (its number, and how many of their own relays are asked with it, of how many)
+ *   where too few have answered to say "none", up to two more of the usual relays not yet asked (`ASK_WIDER`), waited
+ *   for `RELAY_PICK.waveMs`; then each relay that ran out of time is asked once more, waited for `RELAY_PICK.lateMs`. `onWave` is told as each wave begins (its number, and how many of their own relays are asked with it, of how many)
  *   begins. Their newest note, found or `mine.kept` on the device, is put back where it is missing (`RELAY_PICK.mend`).
  *   Anyone else's note gets the first look and no more: no waves, nothing put back.
  * - "none" only once every relay there was to ask was asked, and at least half of those asked answered to the end,
  *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached".
- * - Relays found closed to reading take no place. One that answered with a challenge to sign in and then to the end
+ * - Relays found closed to reading take no place, in this look too: one that answered CLOSED "auth-required:" or
+ *   "restricted:" counts neither as asked nor as answered. One that answered with a challenge to sign in and then to the end
  *   answered like any other.
  * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does.
  */
@@ -320,6 +330,9 @@ export async function askOwn(
   // The askings still going when a step was done: a slower relay may hold a newer note than the first to answer.
   const pending: Promise<unknown>[] = [];
   const ask = (urls: string[], ms: number) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  // How many answered to the end, and how many count: one that refused to be read (a sign-in, a payment) takes no place.
+  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
+  const counted = () => [...asked.values()].filter((a) => !refusedReading(a.said)).length;
 
   // What is known of their list now, and what will be known when it comes.
   const known = mine ? keptList(who) : (lists.get(who) ?? null);
@@ -342,6 +355,11 @@ export async function askOwn(
       o.onWave?.(wave, askedOfOwn() + batch.length, own.length);
       await ask(batch, RELAY_PICK.waveMs);
     }
+    // Too few answered to be sure there is none: a couple more of the usual relays, before the slow ones are asked again.
+    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
+      const wider = openOf(o.usual, "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
+      if (wider.length) await ask(wider, RELAY_PICK.waveMs);
+    }
     // Then once more, waited for longer, each that ran out of time.
     const late = [...asked.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
     for (let i = 0, wave = 1; i < late.length && events.size === 0; i += RELAY_PICK.wave, wave++) {
@@ -351,7 +369,6 @@ export async function askOwn(
   }
 
   // Nobody answered: a few found by monitors, as everywhere else.
-  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
   if (answered() === 0 && events.size === 0 && mayAskBackUp([...asked.keys()], o)) {
     const more = (await foundRelays({ not: [...asked.keys()], ...(o.query ? { query: o.query } : {}), now })).open.slice(0, BACKUP_AT_ONCE);
     if (more.length) await ask(more, first);
@@ -361,7 +378,7 @@ export async function askOwn(
   const relays = Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said]));
   let state: AskedOwn["state"] = "found";
   if (!all.length) {
-    const n = asked.size;
+    const n = counted();
     const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     // Mine: every listed relay of theirs that could be asked, was.
     const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u));
