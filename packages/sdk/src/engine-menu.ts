@@ -37,6 +37,7 @@ import { freshAction } from "./ui/fresh.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { offerHeadset, type HeadsetOffer } from "./ui/headset.js";
 import { hostVrAside } from "./ui/vr-aside.js";
+import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, lookScale, visitorFov } from "./desk.js";
 import { BACK_STEP, FADE_S, STEP_REACH } from "./actions.js";
 import { handsPresenting, meetHands } from "./engine-hands.js";
@@ -372,6 +373,8 @@ export function menu(options?: string): string {
       headsetOffer = null;
     }, o);
   };
+  // A world that moved says once what stayed at its old address (carried.ts).
+  sayWhatStayed(c);
   hostVrAside(c, {
     presenting: () => vr.presenting,
     end: () =>

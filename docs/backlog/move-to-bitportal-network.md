@@ -72,6 +72,39 @@ BitPortal's ask, step 1 of its plan, before anyone is sent to the new names. In 
   new portal as a client (`NSWP.start({ trustedClients })`, with the Foundry's next export).
 - **The trial:** trials/bitportal-network-frame.mjs.
 
+## The builder's part 2: each world's own things follow it (2026-12-07)
+
+Settled by the orchestrator (rule 11), on the builder's plan:
+- the visitor's own music and pictures are not carried, and are named once at the new address;
+- BitPortal's own carry chains through our worlds' carries;
+- the switch is one step.
+
+In NSWP, core carry.ts and protocol/02-doors.md, "A world that moves":
+
+- **The carry page.** `/carry/` and its script `/carry/carry.js`, under rules of their own (`CARRY_CSP`: their own
+  script, reaching nothing, in no frame). The script also comes first in the world's own page.
+- **Turned on per world.** sites.json gives each world a `moved` setting:
+  `{ "to": "https://<name>.bitportal.network", "from": ["https://<name>.bitblocks.network"] }`. The build then writes
+  the carry page and puts the script in the page. It is left out until the switch, so nothing is built differently now.
+- **The hand-over.** The old address hands over once, in three loads, and after that only sends on.
+  - It is sealed with the browser's own cryptography (ECDH P-256, HKDF, AES-GCM). The page loads no library, so not
+    NIP-44.
+  - The cap is 64 KB: settings first, then saves, then the world's own keys.
+  - Identity, and what is fetched again (`CARRY_LEAVES`), are never carried.
+- **What stayed is said once.** The visitor's own files (`nswp-panels`), and anything over the cap, are said once at
+  the new address in the world's own line (sdk carried.ts).
+- **BitPortal's chain.** At its own top-level carry it sends the visitor to the first world's
+  `https://<name>.bitportal.network/carry/#start=1&then=<other names, comma-separated>&back=<its own path>`.
+  - Each world carries and goes to the next, by name, from the list built into it (every world in sites.json with
+    `moved`).
+  - The last goes back to `trustedClients[0]` plus `back`.
+  - A world with nothing to hand over is passed in two loads.
+  - The chain goes back after 20 s, whatever is left.
+- **For the switch:** the old names must serve their build, not send on at Vercel. The hand-over runs in the old
+  address's own page, so an old name that redirects before the page loads carries nothing.
+- **Still to do:** the template, with the next kit release; the Foundry's build (scripts/build-godot-example.mjs) and the Godot engine script, together, where a Godot export can be checked. Until then the Foundry gets no `moved`.
+- **The trial:** trials/world-carry.mjs.
+
 ## The switch, one step (the orchestrator's runbook, 2026-12-07)
 
 The builder found that a browser keeps a cross-site frame's storage apart from the site's own: with the portal at

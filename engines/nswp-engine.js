@@ -9495,6 +9495,20 @@ postMessage({ t: "started" });
 <\/script>
 `;
 
+  // packages/core/dist/carry.js
+  var CARRIED_KEY = "nswp:carried";
+  function stayedWords(left) {
+    const said3 = [];
+    if (left.includes("files"))
+      said3.push("Your music and pictures from before aren't here yet: choose them again.");
+    const rest = ["settings", "saves", "own"].filter((x) => left.includes(x));
+    if (rest.length) {
+      const what = rest.map((x) => x === "own" ? "things kept for this world" : x);
+      said3.push(`Some of your ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}` : what[0]} from before didn't fit to come here.`);
+    }
+    return said3.length ? said3.join(" ") : null;
+  }
+
   // packages/core/dist/glb.js
   function tintSlot(name) {
     return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
@@ -19211,6 +19225,24 @@ ${e.o.says}`;
       },
       failed: failed2
     };
+  }
+
+  // packages/sdk/src/carried.ts
+  var CARRIED_SAY_MS = 1500;
+  function whatStayed(storage = globalThis.localStorage) {
+    try {
+      const kept2 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
+      if (!kept2 || typeof kept2 !== "object" || kept2.told || !Array.isArray(kept2.left)) return null;
+      const words2 = stayedWords(kept2.left.filter((x) => typeof x === "string"));
+      storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept2, told: true }));
+      return words2;
+    } catch {
+      return null;
+    }
+  }
+  function sayWhatStayed(controls2, storage) {
+    const words2 = whatStayed(storage === void 0 ? globalThis.localStorage : storage);
+    if (words2) setTimeout(() => controls2.say(words2), CARRIED_SAY_MS);
   }
 
   // packages/sdk/src/ui/summon.ts
@@ -65466,6 +65498,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         headsetOffer = null;
       }, o2);
     };
+    sayWhatStayed(c);
     hostVrAside(c, {
       presenting: () => vr.presenting,
       end: () => new Promise((done) => {

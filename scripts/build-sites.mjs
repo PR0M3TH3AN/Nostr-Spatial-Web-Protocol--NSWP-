@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScript, cleanMove, withCarryTag, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, webassemblyOf } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
@@ -207,6 +207,20 @@ const manifest = (world) => ({
 const framers = [...new Set([new URL(config.airlock).origin, ...(config.trustedClients ?? []).map((a) => new URL(a).origin)])];
 for (const f of framers) if (!/^https:\/\/[a-z0-9.-]+$/.test(f)) throw new Error(`sites.json: a client that may frame a world must be a plain https site, not ${f}`);
 
+// Worlds that have moved to a new address (sites.json `moved`: `{ "to": <new origin>, "from": [<old origins>] }`), each
+// handing its visitors' things over once (core carry.ts; docs/backlog/move-to-bitportal-network.md, part 2). Left out
+// until the switch. A chain from the client goes through these, by name; and back only to the client's addresses.
+const moves = Object.fromEntries(
+  Object.entries(config.worlds).flatMap(([name, w]) => {
+    if (w.moved === undefined) return [];
+    const move = cleanMove(w.moved);
+    if (!move) throw new Error(`sites.json: ${name}'s "moved" must be { "to": an https origin, "from": [https origins] }`);
+    return [[name, move]];
+  }),
+);
+const chain = Object.fromEntries(Object.entries(moves).map(([name, m]) => [name, m.to]));
+const home = (config.trustedClients ?? []).map((a) => new URL(a).origin);
+
 const common = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
@@ -279,6 +293,14 @@ for (const s of sites) {
     // The locked box an item's own logic runs in (protocol/17-items.md): a page of its own, served under rules
     // that let it reach nothing, in a world that draws items. A world with none has no such page.
     if (carries(s)) writeFileSync(join(out, "item-box.html"), ITEM_BOX_HTML);
+    // A world that moved: the carry page at both its addresses, and its script first in the world's own page, so the
+    // old address hands over before the world loads (core carry.ts). One that hasn't, none of it.
+    if (moves[s.name]) {
+      mkdirSync(join(out, "carry"), { recursive: true });
+      writeFileSync(join(out, "carry", "index.html"), CARRY_HTML);
+      writeFileSync(join(out, "carry", "carry.js"), carryScript({ ...moves[s.name], chain, home }));
+      writeFileSync(join(out, "index.html"), withCarryTag(readFileSync(join(out, "index.html"), "utf8")));
+    }
     mkdirSync(join(out, ".well-known"), { recursive: true });
     writeFileSync(join(out, ".well-known", "nswp.json"), `${JSON.stringify(manifest(world), null, 2)}\n`);
   }
@@ -316,7 +338,8 @@ for (const s of sites) {
     {
       // Every page but the locked box, which has rules of its own below: this world's rules would stop the one
       // script the box is for, and the box's own are far tighter.
-      source: s.world && carries(s) ? "/((?!item-box\\.html$).*)" : "/(.*)",
+      // And the carry page, of a world that moved, whose rules are its own too.
+      source: s.world && (carries(s) || moves[s.name]) ? `/((?!${[...(carries(s) ? ["item-box\\.html$"] : []), ...(moves[s.name] ? ["carry/"] : [])].join("|")}).*)` : "/(.*)",
       headers: [
         ...common,
         { key: "Content-Security-Policy", value: csp },
@@ -344,6 +367,9 @@ for (const s of sites) {
   }
   if (s.world && carries(s)) {
     headers.push({ source: "/item-box\\.html", headers: [...common, { key: "Content-Security-Policy", value: itemBoxCsp(framers) }, { key: "Cache-Control", value: "no-cache" }] });
+  }
+  if (s.world && moves[s.name]) {
+    headers.push({ source: "/carry/(.*)", headers: [...common, { key: "Content-Security-Policy", value: CARRY_CSP }, { key: "Cache-Control", value: "no-cache" }] });
   }
   if (s.world) {
     headers.push({

@@ -22,6 +22,7 @@ import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { hostVrAside } from "./ui/vr-aside.js";
+import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
@@ -594,6 +595,8 @@ export async function addViewControls(
     offer = offerHeadset(title(), () => void enter(), answered, { back: true, waiting });
     d.onOffer?.(true);
   };
+  // A world that moved says once what stayed at its old address (carried.ts).
+  sayWhatStayed(controls);
   hostVrAside(controls, {
     presenting,
     end: async () => {
