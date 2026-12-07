@@ -122,17 +122,35 @@ export function addPlinth(b: MeshBuilder): { footprint: Footprint } {
   return { footprint: footprintOf(b, 0, 0, 0.7, 0.7, 1) };
 }
 
+/** How long a kit bench is, left unsaid: two places. */
+export const BENCH_LENGTH = 1.4;
+/** The shortest and the longest a kit bench is made, in metres: one place, and a long row. */
+export const BENCH_SHORTEST = 0.6;
+export const BENCH_LONGEST = 12;
+/** How far apart a bench's legs may be before it gets another pair under its middle. */
+const BENCH_SPAN = 1.6;
+
 /**
  * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
- * the builder placed it: two places on its 1.4 m, at its seat's height.
+ * the builder placed it: one place for every 0.6 m of its length (`SEAT_PLACE`), at its seat's height. `length` is
+ * across, in metres (1.4 left out, which seats two; kept to 0.6 to 12): its slats, its glow and its legs follow it.
  */
-export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): { footprint: Footprint; seat: Seat } {
-  b.box([1.4, 0.07, 0.46], [0, 0.45, 0], { bevel: 0.02, color: soft });
-  b.line([-0.66, 0.412, 0.2], [0.66, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
-  // The back is on the far side, so someone sitting faces +Z like everything else: slats under a rail.
-  for (let i = 0; i < 6; i++) b.box([0.17, 0.3, 0.03], [-0.575 + i * 0.23, 0.69, -0.2], { bevel: 0.008, color: soft });
-  b.box([1.4, 0.05, 0.06], [0, 0.88, -0.2], { bevel: 0.015, shade: 1.2 });
-  for (const x of [-0.64, 0.64]) {
+export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, options: { length?: number } = {}): { footprint: Footprint; seat: Seat } {
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const asked = options.length;
+  const L = r(typeof asked === "number" && Number.isFinite(asked) ? Math.min(BENCH_LONGEST, Math.max(BENCH_SHORTEST, asked)) : BENCH_LENGTH);
+  b.box([L, 0.07, 0.46], [0, 0.45, 0], { bevel: 0.02, color: soft });
+  const glow = r(L / 2 - 0.04);
+  b.line([-glow, 0.412, 0.2], [glow, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
+  // The back is on the far side, so someone sitting faces +Z like everything else: slats under a rail, 0.23 m apart.
+  const slats = Math.max(2, Math.floor((L - 0.19) / 0.23 + 1e-9) + 1);
+  for (let i = 0; i < slats; i++) b.box([0.17, 0.3, 0.03], [r((i - (slats - 1) / 2) * 0.23), 0.69, -0.2], { bevel: 0.008, color: soft });
+  b.box([L, 0.05, 0.06], [0, 0.88, -0.2], { bevel: 0.015, shade: 1.2 });
+  // A pair of legs at each end, and more under the middle of a long one.
+  const end = r(L / 2 - 0.06);
+  const pairs = Math.max(2, Math.ceil((2 * end) / BENCH_SPAN - 1e-9) + 1);
+  for (let i = 0; i < pairs; i++) {
+    const x = r(-end + (2 * end * i) / (pairs - 1));
     b.box([0.05, 0.86, 0.05], [x, 0.45, -0.2], { bevel: 0.012 });
     b.box([0.05, 0.42, 0.05], [x, 0.21, 0.18], { bevel: 0.012 });
     b.box([0.06, 0.04, 0.46], [x, 0.02, 0], { bevel: 0.01, shade: 1.2 });
@@ -140,8 +158,7 @@ export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation): { foo
   }
   const [sx, sy, sz] = b.placedAt([0, 0.485, 0.03]);
   const k = b.placedScale();
-  const r = (n: number) => Math.round(n * 1000) / 1000;
-  return { footprint: footprintOf(b, 0, -0.01, 1.4, 0.48, 0.9), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(1.4 * k) } };
+  return { footprint: footprintOf(b, 0, -0.01, L, 0.48, 0.9), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(L * k) } };
 }
 
 /** A table. Returns its footprint (solids.ts). */

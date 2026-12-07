@@ -1,11 +1,13 @@
 // Sitting on a world's seats (docs/plans/seats.md, part 3; seating.ts, sites/shared/world.ts, the Docent's `setSeat`):
-// in this checkout's Gallery as built, whose two benches are seats ("Sit on the bench").
+// in this checkout's Gallery as built, whose two benches are seats ("Sit on the bench"). A bench a world's code puts in
+// the open is the kit's one line, `kit.bench` (part 4), asked for after the world is built.
 //   Desk, by real mouse presses and keys:
 //     A. a click on a bench from in front of it: walked to its front, faded, seated on it, facing out, the view lower,
 //        "Stand up" leading the bar and "Sit on the bench" gone;
 //     B. W: stood up just in front of it, the view back up;
 //     C. a click on it from behind: walked round its nearer end, never through it, and seated;
 //     D. "Stand up", then the bar's own "Sit on the bench" while near it: seated again.
+//     C2. `kit.bench` 2.4 m long: drawn, solid 2.4 m across, its seat 2.4 m, which seats four.
 //   E. An upright phone: a tap on a bench seats them, the view lower.
 //   F. A made-up headset (iwer), entered by a real press: the trigger on a bench seats them at once, faded, the view
 //      not lowered (their own head is where it is); walking off it in their own room stands them.
@@ -132,9 +134,18 @@ const angleOff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
   // Stood in front of it (and then, the key still held, walking on: the walk is theirs again).
   check("desk B: W stands them in front of it, the view back up", !!upB && atB[0] < 4.4 - 0.4 && atB[0] > 4.4 - 1.5 && sB.drop === 0, results["desk B"]);
   // C. From behind a seat, a click on it: round its nearer end, never through it. The Gallery's benches stand with
-  // their backs to its walls, so this one is a bench a world's code puts in the open (`kit.solid`, `kit.seat`), at
-  // (0, 1.5) facing +z; the visitor behind it, at z 0.2, a little to one side.
+  // their backs to its walls, so this one is a bench a world's code puts in the open (`kit.bench`), at (0, 1.5) facing
+  // +z; the visitor behind it, at z 0.2, a little to one side.
+  const meshes = () => v.ev(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    let n = 0;
+    top.traverse((o) => { if (o.isMesh && o.visible && o.material?.visible !== false) n++; });
+    return n;
+  });
+  const meshes0 = await meshes();
   const open = await v.ev(() => window.__nswpTest.addSeat(0, 1.5, 0, "Sit on the open bench"));
+  const meshes1 = await meshes();
   await v.ev(() => (window.__nswpTest.teleport(0.3, 0.2), window.__nswpTest.face(180, -25)));
   await v.page.waitForTimeout(600);
   const s1 = await v.ev((n) => window.__nswpTest.screenOf(`seat-${n}`), open);
@@ -152,6 +163,12 @@ const angleOff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
   const sC = await v.seating();
   results["desk C"] = { screen: s1, steps: path.length, through: through.length, roundTheEnd: round, last: await v.where(), facing: await v.facing(), seat: sC.place };
   check("desk C: from behind, walked round its end and never through it, then seated on it facing out", !!seatedC && sC.place?.seat === open && through.length === 0 && round && angleOff(await v.facing(), 0) < 10, results["desk C"]);
+  // C2. A longer one: the kit's one line with a length.
+  const long = await v.ev(() => window.__nswpTest.addSeat(0, -3, 0, undefined, 2.4));
+  const longGot = await v.ev((n) => ({ seat: window.__nswpTest.seats()[n], solid: window.__nswpTest.solids().at(-1) }), long);
+  results["desk C2"] = { drawn: [meshes0, meshes1], ...longGot };
+  check("desk C2: kit.bench is drawn, asked for after the world is built", meshes1 === meshes0 + 1, results["desk C2"]);
+  check("desk C2: kit.bench 2.4 m long is solid across 2.4 m and its seat is 2.4 m, which seats four", longGot.seat?.w === 2.4 && longGot.solid?.w === 2.4 && Math.floor(longGot.seat.w / 0.6 + 1e-9) === 4 && longGot.seat.facing === 0, results["desk C2"]);
   // D. "Stand up", then, back near the Gallery's bench, the bar's "Sit on the bench".
   await v.ev(() => window.__nswpTest.controls.run("seat-stand"));
   await v.until(async () => (!(await v.seating()).place ? true : null), 5000);

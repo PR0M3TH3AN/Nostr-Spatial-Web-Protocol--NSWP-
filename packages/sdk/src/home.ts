@@ -23,6 +23,7 @@ import { createPortalWindow, textSprite, type PortalWindowOptions } from "./thre
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
+import type { Footprint, Seat } from "./solids.js";
 
 export interface PortalGateOptions {
   /** First line of the sign above the portal. The address is always shown beneath it. */
@@ -469,6 +470,13 @@ export interface Home {
   portals: PortalGate[];
   /** Placements this renderer doesn't draw (published items), shown as markers. */
   markers: number;
+  /**
+   * What stands on the floor (docs/plans/seats.md): each bench, table, lamp, plant and plinth's footprint, in the
+   * home's own frame (its group's), for a page to make solid where it puts the home.
+   */
+  solids: Footprint[];
+  /** Where one may sit, in the same frame: each bench's seat, one place for every 0.6 m of it. */
+  seats: Seat[];
   update(t: number, dt: number): void;
 }
 
@@ -547,7 +555,7 @@ function buildRoom(layout: Layout, b: MeshBuilder): void {
  * part of that mesh (a picture, a sign, a doorway, a lamp's glow) are returned
  * as an object to place.
  */
-function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Color, opts: HomeOptions, portals: PortalGate[], index: number): THREE.Object3D | null {
+function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Color, opts: HomeOptions, portals: PortalGate[], index: number, made: { solids: Footprint[]; seats: Seat[] }): THREE.Object3D | null {
   const accent = new THREE.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
   const g = new THREE.Group();
@@ -584,10 +592,10 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       return g;
     }
     case "plant":
-      addPlant(b, soft, index + 1);
+      made.solids.push(addPlant(b, soft, index + 1).footprint);
       return null;
     case "lamp": {
-      addLamp(b);
+      made.solids.push(addLamp(b).footprint);
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
@@ -598,14 +606,17 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       g.add(halo, disc);
       return g;
     }
-    case "bench":
-      addBench(b, soft);
+    case "bench": {
+      const bench = addBench(b, soft);
+      made.solids.push(bench.footprint);
+      made.seats.push(bench.seat);
       return null;
+    }
     case "table":
-      addTable(b, soft);
+      made.solids.push(addTable(b, soft).footprint);
       return null;
     case "plinth":
-      addPlinth(b);
+      made.solids.push(addPlinth(b).footprint);
       return null;
     default:
       return null;
@@ -645,8 +656,9 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
   }
   const portals: PortalGate[] = [];
   let markers = 0;
+  const made: { solids: Footprint[]; seats: Seat[] } = { solids: [], seats: [] };
   layout.items.forEach((p, i) => {
-    const object = buildItem(p, layout, b, soft, opts, portals, i);
+    const object = buildItem(p, layout, b, soft, opts, portals, i, made);
     if (p.source === "published") markers++;
     if (!object) return;
     object.position.set(...p.position);
@@ -662,6 +674,8 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
     group,
     portals,
     markers,
+    solids: made.solids,
+    seats: made.seats,
     update(t, dt) {
       environment?.update(t);
       alloy?.tick(t);
@@ -675,7 +689,7 @@ export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_T
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 export { MeshBuilder, type Paint, type BoxOptions, type Frame, type V3, type P2 } from "./mesh.js";
 export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";
-export { addArchFrame, addBench, addCrystal, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
+export { addArchFrame, addBench, addCrystal, BENCH_LENGTH, BENCH_LONGEST, BENCH_SHORTEST, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
 // Solid things and seats, as data (docs/plans/seats.md): what the kit's pieces hand back, and the one list walking refuses.
 export { BODY_RADIUS, cleanFootprint, cleanSeat, createSeats, createSolids, FOOTPRINT_MOST, inFrame, onFootprint, SEAT_PLACE, seatPlaces, type Footprint, type Seat, type Seats, type Solids } from "./solids.js";
 export { facingStep, freePlace, frontOf, placesOf, routeTo, SEAT_FRONT_M, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, taken, type SeatPlace } from "./seating.js";

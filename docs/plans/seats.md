@@ -4,9 +4,9 @@ From the NSWP builder, 2026-12-04, read from kit main after 0.129.0. The owner: 
 each world we have now as a sitable location like we have in the church? And they should have collision as well."
 The design was agreed by the orchestrator, with the agents' playground's field names.
 
-**State:** parts 1 and 2 built (section 4): seats and footprints as data, and one solid list the kit's walking refuses,
-with the Gallery's two benches made solid as the first. Part 3 (sitting) comes after ask 3 (a headset's trigger on a
-thing named for a meaning). Parts 4 to 6 follow.
+**State:** parts 1 to 4 built (section 4): seats and footprints as data, one solid list the kit's walking refuses,
+sitting, and `kit.bench` in one line, with a home layout's pieces handing back theirs. Part 5 (our worlds on
+`kit.bench`, the worlds session's) and part 6 (the template's `ctx.bench`) follow.
 
 ## 1. What a seat is today
 
@@ -123,6 +123,14 @@ So `kit.solid({ at, footprint, facing })` and `kit.seat({ at, facing, height })`
    short fade at a desk and on a phone, the seated view a crouch's lower, "Sit on …" on the bar while a free seat is
    within 3 m and "Stand up" leading it while seated, any walk standing them. trials/seats-sitting.mjs.
 4. `kit.bench` (and `ctx.bench`) as one line; a home layout's bench with seats.
+   **Built** (2026-12-07): `addBench(b, soft, { length })` is any length, 1.4 m left out and the same bench as
+   before, kept to 0.6 to 12 m (`BENCH_SHORTEST`, `BENCH_LONGEST`); its slats are 0.23 m apart along it, its line
+   of light runs its length, and it has another pair of legs every 1.6 m. Its seat's `w` is its length, so it seats
+   one for every 0.6 m (`seatPlaces` counts a whole number of places as whole: 2.4 m seats four, not three). Our
+   worlds' page: `kit.bench(at, { facing, length, says, onSit, onStand })` draws it into the world's one mesh (or a
+   mesh of its own when the world is already built), makes it solid and makes its seat, and hands back `{ footprint,
+   seat }`. `createHome` hands back `solids` (each bench, table, lamp, plant and plinth) and `seats` (each bench), in
+   the home's own frame, for the page that draws the home. `ctx.bench` is the template's, in part 6.
 5. Our worlds: the worlds session listed every bench and seat (sixteen benches in seven worlds, and the Cathedral's
    22 pews; its notes folder, worlds-benches-inventory-2026-12-04.md), and each becomes `kit.bench`. The Cathedral's
    pews take `kit.seat` in place of its own sitting. Its points: a bench seats two, 0.7 m apart (as `seatPlaces`
