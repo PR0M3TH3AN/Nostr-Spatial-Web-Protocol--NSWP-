@@ -7,4 +7,6 @@
 - **What:** each part rendered once on our side and served as compressed audio from the world's own music/<work>/parts/,
   each pinned by its hash; the player fetches nearest-first, one of each section first, so the choir sings in its own
   voices within seconds; a world without parts still makes them on the device.
-- **State:** asked; with the agents session the same day.
+- **State:** built in the kit (`nswp music make`, `fetchServedParts`, NSWP-18 "Parts a world serves made",
+  trials/music-served.mjs: the Doxology's first whole chord 0.7 s on a desk, 3.0 s on a phone, against 113 s made on the
+  device). Next: the worlds session runs `nswp music make hymns-doxology-old-hundredth` for the Cathedral and ships it.

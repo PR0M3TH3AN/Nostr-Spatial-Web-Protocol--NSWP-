@@ -197,10 +197,36 @@ line in its world.json beside `world`: `"webassembly": true` (`'wasm-unsafe-eval
 else; never `'unsafe-eval'`). Without it the browser refuses the engines and only the stand-in voices sing;
 `nswp music add` says so when the line is missing.
 
+### Parts a world serves made
+
+Making the parts takes a device minutes: the Doxology's first whole chord came at 113 s on a desk. So a world may serve
+its singers' parts made, once, by its builder: `nswp music make <work>` makes each part with the same engine a visitor's
+device would use, in headless Chrome on the builder's machine, and writes it into `music/<work>/parts/<singer>.webm`.
+`music/<work>/parts.json`, beside `fetched.json`, lists each file with its size and SHA-256, and says what the parts were
+made from: the work's `render.json` and `data.json` as pinned, and the engine's `provenance.json`. `nswp music check`
+says when either has changed since: the parts are then made again.
+
+Each part is Opus, mono, 48 kHz, in WebM (48 kbit/s unless the builder says otherwise; about 0.7 MB for the
+Doxology's 108 s, 8.3 MB for its choir of twelve). WebM and not Ogg, because every browser served decodes it with Web
+Audio's own `decodeAudioData`: Chrome, Edge, Firefox, and Safari from 17.4 (Safari's Ogg Opus has its timing wrong).
+WebCodecs' audio decoder isn't relied on: Safari on an iPhone has had it only since iOS 26.
+
+A visitor's device fetches the parts a few at once, one voice of each section first, so a whole chord comes soonest,
+and of each section the singer nearest the visitor first where the world says how near (`Choir.distanceTo`), asked
+again before each fetch. Each file is checked against its size and hash before it is used, and kept in the browser as
+it came, so a second visit fetches nothing. A stand-in voice sings each line until its part comes. Where every part
+comes this way, the engines aren't loaded at all. A part that can't be fetched, isn't as pinned, or won't decode on
+the device is made there instead, and a world that serves no made parts makes every part on the device, as above.
+
+For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
+at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
+second. Made on the device, the same chord came at 113 s on the desk (`trials/music-served.mjs`).
+
 ## What it gives away
 
-Nothing. A performance is fetched like any of a world's own files. The parts are made on the visitor's device and
-kept in their browser, under the world's own address. Nothing about who is listening is sent anywhere.
+Nothing. A performance is fetched like any of a world's own files, and so are its made parts. The parts are fetched
+or made on the visitor's device and kept in their browser, under the world's own address. Nothing about who is
+listening is sent anywhere.
 
 ## In code
 
@@ -219,7 +245,10 @@ In the kit, a piece at a time:
 9. the archive's engine, to serve from a world's own `music/kit/`: `packages/sdk/assets/music/`, each file with its
    source, hash and licence in its `provenance.json` (no soundfonts: a world takes its own with `nswp music add`).
    Our sites' build serves it, and each work named, where a world.json names music (`scripts/music-site.mjs`). Its
-   trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules.
+   trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules;
+10. parts a world serves made: `nswp music make <work>` (Opus in WebM, pinned in `parts.json`, `@nswp/core`'s
+   `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`). Its
+   trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 
