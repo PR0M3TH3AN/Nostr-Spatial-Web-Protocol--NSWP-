@@ -576,3 +576,36 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
   });
 });
 
+
+describe("a hall's glowing walls (walls: true; glow-walls.ts)", () => {
+  it("stand behind both rows of doors, to a little past its end arch, and follow the arch as it moves", async () => {
+    const { createDoorHall, HALL_WALL_X, HALL_WALLS_PAST_END } = await import("../src/door-hall.js");
+    const plain = createDoorHall({ feed: feeder().feed, fetch: counting().fetchFn });
+    expect(plain.info().walls).toBeNull();
+    plain.dispose();
+    const f = feeder({ size: 6, pages: 1 });
+    let motion = true;
+    const hall = createDoorHall({ feed: f.feed, fetch: counting().fetchFn, walls: true, motion: () => motion });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    for (let i = 0; i < 20; i++) hall.update(0.05, head(0));
+    const info = hall.info();
+    expect(info.walls).toMatchObject({ walls: 2, pointable: 0, motes: 0 });
+    // Six doors, three rows: the arch at its end, and the walls a little past it.
+    expect(info.end.at).toBeGreaterThan(6);
+    expect(info.walls!.lengths[0]).toBeCloseTo(info.end.at + HALL_WALLS_PAST_END, 1);
+    // Behind the doors (2.2 m out): at HALL_WALL_X either side.
+    const xs: number[] = [];
+    hall.group.updateMatrixWorld(true);
+    hall.group.traverse((o) => {
+      if (o.name === "glow-wall") xs.push(Math.round(o.getWorldPosition(new THREE.Vector3()).x * 100) / 100);
+    });
+    expect(xs.sort((a, b) => a - b)).toEqual([-HALL_WALL_X, HALL_WALL_X]);
+    // Motion off: the traces stand still.
+    motion = false;
+    const t = hall.info().walls!.time;
+    hall.update(0.5, head(0));
+    expect(hall.info().walls!.time).toBe(t);
+    hall.dispose();
+  });
+});

@@ -7,7 +7,8 @@
 - **Who:** BitPortal (Cyberspace is its own scene). If the glowing wall is a piece any world could use, it comes to the
   kit afterwards, as the doors did.
 - **State:** live in Cyberspace (BitPortal 391, 2026-12-05). Seeing it, the owner said, word for word: "Keep the tint"
-  (a wall seen at an angle tints the far doors, never covers them). Next: the kit's own `createGlowWalls`, below.
+  (a wall seen at an angle tints the far doors, never covers them). The kit's own `createGlowWalls` is built
+  (2026-12-07, below): BitPortal takes it from the kit next and drops its own.
 
 ## What it is, from the visitor's side
 
@@ -33,3 +34,12 @@ end arch; the look as built (floor line fading up, traces in lanes, faint level 
 density as options); traces still under reduced motion, the glow kept; light only (never pointed at, pressed or stood
 on); its frame cost measured; its docs saying a wall seen at an angle tints what is beyond, never covers it. In the
 builder's queue after the template's sitting catch-up. BitPortal then takes it from the kit and drops its own.
+
+**Built** (2026-12-07): SDK `glow-walls.ts`, `createGlowWalls({ segments, runs, color, height, density, fade, motes,
+moteColor, motion })` from `nswp-sdk/home`, the look as BitPortal built it. A run's length may be a function (read five
+times a second), and a run may be closed. A door hall's `walls: true` (or `{ color, height, density, motes }`) stands
+its own, `HALL_WALL_X` out, from its origin to `HALL_WALLS_PAST_END` past its end arch, following it; `info().walls`.
+Our worlds' page: `kit.glowWalls(options)`. Light only (nothing a ray finds, drawn added); still under reduced motion,
+the glow kept. Cyberspace's crossing pool is not part of it (a world's own detail). docs/controls-kit.md, "Glowing
+walls". trials/glow-walls.mjs measures a hall with and without them on a phone-sized view. Still to come: the
+template's `ctx.glowWalls`, with its catch-up.

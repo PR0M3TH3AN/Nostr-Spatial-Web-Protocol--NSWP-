@@ -32,6 +32,7 @@ import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
+import { createGlowWalls, GLOW_WALL_COLOR, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 import { decodePanorama, pictureAverage, PORTAL_PICTURE_FADE_S, setPortalPicture } from "./three.js";
 
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
@@ -152,7 +153,20 @@ export interface DoorHallOptions {
    * door in the hall's colour. The frames, the signs and the tiles are the hall's colour either way.
    */
   glow?: "picture" | "accent";
+  /**
+   * Glowing walls behind its doors (glow-walls.ts): `true`, or their look (`color`, `height`, `density`, `fade`,
+   * `motes`). They stand `HALL_WALL_X` out from its middle, behind both rows of doors and past where a visitor walks,
+   * from its origin to `HALL_WALLS_PAST_END` beyond its end arch, and follow the arch as it travels. Their colour, left
+   * out, is the hall's `color`, or the kit's blue where it has none. Light only: they tint the doors seen through them
+   * at an angle, never cover them. Left out, none.
+   */
+  walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
 }
+
+/** How far out from a hall's middle its glowing walls stand (`walls`): behind its doors (2.2 m), past where a visitor walks (2.05 m). */
+export const HALL_WALL_X = 2.75;
+/** How far past a hall's end arch its glowing walls run, so the arch never stands at a wall's raw edge. */
+export const HALL_WALLS_PAST_END = 2.5;
 
 /**
  * How many of the nearest doorways have moving water, for how the visitor plays: the rest are still. Every doorway
@@ -224,6 +238,8 @@ export interface DoorHall {
     to: number;
     arriving: number;
     end: { at: number; to: number };
+    /** Its glowing walls (`walls`), or null where it has none. */
+    walls: ReturnType<GlowWalls["info"]> | null;
     settled: boolean;
     /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
     time: number;
@@ -420,6 +436,17 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const end = { at: FIRST - DOOR_SPACING / 2, to: FIRST - DOOR_SPACING / 2, from: FIRST - DOOR_SPACING / 2, since: 0, s: 0 };
   const dim = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.22), toneMapped: false });
   const lit = new THREE.MeshBasicMaterial({ color, toneMapped: false });
+  // Its glowing walls, where it has them: from its origin to a little past where its end arch stands now.
+  const wallLook = typeof o.walls === "object" && o.walls ? o.walls : {};
+  const walls: GlowWalls | null = o.walls
+    ? createGlowWalls({
+        ...wallLook,
+        color: wallLook.color ?? o.color ?? GLOW_WALL_COLOR,
+        runs: [{ at: [0, 0], half: HALL_WALL_X, length: () => end.at + HALL_WALLS_PAST_END }],
+        ...(o.motion ? { motion: o.motion } : {}),
+      })
+    : null;
+  if (walls) group.add(walls.group);
   const clearBeyond = () => {
     for (const child of [...beyond.children]) {
       beyond.remove(child);
@@ -711,6 +738,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const update = (dt: number, head: THREE.Vector3) => {
     if (disposed) return;
     t += Math.max(0, Number.isFinite(dt) ? dt : 0);
+    walls?.update(dt);
     group.updateWorldMatrix(true, false);
     local.copy(head);
     group.worldToLocal(local);
@@ -927,6 +955,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       to: lastRow,
       arriving: arriving.size,
       end: { at: Math.round(end.at * 1000) / 1000, to: Math.round(end.to * 1000) / 1000 },
+      walls: walls ? walls.info() : null,
       settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
       time: Math.round(t * 1000) / 1000,
     }),
@@ -945,6 +974,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       keptGates.clear();
       doorAt.clear();
       clearBeyond();
+      walls?.dispose();
       dim.dispose();
       lit.dispose();
       group.removeFromParent();

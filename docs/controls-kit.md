@@ -589,6 +589,50 @@ scene.add(hall.group);
   ends, `hall.update` runs each frame from the visitor's head, and a door
   taken goes by their Airlock as any other door does. The template's
   `ctx.useHall` comes with the release that carries the hall.
+- **Glowing walls behind its doors:** `walls: true` (or their look:
+  `{ color, height, density, motes }`) stands a wall of light either side,
+  `HALL_WALL_X` (2.75 m) out from its middle, behind its doors and past
+  where a visitor walks, from its origin to `HALL_WALLS_PAST_END` (2.5 m)
+  beyond its end arch, following the arch as it travels. Their colour, left
+  out, is the hall's own. `info().walls` says how they stand.
+
+## Glowing walls
+
+`createGlowWalls` (from `nswp-sdk/home`) marks where a place ends with a
+wall of light: brightest in a line on the floor, fading upward into
+nothing, with thin traces running in lanes along it, some climbing, faint
+level lines low down, and gone into the dark with distance. It is
+Cyberspace's look (the owner's ask, 2026-12-05,
+docs/backlog/cyberspace-glowing-walls-and-detail.md), for every world.
+
+```js
+import { createGlowWalls } from "nswp-sdk/home";
+
+const walls = createGlowWalls({
+  segments: [{ from: [-8, -8], to: [8, -8] }],            // one wall, floor point to floor point
+  runs: [{ at: [0, 4], turn: 0, half: 3, length: 20 }],   // a corridor's two sides, along its own -z
+  color: "#1f9dff", height: 3.2, density: 0.45, motes: 200,
+  motion: () => theme.motion,
+});
+scene.add(walls.group);
+// each frame: walls.update(dt)
+```
+
+- A run's `length` may be a function, read five times a second: a
+  corridor whose end moves. `closed: true` walls its far end too.
+- **Light only.** Nothing in it is pointed at, pressed or stood on: a ray
+  finds none of it, and it doesn't stop anyone walking (make what should
+  stop them solid, or keep them out with your `canStand`). Drawn added to
+  what is behind it, a wall seen at an angle tints the doors and people
+  beyond it, never covers them (the owner, seeing it in Cyberspace: "Keep
+  the tint").
+- **Motion off:** the traces and motes stop where they are; the glow stays.
+- **What it costs:** one draw for each wall (a quad) and one for all the
+  motes; nothing on the processor each frame but a clock.
+  trials/glow-walls.mjs measures a hall with and without its walls on a
+  phone-sized view.
+- In our worlds' page it is `kit.glowWalls({ segments, runs, … })`: added
+  to the scene, kept in time, and following the visitor's Motion.
 
 ## Leaving and arriving
 
