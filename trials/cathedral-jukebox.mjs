@@ -148,7 +148,7 @@ try {
     return b ? [Math.round(b.position.x * 10) / 10, Math.round(b.position.y * 10) / 10, Math.round(b.position.z * 10) / 10] : null;
   })));
   results["the board, where it hangs"] = hung;
-  check("the jukebox board hangs over the stage on both", hung.every((h) => !!h && h[2] < -20), hung);
+  check("the jukebox board hangs before the stage, over the orchestra's ground, on both", hung.every((h) => !!h && h[2] < -16 && h[2] > -24.35 && h[1] > 4), hung);
   for (const v of both) check(`E: ${v.name} (${v.way}): no page errors, and no shader or WebGL line`, v.errors.length === 0, v.errors);
   for (const v of both) await v.ctx.close();
 } finally {

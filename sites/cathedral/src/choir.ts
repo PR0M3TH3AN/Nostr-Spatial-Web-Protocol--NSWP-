@@ -16,7 +16,7 @@
  */
 import * as THREE from "three";
 import { parsePerformance, type Performance } from "@nswp/core";
-import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, roomJukeboxChannel, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
+import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
  * The hall's repertoire: for now the Doxology (OLD HUNDREDTH), the first the owner chose. The carols and the Messiah
@@ -52,9 +52,6 @@ export const CATHEDRAL_STAGE: StageLayout = {
   acoustics: { reverbSeconds: 5, wet: 0.33, heardTo: 80 },
 };
 
-/** The room as the jukebox needs it: the kit's `RoomSession`. */
-type Room = Parameters<typeof roomJukeboxChannel>[0];
-
 export interface HallChoir {
   /** The work playing now, or the first, where none is. */
   readonly choir: Choir;
@@ -82,7 +79,7 @@ async function theWork(work: string): Promise<Performance | null> {
 
 /**
  * The choir, stood on the stage at `front` (the hall's z of the stage's front edge), singing the hall's programme into
- * the world's own music, through the jukebox over the visitor's room (`kit.room()`, asked each frame). Its board is the
+ * the world's own music, through the jukebox over the visitor's room (`kit.jukeboxChannel()`, asked each frame). Its board is the
  * caller's to place; its tab is added to the menu here. Null where the hall has none of its works.
  */
 export async function openChoir(kit: {
@@ -91,7 +88,7 @@ export async function openChoir(kit: {
   holdMusicBack(reason: string): () => void;
   note(key: string, value: unknown): void;
   controls: JukeboxControls;
-  room(): Room | null;
+  jukeboxChannel(): JukeboxChannel | null;
 }, front: number): Promise<HallChoir | null> {
   const read = await Promise.all(WORKS.map(async (w) => [w, await theWork(w)] as const));
   const works = new Map(read.filter((r): r is readonly [string, Performance] => r[1] !== null));
@@ -167,9 +164,10 @@ export async function openChoir(kit: {
   // Every work is ready to sing at once: a singer without its own part yet sings with the kit's stand-in voice.
   for (const w of works.keys()) jukebox.progress(w, 1);
   jukeboxMenu(jukebox, kit.controls);
-  const board = jukeboxBoard(jukebox, { width: 4.8 });
+  // Wide enough to read from the back pews, some 35 m off.
+  const board = jukeboxBoard(jukebox, { width: 8 });
   board.name = "cathedral-jukebox-board";
-  let room: Room | null = null;
+  let channel: JukeboxChannel | null = null;
   jukebox.setChannel(null);
   jukebox.begin();
   const now = () => (playing ? choirs.get(playing.work)! : first);
@@ -184,11 +182,12 @@ export async function openChoir(kit: {
     },
     update(dt, at, forward, immersive) {
       visitorAt.copy(at);
-      // The room this visitor is in now: again whenever it changes (joined, left, or another).
-      const inRoom = kit.room();
-      if (inRoom !== room) {
-        room = inRoom;
-        jukebox.setChannel(room ? roomJukeboxChannel(room) : null);
+      // The room's channel now: given to the jukebox only when it is another (joined, left, or a different room), since
+      // the jukebox listens to the room afresh each time.
+      const given = kit.jukeboxChannel();
+      if (given !== channel) {
+        channel = given;
+        jukebox.setChannel(channel);
       }
       sing();
       const choir = now();
@@ -210,7 +209,7 @@ export async function openChoir(kit: {
         made,
         served: progress?.fromWorld ?? 0,
         hosting: jukebox.hosting,
-        inRoom: !!room,
+        inRoom: !!channel,
         now: b.now?.work ?? null,
         next: b.next.map((q) => ({ work: q.work, askedBy: q.askedBy })),
         mine: b.mine,
