@@ -57,7 +57,11 @@ across.
 - **A new relay connection for every question.** Cyberspace opened 142 to 197 connections in its first quarter
   minute, most for one item each. A kept connection per relay, and items asked together, would cut that about tenfold.
 - **Sounds and scripts fetched before they are needed:** about 1.7 MB of sound in the Grove and in Cyberspace before
-  any press; Cyberspace's two pages each load the same scripts.
+  any press. (Struck, 2026-12-08: "Cyberspace's two pages each load the same scripts". The BitPortal session measured
+  the live site in a real Chrome. The shell and the room share one set of chunks; the room's second request for each
+  is a revalidation of about 80 bytes. The harness had counted each in full, because a route turns the browser's
+  cache off. It now counts each file once and reports repeats apart. What is left is a second parse in the room, and
+  whether /chunks/ may be marked immutable: both the owner's, through the orchestrator.)
 - **Headsets draw each thing twice** (once an eye): 2.4 to 4.2 times a desk's draw calls. Drawing both eyes at once
   needs three.js's newer renderer: a large change, for the plan.
 

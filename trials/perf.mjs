@@ -5,7 +5,9 @@
 // from this script under its own content rules, every other host refused, every relay answered here with nothing
 // (each REQ is ended at once) and counted. Then, for each device and each run, a fresh page:
 //
-//   - load: requests and bytes (as served, and as brotli would send them), by kind; first paint; the first frame
+//   - load: requests and bytes (as served, and as brotli would send them), by kind, each path's bytes once (the
+//     browser's cache is off under a route, so a path asked for again is counted apart: `repeated`, and the bytes a
+//     visitor's cache would have kept); first paint; the first frame
 //     drawn (the first WebGL draw); "ready" (the world's own word, `__nswpTest.state.ready`, or BitPortal's
 //     `__bitportalTest.state.ready`); settled (no request for three seconds);
 //   - frames, over SECONDS turning a full circle in four steps: the gap between frames (median, 95th percentile,
@@ -299,8 +301,30 @@ async function visit(device, tryScript = TRY) {
       ws.send(JSON.stringify(["EOSE", m[1]]));
     });
   });
-  const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [] };
+  const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [], repeats: { n: 0, bytes: 0, paths: {} } };
   const t0 = Date.now();
+  // A route turns the browser's HTTP cache off (Playwright), so a file asked for again (by a second document, say) comes
+  // whole here, where a visitor's browser would revalidate it for a few bytes. Each path's bytes count once; a request
+  // for a path already served is counted apart, with the bytes a cache would have kept (BitPortal's session found the
+  // shell's and the room's shared chunks counted twice, 2026-12-08).
+  const seenPaths = new Set();
+  const tally = (url, kind, bytes, br, extra = {}) => {
+    net.requests++;
+    net.lastAt = Date.now();
+    const key = url.pathname + url.search;
+    if (seenPaths.has(key)) {
+      net.repeats.n++;
+      net.repeats.bytes += bytes;
+      net.repeats.paths[key] = (net.repeats.paths[key] ?? 1) + 1;
+      return;
+    }
+    seenPaths.add(key);
+    net.bytes += bytes;
+    net.brotli += br;
+    const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
+    k.n++; k.bytes += bytes; k.brotli += br;
+    net.list.push({ at: Date.now() - t0, path: url.pathname, bytes, ...extra });
+  };
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -315,13 +339,7 @@ async function visit(device, tryScript = TRY) {
       if (method === "HEAD") { net.heads = (net.heads ?? 0) + 1; return route.continue(); }
       return route.fetch().then(async (resp) => {
         const body = await resp.body();
-        const kind = extname(url.pathname).slice(1) || "html";
-        net.requests++;
-        net.bytes += body.length;
-        const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
-        k.n++; k.bytes += body.length;
-        net.lastAt = Date.now();
-        net.list.push({ at: Date.now() - t0, path: url.pathname, bytes: body.length, encoding: resp.headers()["content-encoding"] ?? null });
+        tally(url, extname(url.pathname).slice(1) || "html", body.length, 0, { encoding: resp.headers()["content-encoding"] ?? null });
         return route.fulfill({ response: resp, body });
       }, () => route.abort());
     }
@@ -336,15 +354,7 @@ async function visit(device, tryScript = TRY) {
       return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rulesFor(url.pathname), etag: `"${statSync(on).mtimeMs}"` }, body: "" });
     }
     const body = readFileSync(on);
-    const kind = extname(on).slice(1) || "html";
-    net.requests++;
-    net.bytes += body.length;
-    const br = brotli(on, body);
-    net.brotli += br;
-    const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
-    k.n++; k.bytes += body.length; k.brotli += br;
-    net.lastAt = Date.now();
-    net.list.push({ at: Date.now() - t0, path: url.pathname, bytes: body.length });
+    tally(url, extname(on).slice(1) || "html", body.length, brotli(on, body));
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname), body });
   });
   const page = await ctx.newPage();
@@ -377,7 +387,7 @@ async function visit(device, tryScript = TRY) {
     const said = await fr.evaluate(tryScript).catch((e) => errors.push(`--try: ${String(e).slice(0, 200)}`));
     if (said !== undefined) errors.length || console.log(`  --try said: ${JSON.stringify(said)}`);
   }
-  const loaded = { heads: net.heads ?? 0, requests: net.requests, bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
+  const loaded = { heads: net.heads ?? 0, requests: net.requests, distinct: net.requests - net.repeats.n, repeated: net.repeats.n, repeatedBytes: net.repeats.bytes, repeatedPaths: Object.entries(net.repeats.paths).sort((a, b) => b[1] - a[1]).slice(0, 12), bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
   if (PRESS_NOTHING) {
     // Nothing pressed: the page as it stands for someone who has only arrived.
   } else if (device === "headset") {
@@ -548,7 +558,7 @@ try {
       r.device = device;
       r.run = run;
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)}), frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
@@ -562,7 +572,7 @@ results.summary = Object.fromEntries(WAYS.map((d) => {
   const of = (f) => spread(rs.map(f));
   return [d, {
     readyMs: of((r) => r.loadMs.ready), firstDrawMs: of((r) => r.loadMs.firstDraw), fcpMs: of((r) => r.loadMs.fcp),
-    requests: of((r) => r.loaded.requests), MB: of((r) => r1(r.loaded.bytes / 1e6)), brotliMB: of((r) => r1(r.loaded.brotli / 1e6)),
+    requests: of((r) => r.loaded.requests), repeated: of((r) => r.loaded.repeated), MB: of((r) => r1(r.loaded.bytes / 1e6)), brotliMB: of((r) => r1(r.loaded.brotli / 1e6)),
     frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95),
     calls: of((r) => r.gl.callsP50), callsMax: of((r) => r.gl.callsMax), tris: of((r) => r.gl.trisP50),
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
