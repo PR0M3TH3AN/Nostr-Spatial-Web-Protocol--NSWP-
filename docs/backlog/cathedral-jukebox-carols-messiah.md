@@ -53,11 +53,15 @@
   878 MB in a headset (the Doxology alone: 1,204 and 1,236 MB). Between works the hall holds the stage's choir, the host's
   pick (in a room it leaves the board's next for its 1.5 s lead before it begins) and the next: never more than three. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
   AbortSignal for `makeSingerParts`.
+- **The rest, in order (the orchestrator, 2026-12-08):** the Rose, then Messiah Nos. 4 and 7, then the carols' organ,
+  then the Messiah's band, one PR at a time from main, each measured against NSWP 1327's 896 MB and merged in that
+  order once the kit release is cut, so the release ships what was measured.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
-  (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). Waiting: the
-  organ, Messiah Nos. 4 and 7 and the Rose, behind the kit's level and fetch-order fixes and the A3 fix.
+  (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). The kit fixes the
+  rest waited on are merged (1307, 1308, 1312, 1323, 1327). In review, merged after the kit release is cut: the Rose
+  in the jukebox. Next, one PR at a time from main: Messiah Nos. 4 and 7, the organ, the band.
   Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.

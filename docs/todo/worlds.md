@@ -71,9 +71,9 @@ The design is `docs/plans/worlds-night-round.md`.
   owner's word on their code; the level as data and a runner for it; unarmed keepers and `caught`; a crouched
   visitor hidden behind low cover; `who` kept on a raised event; a phone's budget for six keepers. All the agents
   session's.
-- [ ] **On hold: the Fair after hours as its second level.** Question 7 of its page, the orchestrator's, still open:
-  is a second level of the Fair mine to graybox by hand before `levels-in-one-world` is designed? Recommended yes,
-  written down as an incident.
+- [ ] **On hold: the Fair after hours as its second level, grayboxed by hand.** Question 7 is answered yes (NSWP
+  1340): unload and build in the world's own code, before `levels-in-one-world` is designed, and what it meets
+  written down as an incident. Waits on the Fair being taken up.
 
 ## The Lantern Trail: parked
 
