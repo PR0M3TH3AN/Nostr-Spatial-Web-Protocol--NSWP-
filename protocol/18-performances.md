@@ -355,7 +355,8 @@ samples (0.5 ms) later than a part decoded whole did there, all together, where 
 another rate than 48 kHz each window's source resamples: started 50 ms early and muted until its first sample, so its
 resampler has settled where it meets the window before (started at its first sample, two windows were 0.11 apart there
 in Chrome and WebKit at 44.1 kHz). Each window is let go once played, so a part holds two or three windows decoded,
-whatever the work's length. A player's loudness is measured the same way, window by window as its pieces come. A part
+whatever the work's length, and its first window, kept while the part is held (about 1 MB), so a work begins as soon as
+it is asked to, as when every part was held decoded whole. A player's loudness is measured the same way, window by window as its pieces come. A part
 made on the device is held as Opus in the same WebM where the browser can encode Opus (WebCodecs), else as 16-bit
 samples at 48 kHz (96 kB a second: 36 MB for six minutes), and played the same way. The Cathedral, its four works'
 choirs made on arrival, held MEMORY_BEFORE of the renderer's memory, and holds MEMORY_AFTER
