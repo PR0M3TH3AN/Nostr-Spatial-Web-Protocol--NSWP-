@@ -21,7 +21,7 @@ import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, parseMadeParts, type MadePart, type MadePartPiece, type MadeParts } from "@nswp/core";
 import { musicCheck, type MusicAddResult } from "./music-add.js";
-import { webmOpus } from "./webm-opus.js";
+import { OPUS_PRE_SKIP, opusHead, webmOpus } from "./webm-opus.js";
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -102,7 +102,12 @@ export function musicCheckAll(id: string, world: string): MusicAddResult {
 /** The page the parts are made in: the library's own steps, as the kit's `makeSingerParts` takes them (packages/sdk/src/music-make-parts.ts). */
 export const MAKE_PAGE_SCRIPT = `
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
-async function encode(samples, rate, bitrate) {
+// A part as Opus packets and its head. The encoder delays what it hands out by its head's pre-skip (312 samples, 6.5 ms,
+// in Chrome); a WebM file counts its times, and so its codec delay, in whole milliseconds, and Chrome's reader trims the
+// delay rounded to one: 7 ms, so every part decoded back began 24 samples (half a millisecond) early. So the part is led
+// in by silence to the next whole millisecond and the pre-skip says so (336): the head and the codec delay then say the
+// same, and every reader trims the silence with the delay.
+async function opusOf(chunks, rate, bitrate) {
   const packets = [];
   let head = null;
   let failed = null;
@@ -112,22 +117,38 @@ async function encode(samples, rate, bitrate) {
       chunk.copyTo(data);
       packets.push({ t: chunk.timestamp, data: b64(data) });
       const d = meta && meta.decoderConfig && meta.decoderConfig.description;
-      if (d && !head) head = b64(d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+      if (d && !head) head = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
     },
     error: (e) => (failed = e),
   });
   enc.configure({ codec: "opus", sampleRate: rate, numberOfChannels: 1, bitrate, opus: { application: "audio" } });
-  for (let i = 0; i < samples.length; i += rate) {
-    const part = samples.slice(i, Math.min(samples.length, i + rate));
-    const data = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((i / rate) * 1e6), data: part });
+  let at = 0;
+  for (const part of chunks) {
+    const data = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: part.length, numberOfChannels: 1, timestamp: Math.round((at / rate) * 1e6), data: part });
     enc.encode(data);
     data.close();
+    at += part.length;
   }
   await enc.flush();
   enc.close();
   if (failed) throw failed;
   return { head, packets };
 }
+const OPUS_PRE_SKIP = ${OPUS_PRE_SKIP};
+const preSkipOf = (head) => (head && head.length >= 12 && String.fromCharCode(...head.subarray(0, 8)) === "OpusHead" ? head[10] | (head[11] << 8) : OPUS_PRE_SKIP);
+async function encode(samples, rate, bitrate) {
+  // The encoder's own delay, from its head for one silent frame.
+  const skip = preSkipOf((await opusOf([new Float32Array(rate / 50)], rate, bitrate)).head);
+  const ms = rate / 1000;
+  const lead = (ms - (skip % ms)) % ms;
+  const chunks = lead ? [new Float32Array(lead)] : [];
+  for (let i = 0; i < samples.length; i += rate) chunks.push(samples.slice(i, Math.min(samples.length, i + rate)));
+  const { head, packets } = await opusOf(chunks, rate, bitrate);
+  if (preSkipOf(head) !== skip) throw new Error("the encoder delayed a silent frame by " + skip + " samples and this part by " + preSkipOf(head));
+  if (head) { head[10] = (skip + lead) & 0xff; head[11] = (skip + lead) >> 8; }
+  return { head: head ? b64(head) : null, preSkip: skip + lead, packets };
+}
+window.encodePart = encode;
 // How far the decoded part is from what was made, in samples (0: it starts at the work's second 0), over its loudest half second.
 function lagOf(made, back) {
   const win = 24000, reach = 2400;
@@ -137,6 +158,27 @@ function lagOf(made, back) {
   for (let lag = -reach; lag <= reach; lag++) { let c = 0; for (let k = 0; k < win; k += 4) c += made[at + k] * (back[at + k + lag] || 0); if (c > bestC) { bestC = c; best = lag; } }
   return best;
 }
+
+function diagOf(made, back) {
+  const win = 24000, reach = 2400;
+  const wins = [];
+  for (let i = reach; i + win + reach < made.length; i += win) { let e = 0; for (let k = 0; k < win; k += 8) e += made[i + k] * made[i + k]; wins.push({ i, e }); }
+  wins.sort((a, b) => b.e - a.e);
+  const corr = (at, lag, step) => { let c = 0, a2 = 0, b2 = 0; for (let k = 0; k < win; k += step) { const x = made[at + k], y = back[at + k + lag] || 0; c += x * y; a2 += x * x; b2 += y * y; } return c / Math.sqrt(a2 * b2 || 1); };
+  const lagAt = (at, step) => { let best = 0, bestC = -Infinity; for (let lag = -reach; lag <= reach; lag++) { const c = corr(at, lag, step); if (c > bestC) { bestC = c; best = lag; } } return { lag: best, c: +bestC.toFixed(4), c0: +corr(at, 0, step).toFixed(4) }; };
+  // The window's own period: the first peak of its autocorrelation past 20 samples.
+  const periodAt = (at) => { let best = 0, bestC = -Infinity; for (let p = 20; p < 400; p++) { let c = 0; for (let k = 0; k < win; k += 4) c += made[at + k] * made[at + k + p]; if (c > bestC) { bestC = c; best = p; } } return best; };
+  const top = wins.slice(0, 6).map((w) => ({ at: w.i, s4: lagAt(w.i, 4), s1: lagAt(w.i, 1), period: periodAt(w.i) }));
+  // Envelope (1 ms RMS) over the whole part, cross-correlated.
+  const hop = 48, n = Math.floor(Math.min(made.length, back.length) / hop);
+  const env = (x) => { const e = new Float32Array(n); for (let j = 0; j < n; j++) { let s = 0; for (let k = 0; k < hop; k++) { const v = x[j * hop + k]; s += v * v; } e[j] = Math.sqrt(s / hop); } return e; };
+  const em = env(made), eb = env(back);
+  let envLag = 0, envC = -Infinity;
+  for (let L = -50; L <= 50; L++) { let c = 0; for (let j = 50; j < n - 50; j++) c += em[j] * eb[j + L]; if (c > envC) { envC = c; envLag = L; } }
+  const first = (x) => { for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > 1e-3) return i; return -1; };
+  return { top, envLagMs: envLag, firstMade: first(made), firstBack: first(back) };
+}
+window.diagOf = diagOf;
 window.makeParts = async (work, bitrate, workers) => {
   const base = "/music/kit/render/";
   const [lib, core, pool, store] = await Promise.all([import(base + "renderer.js"), import(base + "core.js"), import(base + "pool.js"), import(base + "store.js")]);
@@ -147,7 +189,9 @@ window.makeParts = async (work, bitrate, workers) => {
   for (let i = 0; i < most; i++) for (const part of r.choirParts) if (i < part.singerList.length) singers.push({ s: part.singerList[i], section: part.id, voice: part.voice });
   // The instruments first (the organ, the strings): quick, by FluidSynth with the soundfonts the work names, as a
   // visitor's device would make them (makeInstrumentParts), each folded to mono.
-  const orch = r.events ? r.orchParts : [];
+  const only = window.__only || null;
+  if (only) { const keep = singers.filter((x) => only.includes(x.s.id)); singers.length = 0; singers.push(...keep); }
+  const orch = r.events && !only ? r.orchParts : [];
   await window.handOrder([...orch.map((p) => ({ singer: p.id, section: p.id, kind: "instrument" })), ...singers.map((x) => ({ singer: x.s.id, section: x.section }))]);
   if (orch.length) {
     const fluid = new pool.WorkerPool(1);
@@ -169,11 +213,11 @@ window.makeParts = async (work, bitrate, workers) => {
         const mono = new Float32Array(res.stem.length >> 1);
         for (let i = 0; i < mono.length; i++) mono[i] = 0.5 * (res.stem[2 * i] + res.stem[2 * i + 1]);
         const made = Math.round((performance.now() - begun) / 1000);
-        const { head, packets } = await encode(mono, r.rate, bitrate);
-        const file = await window.handPart({ singer: p.id, section: p.id, kind: "instrument", rate: r.rate, frames: mono.length, head, packets, made });
+        const { head, preSkip, packets } = await encode(mono, r.rate, bitrate);
+        const file = await window.handPart({ singer: p.id, section: p.id, kind: "instrument", rate: r.rate, frames: mono.length, head, preSkip, packets, made });
         const bytes = await (await fetch("/music/" + work + "/" + file, { cache: "no-store" })).arrayBuffer();
         const back = (await new OfflineAudioContext(1, 1, r.rate).decodeAudioData(bytes)).getChannelData(0);
-        await window.handCheck({ singer: p.id, frames: mono.length, decoded: back.length, lag: lagOf(mono, back) });
+        await window.handCheck({ singer: p.id, frames: mono.length, decoded: back.length, lag: lagOf(mono, back), diag: diagOf(mono, back) });
       }
     } finally { fluid.cancel(); }
   }
@@ -189,11 +233,11 @@ window.makeParts = async (work, bitrate, workers) => {
       const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
       const res = await workerPool.run("chimera", (wm) => { const msg = { jsonText, voice }; if (!wm.module) { msg.module = mod; wm.module = true; } return { msg }; });
       const made = Math.round((performance.now() - begun) / 1000);
-      const { head, packets } = await encode(res.samples, res.rate, bitrate);
-      const file = await window.handPart({ singer: s.id, section, rate: res.rate, frames: res.samples.length, head, packets, made });
+      const { head, preSkip, packets } = await encode(res.samples, res.rate, bitrate);
+      const file = await window.handPart({ singer: s.id, section, rate: res.rate, frames: res.samples.length, head, preSkip, packets, made });
       const bytes = await (await fetch("/music/" + work + "/" + file, { cache: "no-store" })).arrayBuffer();
       const back = (await new OfflineAudioContext(1, 1, res.rate).decodeAudioData(bytes)).getChannelData(0);
-      await window.handCheck({ singer: s.id, frames: res.samples.length, decoded: back.length, lag: lagOf(res.samples, back) });
+      await window.handCheck({ singer: s.id, frames: res.samples.length, decoded: back.length, lag: lagOf(res.samples, back), diag: diagOf(res.samples, back) });
     }
   };
   try { await Promise.all(Array.from({ length: Math.max(1, workers) }, one)); } finally { workerPool.cancel(); }
@@ -327,20 +371,22 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
       const singing = list.filter((x) => x.kind !== "instrument");
       say(`${players.length ? `${players.length} instrument part${players.length === 1 ? "" : "s"} to make first (${players.map((x) => x.singer).join(" ")}), then ` : ""}${singing.length} singers (${singing.map((x) => x.singer).join(" ")}), ${workers} at once`);
     }) as never);
-    await page.exposeFunction("handPart", ((p: { singer: string; section: string; kind?: "instrument"; rate: number; frames: number; head: string | null; packets: { t: number; data: string }[]; made: number }) => {
+    await page.exposeFunction("handPart", ((p: { singer: string; section: string; kind?: "instrument"; rate: number; frames: number; head: string | null; preSkip: number; packets: { t: number; data: string }[]; made: number }) => {
       if (p.rate !== MADE_PARTS_CODEC.rate) throw new Error(`${p.singer} was made at ${p.rate} Hz, not ${MADE_PARTS_CODEC.rate}`);
       const name = p.singer.replace(/[^A-Za-z0-9_.-]/g, "_");
-      const bytes = webmOpus({ head: p.head ? Buffer.from(p.head, "base64") : null, channels: 1, rate: p.rate, frames: p.frames, packets: p.packets.map((x) => ({ timestamp: x.t, data: Buffer.from(x.data, "base64") })), writer: `nswp music make (kit ${KIT_VERSION})` });
+      const bytes = webmOpus({ head: p.head ? Buffer.from(p.head, "base64") : opusHead(1, p.rate, p.preSkip), channels: 1, rate: p.rate, frames: p.frames, packets: p.packets.map((x) => ({ timestamp: x.t, data: Buffer.from(x.data, "base64") })), writer: `nswp music make (kit ${KIT_VERSION})` });
       writeFileSync(join(fresh, `${name}.webm`), bytes);
       const pieces = piecesOf(bytes);
       parts.set(p.singer, { singer: p.singer, section: p.section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000, ...(pieces ? { pieces } : {}) });
       say(`${p.singer}: made in ${p.made} s, ${(bytes.length / 1e6).toFixed(2)} MB`);
       return `parts/${name}.webm`;
     }) as never);
-    await page.exposeFunction("handCheck", ((c: { singer: string; frames: number; decoded: number; lag: number }) => {
+    await page.exposeFunction("handCheck", ((c: { singer: string; frames: number; decoded: number; lag: number; diag?: unknown }) => {
+      if (process.env.NSWP_MAKE_DIAG) writeFileSync(process.env.NSWP_MAKE_DIAG, JSON.stringify(c) + "\n", { flag: "a" });
       // Decoded back, it is as long as what was made (within an Opus frame or two at its end) and starts where it did.
       if (Math.abs(c.decoded - c.frames) > 2 * 960 || Math.abs(c.lag) > 48) bad.push(`${c.singer}: decoded back ${c.decoded} samples, made ${c.frames}, ${c.lag} samples off its start`);
     }) as never);
+    if (process.env.NSWP_MAKE_ONLY) await (page as unknown as { addInitScript(s: string): Promise<void> }).addInitScript(`window.__only = ${JSON.stringify(process.env.NSWP_MAKE_ONLY.split(","))};`);
     await page.goto(`${PAGE}/make.html`);
     await page.waitForFunction("document.title === 'ready'");
     await page.evaluate(`window.makeParts(${JSON.stringify(id)}, ${bitrate}, ${workers})`);
