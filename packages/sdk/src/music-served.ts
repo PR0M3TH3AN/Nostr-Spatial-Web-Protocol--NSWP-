@@ -179,11 +179,13 @@ async function heldOf(file: Uint8Array<ArrayBuffer>, upTo: number, whole: boolea
  * `kind`: only the singers' parts, or only the instruments'; left out, every part listed. `onOpenings` is called once,
  * when each part of the first round has handed something on (its opening, or its whole file) or failed, so other
  * fetches can wait behind a first chord: at once where there is nothing to fetch, and at the latest as this resolves.
+ * `signal`: once aborted, nothing more is fetched (a fetch on its way is aborted with it) and nothing more is handed
+ * on, and it resolves with what came before.
  */
 export async function fetchServedParts(
   workBase: string,
   onPart: PartTaker | OnPartSamples,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument" } = {},
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal } = {},
 ): Promise<ServedResult> {
   let opened = false;
   const openings = () => {
@@ -199,15 +201,22 @@ export async function fetchServedParts(
 async function fetchAll(
   workBase: string,
   onPart: PartTaker | OnPartSamples,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument" },
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal },
   openings: () => void,
 ): Promise<ServedResult> {
   const r: ServedResult = { listed: false, total: 0, got: new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [], begunEarly: new Set() };
   const get = o.fetch ?? fetch;
+  // Aborted: no more fetched, and nothing more handed on. A fetch on its way is aborted with it.
+  const signal = o.signal;
+  const asked = signal ? { signal } : {};
+  const halt = () => {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+  };
   const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
   let parts: MadePart[];
   try {
-    const res = await get(new URL("parts.json", base).href, { cache: "no-cache" });
+    if (signal?.aborted) return r;
+    const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...asked });
     if (!res.ok) return r;
     const read = parseMadeParts(await res.json());
     if (!read.ok) return r;
@@ -226,13 +235,19 @@ async function fetchAll(
   const left: MadePart[] = [];
   for (const p of parts) {
     const kept = await recall(`served:${p.sha256}`);
+    if (signal?.aborted) return r;
     if (kept && kept.codec === "webm") {
       try {
         if (taker) {
           const held = await heldOf(new Uint8Array(kept.data), kept.data.byteLength, true);
           if (!held) throw new Error("won't decode here");
+          if (signal?.aborted) return r;
           taker.usePart(p.singer, held);
-        } else samplesTo!(p.singer, await decode(kept.data), 48000);
+        } else {
+          const samples = await decode(kept.data);
+          if (signal?.aborted) return r;
+          samplesTo!(p.singer, samples, 48000);
+        }
         r.got.add(p.singer);
         r.fromKept++;
         r.keptBytes += kept.data.byteLength;
@@ -260,13 +275,14 @@ async function fetchAll(
   if (!round) openings();
   const one = async (): Promise<void> => {
     for (;;) {
+      if (signal?.aborted) return;
       const p = nextPart(left, begun, o.distance);
       if (!p) return;
       left.splice(left.indexOf(p), 1);
       begun.push(p);
       if (first.size < round) first.add(p.singer);
       try {
-        const res = await get(new URL(p.file, base).href);
+        const res = await get(new URL(p.file, base).href, asked);
         if (!res.ok) throw new Error(`the world answered ${res.status}`);
         const pieces = p.pieces;
         const opened = () => {
@@ -279,16 +295,18 @@ async function fetchAll(
         let holding: Promise<void> = Promise.resolve();
         const toPlayer = (file: Uint8Array<ArrayBuffer>, checked: number) => {
           holding = holding.then(async () => {
+            if (signal?.aborted) return;
             if (held instanceof WebmPart) return held.grow(checked, false);
             if (held) return;
             held = await heldOf(file, checked, false);
-            if (!held) return;
+            if (!held || signal?.aborted) return;
             taker!.usePart(p.singer, held);
             opened();
           });
         };
         const toFunction = samplesTo
           ? openingsDecoded((samples) => {
+              if (signal?.aborted) return;
               samplesTo(p.singer, samples, 48000, true);
               opened();
             })
@@ -302,15 +320,18 @@ async function fetchAll(
         let frames = 0;
         if (taker) {
           await holding;
+          halt();
           const was = held as HeldPart | null;
           if (was instanceof WebmPart) was.grow(p.bytes, true);
           else {
             held = await heldOf(bytes, p.bytes, true);
             if (!held) throw new Error("won't decode here");
           }
+          halt();
           taker.usePart(p.singer, held!);
         } else {
           const samples = await decode(bytes.buffer);
+          halt();
           frames = samples.length;
           samplesTo!(p.singer, samples, 48000);
         }
@@ -322,6 +343,8 @@ async function fetchAll(
         r.keptHere &&= ok;
         if (ok) r.keptBytes += bytes.byteLength;
       } catch (e) {
+        // Stopped, not failed: nothing to make in its place.
+        if (signal?.aborted) return;
         r.failed.push({ singer: p.singer, why: e instanceof Error ? e.message : String(e) });
         heardFrom(p.singer);
       }
