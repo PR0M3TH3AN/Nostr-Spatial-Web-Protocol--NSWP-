@@ -4,7 +4,7 @@
 // Love Begotten by default (the longest carol: its parts the largest, about 2.4 MB each): the works before it in the
 // hall's order are not served, so the jukebox, alone, begins it at once. At a desk and on an upright phone, each in a
 // fresh profile and over a link of its own speed, after a real press (a browser starts no sound before one): every one
-// of the twelve singers' own parts, and its organ's, comes from the hall, the first whole chord (a part of every section) soon after the
+// of the twelve singers' own parts comes from the hall, the first whole chord (a part of every section) soon after the
 // press, and the music engine is never loaded (nothing under music/kit/ is asked for). The order the parts were fetched
 // in is written down: one of each section first.
 //
@@ -89,9 +89,6 @@ try {
     else await page.mouse.click(300, 470);
     // The first whole chord: a part of every section its own (sopranos, altos, tenors, basses: the first four of the
     // twelve come one of each section, nearest first); then all twelve.
-    // The organ's part comes first (the kit's makeParts: the players', then the singers').
-    const organ = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c?.players?.total && c.players.ready === c.players.total ? c : null; }), 120000);
-    const organS = Math.round((Date.now() - pressed) / 100) / 10;
     const chord = await until(() => ev(() => (window.__nswpTest.state.choir?.singers?.ready >= 4 ? window.__nswpTest.state.choir : null)), 120000);
     const chordS = Math.round((Date.now() - pressed) / 100) / 10;
     const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c && c.total && c.ready === c.total ? c : null; }), 240000);
@@ -99,9 +96,9 @@ try {
     // How many came served is noted once each part's fetch is counted, a moment after its voice is in use: wait for it.
     const choir = (await until(() => ev((w) => { const c = window.__nswpTest.state.choir; return c?.servedOf?.[w] === c?.singers?.total ? c : null; }, WORK), 10000)) ?? (await ev(() => window.__nswpTest.state.choir));
     const partBytes = Object.values(JSON.parse(readFileSync(join(DIST, "music", WORK, "parts.json"), "utf8")).parts ?? {}).map((p) => p.bytes).filter(Number.isFinite);
-    results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, organAfterPressS: organ ? organS : null, firstChordAfterPressS: chord ? chordS : null, everyPartAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, singers: choir?.singers, players: choir?.players, servedOf: choir?.servedOf, playersOf: choir?.playersOf };
+    results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, firstChordAfterPressS: chord ? chordS : null, everyPartAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, singers: choir?.singers, players: choir?.players, servedOf: choir?.servedOf };
     check(`${at}: the work heard first is ${WORK}`, choir?.work === WORK, choir);
-    check(`${at}: every singer's own part, twelve of twelve, and the organ's`, !!all && all.singers.total === 12 && all.singers.ready === 12 && all.players.total === 1 && all.players.ready === 1, choir);
+    check(`${at}: every singer's own part, twelve of twelve, and no player on the stage (the choir alone)`, !!all && all.singers.total === 12 && all.singers.ready === 12 && all.players.total === 0, choir);
     check(`${at}: all twelve came from the hall, made`, choir?.servedOf?.[WORK] === 12, choir);
     check(`${at}: the first whole chord (a part of every section) after the press: under 20 s`, !!chord && chordS < 20, { chordS, choir });
     // The music engine never loaded: nothing under music/kit/ asked for.
@@ -109,7 +106,7 @@ try {
     const parts = asked.filter((a) => a.path.startsWith(`/music/${WORK}/parts/`)).map((a) => a.path.slice(`/music/${WORK}/parts/`.length));
     results[`${at}: parts fetched, in order`] = parts;
     check(`${at}: the music engine is never loaded: nothing under music/kit/ asked for`, engine.length === 0, engine.map((a) => a.path));
-    check(`${at}: thirteen parts fetched from the hall: the organ's, then the twelve singers'`, new Set(parts).size === 13 && /^organ/.test(parts[0] ?? ""), parts);
+    check(`${at}: twelve parts fetched from the hall, the singers'`, new Set(parts).size === 12, parts);
     check(`${at}: no page errors, and no shader or WebGL line`, errors.length === 0, errors);
     await ctx.close();
   }

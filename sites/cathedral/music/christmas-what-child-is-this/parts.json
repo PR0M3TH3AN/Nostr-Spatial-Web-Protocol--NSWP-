@@ -14,37 +14,6 @@
   "kit": "0.139.0",
   "parts": [
     {
-      "singer": "organ",
-      "section": "organ",
-      "kind": "instrument",
-      "file": "parts/organ.webm",
-      "bytes": 692960,
-      "sha256": "c8d0acd090c1959c6982bb6644a633243ca5775f6525e1522095a9ff663d5937",
-      "seconds": 111,
-      "pieces": [
-        {
-          "bytes": 64088,
-          "sha256": "afefd724b501ceb031c00c4176d0e58850bad0ad5e806c80e6ee0ab8eada279d"
-        },
-        {
-          "bytes": 63625,
-          "sha256": "468ff155ca3106eb97f0ae9ea691b3d5587e587e13e44de6304c73161ece6edb"
-        },
-        {
-          "bytes": 127094,
-          "sha256": "aeb6c3da9896f255b8194a56acc86228c30275e42f9d0d112942f47731eb2ac9"
-        },
-        {
-          "bytes": 254481,
-          "sha256": "5432ded9ec9b32ae0b34e283ec0b00edcc1a3256708863072ba3ef36fca88b75"
-        },
-        {
-          "bytes": 183672,
-          "sha256": "1ffc14b73948dfbbfe088103404611da19a5085ff06cf59d1c15b7f655c5ea63"
-        }
-      ]
-    },
-    {
       "singer": "S1",
       "section": "S",
       "file": "parts/S1.webm",

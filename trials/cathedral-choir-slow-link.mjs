@@ -100,7 +100,7 @@ try {
   // A real tap on the floor ahead: the browser lets sound start, and the hall's own music with it.
   const tapped = Date.now();
   await page.touchscreen.tap(195, 600);
-  // The singers' own (a work's players, the carols' organ, are counted apart: `singers`, `players`).
+  // The singers' own (a work's players, where it has any, are counted apart: `singers`, `players`).
   const chord = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return (c?.singers?.ready ?? c?.ready) >= 4 ? c : null; }), 120000);
   const chordS = Math.round((Date.now() - tapped) / 100) / 10;
   const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; const n = c?.singers?.total ?? c?.total; return c && n && c.served === n && (!c.players || c.players.ready === c.players.total) ? c : null; }), 240000);

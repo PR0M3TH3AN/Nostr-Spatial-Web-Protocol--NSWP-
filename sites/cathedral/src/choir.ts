@@ -6,19 +6,18 @@
  * chooses, and says when each work begins, so everyone in the hall hears the same bar; alone, or with no room, the
  * visitor is their own host and it plays as before.
  *
- * A work's players sit before the choir as the kit lays an orchestra out, its organ (the carols') at the console on the
- * audience's left. Each performer's own part is served made from the hall's own files
- * (`music/<work>/parts/`, made once by `nswp music make`), the players' first, then the nearest singers', so the music
- * engine isn't loaded at all; until a singer's part comes, it sings with the kit's stand-in voice (a player waits for
- * its own). Where the hall served none, they are made on this device (makeParts, the archive's engine from the hall's
- * own `music/kit/`). Either way a part is kept in this browser, so a second visit begins with
- * every voice its own.
+ * Each singer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
+ * make`, pinned in pieces so it plays from its opening while the rest comes), the nearest singers' first, so the music
+ * engine isn't loaded at all; until a part comes, its singer sings with the kit's stand-in voice. Where the hall served
+ * none, they are made on this device (makeSingerParts, the archive's engine from the hall's own `music/kit/`). Either
+ * way a part is kept in this browser, so a second visit begins with every voice its own. The choir alone for now: a
+ * work's organ waits, off the stage, until the kit makes it heard beside the choir.
  *
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
 import * as THREE from "three";
 import { parsePerformance, type Performance } from "@nswp/core";
-import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
+import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
@@ -63,11 +62,6 @@ export const CATHEDRAL_STAGE: StageLayout = {
   ],
   conductor: { x: 0, z: 6.95 },
   audience: { x: 0, z: 30, depth: 22 },
-  // The organ's console on the audience's left of the orchestra's ground (the hall's x -6.5, z -21.05), its bench just
-  // inside the stage's edge, facing across the stage and turned toward the choir, so the organist's hands are seen from
-  // the nave and its pipes hide no soprano from the wall's seats (trials/front-row.mjs). Keyed by the carols' organ
-  // part's id.
-  players: { organ: { x: -6.5, z: 3.3, facing: (2 * Math.PI) / 3 } },
   acoustics: { reverbSeconds: 5, wet: 0.33, heardTo: 80 },
 };
 
@@ -81,7 +75,7 @@ export interface HallChoir {
   update(dt: number, at: THREE.Vector3, forward: THREE.Vector3, immersive: boolean): void;
   /** What its sign says now: the voices and where the work comes from. */
   words(): { heading: string; text: string };
-  readonly progress: MakePartsProgress | null;
+  readonly progress: MakeProgress | null;
 }
 
 /** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
@@ -90,7 +84,10 @@ async function theWork(work: string): Promise<Performance | null> {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
-    return read.ok ? read.value : null;
+    if (!read.ok) return null;
+    // The choir alone for now: a work's organ stays silent, and off the stage, until the kit makes it heard beside the
+    // choir (as made, 36 dB under it) and fetches it without holding up the singers. Each singer's part is unchanged.
+    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument") };
   } catch {
     return null;
   }
@@ -103,7 +100,6 @@ async function theWork(work: string): Promise<Performance | null> {
  */
 export async function openChoir(kit: {
   scene: THREE.Scene;
-  alloy(options?: { gloss?: number; sheen?: number }): THREE.Material;
   audio: { context: BaseAudioContext; music: AudioNode };
   holdMusicBack(reason: string): () => void;
   note(key: string, value: unknown): void;
@@ -119,7 +115,7 @@ export async function openChoir(kit: {
   // One choir a work, all on the same marks; one sings at a time.
   const choirs = new Map<string, Choir>();
   for (const [w, perf] of works) {
-    const choir = new Choir(perf, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy() });
+    const choir = new Choir(perf, CATHEDRAL_STAGE, { captions: true });
     choir.group.position.set(0, 0, front);
     choir.group.name = "cathedral-choir";
     choir.group.visible = choirs.size === 0;
@@ -127,11 +123,9 @@ export async function openChoir(kit: {
     choirs.set(w, choir);
   }
   const first = [...choirs.values()][0]!;
-  let progress: MakePartsProgress | null = null;
+  let progress: MakeProgress | null = null;
   // How many of each work's parts came served made: none of them made on this device where the hall serves them all.
   const served: Record<string, number> = {};
-  // And of its players' parts, how many are had, of how many.
-  const playersOf: Record<string, { made: number; total: number }> = {};
   // The singers' own parts, served made (or made, or read back) on this device. Where none can be had (the engine's
   // files not served, or the page's rules refusing it), every voice stays the stand-in, and the sign says so.
   let made: "making" | "made" | "cannot" = "making";
@@ -194,13 +188,12 @@ export async function openChoir(kit: {
         toMake.delete(w);
         const choir = choirs.get(w)!;
         const work = w;
-        await makeParts(
-          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, instruments: choir.players, distance: (id) => choir.distanceTo(id, visitorAt) },
-          (performer, samples, rate) => void choir.useSamples(performer, samples, rate),
+        await makeSingerParts(
+          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
+          (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
           (p) => {
             progress = p;
             served[work] = p.fromWorld;
-            playersOf[work] = { ...p.players };
           },
         );
       }
@@ -253,7 +246,6 @@ export async function openChoir(kit: {
         served: progress?.fromWorld ?? 0,
         // Of each work, how many parts came served made.
         servedOf: { ...served },
-        playersOf: { ...playersOf },
         hosting: jukebox.hosting,
         inRoom: !!channel,
         now: b.now?.work ?? null,
