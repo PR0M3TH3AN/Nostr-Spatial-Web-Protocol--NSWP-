@@ -15,8 +15,20 @@
  * `_chimeraModule`, `choirParts`) are its own names at the hash in provenance.json.
  */
 import { compress, expand, keep, keptBytes, recall, type Kept } from "./music-keep.js";
-import { fetchServedParts } from "./music-served.js";
+import { fetchServedParts, type OnPartSamples } from "./music-served.js";
 import { makeInstrumentParts } from "./music-make-instruments.js";
+import { heldFromKept, holdMade, SamplesPart, type HeldPart, type PartTaker } from "./music-windows.js";
+
+/**
+ * A part made on this device, handed to a player: at once as made (heard as soon as it is), then held small in its place
+ * (`holdMade`: Opus where this browser encodes it, else 16-bit at its own rate), and what to keep of it returned.
+ */
+async function handMade(to: PartTaker, id: string, samples: Float32Array, rate: number): Promise<Kept> {
+  to.usePart(id, new SamplesPart(samples, rate));
+  const { held, kept } = await holdMade(samples, rate);
+  to.usePart(id, held);
+  return kept;
+}
 
 /** Where the library and its engine are served in the world, and where a work's files are. */
 export interface MakeFrom {
@@ -70,8 +82,9 @@ interface Library {
 }
 
 /**
- * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready (a part
- * the world pins in pieces first as its opening so far, `early`, then whole: `Choir.useSamples` takes each). Resolves
+ * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready: a player
+ * (pass the `Choir` itself: its `usePart`), which holds each small and decodes it a window at a time; or a function, given
+ * samples (a part the world pins in pieces first as its opening so far, `early`, then whole). Resolves
  * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
  * has to be made here and the library cannot be had, or a singer fails to be made. `o.onOpenings`: called once, when
  * the first round of served parts has each handed on its opening (or failed), or at once where none are fetched
@@ -79,7 +92,7 @@ interface Library {
  */
 export async function makeSingerParts(
   from: MakeFrom,
-  onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
+  onPart: PartTaker | OnPartSamples,
   onProgress: (p: MakeProgress) => void = () => {},
   o: { onOpenings?: () => void; beforeMaking?: () => Promise<void> } = {},
 ): Promise<void> {
@@ -131,8 +144,10 @@ export async function makeSingerParts(
       todo.push(one);
       continue;
     }
-    const { samples, rate } = await expand(kept);
-    onPart(one.s.id, samples, rate);
+    if (typeof onPart === "function") {
+      const { samples, rate } = await expand(kept);
+      onPart(one.s.id, samples, rate);
+    } else onPart.usePart(one.s.id, heldFromKept(kept));
     Object.assign(state, { made: state.made + 1, fromKept: state.fromKept + 1, keptBytes: state.keptBytes + keptBytes(kept), codec: kept.codec });
     tell();
   }
@@ -153,10 +168,18 @@ export async function makeSingerParts(
         }
         return { msg };
       });
-      onPart(s.id, res.samples, res.rate);
-      state.made++;
-      tell();
-      const kept = await compress(res.samples, res.rate);
+      let kept: Kept;
+      if (typeof onPart === "function") {
+        onPart(s.id, res.samples, res.rate);
+        state.made++;
+        tell();
+        kept = await compress(res.samples, res.rate);
+      } else {
+        const made = handMade(onPart, s.id, res.samples, res.rate);
+        state.made++;
+        tell();
+        kept = await made;
+      }
       const ok = await keep(ctx.K.singer[s.id], kept);
       state.keptHere &&= ok;
       if (ok) state.keptBytes += keptBytes(kept);
@@ -184,7 +207,7 @@ export interface MakePartsProgress extends MakeProgress {
 
 /**
  * Every part of the work, its singers' (`makeSingerParts`) and its instruments', each handed to `onPart` by its
- * performer's id as it is ready (`Choir.useSamples`): fetched where the world serves it made, else read back from what
+ * performer's id as it is ready (pass the `Choir` itself, which holds each small; or a function, given samples): fetched where the world serves it made, else read back from what
  * this browser kept, else made here. The instruments' served parts are fetched once the singers' first round has its
  * openings (one voice of every section), so the first chord never waits on a player's file; an instrument made here
  * is made before any singer is (quick, and heard at once: the organ under a carol). An instrument part that can't be
@@ -192,22 +215,41 @@ export interface MakePartsProgress extends MakeProgress {
  */
 export async function makeParts(
   from: MakePartsFrom,
-  onPart: (performer: string, samples: Float32Array, rate: number, early?: boolean) => void,
+  onPart: PartTaker | OnPartSamples,
   onProgress: (p: MakePartsProgress) => void = () => {},
 ): Promise<void> {
   let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
   const had = new Set<string>();
-  const take = (id: string, samples: Float32Array, rate: number, early?: boolean) => {
-    if (had.has(id)) return;
-    // An opening so far is played, and the part is had only once it is whole.
-    if (early) return onPart(id, samples, rate, true);
+  const got = (id: string) => {
     had.add(id);
     players.made = had.size;
     players.total = Math.max(players.total, had.size);
-    onPart(id, samples, rate);
     tell();
+  };
+  // Each player's part, once: served (an opening so far is played, and the part is had only once it is whole), else made.
+  const take: PartTaker | OnPartSamples =
+    typeof onPart === "function"
+      ? (id: string, samples: Float32Array, rate: number, early?: boolean) => {
+          if (had.has(id)) return;
+          if (early) return onPart(id, samples, rate, true);
+          onPart(id, samples, rate);
+          got(id);
+        }
+      : {
+          usePart: (id: string, part: HeldPart) => {
+            if (had.has(id)) return false;
+            const ok = onPart.usePart(id, part);
+            if (part.whole) got(id);
+            return ok;
+          },
+        };
+  const made = (id: string, samples: Float32Array, rate: number) => {
+    if (had.has(id)) return;
+    got(id);
+    if (typeof onPart === "function") onPart(id, samples, rate);
+    else void handMade(onPart, id, samples, rate);
   };
   let failed: unknown = null;
   // The players' parts, begun once (never rejects: a failure is said after the singers).
@@ -220,7 +262,7 @@ export async function makeParts(
       const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
       if (!all) {
         try {
-          await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, take, { skip: had });
+          await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, made, { skip: had });
         } catch (e) {
           failed = e;
         }

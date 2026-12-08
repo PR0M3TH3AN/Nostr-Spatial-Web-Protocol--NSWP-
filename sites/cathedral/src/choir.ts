@@ -264,10 +264,14 @@ export async function openChoir(kit: {
           gone,
           makeSingerParts(
             { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-            (singer, samples, rate) => {
-              // A part for a choir let go is taken by nothing (and counted, for the note).
-              if (held()) choir.useSamples(singer, samples, rate);
-              else (letGoRecord.get(choir) ?? { refused: 0 }).refused++;
+            // The choir holds each part as it came and decodes it a window at a time (NSWP-18), never whole. A part for a
+            // choir let go is taken by nothing (and counted, for the note).
+            {
+              usePart: (singer, part) => {
+                if (held()) return choir.usePart(singer, part);
+                (letGoRecord.get(choir) ?? { refused: 0 }).refused++;
+                return false;
+              },
             },
             (p) => {
               if (!held()) return;

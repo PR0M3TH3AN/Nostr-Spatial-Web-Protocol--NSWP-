@@ -5,21 +5,25 @@
 //   B. Ben asks for the next piece from the menu's tab: both boards say it is next, asked by Ben.
 //   C. Ada asks for it too: they share its place, both names by it.
 //   D. The work ends and, after the hall's rest, the host begins what they asked for (a carol, What Child Is This?): both
-//      begin it at the same moment, and their asks are spent. Its first whole chord (a voice of each section their own)
-//      within seconds of its beginning, every one of its parts served made by the hall, and nothing of the music engine
-//      (music/kit/) asked for: never made on the device.
+//      begin it at the same moment, and their asks are spent. Its first whole chord heard (each of its twelve voices
+//      their own, sounding) within seconds of its beginning, every one of its parts served made by the hall, and nothing
+//      of the music engine (music/kit/) asked for: never made on the device. Heard: when each part's sound begins, as
+//      the page's own audio is told to start it (every source of a few seconds or more, a part whole or a window of it,
+//      the moment it is to sound by the wall clock), so it reads the same for parts held whole and parts held as they
+//      came; and, apart, when the page says a voice of each section has its own part held.
 //   E. No page errors.
 //
 // Sealed: no name resolves; the hall's build is answered, and the stand-in relay; nothing else is reached.
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-jukebox.mjs
+//   DIST=<another build of the hall> npm run trial -- trials/cathedral-jukebox.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = "https://192.168.77.9";
-const DIST = join(NSWP, "sites", "cathedral", "dist");
+const DIST = process.env.DIST || join(NSWP, "sites", "cathedral", "dist");
 const WORK = "christmas-what-child-is-this";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".ktx2": "image/ktx2", ".bin": "application/octet-stream", ".webm": "audio/webm", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scripts/build-sites.mjs cathedral");
@@ -70,6 +74,20 @@ const visitor = async (name, way) => {
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+  });
+  // When each long sound is to begin, by the wall clock: a choir's part (whole, or a window of it), not a cue.
+  await ctx.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.__heard = [];
+    AudioBufferSourceNode.prototype.start = function (when, ...rest) {
+      try {
+        const b = this.buffer;
+        if (b && b.duration >= 4) window.__heard.push(Date.now() + Math.max(0, (when ?? 0) - this.context.currentTime) * 1000);
+      } catch {
+        /* measured or not, it plays */
+      }
+      return start.call(this, when, ...rest);
+    };
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -141,13 +159,26 @@ try {
   }, 300000);
   results["D: the asked-for work begun"] = again;
   check("D: after the end and the rest, what they asked for begins for both at the same moment (within 0.4 s)", !!again && again[0].work === WORK && Math.abs(again[0].startedWall - again[1].startedWall) < 400, again);
-  // Its first whole chord: how long after it began each visitor had a voice of each section their own.
+  // Its first whole chord heard: when each of its twelve parts begins to sound, after the work began (its start on the
+  // wall clock, the same for both), the first voice, four, and all twelve (so a voice of every section).
+  const heard = await Promise.all(both.map(async (v, k) => {
+    const since = again?.[k]?.startedWall ?? Date.now();
+    const at = await v.until(async () => {
+      const h = await v.ev((s) => window.__heard.filter((t) => t >= s - 250), since);
+      return h.length >= 12 ? h.sort((a, b) => a - b) : null;
+    }, 15000);
+    const s = (i) => (at ? Math.round((at[i] - since) / 10) / 100 : null);
+    return { "first voice": s(0), "four voices": s(3), "all twelve": s(11) };
+  }));
+  results["D: the carol heard, seconds after its beginning (Ada, Ben)"] = heard;
+  check("D: the carol's first whole chord heard, all twelve voices their own, within 10 s of its beginning, on both", heard.every((h) => h["all twelve"] !== null && h["all twelve"] < 10), heard);
+  // Apart: how long after it began the page said a voice of each section had its own part held (not yet heard).
   const chord = await Promise.all(both.map(async (v) => {
     const got = await v.until(async () => ((await v.choir())?.work === WORK && (await v.choir()).singers?.ready >= 4 ? await v.choir() : null), 15000);
     return got ? { seconds: Math.round((Date.now() - got.startedWall) / 100) / 10, ready: got.ready, total: got.total, servedOf: got.servedOf } : null;
   }));
-  results["D: the carol's first whole chord, after its beginning"] = chord;
-  check("D: the carol's first whole chord their own within 10 s of its beginning, on both", chord.every((c) => c && c.seconds < 10), chord);
+  results["D: a voice of each section's own part held, as the page says, seen after its beginning"] = chord;
+  check("D: a voice of each section's own part held within 10 s of its beginning, on both", chord.every((c) => c && c.seconds < 10), chord);
   const servedAll = await Promise.all(both.map((v) => v.until(async () => {
     const c = await v.choir();
     return c?.servedOf?.[WORK] === 12 ? c.servedOf : null;

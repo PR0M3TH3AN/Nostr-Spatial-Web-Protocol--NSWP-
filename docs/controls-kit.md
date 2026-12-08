@@ -1924,8 +1924,9 @@ close. Say it in world.json, and the kit hears the place through it:
   A world that names no music serves none of it. The engine is
   WebAssembly, so the world needs `"webassembly": true` too, or the
   browser refuses it and only the stand-in voices sing. Then
-  `makeSingerParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "/music/<work>/" }, onPart)`
-  from `nswp-sdk/music` makes each singer's part on the visitor's device.
+  `makeSingerParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "/music/<work>/" }, choir)`
+  from `nswp-sdk/music` makes each singer's part on the visitor's device
+  and hands it to the choir.
   That takes a device minutes, so serve the parts made:
   `nswp music make <work> --world <the world's folder>` makes each once on
   your machine (headless Chrome, as `npm run preview`; about four minutes
@@ -1936,9 +1937,15 @@ close. Say it in world.json, and the kit hears the place through it:
   `distance: (id) => choir.distanceTo(id, visitorAt)`: the first whole
   chord in seconds, and the engine not loaded at all. Each part plays
   from its opening while the rest comes, each piece checked against its
-  pin before it is heard; `onPart` is then called again for it, longer
-  (its fourth argument, `early`, true until it is whole), and
-  `Choir.useSamples` carries on from the same sample. Parts made before
+  pin before it is heard. The choir holds each part as it came (about
+  2.4 MB for six minutes) and decodes it a window of five seconds at a
+  time as it is due, each meeting the next at one sample, so a work of
+  any length holds a few windows decoded, never the whole part; give it
+  `choir` (its `usePart`), not a function of samples, which holds each
+  part whole (`Choir.useSamples`, for samples of a world's own).
+  `choir.forget()` lets every part go and keeps the figures;
+  `dispose()` does too, and a disposed choir holds no part handed on
+  later (a fetch still on its way). Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
   when `nswp music check` says the work or the engine changed. With a
   band, `makeParts` fetches the players' parts once the singers' first
