@@ -9,8 +9,10 @@
 // in is written down: one of each section first.
 //
 // Each visitor's link: every file the page asks of the hall comes after the link's latency, behind the bytes already
-// on their way, at the link's speed. LINKS=<way>:<Mbit/s>:<ms>,… (left out: desk:50:20 and phone:9:150, a phone on
-// 4G; LINKS=phone:1.6:150 is Lighthouse's slow phone, to measure). FIRST=<work> names the work heard first.
+// on their way, at the link's speed, handed over whole: a part pinned in pieces can't play early here, so its times
+// are each file whole (trials/cathedral-choir-slow-link.mjs streams, for the first chord as it really comes).
+// LINKS=<way>:<Mbit/s>:<ms>,… (left out: desk:50:20 and phone:9:150, a phone on 4G; LINKS=phone:1.6:150 is
+// Lighthouse's slow phone, to measure). FIRST=<work> names the work heard first.
 //
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
 //
