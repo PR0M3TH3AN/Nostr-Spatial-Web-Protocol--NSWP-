@@ -127,6 +127,8 @@ async function render(rate: number, seconds: number, fill: (ctx: OfflineAudioCon
 
 /** Every window whose decode failed, as "work part window: why" (the player lets it go, and asks again next look). */
 const failed: string[] = [];
+/** Every window that decoded shorter than its own stretch and the pre-roll before it, as "work part rate window: samples of samples". */
+const short: string[] = [];
 let naming = "";
 
 /** The kit's player on a clock of the trial's own, looked at every half second from 0 to `seconds`. */
@@ -143,10 +145,19 @@ async function windowed(ctx: OfflineAudioContext, part: WebmPart, startAt: numbe
   let decoded = 0;
   const counting = { ...part, windows: part.windows, decode: (i: number, rate: number) => (
       decoded++,
-      part.decode(i, rate).catch((x: unknown) => {
-        failed.push(`${naming} ${i}: ${String(x)}`);
-        throw x;
-      })
+      part.decode(i, rate).then(
+        (d) => {
+          const w = part.windows[i]!;
+          const r = d.buffer.sampleRate;
+          const want = w.end === null ? 0 : Math.round((d.skip + w.end - w.start) * r);
+          if (d.buffer.length < want) short.push(`${naming} ${i}: ${d.buffer.length} of ${want}`);
+          return d;
+        },
+        (x: unknown) => {
+          failed.push(`${naming} ${i}: ${String(x)}`);
+          throw x;
+        },
+      )
     ), listen: part.listen.bind(part) } as unknown as WebmPart;
   await player.play(counting);
   for (now = 0; now < LEAD + seconds; now += 0.5) await player.look();
@@ -223,6 +234,7 @@ window.joins = async (o) => {
     const tm = compare(mid!.got, mid!.ref, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
     out[String(rate)] = {
       "windows whose decode failed": failed.splice(0),
+      "windows decoded short": short.splice(0),
       seconds: Math.round(seconds * 1000) / 1000,
       joins: joins.length,
       "every voice together": { anywhereDb: t.anywhereDb, atJoinsDb: t.atJoinsDb, awayDb: t.awayDb, gaps: t.gaps, worstAt: t.worstAt, shift: t.shift },

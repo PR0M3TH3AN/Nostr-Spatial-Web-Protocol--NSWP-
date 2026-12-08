@@ -122,6 +122,8 @@ const offLoud = louds.filter((p) => !(Math.abs(p["LUFS, whole"] - p["LUFS, a win
 check("D: each part's loudness a window at a time within 0.05 LU of the whole's", louds.length > 0 && !offLoud.length, offLoud.map((p) => `${p.browser} ${p.work} ${p.part}: ${p["LUFS, whole"]} / ${p["LUFS, a window at a time"]}`).slice(0, 8));
 const failedDecodes = Object.entries(seen).flatMap(([b, by]) => WORKS.flatMap((w) => Object.values(by[w] ?? {}).flatMap((r) => (r["windows whose decode failed"] ?? []).map((x) => `${b} ${x}`))));
 results["windows whose decode failed (asked again)"] = failedDecodes;
+const shortDecodes = Object.entries(seen).flatMap(([b, by]) => WORKS.flatMap((w) => Object.values(by[w] ?? {}).flatMap((r) => (r["windows decoded short"] ?? []).map((x) => `${b} ${x}`))));
+results["windows decoded short"] = shortDecodes;
 check("no page errors", Object.values(seen).every((b) => !b.errors?.length), Object.fromEntries(Object.entries(seen).map(([k, b]) => [k, b.errors])));
 
 // What each browser and rate came to: the worst part, and every voice together.
