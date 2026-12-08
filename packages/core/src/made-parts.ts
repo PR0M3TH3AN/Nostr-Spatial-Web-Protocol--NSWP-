@@ -61,8 +61,10 @@ export interface MadeParts {
   bitrate: number;
   /**
    * What they were made from: the SHA-256 of the work's render.json and data.json (as its fetched.json pins them), and
-   * of the music engine's provenance.json. `nswp music check` says when either has changed since: the parts are then
-   * stale, and are made again with `nswp music make`.
+   * in `engine` the SHA-256 of the pins of the files that make its parts and no others (its Chimera engine and the
+   * library's files that run it; with an orchestra, FluidSynth's and the soundfonts it names: `madeEngineOf` in the
+   * CLI). `nswp music check` says when any has changed since: the parts are then stale, and are made again with
+   * `nswp music make`.
    */
   from: { render: string; data: string; engine: string };
   /** The kit that made them. */
@@ -89,7 +91,7 @@ export function parseMadeParts(input: unknown): Result<MadeParts> {
   if (typeof bitrate !== "number" || !Number.isInteger(bitrate) || bitrate < MADE_PARTS_BITRATE.least || bitrate > MADE_PARTS_BITRATE.most) c.error("bitrate_invalid", "bitrate", `Its bit rate is a whole number of bits a second, ${MADE_PARTS_BITRATE.least} to ${MADE_PARTS_BITRATE.most}.`);
   const f = isPlainObject(input.from) ? input.from : {};
   const from = { render: String(f.render ?? ""), data: String(f.data ?? ""), engine: String(f.engine ?? "") };
-  if (!SHA.test(from.render) || !SHA.test(from.data) || !SHA.test(from.engine)) c.error("from_invalid", "from", "It says what it was made from: the SHA-256 of render.json, data.json and the engine's provenance.json.");
+  if (!SHA.test(from.render) || !SHA.test(from.data) || !SHA.test(from.engine)) c.error("from_invalid", "from", "It says what it was made from: the SHA-256 of render.json, data.json and the engine files that make it.");
   const kit = typeof input.kit === "string" ? input.kit : "";
   const partsIn = Array.isArray(input.parts) ? input.parts : [];
   if (!partsIn.length) c.error("parts_missing", "parts", "It lists at least one part.");
