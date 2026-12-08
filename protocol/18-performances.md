@@ -205,7 +205,7 @@ And one call, `music.next`: begin the next work that is ready.
 ### A jukebox
 
 A programme whose order is asked for: everyone in a room hears the same work at the same moment, the next one somebody
-there asked for, or, when nobody has, the one played longest ago. Its words travel on the room's own channel
+there asked for, or, when nobody has, the one played longest ago (of those ready). Its words travel on the room's own channel
 ([NSWP-06](06-rooms.md), `juke:here:` and `juke:now:`).
 
 - **Who may ask:** anyone in the room, wherever they stand in the world and whether or not they have signed in. One ask
@@ -215,7 +215,12 @@ there asked for, or, when nobody has, the one played longest ago. Its words trav
 - **Who chooses:** the member who has been in the room longest, and on their leaving the next. A visitor just come
   into a room listens for 3 seconds first; alone, they are their own host. Only the host begins a work: it says which,
   and when, 1.5 s ahead, and each device begins it then; anyone coming in later joins it where it has got to.
-- **What is shown:** what plays and the next few on a board by the stage, sized for the distance it is read from
+- **What is shown:** what plays and the next few on a board by the stage: first what was asked for, with who asked,
+  then what the music would choose if nobody asks (its own rule run on: never played first, then the one played
+  longest ago), each said to be the music's own choice; never what plays. The host's word carries both, the asks
+  first, so a newcomer shows what the host would choose. A kit that knows only asks reads the same word: while
+  nobody asks, it shows the music's choices as next without saying whose they are; with an ask, only the asks. The board is drawn only as tall as its lines, from where the
+  world puts its foot, upward: no empty panel over what is behind it. It is sized for the distance it is read from
   (`readFrom`: its smallest words then look as tall as a menu row's on a desk's screen, 13 px of 720, at the kit's
   70°; larger on an upright phone, about half on one held on its side), a long title wrapped between words and made
   smaller before it is ever cut, and then only after a whole word; the whole queue, and who asked, in the menu
@@ -345,9 +350,11 @@ In the kit, a piece at a time:
    Docent's own floor read where it sits). Its trial, `trials/played.mjs`, a band from the Doxology's lines (two
    violins, a viola, a cello, a double bass and an oboe), played, with pictures from the nave and close;
 12. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
-   rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
+   rules `jukeboxHost`, `jukeboxQueue`, `jukeboxPick` and `jukeboxChoices`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
    room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's
-   tab (`jukeboxMenu`). Its trial, `trials/jukebox.mjs`, puts two and then three visitors in one room.
+   tab (`jukeboxMenu`). Its trial, `trials/jukebox.mjs`, puts two and then three visitors in one room; and
+   `trials/cathedral-board.mjs` looks at the Cathedral's board from three pews, at a desk and on a phone, with an ask
+   and without.
 
 The skills that use it are in the category `perform`: `sing-a-part`, `play-a-part`, `conduct`, `host-a-programme`.
 
