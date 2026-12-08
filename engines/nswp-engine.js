@@ -6172,106 +6172,187 @@ var NSWP = (() => {
     return { relays: [...own2, ...added], own: own2.length, added };
   }
   var RELAY_ANSWER_MS = 1500;
-  async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
-    const byId = /* @__PURE__ */ new Map();
-    const status = {};
-    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+  var RELAY_KEEP_MS = 3e4;
+  var RELAY_SUBS_PER_SOCKET = 8;
+  var conns = /* @__PURE__ */ new Map();
+  var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
+  var relayCounts = { opened: 0, shared: 0 };
+  function endConn(c, status) {
+    if (c.ended)
+      return;
+    c.ended = true;
+    clearTimeout(c.idle);
+    const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
+    if (list.length)
+      conns.set(c.url, list);
+    else
+      conns.delete(c.url);
+    c.ws.onopen = c.ws.onerror = c.ws.onclose = c.ws.onmessage = null;
+    try {
+      c.ws.close();
+    } catch {
+    }
+    const users = [...c.users];
+    c.users.clear();
+    for (const u of users)
+      u.ended(status);
+  }
+  function joinRelay(url, user) {
+    let c = conns.get(url)?.find((x) => !x.ended && x.users.size < RELAY_SUBS_PER_SOCKET);
+    if (c)
+      relayCounts.shared++;
+    else {
       let ws;
-      const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
-      const done = (s) => {
-        if (status[url])
-          return;
-        status[url] = s;
-        clearTimeout(timer);
-        try {
-          if (ws.readyState === WebSocket.OPEN)
-            ws.send(JSON.stringify(["CLOSE", subId]));
-          ws.close();
-        } catch {
-        }
-        if (ws)
-          ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
-        resolve();
-      };
-      let timer = setTimeout(() => done("timeout"), timeoutMs);
-      const started = Date.now();
       try {
         ws = new WebSocket(url);
       } catch (e) {
-        done(`error: ${e instanceof Error ? e.message : String(e)}`);
-        return;
+        return `error: ${e instanceof Error ? e.message : String(e)}`;
       }
+      relayCounts.opened++;
+      const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0 };
+      c = made;
+      conns.set(url, [...conns.get(url) ?? [], made]);
       ws.onopen = () => {
-        if (status[url])
-          return;
-        ws.send(JSON.stringify(["REQ", subId, filter]));
-        const left = timeoutMs - (Date.now() - started);
-        const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-        if (left < fair) {
-          clearTimeout(timer);
-          timer = setTimeout(() => done("timeout"), fair);
-        }
+        made.open = true;
+        for (const u of [...made.users])
+          u.opened();
       };
-      ws.onerror = () => done("error: connection failed");
-      ws.onclose = () => done("closed");
+      ws.onerror = () => endConn(made, "error: connection failed");
+      ws.onclose = () => endConn(made, "closed");
       ws.onmessage = (msg) => {
+        made.heard++;
         let data;
         try {
           data = JSON.parse(String(msg.data));
         } catch {
           return;
         }
-        if (!Array.isArray(data) || data[1] !== subId)
+        if (!Array.isArray(data))
           return;
-        if (data[0] === "EVENT" && verifyEvent(data[2])) {
-          const fresh = !byId.has(data[2].id);
-          byId.set(data[2].id, data[2]);
-          if (fresh && o.onEvent) {
-            try {
-              o.onEvent(data[2]);
-            } catch {
-            }
-          }
-        } else if (data[0] === "EOSE")
-          done("eose");
-        else if (data[0] === "CLOSED")
-          done(`closed: ${String(data[2] ?? "")}`);
+        for (const u of [...made.users])
+          u.heard(data);
       };
+    }
+    clearTimeout(c.idle);
+    c.idle = void 0;
+    c.users.add(user);
+    return c;
+  }
+  function leaveRelay(c, user) {
+    if (!c.users.delete(user) || c.users.size || c.ended)
+      return;
+    const keep6 = keepMs();
+    if (!keep6)
+      endConn(c, "closed");
+    else
+      c.idle = setTimeout(() => endConn(c, "closed"), keep6);
+  }
+  async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
+    const byId = /* @__PURE__ */ new Map();
+    const status = {};
+    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+      const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+      let conn = null;
+      let asked2 = false;
+      const joinedAt = Date.now();
+      let heardBefore = 0;
+      const done = (s) => {
+        if (status[url])
+          return;
+        status[url] = s;
+        clearTimeout(timer);
+        const c = conn;
+        if (c && !c.ended) {
+          try {
+            if (asked2 && c.open)
+              c.ws.send(JSON.stringify(["CLOSE", subId]));
+          } catch {
+          }
+          if (s === "timeout" && c.heard === heardBefore)
+            endConn(c, "closed");
+          else
+            leaveRelay(c, user);
+        }
+        resolve();
+      };
+      let timer = setTimeout(() => done("timeout"), timeoutMs);
+      const user = {
+        opened() {
+          if (status[url] || asked2 || !conn)
+            return;
+          asked2 = true;
+          conn.ws.send(JSON.stringify(["REQ", subId, filter]));
+          const left = timeoutMs - (Date.now() - joinedAt);
+          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+          if (left < fair) {
+            clearTimeout(timer);
+            timer = setTimeout(() => done("timeout"), fair);
+          }
+        },
+        heard(data) {
+          if (data[1] !== subId)
+            return;
+          if (data[0] === "EVENT" && verifyEvent(data[2])) {
+            const fresh = !byId.has(data[2].id);
+            byId.set(data[2].id, data[2]);
+            if (fresh && o.onEvent) {
+              try {
+                o.onEvent(data[2]);
+              } catch {
+              }
+            }
+          } else if (data[0] === "EOSE")
+            done("eose");
+          else if (data[0] === "CLOSED")
+            done(`closed: ${String(data[2] ?? "")}`);
+        },
+        ended: (s) => done(s)
+      };
+      const joined = joinRelay(url, user);
+      if (typeof joined === "string")
+        return done(joined);
+      conn = joined;
+      heardBefore = joined.heard;
+      if (joined.open)
+        user.opened();
     })));
     return { events: [...byId.values()], relays: status };
   }
   async function publishEvent(relays, event, timeoutMs = 6e3) {
     const status = {};
     await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
-      let ws;
+      let conn = null;
+      let sent = false;
       const done = (s) => {
         if (status[url])
           return;
         status[url] = s;
         clearTimeout(timer);
-        try {
-          ws.close();
-        } catch {
-        }
+        if (conn && !conn.ended)
+          leaveRelay(conn, user);
         resolve();
       };
       const timer = setTimeout(() => done("timeout"), timeoutMs);
-      try {
-        ws = new WebSocket(url);
-      } catch (e) {
-        done(`error: ${e instanceof Error ? e.message : String(e)}`);
-        return;
-      }
-      ws.onopen = () => ws.send(JSON.stringify(["EVENT", event]));
-      ws.onerror = () => done("error: connection failed");
-      ws.onmessage = (msg) => {
-        try {
-          const data = JSON.parse(String(msg.data));
-          if (Array.isArray(data) && data[0] === "OK" && data[1] === event.id)
+      const user = {
+        opened() {
+          if (status[url] || sent || !conn)
+            return;
+          sent = true;
+          conn.ws.send(JSON.stringify(["EVENT", event]));
+        },
+        heard(data) {
+          if (data[0] === "OK" && data[1] === event.id)
             done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
-        } catch {
-        }
+        },
+        // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
+        ended: (s) => void (s.startsWith("error") && done(s))
       };
+      const joined = joinRelay(url, user);
+      if (typeof joined === "string")
+        return done(joined);
+      conn = joined;
+      if (joined.open)
+        user.opened();
     })));
     return { relays: status };
   }
