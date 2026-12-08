@@ -73,18 +73,23 @@ interface Library {
  * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready (a part
  * the world pins in pieces first as its opening so far, `early`, then whole: `Choir.useSamples` takes each). Resolves
  * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
- * has to be made here and the library cannot be had, or a singer fails to be made.
+ * has to be made here and the library cannot be had, or a singer fails to be made. `o.onOpenings`: called once, when
+ * the first round of served parts has each handed on its opening (or failed), or at once where none are fetched
+ * (`fetchServedParts`). `o.beforeMaking`: awaited before any singer is made on this device.
  */
 export async function makeSingerParts(
   from: MakeFrom,
   onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
   onProgress: (p: MakeProgress) => void = () => {},
+  o: { onOpenings?: () => void; beforeMaking?: () => Promise<void> } = {},
 ): Promise<void> {
   const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const tell = () => onProgress({ ...state });
   // The parts the world serves made, first: each as it comes, in place of its stand-in.
+  if (from.served === false) o.onOpenings?.();
   const served = from.served === false ? null : await fetchServedParts(from.workBase, onPart, {
     kind: "singer",
+    ...(o.onOpenings ? { onOpenings: o.onOpenings } : {}),
     ...(from.distance ? { distance: from.distance } : {}),
     onEach: (r) => {
       Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
@@ -93,6 +98,7 @@ export async function makeSingerParts(
   });
   const got = served?.got ?? new Set<string>();
   if (served?.listed && served.total > 0 && !served.failed.length && got.size === served.total) return;
+  await o.beforeMaking?.();
 
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, core, pool, store] = await Promise.all([
@@ -177,10 +183,12 @@ export interface MakePartsProgress extends MakeProgress {
 }
 
 /**
- * Every part of the work, its instruments' first (quick, and heard at once: the organ under a carol), then its
- * singers' (`makeSingerParts`), each handed to `onPart` by its performer's id as it is ready (`Choir.useSamples`):
- * fetched where the world serves it made, else read back from what this browser kept, else made here. An instrument
- * part that can't be had is said (rejected) only once the singers are done: they are never held up by it.
+ * Every part of the work, its singers' (`makeSingerParts`) and its instruments', each handed to `onPart` by its
+ * performer's id as it is ready (`Choir.useSamples`): fetched where the world serves it made, else read back from what
+ * this browser kept, else made here. The instruments' served parts are fetched once the singers' first round has its
+ * openings (one voice of every section), so the first chord never waits on a player's file; an instrument made here
+ * is made before any singer is (quick, and heard at once: the organ under a carol). An instrument part that can't be
+ * had is said (rejected) only once the singers are done: they are never held up by it.
  */
 export async function makeParts(
   from: MakePartsFrom,
@@ -202,23 +210,37 @@ export async function makeParts(
     tell();
   };
   let failed: unknown = null;
-  if (from.instruments === undefined || from.instruments.length) {
-    const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
-    if (served) players.total = Math.max(players.total, served.total);
-    const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
-    if (!all) {
-      try {
-        await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, take, { skip: had });
-      } catch (e) {
-        failed = e;
+  // The players' parts, begun once (never rejects: a failure is said after the singers).
+  let playing: Promise<void> | null = null;
+  const play = (): Promise<void> =>
+    (playing ??= (async () => {
+      if (from.instruments !== undefined && !from.instruments.length) return;
+      const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
+      if (served) players.total = Math.max(players.total, served.total);
+      const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
+      if (!all) {
+        try {
+          await makeInstrumentParts({ library: from.library, engineBase: from.engineBase, workBase: from.workBase }, take, { skip: had });
+        } catch (e) {
+          failed = e;
+        }
       }
-    }
-    tell();
+      tell();
+    })());
+  try {
+    await makeSingerParts(
+      from,
+      onPart,
+      (p) => {
+        singers = p;
+        tell();
+      },
+      { onOpenings: () => void play(), beforeMaking: play },
+    );
+  } finally {
+    // Its players' parts too, whether or not the singers' fetch began them.
+    await play();
   }
-  await makeSingerParts(from, onPart, (p) => {
-    singers = p;
-    tell();
-  });
   if (failed) throw failed;
 }
 
