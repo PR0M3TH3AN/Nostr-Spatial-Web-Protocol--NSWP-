@@ -4,7 +4,9 @@
   PR 209, where its own room fills the one menu through the words). Not an
   ask of the owner's.
 - **Who:** the NSWP builder.
-- **State:** built in the kit, 2026-11-24; not live. The word's name is
+- **State (2026-12-08):** live since kit 0.88.0 (NSWP 494), in BitPortal
+  with that kit (BitPortal 220, 224).
+  Earlier state: built in the kit, 2026-11-24; not live. The word's name is
   given (the orchestrator, the same day): `{ nswp: "menu", show: "<tab
   id>" }`, a word of its own and not a field on the summons. BitPortal's
   half is to vendor the kit: the kit's end of the port in its page honours

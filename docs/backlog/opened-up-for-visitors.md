@@ -6,7 +6,15 @@
   user turned microphone on, it should carry between worlds. Try to think about the user experience. Not just close it
   down to the most narrow possible option." Then, to the orchestrator's picks on every other row: "Take your picks".
 - **Who:** each piece below names its sessions. The orchestrator orders them and merges.
-- **State:** decided 2026-12-04. None built. The full list of what was narrowed, with file and line, and the table of
+- **State (2026-12-08):** building, many pieces live. Live: arriving in the room, seen, with Arrive unseen the
+  visitor's switch (NSWP 1203, kit 0.132.0); your look going with you (NSWP 1178, kit 0.130.0; BitPortal 374); door
+  pictures shown and strangers' sites checked unasked, up to 300 a visit (NSWP 1141, kit 0.128.0; BitPortal 357);
+  people in Cyberspace, step 1 (BitPortal 386, 388); on bitlogin.network, a site stays allowed, applications get the
+  profile and the take-back on every load (BitLogin release 92fc9f6, its PR 100, 2026-12-04), then the take-back
+  within seconds and what you bought goes with you (release f4b84d3, its PR 107, 2026-12-07); the lab pages' boxes
+  (nswp-agents 36). Merged in BitUnlock: a seller sees who bought (its PR 70). The table's own State column below is
+  as first written.
+  Earlier state: decided 2026-12-04. None built. The full list of what was narrowed, with file and line, and the table of
   what he decided, are in `docs/plans/narrowed-for-privacy.md`.
 
 ## The order

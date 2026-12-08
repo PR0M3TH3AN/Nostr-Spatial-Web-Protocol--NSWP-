@@ -8,7 +8,10 @@
   that came back: "yes lets build the local playground world".
 - **Who:** the agents session (`nswp-agents`), for the local world. The
   kit, BitPortal and BitLogin for the public one, not briefed.
-- **State:** the local world is **built** (D143, 2026-11-30; the agents
+- **State (2026-12-08):** live at playground.bitblocks.network since 2026-12-03 (nswp-agents PRs 4 and 5; signed with
+  the official key), and in the starter set with a door in the hub (BitPortal 333). Step 3, into the kit, is not
+  started.
+  Earlier state: the local world is **built** (D143, 2026-11-30; the agents
   session's `agents/playground` at 1e66786): four areas off a plaza, on
   this machine only (127.0.0.1:4370), outside every repository, nothing
   published, the kit untouched. The public one is not started.

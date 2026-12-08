@@ -13,7 +13,10 @@
   into a visitor's machine. But it lets a page compile code at runtime from bytes it fetched, beyond the files it
   shipped and the kit checks by hash. If something were ever injected, it would gain a fast engine that's hard to read.
   Most worlds don't need it. Godot (the Foundry), an agent's voice engine or a physics engine do.
-- **State:** built, 2026-12-03, not merged.
+- **State (2026-12-08):** live: the template's setting (template 190 and 191, merged 2026-12-03), and the kit's docs
+  and the plugin's skill in kit 0.119.0 (CHANGELOG). The Agent Playground sets it (nswp-agents PR 4). The Starter Home
+  doesn't.
+  Earlier state: built, 2026-12-03, not merged.
   - **The template:** template PR 190, which says which way the setting is in `npm run check` and refuses a value
     that isn't `true` or `false`. With the line absent, the build is byte-identical to before.
   - **The kit's docs and the plugin's skill:** the NSWP PR that goes with it (`docs/other-engines.md`,

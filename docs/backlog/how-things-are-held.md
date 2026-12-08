@@ -10,7 +10,11 @@
 - **Who:** the playground first (the agents session, its world format and
   its body), as seats were (`seats-and-solid-things`); then the kit and
   NSWP-17 by the names below. Not briefed to build.
-- **State:** **tried in the playground** (D150, 2026-11-30, on the owner's
+- **State (2026-12-08):** live in kits 0.105.0 and 0.106.0 (NSWP 761, 763, 765, 768, 770): a held thing in the
+  Docent's palm, by a said grip, carry and muzzle, and in a visitor's own hand in a headset with the artist's newer
+  hands. Left, the owner's: the dart blaster is signed again and published (2026-12-03); the other five starter items
+  are not.
+  Earlier state: **tried in the playground** (D150, 2026-11-30, on the owner's
   "Yes, try it"): the dart blaster, the mug and a box are held by their
   grips, with pictures sent to the owner. Not in the kit. **The 3D artist
   was asked for the hands the same day** (the owner, asked "Ask the 3D

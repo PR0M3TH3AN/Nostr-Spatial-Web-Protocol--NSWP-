@@ -5,7 +5,9 @@
   an option by the world and the items creator. Allow non-logged in users."
 - **Who:** the kit first (the NSWP builder), then our own items and
   reference worlds, the template and BitPortal by vendoring. Not briefed.
-- **State:** rewritten by `guest-accounts`: a guest account has a key and a
+- **State (2026-12-08):** live, in every kit since 0.93.0 (NSWP 588: a world's `"guest_items": false`, an item's
+  `["guests", "no"]`).
+  Earlier state: rewritten by `guest-accounts`: a guest account has a key and a
   bag, and holds what both the world (`"guest_items": false`) and the item's
   maker (`["guests", "no"]`) let it (protocol/17-items.md, "Guests"). Built
   2026-11-25, not merged; for kit 0.93.0.

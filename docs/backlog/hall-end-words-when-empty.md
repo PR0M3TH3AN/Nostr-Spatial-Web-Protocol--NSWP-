@@ -6,7 +6,9 @@
   stands at the hall's mouth under `HALL_WORDS.end`, "That's all for now", and over an empty hall that reads as
   nothing found before anyone has searched.
 - **Who:** the NSWP builder (the kit's `createDoorHall`); BitPortal uses it.
-- **State:** asked.
+- **State (2026-12-08):** live: the kit's `endWords` in kit 0.135.0 (NSWP 1228), and BitPortal's search hall says
+  "Search above" at its end arch until a search (BitPortal 390, 2026-12-05).
+  Earlier state: asked.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (`endWords`).
   **Built 2026-12-04, the kit's half:** `createDoorHall({ endWords })` (doors-come-to-be-seen PR 3). BitPortal passes its words.
 

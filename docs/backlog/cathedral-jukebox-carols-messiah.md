@@ -36,6 +36,17 @@
   agents session's reader fix lands; the carols' organ with the kit's organ (NSWP 1292): `makeParts` in place of
   `makeSingerParts`, `players: { organ: { x: -5.8, z: 3.3, facing: (2 * Math.PI) / 3 } }`, `furniture: kit.alloy()`,
   its parts made by `nswp music make` and served; the organ's level against the choir measured from mid-nave.
-- **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
+- **The follow-up (the worlds session, NSWP 1303):** the choir a riser up and the carols in pieces. The organ was
+  taken out again (the orchestrator, 2026-12-07): measured, it is about 36 dB under the choir from every pew, and the
+  kit's `makeParts` fetches it whole before any singer, about 3 s more to the first chord on 4G. It comes back in its
+  own PR once the kit fixes both (the builder). The Rose's part A3 decodes back 85 samples off its start (the limit is
+  48), twice: waiting on the agents session. Messiah Nos. 4 and 7: the kit carries their engines since NSWP 1301, and
+  they wait for the level fix too, as their band would be lost the same way.
+- **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
+  1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
+  only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
+  (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). Waiting: the
+  organ, Messiah Nos. 4 and 7 and the Rose, behind the kit's level and fetch-order fixes and the A3 fix.
+  Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.

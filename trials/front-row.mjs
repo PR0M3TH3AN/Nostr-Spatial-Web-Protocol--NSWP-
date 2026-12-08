@@ -14,9 +14,10 @@
 // z -24.35 in the hall, so the pews' rows (hall z 16 to -6) are 40.35 to 18.35 m out; each side's bench runs 1.5 to
 // 5.5 m from the middle, six seats; a seated visitor's eyes 1.25 m up.
 //
-//   To try a fix: RISE=<m> a riser's height (0.3); UP=<n> the choir that many risers higher (0); CONSOLE_X=<m> the
-//   console's place across (-5.8); RING=<m> the first ring's radius and CLEAR=<m> the band's clear line from the choir
-//   (ORCHESTRA).
+//   Left as it is, the choir's rows and the organ's console are the Cathedral's own (CATHEDRAL_STAGE in
+//   sites/cathedral/src/choir.ts). To try a fix instead: RISE=<m> a riser's height (0.3); UP=<n> the choir that many
+//   risers above the first two (0); CONSOLE_X=<m> the console's place across (-5.8); RING=<m> the first ring's radius
+//   and CLEAR=<m> the band's clear line from the choir (ORCHESTRA).
 //
 //   npm run build -w @nswp/core && npm run trial -- trials/front-row.mjs
 import { execFileSync } from "node:child_process";
@@ -39,13 +40,15 @@ const BAND = [
   ["bassi-divisi", "Bassi (divisi)", "cello", line("B")],
   ["oboe1", "Oboe I", "oboe", breathed(line("S"))],
   ["oboe2", "Oboe II", "oboe", breathed(line("A"))],
-  ["org", "Organ", "church-organ", line("B")],
+  ["organ", "Organ", "church-organ", line("B")],
 ];
 const performance = { ...hymn, parts: [...BAND.map(([id, label, sound, notes]) => ({ id, label, kind: "instrument", sound, performers: [{ id, notes, syllables: [] }] })), ...hymn.parts] };
 const num = (v) => (v === undefined ? undefined : Number(v));
-// The Cathedral's console (NSWP 1292): on the audience's left, turned across and toward the choir.
+// Nothing tried (no RISE, UP or CONSOLE_X): the Cathedral's own lines, its stage and console as sites/cathedral/src/choir.ts
+// says them. Else the trial's: the console on the audience's left, turned across and toward the choir (NSWP 1292).
+const cathedral = !process.env.RISE && !process.env.UP && !process.env.CONSOLE_X;
 const consoleX = num(process.env.CONSOLE_X) ?? -5.8;
-const players = { org: { x: consoleX, z: 3.3, facing: (2 * Math.PI) / 3 } };
+const players = cathedral ? {} : { organ: { x: consoleX, z: 3.3, facing: (2 * Math.PI) / 3 } };
 const up = num(process.env.UP) ?? 0;
 const rise = num(process.env.RISE) ?? 0.3;
 const orchestra = Object.fromEntries(Object.entries({ firstRing: num(process.env.RING), clearOfChoir: num(process.env.CLEAR) }).filter(([, v]) => v !== undefined));
@@ -69,7 +72,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const shots = join(SHOTS, "front-row");
 mkdirSync(shots, { recursive: true });
 
-const results = { tried: { rise, up, console: players.org, ...orchestra } };
+const results = { tried: cathedral ? { "the Cathedral's own lines": "sites/cathedral/src/choir.ts", ...orchestra } : { rise, up, console: players.organ, ...orchestra } };
 const fail = [];
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
@@ -104,7 +107,7 @@ try {
   });
   await page.goto(`${PAGE}/`);
   await page.waitForFunction(() => document.title === "ready", null, { timeout: 60000 });
-  const set = await page.evaluate((o) => window.frontRow.setUp(o), { performance, players, rise, up, orchestra });
+  const set = await page.evaluate((o) => window.frontRow.setUp(o), { performance, players, cathedral, rise, up, orchestra });
   results.players = Object.fromEntries(set.players.map((p) => [p.id, [p.x, p.z]]));
   results["the front row"] = set.front;
 

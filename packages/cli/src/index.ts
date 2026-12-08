@@ -17,6 +17,7 @@
  *   nswp music add <work> [--world <dir>] [--from <dir>] [--update]
  *   nswp music make <work> [--world <dir>] [--bitrate <kbit/s>] [--workers <n>] [--kit <dir>]
  *   nswp music make <work> --pieces [--world <dir>]
+ *   nswp music make <work> --repin [--world <dir>] [--kit <dir>]
  *   nswp music check <work> [--world <dir>]
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { checkItemFiles, fileLine } from "./item-files.js";
 import { musicAdd } from "./music-add.js";
-import { musicCheckAll, musicMake, musicPieces } from "./music-make.js";
+import { musicCheckAll, musicMake, musicPieces, musicRepin } from "./music-make.js";
 import {
   itemListsIssue,
   stockIssue,
@@ -849,6 +850,8 @@ async function main(): Promise<number> {
           ? await musicAdd(work, { world, ...(flag("from") ? { from: flag("from")! } : {}), update: has("update") })
           : arg === "check"
             ? musicCheckAll(work, world)
+            : arg === "make" && has("repin")
+              ? musicRepin(work, world, flag("kit"))
             : arg === "make" && has("pieces")
               ? musicPieces(work, { world })
               : arg === "make"
@@ -891,6 +894,9 @@ async function main(): Promise<number> {
                                                           WebM, pinned in parts.json, in pieces), so visitors fetch them instead
                                                           of waiting, and hear each from its opening while the rest comes
   nswp music make <work> --pieces [--world dir]          pin parts already made in pieces, from their files as they are
+  nswp music make <work> --repin [--world dir] [--kit dir]
+                                                          its made parts, as they are, pinned to the engine files that make
+                                                          them (only where those files made them, byte for byte)
   nswp music check <work> [--world dir]                  whether its files, and any made parts, still match their pins`);
   return cmd ? 1 : 0;
 }

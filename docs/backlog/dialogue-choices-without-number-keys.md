@@ -7,7 +7,10 @@
 - **Who:** the agents session (the playground's dialogue, `src/interact.ts`:
   "1–9", `Digit1` to `Digit9` and the number pad). The kit later, when
   the dialogue comes across; the keys are settled once, for both.
-- **State:** briefed 2026-12-03. Both ways, by the orchestrator's reading
+- **State (2026-12-08):** merged in nswp-agents (its PR 12, merged
+  2026-12-04): a line is chosen with the arrow keys or the wheel and F,
+  never a number. The kit's half waits until the dialogue comes across.
+  Earlier state: briefed 2026-12-03. Both ways, by the orchestrator's reading
   of "or both maybe": he can say otherwise.
 
 ## Wanted

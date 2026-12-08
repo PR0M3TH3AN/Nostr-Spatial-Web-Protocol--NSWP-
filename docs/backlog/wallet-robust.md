@@ -6,7 +6,12 @@
   BitLogin's panel over BitPortal's room, signed in, the wallet's screen
   saying "Your wallet couldn't be opened. Nothing was changed."
 - **Who:** the Bitlogin session. Briefed the same hour.
-- **State:** the first fault is mended and **live**, and the owner's wallet
+- **State (2026-12-08):** live: the mends below, each released on the owner's word, the refresh mend's last correction
+  (d3b2b37) included; and since, on bitlogin.network, restoring from the key at mints that pass the trial (BitLogin
+  68, 2026-11-26), the wallet's opening (BitLogin 80, 2026-12-03) and the wallet door's store opened again (BitLogin
+  81, 2026-12-04). BitPortal 231 (below) is live. Still not known: whether the cause found is what happened to his
+  wallet.
+  Earlier state: the first fault is mended and **live**, and the owner's wallet
   opened again ("I was able to load in the 20 sats again. =)"). Released
   on 2026-11-24, each on the owner's own word for that commit and each
   found by the orchestrator in what the site serves: the mend itself

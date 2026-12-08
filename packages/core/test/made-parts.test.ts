@@ -3,11 +3,11 @@
 // section first, the nearest first. Here: the record read and refused, the order parts are fetched in, the WebM a part
 // is written as, and the check that says when the made parts no longer match the work or the engine.
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { lagOf, madePartsProblems, piecesOf } from "../../cli/src/music-make.js";
+import { lagOf, madeEngineOf, madePartsProblems, musicRepin, piecesOf } from "../../cli/src/music-make.js";
 import { opusHead, preSkipOf, vint, webmOpus } from "../../cli/src/webm-opus.js";
 import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, madePartSoFar, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
 
@@ -157,12 +157,23 @@ describe("nswp music check, of made parts", () => {
   const dir = join(world, "music", "hymns-a-line-of-ken");
   const kit = join(world, "kit");
   mkdirSync(join(dir, "parts"), { recursive: true });
-  mkdirSync(kit, { recursive: true });
-  writeFileSync(join(kit, "provenance.json"), "{}");
-  writeFileSync(join(dir, "fetched.json"), JSON.stringify({ files: [{ file: "render.json", sha256: H("a") }, { file: "data.json", sha256: H("b") }] }));
+  mkdirSync(join(kit, "engine"), { recursive: true });
+  // A kit as the archive's is laid out: its engines, and the pin of each file it carries.
+  const engines = { chimera: { wasm: "chimera_notes.wasm" }, fluidsynth: { js: "fluidsynth.js", wasm: "fluidsynth.wasm" }, "chimera-latest-1": { wasm: "chimera-latest-1/chimera_notes-latest-1.wasm" } };
+  writeFileSync(join(kit, "engine", "engines.json"), JSON.stringify(engines));
+  const carried = { "engine/chimera_notes.wasm": H("1"), "engine/chimera-latest-1/chimera_notes-latest-1.wasm": H("2"), "engine/fluidsynth.js": H("3"), "engine/fluidsynth.wasm": H("4"), "render/chimera-engine.js": H("5"), "render/chimera-worker.js": H("6"), "render/fluid-core.js": H("7"), "render/fluid-worker.js": H("8"), "render/renderer.js": H("c") };
+  const provenance = (over: Record<string, string> = {}, more: Record<string, string> = {}) => writeFileSync(join(kit, "provenance.json"), JSON.stringify({ files: Object.entries({ ...carried, ...over, ...more }).map(([path, sha256]) => ({ path, sha256, bytes: 1, licence: "x", from: "x" })) }));
+  provenance();
+  // The work: a choir on chimera-latest, an organ by its soundfont.
+  const render = (o: object) => writeFileSync(join(dir, "render.json"), JSON.stringify(o));
+  const latest = { choir: { parts: [{ id: "S" }], engine: { wasm: "chimera-latest-1/chimera_notes-latest-1.wasm", sha256: H("2"), version: "1" } }, orchestra: { parts: [{ id: "org", instruments: ["msg-church-organ"] }] } };
+  render(latest);
+  const fetched = (organ = H("d")) => writeFileSync(join(dir, "fetched.json"), JSON.stringify({ files: [{ file: "render.json", sha256: H("a") }, { file: "data.json", sha256: H("b") }], soundfonts: [{ file: "music/kit/engine/instruments/msg-church-organ.sf2", sha256: organ }, { file: "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt", sha256: H("e") }] }));
+  fetched();
   const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   writeFileSync(join(dir, "parts", "S1.webm"), bytes);
-  const one = (over: Partial<MadeParts> = {}) => writeFileSync(join(dir, "parts.json"), JSON.stringify(made({ from: { render: H("a"), data: H("b"), engine: sha("{}") }, parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: sha(bytes), seconds: 1 }], ...over })));
+  const engine = madeEngineOf(kit, dir).pin;
+  const one = (over: Partial<MadeParts> = {}) => writeFileSync(join(dir, "parts.json"), JSON.stringify(made({ from: { render: H("a"), data: H("b"), engine }, parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: sha(bytes), seconds: 1 }], ...over })));
   it("none where they match the work, the engine and their pins", () => {
     one();
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
@@ -170,7 +181,7 @@ describe("nswp music check, of made parts", () => {
   it("says so where a file was changed, the work was brought in again, or the engine is another", () => {
     one({ parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: H("e"), seconds: 1 }] });
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/not as pinned/);
-    one({ from: { render: H("f"), data: H("b"), engine: sha("{}") } });
+    one({ from: { render: H("f"), data: H("b"), engine } });
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/earlier copy of the work/);
     one({ from: { render: H("a"), data: H("b"), engine: H("9") } });
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/another version of the music engine/);
@@ -179,6 +190,60 @@ describe("nswp music check, of made parts", () => {
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/not as pinned/);
     one({ parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: sha(bytes), seconds: 1, pieces: [{ bytes: 4, sha256: sha(bytes.subarray(0, 4)) }, { bytes: 6, sha256: sha(bytes.subarray(4)) }] }] });
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
+  });
+  it("pins only what makes the work: another engine added or changed leaves it green; its own engine, FluidSynth or soundfont changed turns it red", () => {
+    one();
+    // The two engines NSWP 1301 added beside it, and the default one changed: none is this work's.
+    provenance({ "engine/chimera_notes.wasm": H("9") }, { "engine/chimera_notes-score-pitch-v1.wasm": H("f") });
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
+    // Nor the render library's other files.
+    provenance({ "render/renderer.js": H("9") });
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
+    // Its own engine, the files that run it, FluidSynth, or its organ's soundfont: red.
+    for (const changed of ["engine/chimera-latest-1/chimera_notes-latest-1.wasm", "render/chimera-worker.js", "engine/fluidsynth.wasm", "render/fluid-core.js"]) {
+      provenance({ [changed]: H("9") });
+      expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join(), changed).toMatch(/another version of the music engine/);
+    }
+    provenance();
+    fetched(H("9"));
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/another version of the music engine/);
+    fetched();
+    // A kit without its engine says so.
+    writeFileSync(join(kit, "provenance.json"), JSON.stringify({ files: Object.entries(carried).filter(([p]) => !p.includes("latest")).map(([path, sha256]) => ({ path, sha256 })) }));
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/carries none of engine\/chimera-latest-1\/chimera_notes-latest-1\.wasm/);
+    provenance();
+    // A choir with no engine of its own is made by the kit's `chimera`, and no orchestra uses FluidSynth.
+    render({ choir: { parts: [{ id: "S" }] } });
+    expect(madeEngineOf(kit, dir).files.map((f) => f[0])).toEqual(["engine/chimera_notes.wasm", "render/chimera-engine.js", "render/chimera-worker.js"]);
+    render(latest);
+    expect(madeEngineOf(kit, dir).files.map((f) => f[0])).toEqual(["engine/chimera-latest-1/chimera_notes-latest-1.wasm", "engine/fluidsynth.js", "engine/fluidsynth.wasm", "music/kit/engine/instruments/msg-church-organ.sf2", "render/chimera-engine.js", "render/chimera-worker.js", "render/fluid-core.js", "render/fluid-worker.js"]);
+  });
+  it("re-pins parts made before, as they are, and refuses unless every part is as pinned", () => {
+    // Pinned the old way: the whole kit's provenance.json.
+    writeFileSync(join(dir, "work.json"), "{}");
+    writeFileSync(join(dir, "render.json"), JSON.stringify(latest));
+    writeFileSync(join(dir, "data.json"), "{}");
+    const files = ["work.json", "render.json", "data.json"].map((file) => ({ file, sha256: sha(new Uint8Array(readFileSync(join(dir, file)))), bytes: readFileSync(join(dir, file)).length, from: "x" }));
+    mkdirSync(join(world, "music", "kit", "engine", "instruments"), { recursive: true });
+    writeFileSync(join(world, "music", "kit", "engine", "instruments", "msg-church-organ.sf2"), "organ");
+    writeFileSync(join(dir, "fetched.json"), JSON.stringify({ files, soundfonts: [{ file: "music/kit/engine/instruments/msg-church-organ.sf2", sha256: sha("organ") }] }));
+    const pinned = (f: string) => files.find((x) => x.file === f)!.sha256;
+    const old = sha(new Uint8Array(readFileSync(join(kit, "provenance.json"))));
+    const write = (partSha: string) => writeFileSync(join(dir, "parts.json"), JSON.stringify(made({ from: { render: pinned("render.json"), data: pinned("data.json"), engine: old }, parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: partSha, seconds: 1 }] })));
+    write(H("e"));
+    const before = readFileSync(join(dir, "parts.json"), "utf8");
+    const refused = musicRepin("hymns-a-line-of-ken", world, kit);
+    expect(refused.ok).toBe(false);
+    expect(refused.said.join()).toMatch(/not as pinned/);
+    expect(readFileSync(join(dir, "parts.json"), "utf8")).toBe(before);
+    write(sha(bytes));
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/another version of the music engine/);
+    const r = musicRepin("hymns-a-line-of-ken", world, kit);
+    expect(r.ok, r.said.join()).toBe(true);
+    expect(r.said.join()).toMatch(/Nothing was made again/);
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
+    expect(JSON.parse(readFileSync(join(dir, "parts.json"), "utf8")).parts[0].sha256).toBe(sha(bytes));
+    expect(musicRepin("hymns-a-line-of-ken", world, kit).said.join()).toMatch(/already pinned/);
     rmSync(world, { recursive: true, force: true });
   });
 });

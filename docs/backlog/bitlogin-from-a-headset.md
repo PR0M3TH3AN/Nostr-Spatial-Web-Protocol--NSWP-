@@ -8,7 +8,12 @@
   well."
 - **Who:** the NSWP builder (the kit's half); BitPortal (its shell and
   room); BitBrowser (what a browser of our own can do better, on its TODO).
-- **State:** asked.
+- **State (2026-12-08):** live: the kit's half in kit 0.94.0 (NSWP 601: Sign
+  In using Phone, one press out of VR and Back into VR in one press, kept
+  rare by a test), and BitPortal's room on it (NSWP 621, kit 0.97.0;
+  BitPortal 261 and 271, 2026-11-30). BitBrowser's part is on its own TODO;
+  not checked here.
+  Earlier state: asked.
 
 ## Why
 

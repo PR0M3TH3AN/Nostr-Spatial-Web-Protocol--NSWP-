@@ -9,7 +9,10 @@
   faster than the nostr sync option?"
 - **Who:** a design first (the NSWP builder, answered by the orchestrator);
   then the kit, BitPortal's shell, the items' box.
-- **State:** asked.
+- **State (2026-12-08):** asked. One part is live: what is in hand goes
+  through a door with the visitor (NSWP 708, kit 0.102.0;
+  `items-quick-and-for-guests`). Ammo in the clip and health are not built.
+  Earlier state: asked.
 
 ## What exists to build on
 

@@ -6,7 +6,12 @@
   door?"
 - **Who:** the NSWP builder (the kit, so every world and every engine has
   it); BitPortal (Cyberspace's hall and the room take it from the kit).
-- **State:** briefed 2026-12-03. A design first, with pictures for the
+- **State (2026-12-08):** live in kit 0.137.0 (NSWP 1252, and stronger by
+  default, NSWP 1256) for a hall's doors and our worlds' own doors; in the
+  engine script and Godot since kit 0.139.0 (NSWP 1275, 1278); in the
+  template (its PR 231). BitPortal runs kit 0.139.0 (BitPortal 406); whether
+  its room's own doors glow is not recorded here.
+  Earlier state: briefed 2026-12-03. A design first, with pictures for the
   owner, before it is built everywhere. Asked again 2026-12-05 ("can the glow
   of light from the doors be colored by the average sample of the 360
   image?"). **Built in the kit, 2026-12-05** (the PR that marks this): a

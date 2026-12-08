@@ -5,7 +5,9 @@
   Its still way off"
 - **Who:** the 3D artist (the hand clips, `bitportal-art` `assets/hands`); the NSWP builder (the trial page
   `trials/quest-hands`, if it is to record); the owner (his Quest is the only real test).
-- **State:** reported. Asked which hands, he answered the same day: "On the controller". So it is the hand holding
+- **State (2026-12-08):** live since kit 0.132.0 (NSWP 1199): the owner set the hand on the controller himself in the
+  artist's rig (bitportal-art PR 7) and said "Send to the kit". His headset is the judge (his Quest check 45).
+  Earlier state: reported. Asked which hands, he answered the same day: "On the controller". So it is the hand holding
   the see-through controller, not the holds round a thing. He has not said yes or no to a recording on the Quest.
   The artist is measuring where each finger of its present fit lands against the controller's own trigger, squeeze
   and face controls, and refitting where it is plainly wrong (the hand sits 4.5 cm down the handle from the trigger,

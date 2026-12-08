@@ -6,7 +6,8 @@
 - **Who:** the NSWP builder (the kit: the console's Bag section,
   `packages/sdk/src/bagging.ts`, and how the console draws a section's
   tiles), for every world, the template and BitPortal alike.
-- **State:** merged 2026-11-22 (NSWP 331, a tile's `mark` and `faint`, the Bag using them), after the owner saw the before-and-after pictures ("Yes, merge it"). In no kit version yet; not live.
+- **State (2026-12-08):** live, in every kit since 0.83.0 (NSWP 331).
+  Earlier state: merged 2026-11-22 (NSWP 331, a tile's `mark` and `faint`, the Bag using them), after the owner saw the before-and-after pictures ("Yes, merge it"). In no kit version yet; not live.
 
 ## What it is
 

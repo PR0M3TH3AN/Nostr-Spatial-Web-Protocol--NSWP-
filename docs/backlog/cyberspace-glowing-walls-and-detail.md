@@ -6,7 +6,10 @@
   astetic."
 - **Who:** BitPortal (Cyberspace is its own scene). If the glowing wall is a piece any world could use, it comes to the
   kit afterwards, as the doors did.
-- **State:** live in Cyberspace (BitPortal 391, 2026-12-05). Seeing it, the owner said, word for word: "Keep the tint"
+- **State (2026-12-08):** live in Cyberspace (BitPortal 391, 2026-12-05), and the kit's own `createGlowWalls` is live
+  in kit 0.139.0 (NSWP 1272) and in the template (its PR 235). BitPortal moving Cyberspace onto the kit's walls is
+  next; not done.
+  Earlier state: live in Cyberspace (BitPortal 391, 2026-12-05). Seeing it, the owner said, word for word: "Keep the tint"
   (a wall seen at an angle tints the far doors, never covers them). The kit's own `createGlowWalls` is built
   (2026-12-07, below), and in the template (its PR 235): BitPortal takes it from the kit next and drops its own.
 

@@ -12,7 +12,9 @@ Two asks of the owner's on 2026-12-05, word for word, written down the day they 
   water and not the blur, the place still recognisable through it; `sharpen: "never"` as the kit's default for every
   hall. Pictures before and after (desk, phone, headset height, a close crop of one door) and the frame cost on a phone
   against today.
-- **State:** asked; with the builder. Cyberspace is already on "never" (BitPortal 392, live).
+- **State (2026-12-08):** live in kit 0.136.0 (NSWP 1244): every hall soft by default, with a finer, stronger water
+  over a soft picture.
+  Earlier state: asked; with the builder. Cyberspace is already on "never" (BitPortal 392, live).
 
 ## No items in the Cathedral
 
@@ -20,7 +22,9 @@ Two asks of the owner's on 2026-12-05, word for word, written down the day they 
 - **Who:** the worlds session (the Cathedral's world.json, sites.json and page), then the orchestrator re-signs and
   publishes its announcement with the official key after the release that carries it.
 - **What:** `"items": "none"` for the Cathedral, `items_offered` dropped. A trial that the dart blaster can't fire there.
-- **State:** asked; with the worlds session.
+- **State (2026-12-08):** live: the Cathedral takes no items since kit 0.136.0 (NSWP 1239), and its announcement is
+  re-signed with items none and published (NSWP 1247).
+  Earlier state: asked; with the worlds session.
 
 ## The door's glow in its own picture's colour
 
@@ -30,4 +34,6 @@ Two asks of the owner's on 2026-12-05, word for word, written down the day they 
 - **What:** each door's glow takes the average colour of its own picture, sampled at runtime from the soft picture the
   hall already fetches (no protocol field); the world's colour until the picture arrives; a too-dark or grey average
   lifted so the glow still reads; instant under reduced motion. Pictures of several doors' glows side by side.
-- **State:** asked; with the builder.
+- **State (2026-12-08):** live in kit 0.137.0 (NSWP 1252; `door-glow-from-its-picture`), and in every engine since kit
+  0.139.0 (NSWP 1275).
+  Earlier state: asked; with the builder.

@@ -5,6 +5,12 @@
   still function the same way."
 - **Who:** BitPortal leads the plan, with the NSWP builder (our worlds, the kit, the template's defaults) and BitLogin
   (its family of sites). The orchestrator re-signs every announcement. The owner adds the DNS records, as before.
+- **State (2026-12-08):** building; the switch is not made. Done: the DNS records and every new name on Vercel,
+  sending on to the old for now (2026-12-05); the kit's parts 1 and 2 in kit 0.138.0 (NSWP 1259, 1262); BitLogin
+  knowing bitportal.network and carrying a guest, live in its release f4b84d3 (BitLogin 104, 105, 107, 2026-12-07);
+  BitPortal's two names and its carry, off until the switch (BitPortal 397, 399, 403, 404); the template's names
+  (template 233). Next: the switch, as one step, by the runbook below; the Foundry and the Godot engine script are
+  still to do.
 - **Found the same day:** bitportal.network's nameservers are the same Cloudflare ones as bitblocks.network's
   (milan/susan.ns.cloudflare.com); no records yet.
 

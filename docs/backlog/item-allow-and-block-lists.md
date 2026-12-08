@@ -8,7 +8,10 @@
 - **Who:** BitGate (the operator's lists); BitFeed (reading them); the NSWP
   builder (NSWP-17 and the kit, which enforces); BitPortal (its Bag, its
   shell); the template.
-- **State:** briefed, items first (the owner, 2026-12-02: "Yes, items
+- **State (2026-12-08):** live for items: a world's own lists in kit 0.115.0 (NSWP 910; engine worlds, NSWP 915) and
+  in the template (template 180); the operator's lists in BitGate (its PRs 23 and 24), applied in BitPortal (BitPortal
+  324 and 325, 2026-12-03). Skills follow, not built.
+  Earlier state: briefed, items first (the owner, 2026-12-02: "Yes, items
   first"). The NSWP builder has each world's rule; BitGate has the
   operator's lists. BitPortal applies them after both. Skills follow.
 - **Names given:**

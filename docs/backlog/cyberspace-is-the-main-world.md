@@ -6,6 +6,9 @@
 - **Who:** the NSWP builder (the kit's Travel tab, in the Three.js page,
   the engine script, Godot and the template); BitPortal (the shell's own
   Travel tab, and what "main" changes in the portal).
+- **State (2026-12-08):** live everywhere since kit 0.125.0 (NSWP 1069, 1092; BitPortal 350, merged 2026-12-04), and
+  the Room as home is live too (BitPortal 378, `the-room-is-home`). Not recorded as done: BitPortal dropping its
+  unused `worldHasMain()`.
 - **Live everywhere since kit 0.125.0** (2026-12-04): under BitPortal's shell, in the room, and in a world opened
   by itself, "Go to Cyberspace" is the first row of Travel and the first key on the bar, with Home second; a
   world under a client leaves out its own `main` row (NSWP 1092), so the client's stands first, once. Looked at

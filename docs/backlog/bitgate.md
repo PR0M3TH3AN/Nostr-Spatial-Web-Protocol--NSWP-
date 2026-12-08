@@ -8,7 +8,11 @@
   project."
 - **Who:** BitGate (its session was started and briefed 2026-11-21; its
   first report is owed).
-- **State:** briefed
+- **State (2026-12-08):** live in part: the operator's BitGate lists decide which worlds and items BitPortal shows,
+  read through BitFeed (BitPortal 310, 325, 336 and 338, merged 2026-12-03/04; `worlds-by-block-list`), and BitUnlock
+  asks BitGate about listings under a platform's terms (BitUnlock 37 and 42, merged 2026-12-03). Selling is still
+  shut, so nobody is yet allowed or refused a sale by it.
+  Earlier state: briefed
 
 ## What BitGate is
 

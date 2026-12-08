@@ -5,7 +5,10 @@
   this. The wireframe neon cyber look please".
 - **Who:** a design first: where it lives (below), then the scene. The kit's
   hall of doors (`a-feed-of-doors`) is what lines its corridors.
-- **State:** briefed 2026-12-02, first in the order. The owner: "Let's focus on
+- **State (2026-12-08):** live since kit 0.114.0 (BitPortal 303 to 306,
+  merged 2026-12-03), its three arms the kit's halls of doors since
+  BitPortal 308, and its own address since kit 0.115.0 (`enter-cyberspace`).
+  Earlier state: briefed 2026-12-02, first in the order. The owner: "Let's focus on
   this first next. Getting the feed algo, hashtags, user raiting and search and
   stuff working next." Taken as a place of BitPortal's (the recommended answer
   below; he can still say otherwise). BitPortal writes the plan for the place,
