@@ -1,0 +1,125 @@
+// The Cathedral's served choir on a slow link, as it really comes (protocol/18-performances.md, "Parts a world serves
+// made"): this checkout's Cathedral as built, served by a real HTTPS server on this machine that sends every file
+// through one shared link, 16 KB a turn, each response after the link's latency. A part pinned in pieces can then play
+// from its opening while the rest comes; a link that hands over each file whole after its time can't show that.
+//
+// An upright phone in a fresh profile, after a real tap: the first whole chord (a part of every section its own) and
+// every part whole from the hall, timed from the tap; the parts asked for, in order, with when. LINK=<Mbit/s>:<ms>
+// (left out: 9:150, a phone on 4G). FIRST=<work> names the work heard first (left out: the hall's own first): the works
+// before it in the hall's order are not served, so the jukebox, alone, begins it at once. DIST=<a Cathedral build> to
+// measure another build (a "before").
+//
+// Sealed: every name but this machine's address resolves nowhere; relays are closed. Its certificate is made for the
+// run in a scratch folder (openssl), and deleted after.
+//
+//   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-choir-slow-link.mjs
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createServer } from "node:https";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const DIST = process.env.DIST ?? join(NSWP, "sites", "cathedral", "dist");
+const [MBIT, MS] = (process.env.LINK ?? "9:150").split(":").map(Number);
+const ORDER = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "world.json"), "utf8")).music ?? [];
+const FIRST = process.env.FIRST ?? ORDER[0];
+if (!ORDER.includes(FIRST)) throw new Error(`The hall performs no ${FIRST}: its world.json names ${ORDER.join(", ")}`);
+const BEFORE = ORDER.slice(0, ORDER.indexOf(FIRST));
+if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scripts/build-sites.mjs cathedral");
+setTimeout(() => {
+  console.error("cathedral-choir-slow-link: over six minutes, stopped");
+  process.exit(2);
+}, 6 * 60 * 1000).unref();
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".ktx2": "image/ktx2", ".bin": "application/octet-stream", ".webm": "audio/webm", ".wasm": "application/wasm" };
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+
+// The link: one pipe, shared turn by turn between the responses on it.
+const CHUNK = 16384;
+const sending = [];
+let pumping = false;
+const pump = async () => {
+  if (pumping) return;
+  pumping = true;
+  while (sending.length) {
+    const r = sending.shift();
+    const piece = r.body.subarray(r.at, r.at + CHUNK);
+    r.at += piece.length;
+    await new Promise((ok) => r.res.write(piece, ok));
+    if (r.at >= r.body.length) r.res.end();
+    else sending.push(r);
+    await new Promise((ok) => setTimeout(ok, (piece.length * 8) / (MBIT * 1000)));
+  }
+  pumping = false;
+};
+const certs = mkdtempSync(join(tmpdir(), "slow-link-"));
+execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", join(certs, "key.pem"), "-out", join(certs, "cert.pem"), "-days", "1", "-subj", "/CN=slow-link"], { stdio: "ignore" });
+const rules = siteRules(DIST);
+const asked = [];
+const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: readFileSync(join(certs, "cert.pem")) }, (req, res) => {
+  const path = new URL(req.url, "https://here").pathname;
+  const on = normalize(join(DIST, path.endsWith("/") ? `${path}index.html` : path));
+  if (path.startsWith("/music/")) asked.push({ path, at: Date.now() });
+  const left = BEFORE.some((w) => path.startsWith(`/music/${w}/`));
+  if (left || !on.startsWith(DIST) || !existsSync(on) || !statSync(on).isFile()) return void res.writeHead(404).end();
+  const body = readFileSync(on);
+  setTimeout(() => {
+    res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...rules(path) });
+    sending.push({ res, body, at: 0 });
+    void pump();
+  }, MS);
+});
+await new Promise((ok) => server.listen(0, HOST, ok));
+const SITE = `https://${HOST}:${server.address().port}`;
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && /shader|WebGL|^(TypeError|ReferenceError|RangeError|Error):/.test(m.text()) && errors.push(m.text().slice(0, 200)));
+  const ev = (fn) => page.evaluate(fn);
+  const until = async (ask, ms) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page.waitForTimeout(100);
+    }
+  };
+  await page.goto(`${SITE}/`, { timeout: 240000 });
+  await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 240000);
+  // A real tap on the floor ahead: the browser lets sound start, and the hall's own music with it.
+  const tapped = Date.now();
+  await page.touchscreen.tap(195, 600);
+  const chord = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 4 ? window.__nswpTest.state.choir : null)), 120000);
+  const chordS = Math.round((Date.now() - tapped) / 100) / 10;
+  const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c && c.total && c.served === c.total ? c : null; }), 240000);
+  const allS = Math.round((Date.now() - tapped) / 100) / 10;
+  const choir = await ev(() => window.__nswpTest.state.choir);
+  results[`a phone at ${MBIT} Mbit/s, ${MS} ms`] = { work: choir?.work, firstChordAfterTapS: chord ? chordS : null, everyPartWholeAfterTapS: all ? allS : null, ready: choir?.ready, served: choir?.served, total: choir?.total };
+  results["parts asked for, with seconds from the tap"] = asked.filter((a) => a.path.includes("/parts/")).map((a) => `${a.path.split("/").pop()} ${((a.at - tapped) / 1000).toFixed(1)}`);
+  check(`the work heard first is ${FIRST}`, choir?.work === FIRST, choir);
+  check("the first whole chord (a part of every section its own) after the tap", !!chord, choir);
+  check("every part whole, from the hall", !!all, choir);
+  check("no page errors, and no shader or WebGL line", errors.length === 0, errors);
+  await ctx.close();
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(certs, { recursive: true, force: true });
+}
+console.log(JSON.stringify(results, null, 1));
+if (fail.length) {
+  console.error(`cathedral-choir-slow-link: ${fail.length} failed: ${fail.join("; ")}`);
+  process.exit(1);
+}
+console.log(`cathedral-choir-slow-link: as expected, ${Object.values(results).filter((v) => v === "ok").length} checks`);

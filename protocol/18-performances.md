@@ -294,10 +294,24 @@ Doxology's 108 s, 8.3 MB for its choir of twelve). WebM and not Ogg, because eve
 Audio's own `decodeAudioData`: Chrome, Edge, Firefox, and Safari from 17.4 (Safari's Ogg Opus has its timing wrong).
 WebCodecs' audio decoder isn't relied on: Safari on an iPhone has had it only since iOS 26.
 
-A visitor's device fetches the parts a few at once, one voice of each section first, so a whole chord comes soonest,
-and of each section the singer nearest the visitor first where the world says how near (`Choir.distanceTo`), asked
-again before each fetch. Each file is checked against its size and hash before it is used, and kept in the browser as
-it came, so a second visit fetches nothing. A stand-in voice sings each line until its part comes. Where every part
+A visitor's device fetches the parts a few at once, one voice of every section in the first round, so a whole chord
+comes soonest, and of each section the singer nearest the visitor first where the world says how near
+(`Choir.distanceTo`), asked again before each fetch. Each file is checked against its size and hash before it is kept
+in the browser as it came, so a second visit fetches nothing.
+
+A part may be pinned in pieces as well as whole, so it plays from its opening while the rest comes: `"pieces":
+[{ "bytes", "sha256" }, …]`, consecutive runs of the same file, in order, adding up to its `bytes`. Each ends where a
+cluster ends; the first holds the file's header and its first 10 seconds, and each after it doubles the music so far, to
+the end. `nswp music make` writes them; `nswp music make <work> --pieces` adds them to parts already made, from their
+files as they are. A device reads such a part as one fetch, as it comes, checks each piece against its own hash as it
+completes, and plays the file so far: never a byte before it is checked. Each time more is checked, the part carries on
+from the same sample, switched on the audio clock a moment ahead, so it never jumps and everyone hears the same bar. A
+piece not as pinned ends the part there, and it is made on the device like any other. A part without pieces, or a
+browser that can't decode a file so far, waits for the whole file, as before; a kit from before pieces reads only the
+whole file's pin. The Doxology on an upright phone at 9 Mbit/s and 150 ms, its parts in pieces: the first whole chord
+1.8 s after the tap, where whole files took 8.5 s; Of the Father's Love Begotten, twelve parts of 2.4 MB, 3.3 s where
+whole files took 19.1 s (`trials/cathedral-choir-slow-link.mjs`, its link a real one, sending
+each file a little at a time). A stand-in voice sings each line until its part comes. Where every part
 comes this way, the engines aren't loaded at all. A part that can't be fetched, isn't as pinned, or won't decode on
 the device is made there instead, and a world that serves no made parts makes every part on the device, as above.
 Instruments' parts are fetched before any singer's, as they are made before them: the organ under the choir is heard

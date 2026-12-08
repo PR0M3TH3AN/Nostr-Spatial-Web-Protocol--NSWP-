@@ -70,13 +70,14 @@ interface Library {
 }
 
 /**
- * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready. Resolves
+ * Fetches (or makes, or reads back) every singer's part of the work, handing each to `onPart` as it is ready (a part
+ * the world pins in pieces first as its opening so far, `early`, then whole: `Choir.useSamples` takes each). Resolves
  * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
  * has to be made here and the library cannot be had, or a singer fails to be made.
  */
 export async function makeSingerParts(
   from: MakeFrom,
-  onPart: (singer: string, samples: Float32Array, rate: number) => void,
+  onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
   onProgress: (p: MakeProgress) => void = () => {},
 ): Promise<void> {
   const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
@@ -183,15 +184,17 @@ export interface MakePartsProgress extends MakeProgress {
  */
 export async function makeParts(
   from: MakePartsFrom,
-  onPart: (performer: string, samples: Float32Array, rate: number) => void,
+  onPart: (performer: string, samples: Float32Array, rate: number, early?: boolean) => void,
   onProgress: (p: MakePartsProgress) => void = () => {},
 ): Promise<void> {
   let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
   const had = new Set<string>();
-  const take = (id: string, samples: Float32Array, rate: number) => {
+  const take = (id: string, samples: Float32Array, rate: number, early?: boolean) => {
     if (had.has(id)) return;
+    // An opening so far is played, and the part is had only once it is whole.
+    if (early) return onPart(id, samples, rate, true);
     had.add(id);
     players.made = had.size;
     players.total = Math.max(players.total, had.size);

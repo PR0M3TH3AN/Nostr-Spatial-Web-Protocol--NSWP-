@@ -9,6 +9,7 @@
  * decode one, or gets a file that doesn't match its pin, makes that part itself, as a world without made parts does.
  */
 import { Collector, isPlainObject, type Result } from "./result.js";
+import { MADE_PART_MOST_PIECES } from "./webm-pieces.js";
 
 export const MADE_PARTS_FORMAT = "nswp-made-parts/0.1";
 /** The one way a part is served: WebM, Opus, mono, at the engine's own 48 kHz. */
@@ -33,6 +34,19 @@ export interface MadePart {
   sha256: string;
   /** Its length in seconds, from the work's second 0. */
   seconds: number;
+  /**
+   * The file in pieces, each pinned, in order, their sizes adding up to `bytes` (`madePartPieceEnds`: the header and the
+   * first 10 s, then each doubling the music so far): a device plays the file so far as each piece comes and is checked,
+   * never a byte before. Left out, the file is fetched and checked whole before it plays. A kit from before reads only
+   * the whole file's pin.
+   */
+  pieces?: MadePartPiece[];
+}
+
+/** One piece of a made part's file: its size and SHA-256. */
+export interface MadePartPiece {
+  bytes: number;
+  sha256: string;
 }
 
 export interface MadeParts {
@@ -92,9 +106,16 @@ export function parseMadeParts(input: unknown): Result<MadeParts> {
     const seconds = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
     if (!singer || !section || !file || !bytes || !sha256 || !seconds) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
     if (p.kind !== undefined && p.kind !== "instrument") return c.error("part_invalid", at, 'A part\'s "kind" is "instrument", or left out for a singer.');
+    let pieces: MadePartPiece[] | undefined;
+    if (p.pieces !== undefined) {
+      const list = Array.isArray(p.pieces) ? p.pieces : [];
+      pieces = list.map((x) => (isPlainObject(x) && typeof x.bytes === "number" && Number.isInteger(x.bytes) && x.bytes > 0 && typeof x.sha256 === "string" && SHA.test(x.sha256) ? { bytes: x.bytes, sha256: x.sha256 } : { bytes: 0, sha256: "" }));
+      if (!pieces.length || pieces.length > MADE_PART_MOST_PIECES || pieces.some((x) => !x.bytes) || pieces.reduce((n, x) => n + x.bytes, 0) !== bytes)
+        return c.error("pieces_invalid", `${at}.pieces`, `A part's pieces are 1 to ${MADE_PART_MOST_PIECES}, each its bytes and sha256, adding up to the file's bytes.`);
+    }
     if (seen.has(singer)) return c.error("part_twice", at, `${singer} is listed twice.`);
     seen.add(singer);
-    parts.push({ singer, section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file, bytes, sha256, seconds });
+    parts.push({ singer, section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file, bytes, sha256, seconds, ...(pieces ? { pieces } : {}) });
   });
   return c.result({ format: MADE_PARTS_FORMAT, work, ...MADE_PARTS_CODEC, bitrate: typeof bitrate === "number" ? bitrate : 0, from, kit, parts } as MadeParts);
 }
