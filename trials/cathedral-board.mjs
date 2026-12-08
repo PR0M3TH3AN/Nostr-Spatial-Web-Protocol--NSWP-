@@ -135,6 +135,8 @@ try {
       const b = await board();
       results[`${way}: the board, ${asking ? "one ask" : "nobody asking"}`] = b;
       check(`C. ${way}: the board's foot ${FOOT} m up (${asking ? "one ask" : "nobody asking"})`, !!b && Math.abs(b.foot - FOOT) < 0.05, b);
+      // A kit that draws it only as tall as its lines says how tall that is: its top there, not at the most it can show.
+      if (b?.shown != null) check(`C. ${way}: the board's top where its lines end, not at the most it could show (${asking ? "one ask" : "nobody asking"})`, Math.abs(b.top - b.foot - b.shown) < 0.05 && b.shown < b.size.height, b);
     }
     check(`D. ${way}: no page errors, and no shader or WebGL line`, errors.length === 0, errors);
     await ctx.close();
