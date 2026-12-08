@@ -49,7 +49,9 @@
   when it ends; an ask for another next moves the fetching on at once (`trials/cathedral-one-choir.mjs`). With
   Of the Father's Love Begotten singing it still holds about 2.7 GB: each part decoded whole, held twice. That waits on
   the builder's windowed decode (PR A, `choir-audio-memory`), which the release's bar (live's Doxology alone, about
-  1.2 GB) is measured against. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
+  1.2 GB) is measured against: in a scratch merge of the two, that worst case held 842 MB at a desk, 846 MB on a phone and
+  878 MB in a headset (the Doxology alone: 1,204 and 1,236 MB). Between works no choir is let go: in a room the host's
+  pick leaves the board's next for its 1.5 s lead before it begins, and its readied choir must still be held then. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
   AbortSignal for `makeSingerParts`.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
