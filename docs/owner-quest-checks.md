@@ -25,7 +25,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
    bitlogin.network since 2026-12-02).
 3. **30. The dart blaster, one press into your bag** (three minutes; live
    since kit 0.113.0).
-4. **Full screen and BitLogin's panel** (five minutes; live since kit
+4. **Full screen and BitLogin's panel** (ten minutes with BitLogin's two added 2026-12-08; live since kit
    0.88.0; the section near the end).
 - **37. The Foundry: a box becomes the item when you let its file come** (ten minutes; live since kit 0.128.0; a
   desk, and a second device for the second half). The one part of the item-files change nobody could run here.
@@ -711,6 +711,19 @@ once, and again every half second. Say roughly how long it was before a
 click did something. On this machine under load the scripted count ran
 from under three seconds to never in seven, and followed the load more
 than anything the panel changed, so your own hand is the measure.
+
+Added 2026-12-08, from BitLogin's session (its TODO items 16 and 11): two more on the same visit, in your own Brave.
+No scripted browser reaches what Brave keeps for a framed panel, so nobody has seen either.
+
+- **Still signed in after closing every tab** (about three minutes). In the panel over a world, sign in the way you
+  really do (your passkey or your password manager). Close every BitPortal tab, open BitPortal again and open the
+  panel. **It should** still show you signed in. Say yes or no. A "no" is the likeliest reason for the "signer didn't
+  answer" you once saw in Brave.
+- **Brave offers to keep your password** (about two minutes). At bitlogin.network, sign in (or make a throwaway
+  account). **It should** offer to save the name and password; sign out, press Sign in, and it should fill them. Then
+  the same in your phone's own browser, where filling a form inside the panel is the open question.
+- **Only if you have an iPhone or a Mac:** both of the above in Safari (every iPhone browser is Safari underneath).
+  If you have neither, say so and it comes off.
 
 ## Kept current
 
