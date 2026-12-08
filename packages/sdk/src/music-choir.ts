@@ -29,7 +29,8 @@ import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.j
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
-import { instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
+import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
+import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
@@ -104,6 +105,8 @@ interface Performing {
   playing: { source: AudioBufferSourceNode; panner: PannerNode } | null;
   idle: IdleTemper;
   around: Around;
+  /** An instrument in its hands (`InstrumentDecl.held`): its model and bow, in its body's space, and where they are now. */
+  held?: { instrument: THREE.Object3D; bow: THREE.Object3D | null; pose: HeldPose | null; body?: HeldBody };
 }
 
 const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
@@ -392,7 +395,53 @@ export class Choir {
       let k = 1 - Math.exp(-dt / 0.45);
       const torso = file?.torso;
       const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
-      if (idle) {
+      const held = s.kind === "player" && s.instrument?.held && file ? s.instrument.held : null;
+      if (held && file) {
+        // An instrument in its hands: held as it is held, played by the notes sounding, rested while it waits.
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const unit = 1 / (body.scale.y || 1);
+        // Its joints where they are now, as it sits, in its body's own space.
+        body.updateWorldMatrix(true, true);
+        const joint = (name: string) => {
+          const b = body.getObjectByName(name);
+          return b ? body.worldToLocal(b.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3();
+        };
+        const floor = body.worldToLocal(this.group.localToWorld(s.place.clone())).y;
+        const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
+        const pose = heldPose(held, heldBody, s.waits ? null : s.performer, waiting ? null : t);
+        if (!s.held) {
+          const instrument = heldModel(s.instrument!)!;
+          const bow = bowModel(s.instrument!);
+          body.add(instrument);
+          if (bow) body.add(bow);
+          s.held = { instrument, bow, pose: null };
+          instrument.position.copy(pose.instrument.at);
+          instrument.quaternion.copy(pose.instrument.turn);
+        }
+        // The instrument glides to where it is held, up to play or down to rest, in about a quarter of a second.
+        const ki = 1 - Math.exp(-dt / 0.25);
+        s.held.instrument.position.lerp(pose.instrument.at, ki);
+        s.held.instrument.quaternion.slerp(pose.instrument.turn, ki);
+        s.held.instrument.scale.setScalar(unit);
+        // Its bow: resting, where it lies; playing, placed from its hand once its arms have moved (below).
+        if (s.held.bow) {
+          s.held.bow.visible = !!pose.bow;
+          if (pose.bow) {
+            s.held.bow.position.copy(pose.bow.at);
+            s.held.bow.quaternion.copy(pose.bow.turn);
+            s.held.bow.scale.setScalar(unit);
+          }
+        }
+        s.held.pose = pose;
+        s.held.body = heldBody;
+        to = { left: pose.left, right: pose.right };
+        k = 1 - Math.exp(-dt / (pose.doing === "resting" ? 0.3 : 0.06));
+        gaze = pose.gaze;
+        const face = pose.doing === "playing" && held.on !== "mouth" ? "happy" : null;
+        if (face !== s.face) s.figure.showFace(face);
+        s.face = face;
+        s.figure.perform({ sway: pose.doing === "resting" || !beat ? 0 : 0.02 * Math.sin(Math.PI * (beat.beat - 1 + beat.phase)), breath: pose.breath, nod: 0, lean: pose.doing === "resting" ? 0 : 0.05 });
+      } else if (idle) {
         gaze = idle.gaze;
         if (s.face !== null) s.figure.showFace(null);
         s.face = null;
@@ -448,6 +497,9 @@ export class Choir {
       if (s.seat !== undefined && file) {
         if (!s.figure.size?.sitting) s.figure.setSize({ eye: DOCENT_STANDING_EYES, reach: file.arms.upper + file.arms.fore, sitting: true });
         s.figure.setSeat(this.group.localToWorld(new THREE.Vector3(s.place.x, s.place.y + s.seat, s.place.z)).y);
+        // Its feet on the stage's floor: left to itself, a seated figure puts them as low as its shins reach, through a
+        // chair's floor (step 2's trial measured its ankles 10 cm under it).
+        s.figure.setFloor(this.group.localToWorld(s.place.clone()).y);
       }
       s.figure.head.position.copy(s.place).add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0));
       s.figure.head.quaternion.setFromEuler(new THREE.Euler((gaze.pitch * Math.PI) / 180, s.facing + Math.PI + (gaze.yaw * Math.PI) / 180, 0, "YXZ"));
@@ -458,6 +510,24 @@ export class Choir {
         moveHand(s.hands.right, to.right, k, torso, -1);
         moveHand(s.hands.left, to.left, k, torso, 1);
         this.reachFor(s, torso);
+      }
+      // A bow in its right hand, from where its palm now is through where it crosses the string: in its hand and on the
+      // string wherever its arm got to.
+      const bowing = s.held?.pose?.contact && s.held.bow && s.instrument?.held?.bow;
+      if (bowing) {
+        const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
+        const palm = body.getObjectByName("rightPalm");
+        if (palm) {
+          body.updateWorldMatrix(true, true);
+          const frog = body.worldToLocal(palm.getWorldPosition(new THREE.Vector3()));
+          const top = new THREE.Vector3(0, 0, 1).applyQuaternion(s.held!.instrument.quaternion);
+          const unit = 1 / (body.scale.y || 1);
+          const placed = bowThrough(frog, s.held!.pose!.contact!, top, s.instrument!.held!.bow!, unit);
+          if (placed) {
+            s.held!.bow!.position.copy(placed.at);
+            s.held!.bow!.quaternion.copy(placed.turn);
+          }
+        }
       }
     });
   }
@@ -532,7 +602,16 @@ export class Choir {
   dispose(): void {
     this.stop();
     this.captions?.dispose();
-    for (const s of this.performers) s.figure.dispose();
+    for (const s of this.performers) {
+      // Its instrument and bow, held in its body: their own shapes and paints.
+      for (const o of [s.held?.instrument, s.held?.bow])
+        o?.traverse((m) => {
+          if (!(m instanceof THREE.Mesh)) return;
+          m.geometry.dispose();
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+        });
+      s.figure.dispose();
+    }
     this.ownFurniture?.dispose();
     this.group.removeFromParent();
   }

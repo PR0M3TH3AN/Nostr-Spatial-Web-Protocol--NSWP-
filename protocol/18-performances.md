@@ -134,10 +134,11 @@ being performed. Nobody appears or disappears between works.
 | Field | |
 |---|---|
 | `id` | Its id, as a part's `sound` names it: `"church-organ"`, `"violin"` |
-| `kind` | `"keys"` (an organ, a piano: the hands over the keys by the notes sounding, the left on the lowest, the right on the highest) or `"stand"` (a music stand before the player, until its own model and motion come) |
+| `kind` | `"keys"` (an organ, a piano: the hands over the keys by the notes sounding, the left on the lowest, the right on the highest) or `"stand"` (a music stand before the player: in its hands what `held` says, else its hands held as a singer's) |
 | `keys` | The lowest and highest key its keyboard spans, as MIDI. For `"keys"` |
 | `keyboard` | How wide the keyboard is, how high, and how far before the player, in metres. For `"keys"` |
 | `seat` | What its player sits on: `{ "kind": "bench", "length" }`, the kit's own bench without its back, as an organ's is; `{ "kind": "chair" }`, the kit's bench a seat wide with its back, as a string or wind player's chair; `{ "kind": "stool", "height" }`, the kit's tall stool (0.45 to 0.9 m), as a double bass player's. Left out, its player stands |
+| `held` | How its player holds it, where it is held in the hands: `on` (`"chin"`, `"floor"` or `"mouth"`), its `length` end to end, a floor instrument's `spike`, a bowed string's open `strings` (MIDI, lowest first) and its `bow`'s length, a wind's `range` (MIDI). Left out, nothing is in its hands |
 
 Players sit, as an orchestra's do: violins, violas, cellos and oboes on chairs, a double bass on a stool 0.72 m
 high, its music stand's desk 0.5 m above its seat; an organist on a bench, its manual at a seated player's height (0.78 m), its hips
@@ -147,7 +148,24 @@ stage and turned a little toward the choir (`facing` 2π/3 there): its hands are
 right shoulder, the console beyond them. Turned toward the audience instead, the console stands between them and its
 hands. Its pipes face the audience whichever way the console is turned.
 
-A model of the instrument, where a world has one, replaces the stand-in by the instrument's `id`.
+An instrument held in the hands is played as it sounds. A violin or viola rests under the chin on the left collarbone,
+its neck out to the left; a cello or a double bass stands on its spike between the knees, leaning back past the left
+shoulder; an oboe's reed is at the lips, its bell lower for a low note and higher for a high one. A bowed string's left
+hand stops the highest note sounding on the string its pitch picks (the highest open string at or below it), as far
+down the neck as the note is above that string; its bow crosses that string by the bridge, turned on the bridge's arch
+to it, drawn one way through a note and back through the next, further for a longer note, lifted off between notes. The
+bow is drawn from where the player's right palm really is through where it crosses the string, so it stays in the hand
+and on the string wherever the arm gets to (a short arm may not reach a whole bow; then a stroke where it does reach). A
+wind's both hands are on its keys, and it breathes before each phrase (a note after a gap of a quarter second or more),
+the reed drawn a little from the lips. Through a rest of three seconds or more, and while it waits, each rests its
+instrument: a violin upright on the left knee, the bow on the right; an oboe on the right knee. Its feet are on the
+floor.
+
+Each stand-in is built in the instrument's own frame: its origin where it rests on its player (a violin's end under the
+chin, a cello's spike's tip, an oboe's reed), `+y` along it to its far end, `+z` out of its front (its strings' side, a
+wind's keys). A model of the instrument, where a world has one, made in that frame, replaces the stand-in by its name:
+`held-<id>`, and its bow `bow-<id>` (origin at the frog, `+y` to the tip, its hair on its `-z` side). A model of the
+console or stand replaces the stand-in by the instrument's `id`.
 
 ## A programme
 
@@ -313,7 +331,12 @@ In the kit, a piece at a time:
    parts)` and `choirFront(stage)`, its measures in `ORCHESTRA`, seated on the kit's chair or `addStool`
    (`STOOL_HEIGHT`). Its trial, `trials/orchestra.mjs`, lays out Messiah No. 4's band on a stage laid out as the
    Cathedral's, with pictures from the nave.
-11. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
+11. its players playing what they hold: `heldPose(held, body, part, t)` (`music-held.ts`: `stringFor`, `stopAlong`,
+   `heldMoment`, `bowThrough`, the holds' measures `HELD_SHAPE` fitted to the kit's Docent), its stand-ins `heldModel`
+   and `bowModel` (`music-instruments.ts`, `InstrumentDecl.held`); a seated player's feet on the floor (`setFloor`, the
+   Docent's own floor read where it sits). Its trial, `trials/played.mjs`, a band from the Doxology's lines (two
+   violins, a viola, a cello, a double bass and an oboe), played, with pictures from the nave and close;
+12. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
    rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
    room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's
    tab (`jukeboxMenu`). Its trial, `trials/jukebox.mjs`, puts two and then three visitors in one room.

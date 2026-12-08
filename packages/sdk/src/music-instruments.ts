@@ -5,8 +5,15 @@
  *
  * - **keys** (organ, piano): a console before the player; each hand over the keys by the notes sounding, the left on
  *   the lowest, the right on the highest, pressed as a note begins.
- * - any other: a music stand before the player, its hands held as a singer's, until its own model and motion come
- *   (strings' bows and fingers, a wind player's breath: the plan, section 10).
+ * - **held** (strings, winds): the instrument in its player's hands, as `held` says where it rests (under the chin, on
+ *   the floor between the knees, at the lips); a bowed string's left hand stopping each note on the string its pitch
+ *   picks, its bow drawn across that string, turned at each note; a wind's hands on its keys, a breath before each
+ *   phrase (`music-held.ts`). Its music stand before it.
+ * - any other: a music stand before the player, its hands held as a singer's.
+ *
+ * Each stand-in is built in the instrument's own frame (`held`): its origin where it rests on its player, +y along it,
+ * +z out of its front. The artist's model of an instrument, made in the same frame, replaces the stand-in by its name
+ * (`held-<id>`, its bow `bow-<id>`).
  */
 import * as THREE from "three";
 import { MeshBuilder } from "./mesh.js";
@@ -26,6 +33,32 @@ export interface InstrumentDecl {
    * bass player's). Left out, its player stands.
    */
   seat?: { kind: "bench"; length: number } | { kind: "chair" } | { kind: "stool"; height: number };
+  /** How its player holds it, where it is held (strings, winds): `music-held.ts` places it and its player's hands. */
+  held?: HeldDecl;
+}
+
+/**
+ * An instrument held in its player's hands, in its own frame: its origin where it rests on its player (a violin's end
+ * under the chin, a cello's spike on the floor, an oboe's reed at the lips), +y along it to its far end, +z out of its
+ * front (its strings' side; a wind's keys).
+ */
+export interface HeldDecl {
+  /**
+   * Where it rests: `"chin"` on the left collarbone under the chin, its neck out to the left and forward (violin,
+   * viola); `"floor"` on its spike on the floor between the knees, leaning back to the left shoulder (cello, double
+   * bass); `"mouth"` its reed at the lips, pointing forward and down (oboe).
+   */
+  on: "chin" | "floor" | "mouth";
+  /** End to end, metres, its spike included. */
+  length: number;
+  /** A floor instrument's spike, metres: its body begins this far along. */
+  spike?: number;
+  /** A bowed string's open strings, MIDI, lowest first: a note is stopped on the highest at or below it. */
+  strings?: number[];
+  /** A bowed string's bow, metres. */
+  bow?: number;
+  /** A wind's lowest and highest notes, MIDI. */
+  range?: [number, number];
 }
 
 /** The top of a kit bench's seat, where a player's hips go (models.ts, `addBench`). */
@@ -37,11 +70,12 @@ export const INSTRUMENTS: Record<string, InstrumentDecl> = {
   // Its organist sits on a bench, the manual at a seated player's height, as a church organ's console is.
   "church-organ": { id: "church-organ", kind: "keys", keys: [36, 96], keyboard: { width: 0.9, y: 0.78, z: 0.42 }, seat: { kind: "bench", length: 0.9 } },
   // The archive's strings and oboe (its soundfonts, MuseScore General): seated on chairs, the double bass on a stool.
-  violin: { id: "violin", kind: "stand", seat: { kind: "chair" } },
-  viola: { id: "viola", kind: "stand", seat: { kind: "chair" } },
-  cello: { id: "cello", kind: "stand", seat: { kind: "chair" } },
-  contrabass: { id: "contrabass", kind: "stand", seat: { kind: "stool", height: 0.72 } },
-  oboe: { id: "oboe", kind: "stand", seat: { kind: "chair" } },
+  // Each held as its player holds it, its sizes a full-size instrument's, its strings as tuned (the bass's sounding).
+  violin: { id: "violin", kind: "stand", seat: { kind: "chair" }, held: { on: "chin", length: 0.6, strings: [55, 62, 69, 76], bow: 0.75 } },
+  viola: { id: "viola", kind: "stand", seat: { kind: "chair" }, held: { on: "chin", length: 0.68, strings: [48, 55, 62, 69], bow: 0.74 } },
+  cello: { id: "cello", kind: "stand", seat: { kind: "chair" }, held: { on: "floor", length: 1.5, spike: 0.3, strings: [36, 43, 50, 57], bow: 0.72 } },
+  contrabass: { id: "contrabass", kind: "stand", seat: { kind: "stool", height: 0.72 }, held: { on: "floor", length: 2.0, spike: 0.25, strings: [28, 33, 38, 43], bow: 0.7 } },
+  oboe: { id: "oboe", kind: "stand", seat: { kind: "chair" }, held: { on: "mouth", length: 0.65, range: [58, 91] } },
 };
 
 export const instrumentFor = (sound: string): InstrumentDecl => INSTRUMENTS[sound] ?? { id: sound, kind: "stand" };
@@ -112,5 +146,120 @@ export function instrumentModel(d: InstrumentDecl, o: { front?: number } = {}): 
     desk.rotation.x = -0.4;
     g.add(desk);
   }
+  return g;
+}
+
+/** Where along a bowed string's length (its body's, from where its spike ends) each of its parts is, as a share. */
+export const BOWED = { bridge: 0.27, nut: 0.8, tail: 0.08, lowerBout: 0.17, upperBout: 0.43, board: 0.45 } as const;
+
+/** A bowed string's body's length: its whole less its spike. */
+const bodyLength = (h: HeldDecl) => h.length - (h.spike ?? 0);
+/** How deep a bowed string's body is, and how far over its top its strings run, as shares of its body's length. */
+const DEPTH = { chin: 0.075, floor: 0.11, mouth: 0 } as const;
+
+/** The top of a bowed string's body (+z), where its bridge stands, in its own frame. */
+export const bowedTop = (h: HeldDecl): number => (DEPTH[h.on] * bodyLength(h)) / 2;
+/** How far over its top its strings run. */
+export const stringsOver = (h: HeldDecl): number => 0.03 * bodyLength(h);
+/** Where string `k` of a bowed string's crosses its bridge, across (x), in its own frame: the lowest on its -x side. */
+export const stringX = (h: HeldDecl, k: number): number => {
+  const n = h.strings?.length ?? 4;
+  return (k - (n - 1) / 2) * 0.013 * bodyLength(h);
+};
+
+/**
+ * The stand-in of an instrument held in its player's hands, in its own frame (`HeldDecl`), named `held-<id>`: a bowed
+ * string's body, spike, fingerboard, scroll, bridge and strings, or a wind's reed, bore and bell. Null for any other.
+ */
+export function heldModel(d: InstrumentDecl): THREE.Group | null {
+  const h = d.held;
+  if (!h) return null;
+  const g = new THREE.Group();
+  g.name = `held-${d.id}`;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.45 });
+  if (h.on === "mouth") {
+    const L = h.length;
+    const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.005, 0.06, 8), new THREE.MeshStandardMaterial({ color: 0xc8a96a, roughness: 0.6 }));
+    reed.position.y = 0.03;
+    g.add(reed);
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.014, L - 0.12, 12), dark);
+    bore.position.y = 0.06 + (L - 0.12) / 2;
+    g.add(bore);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.03, 0.06, 16), dark);
+    bell.position.y = L - 0.03;
+    g.add(bell);
+    // Its keys, silver, along its front.
+    const silver = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: 0.9, roughness: 0.25 });
+    for (let i = 0; i < 7; i++) {
+      const key = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.01, 0.006), silver);
+      key.position.set(0, 0.14 + i * 0.055, 0.012);
+      g.add(key);
+    }
+    return g;
+  }
+  const e = h.spike ?? 0;
+  const B = bodyLength(h);
+  const top = bowedTop(h);
+  const depth = 2 * top;
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a4b1e, roughness: 0.45, metalness: 0.05 });
+  if (e > 0) {
+    const spike = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.004, e, 8), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.3 }));
+    spike.position.y = e / 2;
+    g.add(spike);
+  }
+  // Its body: two bouts and a waist, its axis across its depth.
+  const bout = (r: number, at: number) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, depth, 24), wood);
+    m.rotation.x = Math.PI / 2;
+    m.position.y = e + at * B;
+    g.add(m);
+  };
+  bout(0.2 * B * 0.62, BOWED.lowerBout + 0.02);
+  bout(0.16 * B * 0.62, BOWED.upperBout - 0.03);
+  const waist = new THREE.Mesh(new THREE.BoxGeometry(0.15 * B, 0.18 * B, depth), wood);
+  waist.position.y = e + 0.3 * B;
+  g.add(waist);
+  // Its neck and scroll, behind its fingerboard.
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.04 * B, (1 - BOWED.upperBout) * B, 0.04 * B), wood);
+  neck.position.set(0, e + ((BOWED.upperBout + 1) / 2) * B, top - 0.02 * B);
+  g.add(neck);
+  const scroll = new THREE.Mesh(new THREE.SphereGeometry(0.035 * B, 12, 8), wood);
+  scroll.position.set(0, e + 0.97 * B, top - 0.01 * B);
+  g.add(scroll);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.05 * B, (BOWED.nut - BOWED.board) * B, 0.012 * B), dark);
+  board.position.set(0, e + ((BOWED.board + BOWED.nut) / 2) * B, top + 0.012 * B);
+  g.add(board);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.07 * B, 0.006 * B, stringsOver(h)), new THREE.MeshStandardMaterial({ color: 0xe2c48f, roughness: 0.6 }));
+  bridge.position.set(0, e + BOWED.bridge * B, top + stringsOver(h) / 2);
+  g.add(bridge);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05 * B, 0.15 * B, 0.01 * B), dark);
+  tail.position.set(0, e + (BOWED.tail + 0.075) * B, top + 0.01 * B);
+  g.add(tail);
+  // Its strings, from the tailpiece over the bridge to the nut.
+  const gut = new THREE.MeshStandardMaterial({ color: 0xeee6d0, metalness: 0.4, roughness: 0.35 });
+  const run = (BOWED.nut - BOWED.tail) * B;
+  (h.strings ?? [0, 0, 0, 0]).forEach((_, k) => {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, run, 4), gut);
+    st.position.set(stringX(h, k), e + ((BOWED.tail + BOWED.nut) / 2) * B, top + stringsOver(h) * 0.9);
+    g.add(st);
+  });
+  return g;
+}
+
+/** A bowed string's bow, in its own frame: its origin at the frog where the hand holds it, +y along its stick to the tip, its hair on its -z side. */
+export function bowModel(d: InstrumentDecl): THREE.Group | null {
+  const len = d.held?.bow;
+  if (!len) return null;
+  const g = new THREE.Group();
+  g.name = `bow-${d.id}`;
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.003, len, 6), new THREE.MeshStandardMaterial({ color: 0x5b2c14, roughness: 0.5 }));
+  stick.position.y = len / 2;
+  g.add(stick);
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.008, len - 0.04, 0.001), new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.8 }));
+  hair.position.set(0, len / 2, -0.014);
+  g.add(hair);
+  const frog = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.018), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 }));
+  frog.position.set(0, 0.01, -0.008);
+  g.add(frog);
   return g;
 }

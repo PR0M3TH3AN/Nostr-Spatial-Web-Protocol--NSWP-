@@ -66,6 +66,13 @@ describe("where players go, when a world doesn't say", () => {
     for (const o of [at.oboe1!, at.oboe2!]) for (const s of ["violino1", "violino2", "viola", "bassi", "bassi-divisi"]) expect(Math.abs(o.x - at[s]!.x)).toBeGreaterThan(0.4);
   });
 
+  it("one oboe behind five strings: half a place round, not straight behind the middle one", () => {
+    const part = (id: string, label: string, sound: string) => ({ id, label, instrument: instrumentFor(sound) });
+    const at = orchestraLayout(CATHEDRAL, [part("vn1", "Violin I", "violin"), part("vn2", "Violin II", "violin"), part("va", "Viola", "viola"), part("vc", "Cello", "cello"), part("cb", "Contrabass", "contrabass"), part("ob", "Oboe", "oboe")]);
+    for (const s of ["vn1", "vn2", "va", "vc", "cb"]) expect(Math.abs(at.ob!.x - at[s]!.x)).toBeGreaterThan(0.4);
+    expect(Math.hypot(at.ob!.x - CATHEDRAL.conductor!.x, at.ob!.z - CATHEDRAL.conductor!.z)).toBeCloseTo(ORCHESTRA.firstRing + ORCHESTRA.ringsApart, 6);
+  });
+
   it("the same places whatever order a work lists its parts in", () => {
     expect(orchestraLayout(CATHEDRAL, [...BAND].reverse())).toEqual(orchestraLayout(CATHEDRAL, BAND));
   });
