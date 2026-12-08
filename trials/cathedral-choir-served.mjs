@@ -91,7 +91,8 @@ try {
     const chordS = Math.round((Date.now() - pressed) / 100) / 10;
     const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c && c.total && c.ready === c.total ? c : null; }), 240000);
     const allS = Math.round((Date.now() - pressed) / 100) / 10;
-    const choir = await ev(() => window.__nswpTest.state.choir);
+    // How many came served is noted once each part's fetch is counted, a moment after its voice is in use: wait for it.
+    const choir = (await until(() => ev((w) => { const c = window.__nswpTest.state.choir; return c?.servedOf?.[w] === c?.total ? c : null; }, WORK), 10000)) ?? (await ev(() => window.__nswpTest.state.choir));
     const partBytes = Object.values(JSON.parse(readFileSync(join(DIST, "music", WORK, "parts.json"), "utf8")).parts ?? {}).map((p) => p.bytes).filter(Number.isFinite);
     results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, firstChordAfterPressS: chord ? chordS : null, allTwelveAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, servedOf: choir?.servedOf };
     check(`${at}: the work heard first is ${WORK}`, choir?.work === WORK, choir);
