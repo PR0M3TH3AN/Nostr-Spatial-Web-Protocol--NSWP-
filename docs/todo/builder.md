@@ -7,19 +7,19 @@ its own PR from main, sent one at a time.
 
 ## The Cathedral's memory, after NSWP 1327
 
-1327 (the Choir's audio memory) is merged, and so is worlds found only through doors (NSWP 1339). These follow from
-main one at a time, in this order.
+1327 (the Choir's audio memory) is merged, and so are worlds found only through doors (NSWP 1339) and the
+`AbortSignal` for `makeSingerParts` (NSWP 1342). These follow from main one at a time, in this order.
 
 - [ ] **On hold: the template's choir section hands the choir itself.** The template README's choir section (about
   line 643) teaches `makeSingerParts(…, onPart)` with the samples callback, which still decodes each part whole.
   It should hand the choir, or `{ usePart }`, as the taker, say in a line why (parts held as they came, a few seconds
   decoded at a time), and point to `docs/controls-kit.md`; `template:parity` checked too. A template PR from a
-  scratch clone. Waits for the kit release carrying 1327 to reach the template. (The orchestrator, 2026-12-08.)
-- [ ] **An `AbortSignal` for `makeSingerParts`.** Built on branch `singer-parts-abort`: a fetch on its way is aborted,
-  nothing more is fetched, read back, made or handed on, and the call rejects with the signal's reason. With the
-  orchestrator for a merge. (The orchestrator, while 1327 was being readied.)
-- [ ] **On hold: the choir's part B, `perform()` and what a hidden or idle choir costs.** About a day. `rest()` only
-  if measured to be worth it. Waits for the `AbortSignal` PR before it to merge.
+  scratch clone. Waits for the kit release carrying 1327 to reach the template; once a release carries `perform`
+  too, the same section gets a line on changing works with it. (The orchestrator, 2026-12-08.)
+- [ ] **The choir's part B, `perform()` and what a hidden choir costs.** Built on branch `choir-perform`:
+  `choir.perform(work)` changes works in place, and a hidden choir is posed by nothing and walked by nothing.
+  `rest()` for a choir seen but idle was measured and left out: freezing it would stop its waiting life, and the
+  kit's Docent limits already work out less of the far ones. With the orchestrator for a merge.
   (`docs/backlog/performance-whole-stack.md`; protocol/18-performances.md)
 
 ## On hold: behind a kit release
