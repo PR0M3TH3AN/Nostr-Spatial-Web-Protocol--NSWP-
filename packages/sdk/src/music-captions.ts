@@ -165,7 +165,7 @@ export const CAPTION_BOX = {
 export class Captions {
   private readonly box: HTMLDivElement;
   private readonly said: HTMLDivElement;
-  private readonly lines: CaptionLine[];
+  private lines: CaptionLine[];
   private shown: CaptionLine | null = null;
   private spans: HTMLSpanElement[] = [];
   private strength = 0;
@@ -283,6 +283,17 @@ export class Captions {
       this.frame = 0;
       this.last = 0;
     }
+  }
+
+  /**
+   * Another work's words, from its performer (`captionedPerformer`), or none: what is shown is hidden at once, and the
+   * visitor's switch (`setOff`) and the world's distances stay as they were. A choir calls it as it changes works
+   * (`Choir.perform`).
+   */
+  follow(performer: Performer | null): void {
+    this.lines = performer ? captionLines(performer) : [];
+    this.shown = null;
+    this.hide();
   }
 
   /** The visitor's switch (`sound.words`): off hides the words at once and keeps them hidden until it is on again. */
