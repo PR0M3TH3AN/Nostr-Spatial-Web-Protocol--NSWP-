@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { docentFileNow, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { insideTorso } from "../src/docent-walk.js";
-import { Choir, LONG_REST, PLAYER_LOUDNESS, SATB_LAYOUT, type Performance, type Performer, type Syllable } from "../src/music.js";
+import { Choir, LONG_REST, PLAYER_LOUDNESS, SATB_LAYOUT, SINGER_LEVEL, type Performance, type Performer, type Syllable } from "../src/music.js";
 import { docentForTests } from "./docent-file.js";
 
 /**
@@ -144,7 +144,7 @@ describe("a choir on the kit's Docents", () => {
     expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
     await new Promise((ok) => setTimeout(ok, 50));
     expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
-    // A singer is as made.
+    // Its two singers are at their parts as made: a choir of two is never brought above them.
     choir.useSamples("S1", organ, 48000);
     expect(choir.levelOf("S1")).toBe(0);
     choir.setPartLevel("organ", 2);
@@ -152,6 +152,13 @@ describe("a choir on the kit's Docents", () => {
     choir.setPartLevel("S", -6);
     expect(choir.levelOf("S2")).toBe(-6);
     choir.stop();
+    choir.dispose();
+  });
+  it("a choir of twelve sings at the kit's singer level", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const twelve: Performance = { ...work, parts: [{ ...work.parts[0]!, performers: Array.from({ length: 12 }, (_, i) => singer(`S${i + 1}`, 1100 + i)) }, work.parts[1]!] };
+    const choir = new Choir(twelve, SATB_LAYOUT, { captions: false });
+    expect(choir.levelOf("S7")).toBe(SINGER_LEVEL);
     choir.dispose();
   });
 });
