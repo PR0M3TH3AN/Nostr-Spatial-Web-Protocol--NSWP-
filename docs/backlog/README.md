@@ -31,9 +31,10 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 
 1. `cyberspace`: the Feed holds still while you walk, with a Refresh control. BitPortal (PR 414), fixing a failing
    walk-in check; then the orchestrator merges it and deploys the portal.
-2. `performance-whole-stack`: the Cathedral's memory fix (NSWP 1327), measured by the performance session against
-   the 1.24 GB bar; the next kit release waits on it.
-3. `worlds-found-only-through-doors`: the NSWP builder, now, while 1327 waits on its numbers.
+2. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
+   1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
+   live. The performance session is profiling it.
+3. `worlds-found-only-through-doors`: built by the NSWP builder; its PR comes now that 1327 is merged.
 4. `door-title-and-world-details`: every door alike first (BitPortal, after the feed fix); the door title and the
    world's details after the kit release (the NSWP builder).
 5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
