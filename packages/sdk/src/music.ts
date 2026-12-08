@@ -12,6 +12,7 @@ export * from "./music-hands.js";
 export * from "./music-acoustics.js";
 export * from "./music-instruments.js";
 export { choirFront, ORCHESTRA, orchestraLayout, type PlayerPlace } from "./music-orchestra.js";
+export { bowThrough, HELD_BREATH, HELD_PHRASE_GAP, HELD_REST, HELD_SHAPE, heldMoment, heldPose, stopAlong, stringFor, type HeldBody, type HeldPlace, type HeldPose } from "./music-held.js";
 export { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 export { Choir, LONG_REST, performerLook, SATB_LAYOUT, type StageLayout } from "./music-choir.js";
 export { CAPTION_BOX, CAPTION_FULL_DB, CAPTION_GONE_DB, Captions, captionAt, captionedPerformer, captionLines, captionStrength, captionStrengthOfLevel, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";

@@ -4,7 +4,8 @@
  *
  * - On rings about the conductor's mark, toward the choir, 2.3 m out and then every 1.2 m (the Cathedral's own marks
  *   for an orchestra of nineteen), each ring's places 1.2 m apart in a straight line, within 61° either side of the line to
- *   the choir, further round only where the choir leaves no room; a ring part filled, even about the middle.
+ *   the choir, further round only where the choir leaves no room; a ring part filled, even about the middle, or half a
+ *   place round where that would put a player straight behind another.
  * - Strings first, on the inner rings, from the audience's left: violins (the firsts before the seconds), violas,
  *   cellos, basses. Winds and any other instrument on the ring after the strings'. Keys at the audience's left side of
  *   everyone, turned across the stage and a little toward the choir, so its hands are seen (the organ's console).
@@ -29,7 +30,7 @@ interface Rows {
 }
 
 /** How far apart players sit, and the rings they sit on: the first ring's radius and how much further each next is. */
-export const ORCHESTRA = { apart: 1.2, firstRing: 2.3, ringsApart: 1.2, spread: (61 * Math.PI) / 180, widest: (88 * Math.PI) / 180, clearOfChoir: 0.8 };
+export const ORCHESTRA = { apart: 1.2, firstRing: 2.3, ringsApart: 1.2, spread: (61 * Math.PI) / 180, widest: (88 * Math.PI) / 180, clearOfChoir: 0.8, hidden: 0.4 };
 
 /** Strings in the order they sit from the audience's left; any other instrument after them. */
 const STRINGS = ["violin", "viola", "cello", "contrabass"];
@@ -96,11 +97,20 @@ export function orchestraLayout(stage: Rows & { players?: Record<string, PlayerP
    */
   const centredOn = (r: number, k: number): { x: number; z: number }[] | null => {
     const step = 2 * Math.asin(Math.min(1, ORCHESTRA.apart / (2 * r)));
-    const at = Array.from({ length: k }, (_, i) => {
-      const a = -((k - 1) * step) / 2 + i * step;
-      return { x: c.x + r * Math.sin(a), z: c.z - r * Math.cos(a) };
-    });
-    return at.every((p) => p.z >= clear && free(p.x, p.z)) ? at : null;
+    const placed = (shift: number) =>
+      Array.from({ length: k }, (_, i) => {
+        const a = -((k - 1) * step) / 2 + i * step + shift;
+        return { x: c.x + r * Math.sin(a), z: c.z - r * Math.cos(a) };
+      });
+    const fits = (at: { x: number; z: number }[]) => at.every((p) => p.z >= clear && free(p.x, p.z));
+    // Never straight behind a player nearer the audience: seen from the nave, one hides the other (one oboe behind the
+    // middle string of five, in the trial's pictures). Then half a place round, toward the audience's right.
+    const behind = (at: { x: number; z: number }[]) => at.some((p) => taken.some((t) => t.z > p.z && Math.abs(t.x - p.x) < ORCHESTRA.hidden));
+    const even = placed(0);
+    if (fits(even) && !behind(even)) return even;
+    const half = placed(-step / 2);
+    if (fits(half) && !behind(half)) return half;
+    return fits(even) ? even : null;
   };
 
   // Strings, then the rest, ring by ring; each family starts on a ring of its own, filling its rings from the inside,

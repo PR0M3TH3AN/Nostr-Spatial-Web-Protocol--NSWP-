@@ -1061,7 +1061,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       const seatTop = hipsWorld.y - DOCENT_SEAT.belowHips * scale;
       const natural = seatTop - (b.legs.shin + file.ankleY) * scale;
       const floor = Math.min(seatTop - 0.05 * scale, floorSaid ?? natural);
-      const floorLocal = (floor - at.y) / scale;
+      // In the model's own space as it now is: brought down (or up) onto its seat, so not where it would stand.
+      const floorLocal = model.worldToLocal(new THREE.Vector3(hipsWorld.x, floor, hipsWorld.z)).y;
       b.limbs.legs.forEach((m) => {
         const hip = jointAt(m.up);
         // The foot on the floor ahead of its hip, the knee bent up and forward.
