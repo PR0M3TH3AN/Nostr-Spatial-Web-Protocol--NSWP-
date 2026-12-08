@@ -113,8 +113,6 @@ export class WebmPart extends Held {
   private upTo: number;
   private all: boolean;
   private playable: PartWindow[] = [];
-  /** The second window, decoded with the first to line the two up, until it is asked for. */
-  private second: { rate: number; got: Promise<DecodedWindow> } | null = null;
 
   private readonly file: Uint8Array;
 
@@ -163,19 +161,15 @@ export class WebmPart extends Held {
   }
 
   async decode(i: number, rate: number): Promise<DecodedWindow> {
-    if (i === 1 && this.second?.rate === rate) {
-      const got = this.second.got;
-      this.second = null;
-      return got;
-    }
     const got = this.decodeAsIs(i, rate);
     if (i !== 0 || this.index.clusters.length < 2) return got;
     // The first window decodes from the file's own start, where a browser may trim the codec's delay otherwise than
     // inside it (Chrome, 24 samples early): lined up with the second window's pre-roll, which decodes as the rest do.
-    const second = this.decodeAsIs(1, rate);
-    this.second = { rate, got: second };
-    const first = await got;
-    const late = await second.then((d) => lineUp(first, d, (this.index.clusters[1]!.ms - this.index.clusters[0]!.ms) / 1000), () => 0);
+    // Only that pre-roll and a moment after it are decoded for this (1.1 s), beside the first, so it comes no later.
+    const short = madePartWindow(this.file, this.index, 1, { preMs: WINDOW_PRE_MS, postMs: 0, ownMs: WINDOW_POST_MS });
+    const second = short ? decodeAt(short.bytes.buffer as ArrayBuffer, rate).then((buffer): DecodedWindow => ({ buffer, skip: short.skip }), () => null) : Promise.resolve(null);
+    const [first, d] = await Promise.all([got, second]);
+    const late = d ? lineUp(first, d, (this.index.clusters[1]!.ms - this.index.clusters[0]!.ms) / 1000) : 0;
     if (late > 0) return { ...first, late };
     if (late < 0) return { ...first, skip: first.skip - late };
     return first;

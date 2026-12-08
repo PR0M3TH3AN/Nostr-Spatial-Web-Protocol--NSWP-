@@ -250,9 +250,10 @@ function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: numbe
  * and the first `postMs` of the one after (the codec's delay ends a decode a few milliseconds short of its last
  * packet's end). The first window, at the file's own start, has no pre-roll: Chrome trims the codec delay there as 7 ms
  * where it is 6.5 (NSWP-18), so it decodes 24 samples earlier than the others; a player lines it up with the next
- * (`WebmPart` in the SDK). Null where the part isn't as `nswp music make` writes it.
+ * (`WebmPart` in the SDK). With `ownMs`, only that much of cluster `i` and nothing after: a short decode, to line the
+ * first window up by. Null where the part isn't as `nswp music make` writes it.
  */
-export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number, o: { preMs: number; postMs: number }): { bytes: Uint8Array; skip: number } | null {
+export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number, o: { preMs: number; postMs: number; ownMs?: number }): { bytes: Uint8Array; skip: number } | null {
   const c = index.clusters[i];
   if (!c) return null;
   const pieces: Uint8Array[] = [index.header];
@@ -266,8 +267,12 @@ export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number
     pieces.push(pre);
     skip = (length - from) / 1000;
   }
-  pieces.push(file.subarray(c.at, c.end));
-  const after = index.clusters[i + 1];
+  if (o.ownMs !== undefined) {
+    const own = partOfCluster(file, c, 0, o.ownMs);
+    if (!own) return null;
+    pieces.push(own);
+  } else pieces.push(file.subarray(c.at, c.end));
+  const after = o.ownMs === undefined ? index.clusters[i + 1] : undefined;
   if (after && o.postMs > 0) {
     const post = partOfCluster(file, after, 0, o.postMs);
     if (!post) return null;

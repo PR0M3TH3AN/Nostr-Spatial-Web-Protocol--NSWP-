@@ -144,6 +144,12 @@ describe("a part in pieces", () => {
     expect(Buffer.from(w0.bytes).toString("latin1").slice(index.header.length).split(CLUSTER).slice(1).map(time)).toEqual([0, 5000]);
     const last = madePartWindow(file, index, 21, { preMs: 1000, postMs: 100 })!;
     expect(Buffer.from(last.bytes).toString("latin1").split(CLUSTER).length - 1).toBe(2);
+    // Only the first moment of a cluster, after its pre-roll, and nothing after it: a short decode to line up by.
+    const short = madePartWindow(file, index, 1, { preMs: 1000, postMs: 100, ownMs: 100 })!;
+    expect(short.skip).toBe(1);
+    const shortParts = Buffer.from(short.bytes).toString("latin1").slice(index.header.length).split(CLUSTER).slice(1);
+    expect(shortParts.map(time)).toEqual([4000, 5000]);
+    expect(blocks(Buffer.from(shortParts[1]!, "latin1"))).toBe(5);
     // A whole cluster of pre-roll where asked for as much.
     expect(madePartWindow(file, index, 3, { preMs: 5000, postMs: 0 })!.skip).toBe(5);
     expect(madePartWindow(file, index, 99, { preMs: 1000, postMs: 100 })).toBe(null);
