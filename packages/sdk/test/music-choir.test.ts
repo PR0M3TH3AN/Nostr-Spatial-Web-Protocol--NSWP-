@@ -374,7 +374,18 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     choir.forget();
     expect(choir.partsReady).toBe(0);
     expect(choir.at).toBe(null);
+    // Forgotten, a choir takes parts again; disposed, it holds none, a part handed on later (a fetch still on its way)
+    // neither held nor primed.
+    expect(choir.usePart("S1", fivePart(4))).toBe(true);
+    expect(choir.partsReady).toBe(1);
     choir.dispose();
+    expect(choir.partsReady).toBe(0);
+    let primed = 0;
+    const late = { ...fivePart(4), prime: () => void primed++ };
+    expect(choir.usePart("S1", late)).toBe(false);
+    expect(choir.partsReady).toBe(0);
+    expect(primed).toBe(0);
+    expect(late.asked).toEqual([]);
   });
 
   it("a player is measured a window at a time before it is heard, each window let go", async () => {

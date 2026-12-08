@@ -156,6 +156,8 @@ export class Choir implements PartTaker {
   private level = 1;
   private audio: { ctx: BaseAudioContext; out: GainNode } | null = null;
   private looking: ReturnType<typeof setInterval> | null = null;
+  /** Disposed: a part handed on later (a fetch still on its way) is not held. */
+  private disposed = false;
   private heardFrom: THREE.Vector3 | null = null;
   private rows: Performing[][] | null = null;
   private readonly world = new THREE.Vector3();
@@ -304,9 +306,11 @@ export class Choir implements PartTaker {
    * A performer's own part (mono, from the performance's second 0), in place of its stand-in: as `makeParts` and
    * `fetchServedParts` hand each (pass the choir itself), held as it came and decoded a window at a time as it is due.
    * As more of it comes (a served part's opening, then the rest) it plays on. Another part given in its place (made here
-   * after a served one failed) takes over at one moment, at the same sample.
+   * after a served one failed) takes over at one moment, at the same sample. Once the choir is disposed, nothing is held
+   * (false).
    */
   usePart(performer: string, part: HeldPart): boolean {
+    if (this.disposed) return false;
     const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
     if (!s) return false;
     if (s.made !== part) {
@@ -780,6 +784,7 @@ export class Choir implements PartTaker {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.forget();
     this.captions?.dispose();
     for (const s of this.performers) {

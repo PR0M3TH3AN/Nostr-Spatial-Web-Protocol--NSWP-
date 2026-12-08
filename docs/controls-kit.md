@@ -1944,7 +1944,8 @@ close. Say it in world.json, and the kit hears the place through it:
   `choir` (its `usePart`), not a function of samples, which holds each
   part whole (`Choir.useSamples`, for samples of a world's own).
   `choir.forget()` lets every part go and keeps the figures;
-  `dispose()` does too. Parts made before
+  `dispose()` does too, and a disposed choir holds no part handed on
+  later (a fetch still on its way). Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
   when `nswp music check` says the work or the engine changed. With a
   band, `makeParts` fetches the players' parts once the singers' first
