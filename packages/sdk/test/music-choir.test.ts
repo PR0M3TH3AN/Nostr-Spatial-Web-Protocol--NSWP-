@@ -182,7 +182,7 @@ describe("a choir on the kit's Docents", () => {
  */
 interface Made {
   kind: string;
-  started?: [number, number, number];
+  started?: [number, number, number | undefined];
   stopped?: number;
   onended?: (() => void) | null;
   buffer?: { sampleRate: number; length: number; which: number };
@@ -265,12 +265,15 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     // On a sample of the clock.
     expect(Number.isInteger(Math.round(startAt * 48000 * 1e6) / 1e6)).toBe(true);
     expect(part.asked).toEqual([0]);
-    expect(sources().map((m) => m.started)).toEqual([[startAt, 0, 5]]);
+    // Each stopped at the very time the next starts at, not by a duration (counted in samples, it can round apart).
+    expect(sources().map((m) => m.started)).toEqual([[startAt, 0, undefined]]);
+    expect(sources()[0]!.stopped).toBe(Math.round((startAt + 5) * 48000) / 48000);
     // Four seconds ahead of the music: the next window, from its own first sample (after its pre-roll) for five seconds.
     ctx.currentTime = startAt + 1.5;
     await choir.look();
     expect(part.asked).toEqual([0, 1]);
-    expect(sources()[1]!.started).toEqual([Math.round((startAt + 5) * 48000) / 48000, 1, 5]);
+    expect(sources()[1]!.started).toEqual([Math.round((startAt + 5) * 48000) / 48000, 1, undefined]);
+    expect(sources()[1]!.stopped).toBe(Math.round((startAt + 10) * 48000) / 48000);
     // Once played, a window is let go: two at most held.
     sources()[0]!.onended?.();
     ctx.currentTime = startAt + 6.5;
@@ -280,6 +283,7 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     ctx.currentTime = startAt + 11.5;
     await choir.look();
     expect(sources()[3]!.started).toEqual([Math.round((startAt + 15) * 48000) / 48000, 1, undefined]);
+    expect(sources()[3]!.stopped).toBeUndefined();
     expect(part.asked).toEqual([0, 1, 2, 3]);
     choir.stop();
     choir.dispose();
@@ -301,17 +305,17 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     const startAt = Math.round(0.15 * 44100) / 44100;
     expect(sources()[0]!.buffer).toMatchObject({ sampleRate: 48000 });
     // Nothing before it to start early from.
-    const [w0, o0, d0] = sources()[0]!.started!;
+    const [w0, o0] = sources()[0]!.started!;
     expect(w0).toBeCloseTo(startAt + 24 / 48000, 12);
     expect(o0).toBe(0);
-    expect(w0 + d0).toBeCloseTo(startAt + 5 + 0.02, 12);
+    expect(sources()[0]!.stopped).toBeCloseTo(startAt + 5 + 0.02, 12);
     ctx.currentTime = startAt + 1.5;
     await choir.look();
     // The next: 50 ms early into its pre-roll, on for 20 ms past its end, heard from its first sample to its last.
-    const [w1, o1, d1] = sources()[1]!.started!;
+    const [w1, o1] = sources()[1]!.started!;
     expect(w1).toBeCloseTo(startAt + 5 - 0.05, 12);
     expect(o1).toBeCloseTo(1 - 0.05, 12);
-    expect(d1).toBeCloseTo(5 + 0.05 + 0.02, 12);
+    expect(sources()[1]!.stopped).toBeCloseTo(startAt + 10 + 0.02, 12);
     const gates = made.filter((m) => m.kind === "gain" && m.ramps.length).map((m) => m.ramps);
     expect(gates).toContainEqual([["gain at", 1, startAt + 5], ["gain at", 0, startAt + 10]]);
     choir.dispose();
@@ -329,12 +333,12 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     const startAt = Math.round((0.15 - 12.5) * 48000) / 48000;
     expect(part.asked).toEqual([2, 3]);
     // The clock at 0 is the music at 12.35 s (it starts 0.15 s on at 12.5): from 0.01 s, as soon as it can be.
-    const [when, offset, length] = sources()[0]!.started!;
+    const [when, offset] = sources()[0]!.started!;
     expect(when).toBe(0.01);
     expect(offset).toBeCloseTo(1 + (0.01 - startAt - 10), 9);
-    expect(when + length).toBeCloseTo(startAt + 15, 9);
+    expect(sources()[0]!.stopped).toBeCloseTo(startAt + 15, 9);
     // On a sample of the clock, as every window is placed.
-    expect(sources()[1]!.started).toEqual([Math.round((startAt + 15) * 48000) / 48000, 1, 5]);
+    expect(sources()[1]!.started).toEqual([Math.round((startAt + 15) * 48000) / 48000, 1, undefined]);
     choir.dispose();
   });
 

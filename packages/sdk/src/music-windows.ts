@@ -455,9 +455,10 @@ export class PartPlayer {
       source.connect(gate);
       gate.connect(sd.fade);
     } else source.connect(sd.fade);
-    // The last window plays to the end of what decoded; every other to the next one's first sample.
-    if (toEnd) source.start(begin - early, from - early);
-    else source.start(begin - early, from - early, last - begin + early + runOn);
+    // The last window plays to the end of what decoded; every other to the next one's first sample, stopped at the very
+    // time the next starts at (a duration would be counted in the buffer's samples, and can round a sample apart).
+    source.start(begin - early, from - early);
+    if (!toEnd) source.stop(last + runOn);
     sd.windows.set(i, { source, gate });
     source.onended = () => {
       source.disconnect();
