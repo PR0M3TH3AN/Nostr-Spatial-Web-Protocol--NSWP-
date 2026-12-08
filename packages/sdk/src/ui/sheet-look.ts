@@ -58,3 +58,9 @@ export const alpha = (a: number): string => String(a).replace(/^0\./, ".");
 
 /** Lengths as the styles write them, nought as "0": `[4, 12, 0]` is "4px 12px 0". */
 export const lengths = (p: readonly number[]): string => p.map((n) => (n ? `${n}px` : "0")).join(" ");
+
+/**
+ * How far a key that is there but waiting is dimmed, arch, picture and words alike (a kept thing that can't be held
+ * here; the room's keys while it is joined): at a desk (hud.ts) and on a headset's bar (menu-drawing.ts) the same.
+ */
+export const FAINT_KEY = 0.45;

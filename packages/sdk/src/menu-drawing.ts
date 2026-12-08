@@ -14,7 +14,7 @@
  */
 import { ICONS, type IconName } from "./ui/icons.js";
 import type { Controls, UiCard, UiItemView, UiSectionView, UiView } from "./ui/model.js";
-import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { FAINT_KEY, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
@@ -967,6 +967,8 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     if (o.hollow === key.id) continue;
     const pin = key.id.startsWith("tab:");
     const item = key.item;
+    // A key that is there but waiting: dimmed, as at a desk (hud.ts, `.key.faint`).
+    g.globalAlpha = item?.faint ? FAINT_KEY : 1;
     const on = pin ? o.open === key.id.slice(4) : item?.on === true;
     const hot = o.hot === key.id;
     const primary = item?.tone === "primary";
@@ -1007,6 +1009,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
       g.textAlign = "left";
     }
   }
+  g.globalAlpha = 1;
 }
 
 // --------------------------------------------------------------------------------------------- the drawing

@@ -8,6 +8,7 @@
 // bar's first sight (once its keys have risen into place: the bar's own arrival, with motion on), every 50 ms for 4 s: the bar's keys, and where each stands. What should hold:
 //   - the first key's box at first sight is its box 3 s later;
 //   - the keys are the same keys, in the same places, all along (a key's words may change: Joining… to Leave);
+//   - while it joins, Joining…, Mic and Chat are clearly faint, and whole once the room is joined;
 //   - the visitor did arrive in the room (it is still joining as they arrive, not left out).
 //
 //   npm run build && npm run trial -- trials/bar-stays-while-joining.mjs
@@ -62,7 +63,7 @@ try {
     const ids = (window.__nswpTest?.controls?.view?.().hotbar ?? []).map((h) => h.id);
     // The keys rise into place as the bar first appears (hud.ts, `rise`, with motion on): seen once that is done.
     const still = keys.every((b) => b.getAnimations({ subtree: true }).every((a) => a.playState !== "running"));
-    return { ids, still, keys: keys.map((b) => { const r = b.getBoundingClientRect(); return { label: b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }) };
+    return { ids, still, keys: keys.map((b) => { const r = b.getBoundingClientRect(); return { label: b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), opacity: Number(getComputedStyle(b).opacity) }; }) };
   }).catch(() => null);
 
   await page.goto(`${WORLD}/`, { timeout: 120000 });
@@ -92,9 +93,12 @@ try {
   const moved = seen.filter((s) => s.keys.length !== first.keys.length || s.keys.some((k, i) => place(k) !== place(first.keys[i])) || s.ids.join() !== first.ids.join());
   check("the same keys in the same places all along, while the arrival joins", moved.length === 0, { first: { ids: first?.ids, keys: first?.keys }, changed: moved.slice(0, 3) });
   check("Join/Leave is on the bar from its first sight", !!first?.ids.includes("room-join"), first?.ids);
+  // Waiting keys look it: dimmed while the room is joined (hud.ts, `.key.faint`), whole once it is.
+  const waiting = first?.keys.filter((k) => /^(Joining the room|Turn microphone|Chat)/.test(k.label)) ?? [];
+  check("while it joins, Joining…, Mic and Chat are clearly faint (opacity under 0.5); the world's own key isn't", waiting.length === 3 && waiting.every((k) => k.opacity < 0.5) && (first?.keys[0]?.opacity ?? 0) === 1, first?.keys.map((k) => [k.label, k.opacity]));
   const joined = await page.evaluate(() => !!window.__nswpTest?.state?.room).catch(() => false);
   const last = seen.at(-1);
-  check("the visitor arrived in the room, and Leave says so on the bar", joined && !!last?.keys.some((k) => /^Leave the room/.test(k.label)), { joined, keys: last?.keys.map((k) => k.label) });
+  check("the visitor arrived in the room, and Leave says so on the bar, every key whole", joined && !!last?.keys.some((k) => /^Leave the room/.test(k.label)) && !!last?.keys.every((k) => k.opacity === 1), { joined, keys: last?.keys.map((k) => [k.label, k.opacity]) });
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
