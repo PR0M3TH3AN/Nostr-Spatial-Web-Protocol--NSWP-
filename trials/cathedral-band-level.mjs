@@ -1,22 +1,28 @@
-// How loud the Cathedral's band is beside its choir, as the kit plays them (NSWP-18, "Parts a world serves made": a
-// player's part at the kit's level, measured from it), and what that costs at the one limiter everything passes
-// (sound.ts, `KIT_LIMITER`). The page (trials/band-level-entry.ts) mixes a work's served parts offline where a visitor
-// sits: each through its own HRTF panner and the room's fall-off, the place's music at its usual level, the hall's echo,
-// and the limiter, read every tenth of a second. Before: each part as made; after: each player at the kit's level.
-// Measured, not a pass or fail, but for:
+// How loud the Cathedral's band and choir are, as the kit plays them (NSWP-18, "Parts a world serves made": a choir's
+// singers at the kit's level for their number, a player's part at the kit's level measured from it), and what that
+// costs at the one limiter everything passes (sound.ts, `KIT_LIMITER`). The page (trials/band-level-entry.ts) mixes a
+// work's served parts offline where a visitor sits: each through its own HRTF panner and the room's fall-off, the
+// place's music at its usual level, the hall's echo, and the limiter, read every tenth of a second from 2 s in (its
+// first readings are its own start). Each part as made, and at the kit's levels. What holds:
 //   A. The work's parts, a player's among them, served and decoded.
-//   B. After, the players are within 10 LU of the singers from mid-nave (before, the carols' organ was 36 under).
+//   B. At the kit's levels, the players are within 10 LU of the singers from mid-nave (as made, the carols' organ is 36
+//      under).
+//   C. At the kit's levels, the limiter pulls the mix under 3 dB at its median from mid-nave (as made, 5.7).
+//   D. From mid-nave the choir comes out of the limiter at least as loud as the place's own music and a notice cue: not
+//      lost under the place's own sounds.
+// KEEP=<a folder> also writes 20 s from mid-nave to listen to, at the kit's levels and at NSWP 1308's (each part 6 dB
+// more), as WAV, never into the repository.
 //
 // The places are CATHEDRAL_STAGE's (sites/cathedral/src/choir.ts) and the hall's, kept in step here by hand as in
 // trials/cathedral-organ-level.mjs. A Cathedral whose works have an organ: DIST names its build (the carols' organ was
 // taken out of main's for now). WORK names the work (left out, Of the Father's Love Begotten); SECONDS how much of it
-// is mixed (left out, its first 60 s: thirteen mixes of a whole carol take a busy machine over ten minutes).
+// is mixed (left out, its first 40 s: a busy machine mixes about two seconds of sound a second, and there are some twenty mixes).
 //
 // Sealed: no name resolves; nothing but the build is answered.
 //
 //   DIST=<a build with the carols' organ> npm run trial -- trials/cathedral-band-level.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP } from "./lib.mjs";
@@ -25,7 +31,9 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const SITE = "https://192.168.77.9";
 const DIST = process.env.DIST || join(NSWP, "sites", "cathedral", "dist");
 const WORK = process.env.WORK || "christmas-of-the-fathers-love-begotten";
-const SECONDS = Number(process.env.SECONDS || 60);
+const SECONDS = Number(process.env.SECONDS || 40);
+const KEEP = process.env.KEEP || null;
+if (KEEP && normalize(KEEP).startsWith(NSWP)) throw new Error("KEEP is for a folder outside the repository");
 if (!existsSync(join(DIST, "music", WORK, "parts.json"))) throw new Error(`No served parts for ${WORK} in ${DIST}`);
 const world = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "world.json"), "utf8"));
 
@@ -78,19 +86,31 @@ try {
     if (url.pathname === "/entry.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: readFileSync(join(work, "entry.js")) });
     const on = normalize(join(DIST, url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ status: 200, contentType: extname(on) === ".json" ? "application/json" : "audio/webm", body: readFileSync(on) });
+    const type = { ".json": "application/json", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" }[extname(on)] ?? "audio/webm";
+    return route.fulfill({ status: 200, contentType: type, body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${SITE}/blank`);
   await page.waitForFunction(() => typeof window.measure === "function", null, { timeout: 30000 });
-  const r = await page.evaluate((o) => window.measure(o), { work: WORK, placed, seats: SEATS, limiterAt: ["front pew", "mid-nave"], heardTo: HEARD_TO, reverb: world.acoustics?.reverb, seconds: SECONDS });
+  const r = await page.evaluate((o) => window.measure(o), { work: WORK, placed, seats: SEATS, limiterAt: ["front pew", "mid-nave"], heardTo: HEARD_TO, reverb: world.acoustics?.reverb, seconds: SECONDS, against: { seat: "mid-nave", music: "/sounds/kit/music/default.ogg", cue: "/sounds/kit/cues/notice.ogg" }, ...(KEEP ? { keep: { seat: "mid-nave", seconds: 20, mixes: { "nswp-1308": 6, "kit-levels": 0 } } } : {}) });
+  if (r.kept) {
+    for (const [name, k] of Object.entries(r.kept)) {
+      const file = join(KEEP, `${WORK}-mid-nave-${name}.wav`);
+      writeFileSync(file, Buffer.from(k.wav, "base64"));
+      delete k.wav;
+      k.file = file;
+    }
+  }
   results[WORK] = r;
   const players = list.parts.filter((p) => p.kind === "instrument");
   check("A: the work's parts, a player's among them, served and decoded", players.length > 0 && Object.keys(r.parts).length === list.parts.length, Object.keys(r.parts));
   const mid = r.heard["mid-nave"];
-  check("B: after, the players within 10 LU of the singers from mid-nave", mid["players less singers, after (LU)"] > -10, mid);
+  check("B: at the kit's levels, the players within 10 LU of the singers from mid-nave", mid["players less singers, at the kit's levels (LU)"] > -10, mid);
+  check("C: at the kit's levels, the limiter under 3 dB at its median from mid-nave", mid["the limiter, at the kit's levels"]["typical, the median (dB)"] < 3, mid);
+  const outs = Object.values(mid["out of the limiter (LUFS)"]);
+  check("D: from mid-nave the choir at least as loud as the place's own music and a notice cue", outs.slice(1).every((x) => outs[0] >= x), mid["out of the limiter (LUFS)"]);
   check("no page errors", !errors.length, errors);
 } finally {
   await browser.close();

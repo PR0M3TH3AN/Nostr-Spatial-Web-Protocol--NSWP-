@@ -337,10 +337,15 @@ the first chord never waits on a player's file: Of the Father's Love Begotten wi
 150 ms, sang its first chord 3.1 s after the tap, where fetching the organ first held it to 6.7 s. Made on the device,
 an instrument's part is made before any singer's (quick, and heard at once). An instrument's part comes out of its
 engine far quieter than a voice (the carols' organ -40.4 LUFS, the Cathedral's singers' parts -12.4 to -24.2), so a
-device measures each player's part as it comes (ITU-R BS.1770, gated) and plays it at a section's loudness, -11 LUFS,
-with the stage's `levels` on top. The parts as served are unchanged. From mid-nave the carols' organ sits 7 LU under
-its twelve singers, where it was 36 under, and the one limiter every sound passes pulls the mix down under 1 dB more
-for it (`trials/cathedral-band-level.mjs`).
+device measures each player's part as it comes (ITU-R BS.1770, gated) and plays it at -17 LUFS, about 7 LU under a
+choir of twelve, with the stage's `levels` on top. A choir's made parts are each near full scale, so the device plays
+each singer of a choir of n at -6 - 10·log10(n / 12) dB, never above 0 dB (twelve at -6, twenty-four at -9, six at -3,
+three or fewer as made), with `levels` on top: so many voices summed come into the one limiter every sound passes
+without being pressed down by it all the time. The parts as served are unchanged. Of the Father's Love Begotten with
+its organ, from mid-nave (`trials/cathedral-band-level.mjs`, its limiter read from 2 s in): the organ 7 LU under its
+twelve singers, where it was 36 under; the limiter's pull 2.0 dB at the median and 4.9 at most, where with the
+singers as made it was 5.7 and 9.4; and the choir out of the limiter at -11.9 LUFS, over the place's own music
+(-20.1) and a notice cue (-16.2).
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
