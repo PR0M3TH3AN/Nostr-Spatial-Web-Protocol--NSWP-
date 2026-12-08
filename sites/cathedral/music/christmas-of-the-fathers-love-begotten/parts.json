@@ -14,6 +14,15 @@
   "kit": "0.139.0",
   "parts": [
     {
+      "singer": "organ",
+      "section": "organ",
+      "kind": "instrument",
+      "file": "parts/organ.webm",
+      "bytes": 2396090,
+      "sha256": "def3d1d6f713e5beedbd8ef9e86bfa758cd184a4cdd4707ec1e082ae5fa5c475",
+      "seconds": 381
+    },
+    {
       "singer": "S1-openhymnal",
       "section": "S",
       "file": "parts/S1-openhymnal.webm",

@@ -6,8 +6,8 @@
  * chooses, and says when each work begins, so everyone in the hall hears the same bar; alone, or with no room, the
  * visitor is their own host and it plays as before.
  *
- * A work's players sit before the choir as the kit lays an orchestra out (the Messiah's strings and oboes), its organ
- * at the console on the audience's left. Each performer's own part is served made from the hall's own files
+ * A work's players sit before the choir as the kit lays an orchestra out, its organ (the carols') at the console on the
+ * audience's left. Each performer's own part is served made from the hall's own files
  * (`music/<work>/parts/`, made once by `nswp music make`), the players' first, then the nearest singers', so the music
  * engine isn't loaded at all; until a singer's part comes, it sings with the kit's stand-in voice (a player waits for
  * its own). Where the hall served none, they are made on this device (makeParts, the archive's engine from the hall's
@@ -22,19 +22,17 @@ import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChann
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
- * docs/backlog/cathedral-jukebox-carols-messiah.md): the four Christmas carols, then the Messiah's choruses Nos. 4 and 7,
- * then the Doxology (OLD HUNDREDTH), the first the owner chose. With nobody asking, the jukebox plays the work played longest ago, so a hall nobody has asked of
+ * docs/backlog/cathedral-jukebox-carols-messiah.md): the Christmas carols, then the Doxology (OLD HUNDREDTH), the first
+ * the owner chose. With nobody asking, the jukebox plays the work played longest ago, so a hall nobody has asked of
  * goes through them in this order. Each work's `shownAs` is what the board and the menu's tab call it for visitors,
  * where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH (source-transcription draft)"); its files are
- * as the archive pinned them. The Messiah's solos wait on the owner's word.
+ * as the archive pinned them. Lo, How a Rose E'er Blooming and the Messiah's choruses Nos. 4 and 7 (after them, before
+ * the Doxology) come in once the kit makes their parts; the Messiah's solos wait on the owner's word.
  */
 export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
   { work: "christmas-o-come-o-come-emmanuel", shownAs: "O Come, O Come, Emmanuel" },
   { work: "christmas-of-the-fathers-love-begotten", shownAs: "Of the Father's Love Begotten" },
   { work: "christmas-what-child-is-this", shownAs: "What Child Is This?" },
-  { work: "christmas-lo-how-a-rose-eer-blooming", shownAs: "Lo, How a Rose E'er Blooming" },
-  { work: "handel-messiah-hwv56-04-and-the-glory-of-the-lord", shownAs: "And the Glory of the Lord (Messiah)" },
-  { work: "handel-messiah-hwv56-07-and-he-shall-purify", shownAs: "And He Shall Purify (Messiah)" },
   { work: "hymns-doxology-old-hundredth", shownAs: "The Doxology (Old Hundredth)" },
 ];
 export const WORKS: readonly string[] = REPERTOIRE.map((r) => r.work);

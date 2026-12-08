@@ -14,6 +14,15 @@
   "kit": "0.139.0",
   "parts": [
     {
+      "singer": "organ",
+      "section": "organ",
+      "kind": "instrument",
+      "file": "parts/organ.webm",
+      "bytes": 692960,
+      "sha256": "c8d0acd090c1959c6982bb6644a633243ca5775f6525e1522095a9ff663d5937",
+      "seconds": 111
+    },
+    {
       "singer": "S1",
       "section": "S",
       "file": "parts/S1.webm",
