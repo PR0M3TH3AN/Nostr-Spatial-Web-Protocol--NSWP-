@@ -24,6 +24,23 @@ The orchestrator keeps these. A builder changes a file's state in the pull
 request that does the work. The page of what is in motion (the board,
 `docs/fleet.md`) points here; this is the record.
 
+## Up next
+
+What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
+The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
+
+1. `cyberspace`: the Feed holds still while you walk, with a Refresh control. BitPortal (PR 414), fixing a failing
+   walk-in check; then the orchestrator merges it and deploys the portal.
+2. `performance-whole-stack`: the Cathedral's memory fix (NSWP 1327), measured by the performance session against
+   the 1.24 GB bar; the next kit release waits on it.
+3. `worlds-found-only-through-doors`: the NSWP builder, now, while 1327 waits on its numbers.
+4. `door-title-and-world-details`: every door alike first (BitPortal, after the feed fix); the door title and the
+   world's details after the kit release (the NSWP builder).
+5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
+6. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+   settings are switched on.
+7. `move-to-bitportal-network`: switch day, with the kit release after the next.
+
 ## The order unbriefed items are taken in
 
 Proposed by the orchestrator on 2026-11-22 after the owner asked whether
