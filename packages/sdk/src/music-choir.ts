@@ -147,8 +147,20 @@ export class Choir implements PartTaker {
   /** Put this in the scene where the stage is: its +z faces the audience. */
   readonly group = new THREE.Group();
   readonly performers: Performing[] = [];
-  /** Its words on the visitor's screen, unless the world said not. */
-  readonly captions: Captions | null;
+  /** Its words on the visitor's screen, unless the world said not; null while its work has none. */
+  get captions(): Captions | null {
+    return this.words;
+  }
+  private words: Captions | null;
+  /** How its words are shown (the world's `captions`), for a work it changes to; null where the world said not. */
+  private readonly wordsAs: { part?: string; near?: number; far?: number } | null;
+  /** The work it performs now (`perform` changes it). */
+  get performance(): Performance {
+    return this.work;
+  }
+  private work: Performance;
+  /** Whether it was seen last frame: a hidden choir's figures are posed by nothing, and three.js walks none of them. */
+  private seen = true;
   /** The room it performs in. */
   readonly room: Acoustics;
   private carry: Acoustics = ACOUSTICS.open;
@@ -169,7 +181,7 @@ export class Choir implements PartTaker {
   private readonly levels: Record<string, number>;
 
   constructor(
-    readonly performance: Performance,
+    performance: Performance,
     layout: StageLayout = SATB_LAYOUT,
     o: {
       /** Where the world serves the kit's Docent files. Left out, "/docent/kit/". */
@@ -187,13 +199,15 @@ export class Choir implements PartTaker {
       furniture?: THREE.Material;
     } = {},
   ) {
+    this.work = performance;
     this.furniture = o.furniture ?? null;
     this.room = layout.acoustics ?? ACOUSTICS.open;
     this.levels = { ...layout.levels };
     this.docentAt = o.at;
     const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
+    this.wordsAs = cap;
     const words = cap && typeof document !== "undefined" ? captionedPerformer(performance, cap.part) : null;
-    this.captions = words && cap ? new Captions(words, document.body, cap) : null;
+    this.words = words && cap ? new Captions(words, document.body, cap) : null;
     // Risers: one step for each row above the floor, as wide as the parts on it.
     layout.rows.forEach((r, i) => {
       if (r.up <= 0) return;
@@ -247,10 +261,67 @@ export class Choir implements PartTaker {
         this.add(part, performer, look(part, performer), { emoji: "🎵", title: `${part.label} ${k + 1}` }, new THREE.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
       });
     }
-    // Its singers at the kit's level for a choir of their number (`singerLevel`): so many voices summed sit over the
-    // place's own sounds, not into the one limiter.
+    this.singersLeveled();
+  }
+
+  /**
+   * Its singers at the kit's level for a choir of their number (`singerLevel`): so many voices summed sit over the
+   * place's own sounds, not into the one limiter. Those waiting through the work are not counted.
+   */
+  private singersLeveled(): void {
     const singers = this.performers.filter((s) => s.kind === "singer" && !s.waits);
     for (const s of singers) s.loud.kit = singerLevel(singers.length);
+  }
+
+  /**
+   * Changes works in place: the figures stay where they stand, and each takes the new work's notes, words and dynamics
+   * by its part and its place in it (the first soprano the first soprano's). It stops, and lets every part go first
+   * (`forget`): give it the new work's parts (`makeSingerParts(from, choir)`), then `start`, as for the first. A
+   * performer with nothing in the new work stands and waits through it, as one the choir was built waiting does
+   * (`o.waiting`). A part the new work has that this choir has no place for (a part it wasn't built with, more singers
+   * in a part than it has, or another instrument in a player's place) is refused, by its name, and nothing is changed:
+   * build a choir with every work's cast (`o.waiting`) to change between them.
+   */
+  perform(next: Performance): void {
+    if (this.disposed) throw new Error("This choir is disposed: build another.");
+    const kindOf = (p: Performance["parts"][number]): Performing["kind"] => (p.kind === "instrument" ? "player" : "singer");
+    // Each part's places, in the order they were made: a part's singers left to right, as they were laid out.
+    const places = new Map<string, Performing[]>();
+    for (const s of this.performers) places.set(`${s.kind}:${s.part}`, [...(places.get(`${s.kind}:${s.part}`) ?? []), s]);
+    for (const p of next.parts) {
+      const kind = kindOf(p);
+      const have = places.get(`${kind}:${p.id}`) ?? [];
+      const want = kind === "player" ? Math.min(1, p.performers.length) : p.performers.length;
+      if (want > have.length) throw new Error(`${p.label} (${p.id}) has ${want} ${kind === "player" ? "player" : want === 1 ? "singer" : "singers"} in ${next.work.title}, and this choir has ${have.length === 0 ? "no place" : `places for ${have.length}`}: build it with every work's cast (o.waiting).`);
+      if (kind === "player" && want && have[0]!.instrument?.id !== instrumentFor(p.sound).id) throw new Error(`${p.label} (${p.id}) plays ${instrumentFor(p.sound).id} in ${next.work.title}, and this choir's ${p.id} is a ${have[0]!.instrument?.id}: build it with every work's cast (o.waiting).`);
+    }
+    this.forget();
+    const parts = new Map(next.parts.map((p) => [`${kindOf(p)}:${p.id}`, p]));
+    for (const [key, list] of places) {
+      const part = parts.get(key);
+      list.forEach((s, k) => {
+        const performer = part?.performers[k];
+        if (performer && part) {
+          s.performer = performer;
+          s.dynamics = part.dynamics;
+          delete s.waits;
+          if (performer.seed !== undefined) s.temper = temperament(performer.seed);
+        } else {
+          // Nothing in this work: it stands and waits through it.
+          s.performer = { ...s.performer, notes: [], syllables: [] };
+          s.dynamics = undefined;
+          s.waits = true;
+        }
+        s.now = { lift: 0, lean: 0, raise: 0, open: 0 };
+        s.face = "";
+      });
+    }
+    this.work = next;
+    this.singersLeveled();
+    // Its words: the new work's, shown as the world asked; the visitor's switch kept.
+    const words = this.wordsAs && typeof document !== "undefined" ? captionedPerformer(next, this.wordsAs.part) : null;
+    if (this.words) this.words.follow(words);
+    else if (words && this.wordsAs) this.words = new Captions(words, document.body, this.wordsAs);
   }
 
   private add(part: Performance["parts"][number], performer: Performer, look: Look, designation: { emoji: string; title: string }, place: THREE.Vector3, facing: number, kind: "singer" | "player", instrument: InstrumentDecl | null, n: number, waits: boolean, at?: string): void {
@@ -541,25 +612,31 @@ export class Choir implements PartTaker {
    * scene).
    */
   update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
-    // Its own seats' alloy: its light travels along their seams, as a world's furniture's does.
-    this.ownFurniture?.tick(performance.now() / 1000);
     const t = this.at;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
+    // Hidden (it, or what it stands in, not visible): nothing of it is posed, and three.js walks none of its figures'
+    // bones, until it is seen again; then each takes up where the music is. What is heard goes on, from where the
+    // visitor is (below).
+    let shown = true;
+    for (let o: THREE.Object3D | null = this.group; o; o = o.parent) if (!o.visible) shown = false;
+    if (shown !== this.seen) {
+      this.seen = shown;
+      this.group.matrixWorldAutoUpdate = shown;
+      if (!shown) this.captions?.hide();
+    }
+    if (!shown) {
+      this.heard(head);
+      return;
+    }
+    // Its own seats' alloy: its light travels along their seams, as a world's furniture's does.
+    this.ownFurniture?.tick(performance.now() / 1000);
     let root: THREE.Object3D = this.group;
     while (root.parent) root = root.parent;
     const xr = head?.immersive && root !== this.group ? { at: head.at, forward: head.forward, root } : null;
     // The words follow the voices (`captionStrengthOfLevel`): as loud as the loudest singer is where the visitor is,
     // by the same fall-off their voices have in this room, the echo's longer reach included.
     if (this.captions) this.captions.update(this.heardFrom ? t : null, this.heardFrom ? this.heardFrom.distanceTo(this.group.getWorldPosition(new THREE.Vector3())) : Infinity, xr, this.heardFrom ? this.heardLevel(this.heardFrom) : 0);
-    if (head && this.audio) {
-      const l = this.audio.ctx.listener;
-      l.positionX.value = head.at.x;
-      l.positionY.value = head.at.y;
-      l.positionZ.value = head.at.z;
-      l.forwardX.value = head.forward.x;
-      l.forwardY.value = head.forward.y;
-      l.forwardZ.value = head.forward.z;
-    }
+    this.heard(head);
     const file = docentFileNow(this.docentAt);
     const beat = t === null ? null : beatAt(this.performance.timeline, Math.max(0, t));
     const waiting = t === null || !beat || t > this.performance.seconds + 1;
@@ -714,6 +791,18 @@ export class Choir implements PartTaker {
         }
       }
     });
+  }
+
+  /** The listener where the visitor's head is, while it plays. */
+  private heard(head?: { at: THREE.Vector3; forward: THREE.Vector3 }): void {
+    if (!head || !this.audio) return;
+    const l = this.audio.ctx.listener;
+    l.positionX.value = head.at.x;
+    l.positionY.value = head.at.y;
+    l.positionZ.value = head.at.z;
+    l.forwardX.value = head.forward.x;
+    l.forwardY.value = head.forward.y;
+    l.forwardZ.value = head.forward.z;
   }
 
   /**
