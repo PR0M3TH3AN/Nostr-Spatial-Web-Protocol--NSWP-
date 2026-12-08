@@ -42,6 +42,17 @@
   own PR once the kit fixes both (the builder). The Rose's part A3 decodes back 85 samples off its start (the limit is
   48), twice: waiting on the agents session. Messiah Nos. 4 and 7: the kit carries their engines since NSWP 1301, and
   they wait for the level fix too, as their band would be lost the same way.
+- **One choir, not one a work (the orchestrator, 2026-12-08, from the performance session's measure):** with the
+  carols, the hall built a 12-singer choir for every work (48 Docents, three hidden but posed every frame) and fetched
+  and decoded every work's parts on arrival (63.7 MB, about 2.95 GB of renderer memory). The worlds session's PR: one
+  choir on the stage, the next work's built beside it out of the scene, only those two works fetched, a work let go
+  when it ends; an ask for another next moves the fetching on at once (`trials/cathedral-one-choir.mjs`). With
+  Of the Father's Love Begotten singing it still holds about 2.7 GB: each part decoded whole, held twice. That waits on
+  the builder's windowed decode (PR A, `choir-audio-memory`), which the release's bar (live's Doxology alone, about
+  1.2 GB) is measured against: in a scratch merge of the two, that worst case held 842 MB at a desk, 846 MB on a phone and
+  878 MB in a headset (the Doxology alone: 1,204 and 1,236 MB). Between works the hall holds the stage's choir, the host's
+  pick (in a room it leaves the board's next for its 1.5 s lead before it begins) and the next: never more than three. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
+  AbortSignal for `makeSingerParts`.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
