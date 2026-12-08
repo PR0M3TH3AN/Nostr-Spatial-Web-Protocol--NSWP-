@@ -1084,9 +1084,10 @@ next release.
 
 ## 55. Does the Cathedral hold in your Quest? (three minutes; live now, kit 0.139.0)
 
-The performance work measured the live Cathedral holding about 1.2 GB of memory while the Doxology plays, the most of
-any of our worlds (the Grove holds about 0.6 GB). Nothing here can say whether a Quest's browser keeps a tab that big.
-Your answer sets how far the next Cathedral, with the carols, may go.
+The performance work measured the live Cathedral holding about 1.2 GB of memory before anyone presses, with the
+Doxology's parts already made, the most of any of our worlds (the Grove holds about 0.6 GB). Once the choir sings it
+holds more. Nothing here can say whether a Quest's browser keeps a tab that big. Your answer sets how far the next
+Cathedral, with the carols, may go.
 
 1. In your Quest, open https://cathedral.bitblocks.network/ and wait until the choir sings the Doxology.
 2. Enter VR and stay about two minutes, looking round and walking a little.
