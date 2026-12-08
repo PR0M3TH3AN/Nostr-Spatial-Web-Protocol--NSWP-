@@ -130,6 +130,7 @@ What a visitor sees:
 - **Found in Cyberspace (BitPortal), with nobody asked,** when: its own site vouches (the manifest names its key and `d`, with no `"listing": "deny"`); BitPortal's operators' block lists of worlds and people have been read and name neither the world nor its maker; it isn't for adults (an adult audience, or a content warning with no audience, keeps it out); and it is within BitPortal's limits (today: the newest 500 announcements, at most 3 unlisted worlds a key and 60 in all, sites asked 12 a page and 48 a visit; BitPortal's [README](https://github.com/PR0M3TH3AN/bitportal#readme) has them, and they may change). So an announced, verified world can be missing for a while: that is the limits, not a fault.
 - **To see the door,** tell the owner to open `https://portal.bitblocks.network/go/#to=<naddr1…>` (the naddr `npm run check:live` prints under `Verified world.`). It checks the one world whatever the limits, shows its card and offers Continue. Or type the world's domain into Cyberspace's search box.
 - Never set `audience` to `kids` or `general` to get a world listed. It is the owner's word, and it must be true.
+- **Found only through doors:** `"discovery": "doors"` under `world` in `world.json` (from the kit release that carries it) keeps the world out of search, feeds, Cyberspace's halls, starter sets, shops and lists by other keys; a door naming it, a list by its own key, a visitor's Saved Doors and history, and its exact address still reach it. For a campaign over several sites: the first chapter is found everywhere, each later one only through the door before. It is the owner's to set, and it is their wish, which compliant clients keep, not secrecy: the announcement is public. A world that must keep people out is by invitation. Sign, check and announce again after changing it; `npm run check:live` says which it is.
 
 ## A list of worlds
 
@@ -159,7 +160,7 @@ You may check a signed file. This reads the file and nothing else:
 node vendor/nswp/nswp-cli.js validate my-list.event.json
 ```
 
-For a curator, this prints every announced world a list does not have yet, and whether each site vouches for it:
+For a curator, this prints every announced world a list does not have yet, and whether each site vouches for it. A world found only through doors is left out, and counted: its maker asked not to be on other people's lists.
 
 ```sh
 node vendor/nswp/nswp-cli.js worlds --verify --not-on my-list.event.json

@@ -15,6 +15,9 @@ was shared.
 3. **Someone shares it:** an `naddr` or an address in an ordinary note, or a
    door in another world.
 
+A world can ask to be found only the third way, and through lists by its own
+key: `["discovery", "doors"]` ("Rules for a client", below).
+
 ## A list
 
 A NIP-51 curation set, kind `30004`. Each `a` tag is a world's coordinate, in
@@ -103,6 +106,15 @@ compliant client drops other people's listings of it.
   Airlock. Pictures come from a mirror, checked by hash
   ([NSWP-04](04-previews.md)), a world's small, soft picture as much as its
   full one.
+- **A world found only through doors is gathered by nobody else**
+  ([NSWP-01](01-worlds.md), "Found only through doors"). A world whose
+  announcement says `["discovery", "doors"]` is left out of search, feeds and
+  their sorts, halls built by ranking, starter sets, shop browsing, and every
+  list not signed by its own key. It is shown as any world through a door that
+  names it, a list by its own key, the visitor's own Saved Doors and history,
+  and its exact address. Every gatherer asks one filter (`gathered` in
+  `@nswp/core`), so a new feed can't forget it. It is its maker's wish, not
+  secrecy: a world that must keep people out is by invitation.
 - **Retired worlds stay readable.** A world whose `status` is `retired` is
   shown as closed, not hidden, so a saved door to it still explains itself.
 - **Keep the list of relays visible and editable.** A default list is a
@@ -190,8 +202,9 @@ nswp worlds --verify --not-on my-list.event.json
 ```
 
 prints every world announced on the relays that a list doesn't have yet, newest
-first, and whether each one's site vouches for it. A curator who wants to hear
-from people says how in the list's `description`.
+first, and whether each one's site vouches for it. A world found only through
+doors is left out, and counted. A curator who wants to hear from people says how
+in the list's `description`.
 
 ## What the reference client does today
 

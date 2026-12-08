@@ -509,6 +509,15 @@ scene.add(hall.group);
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.
   `loadPicture` takes the same names, and still follows redirects.
+- **A hall that gathers worlds says so** (`through`: `"search"`, `"feed"`,
+  `"ranked"`, `"starter"`, `"shop"`, or `{ list: <its signer> }`), and then
+  stands no door to a world whose own announcement (the door's
+  `announcement`) says it is found only through doors (protocol/01-worlds.md,
+  "Found only through doors"; `hallMayShow`). Left out, it is a hall of your
+  own doors, or of the visitor's Saved Doors or history, and shows every door
+  you hand it, save one that came only through a list another key signed
+  (its `listedBy`). Core's `gathered(things, through, worldOf)` is the same
+  rule for a feeder that filters before it hands doors over.
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
   for now". Those words are the kit's. Yours are a door's `label` and `why`,

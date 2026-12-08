@@ -4,6 +4,7 @@ import {
   CAPABILITIES,
   CATEGORIES,
   COMFORT,
+  WORLD_DISCOVERY,
   INPUTS,
   LIMITS,
   MODES,
@@ -16,6 +17,7 @@ import {
   ITEM_RULES,
   type Audience,
   type Category,
+  type Discovery,
   type ItemsRule,
 } from "./constants.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -90,6 +92,11 @@ export interface WorldInput {
   access?: string | string[];
   /** It is by invitation: only people its owner invited may go in (its manifest says whose lists count). Written as `["by-invitation"]`. */
   byInvitation?: boolean;
+  /**
+   * Where it may be found (discovery.ts): `doors`, only through doors, lists by its own key, a visitor's own Saved
+   * Doors and history, and its exact address. Left out or `open`, everywhere. Written as `["discovery", "doors"]`.
+   */
+  discovery?: Discovery;
   createdAt?: number;
 }
 
@@ -138,6 +145,12 @@ export interface World {
   access?: string[];
   /** Its announcement says it is by invitation (`["by-invitation"]`). Left out where it doesn't. */
   byInvitation?: true;
+  /**
+   * Its maker says it is found only through doors (`["discovery", "doors"]`, discovery.ts). Left out where it is found
+   * everywhere (`open`, or nothing said). A word nobody knows is `doors`: a world is never shown in more places than
+   * its maker asked.
+   */
+  discovery?: "doors";
   createdAt: number;
 }
 
@@ -200,6 +213,8 @@ export function buildWorldEvent(w: WorldInput): EventTemplate {
   for (const p of w.coCreators ?? []) tags.push(["p", p, "", "co-creator"]);
   for (const listing of [w.access ?? []].flat()) tags.push(["a", listing, "", "access"]);
   if (w.byInvitation) tags.push(["by-invitation"]);
+  // Only through doors, where its maker says so. `open` is what nothing says, so it is written only where it was asked for.
+  if (w.discovery) tags.push(["discovery", w.discovery]);
   tags.push(["alt", `Spatial world listing: ${w.title}`]);
   return { kind: WORLD_KIND, created_at: w.createdAt ?? nowSeconds(), tags, content: w.description ?? "" };
 }
@@ -432,6 +447,18 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   if (invitation.length > 1) c.warn("duplicate_tag", "tags.by-invitation", "by-invitation appears more than once.");
   if (invitation.some((t) => t.length > 1)) c.warn("ignored_value", "tags.by-invitation", "by-invitation takes no value; what follows it is ignored.");
 
+  // Where it may be found: any word but `open` is taken as `doors`, never as found everywhere.
+  let doorsOnly = false;
+  for (const t of getTags({ tags }, "discovery")) {
+    const v = t[1];
+    if (v === undefined || v === "") c.warn("empty_tag", "tags.discovery", "discovery has no value; treated as not stated (found everywhere).");
+    else if (v === "doors") doorsOnly = true;
+    else if (!(WORLD_DISCOVERY as readonly string[]).includes(v)) {
+      doorsOnly = true;
+      c.warn("unknown_discovery", "tags.discovery", `Unknown discovery "${v}"; treated as doors (found only through doors).`);
+    }
+  }
+
   const world: World = {
     d: d ?? "",
     title: title ?? "",
@@ -465,6 +492,7 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   if (manifest) world.manifest = manifest;
   if (access.length) world.access = access;
   if (invitation.length) world.byInvitation = true;
+  if (doorsOnly) world.discovery = "doors";
   return c.result(world);
 }
 

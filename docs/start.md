@@ -284,6 +284,17 @@ A site's vouch, once checked, is kept on a visitor's device for a day. In the
 lobby (`/doors/`), strangers' worlds show only after the visitor presses
 "Check their sites".
 
+**A world found only through doors.** `"discovery": "doors"` in the world's
+announcement input (`nswp sign-world`; under `"world"` in a template's
+`world.json`) keeps it out of search, feeds, Cyberspace's halls, starter sets,
+shops and lists by any other key. A door that names it, in any world, still
+leads there, and so do lists by its own key, a visitor's Saved Doors and
+history, and its exact address: a long campaign's first chapter is found, and
+each later one through the door the chapter before puts up. `nswp check` says
+which a world is. It is your wish, which compliant clients keep, not secrecy:
+the announcement is public, and a world that must keep people out is by
+invitation.
+
 **The limits, so silence isn't taken for failure.** They are today's and may
 change; BitPortal's [README](https://github.com/PR0M3TH3AN/bitportal#readme) has them. The pool is the newest 500
 world announcements. Of worlds no list names: at most 3 a key and 60 in all,

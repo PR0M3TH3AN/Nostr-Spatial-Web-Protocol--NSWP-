@@ -57,6 +57,7 @@ how everything else refers to the world.
 | `audience` | | Who it is for, as its maker says: `kids`, `general` or `adult` |
 | `category` | | What kind of place it is, as its maker says: `game`, `experience`, `social`, `app` or `site`. One. See below |
 | `items` | | What it does with the things visitors carry: `none`, `allowed` or `play`. Left out, it is `allowed`: a world has items unless it says `none`. [NSWP-17](17-items.md) |
+| `discovery` | | Where it may be found: `doors`, only through doors (see "Found only through doors"), or `open`, everywhere. Left out, it is `open` |
 | `status` | | `live`, `beta`, `maintenance`, `retired` |
 | `p` | | Co-creators |
 | `a` | | Linked things. One marked `access` (`["a", "30078:<pubkey>:<name>", "", "access"]`) is a listing a paid world is entered by: see "A paid world" |
@@ -159,6 +160,30 @@ can say so before anyone crosses, with nothing asked of the world. What the
 world acts on is its own site's word, `by_invitation` in its manifest
 ("The manifest", below), and who is invited is its owner's allow list
 ([NSWP-10](10-identity.md), "A world's own lists").
+
+### Found only through doors
+
+`["discovery", "doors"]` says the world is found only through doors: a
+campaign whose later chapters are reached from the one before, say, perhaps on
+other domains. `["discovery", "open"]`, or no tag, is found everywhere, as every
+world is that says nothing. A word a reader doesn't know is read as `doors`,
+with a warning: a world is never shown in more places than its maker asked.
+
+A compliant client leaves a `doors` world out of everything that gathers
+worlds: search, feeds and their sorts, halls built by ranking, starter sets,
+lists by anyone but the world's own key, and shop browsing. It shows it as any
+world wherever someone is led to it: a door that names it, in any world, from
+any key; a list by the world's own key; the visitor's own Saved Doors and where
+they have been; and its exact address (an `naddr`, or a link pasted into Travel
+or the Airlock). Ratings and everything else about it are as for any world.
+[NSWP-08](08-lists.md) says it as rules for a client, and one filter in
+`@nswp/core` (`gathered`, with `discoveryOf` and `findable`) keeps them, so a new
+feed can't forget it.
+
+It is the maker's wish, which compliant clients keep. It is not secrecy: the
+announcement is public on relays, and a client that ignores the tag can still
+list it. A world that must be closed to people is by invitation (above). A
+maker changes it by announcing again, like any other tag.
 
 ### A paid world
 

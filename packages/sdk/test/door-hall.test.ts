@@ -609,3 +609,48 @@ describe("a hall's glowing walls (walls: true; glow-walls.ts)", () => {
     hall.dispose();
   });
 });
+
+// Worlds found only through doors (protocol/01-worlds.md): a hall that gathers worlds leaves them out; a hall of a
+// world's own doors, or of Saved Doors, shows them; a list by another key never brings one.
+describe("a hall, and worlds found only through doors", () => {
+  const announced = async (i: number, doorsOnly: boolean, key: Uint8Array) => {
+    const { buildWorldEvent, finalizeEvent } = await import("@nswp/core");
+    return finalizeEvent(buildWorldEvent({ d: `w${i}`, title: `World ${i}`, url: `https://world-${i}.example/`, createdAt: 1794430800, ...(doorsOnly ? { discovery: "doors" as const } : {}) }), key);
+  };
+  const keyA = sha256(new TextEncoder().encode("discovery test key a"));
+  const keyB = sha256(new TextEncoder().encode("discovery test key b"));
+
+  it("says which doors each hall shows", async () => {
+    const { hallMayShow } = await import("../src/door-hall.js");
+    const { buildListEvent, finalizeEvent } = await import("@nswp/core");
+    const doors = await announced(1, true, keyA);
+    const open = await announced(2, false, keyA);
+    const listBy = (key: Uint8Array) => finalizeEvent(buildListEvent({ d: "l", title: "L", worlds: [`37300:${doors.pubkey}:w1`], createdAt: 1794430800 }), key);
+    expect(hallMayShow({ announcement: doors }, "feed")).toBe(false);
+    expect(hallMayShow({ announcement: doors }, "search")).toBe(false);
+    expect(hallMayShow({ announcement: open }, "feed")).toBe(true);
+    expect(hallMayShow({ announcement: doors })).toBe(true);
+    expect(hallMayShow({ announcement: doors }, "saved")).toBe(true);
+    expect(hallMayShow({}, "feed")).toBe(true);
+    // Through a list: by its own key, shown; by another's, left out, unless the hall is of doors that name it.
+    expect(hallMayShow({ announcement: doors, listedBy: listBy(keyA) })).toBe(true);
+    expect(hallMayShow({ announcement: doors, listedBy: listBy(keyB) })).toBe(false);
+    expect(hallMayShow({ announcement: doors, listedBy: listBy(keyB) }, "door")).toBe(true);
+    expect(hallMayShow({ announcement: doors }, { list: open.pubkey })).toBe(true);
+  });
+
+  it("a feed's hall stands no door to a world found only through doors; a world's own hall stands it", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const events = await Promise.all([0, 1, 2, 3].map((i) => announced(i, i % 2 === 1, keyA)));
+    const doorOf = (i: number) => door(i, { announcement: events[i]! });
+    for (const [through, want] of [["feed", 2], [undefined, 4]] as const) {
+      const f = feeder({ size: 4, pages: 1, doorOf });
+      const hall = createDoorHall({ feed: f.feed, ...(through ? { through } : {}) });
+      hall.update(0.016, head(0));
+      await settled(hall);
+      hall.update(0.016, head(0));
+      expect(hall.info().doors).toBe(want);
+      hall.dispose();
+    }
+  });
+});
