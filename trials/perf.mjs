@@ -1,0 +1,465 @@
+// What a world costs, measured the same way everywhere (docs/backlog/performance-whole-stack.md): the performance
+// session's harness, so every number in its reports and pull requests can be run again.
+//
+// One built site (this checkout's own, or any build folder with its own `vercel.json`, BitPortal's say) is served
+// from this script under its own content rules, every other host refused, every relay answered here with nothing
+// (each REQ is ended at once) and counted. Then, for each device and each run, a fresh page:
+//
+//   - load: requests and bytes (as served, and as brotli would send them), by kind; first paint; the first frame
+//     drawn (the first WebGL draw); "ready" (the world's own word, `__nswpTest.state.ready`, or BitPortal's
+//     `__bitportalTest.state.ready`); settled (no request for three seconds);
+//   - frames, over SECONDS turning a full circle in four steps: the gap between frames (median, 95th percentile,
+//     worst), the script time inside each frame's callbacks (what the page itself spends per frame), and per frame
+//     the WebGL draw calls, triangles, texture uploads, programs linked and buffers filled; the live WebGL textures,
+//     buffers and programs;
+//   - long tasks and long animation frames over the window, with the scripts the browser names;
+//   - the main thread's busy time over the window (Chrome's own task, script, layout and style times);
+//   - memory after a forced collection: the JS heap, DOM nodes, listeners; the estimated bytes of textures uploaded
+//     and still alive;
+//   - relays: sockets opened, REQs, CLOSEs, EVENTs published, subscriptions left open.
+//
+// The counters are WebGL's own (each context's draw and upload calls, counted in the page), so they read the same
+// for a world on the kit, BitPortal's rooms, or another engine's page: no hook of the kit's is needed. They add a
+// little to each call; every way measured here carries the same.
+//
+// Devices:
+//   desk     1440x900, pixel ratio 1, a mouse;
+//   phone    390x844, pixel ratio 3, touch, the processor slowed 4x (Chrome's own throttling, as its tools do);
+//   headset  a made-up Quest 3 (iwer), stereo, in a session started by a real press of Enter VR.
+// Drawn by this machine's graphics card (Iris Xe, ANGLE on GL) unless --software. Frames are not capped at the
+// screen's rate unless --capped, so the gap between frames says what the work costs, not what the screen allows.
+// This laptop is shared and often busy: each number is given with its spread over --runs, and the machine's load
+// is printed with each run. A frame time here is this machine's, never a phone's or a Quest's: draw calls,
+// triangles, uploads, bytes and counts are what carry across, and frame times compare way against way in one run.
+//
+//   npm run build && npm run trial -- trials/perf.mjs --site=cathedral
+//   npm run trial -- trials/perf.mjs --site=grove --devices=phone,desk,headset --runs=3 --seconds=8
+//   npm run trial -- trials/perf.mjs --dist=<a build folder> --path=/walk/cyberspace/ --origin=https://portal.test
+//   --out=file.json keeps the whole result; --profile=N takes a CPU profile of N seconds in the window and prints
+//   the functions that cost most (build with NSWP_MINIFY=0 for their names).
+//   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets).
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { loadavg } from "node:os";
+import { extname, join, normalize } from "node:path";
+import { brotliCompressSync } from "node:zlib";
+import { ROOT as NSWP, siteRules } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const flag = (name, dflt) => {
+  const a = process.argv.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+  if (!a) return dflt;
+  return a.includes("=") ? a.slice(a.indexOf("=") + 1) : "1";
+};
+const SITE = flag("site");
+const DIST = flag("dist") ?? (SITE ? join(NSWP, "sites", SITE, "dist") : null);
+if (!DIST || !existsSync(join(DIST, "index.html")) && !existsSync(join(DIST, flag("path", "/").replace(/^\//, ""), "index.html")))
+  throw new Error(`Nothing built to serve at ${DIST}: npm run build, or --dist=<a build folder>`);
+const ORIGIN = flag("origin", `https://${SITE ?? "site"}.test`);
+const PATH = flag("path", "/");
+const DEVICES = flag("devices", "desk,phone,headset").split(",");
+const RUNS = Number(flag("runs", 3));
+const SECONDS = Number(flag("seconds", 8));
+const PROFILE = Number(flag("profile", 0));
+const SOAK = Number(flag("soak", 0));
+const OUT = flag("out");
+const SOFTWARE = !!flag("software");
+const CAPPED = !!flag("capped");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".woff2": "font/woff2", ".wasm": "application/wasm", ".txt": "text/plain", ".ktx2": "image/ktx2", ".bin": "application/octet-stream" };
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+// A build folder's own content rules: this checkout's sites through the kit's reader; another's (BitPortal's) from its vercel.json.
+const rulesFor = (() => {
+  if (!existsSync(join(DIST, "vercel.json"))) return siteRules(DIST);
+  const v = JSON.parse(readFileSync(join(DIST, "vercel.json"), "utf8"));
+  const kept = (v.headers ?? []).map((r) => ({ fits: new RegExp(`^${r.source}$`), headers: Object.fromEntries((r.headers ?? []).filter((h) => !/^cache-control$/i.test(h.key)).map((h) => [h.key, h.value])) }));
+  const rewrites = (v.rewrites ?? []).map((r) => ({ fits: new RegExp(`^${r.source}/?$`), to: r.destination }));
+  const fn = (p) => Object.assign({}, ...kept.filter((r) => r.fits.test(p)).map((r) => r.headers));
+  fn.rewrite = (p) => rewrites.find((r) => r.fits.test(p))?.to ?? p;
+  return fn;
+})();
+const brotliOf = new Map();
+const brotli = (file, body) => {
+  if (!brotliOf.has(file)) brotliOf.set(file, /\.(webp|png|jpg|ogg|opus|mp3|m4a|glb|wasm|woff2|ktx2)$/.test(file) ? body.length : brotliCompressSync(body).length);
+  return brotliOf.get(file);
+};
+
+// In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
+const INSTRUMENT = `(() => {
+  if (window.__perf) return;
+  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {} };
+  const now = () => performance.now();
+  let f = { calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
+  const zero = () => ({ calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
+  const texSize = new WeakMap();
+  const bound = new WeakMap();
+  const triangles = (mode, count, n) => (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0) * (n || 1);
+  const wrapGl = (gl) => {
+    if (!gl || gl.__perf) return gl;
+    gl.__perf = true;
+    P.made.ctx++;
+    const wrap = (name, fn) => { const o = gl[name]; if (typeof o !== "function") return; gl[name] = function (...a) { return fn.call(this, o, a); }; };
+    const draw = (mode, count, n) => { f.calls++; f.tris += triangles(mode, count, n); if (P.firstDraw === null) P.firstDraw = now(); };
+    wrap("drawArrays", function (o, a) { draw(a[0], a[2], 1); return o.apply(this, a); });
+    wrap("drawElements", function (o, a) { draw(a[0], a[1], 1); return o.apply(this, a); });
+    wrap("drawArraysInstanced", function (o, a) { draw(a[0], a[2], a[3]); return o.apply(this, a); });
+    wrap("drawElementsInstanced", function (o, a) { draw(a[0], a[1], a[4]); return o.apply(this, a); });
+    wrap("drawRangeElements", function (o, a) { draw(a[0], a[3], 1); return o.apply(this, a); });
+    wrap("createTexture", function (o, a) { P.live.tex++; P.made.tex++; return o.apply(this, a); });
+    wrap("deleteTexture", function (o, a) { if (a[0]) { P.live.tex--; P.live.texBytes -= texSize.get(a[0]) || 0; texSize.delete(a[0]); } return o.apply(this, a); });
+    wrap("bindTexture", function (o, a) { bound.set(gl, a[1]); return o.apply(this, a); });
+    wrap("createBuffer", function (o, a) { P.live.buf++; P.made.buf++; return o.apply(this, a); });
+    wrap("deleteBuffer", function (o, a) { if (a[0]) P.live.buf--; return o.apply(this, a); });
+    wrap("createProgram", function (o, a) { P.live.prog++; P.made.prog++; f.programs++; return o.apply(this, a); });
+    wrap("deleteProgram", function (o, a) { if (a[0]) P.live.prog--; return o.apply(this, a); });
+    wrap("linkProgram", function (o, a) { const t = now(); const r = o.apply(this, a); const d = now() - t; f.links++; f.linkMs += d; return r; });
+    // Uploads: how long each held the thread, and roughly how many bytes (width x height x 4, x depth).
+    const upload = (bytes) => function (o, a) {
+      const t = now();
+      const r = o.apply(this, a);
+      const d = now() - t;
+      f.uploads++; f.uploadMs += d; if (d > f.uploadMax) f.uploadMax = d;
+      const b = bytes(a); f.uploadBytes += b;
+      const src = a[a.length - 1];
+      const key = (src && typeof src === "object" && !ArrayBuffer.isView(src) ? src.constructor.name : "data") + " " + (src?.width ?? a[3]) + "x" + (src?.height ?? a[4]);
+      const u = (P.uploadsBy[key] ??= { n: 0, ms: 0 }); u.n++; u.ms += d;
+      const tex = bound.get(gl);
+      if (tex && b && a[1] === 0) { const was = texSize.get(tex) || 0; texSize.set(tex, b); P.live.texBytes += b - was; }
+      return r;
+    };
+    const dims = (a) => {
+      // texImage2D(target, level, internalformat, width, height, border, format, type, src) or (target, level, internalformat, format, type, source)
+      if (a.length >= 8 && typeof a[3] === "number") return a[3] * a[4] * 4;
+      const s = a[a.length - 1];
+      const w = s?.naturalWidth || s?.videoWidth || s?.displayWidth || s?.width || 0;
+      const h = s?.naturalHeight || s?.videoHeight || s?.displayHeight || s?.height || 0;
+      return w * h * 4;
+    };
+    wrap("texImage2D", upload(dims));
+    wrap("texSubImage2D", upload((a) => (a.length >= 9 && typeof a[4] === "number" ? a[4] * a[5] * 4 : dims(a))));
+    wrap("texImage3D", upload((a) => (a.length >= 9 ? a[3] * a[4] * a[5] * 4 : 0)));
+    wrap("texStorage2D", upload((a) => a[3] * a[4] * 4 * (a[1] > 1 ? 1.33 : 1)));
+    wrap("compressedTexImage2D", upload((a) => a[a.length - 1]?.byteLength || 0));
+    wrap("bufferData", function (o, a) { f.bufBytes += typeof a[1] === "number" ? a[1] : a[1]?.byteLength || 0; return o.apply(this, a); });
+    wrap("bufferSubData", function (o, a) { f.bufBytes += a[2]?.byteLength || 0; return o.apply(this, a); });
+    return gl;
+  };
+  for (const C of [HTMLCanvasElement, typeof OffscreenCanvas === "function" ? OffscreenCanvas : null]) {
+    if (!C) continue;
+    const get = C.prototype.getContext;
+    C.prototype.getContext = function (kind, ...rest) {
+      const ctx = get.call(this, kind, ...rest);
+      return /webgl/.test(String(kind)) ? wrapGl(ctx) : ctx;
+    };
+  }
+  // Each frame: the gap since the last, and what WebGL did in it. This callback is the first asked for, so it runs
+  // first in each frame and closes the one before.
+  let last = null;
+  const tick = (t) => {
+    if (last !== null) { P.frames.push(t - last); P.gl.push(f); }
+    f = zero();
+    last = t;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  // The script time inside each frame's callbacks, the page's and a headset session's.
+  let work = 0, workAt = -1;
+  const timed = (cb) => function (t, ...rest) {
+    const s = now();
+    try { return cb.call(this, t, ...rest); } finally {
+      const frame = Math.round(t);
+      if (frame !== workAt) { if (workAt >= 0) P.work.push(work); work = 0; workAt = frame; }
+      work += now() - s;
+    }
+  };
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => raf(cb === tick ? cb : timed(cb));
+  const xrRaf = globalThis.XRSession?.prototype?.requestAnimationFrame;
+  P.xrFrames = 0;
+  const patchXr = () => {
+    const S = globalThis.XRSession;
+    if (!S || S.prototype.__perf) return;
+    S.prototype.__perf = true;
+    const o = S.prototype.requestAnimationFrame;
+    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); })); };
+  };
+  patchXr();
+  P.patchXr = patchXr;
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) P.long.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) }); }).observe({ type: "longtask", buffered: true });
+  } catch {}
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) P.loaf.push({ at: Math.round(e.startTime), ms: Math.round(e.duration), blocking: Math.round(e.blockingDuration || 0), render: Math.round((e.startTime + e.duration) - (e.renderStart || e.startTime + e.duration)), scripts: (e.scripts || []).map((s) => ({ ms: Math.round(s.duration), what: s.invoker || s.invokerType, fn: s.sourceFunctionName, at: (s.sourceURL || "").split("/").pop() + ":" + s.sourceCharPosition })) });
+    }).observe({ type: "long-animation-frame", buffered: true });
+  } catch {}
+  const readyAt = setInterval(() => {
+    if (P.ready === null && (window.__nswpTest?.state?.ready === true || window.__bitportalTest?.state?.ready === true)) { P.ready = now(); clearInterval(readyAt); }
+  }, 50);
+})();`;
+
+const r1 = (n) => (n == null || Number.isNaN(n) ? null : Math.round(n * 10) / 10);
+const quant = (xs, q) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(q * s.length))];
+};
+const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+const load = () => r1(loadavg()[0]);
+
+const ARGS = [
+  ...(SOFTWARE ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=gl", "--enable-gpu"]),
+  "--ignore-gpu-blocklist",
+  "--enable-precise-memory-info",
+  "--js-flags=--expose-gc",
+  ...(CAPPED ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"]),
+];
+const DEVICE = {
+  desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  headset: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ARGS });
+const gpu = await (async () => {
+  const p = await browser.newPage();
+  const r = await p.evaluate(() => { const c = document.createElement("canvas").getContext("webgl2"); const e = c?.getExtension("WEBGL_debug_renderer_info"); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : "none"; }).catch(() => "unknown");
+  await p.close();
+  return r;
+})();
+console.log(`perf: ${DIST} at ${ORIGIN}${PATH}, drawn by ${gpu}, frames ${CAPPED ? "capped" : "uncapped"}`);
+
+/** One visit: a fresh context and page, measured as the top says. */
+async function visit(device) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...DEVICE[device] });
+  await ctx.addInitScript(INSTRUMENT);
+  if (device === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true }); window.__perf?.patchXr?.();`);
+  const relays = { opened: 0, live: new Set(), reqs: 0, closes: 0, events: 0, subs: new Set(), byKind: {} };
+  let sock = 0;
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
+    const me = ++sock;
+    relays.opened++;
+    relays.live.add(me);
+    ws.onClose(() => { relays.live.delete(me); for (const k of [...relays.subs]) if (k.startsWith(`${me}|`)) relays.subs.delete(k); });
+    ws.onMessage((raw) => {
+      let m;
+      try { m = JSON.parse(String(raw)); } catch { return; }
+      if (m[0] === "EVENT") { relays.events++; return ws.send(JSON.stringify(["OK", m[1]?.id, true, ""])); }
+      if (m[0] === "CLOSE") { relays.closes++; return void relays.subs.delete(`${me}|${m[1]}`); }
+      if (m[0] !== "REQ") return;
+      relays.reqs++;
+      relays.subs.add(`${me}|${m[1]}`);
+      for (const fl of m.slice(2)) { const k = (fl.kinds ?? ["any"]).join("+"); relays.byKind[k] = (relays.byKind[k] ?? 0) + 1; }
+      ws.send(JSON.stringify(["EOSE", m[1]]));
+    });
+  });
+  const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [] };
+  const t0 = Date.now();
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin !== ORIGIN) {
+      net.refused.add(url.origin);
+      return route.abort();
+    }
+    const path = rulesFor.rewrite ? rulesFor.rewrite(url.pathname) : url.pathname;
+    const on = normalize(join(DIST, path.endsWith("/") ? `${path}index.html` : path));
+    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    // A HEAD (the kit's check for a newer build) carries no body: counted as a request, not as bytes.
+    if (route.request().method() === "HEAD") {
+      net.heads = (net.heads ?? 0) + 1;
+      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rulesFor(url.pathname), etag: `"${statSync(on).mtimeMs}"` }, body: "" });
+    }
+    const body = readFileSync(on);
+    const kind = extname(on).slice(1) || "html";
+    net.requests++;
+    net.bytes += body.length;
+    const br = brotli(on, body);
+    net.brotli += br;
+    const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
+    k.n++; k.bytes += body.length; k.brotli += br;
+    net.lastAt = Date.now();
+    net.list.push({ at: Date.now() - t0, path: url.pathname, bytes: body.length });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname), body });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Performance.enable");
+  if (device === "phone") await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const until = async (ask, ms) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
+  // The frame that draws: the one whose page made a WebGL context (a world framed in BitPortal's shell, say).
+  const drawing = async () => {
+    for (const fr of page.frames()) if (await fr.evaluate(() => (window.__perf?.made.ctx ?? 0) > 0 && !!(window.__nswpTest || window.__bitportalTest)).catch(() => false)) return fr;
+    for (const fr of page.frames()) if (await fr.evaluate(() => (window.__perf?.made.ctx ?? 0) > 0).catch(() => false)) return fr;
+    return page.mainFrame();
+  };
+  await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
+  const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null); }, 180000);
+  let fr = await drawing();
+  // Settled: no request for three seconds (60 at most).
+  await until(() => Date.now() - net.lastAt > 3000, 60000);
+  const loadOf = await fr.evaluate(() => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
+    return { fcp, firstDraw: window.__perf.firstDraw, ready: window.__perf.ready, dcl: nav?.domContentLoadedEventEnd ?? null, settled: performance.now() };
+  });
+  const loaded = { heads: net.heads ?? 0, requests: net.requests, bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
+  if (device === "headset") {
+    const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
+    const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
+    if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await until(() => fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    await page.waitForTimeout(2000);
+  } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
+  // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
+  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; });
+  const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const wall0 = Date.now();
+  let profile = null;
+  if (PROFILE) {
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+    await cdp.send("Profiler.start");
+  }
+  const facing = await fr.evaluate(() => typeof window.__nswpTest?.face === "function");
+  for (let q = 0; q < 4; q++) {
+    if (facing && device !== "headset") await fr.evaluate((d) => window.__nswpTest.face(d), q * 90).catch(() => {});
+    if (device === "headset") await page.evaluate((d) => { const xr = window.__xr; if (xr?.quaternion?.set) { const a = (d * Math.PI) / 180; xr.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2)); } }, q * 90).catch(() => {});
+    await page.waitForTimeout((SECONDS * 1000) / 4);
+  }
+  if (PROFILE) profile = (await cdp.send("Profiler.stop")).profile;
+  const wall = (Date.now() - wall0) / 1000;
+  const busy1 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const win = await fr.evaluate(() => {
+    const P = window.__perf;
+    return { frames: P.frames, work: P.work, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
+  });
+  // Memory after a collection.
+  await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
+  const heap = await cdp.send("Runtime.getHeapUsage").catch(() => null);
+  const m = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
+  const soak = [];
+  if (SOAK) {
+    for (let minute = 1; minute <= SOAK; minute++) {
+      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; });
+      const sock0 = relays.opened, req0 = relays.reqs, rq0 = net.requests;
+      await page.waitForTimeout(60000);
+      const w = await fr.evaluate(() => { const P = window.__perf; return { frames: P.frames, work: P.work, long: P.long.length, live: P.live, made: P.made }; });
+      await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
+      const h = await cdp.send("Runtime.getHeapUsage").catch(() => null);
+      const mm = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
+      soak.push({ minute, load: load(), p50: r1(quant(w.frames, 0.5)), p95: r1(quant(w.frames, 0.95)), workP50: r1(quant(w.work, 0.5)), longTasks: w.long, heapMB: r1((h?.usedSize ?? 0) / 1e6), nodes: mm.Nodes, listeners: mm.JSEventListeners, tex: w.live.tex, texMB: r1(w.live.texBytes / 1e6), buffers: w.live.buf, programs: w.live.prog, texMade: w.made.tex, sockets: relays.opened - sock0, reqs: relays.reqs - req0, requests: net.requests - rq0 });
+      console.log(`  soak ${device} minute ${minute}: ${JSON.stringify(soak.at(-1))}`);
+    }
+  }
+  await ctx.close();
+  const per = (k) => win.gl.map((g) => g[k]);
+  const busy = (k) => r1(((busy1[k] ?? 0) - (busy0[k] ?? 0)) * 1000 / wall);
+  const top = profile ? topFunctions(profile, 15) : null;
+  return {
+    device,
+    load: load(),
+    ready: !!readyOk,
+    errors,
+    loadMs: { fcp: r1(loadOf.fcp), firstDraw: r1(loadOf.firstDraw), ready: r1(loadOf.ready), settled: r1(loadOf.settled) },
+    loaded,
+    refused: [...net.refused],
+    frames: {
+      n: win.frames.length,
+      perSecond: r1(win.frames.length / wall),
+      p50: r1(quant(win.frames, 0.5)),
+      p95: r1(quant(win.frames, 0.95)),
+      worst: r1(Math.max(0, ...win.frames)),
+      xrFrames: win.xr,
+      workP50: r1(quant(win.work, 0.5)),
+      workP95: r1(quant(win.work, 0.95)),
+    },
+    gl: {
+      callsP50: quant(per("calls").filter((c) => c > 0), 0.5),
+      callsMax: Math.max(0, ...per("calls")),
+      trisP50: quant(per("tris").filter((c) => c > 0), 0.5),
+      trisMax: Math.max(0, ...per("tris")),
+      uploads: sum(per("uploads")),
+      uploadMB: r1(sum(per("uploadBytes")) / 1e6),
+      uploadMs: r1(sum(per("uploadMs"))),
+      uploadMax: r1(Math.max(0, ...per("uploadMax"))),
+      links: sum(per("links")),
+      linkMs: r1(sum(per("linkMs"))),
+      bufMB: r1(sum(per("bufBytes")) / 1e6),
+      live: win.live,
+      liveTexMB: r1(win.live.texBytes / 1e6),
+      made: win.made,
+      kit: win.drawn,
+      uploadsBy: Object.fromEntries(Object.entries(win.uploadsBy).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, v]) => [k, { n: v.n, ms: r1(v.ms) }])),
+    },
+    longTasks: { n: win.long.length, ms: sum(win.long.map((l) => l.ms)), worst: Math.max(0, ...win.long.map((l) => l.ms)) },
+    loaf: win.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 5),
+    // Chrome's own: milliseconds of each second the main thread spent.
+    mainThreadMsPerS: { task: busy("TaskDuration"), script: busy("ScriptDuration"), layout: busy("LayoutDuration"), style: busy("RecalcStyleDuration") },
+    memory: { heapMB: r1((heap?.usedSize ?? 0) / 1e6), nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents, frames: m.Frames },
+    relays: { opened: relays.opened, open: relays.live.size, reqs: relays.reqs, closes: relays.closes, events: relays.events, subsOpen: relays.subs.size, byKind: relays.byKind },
+    soak,
+    profile: top,
+  };
+}
+
+/** The functions a CPU profile spent most time in, by self time. */
+function topFunctions(profile, n) {
+  const self = new Map();
+  const dt = profile.timeDeltas;
+  const byId = new Map(profile.nodes.map((x) => [x.id, x]));
+  const t = new Map();
+  for (let i = 0; i < profile.samples.length; i++) t.set(profile.samples[i], (t.get(profile.samples[i]) ?? 0) + (dt[i] ?? 0));
+  for (const [id, us] of t) {
+    const node = byId.get(id);
+    const cf = node.callFrame;
+    const key = `${cf.functionName || "(anon)"} ${cf.url.split("/").pop()}:${cf.lineNumber + 1}:${cf.columnNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + us);
+  }
+  const total = sum([...self.values()]);
+  return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, us]) => ({ fn: k, ms: r1(us / 1000), share: r1((100 * us) / total) }));
+}
+
+const results = { dist: DIST, origin: ORIGIN, path: PATH, gpu, capped: CAPPED, seconds: SECONDS, runs: [] };
+const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * DEVICES.length * (SECONDS + 120 + SOAK * 65) + 120) * 1000);
+watchdog.unref();
+try {
+  // A visit first that counts for nothing: Chrome's first page pays its own start (the graphics process, shader caches).
+  if (!flag("no-warmup")) { const w = await visit("desk").catch((e) => ({ error: String(e) })); console.log(`warm-up visit done${w.error ? ` (${w.error})` : ""}`); }
+  for (let run = 1; run <= RUNS; run++)
+    for (const device of DEVICES) {
+      const r = await visit(device);
+      r.run = run;
+      results.runs.push(r);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)}), frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
+    }
+} finally {
+  await browser.close();
+}
+
+// Each device across runs: the middle and the spread.
+const spread = (xs) => { const v = xs.filter((x) => x != null); if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return { mid: s[Math.floor(s.length / 2)], min: s[0], max: s.at(-1) }; };
+results.summary = Object.fromEntries(DEVICES.map((d) => {
+  const rs = results.runs.filter((r) => r.device === d);
+  const of = (f) => spread(rs.map(f));
+  return [d, {
+    readyMs: of((r) => r.loadMs.ready), firstDrawMs: of((r) => r.loadMs.firstDraw), fcpMs: of((r) => r.loadMs.fcp),
+    requests: of((r) => r.loaded.requests), MB: of((r) => r1(r.loaded.bytes / 1e6)), brotliMB: of((r) => r1(r.loaded.brotli / 1e6)),
+    frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95),
+    calls: of((r) => r.gl.callsP50), callsMax: of((r) => r.gl.callsMax), tris: of((r) => r.gl.trisP50),
+    textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
+    uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),
+    longTasks: of((r) => r.longTasks.n), mainMsPerS: of((r) => r.mainThreadMsPerS.task), scriptMsPerS: of((r) => r.mainThreadMsPerS.script),
+    heapMB: of((r) => r.memory.heapMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
+    sockets: of((r) => r.relays.opened), reqs: of((r) => r.relays.reqs), subsOpen: of((r) => r.relays.subsOpen),
+    machineLoad: of((r) => r.load), errors: rs.reduce((a, r) => a + r.errors.length, 0),
+  }];
+}));
+if (OUT) writeFileSync(OUT, JSON.stringify(results, null, 1));
+console.log("\nsummary (middle [min..max] over runs)");
+const fmt = (s) => (s ? (s.min === s.max ? `${s.mid}` : `${s.mid} [${s.min}..${s.max}]`) : "-");
+for (const [d, s] of Object.entries(results.summary)) {
+  console.log(`\n${d}`);
+  for (const [k, v] of Object.entries(s)) console.log(`  ${k.padEnd(16)} ${typeof v === "number" ? v : fmt(v)}`);
+}
