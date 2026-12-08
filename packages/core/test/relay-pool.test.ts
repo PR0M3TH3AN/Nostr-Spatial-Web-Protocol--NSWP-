@@ -13,7 +13,7 @@ type Said = { url: string; word: unknown[] };
  * notes its filter's kinds name, then EOSE, unless told otherwise: `silent` answers nothing, `noEnd` never says EOSE,
  * `drops` closes the connection 20 ms after its first REQ. OK answers an EVENT.
  */
-const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok" | "tampers"> = {}) => {
+const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok" | "tampers" | "slow"> = {}) => {
   const made: { url: string; closed: boolean }[] = [];
   const said: Said[] = [];
   class Stand {
@@ -32,8 +32,9 @@ const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok" | "tampe
     send(text: string) {
       const word = JSON.parse(text) as unknown[];
       said.push({ url: this.url, word });
-      const say = (w: unknown[]) => setTimeout(() => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(w) }), 2);
       const way = how[this.url] ?? "ok";
+      // A slow relay takes 300 ms over each answer.
+      const say = (w: unknown[]) => setTimeout(() => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(w) }), way === "slow" ? 300 : 2);
       if (word[0] === "EVENT") return say(["OK", (word[1] as { id: string }).id, true, ""]);
       if (word[0] !== "REQ" || way === "silent") return;
       const kinds = (word[2] as { kinds: number[] }).kinds;
@@ -116,6 +117,31 @@ describe("a relay's connection, shared", () => {
     expect(made[0]!.closed).toBe(true);
     await queryRelays(["wss://silent.example"], { kinds: [1] }, 100);
     expect(made.length).toBe(2);
+  });
+
+  it("an asking that hears nothing by its own bound ends no other asking on the connection: the connection takes no more, and ends after the last", async () => {
+    vi.stubGlobal("document", {});
+    vi.useFakeTimers();
+    const { made } = relays({ "wss://slow.example": "slow" });
+    // A short asking and a longer one on the same connection; the relay answers in 300 ms, after the short one's bound.
+    const short = queryRelays(["wss://slow.example"], { kinds: [1] }, 100);
+    await vi.advanceTimersByTimeAsync(50);
+    const long = queryRelays(["wss://slow.example"], { kinds: [2] }, 1000);
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await short).relays).toEqual({ "wss://slow.example": "timeout" });
+    // Another asking now opens a connection of its own: the one that said nothing takes no more.
+    const third = queryRelays(["wss://slow.example"], { kinds: [1] }, 1000);
+    await vi.advanceTimersByTimeAsync(400);
+    // The longer asking kept its own time on the first connection, and was answered there.
+    const l = await long;
+    expect(l.relays).toEqual({ "wss://slow.example": "eose" });
+    expect(l.events.map((e) => e.id)).toEqual([two.id]);
+    expect((await third).relays).toEqual({ "wss://slow.example": "eose" });
+    expect(made.length).toBe(2);
+    // The first ended with its last asking, not kept; the second is kept for the next.
+    expect(made.map((m) => m.closed)).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(RELAY_KEEP_MS + 10);
+    expect(made[1]!.closed).toBe(true);
   });
 
   it("in a browser, a connection is kept for the next asking, and closed RELAY_KEEP_MS after the last", async () => {

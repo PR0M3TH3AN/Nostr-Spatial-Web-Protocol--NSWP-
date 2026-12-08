@@ -6198,7 +6198,7 @@ var NSWP = (() => {
       u.ended(status);
   }
   function joinRelay(url, user) {
-    let c = conns.get(url)?.find((x) => !x.ended && x.users.size < RELAY_SUBS_PER_SOCKET);
+    let c = conns.get(url)?.find((x) => !x.ended && !x.stale && x.users.size < RELAY_SUBS_PER_SOCKET);
     if (c)
       relayCounts.shared++;
     else {
@@ -6209,7 +6209,7 @@ var NSWP = (() => {
         return `error: ${e instanceof Error ? e.message : String(e)}`;
       }
       relayCounts.opened++;
-      const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0 };
+      const made = { url, ws, open: false, ended: false, users: /* @__PURE__ */ new Set(), idle: void 0, heard: 0, stale: false };
       c = made;
       conns.set(url, [...conns.get(url) ?? [], made]);
       ws.onopen = () => {
@@ -6242,7 +6242,7 @@ var NSWP = (() => {
     if (!c.users.delete(user) || c.users.size || c.ended)
       return;
     const keep6 = keepMs();
-    if (!keep6)
+    if (!keep6 || c.stale)
       endConn(c, "closed");
     else
       c.idle = setTimeout(() => endConn(c, "closed"), keep6);
@@ -6269,9 +6269,8 @@ var NSWP = (() => {
           } catch {
           }
           if (s === "timeout" && c.heard === heardBefore)
-            endConn(c, "closed");
-          else
-            leaveRelay(c, user);
+            c.stale = true;
+          leaveRelay(c, user);
         }
         resolve();
       };
