@@ -2922,16 +2922,32 @@ var NSWP = (() => {
     const e = v2;
     return Number.isInteger(e.kind) && e.kind >= 0 && Number.isInteger(e.created_at) && typeof e.content === "string" && Array.isArray(e.tags) && e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string")) && isHex64(e.pubkey) && isHex64(e.id) && typeof e.sig === "string" && HEX128.test(e.sig);
   }
+  var VERIFIED_MOST = 4096;
+  var verified = /* @__PURE__ */ new Set();
+  var verifyCounts = { checked: 0, remembered: 0 };
   function verifyEvent(v2) {
     if (!hasEventShape(v2))
       return false;
     if (getEventHash(v2) !== v2.id)
       return false;
+    const key = v2.id + v2.sig + v2.pubkey;
+    if (verified.has(key)) {
+      verifyCounts.remembered++;
+      return true;
+    }
+    verifyCounts.checked++;
+    let ok;
     try {
-      return schnorr.verify(hexToBytes(v2.sig), hexToBytes(v2.id), hexToBytes(v2.pubkey));
+      ok = schnorr.verify(hexToBytes(v2.sig), hexToBytes(v2.id), hexToBytes(v2.pubkey));
     } catch {
       return false;
     }
+    if (ok) {
+      if (verified.size >= VERIFIED_MOST)
+        verified.delete(verified.values().next().value);
+      verified.add(key);
+    }
+    return ok;
   }
   function getTags(e, name) {
     return e.tags.filter((t) => t[0] === name);
@@ -6841,23 +6857,32 @@ ${roomName}`)));
     const content = nip44Encrypt(JSON.stringify(message), getConversationKey(sessionKey, to));
     return finalizeEvent({ kind: ROOM_SIGNAL_KIND, created_at: createdAt, tags: [["x", topic], ["p", to]], content }, sessionKey);
   }
+  var selfMemo = null;
+  var selfOf = (sessionKey) => {
+    const key = bytesToHex(sessionKey);
+    if (selfMemo?.key !== key)
+      selfMemo = { key, self: getPublicKey(sessionKey) };
+    return selfMemo.self;
+  };
   function openSignal(event, sessionKey, topic, now = nowSeconds()) {
-    if (!verifyEvent(event) || event.kind !== ROOM_SIGNAL_KIND)
+    if (!hasEventShape(event) || event.kind !== ROOM_SIGNAL_KIND)
       return null;
     if (getTagValue(event, "x") !== topic)
       return null;
     if (Math.abs(now - event.created_at) > ROOM_LIMITS.signalMaxAgeSec)
       return null;
-    const self2 = getPublicKey(sessionKey);
+    const self2 = selfOf(sessionKey);
     if (event.pubkey === self2)
       return null;
     const to = getTagValue(event, "p");
+    if (to !== void 0 && (to !== self2 || !isHex64(to)))
+      return null;
+    if (!verifyEvent(event))
+      return null;
     let text2;
     if (to === void 0)
       text2 = event.content;
     else {
-      if (to !== self2 || !isHex64(to))
-        return null;
       try {
         text2 = nip44Decrypt(event.content, getConversationKey(sessionKey, event.pubkey));
       } catch {

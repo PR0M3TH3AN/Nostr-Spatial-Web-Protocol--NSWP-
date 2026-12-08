@@ -1,0 +1,201 @@
+{
+  "format": 2,
+  "sample_rate": 48000,
+  "choir": {
+    "engine": {
+      "wasm": "chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+      "sha256": "558d6a17bde547678f6b206dced0413104f806a25bdc326b2be1ad73295c52ab",
+      "version": "cn_version 1 + Chimera 1061b987 latest-tested custom controls; score-pitch optional"
+    },
+    "choir": "choir.json",
+    "curves": "cc11-curves.json",
+    "parts": [
+      {
+        "id": "S",
+        "label": "Soprano",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "S1",
+            "input": "singers/S1.json",
+            "sha256": "80a303246c4b9908e1bd5e221a3535b930c45d29d79b70c712180b1d12d5a815",
+            "voice": 0
+          },
+          {
+            "id": "S2",
+            "input": "singers/S2.json",
+            "sha256": "bac019066d9b02e46b7e59aae88fe5e45e25a3df7720c54a37b982715bc59323",
+            "voice": 0
+          },
+          {
+            "id": "S3",
+            "input": "singers/S3.json",
+            "sha256": "7aa22dfc15ee39284c12017cc4f7d0ea9a2edcc5ca80f075499032d21379a5e4",
+            "voice": 0
+          }
+        ]
+      },
+      {
+        "id": "A",
+        "label": "Alto",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "A1",
+            "input": "singers/A1.json",
+            "sha256": "35df8f60faaef3e36bb4b7b60ba96253fccbf71ff3a9c24800ece60f3037cd8d",
+            "voice": 0
+          },
+          {
+            "id": "A2",
+            "input": "singers/A2.json",
+            "sha256": "7225f3189c97567fa354ff4ca1ee5ebc9ac6bc07026b16bc108cf244f6d016ea",
+            "voice": 0
+          },
+          {
+            "id": "A3",
+            "input": "singers/A3.json",
+            "sha256": "a8ee27ca0cb71bee47cf21b59f758706802b3ba5f0b966b38591af91d1f096ed",
+            "voice": 0
+          }
+        ]
+      },
+      {
+        "id": "T",
+        "label": "Tenor",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "T1",
+            "input": "singers/T1.json",
+            "sha256": "53f0934d0210959885717f77f03970a42baf3a2161c9e36e7b68bde478920236",
+            "voice": 1
+          },
+          {
+            "id": "T2",
+            "input": "singers/T2.json",
+            "sha256": "9e0b60049d78d9221eaef53b427fa455599ae3e10e6cda03950d0ec7e0fb9cbe",
+            "voice": 1
+          },
+          {
+            "id": "T3",
+            "input": "singers/T3.json",
+            "sha256": "4ff1ad65745b5e40fe78f88d2aa2a94de47a175699120a4fbf7b51762db3c418",
+            "voice": 1
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Bass",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "B1",
+            "input": "singers/B1.json",
+            "sha256": "cd68768b2518b69513d12a171923a68806e18843c850a8dc10958859e3185b8a",
+            "voice": 1
+          },
+          {
+            "id": "B2",
+            "input": "singers/B2.json",
+            "sha256": "d367cc9ecacf2020741778572aa29e85c002bdd3d63dd4ff671129b56335bc50",
+            "voice": 1
+          },
+          {
+            "id": "B3",
+            "input": "singers/B3.json",
+            "sha256": "86e86e4581aac041f7fa5ff503ca301de24ef526b3fb00784b976453c7a6c5cf",
+            "voice": 1
+          }
+        ]
+      }
+    ]
+  },
+  "orchestra": {
+    "events": "orchestra-events.json",
+    "events_sha256": "098c073c4a24ee847f0afe4681dcf9ed36a7963b13887716a74c4a0fba9d935c",
+    "synth": {
+      "mode": "neutral"
+    },
+    "parts": [
+      {
+        "id": "organ",
+        "label": "Church organ — approved soft SATB doubling",
+        "instruments": [
+          "msg-church-organ"
+        ]
+      }
+    ]
+  },
+  "mix": {
+    "engine": "christmas-soft-v1",
+    "status": "Exact approved Rose inputs and gains; unchanged Christmas scoped DSP",
+    "overrides": {
+      "parts": {
+        "S": {
+          "enabled": true,
+          "gainDb": 0
+        },
+        "A": {
+          "enabled": true,
+          "gainDb": 0
+        },
+        "T": {
+          "enabled": true,
+          "gainDb": 0
+        },
+        "B": {
+          "enabled": true,
+          "gainDb": 0
+        }
+      },
+      "tailS": 0,
+      "minInputFrames": 12744000,
+      "dynamics": {
+        "enabled": false
+      },
+      "reverb": {
+        "enabled": false
+      },
+      "master": {
+        "gain": 1.3772094688939467
+      },
+      "orchestraGain": 1.7911295044047855
+    },
+    "approved": {
+      "choir_linear_pan_gain": 0.15,
+      "organ_highpass_hz": 35,
+      "organ_lowpass_hz": 4200,
+      "organ_program_zero_based": 19,
+      "organ_velocity": 38,
+      "organ_bank": 0,
+      "reflections": [
+        [
+          0.137,
+          0.14
+        ],
+        [
+          0.271,
+          0.1
+        ],
+        [
+          0.433,
+          0.065
+        ]
+      ],
+      "master_highpass_hz": 28,
+      "master_lowpass_hz": 10500,
+      "fade_last_seconds": 1,
+      "duration_seconds": 265.5,
+      "extra_safety_attenuation_db": 0.0,
+      "organ_first_gain": 1.7911295044047855,
+      "organ_quieter_multiplier": 1
+    }
+  },
+  "data": {
+    "file": "data.json",
+    "sha256": "9ddd1c59048238b8ae41562b1717938c994f49757455c6a82ea87d619ad33f7b",
+    "bytes": 585074
+  }
+}
