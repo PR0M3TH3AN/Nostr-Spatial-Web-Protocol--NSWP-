@@ -1058,13 +1058,13 @@ carols and the Messiah. The board is small from the back for now; a larger one c
 - **Say back:** whether the words stayed while you could hear the singing and faded with it; whether the board and the
   menu row were clear; whether the two devices were together.
 
-## 54. Signing in from your phone, in your Quest (five minutes; live since 2026-12-07, BitLogin 68b6370; with a3f2d41 since 2026-12-08)
+## 54. Signing in from your phone, in your Quest (five minutes; live since 2026-12-07, BitLogin 68b6370; with a3f2d41 and dfdf89f since 2026-12-08)
 
 Your ask: "when can we get phone login working reliably? Login within the headset sucks". BitLogin's headset page cut
 its own link back to the world, so a phone sign-in could never finish, for anyone. That is fixed live. Since
 2026-12-08 (your "Yes, release it", BitLogin a3f2d41) it also survives a Wi-Fi blip or the Quest sleeping, and a
-slower headset is no longer turned away. One Allow on the phone (no second step in the headset) comes with BitLogin's
-next release.
+slower headset is no longer turned away. Since later on 2026-12-08 (your "Yes to all", BitLogin dfdf89f) it takes one
+Allow on the phone, with no second step in the headset, and the phone says how it ended.
 
 1. On your phone, be signed in at https://bitlogin.network first.
 2. In your Quest, in any of our worlds (the Gallery, say), signed out or as a guest, open the menu, You, and press
@@ -1075,8 +1075,8 @@ next release.
 
 - Say: whether BitLogin's page opened at once, or needed **Open BitLogin**.
 - Say: whether it ended signed in, and how long from the press.
-- Say: in the portal (portal.bitblocks.network), whether it then asked you a second question inside the headset
-  (expected for now, until one Allow on the phone is released).
+- Say: whether anything asked you a second question inside the headset after you allowed it on the phone (it
+  shouldn't now), and what the phone said at the end.
 - Say: anything that said "This page finds the world that opened it", "The world didn't take it", or "No headset is
   showing that code".
 - Try once more with the Quest's Wi-Fi turned off for a few seconds just after typing the code, then on again. Say
@@ -1084,10 +1084,10 @@ next release.
 
 ## 55. Does the Cathedral hold in your Quest? (three minutes; live now, kit 0.139.0)
 
-The performance work measured the live Cathedral holding about 1.2 GB of memory before anyone presses, with the
-Doxology's parts already made, the most of any of our worlds (the Grove holds about 0.6 GB). Once the choir sings it
-holds more. Nothing here can say whether a Quest's browser keeps a tab that big. Your answer sets how far the next
-Cathedral, with the carols, may go.
+The performance work measured the live Cathedral holding about 1.2 GB of memory, the most of any of our worlds (the
+Grove holds about 0.6 GB). With the choir heard singing it stays the same, 1.24 GB at the worst on a made-up headset:
+the parts are made before anyone presses. Nothing here can say whether a Quest's browser keeps a tab that big. Your
+answer sets how far the next Cathedral, with the carols, may go.
 
 1. In your Quest, open https://cathedral.bitblocks.network/ and wait until the choir sings the Doxology.
 2. Enter VR and stay about two minutes, looking round and walking a little.
