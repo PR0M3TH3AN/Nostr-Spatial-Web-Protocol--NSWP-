@@ -7,9 +7,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { madePartsProblems } from "../../cli/src/music-make.js";
+import { madePartsProblems, piecesOf } from "../../cli/src/music-make.js";
 import { opusHead, preSkipOf, vint, webmOpus } from "../../cli/src/webm-opus.js";
-import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
+import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, madePartSoFar, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 const H = (c: string) => c.repeat(64);
@@ -45,6 +45,57 @@ describe("parts.json", () => {
     const r = parseMadeParts(made({ parts: [organ, ...made().parts] }));
     expect(r.ok && r.value.parts[0]).toEqual(organ);
     expect(r.ok && "kind" in r.value.parts[1]!).toBe(false);
+  });
+});
+
+describe("a part in pieces", () => {
+  // 108 s of 20 ms packets: clusters every 5 s.
+  const packets = Array.from({ length: 5400 }, (_, i) => ({ timestamp: i * 20000, data: new Uint8Array([0xf8, i & 0xff, 1, 2]) }));
+  const file = webmOpus({ channels: 1, rate: 48000, frames: 5400 * 960, packets });
+  const CLUSTER = "\x1f\x43\xb6\x75";
+  it("cut where clusters end: the header and the first 10 s, then each doubling the music so far, the last the file's end", () => {
+    const ends = madePartPieceEnds(file);
+    expect(ends.length).toBe(5);
+    expect(ends.at(-1)).toBe(file.length);
+    // The first piece holds two whole clusters (0 and 5 s), the next two more (to 20 s), then four (to 40 s), eight (to 80 s).
+    const clustersIn = (end: number) => Buffer.from(file.subarray(0, end)).toString("latin1").split(CLUSTER).length - 1;
+    expect(ends.slice(0, 4).map(clustersIn)).toEqual([2, 4, 8, 16]);
+    // Each end is a cluster's: the next byte begins one.
+    for (const end of ends.slice(0, -1)) expect(Buffer.from(file.subarray(end, end + 4)).toString("latin1")).toBe(CLUSTER);
+    expect(MADE_PART_FIRST_PIECE_S).toBe(10);
+  });
+  it("one piece where the file is short, or isn't the WebM nswp music make writes", () => {
+    const short = webmOpus({ channels: 1, rate: 48000, frames: 300 * 960, packets: packets.slice(0, 300) });
+    expect(madePartPieceEnds(short)).toEqual([short.length]);
+    expect(madePartPieceEnds(new Uint8Array([1, 2, 3]))).toEqual([3]);
+    expect(madePartPieceEnds(file.subarray(0, 5000))).toEqual([5000]);
+    expect(piecesOf(short)).toBe(null);
+  });
+  it("pinned piece by piece, adding up to the file; read back by parts.json, and refused where they don't add up", () => {
+    const pieces = piecesOf(file)!;
+    expect(pieces.reduce((n, x) => n + x.bytes, 0)).toBe(file.length);
+    expect(pieces[0]!.sha256).toBe(sha(file.subarray(0, pieces[0]!.bytes)));
+    const one = { singer: "S1", section: "S", file: "parts/S1.webm", bytes: file.length, sha256: sha(file), seconds: 108 };
+    const r = parseMadeParts(made({ parts: [{ ...one, pieces }] }));
+    expect(r.ok && r.value.parts[0]!.pieces).toEqual(pieces);
+    expect(parseMadeParts(made({ parts: [{ ...one, pieces: pieces.slice(1) }] })).ok).toBe(false);
+    expect(parseMadeParts(made({ parts: [{ ...one, pieces: [{ ...pieces[0]!, sha256: "x" }, ...pieces.slice(1)] }] })).ok).toBe(false);
+    expect(parseMadeParts(made({ parts: [{ ...one, pieces: [] }] })).ok).toBe(false);
+    // Left out, as before.
+    expect(parseMadeParts(made({ parts: [one] })).ok && "pieces" in parseMadeParts(made({ parts: [one] })).value!.parts[0]!).toBe(false);
+  });
+  it("the file so far as a browser decodes it: the Segment to the end of the bytes, the work's whole length left out, every cluster as it was", () => {
+    const end = madePartPieceEnds(file)[0]!;
+    const soFar = madePartSoFar(file.subarray(0, end))!;
+    const s = Buffer.from(soFar).toString("latin1");
+    // The Segment's size unknown.
+    expect(s).toContain("\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff");
+    // No Duration (0x4489) in Info; the clusters' bytes unchanged, at its end.
+    expect(s.includes("\x44\x89\x88")).toBe(false);
+    expect(Buffer.from(file).toString("latin1").includes("\x44\x89\x88")).toBe(true);
+    const firstCluster = Buffer.from(file).toString("latin1").indexOf(CLUSTER);
+    expect(Buffer.from(soFar.subarray(soFar.length - (end - firstCluster))).equals(Buffer.from(file.subarray(firstCluster, end)))).toBe(true);
+    expect(madePartSoFar(new Uint8Array([1, 2, 3]))).toBe(null);
   });
 });
 
@@ -123,6 +174,11 @@ describe("nswp music check, of made parts", () => {
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/earlier copy of the work/);
     one({ from: { render: H("a"), data: H("b"), engine: H("9") } });
     expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/another version of the music engine/);
+    // Pieces that aren't the file's.
+    one({ parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: sha(bytes), seconds: 1, pieces: [{ bytes: 4, sha256: sha(bytes.subarray(0, 4)) }, { bytes: 6, sha256: H("e") }] }] });
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit).join()).toMatch(/not as pinned/);
+    one({ parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: sha(bytes), seconds: 1, pieces: [{ bytes: 4, sha256: sha(bytes.subarray(0, 4)) }, { bytes: 6, sha256: sha(bytes.subarray(4)) }] }] });
+    expect(madePartsProblems("hymns-a-line-of-ken", world, kit)).toEqual([]);
     rmSync(world, { recursive: true, force: true });
   });
 });

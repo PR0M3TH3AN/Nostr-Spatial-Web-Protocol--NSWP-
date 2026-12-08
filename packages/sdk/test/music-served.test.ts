@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
+import { piecesOf } from "../../cli/src/music-make.js";
+import { webmOpus } from "../../cli/src/webm-opus.js";
 import { fetchServedParts } from "../src/music.js";
 
 /**
@@ -66,5 +69,90 @@ describe("parts a world serves made", () => {
     expect([players.listed, players.total]).toEqual([true, 1]);
     const singers = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, kind: "singer" });
     expect(singers.total).toBe(4);
+  });
+
+  it("one of every section at once in the first round, where a work has more sections than three", async () => {
+    const five = { ...list, parts: ["S1", "A1", "T1", "B1", "D1"].map((singer) => ({ singer, section: singer[0]!, file: `parts/${singer}.webm`, bytes: 3, sha256: H("d"), seconds: 1 })) };
+    let open = 0;
+    let most = 0;
+    const f = (async (url: string) => {
+      if (url.endsWith("parts.json")) return new Response(JSON.stringify(five));
+      open++;
+      most = Math.max(most, open);
+      await new Promise((ok) => setTimeout(ok, 20));
+      open--;
+      return new Response(new Uint8Array([1, 2, 3]));
+    }) as unknown as typeof fetch;
+    await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f });
+    expect(most).toBe(5);
+  });
+});
+
+describe("a part pinned in pieces, played from its opening while the rest comes", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  // 108 s of 20 ms packets: pieces to 10, 20, 40, 80 s and the end.
+  const file = webmOpus({ channels: 1, rate: 48000, frames: 5400 * 960, packets: Array.from({ length: 5400 }, (_, i) => ({ timestamp: i * 20000, data: new Uint8Array([0xf8, i & 0xff, 1, 2]) })) });
+  const pieces = piecesOf(file)!;
+  const part = { singer: "S1", section: "S", file: "parts/S1.webm", bytes: file.length, sha256: sha(file), seconds: 108, pieces };
+  const listed = { ...list, parts: [part] };
+  // Web Audio, made up: a file "decodes" to one sample a byte, so what was decoded says how much of it.
+  vi.stubGlobal("OfflineAudioContext", class {
+    decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+      ok({ getChannelData: () => new Float32Array(b.byteLength) });
+    }
+  });
+  /** The file sent in pieces of `chunk` bytes, a little apart; `bad` changes one byte at that place. */
+  const sending = (chunk: number, bad?: number) => {
+    const asked: string[] = [];
+    const f = (async (url: string) => {
+      asked.push(url);
+      if (url.endsWith("parts.json")) return new Response(JSON.stringify(listed));
+      const body = file.slice();
+      if (bad !== undefined) body[bad] ^= 0xff;
+      let at = 0;
+      return new Response(
+        new ReadableStream({
+          async pull(c) {
+            await new Promise((ok) => setTimeout(ok, 1));
+            if (at >= body.length) return c.close();
+            c.enqueue(body.slice(at, (at += chunk)));
+          },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    return { f, asked };
+  };
+  it("its opening, then longer, then whole: each handed on only once its pieces are checked, the file fetched once", async () => {
+    const { f, asked } = sending(4096);
+    const got: { n: number; early: boolean }[] = [];
+    const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", (_s, samples, _rate, early) => got.push({ n: samples.length, early: !!early }), { fetch: f });
+    expect(asked.filter((u) => u.endsWith(".webm")).length).toBe(1);
+    expect(r.got.has("S1")).toBe(true);
+    expect(r.begunEarly.has("S1")).toBe(true);
+    const early = got.filter((g) => g.early);
+    expect(early.length).toBeGreaterThanOrEqual(1);
+    // The first opening is the first piece (its header rewritten: a few bytes more), never more than was checked.
+    expect(early[0]!.n).toBeGreaterThanOrEqual(pieces[0]!.bytes);
+    expect(early[0]!.n).toBeLessThan(pieces[0]!.bytes + 64);
+    // Each longer than the last; the whole file last, and not early.
+    for (let i = 1; i < got.length; i++) expect(got[i]!.n).toBeGreaterThan(got[i - 1]!.n);
+    expect(got.at(-1)).toEqual({ n: file.length, early: false });
+  });
+  it("a piece not as pinned: nothing from it on is ever handed on, and the part is left to be made here", async () => {
+    // A byte wrong in the third piece.
+    const bad = pieces[0]!.bytes + pieces[1]!.bytes + 10;
+    const { f } = sending(4096, bad);
+    const got: number[] = [];
+    const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", (_s, samples) => got.push(samples.length), { fetch: f });
+    expect(r.got.has("S1")).toBe(false);
+    expect(r.failed).toEqual([{ singer: "S1", why: "not the file its pin names" }]);
+    expect(got.length).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...got)).toBeLessThan(bad);
+  });
+  it("more bytes than pinned: refused as they come", async () => {
+    const more = { ...listed, parts: [{ ...part, bytes: file.length - 1, pieces: [...pieces.slice(0, -1), { ...pieces.at(-1)!, bytes: pieces.at(-1)!.bytes - 1 }] }] };
+    const f = (async (url: string) => (url.endsWith("parts.json") ? new Response(JSON.stringify(more)) : new Response(file.slice()))) as unknown as typeof fetch;
+    const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f });
+    expect(r.failed.map((x) => x.why)).toEqual(["not the file its pin names"]);
   });
 });

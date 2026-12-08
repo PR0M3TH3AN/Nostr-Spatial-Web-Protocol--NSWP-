@@ -1930,11 +1930,17 @@ close. Say it in world.json, and the kit hears the place through it:
   `nswp music make <work> --world <the world's folder>` makes each once on
   your machine (headless Chrome, as `npm run preview`; about four minutes
   for the Doxology) into `music/<work>/parts/`, Opus in WebM, pinned in
-  `parts.json`. The build serves them with the work, and `makeSingerParts`
-  fetches them first, one voice of each section first and the nearest
-  first with `distance: (id) => choir.distanceTo(id, visitorAt)`: the
-  first whole chord in seconds, and the engine not loaded at all. Make
-  them again when `nswp music check` says the work or the engine changed.
+  `parts.json`, each part in pieces as well as whole. The build serves
+  them with the work, and `makeSingerParts` fetches them first, one voice
+  of every section at once and the nearest first with
+  `distance: (id) => choir.distanceTo(id, visitorAt)`: the first whole
+  chord in seconds, and the engine not loaded at all. Each part plays
+  from its opening while the rest comes, each piece checked against its
+  pin before it is heard; `onPart` is then called again for it, longer
+  (its fourth argument, `early`, true until it is whole), and
+  `Choir.useSamples` carries on from the same sample. Parts made before
+  pieces get them with `nswp music make <work> --pieces`. Make them again
+  when `nswp music check` says the work or the engine changed.
 - **A jukebox** (protocol/18-performances.md, "A jukebox"): a world's works
   played one after another for everyone in its room, each the next one
   somebody asked for, or, with nobody asking, the one played longest ago.

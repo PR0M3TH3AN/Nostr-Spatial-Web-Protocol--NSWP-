@@ -37,6 +37,8 @@ import type { Torso } from "./docent-walk.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
 export const LONG_REST = 6;
+/** How far ahead a part handed over again (longer) switches, in seconds: past this render's audio, so both are scheduled. */
+const SWITCH_AHEAD_S = 0.1;
 
 /**
  * A STAGE (`stage.json`, NSWP-18): where each part stands, in the stage's own metres (x across, +z toward the audience,
@@ -257,7 +259,10 @@ export class Choir {
     }
   }
 
-  /** A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. */
+  /**
+   * A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. Given
+   * again, longer (a served part's opening, then more of it), it carries on from the same sample.
+   */
   useSamples(performer: string, samples: Float32Array, rate: number): boolean {
     const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
     if (!s) return false;
@@ -313,7 +318,19 @@ export class Choir {
   private playPart(s: Performing): void {
     if (!this.audio || this.startAt === null || !s.made) return;
     const { ctx, out } = this.audio;
-    s.playing?.source.stop();
+    // A part already sounding (its opening, now longer) hands over at one moment a little ahead, at the same sample:
+    // both scheduled on the audio clock, so there is no gap and no click, and the bar is the one everyone hears.
+    const was = s.playing;
+    const at = was ? ctx.currentTime + SWITCH_AHEAD_S : ctx.currentTime;
+    if (was) {
+      try {
+        was.source.stop(at);
+      } catch {
+        /* never started */
+      }
+      // Let go of its place in the room once it has stopped (whether it had already run out or stops at the hand-over).
+      setTimeout(() => was.panner.disconnect(), (SWITCH_AHEAD_S + 0.25) * 1000);
+    }
     if (!s.made.buffer) {
       s.made.buffer = ctx.createBuffer(1, s.made.samples.length, s.made.rate);
       s.made.buffer.copyToChannel(s.made.samples as Float32Array<ArrayBuffer>, 0);
@@ -328,9 +345,9 @@ export class Choir {
     panner.positionY.value = this.world.y;
     panner.positionZ.value = this.world.z;
     source.connect(panner).connect(out);
-    const into = ctx.currentTime - this.startAt;
+    const into = at - this.startAt;
     if (into < 0) source.start(this.startAt, 0);
-    else if (into < s.made.buffer.duration) source.start(ctx.currentTime, into);
+    else if (into < s.made.buffer.duration) source.start(at, into);
     s.playing = { source, panner };
   }
 
