@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { docentFile } from "../packages/sdk/src/docent.js";
 import { Choir, ORCHESTRA, type Performance, type PlayerPlace, type StageLayout } from "../packages/sdk/src/music.js";
+import { CATHEDRAL_STAGE } from "../sites/cathedral/src/choir.js";
 
 const W = 960;
 const H = 640;
@@ -78,7 +79,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 declare global {
   interface Window {
     frontRow: {
-      setUp(o: { performance: Performance; players: Record<string, PlayerPlace>; rise?: number; up?: number; orchestra?: { firstRing?: number; clearOfChoir?: number } }): Promise<{ players: { id: string; x: number; z: number }[]; front: string[] }>;
+      setUp(o: { performance: Performance; players: Record<string, PlayerPlace>; cathedral?: boolean; rise?: number; up?: number; orchestra?: { firstRing?: number; clearOfChoir?: number } }): Promise<{ players: { id: string; x: number; z: number }[]; front: string[] }>;
       view(x: number, y: number, z: number, lx: number, ly: number, lz: number, fov?: number): void;
       start(from: number): void;
       draw(on: boolean): void;
@@ -88,7 +89,7 @@ declare global {
 }
 
 window.frontRow = {
-  async setUp({ performance: perf, players, rise = 0.3, up = 0, orchestra }) {
+  async setUp({ performance: perf, players, cathedral = false, rise = 0.3, up = 0, orchestra }) {
     // The Cathedral's four risers (sites/cathedral/src/main.ts, STAGE), each `rise` higher than the one before.
     for (let k = 0; k < 4; k++) {
       const top = rise * (k + 1);
@@ -97,7 +98,8 @@ window.frontRow = {
       scene.add(riser);
     }
     if (orchestra) Object.assign(ORCHESTRA, orchestra);
-    const stage: StageLayout = {
+    // The Cathedral's own lines (sites/cathedral/src/choir.ts) where nothing is being tried; else the trial's own.
+    const stage: StageLayout = cathedral ? { ...CATHEDRAL_STAGE, players: { ...CATHEDRAL_STAGE.players, ...players } } : {
       parts: { S: { row: 0, from: -4.4, to: -0.88 }, A: { row: 0, from: 0.88, to: 4.4 }, T: { row: 1, from: -3.52, to: -0.44 }, B: { row: 1, from: 0.44, to: 3.52 } },
       // The choir's two rows on the first two risers, or `up` risers higher (each 1.1 m further back).
       rows: [

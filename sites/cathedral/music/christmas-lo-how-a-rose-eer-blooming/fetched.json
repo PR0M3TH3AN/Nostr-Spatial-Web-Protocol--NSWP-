@@ -1,0 +1,55 @@
+{
+  "work": "christmas-lo-how-a-rose-eer-blooming",
+  "title": "Lo, How a Rose E'er Blooming",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-08T00:52:10.978Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-lo-how-a-rose-eer-blooming.json",
+      "bytes": 351906,
+      "sha256": "70e7ec7641b403350d2b5941039991731d8a4bd56fde891a36ca0dae8a000574"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-lo-how-a-rose-eer-blooming/timeline.json",
+      "bytes": 2766,
+      "sha256": "2bc0a89312dac1cf0e45b1ddc9cb5a9a1c3ac91f90c163ab29c5766134456681"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-lo-how-a-rose-eer-blooming/render/render.json",
+      "bytes": 5234,
+      "sha256": "ee72505c4c5db829b86c7e9ad0f89feac1d8fe950412c59219c20e9c407ee0cc"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-lo-how-a-rose-eer-blooming/render/data.json",
+      "bytes": 585074,
+      "sha256": "9ddd1c59048238b8ae41562b1717938c994f49757455c6a82ea87d619ad33f7b"
+    }
+  ],
+  "soundfonts": [
+    {
+      "file": "music/kit/engine/instruments/msg-church-organ.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-church-organ.sf2",
+      "bytes": 3106268,
+      "sha256": "543738e40c3fe06fcad5c8808f190d0988b01815feff5df4ce462f085e623e13"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-church-organ.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    }
+  ],
+  "sources": [
+    {
+      "role": "edition",
+      "title": "Open Hymnal Project 2010 Revision — Lo, How a Rose E’er Blooming",
+      "url": "https://openhymnal.org/Lyrics/Lo_How_A_Rose_Eer_Blooming-Es_Ist_Ein_Ros_Entsprungen.html",
+      "license": "Exact source: copyright: public domain. Open Hymnal 2010 Revision. Music source The English Hymnal 1906 hymn 19. Es Ist Ein Ros Entsprungen, Cologne 1599; setting Michael Praetorius 1609. Verses 1-2 Theodore Baker 1894; verses 3-4 Layriz/Krauth 1875; verse 5 Mattes 1914. This is edition-specific, not a blanket claim about modern verses.",
+      "note": "Open Hymnal 2010 Revision; The English Hymnal 1906 hymn 19; Cologne 1599 melody, Michael Praetorius 1609 setting. All five printed verses, including edition-specific Baker/Krauth/Mattes translations. Printed soprano underlay; lower-voice underlay and subdivisions editorial, with exact source note spans/pitches preserved. M:none and unequal source bars retained; editorial quarter=80 rather than printed 100. Original final bass F2/F3 octave displayed in each stanza; native bass singer follows lower F2. No recording distributed."
+    }
+  ]
+}

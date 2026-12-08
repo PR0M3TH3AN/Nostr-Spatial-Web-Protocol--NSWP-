@@ -141,7 +141,7 @@ try {
   check("D: after the end and the rest, what they asked for begins for both at the same moment (within 0.4 s)", !!again && again[0].work === WORK && Math.abs(again[0].startedWall - again[1].startedWall) < 400, again);
   // Its first whole chord: how long after it began each visitor had a voice of each section their own.
   const chord = await Promise.all(both.map(async (v) => {
-    const got = await v.until(async () => ((await v.choir())?.work === WORK && (await v.choir()).ready >= 4 ? await v.choir() : null), 15000);
+    const got = await v.until(async () => ((await v.choir())?.work === WORK && (await v.choir()).singers?.ready >= 4 ? await v.choir() : null), 15000);
     return got ? { seconds: Math.round((Date.now() - got.startedWall) / 100) / 10, ready: got.ready, total: got.total, servedOf: got.servedOf } : null;
   }));
   results["D: the carol's first whole chord, after its beginning"] = chord;
