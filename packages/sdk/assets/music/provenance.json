@@ -17,6 +17,11 @@
       "when": "2026-12-04",
       "said": "thePR0M3TH3AN",
       "about": "the copyright holder's name on his render library's MIT licence, asked: \"Whose name should go on your render library's MIT licence: \\\"Thesaurus Musicae Sacrae\\\", \\\"thePR0M3TH3AN\\\", or another name you give me?\""
+    },
+    {
+      "when": "2026-12-08",
+      "said": "Vendor the two from the same source and the same way chimera-latest came in. Record each file’s provenance and sha256 beside it, compare them with the owner’s own live copies, and keep his licence line with them.",
+      "about": "engine/chimera_notes.wasm and engine/chimera_notes-score-pitch-v1.wasm, the engines Messiah No. 4 and No. 7 name (relayed by the BitPortal Orchestrator, whose word is his); each the bytes engines.json pins, its MD5 the live site’s ETag"
     }
   ],
   "notIncluded": "The soundfonts (MuseScore General, MIT): a world takes only those its works name, with their licence, by nswp music add.",
@@ -179,6 +184,22 @@
       "bytes": 1041,
       "sha256": "51143953ee1978f3c0d749c596945b8b1b79a9900db48b2606c89a4fc2b6db30",
       "licence": "MIT, render/LICENSE (the archive's own list of its engines)"
+    },
+    {
+      "path": "engine/chimera_notes.wasm",
+      "from": "https://music.theologyinsights.org/engine/chimera_notes.wasm",
+      "bytes": 1697058,
+      "sha256": "daf8476eafebd1a550d602be34667a7120891ca3a63b93ddc712de7ece506f41",
+      "licence": "MIT, engine/CHIMERA-LICENSE.txt (Copyright (c) 2026 Jameson Hodge)",
+      "fetched": "2026-12-08T02:03:00Z"
+    },
+    {
+      "path": "engine/chimera_notes-score-pitch-v1.wasm",
+      "from": "https://music.theologyinsights.org/engine/chimera_notes-score-pitch-v1.wasm",
+      "bytes": 1698288,
+      "sha256": "bb95db3eafb06c06db718a2053b84a1bbcac78c343653832d5e7bc6bd0c20976",
+      "licence": "MIT, engine/CHIMERA-LICENSE.txt (Copyright (c) 2026 Jameson Hodge)",
+      "fetched": "2026-12-08T02:03:01Z"
     },
     {
       "path": "engine/chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
