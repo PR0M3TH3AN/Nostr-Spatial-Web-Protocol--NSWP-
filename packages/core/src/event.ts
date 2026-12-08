@@ -93,15 +93,41 @@ export function hasEventShape(v: unknown): v is NostrEvent {
   );
 }
 
+/**
+ * Signatures already found good: `id + sig + pubkey`. A BIP-340 check is a pure function of those three (the message
+ * signed is the id), so one passed before passes again: the same event from four relays, or read again by a second
+ * parser, is checked once. The id is still recomputed from the content every time, so a copy whose content differs
+ * never matches. Only good ones are kept, at most VERIFIED_MOST, the oldest let go first.
+ *
+ * Why: a check costs 1 to 4 ms on a desk and several times that on a phone, on the main thread, and each relay
+ * answering sends its own copy (docs/backlog/performance-whole-stack.md, 2026-12-08).
+ */
+const VERIFIED_MOST = 4096;
+const verified = new Set<string>();
+/** How many signatures have been checked in full, and how many were found among those already good: for trials. */
+export const verifyCounts = { checked: 0, remembered: 0 };
+
 /** Checks shape, that `id` is the event hash, and the BIP-340 signature. */
 export function verifyEvent(v: unknown): v is NostrEvent {
   if (!hasEventShape(v)) return false;
   if (getEventHash(v) !== v.id) return false;
+  const key = v.id + v.sig + v.pubkey;
+  if (verified.has(key)) {
+    verifyCounts.remembered++;
+    return true;
+  }
+  verifyCounts.checked++;
+  let ok: boolean;
   try {
-    return schnorr.verify(hexToBytes(v.sig), hexToBytes(v.id), hexToBytes(v.pubkey));
+    ok = schnorr.verify(hexToBytes(v.sig), hexToBytes(v.id), hexToBytes(v.pubkey));
   } catch {
     return false;
   }
+  if (ok) {
+    if (verified.size >= VERIFIED_MOST) verified.delete(verified.values().next().value as string);
+    verified.add(key);
+  }
+  return ok;
 }
 
 export function getTags(e: { tags: string[][] }, name: string): string[][] {
