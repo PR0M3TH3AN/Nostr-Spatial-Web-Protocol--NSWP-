@@ -7,7 +7,7 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { finalizeEvent, getPublicKey, getTagValue, isHex64, nowSeconds, verifyEvent, type NostrEvent } from "./event.js";
+import { finalizeEvent, getPublicKey, getTagValue, hasEventShape, isHex64, nowSeconds, verifyEvent, type NostrEvent } from "./event.js";
 import { getConversationKey, nip44Decrypt, nip44Encrypt } from "./nip44.js";
 
 /** Experimental, ephemeral-range kinds; not allocated by the NIPs process. */
@@ -130,21 +130,36 @@ export interface OpenedSignal {
 }
 
 /**
+ * A session key's public key, worked out again only when the key changes: deriving it is a curve multiplication. Kept
+ * by the key's bytes, not the array, so a key changed in place is never mistaken for the one before.
+ */
+let selfMemo: { key: string; self: string } | null = null;
+const selfOf = (sessionKey: Uint8Array): string => {
+  const key = bytesToHex(sessionKey);
+  if (selfMemo?.key !== key) selfMemo = { key, self: getPublicKey(sessionKey) };
+  return selfMemo.self;
+};
+
+/**
  * Check and decrypt a handshake event. Returns null for anything that isn't a
  * valid, fresh message for this member in this room: wrong topic, bad
  * signature, stale, addressed to someone else, or our own.
  */
 export function openSignal(event: unknown, sessionKey: Uint8Array, topic: string, now = nowSeconds()): OpenedSignal | null {
-  if (!verifyEvent(event) || event.kind !== ROOM_SIGNAL_KIND) return null;
+  // What costs nothing first (its shape, kind, room, age, and whom it is for), the signature last: every member sees
+  // every other pair's offers and answers, and a signature check is milliseconds on a phone's main thread. The
+  // answer for any event is the same as checking the signature first.
+  if (!hasEventShape(event) || event.kind !== ROOM_SIGNAL_KIND) return null;
   if (getTagValue(event, "x") !== topic) return null;
   if (Math.abs(now - event.created_at) > ROOM_LIMITS.signalMaxAgeSec) return null;
-  const self = getPublicKey(sessionKey);
+  const self = selfOf(sessionKey);
   if (event.pubkey === self) return null;
   const to = getTagValue(event, "p");
+  if (to !== undefined && (to !== self || !isHex64(to))) return null;
+  if (!verifyEvent(event)) return null;
   let text: string;
   if (to === undefined) text = event.content;
   else {
-    if (to !== self || !isHex64(to)) return null;
     try {
       text = nip44Decrypt(event.content, getConversationKey(sessionKey, event.pubkey));
     } catch {
