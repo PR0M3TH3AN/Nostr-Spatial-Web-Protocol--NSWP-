@@ -1056,12 +1056,13 @@ carols and the Messiah. The board is small from the back for now; a larger one c
 - **Say back:** whether the words stayed while you could hear the singing and faded with it; whether the board and the
   menu row were clear; whether the two devices were together.
 
-## 54. Signing in from your phone, in your Quest (five minutes; live since 2026-12-07, BitLogin 68b6370)
+## 54. Signing in from your phone, in your Quest (five minutes; live since 2026-12-07, BitLogin 68b6370; with a3f2d41 since 2026-12-08)
 
 Your ask: "when can we get phone login working reliably? Login within the headset sucks". BitLogin's headset page cut
-its own link back to the world, so a phone sign-in could never finish, for anyone. That is fixed live. Two more fixes
-(a Wi-Fi blip or the Quest sleeping; a race on a slower headset) come with BitLogin's next release, and one Allow on
-the phone (no second step in the headset) after that.
+its own link back to the world, so a phone sign-in could never finish, for anyone. That is fixed live. Since
+2026-12-08 (your "Yes, release it", BitLogin a3f2d41) it also survives a Wi-Fi blip or the Quest sleeping, and a
+slower headset is no longer turned away. One Allow on the phone (no second step in the headset) comes with BitLogin's
+next release.
 
 1. On your phone, be signed in at https://bitlogin.network first.
 2. In your Quest, in any of our worlds (the Gallery, say), signed out or as a guest, open the menu, You, and press
@@ -1076,4 +1077,6 @@ the phone (no second step in the headset) after that.
   (expected for now, until one Allow on the phone is released).
 - Say: anything that said "This page finds the world that opened it", "The world didn't take it", or "No headset is
   showing that code".
+- Try once more with the Quest's Wi-Fi turned off for a few seconds just after typing the code, then on again. Say
+  whether it still ended signed in.
 
