@@ -16,6 +16,7 @@
  *   nswp publish <event.json> [--relays ...]
  *   nswp music add <work> [--world <dir>] [--from <dir>] [--update]
  *   nswp music make <work> [--world <dir>] [--bitrate <kbit/s>] [--workers <n>] [--kit <dir>]
+ *   nswp music make <work> --pieces [--world <dir>]
  *   nswp music check <work> [--world <dir>]
  */
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,7 +26,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { checkItemFiles, fileLine } from "./item-files.js";
 import { musicAdd } from "./music-add.js";
-import { musicCheckAll, musicMake } from "./music-make.js";
+import { musicCheckAll, musicMake, musicPieces } from "./music-make.js";
 import {
   itemListsIssue,
   stockIssue,
@@ -848,7 +849,9 @@ async function main(): Promise<number> {
           ? await musicAdd(work, { world, ...(flag("from") ? { from: flag("from")! } : {}), update: has("update") })
           : arg === "check"
             ? musicCheckAll(work, world)
-            : arg === "make"
+            : arg === "make" && has("pieces")
+              ? musicPieces(work, { world })
+              : arg === "make"
               ? await musicMake(work, { world, ...(flag("kit") ? { kit: flag("kit")! } : {}), ...(num("bitrate") !== undefined ? { bitrate: num("bitrate")! * 1000 } : {}), ...(num("workers") !== undefined ? { workers: num("workers")! } : {}), say: (line) => console.log(`  ${line}`) })
               : null;
       if (!r) break;
@@ -885,7 +888,9 @@ async function main(): Promise<number> {
                                                           pinned, its soundfonts checked, read as a performance (NSWP-18)
   nswp music make <work> [--world dir] [--bitrate kbit/s] [--workers n] [--kit dir]
                                                           each singer's part made once, here, into music/<work>/parts/ (Opus in
-                                                          WebM, pinned in parts.json), so visitors fetch them instead of waiting
+                                                          WebM, pinned in parts.json, in pieces), so visitors fetch them instead
+                                                          of waiting, and hear each from its opening while the rest comes
+  nswp music make <work> --pieces [--world dir]          pin parts already made in pieces, from their files as they are
   nswp music check <work> [--world dir]                  whether its files, and any made parts, still match their pins`);
   return cmd ? 1 : 0;
 }

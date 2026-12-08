@@ -19,11 +19,24 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, parseMadeParts, type MadePart, type MadeParts } from "@nswp/core";
+import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, parseMadeParts, type MadePart, type MadePartPiece, type MadeParts } from "@nswp/core";
 import { musicCheck, type MusicAddResult } from "./music-add.js";
 import { webmOpus } from "./webm-opus.js";
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+/**
+ * A part's file in pieces, each pinned (`madePartPieceEnds`: the header and its first 10 s, then each doubling the music
+ * so far), so a visitor's device plays its opening while the rest comes. None where the file is one piece.
+ */
+export function piecesOf(file: Uint8Array): MadePartPiece[] | null {
+  const ends = madePartPieceEnds(file);
+  if (ends.length < 2) return null;
+  return ends.map((end, i) => {
+    const from = i ? ends[i - 1]! : 0;
+    return { bytes: end - from, sha256: sha(file.subarray(from, end)) };
+  });
+}
 const PAGE = "https://music.make";
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".wasm": "application/wasm", ".sf2": "application/octet-stream", ".webm": "audio/webm" };
 
@@ -62,7 +75,10 @@ export function madePartsProblems(id: string, world: string, kit: string | null)
     const at = join(dir, p.file);
     if (!existsSync(at)) return true;
     const b = new Uint8Array(readFileSync(at));
-    return b.length !== p.bytes || sha(b) !== p.sha256;
+    if (b.length !== p.bytes || sha(b) !== p.sha256) return true;
+    // Its pieces, where it has them: each as pinned.
+    let from = 0;
+    return !!p.pieces?.some((x) => sha(b.subarray(from, (from += x.bytes))) !== x.sha256);
   });
   if (bad.length) out.push(`music/${id}: made parts not as pinned: ${bad.map((p) => p.file).join(", ")}. Make them again: nswp music make ${id}`);
   const pins = JSON.parse(readFileSync(join(dir, "fetched.json"), "utf8")) as { files: { file: string; sha256: string }[] };
@@ -217,6 +233,35 @@ interface Browser {
   close(): Promise<void>;
 }
 
+/**
+ * `nswp music make <work> --pieces`: pins the parts already made in pieces, from their files as they are (each checked
+ * against its pin first), without making them again, so a visitor's device plays each part's opening while the rest
+ * comes. Only parts.json changes.
+ */
+export function musicPieces(id: string, o: { world: string }): MusicAddResult {
+  if (!/^[a-z0-9-]{3,120}$/.test(id)) return { ok: false, said: ["Name a work by its id, as its folder in music/ is named."] };
+  const dir = join(resolve(o.world), "music", id);
+  const file = join(dir, "parts.json");
+  if (!existsSync(file)) return { ok: false, said: [`music/${id} has no made parts to pin in pieces. Make them: nswp music make ${id}`] };
+  const read = parseMadeParts(JSON.parse(readFileSync(file, "utf8")));
+  if (!read.ok) return { ok: false, said: [`music/${id}/parts.json: ${read.errors.map((e) => e.message).join(" ")}`] };
+  const parts: MadePart[] = [];
+  for (const p of read.value.parts) {
+    const at = join(dir, p.file);
+    const b = existsSync(at) ? new Uint8Array(readFileSync(at)) : null;
+    if (!b || b.length !== p.bytes || sha(b) !== p.sha256) return { ok: false, said: [`music/${id}/${p.file} is not as pinned. Make the parts again: nswp music make ${id}. Nothing was changed.`] };
+    const { pieces: _was, ...rest } = p;
+    const pieces = piecesOf(b);
+    parts.push({ ...rest, ...(pieces ? { pieces } : {}) });
+  }
+  const made: MadeParts = { ...read.value, parts };
+  const check = parseMadeParts(made);
+  if (!check.ok) return { ok: false, said: [`music/${id}: ${check.errors.map((e) => e.message).join(" ")} Nothing was changed.`] };
+  writeFileSync(file, `${JSON.stringify(made, null, 2)}\n`);
+  const counts = parts.map((p) => p.pieces?.length ?? 1);
+  return { ok: true, said: [`music/${id}/parts.json: ${parts.length} parts pinned in pieces (${Math.min(...counts)}–${Math.max(...counts)} a part, the first the header and 10 s), from their files as they are. A visitor's device plays each from its opening while the rest comes.`] };
+}
+
 /** Makes every instrument's and singer's part of `id` into `music/<id>/parts/`, and pins them in parts.json. */
 export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicAddResult> {
   const said: string[] = [];
@@ -287,7 +332,8 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
       const name = p.singer.replace(/[^A-Za-z0-9_.-]/g, "_");
       const bytes = webmOpus({ head: p.head ? Buffer.from(p.head, "base64") : null, channels: 1, rate: p.rate, frames: p.frames, packets: p.packets.map((x) => ({ timestamp: x.t, data: Buffer.from(x.data, "base64") })), writer: `nswp music make (kit ${KIT_VERSION})` });
       writeFileSync(join(fresh, `${name}.webm`), bytes);
-      parts.set(p.singer, { singer: p.singer, section: p.section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000 });
+      const pieces = piecesOf(bytes);
+      parts.set(p.singer, { singer: p.singer, section: p.section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file: `parts/${name}.webm`, bytes: bytes.length, sha256: sha(bytes), seconds: Math.round((p.frames / p.rate) * 1000) / 1000, ...(pieces ? { pieces } : {}) });
       say(`${p.singer}: made in ${p.made} s, ${(bytes.length / 1e6).toFixed(2)} MB`);
       return `parts/${name}.webm`;
     }) as never);
