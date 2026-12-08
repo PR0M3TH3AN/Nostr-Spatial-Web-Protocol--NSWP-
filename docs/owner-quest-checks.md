@@ -75,8 +75,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 13. **Done: the twelve hats are signed and published** with your official
     key (3 of 4 relays), at your "Yes do that and do it yourself next time
     without asking" (2026-12-03).
-14. **BitBrowser's install on your Quest**, whenever you next have it on:
-    ask the BitBrowser session for its current steps.
+14. **Done: BitBrowser on your Quest.** Installed 2026-12-07; on 2026-12-08 (xr-test run 5EKYYG) VR carried from
+    site to site with no press (the Gallery to the Grove, through the Tour, and within one site), the next page in VR
+    about 130 to 175 ms after arriving; the stock Quest browser carried only within one site. The shell's endless
+    reload is fixed on the headset too. Still to record: the two steps inside BitPortal's shell (6 and 7). For
+    anything newer, ask the BitBrowser session for its current steps.
 
 **D. Decisions**: none waiting.
 
