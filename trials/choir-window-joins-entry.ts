@@ -38,8 +38,8 @@ interface Compared {
   /** How many samples differ by more than -120 dBFS, and by more than one 16-bit step (-90.3 dBFS). */
   over120: number;
   over16bit: number;
-  /** Where each gap starts, in seconds of the work (the first few). */
-  gapsAt: number[];
+  /** Where each gap starts, in seconds of the work, and its length (the first few). */
+  gapsAt: string[];
 }
 
 const db = (x: number) => (x > 0 ? Math.round(200 * Math.log10(x)) / 10 : Number.NEGATIVE_INFINITY);
@@ -101,7 +101,7 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
     if (!byJoin[i] && i >= start && d > away) away = d;
   }
   let gaps = 0;
-  const gapsAt: number[] = [];
+  const gapsAt: string[] = [];
   const ms = Math.round(rate / 1000);
   for (let i = Math.round(LEAD * rate), run = 0, loud = 0; i < ref.length; i++) {
     if (got[i] === 0) {
@@ -110,7 +110,7 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
     } else {
       if (run > ms && loud > 1e-4) {
         gaps++;
-        if (gapsAt.length < 5) gapsAt.push(Math.round(((i - run) / rate - LEAD + from) * 1000) / 1000);
+        if (gapsAt.length < 5) gapsAt.push(`${Math.round(((i - run) / rate - LEAD + from) * 1000) / 1000} s, ${run} samples`);
       }
       run = 0;
       loud = 0;
@@ -191,34 +191,49 @@ window.joins = async (o) => {
       seconds = Math.min(o.seconds ?? Number.POSITIVE_INFINITY, whole.duration);
       joins = part.windows.slice(1).map((w) => w.start).filter((t) => t < seconds);
       const t0 = performance.now();
-      const ref = await render(rate, seconds, async (ctx) => {
-        const s = ctx.createBufferSource();
-        s.buffer = whole;
-        s.connect(ctx.destination);
-        s.start(LEAD);
-      });
-      let decoded = 0;
-      const got = await render(rate, seconds, async (ctx) => {
-        decoded = await windowed(ctx, part, LEAD, seconds);
-      });
-      // Joined mid-work, as the jukebox joins a visitor: the work's `from` due at LEAD on the clock, the window that holds
-      // it first. As the Choir does, the player begins at once (0.01 s on the clock), a little before the moment; so does
-      // the part played whole here.
-      const after = seconds - o.from;
-      const refMid = await render(rate, after, async (ctx) => {
-        const s = ctx.createBufferSource();
-        s.buffer = whole;
-        s.connect(ctx.destination);
-        s.start(0.01, o.from - (LEAD - 0.01));
-      });
-      const gotMid = await render(rate, after, async (ctx) => {
-        await windowed(ctx, part, LEAD - o.from, after);
-      });
-      const c = compare(got, ref, rate, joins, 0);
       // Its loudness, window by window as the Choir measures a player's, against the part decoded whole.
       const loud = rate === 48000 ? { "LUFS, whole": Math.round(partLoudness(whole.getChannelData(0), 48000).lufs * 1000) / 1000, "LUFS, a window at a time": Math.round((await windowedLoudness(part)) * 1000) / 1000 } : {};
-      const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
-      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, "its first 10 ms (dBFS)": m.onsetDb, gaps: m.gaps, gapsAt: m.gapsAt, over120: m.over120, over16bit: m.over16bit, shift: m.shift, worstAt: m.worstAt }, ms: Math.round(performance.now() - t0) };
+      // Each render, the part played whole and played window by window, from the start and joined mid-work. WebKit's
+      // offline renderer now and then drops a render quantum: 128 samples of silence, and the source playing 128 samples
+      // late after it, whichever way it is played (a part played whole more often than windows, measured apart). A part
+      // with a gap or a difference is rendered again, twice at most, and each time is said: it passes only on a clean render.
+      const attempt = async () => {
+        const ref = await render(rate, seconds, async (ctx) => {
+          const s = ctx.createBufferSource();
+          s.buffer = whole;
+          s.connect(ctx.destination);
+          s.start(LEAD);
+        });
+        let decoded = 0;
+        const got = await render(rate, seconds, async (ctx) => {
+          decoded = await windowed(ctx, part, LEAD, seconds);
+        });
+        // Joined mid-work, as the jukebox joins a visitor: the work's `from` due at LEAD on the clock, the window that holds
+        // it first. As the Choir does, the player begins at once (0.01 s on the clock), a little before the moment; so does
+        // the part played whole here.
+        const after = seconds - o.from;
+        const refMid = await render(rate, after, async (ctx) => {
+          const s = ctx.createBufferSource();
+          s.buffer = whole;
+          s.connect(ctx.destination);
+          s.start(0.01, o.from - (LEAD - 0.01));
+        });
+        const gotMid = await render(rate, after, async (ctx) => {
+          await windowed(ctx, part, LEAD - o.from, after);
+        });
+        const c = compare(got, ref, rate, joins, 0);
+        const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
+        return { ref, got, refMid, gotMid, c, m, decoded };
+      };
+      let r = await attempt();
+      const again: string[] = [];
+      const bad = (x: Awaited<ReturnType<typeof attempt>>) => x.c.gaps > 0 || x.m.gaps > 0 || (rate === 48000 && (x.c.over16bit > 0 || x.c.over120 > 4 || x.m.over16bit > 0 || x.m.over120 > 4));
+      for (let n = 0; n < 2 && bad(r); n++) {
+        again.push(`gaps at ${r.c.gapsAt.join("; ") || "none"}, joined mid-work ${r.m.gapsAt.join("; ") || "none"}; ${r.c.over120} and ${r.m.over120} samples off`);
+        r = await attempt();
+      }
+      const { ref, got, refMid, gotMid, c, m, decoded } = r;
+      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, "its first 10 ms (dBFS)": m.onsetDb, gaps: m.gaps, gapsAt: m.gapsAt, over120: m.over120, over16bit: m.over16bit, shift: m.shift, worstAt: m.worstAt }, ...(again.length ? { "rendered again": again } : {}), ms: Math.round(performance.now() - t0) };
       together ??= { ref: new Float32Array(ref.length), got: new Float32Array(ref.length) };
       for (let i = 0; i < ref.length && i < together.ref.length; i++) {
         together.ref[i]! += ref[i]!;

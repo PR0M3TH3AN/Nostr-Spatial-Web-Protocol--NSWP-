@@ -6,6 +6,8 @@
 // started a moment early and muted until its first sample), from the start and joined mid-work as the jukebox joins a
 // visitor. Checks:
 //   A. no gap: never a run of silence over a millisecond where the part played whole has sound;
+//   (WebKit's offline renderer now and then drops a render quantum, 128 samples, however a part is played: a part with a
+//   gap or a difference is rendered again, twice at most, and each redo is said; every check is of the last render.)
 //   B. at 48 kHz, every part sample for sample as played whole, in every browser: no sample off by more than one 16-bit
 //      step (WebKit's decoder gives 16-bit samples), and at most 4 samples in a part off by more than -120 dBFS (a
 //      decoder's rounding, a sample here and there: one in the Rose's B1, in every browser), each at one shift for every part and every window of it (so no voice drifts from another,
@@ -124,6 +126,9 @@ const failedDecodes = Object.entries(seen).flatMap(([b, by]) => WORKS.flatMap((w
 results["windows whose decode failed (asked again)"] = failedDecodes;
 const shortDecodes = Object.entries(seen).flatMap(([b, by]) => WORKS.flatMap((w) => Object.values(by[w] ?? {}).flatMap((r) => (r["windows decoded short"] ?? []).map((x) => `${b} ${x}`))));
 results["windows decoded short"] = shortDecodes;
+// Parts rendered again: WebKit's offline renderer now and then drops a render quantum (128 samples of silence, the source
+// 128 samples late after it), whichever way a part is played; every check is of the last render, and each redo is said.
+results["parts rendered again, and why"] = every.filter((p) => p["rendered again"]).map((p) => `${p.browser} ${p.work} ${p.part} at ${p.rate}: ${p["rendered again"].join(" | ")}`);
 check("no page errors", Object.values(seen).every((b) => !b.errors?.length), Object.fromEntries(Object.entries(seen).map(([k, b]) => [k, b.errors])));
 
 // What each browser and rate came to: the worst part, and every voice together.
