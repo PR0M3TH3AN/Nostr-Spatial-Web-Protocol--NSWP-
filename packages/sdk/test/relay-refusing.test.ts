@@ -1,4 +1,4 @@
-import { DEFAULT_RELAYS, pickRelays, queryRelays, RELAY_PICK, type RelayNotes } from "@nswp/core";
+import { DEFAULT_RELAYS, pickRelays, queryRelays, RELAY_KEEP_MS, RELAY_PICK, type RelayNotes } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { askWell, forgetRelays, queryBacked } from "../src/relay-book.js";
 
@@ -8,7 +8,11 @@ import { askWell, forgetRelays, queryBacked } from "../src/relay-book.js";
  */
 type Way = "refuses" | "silent" | "answers";
 const host = (url: string) => url.replace("wss://", "").replace(/\/$/, "");
-/** Stand-in sockets, each relay behaving one way; every socket counted, and every handler still set on one. */
+/**
+ * Stand-in sockets, each relay behaving one way; every socket counted, and every handler still set on one. A relay counts
+ * as asked when a REQ is sent to it, or when a socket to it is opened and refused (so never gets one): sockets are shared
+ * and kept a while in a browser (core relay.ts, `joinRelay`), so an asking may reach a relay with no new socket.
+ */
 const relays = (ways: Record<string, Way>, fallback: Way = "answers") => {
   const asked: string[][] = [];
   let batch: string[] = [];
@@ -22,8 +26,8 @@ const relays = (ways: Record<string, Way>, fallback: Way = "answers") => {
     onmessage: ((e: unknown) => void) | null = null;
     constructor(public url: string) {
       sockets.push(this);
-      batch.push(host(url));
       const way = ways[host(url)] ?? fallback;
+      if (way === "refuses") batch.push(host(url));
       setTimeout(() => {
         if (way === "refuses") return void (this.onerror?.({}), this.onclose?.({}));
         this.readyState = 1;
@@ -32,6 +36,7 @@ const relays = (ways: Record<string, Way>, fallback: Way = "answers") => {
     }
     send(raw: string) {
       const m = JSON.parse(raw) as unknown[];
+      if (m[0] === "REQ" && !batch.includes(host(this.url))) batch.push(host(this.url));
       if (m[0] === "REQ" && (ways[host(this.url)] ?? fallback) === "answers") setTimeout(() => this.onmessage?.({ data: JSON.stringify(["EOSE", m[1]]) }), 5);
     }
     close() {
@@ -42,8 +47,10 @@ const relays = (ways: Record<string, Way>, fallback: Way = "answers") => {
   return {
     asked,
     sockets,
-    /** The handlers still set on any socket: what would be left of every asking. */
-    handlers: () => sockets.reduce((n, s) => n + [s.onopen, s.onerror, s.onclose, s.onmessage].filter(Boolean).length, 0),
+    /** The handlers still set on any socket that has ended: what would be left of every asking. */
+    handlers: () => sockets.filter((s) => s.readyState === 3).reduce((n, s) => n + [s.onopen, s.onerror, s.onclose, s.onmessage].filter(Boolean).length, 0),
+    /** Sockets not ended: those kept for the next asking. */
+    kept: () => sockets.filter((s) => s.readyState !== 3),
     next: () => {
       batch = [];
       asked.push(batch);
@@ -63,7 +70,9 @@ beforeEach(() => {
   // A browser's page: the backup may be used (relay-book.ts, `mayAskBackUp`).
   vi.stubGlobal("document", {});
 });
-afterEach(() => {
+afterEach(async () => {
+  // Connections kept for the next asking are let go, so none is shared into the next test's stand-ins.
+  await vi.advanceTimersByTimeAsync(RELAY_KEEP_MS + 1);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -142,8 +151,10 @@ describe("a socket's listeners", () => {
     await ask();
     const afterOne = r.handlers();
     for (let i = 0; i < 99; i++) await ask();
-    expect(r.sockets.length).toBe(300);
+    // The refusing and the silent relay's sockets end each time; the answering one's is kept and shared, one at most.
+    expect(r.sockets.length).toBeLessThanOrEqual(201);
     expect(r.handlers()).toBeLessThanOrEqual(afterOne);
     expect(r.handlers()).toBe(0);
+    expect(r.kept().map((s) => host(s.url))).toEqual(["relay.snort.social"]);
   });
 });
