@@ -1,0 +1,181 @@
+{
+  "format": 2,
+  "sample_rate": 48000,
+  "choir": {
+    "engine": {
+      "wasm": "chimera-latest-1061b987/chimera_notes-latest-1061b987.wasm",
+      "sha256": "558d6a17bde547678f6b206dced0413104f806a25bdc326b2be1ad73295c52ab",
+      "version": "cn_version 1 + Chimera 1061b987 latest-tested custom controls; score-pitch optional"
+    },
+    "choir": "choir.json",
+    "curves": "cc11-curves.json",
+    "parts": [
+      {
+        "id": "S",
+        "label": "Soprano",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "S1-openhymnal",
+            "input": "singers/S1-openhymnal.json",
+            "sha256": "d1bccb09c4549899b52e70d3e09f21cf51d75856447cae43fdc2785a8538c38c",
+            "voice": 0
+          },
+          {
+            "id": "S2-openhymnal",
+            "input": "singers/S2-openhymnal.json",
+            "sha256": "c5449c0d2d46d495b5d4fcc37e738d43620ad28c50e856eab475317704ab0f65",
+            "voice": 0
+          },
+          {
+            "id": "S3-openhymnal",
+            "input": "singers/S3-openhymnal.json",
+            "sha256": "0aa94540d1d3a9b46afabae4de8e69ec1c01bdb9f37ec9022384639d894df618",
+            "voice": 0
+          }
+        ]
+      },
+      {
+        "id": "A",
+        "label": "Alto",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "A1-openhymnal",
+            "input": "singers/A1-openhymnal.json",
+            "sha256": "c9b8f017f18aa36e406c22d10368dfc558c1c9f26aae3fd2034504aeb12f5341",
+            "voice": 0
+          },
+          {
+            "id": "A2-openhymnal",
+            "input": "singers/A2-openhymnal.json",
+            "sha256": "539e622f8c68ddb5e951650c9266f3800ad8d94faec58c81ea81ff0252d29ca6",
+            "voice": 0
+          },
+          {
+            "id": "A3-openhymnal",
+            "input": "singers/A3-openhymnal.json",
+            "sha256": "877ecf0ac0209c9659f9ba0b965d2ad117b13ba93a5f3259d0928b7fa91b7bdb",
+            "voice": 0
+          }
+        ]
+      },
+      {
+        "id": "T",
+        "label": "Tenor",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "T1-openhymnal",
+            "input": "singers/T1-openhymnal.json",
+            "sha256": "33fc354e1ebdf46d3ca8fe35703f05b57992d3881ed2944e9eef2fb2142fd6a9",
+            "voice": 1
+          },
+          {
+            "id": "T2-openhymnal",
+            "input": "singers/T2-openhymnal.json",
+            "sha256": "89b21ef9d473c158be3be424b79a1a0ac682937d1674adc5f0a05c4cd9b3ba1c",
+            "voice": 1
+          },
+          {
+            "id": "T3-openhymnal",
+            "input": "singers/T3-openhymnal.json",
+            "sha256": "74e37b8dff518b366cb8fe923318e9bb687e34ce39445cd5d4a068b8fdbecdf7",
+            "voice": 1
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Bass",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "B1-openhymnal",
+            "input": "singers/B1-openhymnal.json",
+            "sha256": "a1b783f1122875af4d92085357e93f68e85b975987dd9503d1471dcc23603539",
+            "voice": 1
+          },
+          {
+            "id": "B2-openhymnal",
+            "input": "singers/B2-openhymnal.json",
+            "sha256": "71213132e5cad61b091d7d8351124c690066219af9a6f02391be7371b4dd36ec",
+            "voice": 1
+          },
+          {
+            "id": "B3-openhymnal",
+            "input": "singers/B3-openhymnal.json",
+            "sha256": "a9414e106014a150cac3952ea6f9bd2bc32c2f90624929ea8aa84e0d938a64e8",
+            "voice": 1
+          }
+        ]
+      }
+    ]
+  },
+  "orchestra": {
+    "events": "orchestra-events.json",
+    "events_sha256": "741a6cfd49a685886dcad509aa83a38a805e224ae84c0cf9ecca82e701a47494",
+    "synth": {
+      "mode": "neutral"
+    },
+    "parts": [
+      {
+        "id": "organ",
+        "label": "Church organ \u2014 approved soft SATB doubling",
+        "instruments": [
+          "msg-church-organ"
+        ]
+      }
+    ]
+  },
+  "mix": {
+    "engine": "christmas-soft-v1",
+    "status": "BLOCKED: work-local mixer adapter and native/browser numerical gates pending",
+    "overrides": {
+      "tailS": 0,
+      "minInputFrames": 18288000,
+      "dynamics": {
+        "enabled": false
+      },
+      "reverb": {
+        "enabled": false
+      },
+      "master": {
+        "gain": 1.4723125021359007
+      },
+      "orchestraGain": 1.7759811484769088
+    },
+    "approved": {
+      "choir_linear_pan_gain": 0.15,
+      "organ_highpass_hz": 35,
+      "organ_lowpass_hz": 4200,
+      "organ_program_zero_based": 19,
+      "organ_velocity": 38,
+      "organ_bank": 0,
+      "reflections": [
+        [
+          0.137,
+          0.14
+        ],
+        [
+          0.271,
+          0.1
+        ],
+        [
+          0.433,
+          0.065
+        ]
+      ],
+      "master_highpass_hz": 28,
+      "master_lowpass_hz": 10500,
+      "fade_last_seconds": 1,
+      "duration_seconds": 381,
+      "extra_safety_attenuation_db": 0
+    }
+  },
+  "data": {
+    "file": "data.json",
+    "sha256": "136c8c2f6d12d8ee4303dd0ac68695850f5bf5fbfb233ea21b9cddbc0181ff15",
+    "bytes": 1237462
+  }
+}
