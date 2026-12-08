@@ -315,6 +315,8 @@ export class Choir implements PartTaker {
       });
       if (s.kind === "player") this.measure(s);
     }
+    // Its first window ready, so the work begins at once when it is asked to (as when parts were held decoded whole).
+    part.prime?.();
     if (this.audio && this.startAt !== null) {
       s.voice?.dispose();
       s.voice = null;

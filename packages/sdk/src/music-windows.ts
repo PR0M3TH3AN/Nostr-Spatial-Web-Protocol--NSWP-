@@ -56,6 +56,8 @@ export interface HeldPart {
   decode(i: number, rate: number): Promise<DecodedWindow>;
   /** Told each time more of it has come; returns how to stop being told. */
   listen(told: () => void): () => void;
+  /** Its first window decoded now and kept while it is held, so it starts at once when its work begins. */
+  prime?(): void;
 }
 
 /** Hands a performer its part (`Choir.usePart`): `makeParts` and `fetchServedParts` give each one this way. */
@@ -113,6 +115,8 @@ export class WebmPart extends Held {
   private upTo: number;
   private all: boolean;
   private playable: PartWindow[] = [];
+  /** Its first window, decoded at `WINDOW_RATE` and lined up, kept while the part is held (`prime`). */
+  private primed: Promise<DecodedWindow> | null = null;
 
   private readonly file: Uint8Array;
 
@@ -160,7 +164,21 @@ export class WebmPart extends Held {
     this.playable = Array.from({ length: Math.max(0, n) }, (_, i) => ({ start: c[i]!.ms / 1000, end: c[i + 1] ? c[i + 1]!.ms / 1000 : null }));
   }
 
+  /**
+   * Its first window decoded now and kept while the part is held (about 1 MB), so a work begins as soon as it is asked
+   * to, every part's first window ready, as when parts were held decoded whole. Once its first two clusters are here.
+   */
+  prime(): void {
+    if (this.primed || this.index.clusters.length < (this.all ? 1 : 2)) return;
+    const primed = this.decode(0, WINDOW_RATE);
+    this.primed = primed;
+    primed.catch(() => {
+      if (this.primed === primed) this.primed = null;
+    });
+  }
+
   async decode(i: number, rate: number): Promise<DecodedWindow> {
+    if (i === 0 && rate === WINDOW_RATE && this.primed) return this.primed;
     const got = this.decodeAsIs(i, rate);
     if (i !== 0 || this.index.clusters.length < 2) return got;
     // The first window decodes from the file's own start, where a browser may trim the codec's delay otherwise than

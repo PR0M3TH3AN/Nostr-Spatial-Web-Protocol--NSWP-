@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
-import { fetchServedParts, makeParts, type HeldPart } from "../src/music.js";
+import { fetchServedParts, makeParts, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
 
 /**
  * The parts a world serves made (NSWP-18, "Parts a world serves made"), fetched by the visitor's device in place of
@@ -217,6 +217,32 @@ describe("a part handed to a player, held as it came", () => {
         }),
       );
     }) as unknown as typeof fetch;
+
+  it("its first window, primed, is decoded once (lined up by a short decode beside it) and kept while it is held", async () => {
+    const decoded: number[] = [];
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+        decoded.push(b.byteLength);
+        ok({ length: 48000, sampleRate: 48000, getChannelData: () => new Float32Array(48000) });
+      }
+    });
+    try {
+      const part = new WebmPart(file);
+      part.prime();
+      const first = await part.decode(0, WINDOW_RATE);
+      // The first window and the short decode to line it up by (a second and a tenth): two decodes, the second small.
+      expect(decoded.length).toBe(2);
+      expect(decoded[1]!).toBeLessThan(decoded[0]! / 2);
+      expect(await part.decode(0, WINDOW_RATE)).toBe(first);
+      part.prime();
+      expect(decoded.length).toBe(2);
+      // At another rate (a meter's own, say) it is decoded afresh.
+      await part.decode(0, 44100);
+      expect(decoded.length).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("one part, handed on from its first checked piece and growing as each is checked: never decoded whole", async () => {
     const decoded: number[] = [];
