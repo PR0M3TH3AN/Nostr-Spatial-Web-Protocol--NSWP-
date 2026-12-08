@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LoudnessMeter, partLoudness, playerLevel, PLAYER_LEVEL_MOST, PLAYER_LOUDNESS } from "../src/music.js";
+import { LoudnessMeter, partLoudness, playerLevel, PLAYER_LEVEL_MOST, PLAYER_LOUDNESS, SINGER_LEVEL, singerLevel } from "../src/music.js";
 
 /**
  * A made part's loudness (BS.1770, as `ffmpeg -af ebur128` reads it: the carols' organ -40.4 LUFS, peak -26.0 dBFS, the
@@ -39,5 +39,13 @@ describe("a part's loudness", () => {
     expect(playerLevel({ lufs: -40.4, peak: -26 })).toBeCloseTo(PLAYER_LOUDNESS + 40.4, 6);
     expect(playerLevel({ lufs: -90, peak: -70 })).toBe(PLAYER_LEVEL_MOST);
     expect(playerLevel({ lufs: -5, peak: 0 })).toBe(PLAYER_LOUDNESS + 5);
+  });
+  it("the kit's level for a choir's singers: -6 dB at twelve, 3 dB less each doubling, never above its parts as made", () => {
+    expect(singerLevel(12)).toBe(SINGER_LEVEL);
+    expect(singerLevel(24)).toBeCloseTo(SINGER_LEVEL - 3.01, 2);
+    expect(singerLevel(6)).toBeCloseTo(SINGER_LEVEL + 3.01, 2);
+    expect(singerLevel(3)).toBe(0);
+    expect(singerLevel(1)).toBe(0);
+    expect(singerLevel(0)).toBe(0);
   });
 });
