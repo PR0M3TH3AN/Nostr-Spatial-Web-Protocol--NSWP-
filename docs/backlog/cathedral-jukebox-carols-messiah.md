@@ -31,6 +31,7 @@
   - **Messiah Nos. 4 and 7:** their data.json packs columns as `{"$d": [first, deltas…]}` and a `$c` column as a `$t`
     table, which `nswp music add`'s `unpack` doesn't read ("(cols[0] ?? []).map is not a function"); the archive's own
     engine reads `$d` (packages/sdk/assets/music/render/data.js).
+  - Both readers fixed in the kit: NSWP 1293 (unmetered timelines, nested packings, rounded notes).
 - **Next (one follow-up PR from main, the orchestrator, 2026-12-07):** the Rose and Messiah Nos. 4 and 7 once the
   agents session's reader fix lands; the carols' organ with the kit's organ (NSWP 1292): `makeParts` in place of
   `makeSingerParts`, `players: { organ: { x: -5.8, z: 3.3, facing: (2 * Math.PI) / 3 } }`, `furniture: kit.alloy()`,

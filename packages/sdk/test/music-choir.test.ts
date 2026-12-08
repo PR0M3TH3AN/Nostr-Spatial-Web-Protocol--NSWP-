@@ -62,14 +62,22 @@ describe("a choir on the kit's Docents", () => {
     const choir = new Choir(work, { ...SATB_LAYOUT, parts: { ...SATB_LAYOUT.parts } }, { captions: false, waiting: [other] });
     await Promise.all(choir.performers.map((s) => s.figure.ready));
     expect(choir.performers.map((s) => `${s.kind}:${s.performer.id}${s.waits ? " waits" : ""}`)).toEqual(["singer:S1", "singer:S2", "player:organ", "singer:T1 waits"]);
-    // Parts to make are this work's only; its designation is on its chest.
+    // Parts to make are this work's only; its designation is on its chest. Its players, as makeParts takes them: the
+    // organ, not the one who waits.
     expect(choir.partsTotal).toBe(3);
+    expect(choir.players).toEqual(["organ"]);
     for (const s of choir.performers) expect(s.figure.showing.chest).toBe("designation");
     run(choir, 2);
     // Each where its stage puts it: its feet on its row, the tenor up on the riser behind.
     const feet = (s: Choir["performers"][number]) => s.figure.model.getObjectByName("docent")!.getWorldPosition(new THREE.Vector3());
     expect(Math.abs(feet(choir.performers[3]!).y - 0.6)).toBeLessThan(0.15);
     expect(feet(choir.performers[0]!).x).toBeLessThan(feet(choir.performers[1]!).x);
+    // The organist sits, as an orchestra's players do: drawn sitting, its hips on its bench's top, a kit bench under it.
+    const organist = choir.performers[2]!;
+    expect(organist.figure.size?.sitting).toBe(true);
+    expect(organist.seat).toBeCloseTo(0.485, 3);
+    expect(choir.group.getObjectByName("seat-church-organ")).toBeTruthy();
+    expect(feet(organist).y).toBeLessThan(-0.2);
     choir.dispose();
   });
 
@@ -107,10 +115,13 @@ describe("a choir on the kit's Docents", () => {
     expect(organ!.figure.showing.face).toBe("named");
     // The tenor has nothing in this work: it waits, its own face.
     expect(tenor!.figure.showing.face).toBe("set");
-    // The organist's hands at its keyboard: before it, at the keys' height (its own space).
+    // The organist's hands at its keyboard: before it (its own space), at the keys' height above the floor (where it
+    // sits, its own space is brought down onto its bench, so the height is read in the stage's).
     const kb = organ!.instrument!.keyboard!;
+    const body = organ!.figure.model.getObjectByName("docent")!;
     for (const h of [organ!.hands.left, organ!.hands.right]) {
-      expect(Math.abs(h.at.y - kb.y)).toBeLessThan(0.15);
+      const up = choir.group.worldToLocal(body.localToWorld(h.at.clone())).y;
+      expect(Math.abs(up - kb.y)).toBeLessThan(0.15);
       expect(Math.abs(h.at.z - kb.z)).toBeLessThan(0.05);
     }
     expect(organ!.hands.left.at.x).toBeGreaterThan(organ!.hands.right.at.x);

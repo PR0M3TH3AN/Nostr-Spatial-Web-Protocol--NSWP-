@@ -21,5 +21,7 @@
     code; a phone not signed in has to start over; "Sent." does not mean arrived.
 - **Fixes, in order:** 1 the header (beta today); 2 reconnecting and repeating; 4 the phone told it arrived; 5 sign in
   on /pair/ and carry on; 6 a second press keeps the code; 7 finding the world again. 3, one Allow on the phone,
-  waits on the owner's word.
-- **State:** fix 1 being made on BitLogin's beta; main is the owner's word.
+  said yes by the owner, 2026-12-07 ("Yes to all"): a phone pairing gives what one Allow in the window gives, every
+  item shown on the phone first.
+- **State:** fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
+  rest on beta next; each release to main is his word for its commit.

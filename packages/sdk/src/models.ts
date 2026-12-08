@@ -134,8 +134,10 @@ const BENCH_SPAN = 1.6;
  * A bench with a slatted back, sat on facing +z in its own frame. Returns its footprint and its seat (solids.ts), where
  * the builder placed it: one place for every 0.6 m of its length (`SEAT_PLACE`), at its seat's height. `length` is
  * across, in metres (1.4 left out, which seats two; kept to 0.6 to 12): its slats, its glow and its legs follow it.
+ * `back: false` leaves the back off, as an organ's or a piano's bench is: its legs all stop under the seat.
  */
-export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, options: { length?: number } = {}): { footprint: Footprint; seat: Seat } {
+export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, options: { length?: number; back?: boolean } = {}): { footprint: Footprint; seat: Seat } {
+  const back = options.back !== false;
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const asked = options.length;
   const L = r(typeof asked === "number" && Number.isFinite(asked) ? Math.min(BENCH_LONGEST, Math.max(BENCH_SHORTEST, asked)) : BENCH_LENGTH);
@@ -144,21 +146,50 @@ export function addBench(b: MeshBuilder, soft: THREE.ColorRepresentation, option
   b.line([-glow, 0.412, 0.2], [glow, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
   // The back is on the far side, so someone sitting faces +Z like everything else: slats under a rail, 0.23 m apart.
   const slats = Math.max(2, Math.floor((L - 0.19) / 0.23 + 1e-9) + 1);
-  for (let i = 0; i < slats; i++) b.box([0.17, 0.3, 0.03], [r((i - (slats - 1) / 2) * 0.23), 0.69, -0.2], { bevel: 0.008, color: soft });
-  b.box([L, 0.05, 0.06], [0, 0.88, -0.2], { bevel: 0.015, shade: 1.2 });
+  if (back) {
+    for (let i = 0; i < slats; i++) b.box([0.17, 0.3, 0.03], [r((i - (slats - 1) / 2) * 0.23), 0.69, -0.2], { bevel: 0.008, color: soft });
+    b.box([L, 0.05, 0.06], [0, 0.88, -0.2], { bevel: 0.015, shade: 1.2 });
+  }
   // A pair of legs at each end, and more under the middle of a long one.
   const end = r(L / 2 - 0.06);
   const pairs = Math.max(2, Math.ceil((2 * end) / BENCH_SPAN - 1e-9) + 1);
   for (let i = 0; i < pairs; i++) {
     const x = r(-end + (2 * end * i) / (pairs - 1));
-    b.box([0.05, 0.86, 0.05], [x, 0.45, -0.2], { bevel: 0.012 });
+    if (back) b.box([0.05, 0.86, 0.05], [x, 0.45, -0.2], { bevel: 0.012 });
+    else b.box([0.05, 0.42, 0.05], [x, 0.21, -0.18], { bevel: 0.012 });
     b.box([0.05, 0.42, 0.05], [x, 0.21, 0.18], { bevel: 0.012 });
     b.box([0.06, 0.04, 0.46], [x, 0.02, 0], { bevel: 0.01, shade: 1.2 });
     b.box([0.05, 0.035, 0.36], [x, 0.4, 0], { bevel: 0.008 });
   }
   const [sx, sy, sz] = b.placedAt([0, 0.485, 0.03]);
   const k = b.placedScale();
-  return { footprint: footprintOf(b, 0, -0.01, L, 0.48, 0.9), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(L * k) } };
+  return { footprint: footprintOf(b, 0, -0.01, L, 0.48, back ? 0.9 : 0.5), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(0.485 * k), w: r(L * k) } };
+}
+
+/** A tall stool's seat height by default: a double bass player's, perched to reach the strings standing up. */
+export const STOOL_HEIGHT = 0.72;
+
+/**
+ * A tall stool, sat on facing +z in its own frame, in the kit's furniture's style: a square seat with its line of light
+ * underneath, four legs and a ring to rest the feet on. `height` is its seat's top (0.72 m left out, kept to 0.45 to
+ * 0.9). Returns its footprint and its seat (solids.ts), one place, as a bench does.
+ */
+export function addStool(b: MeshBuilder, soft: THREE.ColorRepresentation, options: { height?: number } = {}): { footprint: Footprint; seat: Seat } {
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const asked = options.height;
+  const h = r(typeof asked === "number" && Number.isFinite(asked) ? Math.min(0.9, Math.max(0.45, asked)) : STOOL_HEIGHT);
+  b.box([0.38, 0.05, 0.38], [0, h - 0.025, 0], { bevel: 0.015, color: soft });
+  b.line([-0.15, h - 0.056, 0.17], [0.15, h - 0.056, 0.17], 0.014, [0, -1, 0], { glow: 0.9 });
+  for (const [x, z] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]] as const) b.box([0.04, h - 0.05, 0.04], [x, (h - 0.05) / 2, z], { bevel: 0.01 });
+  // The footrest, a hand's width under a seated player's knee.
+  const foot = r(Math.min(0.32, h - 0.3));
+  b.box([0.34, 0.025, 0.03], [0, foot, 0.15], { bevel: 0.006, shade: 1.2 });
+  b.box([0.34, 0.025, 0.03], [0, foot, -0.15], { bevel: 0.006, shade: 1.2 });
+  b.box([0.03, 0.025, 0.34], [0.15, foot, 0], { bevel: 0.006, shade: 1.2 });
+  b.box([0.03, 0.025, 0.34], [-0.15, foot, 0], { bevel: 0.006, shade: 1.2 });
+  const [sx, sy, sz] = b.placedAt([0, h, 0]);
+  const k = b.placedScale();
+  return { footprint: footprintOf(b, 0, 0, 0.4, 0.4, h), seat: { at: [r(sx), r(sy), r(sz)], facing: b.placedFacing(), height: r(h * k), w: r(0.4 * k) } };
 }
 
 /** A table. Returns its footprint (solids.ts). */

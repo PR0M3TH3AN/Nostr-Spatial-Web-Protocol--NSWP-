@@ -16,12 +16,17 @@ export const MADE_PARTS_CODEC = { container: "webm", codec: "opus", channels: 1,
 /** The bit rate `nswp music make` uses unless told otherwise, and the range it takes. A voice at 48 kbit/s is about 0.6 MB a minute. */
 export const MADE_PARTS_BITRATE = { usual: 48000, least: 24000, most: 128000 } as const;
 
-/** One singer's made part. */
+/** One singer's made part, or one instrument's. */
 export interface MadePart {
-  /** The singer, by the work's own id for them (render.json's), as the choir knows them. */
+  /**
+   * The singer, by the work's own id for them (render.json's), as the choir knows them; for an instrument, its part's
+   * id (render.json's orchestra part), which is also its one player's.
+   */
   singer: string;
-  /** Their section (render.json's part: S, A, T, B…), so one voice of each can be fetched first. */
+  /** Their section (render.json's part: S, A, T, B…), so one voice of each can be fetched first; an instrument's own id. */
   section: string;
+  /** An instrument's part (the organ, a violin): left out for a singer's. A kit from before reads it as a singer's. */
+  kind?: "instrument";
   /** Its file, under the work's folder: `parts/<singer>.webm`. */
   file: string;
   bytes: number;
@@ -48,7 +53,7 @@ export interface MadeParts {
   from: { render: string; data: string; engine: string };
   /** The kit that made them. */
   kit: string;
-  /** In the order they are best fetched: one of each section first. */
+  /** In the order they are best fetched: the instruments (quick, and heard at once), then one of each section. */
   parts: MadePart[];
 }
 
@@ -86,9 +91,10 @@ export function parseMadeParts(input: unknown): Result<MadeParts> {
     const sha256 = typeof p.sha256 === "string" && SHA.test(p.sha256) ? p.sha256 : "";
     const seconds = typeof p.seconds === "number" && p.seconds > 0 && p.seconds <= 4 * 3600 ? p.seconds : 0;
     if (!singer || !section || !file || !bytes || !sha256 || !seconds) return c.error("part_invalid", at, "Each part names its singer, section, file (parts/<name>.webm), bytes, sha256 and seconds.");
+    if (p.kind !== undefined && p.kind !== "instrument") return c.error("part_invalid", at, 'A part\'s "kind" is "instrument", or left out for a singer.');
     if (seen.has(singer)) return c.error("part_twice", at, `${singer} is listed twice.`);
     seen.add(singer);
-    parts.push({ singer, section, file, bytes, sha256, seconds });
+    parts.push({ singer, section, ...(p.kind === "instrument" ? { kind: "instrument" as const } : {}), file, bytes, sha256, seconds });
   });
   return c.result({ format: MADE_PARTS_FORMAT, work, ...MADE_PARTS_CODEC, bitrate: typeof bitrate === "number" ? bitrate : 0, from, kit, parts } as MadeParts);
 }

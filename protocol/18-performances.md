@@ -33,8 +33,16 @@ All of it is optional. A world with no performances owes nothing here.
 | `format` | `"nswp-performance/0.1"`. The playground's first files say `"nswp-agents/performance/0.1"`: read as this, with a warning to rename it |
 | `work` | `id` (its name where it came from), `title`, `composer`, and `credits`: each source it was made from, with its `role`, `title` and `license` |
 | `seconds` | How long it lasts: more than 0, under four hours |
-| `timeline` | Where the beats fall: `beatsPerBar`; `barStarts`, when each bar starts; `tempo`, a list of `[beat, second, secondsPerBeat]`, each in force from its beat on |
+| `timeline` | Where the beats fall: `beatsPerBar`; `barStarts`, when each bar starts; `barBeats`, the beats in each bar, one to each start (optional where every bar has `beatsPerBar`); `tempo`, a list of `[beat, second, secondsPerBeat]`, each in force from its beat on |
 | `parts` | At least one part (below) |
+
+A work with no fixed bar length (plainchant, a free recitative; "M:none" in its score) says `"beatsPerBar": null`
+and gives each bar's own beats in `barBeats`, its bars as long as they are: "Lo, How a Rose E'er Blooming" has 75,
+over 262.5 s. A metered work may give `barBeats` too, for a bar not as long as the rest (a pickup's one beat).
+Everything that moves by the bars (where a performer is in its bar, the beat it sways on, a conductor's beat) counts
+each bar's own beats where they are given, and `beatsPerBar` where not; words on screen and a jukebox's beginnings go
+by seconds, so they are the same either way. A timeline with no bars' starts at all is counted in bars of `beatsPerBar` from its
+tempo's own beats.
 
 ### A part
 
@@ -76,7 +84,7 @@ performed:
 | `performance_not_object` | Not a JSON object |
 | `format_unknown` | Not this format |
 | `seconds_invalid` | No length, or one past four hours |
-| `timeline_invalid` | No beats per bar, or no tempo |
+| `timeline_invalid` | No tempo; or neither beats to a bar nor each bar's beats; or `barBeats` not one to each bar, more than 0 each |
 | `parts_missing` | No parts |
 | `part_id_missing`, `part_kind_invalid` | A part with no id, or of neither kind |
 | `performer_id_duplicate` | A performer's id twice in the work |
@@ -103,9 +111,18 @@ middle of its front edge. A world places the stage where its venue is.
 |---|---|
 | `parts` | For each part's `id`: its `row`, and the span across it fills (`from`, `to`). Its performers stand evenly along it |
 | `rows` | Each row's distance back from the front (`back`) and the height of its riser (`up`) |
-| `players` | For each instrument part's `id`: where its player stands (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional |
+| `players` | For each instrument part's `id`: where its player is (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional: a part left out is placed by the kit, as an orchestra sits (below) |
 | `conductor` | Where the conductor stands, facing the performers. Optional |
 | `audience` | Where the audience's ears are, for a world placing seats: a middle (`x`, `z`) and a `depth`. Optional |
+
+Players a stage's `players` leaves out sit as an orchestra does before a choir, every one facing the conductor's
+mark: on rings about it toward the choir, 2.3 m out and then every 1.2 m, each player 1.2 m from every other in a
+straight line, within 61° either side of the line to the choir (further round only where there is no room), a ring
+part filled even about the middle, and none within 0.8 m of the front of the choir's rows or their risers. Strings sit on the inner rings, from the audience's left:
+violins (the firsts before the seconds), violas, cellos, basses; winds and any other instrument on the ring after
+theirs; keys at the audience's left of everyone, turned across the stage and a little toward the choir. The same
+instruments sit the same way in every work, by what they are and their names, not by where a work lists them. Where a
+stage gives no conductor, its mark is 3.3 m before the clear line in the middle.
 
 Every performer a world has on a stage stays on it for every work, waiting quietly when it has nothing in the one
 being performed. Nobody appears or disappears between works.
@@ -120,6 +137,15 @@ being performed. Nobody appears or disappears between works.
 | `kind` | `"keys"` (an organ, a piano: the hands over the keys by the notes sounding, the left on the lowest, the right on the highest) or `"stand"` (a music stand before the player, until its own model and motion come) |
 | `keys` | The lowest and highest key its keyboard spans, as MIDI. For `"keys"` |
 | `keyboard` | How wide the keyboard is, how high, and how far before the player, in metres. For `"keys"` |
+| `seat` | What its player sits on: `{ "kind": "bench", "length" }`, the kit's own bench without its back, as an organ's is; `{ "kind": "chair" }`, the kit's bench a seat wide with its back, as a string or wind player's chair; `{ "kind": "stool", "height" }`, the kit's tall stool (0.45 to 0.9 m), as a double bass player's. Left out, its player stands |
+
+Players sit, as an orchestra's do: violins, violas, cellos and oboes on chairs, a double bass on a stool 0.72 m
+high, its music stand's desk 0.5 m above its seat; an organist on a bench, its manual at a seated player's height (0.78 m), its hips
+on the bench's top and its hands on the keys. Its bench is drawn in a world's own furniture alloy where the world gives
+one, so it matches the world's other benches. An organ's console is best on the audience's left, facing across the
+stage and turned a little toward the choir (`facing` 2π/3 there): its hands are then seen from the audience over its
+right shoulder, the console beyond them. Turned toward the audience instead, the console stands between them and its
+hands. Its pipes face the audience whichever way the console is turned.
 
 A model of the instrument, where a world has one, replaces the stand-in by the instrument's `id`.
 
@@ -213,7 +239,9 @@ world's own site, at `music/kit/`, and only by a world whose world.json names mu
 works it performs, at its top level; not part of its announcement): the archive's own render
 library, the Chimera notes engine and FluidSynth, each with its licence beside it and a provenance file of each one's
 source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
-`nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world.
+`nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world. It
+reads the archive's packed files exactly as the archive's own engine does (`decode` in its `data.js`): tables,
+columns, running totals and runs, each inside any other to any depth; every work in its catalog reads this way.
 
 The engines are WebAssembly. A world that makes its parts on the device turns WebAssembly on for its own pages, one
 line in its world.json beside `world`: `"webassembly": true` (`'wasm-unsafe-eval'` in its `script-src`, and nothing
@@ -223,8 +251,10 @@ else; never `'unsafe-eval'`). Without it the browser refuses the engines and onl
 ### Parts a world serves made
 
 Making the parts takes a device minutes: the Doxology's first whole chord came at 113 s on a desk. So a world may serve
-its singers' parts made, once, by its builder: `nswp music make <work>` makes each part with the same engine a visitor's
-device would use, in headless Chrome on the builder's machine, and writes it into `music/<work>/parts/<singer>.webm`.
+its parts made, once, by its builder: `nswp music make <work>` makes each part with the same engine a visitor's device
+would use, in headless Chrome on the builder's machine, and writes it into `music/<work>/parts/<performer>.webm`: each
+instrument's part first (an organ's, its own synth on the work's soundfont, folded to mono where it is made in
+stereo), then each singer's. In `parts.json` an instrument's part says `"kind": "instrument"`; a singer's says no kind.
 `music/<work>/parts.json`, beside `fetched.json`, lists each file with its size and SHA-256, and says what the parts were
 made from: the work's `render.json` and `data.json` as pinned, and the engine's `provenance.json`. `nswp music check`
 says when either has changed since: the parts are then made again.
@@ -240,6 +270,8 @@ again before each fetch. Each file is checked against its size and hash before i
 it came, so a second visit fetches nothing. A stand-in voice sings each line until its part comes. Where every part
 comes this way, the engines aren't loaded at all. A part that can't be fetched, isn't as pinned, or won't decode on
 the device is made there instead, and a world that serves no made parts makes every part on the device, as above.
+Instruments' parts are fetched before any singer's, as they are made before them: the organ under the choir is heard
+as soon as the first chord is.
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
@@ -271,7 +303,16 @@ In the kit, a piece at a time:
    trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules;
 10. parts a world serves made: `nswp music make <work>` (Opus in WebM, pinned in `parts.json`, `@nswp/core`'s
    `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`). Its
-   trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone.
+   trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone. Every
+   part, instruments then singers, in one call: `makeParts({ ...from, instruments: choir.players }, onPart)`, its
+   progress counting the players apart (`players: { made, total }`); `makeSingerParts` is as it was. Its players
+   seated (`InstrumentDecl.seat`, `instrumentSeat`, the kit's `addBench(b, soft, { back: false })`, drawn in the
+   choir's `furniture`). Its trial, `trials/organ.mjs`, a made-up carol-shaped work with an organ, on a stage laid
+   out as the Cathedral's: the organ's part served and handed first, the organist seated at its keys, heard from
+   where it sits, and pictures from the nave. Where its players go when a stage doesn't say: `orchestraLayout(stage,
+   parts)` and `choirFront(stage)`, its measures in `ORCHESTRA`, seated on the kit's chair or `addStool`
+   (`STOOL_HEIGHT`). Its trial, `trials/orchestra.mjs`, lays out Messiah No. 4's band on a stage laid out as the
+   Cathedral's, with pictures from the nave.
 11. a jukebox for everyone in a room: `Jukebox` (on `ProgrammeRunner`'s `pick` and `play`, and `hostProgramme`), its
    rules `jukeboxHost`, `jukeboxQueue` and `jukeboxPick`, its words `jukeHere`, `jukeNow` and `readJukeWord`, the
    room's `tellJuke` and its `juke` event (`roomJukeboxChannel`), the board by the stage (`jukeboxBoard`) and the menu's

@@ -37,8 +37,9 @@ describe("JSON Schemas agree with the vectors", () => {
   it("performances", () => {
     const { vectors } = load("vectors/performances.json");
     for (const v of vectors) if (v.expect.valid) expect(validate("performance", v.performance), v.name).toBe(true);
-    // What it can say structurally: not an object, another format, no tempo, no parts, a part of no kind.
-    for (const n of ["not_an_object", "another_format", "no_tempo", "no_parts", "a_part_of_no_kind"]) expect(validate("performance", vectors.find((v: { name: string }) => v.name === n).performance), n).toBe(false);
+    // What it can say structurally: not an object, another format, no tempo, no parts, a part of no kind, no bar length
+    // and no bar's beats, a bar of no beats. (Not whether there is one bar's beats to each bar: core says that.)
+    for (const n of ["not_an_object", "another_format", "no_tempo", "no_parts", "a_part_of_no_kind", "unmetered_with_no_bar_beats", "a_bar_of_no_beats"]) expect(validate("performance", vectors.find((v: { name: string }) => v.name === n).performance), n).toBe(false);
   });
 
   it("portals", () => {

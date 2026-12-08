@@ -3,8 +3,8 @@
 // its own, the work's four files given with --from (no network): a work made here by hand in the archive's own layout,
 // one soprano on a line of Thomas Ken's Doxology (1674, in the public domain) and an organ given as note events, its
 // singers' table packed as the archive packs one. Nothing is fetched.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,8 +35,16 @@ function archive(at: string, title = "A line of Ken") {
   );
 }
 
+/** The newest change to the CLI's source or core's, which it is built from. */
+const newestSource = () =>
+  Math.max(...["packages/cli/src", "packages/core/src"].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => statSync(join(root, d, String(f))).mtimeMs)));
+
 beforeAll(() => {
-  if (!existsSync(CLI)) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
+  // This runs the built CLI (packages/cli/dist), so a build older than its source tests the old code: it failed a
+  // reviewer with the reader's old error after NSWP 1293 changed the source. It stops here instead, saying so; it never
+  // builds itself, as tests run side by side and two could build at once.
+  if (!existsSync(CLI) || statSync(CLI).mtimeMs < newestSource())
+    throw new Error("packages/cli/dist is missing or older than its source: run npm run -w @nswp/cli build");
   dir = mkdtempSync(join(tmpdir(), "music-add-"));
   archive(join(dir, "from"));
 }, 120000);
@@ -78,6 +86,25 @@ describe("nswp music add", () => {
     const broken = nswp("music", "check", WORK, "--world", "world");
     expect(broken.status).toBe(1);
     expect(said(broken)).toMatch(/data\.json not as pinned/);
+  });
+
+  it("brings in a work with no fixed bar length, its packings nested as the archive's newer works pack them", () => {
+    // As the Rose ("M:none"): no beats to a bar; the beat each bar begins on, and each bar's length. Its organ's events a column of running
+    // totals (`$d`), and its singers' automation a column that is itself a table.
+    const rose = join(dir, "rose");
+    archive(rose);
+    writeFileSync(join(rose, "timeline.json"), JSON.stringify({ beats_per_bar: null, bar_beats: [0, 2, 5], total_beats: 5.5, bar_durations: [1.8, 2.7, 0.45], tempo: [[0, 0, 0.9]], total_seconds: 5 }));
+    const data = JSON.parse(readFileSync(join(rose, "data.json"), "utf8"));
+    data.events.parts[0].events = { $c: [{ $d: [0, 0, 96000, 0] }, [0, 0, 1, 1], [0, 0, 0, 0], [43, 55, 43, 55], [90, 90, 0, 0]] };
+    data.singers.S.shared.automation = { $c: [{ $t: ["t", "v"], c: [{ $d: [0, 1, 1] }, [0.2, 0.4, 0.6]] }, [1, 2, 3]] };
+    writeFileSync(join(rose, "data.json"), JSON.stringify(data));
+    const r = nswp("music", "add", "christmas-a-rose-by-hand", "--world", "world", "--from", "rose");
+    expect(r.status, said(r)).toBe(0);
+    const read = parsePerformance(JSON.parse(readFileSync(join(dir, "world", "music", "christmas-a-rose-by-hand", "performance.json"), "utf8")));
+    expect(read.ok, JSON.stringify(read)).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.timeline).toEqual({ beatsPerBar: null, barStarts: [0, 1.8, 4.5], barBeats: [2, 3, 0.5], tempo: [[0, 0, 0.9]] });
+    expect(read.value.parts[1]!.performers[0]!.notes).toEqual([[0, 2, 43], [0, 2, 55]]);
   });
 
   it("refuses a work that doesn't read as a performance, and writes nothing", () => {

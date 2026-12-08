@@ -2032,6 +2032,1052 @@
       }
     },
     {
+      "name": "an_unmetered_timeline",
+      "description": "No fixed bar length (plainchant's, \"M:none\"): beatsPerBar null, and each bar's own beats, one to each start.",
+      "performance": {
+        "format": "nswp-performance/0.1",
+        "work": {
+          "id": "doxology-line",
+          "title": "Doxology",
+          "composer": "",
+          "credits": [
+            {
+              "role": "text",
+              "title": "Thomas Ken, 1674",
+              "license": "public domain"
+            }
+          ]
+        },
+        "seconds": 5,
+        "timeline": {
+          "beatsPerBar": null,
+          "barStarts": [
+            0,
+            1.8,
+            4.5
+          ],
+          "barBeats": [
+            2,
+            3,
+            0.5
+          ],
+          "tempo": [
+            [
+              0,
+              0,
+              0.9
+            ]
+          ]
+        },
+        "parts": [
+          {
+            "id": "S",
+            "label": "Soprano",
+            "kind": "singer",
+            "sound": "soprano",
+            "performers": [
+              {
+                "id": "S1",
+                "seed": 1101,
+                "notes": [
+                  [
+                    0.5,
+                    0.9,
+                    67
+                  ],
+                  [
+                    1.5,
+                    0.9,
+                    69
+                  ],
+                  [
+                    2.5,
+                    1.8,
+                    71
+                  ]
+                ],
+                "syllables": [
+                  {
+                    "text": "Praise",
+                    "vowel": "e",
+                    "start": 0.5,
+                    "end": 1.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "God",
+                    "vowel": "a",
+                    "start": 1.5,
+                    "end": 2.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "flow",
+                    "vowel": "o",
+                    "start": 2.5,
+                    "end": 4.3,
+                    "wordEnd": true,
+                    "phraseEnd": true
+                  }
+                ]
+              }
+            ],
+            "dynamics": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2.5,
+                1
+              ]
+            ]
+          },
+          {
+            "id": "organ",
+            "label": "Organ",
+            "kind": "instrument",
+            "sound": "church-organ",
+            "performers": [
+              {
+                "id": "organ",
+                "notes": [
+                  [
+                    0,
+                    2,
+                    43
+                  ],
+                  [
+                    0,
+                    2,
+                    55
+                  ],
+                  [
+                    0,
+                    2,
+                    62
+                  ],
+                  [
+                    2,
+                    2.5,
+                    48
+                  ],
+                  [
+                    2,
+                    2.5,
+                    55
+                  ]
+                ],
+                "syllables": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "read": {
+          "format": "nswp-performance/0.1",
+          "work": {
+            "id": "doxology-line",
+            "title": "Doxology",
+            "composer": "",
+            "credits": [
+              {
+                "role": "text",
+                "title": "Thomas Ken, 1674",
+                "license": "public domain"
+              }
+            ]
+          },
+          "seconds": 5,
+          "timeline": {
+            "beatsPerBar": null,
+            "barStarts": [
+              0,
+              1.8,
+              4.5
+            ],
+            "barBeats": [
+              2,
+              3,
+              0.5
+            ],
+            "tempo": [
+              [
+                0,
+                0,
+                0.9
+              ]
+            ]
+          },
+          "parts": [
+            {
+              "id": "S",
+              "label": "Soprano",
+              "kind": "singer",
+              "sound": "soprano",
+              "performers": [
+                {
+                  "id": "S1",
+                  "notes": [
+                    [
+                      0.5,
+                      0.9,
+                      67
+                    ],
+                    [
+                      1.5,
+                      0.9,
+                      69
+                    ],
+                    [
+                      2.5,
+                      1.8,
+                      71
+                    ]
+                  ],
+                  "syllables": [
+                    {
+                      "text": "Praise",
+                      "vowel": "e",
+                      "start": 0.5,
+                      "end": 1.4,
+                      "wordEnd": true,
+                      "phraseEnd": false,
+                      "stress": 1
+                    },
+                    {
+                      "text": "God",
+                      "vowel": "a",
+                      "start": 1.5,
+                      "end": 2.4,
+                      "wordEnd": true,
+                      "phraseEnd": false,
+                      "stress": 1
+                    },
+                    {
+                      "text": "flow",
+                      "vowel": "o",
+                      "start": 2.5,
+                      "end": 4.3,
+                      "wordEnd": true,
+                      "phraseEnd": true
+                    }
+                  ],
+                  "seed": 1101
+                }
+              ],
+              "dynamics": [
+                [
+                  0,
+                  0.8
+                ],
+                [
+                  2.5,
+                  1
+                ]
+              ]
+            },
+            {
+              "id": "organ",
+              "label": "Organ",
+              "kind": "instrument",
+              "sound": "church-organ",
+              "performers": [
+                {
+                  "id": "organ",
+                  "notes": [
+                    [
+                      0,
+                      2,
+                      43
+                    ],
+                    [
+                      0,
+                      2,
+                      55
+                    ],
+                    [
+                      0,
+                      2,
+                      62
+                    ],
+                    [
+                      2,
+                      2.5,
+                      48
+                    ],
+                    [
+                      2,
+                      2.5,
+                      55
+                    ]
+                  ],
+                  "syllables": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a_metered_timeline_with_a_short_first_bar",
+      "description": "A metered work whose first bar is a single beat's pickup: beatsPerBar, and each bar's own beats.",
+      "performance": {
+        "format": "nswp-performance/0.1",
+        "work": {
+          "id": "doxology-line",
+          "title": "Doxology",
+          "composer": "",
+          "credits": [
+            {
+              "role": "text",
+              "title": "Thomas Ken, 1674",
+              "license": "public domain"
+            }
+          ]
+        },
+        "seconds": 5,
+        "timeline": {
+          "beatsPerBar": 4,
+          "barStarts": [
+            0,
+            0.9
+          ],
+          "barBeats": [
+            1,
+            4
+          ],
+          "tempo": [
+            [
+              0,
+              0,
+              0.9
+            ]
+          ]
+        },
+        "parts": [
+          {
+            "id": "S",
+            "label": "Soprano",
+            "kind": "singer",
+            "sound": "soprano",
+            "performers": [
+              {
+                "id": "S1",
+                "seed": 1101,
+                "notes": [
+                  [
+                    0.5,
+                    0.9,
+                    67
+                  ],
+                  [
+                    1.5,
+                    0.9,
+                    69
+                  ],
+                  [
+                    2.5,
+                    1.8,
+                    71
+                  ]
+                ],
+                "syllables": [
+                  {
+                    "text": "Praise",
+                    "vowel": "e",
+                    "start": 0.5,
+                    "end": 1.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "God",
+                    "vowel": "a",
+                    "start": 1.5,
+                    "end": 2.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "flow",
+                    "vowel": "o",
+                    "start": 2.5,
+                    "end": 4.3,
+                    "wordEnd": true,
+                    "phraseEnd": true
+                  }
+                ]
+              }
+            ],
+            "dynamics": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2.5,
+                1
+              ]
+            ]
+          },
+          {
+            "id": "organ",
+            "label": "Organ",
+            "kind": "instrument",
+            "sound": "church-organ",
+            "performers": [
+              {
+                "id": "organ",
+                "notes": [
+                  [
+                    0,
+                    2,
+                    43
+                  ],
+                  [
+                    0,
+                    2,
+                    55
+                  ],
+                  [
+                    0,
+                    2,
+                    62
+                  ],
+                  [
+                    2,
+                    2.5,
+                    48
+                  ],
+                  [
+                    2,
+                    2.5,
+                    55
+                  ]
+                ],
+                "syllables": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [],
+        "read": {
+          "format": "nswp-performance/0.1",
+          "work": {
+            "id": "doxology-line",
+            "title": "Doxology",
+            "composer": "",
+            "credits": [
+              {
+                "role": "text",
+                "title": "Thomas Ken, 1674",
+                "license": "public domain"
+              }
+            ]
+          },
+          "seconds": 5,
+          "timeline": {
+            "beatsPerBar": 4,
+            "barStarts": [
+              0,
+              0.9
+            ],
+            "barBeats": [
+              1,
+              4
+            ],
+            "tempo": [
+              [
+                0,
+                0,
+                0.9
+              ]
+            ]
+          },
+          "parts": [
+            {
+              "id": "S",
+              "label": "Soprano",
+              "kind": "singer",
+              "sound": "soprano",
+              "performers": [
+                {
+                  "id": "S1",
+                  "notes": [
+                    [
+                      0.5,
+                      0.9,
+                      67
+                    ],
+                    [
+                      1.5,
+                      0.9,
+                      69
+                    ],
+                    [
+                      2.5,
+                      1.8,
+                      71
+                    ]
+                  ],
+                  "syllables": [
+                    {
+                      "text": "Praise",
+                      "vowel": "e",
+                      "start": 0.5,
+                      "end": 1.4,
+                      "wordEnd": true,
+                      "phraseEnd": false,
+                      "stress": 1
+                    },
+                    {
+                      "text": "God",
+                      "vowel": "a",
+                      "start": 1.5,
+                      "end": 2.4,
+                      "wordEnd": true,
+                      "phraseEnd": false,
+                      "stress": 1
+                    },
+                    {
+                      "text": "flow",
+                      "vowel": "o",
+                      "start": 2.5,
+                      "end": 4.3,
+                      "wordEnd": true,
+                      "phraseEnd": true
+                    }
+                  ],
+                  "seed": 1101
+                }
+              ],
+              "dynamics": [
+                [
+                  0,
+                  0.8
+                ],
+                [
+                  2.5,
+                  1
+                ]
+              ]
+            },
+            {
+              "id": "organ",
+              "label": "Organ",
+              "kind": "instrument",
+              "sound": "church-organ",
+              "performers": [
+                {
+                  "id": "organ",
+                  "notes": [
+                    [
+                      0,
+                      2,
+                      43
+                    ],
+                    [
+                      0,
+                      2,
+                      55
+                    ],
+                    [
+                      0,
+                      2,
+                      62
+                    ],
+                    [
+                      2,
+                      2.5,
+                      48
+                    ],
+                    [
+                      2,
+                      2.5,
+                      55
+                    ]
+                  ],
+                  "syllables": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unmetered_with_no_bar_beats",
+      "description": "With no beats to a bar, each bar's beats must be given.",
+      "performance": {
+        "format": "nswp-performance/0.1",
+        "work": {
+          "id": "doxology-line",
+          "title": "Doxology",
+          "composer": "",
+          "credits": [
+            {
+              "role": "text",
+              "title": "Thomas Ken, 1674",
+              "license": "public domain"
+            }
+          ]
+        },
+        "seconds": 5,
+        "timeline": {
+          "beatsPerBar": null,
+          "barStarts": [
+            0,
+            1.8
+          ],
+          "tempo": [
+            [
+              0,
+              0,
+              0.9
+            ]
+          ]
+        },
+        "parts": [
+          {
+            "id": "S",
+            "label": "Soprano",
+            "kind": "singer",
+            "sound": "soprano",
+            "performers": [
+              {
+                "id": "S1",
+                "seed": 1101,
+                "notes": [
+                  [
+                    0.5,
+                    0.9,
+                    67
+                  ],
+                  [
+                    1.5,
+                    0.9,
+                    69
+                  ],
+                  [
+                    2.5,
+                    1.8,
+                    71
+                  ]
+                ],
+                "syllables": [
+                  {
+                    "text": "Praise",
+                    "vowel": "e",
+                    "start": 0.5,
+                    "end": 1.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "God",
+                    "vowel": "a",
+                    "start": 1.5,
+                    "end": 2.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "flow",
+                    "vowel": "o",
+                    "start": 2.5,
+                    "end": 4.3,
+                    "wordEnd": true,
+                    "phraseEnd": true
+                  }
+                ]
+              }
+            ],
+            "dynamics": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2.5,
+                1
+              ]
+            ]
+          },
+          {
+            "id": "organ",
+            "label": "Organ",
+            "kind": "instrument",
+            "sound": "church-organ",
+            "performers": [
+              {
+                "id": "organ",
+                "notes": [
+                  [
+                    0,
+                    2,
+                    43
+                  ],
+                  [
+                    0,
+                    2,
+                    55
+                  ],
+                  [
+                    0,
+                    2,
+                    62
+                  ],
+                  [
+                    2,
+                    2.5,
+                    48
+                  ],
+                  [
+                    2,
+                    2.5,
+                    55
+                  ]
+                ],
+                "syllables": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "timeline_invalid"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "bar_beats_not_one_to_each_bar",
+      "description": "Each bar's beats, one to each bar's start.",
+      "performance": {
+        "format": "nswp-performance/0.1",
+        "work": {
+          "id": "doxology-line",
+          "title": "Doxology",
+          "composer": "",
+          "credits": [
+            {
+              "role": "text",
+              "title": "Thomas Ken, 1674",
+              "license": "public domain"
+            }
+          ]
+        },
+        "seconds": 5,
+        "timeline": {
+          "beatsPerBar": null,
+          "barStarts": [
+            0,
+            1.8,
+            4.5
+          ],
+          "barBeats": [
+            2,
+            3
+          ],
+          "tempo": [
+            [
+              0,
+              0,
+              0.9
+            ]
+          ]
+        },
+        "parts": [
+          {
+            "id": "S",
+            "label": "Soprano",
+            "kind": "singer",
+            "sound": "soprano",
+            "performers": [
+              {
+                "id": "S1",
+                "seed": 1101,
+                "notes": [
+                  [
+                    0.5,
+                    0.9,
+                    67
+                  ],
+                  [
+                    1.5,
+                    0.9,
+                    69
+                  ],
+                  [
+                    2.5,
+                    1.8,
+                    71
+                  ]
+                ],
+                "syllables": [
+                  {
+                    "text": "Praise",
+                    "vowel": "e",
+                    "start": 0.5,
+                    "end": 1.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "God",
+                    "vowel": "a",
+                    "start": 1.5,
+                    "end": 2.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "flow",
+                    "vowel": "o",
+                    "start": 2.5,
+                    "end": 4.3,
+                    "wordEnd": true,
+                    "phraseEnd": true
+                  }
+                ]
+              }
+            ],
+            "dynamics": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2.5,
+                1
+              ]
+            ]
+          },
+          {
+            "id": "organ",
+            "label": "Organ",
+            "kind": "instrument",
+            "sound": "church-organ",
+            "performers": [
+              {
+                "id": "organ",
+                "notes": [
+                  [
+                    0,
+                    2,
+                    43
+                  ],
+                  [
+                    0,
+                    2,
+                    55
+                  ],
+                  [
+                    0,
+                    2,
+                    62
+                  ],
+                  [
+                    2,
+                    2.5,
+                    48
+                  ],
+                  [
+                    2,
+                    2.5,
+                    55
+                  ]
+                ],
+                "syllables": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "timeline_invalid"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "a_bar_of_no_beats",
+      "description": "Each bar has more than 0 beats.",
+      "performance": {
+        "format": "nswp-performance/0.1",
+        "work": {
+          "id": "doxology-line",
+          "title": "Doxology",
+          "composer": "",
+          "credits": [
+            {
+              "role": "text",
+              "title": "Thomas Ken, 1674",
+              "license": "public domain"
+            }
+          ]
+        },
+        "seconds": 5,
+        "timeline": {
+          "beatsPerBar": null,
+          "barStarts": [
+            0,
+            1.8
+          ],
+          "barBeats": [
+            2,
+            0
+          ],
+          "tempo": [
+            [
+              0,
+              0,
+              0.9
+            ]
+          ]
+        },
+        "parts": [
+          {
+            "id": "S",
+            "label": "Soprano",
+            "kind": "singer",
+            "sound": "soprano",
+            "performers": [
+              {
+                "id": "S1",
+                "seed": 1101,
+                "notes": [
+                  [
+                    0.5,
+                    0.9,
+                    67
+                  ],
+                  [
+                    1.5,
+                    0.9,
+                    69
+                  ],
+                  [
+                    2.5,
+                    1.8,
+                    71
+                  ]
+                ],
+                "syllables": [
+                  {
+                    "text": "Praise",
+                    "vowel": "e",
+                    "start": 0.5,
+                    "end": 1.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "God",
+                    "vowel": "a",
+                    "start": 1.5,
+                    "end": 2.4,
+                    "wordEnd": true,
+                    "phraseEnd": false,
+                    "stress": 1
+                  },
+                  {
+                    "text": "flow",
+                    "vowel": "o",
+                    "start": 2.5,
+                    "end": 4.3,
+                    "wordEnd": true,
+                    "phraseEnd": true
+                  }
+                ]
+              }
+            ],
+            "dynamics": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2.5,
+                1
+              ]
+            ]
+          },
+          {
+            "id": "organ",
+            "label": "Organ",
+            "kind": "instrument",
+            "sound": "church-organ",
+            "performers": [
+              {
+                "id": "organ",
+                "notes": [
+                  [
+                    0,
+                    2,
+                    43
+                  ],
+                  [
+                    0,
+                    2,
+                    55
+                  ],
+                  [
+                    0,
+                    2,
+                    62
+                  ],
+                  [
+                    2,
+                    2.5,
+                    48
+                  ],
+                  [
+                    2,
+                    2.5,
+                    55
+                  ]
+                ],
+                "syllables": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "timeline_invalid"
+        ],
+        "warnings": []
+      }
+    },
+    {
       "name": "no_parts",
       "description": "Nobody to perform it.",
       "performance": {
