@@ -301,6 +301,16 @@ Doxology's 108 s, 8.3 MB for its choir of twelve). WebM and not Ogg, because eve
 Audio's own `decodeAudioData`: Chrome, Edge, Firefox, and Safari from 17.4 (Safari's Ogg Opus has its timing wrong).
 WebCodecs' audio decoder isn't relied on: Safari on an iPhone has had it only since iOS 26.
 
+Each part is decoded back with Web Audio where it is made, as a visitor's browser decodes it, and refused unless it is as
+long as what was made (within two Opus frames) and starts where it did, within 48 samples (1 ms). Where it starts is
+measured over the part's six loudest half seconds, each against the decoded part shifted up to a tenth of a second either
+way, the correlation normalised by both sides' energy and summed. One window, unnormalised, slipped a whole period on a
+held note growing louder (the Rose's third alto: 85 samples, its true start plus an alto's period of 109). Made parts
+decode in Chrome 24 samples (0.5 ms) early, measured: the encoder's delay (its pre-skip) is 312 samples, 6.5 ms, and WebM
+counts its codec delay in whole milliseconds, which Chrome trims as 7. Every made part is early by the same, so they stay
+together, and a part made on the device is within half a millisecond of them, far below anything heard: it is left as
+it is.
+
 A visitor's device fetches the parts a few at once, one voice of every section in the first round, so a whole chord
 comes soonest, and of each section the singer nearest the visitor first where the world says how near
 (`Choir.distanceTo`), asked again before each fetch. Each file is checked against its size and hash before it is kept

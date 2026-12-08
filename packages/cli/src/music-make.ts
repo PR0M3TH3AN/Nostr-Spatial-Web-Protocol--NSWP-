@@ -171,6 +171,57 @@ export function musicCheckAll(id: string, world: string): MusicAddResult {
   return { ok: true, said: [...r.said, `music/${id}: ${made.parts.length} made parts, each as pinned, from this copy of the work and engine.`] };
 }
 
+/**
+ * How far a part decoded back is from what was made, in samples (0: it starts at the work's second 0; less than 0:
+ * earlier), as the page `nswp music make` makes parts in measures it (its own source is put into the page). Over the
+ * part's loudest half seconds, `LAG_WINDOWS` of them, each made window against the decoded part shifted by each lag
+ * within a tenth of a second, the correlation normalised by both sides' energy, summed: the lag that fits best. One
+ * window, unnormalised, slipped a whole period on a held note growing louder (the Rose's A3: 85, its true 24 early
+ * plus an alto's 109-sample period), the louder decoded half second outweighing the closer fit.
+ */
+export function lagOf(made: Float32Array, back: Float32Array): number {
+  const win = 24000;
+  const reach = 2400;
+  const most = 6;
+  const step = 4;
+  const wins: { at: number; e: number }[] = [];
+  for (let i = reach; i + win + reach < made.length; i += win) {
+    let e = 0;
+    for (let k = 0; k < win; k += 8) e += made[i + k]! * made[i + k]!;
+    wins.push({ at: i, e });
+  }
+  wins.sort((x, y) => y.e - x.e);
+  const loud = wins.slice(0, most).filter((w) => w.e > 0);
+  // A part too short for a whole window: what there is of it, within the reach.
+  const n = loud.length ? win : Math.max(0, made.length - 2 * reach);
+  if (!loud.length) loud.push({ at: reach, e: 0 });
+  if (n <= 0) return 0;
+  let best = 0;
+  let bestScore = -Infinity;
+  for (let lag = -reach; lag <= reach; lag++) {
+    let score = 0;
+    for (const w of loud) {
+      let c = 0;
+      let mm = 0;
+      let bb = 0;
+      for (let k = 0; k < n; k += step) {
+        const x = made[w.at + k]!;
+        const y = back[w.at + k + lag] ?? 0;
+        c += x * y;
+        mm += x * x;
+        bb += y * y;
+      }
+      score += mm > 0 && bb > 0 ? c / Math.sqrt(mm * bb) : 0;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = lag;
+    }
+  }
+  // Nothing to measure by (a silent part): it is where it was made.
+  return bestScore > 0 ? best : 0;
+}
+
 /** The page the parts are made in: the library's own steps, as the kit's `makeSingerParts` takes them (packages/sdk/src/music-make-parts.ts). */
 export const MAKE_PAGE_SCRIPT = `
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -200,15 +251,7 @@ async function encode(samples, rate, bitrate) {
   if (failed) throw failed;
   return { head, packets };
 }
-// How far the decoded part is from what was made, in samples (0: it starts at the work's second 0), over its loudest half second.
-function lagOf(made, back) {
-  const win = 24000, reach = 2400;
-  let at = 0, loud = 0;
-  for (let i = reach; i + win + reach < made.length; i += win) { let e = 0; for (let k = 0; k < win; k += 8) e += made[i + k] * made[i + k]; if (e > loud) { loud = e; at = i; } }
-  let best = 0, bestC = -Infinity;
-  for (let lag = -reach; lag <= reach; lag++) { let c = 0; for (let k = 0; k < win; k += 4) c += made[at + k] * (back[at + k + lag] || 0); if (c > bestC) { bestC = c; best = lag; } }
-  return best;
-}
+const lagOf = ${lagOf.toString()};
 window.makeParts = async (work, bitrate, workers) => {
   const base = "/music/kit/render/";
   const [lib, core, pool, store] = await Promise.all([import(base + "renderer.js"), import(base + "core.js"), import(base + "pool.js"), import(base + "store.js")]);

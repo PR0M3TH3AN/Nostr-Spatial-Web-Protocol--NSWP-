@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { madeEngineOf, madePartsProblems, musicRepin, piecesOf } from "../../cli/src/music-make.js";
+import { lagOf, madeEngineOf, madePartsProblems, musicRepin, piecesOf } from "../../cli/src/music-make.js";
 import { opusHead, preSkipOf, vint, webmOpus } from "../../cli/src/webm-opus.js";
 import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, madePartSoFar, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
 
@@ -245,5 +245,55 @@ describe("nswp music check, of made parts", () => {
     expect(JSON.parse(readFileSync(join(dir, "parts.json"), "utf8")).parts[0].sha256).toBe(sha(bytes));
     expect(musicRepin("hymns-a-line-of-ken", world, kit).said.join()).toMatch(/already pinned/);
     rmSync(world, { recursive: true, force: true });
+  });
+});
+
+describe("where a part decoded back starts, against what was made", () => {
+  const RATE = 48000;
+  /** Decoded back `early` samples early (as Chrome trims a 6.5 ms codec delay as 7: 24), with a little coding noise. */
+  const decoded = (made: Float32Array, early: number) => {
+    let s = 7;
+    return Float32Array.from({ length: made.length }, (_, i) => (made[i + early] ?? 0) + (((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1) * 0.002);
+  };
+  it("holds a held note that grows louder to its true start, not a period on (the Rose's A3: 85 was 24 early plus an alto's period)", () => {
+    // Four seconds of an alto's A (440 Hz, a period of 109 samples) with a little vibrato, swelling from soft to loud.
+    const made = new Float32Array(RATE * 4);
+    let phase = 0;
+    for (let i = 0; i < made.length; i++) {
+      const t = i / RATE;
+      phase += (2 * Math.PI * 440 * (1 + 0.004 * Math.sin(2 * Math.PI * 5.5 * t))) / RATE;
+      made[i] = 0.05 * (1 + 4 * (t / 4) ** 2) * (Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.1 * Math.sin(3 * phase));
+    }
+    expect(lagOf(made, decoded(made, 24))).toBe(-24);
+    expect(lagOf(made, decoded(made, 0))).toBe(0);
+    // The one-window, unnormalised measure this replaces, for the record: it slips by whole periods.
+    const oneWindow = (m: Float32Array, b: Float32Array) => {
+      const win = 24000;
+      const reach = 2400;
+      let at = 0;
+      let loud = 0;
+      for (let i = reach; i + win + reach < m.length; i += win) {
+        let e = 0;
+        for (let k = 0; k < win; k += 8) e += m[i + k]! * m[i + k]!;
+        if (e > loud) [loud, at] = [e, i];
+      }
+      let best = 0;
+      let bestC = -Infinity;
+      for (let lag = -reach; lag <= reach; lag++) {
+        let c = 0;
+        for (let k = 0; k < win; k += 4) c += m[at + k]! * (b[at + k + lag] ?? 0);
+        if (c > bestC) [bestC, best] = [c, lag];
+      }
+      return best;
+    };
+    expect(Math.abs(oneWindow(made, decoded(made, 24)) + 24)).toBeGreaterThan(48);
+  });
+  it("finds a start late or early on broadband sound, and says 0 for a silent part", () => {
+    let s = 3;
+    const made = Float32Array.from({ length: RATE * 3 }, (_, i) => (Math.floor(i / 4800) % 2) * 0.3 * ((((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2) - 1));
+    expect(lagOf(made, decoded(made, -30))).toBe(30);
+    expect(lagOf(made, decoded(made, 24))).toBe(-24);
+    expect(lagOf(new Float32Array(RATE * 3), new Float32Array(RATE * 3))).toBe(0);
+    expect(lagOf(made.subarray(0, 1000), decoded(made.subarray(0, 1000), 0))).toBe(0);
   });
 });
