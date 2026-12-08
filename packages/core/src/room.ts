@@ -131,12 +131,13 @@ export interface OpenedSignal {
 
 /**
  * A session key's public key, worked out again only when the key changes: deriving it is a curve multiplication. Kept
- * by the key's bytes, not the array, so a key changed in place is never mistaken for the one before.
+ * by the SHA-256 of the key's bytes, not the array, so a key changed in place is never mistaken for the one before; and
+ * not by the bytes themselves, so no copy of the secret is left in the memo.
  */
-let selfMemo: { key: string; self: string } | null = null;
+let selfMemo: { digest: string; self: string } | null = null;
 const selfOf = (sessionKey: Uint8Array): string => {
-  const key = bytesToHex(sessionKey);
-  if (selfMemo?.key !== key) selfMemo = { key, self: getPublicKey(sessionKey) };
+  const digest = bytesToHex(sha256(sessionKey));
+  if (selfMemo?.digest !== digest) selfMemo = { digest, self: getPublicKey(sessionKey) };
   return selfMemo.self;
 };
 

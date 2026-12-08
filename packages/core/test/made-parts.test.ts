@@ -313,13 +313,14 @@ describe("where a part decoded back starts, against what was made", () => {
     return Float32Array.from({ length: made.length }, (_, i) => (made[i + early] ?? 0) + (((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1) * 0.002);
   };
   it("holds a held note that grows louder to its true start, not a period on (the Rose's A3: 85 was 24 early plus an alto's period)", () => {
-    // Four seconds of an alto's A (440 Hz, a period of 109 samples) with a little vibrato, swelling from soft to loud.
-    const made = new Float32Array(RATE * 4);
+    // 1.2 seconds of an alto's A (440 Hz, a period of 109 samples) with a little vibrato, swelling from soft to loud:
+    // two whole windows, enough for the loudest alone to slip and for the sum of both to hold.
+    const made = new Float32Array(RATE * 1.2);
     let phase = 0;
     for (let i = 0; i < made.length; i++) {
       const t = i / RATE;
       phase += (2 * Math.PI * 440 * (1 + 0.004 * Math.sin(2 * Math.PI * 5.5 * t))) / RATE;
-      made[i] = 0.05 * (1 + 4 * (t / 4) ** 2) * (Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.1 * Math.sin(3 * phase));
+      made[i] = 0.05 * (1 + 4 * (t / 1.2) ** 2) * (Math.sin(phase) + 0.3 * Math.sin(2 * phase) + 0.1 * Math.sin(3 * phase));
     }
     expect(lagOf(made, decoded(made, 24))).toBe(-24);
     expect(lagOf(made, decoded(made, 0))).toBe(0);
@@ -347,10 +348,12 @@ describe("where a part decoded back starts, against what was made", () => {
   });
   it("finds a start late or early on broadband sound, and says 0 for a silent part", () => {
     let s = 3;
-    const made = Float32Array.from({ length: RATE * 3 }, (_, i) => (Math.floor(i / 4800) % 2) * 0.3 * ((((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2) - 1));
+    // One whole window (24,000 samples) and its reach either side, and no longer: each lag is a sum over the window.
+    const one = 24000 + 2 * 2400 + 1;
+    const made = Float32Array.from({ length: one }, (_, i) => (Math.floor(i / 4800) % 2) * 0.3 * ((((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2) - 1));
     expect(lagOf(made, decoded(made, -30))).toBe(30);
     expect(lagOf(made, decoded(made, 24))).toBe(-24);
-    expect(lagOf(new Float32Array(RATE * 3), new Float32Array(RATE * 3))).toBe(0);
+    expect(lagOf(new Float32Array(one), new Float32Array(one))).toBe(0);
     expect(lagOf(made.subarray(0, 1000), decoded(made.subarray(0, 1000), 0))).toBe(0);
   });
 });

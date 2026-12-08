@@ -29,8 +29,9 @@
   - Deploy anything; going live stays the orchestrator's release, and his word where it always was.
 - **Already in the backlog and taken in here:** `playground-slow-on-a-phone` (the agents session's five rounds and
   their findings), `cyberspace-stutters-over-time` (fixed live in 0.122.0; its soak is a baseline to keep).
-- **State:** briefed 2026-12-08, to the performance session. First report sent the same day (below); one kit fix in
-  review (NSWP 1310); a ranked plan next.
+- **State:** briefed 2026-12-08, to the performance session. First report sent the same day (below). One kit fix
+  merged (NSWP 1310: a signature checked once). The live Cathedral was measured the same day (below). The relay pool
+  is in review, and a ranked plan is next.
 
 ## The harness (2026-12-08)
 
@@ -59,3 +60,41 @@ across.
   any press; Cyberspace's two pages each load the same scripts.
 - **Headsets draw each thing twice** (once an eye): 2.4 to 4.2 times a desk's draw calls. Drawing both eyes at once
   needs three.js's newer renderer: a large change, for the plan.
+
+## The Cathedral, measured (2026-12-08)
+
+The orchestrator asked: "I need to know whether today's live site is already too heavy for a Quest."
+
+- **The live hall** (cathedral.bitblocks.network, kit 0.139.0, the Doxology only).
+  - How it was measured: sealed, read only, nothing pressed. Chrome resolved no host but the site and this machine,
+    relays were stand-ins, and only GET and HEAD were sent. Middle of three runs, with the spread.
+  - The browser's page process holds 1.2 GB on every device: desk 1,211 MB [1,210..1,212], phone 1,202 MB,
+    headset 1,226 MB. The JS heap is only 30 MB of that.
+  - Each visit fetches 48 requests, 12.1 MB, of which 8.3 MB is the Doxology's 12 parts.
+  - Script per frame: desk 4.3 ms [3.9..4.6]; phone (slowed 4×) 10.8 ms [7.9..24.6]; headset 4.6 ms.
+  - The headset was not in VR, since entering is a press. In VR, the Cathedral earlier cost 11.2 ms a frame here,
+    against a Quest's 13.9 ms at 72 Hz. The made-up headset adds to that number itself (it reads the GL state each
+    frame).
+- **For comparison:**
+  - The Grove holds 566 to 568 MB.
+  - The Cathedral with its music refused holds 631 MB. So the Doxology's twelve singers add about 580 MB, most
+    likely their sound decoded in memory.
+  - Today's main, with four works whose 48 parts are all fetched and made at once, holds 1,957 to 2,950 MB.
+    It is not released.
+- **What this says:**
+  - The live hall is half or less of what main would ship, but it is the heaviest world we serve.
+  - Whether a Quest's browser keeps a 1.2 GB tab can't be measured here; the owner's Quest 3S is the answer.
+- **Where it goes:** the worlds session is to keep one set of singers, and fetch and decode only the work playing and
+  the next (the orchestrator's decision). The harness measures its pull request before and after.
+- **Why the frame costs so much:**
+  - The hall has 4,697 objects, 432 skinned meshes and 2,736 bones, 2,052 of them in hidden choirs.
+  - three.js works out every object's place each frame, hidden ones too. That is 38% of the desk's script time and
+    33% of the phone's (CPU profile).
+  - Leaving a hidden choir's places alone while it is hidden is tried in `trials/perf-try/`.
+- **Run again:**
+
+      npm run trial -- trials/perf.mjs --live=https://cathedral.bitblocks.network --press-nothing --devices=desk,phone,headset --runs=3 --seconds=8
+      npm run build -- cathedral && npm run trial -- trials/perf.mjs --site=cathedral --devices=desk,phone,headset --runs=3 --seconds=8
+      npm run trial -- trials/perf.mjs --site=cathedral --devices=desk --runs=2 --seconds=4 '--refuse=^/music/(christmas|hymns)'
+      NSWP_MINIFY=0 npm run build -- cathedral && npm run trial -- trials/perf.mjs --site=cathedral --profile=5 --runs=1
+

@@ -31,7 +31,7 @@ import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.j
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
-import { LoudnessMeter, playerLevel } from "./music-loudness.js";
+import { LoudnessMeter, playerLevel, singerLevel } from "./music-loudness.js";
 import { PartPlayer, SamplesPart, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
@@ -245,6 +245,10 @@ export class Choir implements PartTaker {
         this.add(part, performer, look(part, performer), { emoji: "🎵", title: `${part.label} ${k + 1}` }, new THREE.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
       });
     }
+    // Its singers at the kit's level for a choir of their number (`singerLevel`): so many voices summed sit over the
+    // place's own sounds, not into the one limiter.
+    const singers = this.performers.filter((s) => s.kind === "singer" && !s.waits);
+    for (const s of singers) s.loud.kit = singerLevel(singers.length);
   }
 
   private add(part: Performance["parts"][number], performer: Performer, look: Look, designation: { emoji: string; title: string }, place: THREE.Vector3, facing: number, kind: "singer" | "player", instrument: InstrumentDecl | null, n: number, waits: boolean, at?: string): void {
@@ -288,7 +292,7 @@ export class Choir implements PartTaker {
       if (s.made) this.playPart(s);
       else if (s.kind === "player") continue; // silent until its own part is made: no stand-in for an instrument
       else {
-        s.voice = new StandInVoice(ctx, gain, { room: this.carry });
+        s.voice = new StandInVoice(ctx, this.gainOf(s), { room: this.carry });
         this.voiceAt(s);
         s.voice.at(this.world.x, this.world.y, this.world.z);
         s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
@@ -397,6 +401,17 @@ export class Choir implements PartTaker {
     void more();
   }
 
+  /** A performer's own gain, at its level, into the choir's output: made the first time it is heard in a start. */
+  private gainOf(s: Performing): GainNode {
+    if (!s.loud.gain) {
+      const { ctx, out } = this.audio!;
+      s.loud.gain = ctx.createGain();
+      s.loud.gain.connect(out);
+      this.leveled(s, false);
+    }
+    return s.loud.gain;
+  }
+
   /** Its gain to its level now: at once (before it is heard), or over about a second. */
   private leveled(s: Performing, ramp: boolean): void {
     s.loud.world = Number.isFinite(this.levels[s.part]) ? this.levels[s.part]! : 0;
@@ -459,7 +474,7 @@ export class Choir implements PartTaker {
     if (!this.audio || this.startAt === null || !s.made) return;
     // A player is heard only once its opening is measured, at its level from its first note.
     if (s.kind === "player" && !s.loud.ready) return;
-    const { ctx, out } = this.audio;
+    const { ctx } = this.audio;
     if (!s.playing) {
       const panner = ctx.createPanner();
       panner.panningModel = "HRTF";
@@ -468,12 +483,7 @@ export class Choir implements PartTaker {
       panner.positionX.value = this.world.x;
       panner.positionY.value = this.world.y;
       panner.positionZ.value = this.world.z;
-      if (!s.loud.gain) {
-        s.loud.gain = ctx.createGain();
-        s.loud.gain.connect(out);
-        this.leveled(s, false);
-      }
-      panner.connect(s.loud.gain);
+      panner.connect(this.gainOf(s));
       s.panner = panner;
       s.playing = new PartPlayer(ctx, panner, this.startAt);
     }

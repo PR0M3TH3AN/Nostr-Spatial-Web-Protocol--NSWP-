@@ -192,23 +192,31 @@ export function lagOf(made: Float32Array, back: Float32Array): number {
   }
   wins.sort((x, y) => y.e - x.e);
   const loud = wins.slice(0, most).filter((w) => w.e > 0);
+  // Whole windows and none with sound (a silent part): nothing to measure by, so it is where it was made.
+  if (wins.length && !loud.length) return 0;
   // A part too short for a whole window: what there is of it, within the reach.
   const n = loud.length ? win : Math.max(0, made.length - 2 * reach);
   if (!loud.length) loud.push({ at: reach, e: 0 });
   if (n <= 0) return 0;
+  // Each window's own loudness, the same at every lag: summed once, not once a lag.
+  const own = loud.map((w) => {
+    let mm = 0;
+    for (let k = 0; k < n; k += step) mm += made[w.at + k]! * made[w.at + k]!;
+    return mm;
+  });
   let best = 0;
   let bestScore = -Infinity;
   for (let lag = -reach; lag <= reach; lag++) {
     let score = 0;
-    for (const w of loud) {
+    for (let j = 0; j < loud.length; j++) {
+      const at = loud[j]!.at;
+      const mm = own[j]!;
       let c = 0;
-      let mm = 0;
       let bb = 0;
       for (let k = 0; k < n; k += step) {
-        const x = made[w.at + k]!;
-        const y = back[w.at + k + lag] ?? 0;
+        const x = made[at + k]!;
+        const y = back[at + k + lag] ?? 0;
         c += x * y;
-        mm += x * x;
         bb += y * y;
       }
       score += mm > 0 && bb > 0 ? c / Math.sqrt(mm * bb) : 0;

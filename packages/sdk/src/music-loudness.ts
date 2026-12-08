@@ -117,12 +117,29 @@ export function partLoudness(samples: Float32Array, rate: number): PartLoudness 
 }
 
 /**
- * How loud the kit plays a player's part, in LUFS: a section of the choir's. The Cathedral's 48 made singers' parts
- * measure -12.4 to -24.2 LUFS (-16 in the middle), and a section of three about 5 dB more; the instruments' parts come
- * out of their engines 20 to 30 dB under that (the carols' organ -40.4), so each is brought up to this from its own
- * measure. A world sets a part's own level on top (`StageLayout.levels`, `Choir.setPartLevel`).
+ * How loud the kit plays a choir's singers, in dB on their parts as made, for a choir of twelve: made parts are near
+ * full scale (-12.4 to -24.2 LUFS each), and twelve summed came into the kit's one limiter at -10.3 LUFS from mid-nave,
+ * 12 LU over the place's own music and cues, pulled down 5.7 dB at the median. At -6 dB the pull is 1.4 dB and the
+ * choir still comes out 5 LU over them (trials/cathedral-band-level.mjs).
  */
-export const PLAYER_LOUDNESS = -11;
+export const SINGER_LEVEL = -6;
+
+/**
+ * The kit's level for each singer of a choir of `n`, in dB: `SINGER_LEVEL` at twelve, 3 dB less for each doubling past
+ * it (voices not in step sum as their powers do), never above 0: a small choir is never brought over its parts as made.
+ */
+export function singerLevel(n: number): number {
+  if (!(n > 0)) return 0;
+  return Math.min(0, SINGER_LEVEL - 10 * Math.log10(n / 12));
+}
+
+/**
+ * How loud the kit plays a player's part, in LUFS: about 7 LU under a choir of twelve at `SINGER_LEVEL`. The Cathedral's
+ * 48 made singers' parts measure -12.4 to -24.2 LUFS; the instruments' parts come out of their engines 20 to 30 dB under
+ * that (the carols' organ -40.4), so each is brought to this from its own measure. A world sets a part's own level on
+ * top (`StageLayout.levels`, `Choir.setPartLevel`).
+ */
+export const PLAYER_LOUDNESS = -17;
 /** The most the kit brings a player's part up, in dB, whatever it measures: a part near silence stays near it. */
 export const PLAYER_LEVEL_MOST = 40;
 
