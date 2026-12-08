@@ -63558,6 +63558,7 @@ if (fuv.x <= 1.0) {
   };
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
+  var FAINT_KEY = 0.45;
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
@@ -63672,7 +63673,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .key.pin .arch { border-style: dashed; }
 /* A thing they keep on their bar: its own picture in the arch. Dimmed where it can't be held here, never dropped. */
 .key.kept .arch canvas { width: 100%; height: 100%; border-radius: inherit; image-rendering: auto; }
-.key.kept.faint { opacity: .45; }
+/* A key that is there but waiting (a kept thing that can't be held here; the room's keys while it is joined): dimmed,
+   arch, picture and words alike, and still in its place. The headset's bar draws it the same (menu-drawing.ts). */
+.key.faint { opacity: ${FAINT_KEY}; }
 /* A key is a small doorway: an arch, standing on a sill that lights when it is on. */
 .key .arch { width: ${SHEET_LOOK.key.arch[0]}px; height: ${SHEET_LOOK.key.arch[1]}px; display: grid; place-items: center; border-radius: ${SHEET_LOOK.key.corners[0]}px ${SHEET_LOOK.key.corners[0]}px ${SHEET_LOOK.key.corners[1]}px ${SHEET_LOOK.key.corners[1]}px;
   background: rgba(var(--accent), ${alpha(SHEET_LOOK.key.fill)}); border: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.key.edge)}); transition: background .15s, border-color .15s, transform .15s; }
@@ -64890,7 +64893,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             }
             const b = el(
               "button",
-              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
               el("span", { class: "arch" }, face),
               el("span", { class: "sill" }),
               el("span", { class: "name" }, item.short),
@@ -66700,6 +66703,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (o.hollow === key.id) continue;
       const pin = key.id.startsWith("tab:");
       const item = key.item;
+      g.globalAlpha = item?.faint ? FAINT_KEY : 1;
       const on3 = pin ? o.open === key.id.slice(4) : item?.on === true;
       const hot = o.hot === key.id;
       const primary = item?.tone === "primary";
@@ -66740,6 +66744,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.textAlign = "left";
       }
     }
+    g.globalAlpha = 1;
   }
   function createMenuDrawing(controls2, opts = {}) {
     const sheet = document.createElement("canvas");
@@ -69314,6 +69319,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sounds2 = opts.sharedMusic === false ? null : opts.sounds ?? null;
     let invited = roomNameFromHash(location.hash);
     let busy = false;
+    const joining = () => busy && !presence3.session;
     let leftHere = false;
     try {
       leftHere = sessionStorage.getItem(JOINED_KEY()) === "left";
@@ -69955,8 +69961,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return n ? `Chat ${n}` : "Chat";
         },
         on: () => controls2.chat.view().unread > 0,
-        hidden: () => !presence3.session || !showsChat(),
+        hidden: () => !(presence3.session || joining()) || !showsChat(),
+        faint: () => !presence3.session,
         act: () => {
+          if (!presence3.session) return;
           controls2.signal("toggle:chat");
         }
       },
@@ -69993,10 +70001,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         section: "room",
         hotbar: true,
         icon: () => presence3.session ? "leave" : "room",
-        label: () => presence3.session ? "Leave the room" : "Join the room",
-        short: () => presence3.session ? "Leave" : "Join",
+        // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
+        label: () => presence3.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
+        short: () => presence3.session ? "Leave" : busy ? "Joining\u2026" : "Join",
         on: () => !!presence3.session,
-        hidden: () => busy,
+        faint: () => busy,
         act: async () => {
           if (busy) return;
           if (presence3.session) {
@@ -70032,8 +70041,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         label: () => presence3.micOn ? "Turn microphone off" : "Turn microphone on",
         short: "Mic",
         on: () => presence3.micOn,
-        hidden: () => !presence3.session,
+        hidden: () => !(presence3.session || joining()),
+        faint: () => !presence3.session,
         act: async () => {
+          if (!presence3.session) return;
           if (presence3.micOn) {
             await presence3.setMicrophone(null);
             controls2.signal("micOff");
