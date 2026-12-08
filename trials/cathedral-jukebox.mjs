@@ -127,7 +127,9 @@ try {
   await ada.ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), WORK);
   const seenC = await ada.until(async () => {
     const [a, b] = await Promise.all(both.map((v) => v.choir()));
-    return a?.next?.length === 1 && b?.next?.length === 1 && a.next[0].askedBy.length === 2 && b.next[0].askedBy.length === 2 ? { ada: a.next, ben: b.next } : null;
+    // One place for the two asks; after it only the music's own choices, nobody's ask.
+    const asked = (c) => c?.next?.filter((q) => q.askedBy.length) ?? [];
+    return asked(a).length === 1 && asked(b).length === 1 && asked(a)[0].askedBy.length === 2 && asked(b)[0].askedBy.length === 2 ? { ada: a.next, ben: b.next } : null;
   }, 20000);
   results["C: next, as each board says"] = seenC;
   check("C: Ada's ask shares its place: one line, both names, on both boards", !!seenC, await Promise.all(both.map((v) => v.choir())));

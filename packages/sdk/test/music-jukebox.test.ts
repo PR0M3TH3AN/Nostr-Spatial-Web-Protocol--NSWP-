@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOARD_READS, boardLayout, boardLetterHeight, fitWords, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxMenu, pixelsAt, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
+import { BOARD_READS, boardLayout, boardLetterHeight, fitWords, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, pixelsAt, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
 import type { RoomSession } from "../src/room.js";
 
 /**
@@ -299,5 +299,106 @@ describe("the board, read from where it is seen", () => {
     expect(lines.some((l) => l.text.startsWith("and 2 more"))).toBe(true);
     expect(Math.max(...lines.map((l) => l.y))).toBeLessThanOrEqual(tallest);
     expect(lines.some((l) => /\S…/.test(l.text))).toBe(false);
+  });
+});
+
+describe("next: the asks, then the music's own choices", () => {
+  const FOUR = ["hymns-doxology-old-hundredth", "christmas-o-come-o-come-emmanuel", "christmas-of-the-fathers-love-begotten", "christmas-lo-how-a-rose"];
+  const four: Programme = { id: "jukebox", title: "Jukebox", works: FOUR, interval: 8 };
+  const one = () => {
+    const juke = new Jukebox(four, { begin: () => undefined, stop: () => undefined, now: () => clock });
+    juke.setChannel(null);
+    for (const w of FOUR) juke.progress(w, 1);
+    juke.begin();
+    return juke;
+  };
+
+  it("what the music would choose, one after another: never played first, in the programme's order, then the one played longest ago; those ready before those still being made", () => {
+    const last = new Map([
+      [FOUR[0]!, 300],
+      [FOUR[2]!, 100],
+    ]);
+    expect(jukeboxChoices(FOUR, last, [], FOUR)).toEqual([FOUR[1], FOUR[3], FOUR[2], FOUR[0]]);
+    expect(jukeboxChoices(FOUR, last, [FOUR[1]!], FOUR)).toEqual([FOUR[3], FOUR[2], FOUR[0]]);
+    expect(jukeboxChoices(FOUR, last, [], [FOUR[0]!, FOUR[2]!])).toEqual([FOUR[2], FOUR[0], FOUR[1], FOUR[3]]);
+    // Its first is what jukeboxPick begins when nobody asks.
+    expect(jukeboxChoices(FOUR, last, [], [FOUR[0]!, FOUR[2]!])[0]).toBe(jukeboxPick([], [FOUR[0]!, FOUR[2]!], last, FOUR));
+  });
+
+  it("nobody asking, the board's next are the music's choices, each marked so; an ask goes before them, and what plays is never next", () => {
+    const juke = one();
+    expect(juke.board.now?.work).toBe(FOUR[0]);
+    expect(juke.board.next.map((q) => [q.work, q.chosen, q.askedBy])).toEqual([
+      [FOUR[1], "music", []],
+      [FOUR[2], "music", []],
+      [FOUR[3], "music", []],
+    ]);
+    juke.ask(FOUR[3]!);
+    expect(juke.board.next.map((q) => [q.work, q.chosen])).toEqual([
+      [FOUR[3], "asked"],
+      [FOUR[1], "music"],
+      [FOUR[2], "music"],
+    ]);
+    juke.dispose();
+  });
+
+  it("the host's word carries the asks, then the music's choices, as one plain list: a newcomer shows the host's choices; an older kit reads every one", () => {
+    const r = room();
+    const mk = (key: string, since: number) => {
+      const juke = new Jukebox(four, { begin: () => undefined, stop: () => undefined, now: () => clock });
+      juke.setChannel(r.channel(key, since));
+      for (const w of FOUR) juke.progress(w, 1);
+      juke.begin();
+      return juke;
+    };
+    const heard: string[] = [];
+    const a = mk("aa", 100);
+    // An ear on the room, as an older kit's would be: what the host says, read by the reader every kit has.
+    const ear = r.channel("zz", 99999);
+    ear.listen({ heard: (_f, said) => heard.push(said), came: () => undefined, gone: () => undefined });
+    pass(JUKE.settleMs + 10);
+    const now = heard.map(readJukeWord).find((w) => w?.t === "now");
+    expect(now).toEqual({ t: "now", work: FOUR[0], start: expect.any(Number), next: [FOUR[1], FOUR[2], FOUR[3]] });
+    // A newcomer shows the host's own word on what comes next, as the music's choices.
+    const b = mk("bb", 101);
+    pass(JUKE.settleMs + 10);
+    expect(b.hosting).toBe(false);
+    expect(b.board.next.map((q) => [q.work, q.chosen])).toEqual([
+      [FOUR[1], "music"],
+      [FOUR[2], "music"],
+      [FOUR[3], "music"],
+    ]);
+    // b asks for the last: on both boards it goes first, by b's name, and leaves the music's choices.
+    b.ask(FOUR[3]!);
+    for (const j of [a, b]) expect(j.board.next.map((q) => [q.work, q.chosen])).toEqual([
+      [FOUR[3], "asked"],
+      [FOUR[1], "music"],
+      [FOUR[2], "music"],
+    ]);
+    a.dispose();
+    b.dispose();
+  });
+
+  it("the board's lines: the music's choice said under each; 'more' counts only asks; as tall as its lines, never taller than the most it can show", () => {
+    const measure = (t: string, size: number) => t.length * 0.5 * size;
+    const titled = (w: string, chosen: "asked" | "music", askedBy: string[] = []) => ({ work: w, title: `Work ${w}`, askedBy, chosen });
+    const none = { now: { work: "a", title: "Work a" }, next: [titled("b", "music"), titled("c", "music"), titled("d", "music")], queue: [], mine: null };
+    const asked = { ...none, next: [titled("d", "asked", ["Ben"]), titled("b", "music"), titled("c", "music")], queue: [titled("d", "asked", ["Ben"])] };
+    const empty = { now: { work: "a", title: "Work a" }, next: [], queue: [], mine: null };
+    const l0 = boardLayout(none, 22, measure);
+    expect(l0.lines.filter((l) => l.text === "the music's own choice").length).toBe(3);
+    expect(l0.lines.some((l) => l.text.startsWith("and "))).toBe(false);
+    const l1 = boardLayout(asked, 22, measure);
+    expect(l1.lines.filter((l) => l.kind === "asked").map((l) => l.text)).toEqual(["asked by Ben"]);
+    expect(l1.lines.filter((l) => l.text === "the music's own choice").length).toBe(2);
+    expect(l1.lines.some((l) => l.text.startsWith("and "))).toBe(false);
+    const l2 = boardLayout(empty, 22, measure);
+    expect(l2.lines.map((l) => l.text)).toContain("Nobody has asked: the music chooses.");
+    // As tall as its lines: the last line within it, and a board with less on it shorter.
+    for (const l of [l0, l1, l2]) {
+      expect(Math.max(...l.lines.map((x) => x.y))).toBeLessThan(l.height);
+      expect(l.height).toBeLessThanOrEqual(l.tallest);
+    }
+    expect(l2.height).toBeLessThan(l0.height);
   });
 });
