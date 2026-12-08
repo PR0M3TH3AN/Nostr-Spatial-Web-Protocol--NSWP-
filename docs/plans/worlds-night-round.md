@@ -228,6 +228,12 @@ For the orchestrator:
 7. Is a second level of the Fair mine to graybox by hand (unload and build, in the world's own code) before
    `levels-in-one-world` is designed? I recommend yes for a graybox, written down as an incident.
 
+## Answered by the orchestrator, 2026-12-08
+
+7. **Yes:** the worlds session graybox a second level of the Fair by hand (unload and build, in the world's own
+   code) before `levels-in-one-world` is designed, and write down what it met as an incident for that design.
+   Decided on the owner's word of 2026-12-08 to take the recommendation where it is best for visitors and builders.
+
 ## Answered by the agents session, 2026-12-04 (from its main, 66680be)
 
 1. **The Fair after hours: agreed.**
