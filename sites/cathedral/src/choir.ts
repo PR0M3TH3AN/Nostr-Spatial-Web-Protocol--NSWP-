@@ -153,6 +153,9 @@ export async function openChoir(kit: {
   const nextWork = (): string | null => jukebox.board.next.map((q) => q.work).find((w) => w !== shownWork && works.has(w)) ?? null;
   /** Lets go of every choir but the one on the stage, the one playing and the next. */
   const keep = () => {
+    // Between works nothing is let go: once the host picks the next, the board counts it as playing (out of next) for
+    // its lead before `begin` comes here, and the choir readied for it must still be held then. The next begin lets go.
+    if (!playing) return;
     const wanted = new Set([shownWork, playing?.work, nextWork()].filter((w): w is string => !!w));
     for (const [w, c] of choirs) {
       if (wanted.has(w)) continue;
