@@ -225,6 +225,18 @@ const gpu = await (async () => {
   await p.close();
   return r;
 })();
+// The machine's own record of the browser's processes: the renderers' and the graphics process's resident memory, MB.
+const browserCdp = await browser.newBrowserCDPSession().catch(() => null);
+const rss = (pid) => { try { return Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024; } catch { return 0; } };
+const processes = async () => {
+  const info = await browserCdp?.send("SystemInfo.getProcessInfo").catch(() => null);
+  const out = { rendererMB: 0, gpuMB: 0 };
+  for (const p of info?.processInfo ?? []) {
+    if (p.type === "renderer") out.rendererMB += rss(p.id);
+    else if (/gpu/i.test(p.type)) out.gpuMB += rss(p.id);
+  }
+  return { rendererMB: r1(out.rendererMB), gpuMB: r1(out.gpuMB) };
+};
 console.log(`perf: ${DIST} at ${ORIGIN}${PATH}, drawn by ${gpu}, frames ${CAPPED ? "capped" : "uncapped"}`);
 
 /** One visit: a fresh context and page, measured as the top says. */
@@ -338,6 +350,7 @@ async function visit(device) {
   await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
   const heap = await cdp.send("Runtime.getHeapUsage").catch(() => null);
   const m = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
+  const proc = await processes();
   const soak = [];
   if (SOAK) {
     for (let minute = 1; minute <= SOAK; minute++) {
@@ -348,7 +361,7 @@ async function visit(device) {
       await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
       const h = await cdp.send("Runtime.getHeapUsage").catch(() => null);
       const mm = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
-      soak.push({ minute, load: load(), p50: r1(quant(w.frames, 0.5)), p95: r1(quant(w.frames, 0.95)), workP50: r1(quant(w.work, 0.5)), longTasks: w.long, heapMB: r1((h?.usedSize ?? 0) / 1e6), nodes: mm.Nodes, listeners: mm.JSEventListeners, tex: w.live.tex, texMB: r1(w.live.texBytes / 1e6), buffers: w.live.buf, programs: w.live.prog, texMade: w.made.tex, sockets: relays.opened - sock0, reqs: relays.reqs - req0, requests: net.requests - rq0 });
+      soak.push({ minute, load: load(), ...(await processes()), p50: r1(quant(w.frames, 0.5)), p95: r1(quant(w.frames, 0.95)), workP50: r1(quant(w.work, 0.5)), longTasks: w.long, heapMB: r1((h?.usedSize ?? 0) / 1e6), nodes: mm.Nodes, listeners: mm.JSEventListeners, tex: w.live.tex, texMB: r1(w.live.texBytes / 1e6), buffers: w.live.buf, programs: w.live.prog, texMade: w.made.tex, sockets: relays.opened - sock0, reqs: relays.reqs - req0, requests: net.requests - rq0 });
       console.log(`  soak ${device} minute ${minute}: ${JSON.stringify(soak.at(-1))}`);
     }
   }
@@ -396,7 +409,7 @@ async function visit(device) {
     loaf: win.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 5),
     // Chrome's own: milliseconds of each second the main thread spent.
     mainThreadMsPerS: { task: busy("TaskDuration"), script: busy("ScriptDuration"), layout: busy("LayoutDuration"), style: busy("RecalcStyleDuration") },
-    memory: { heapMB: r1((heap?.usedSize ?? 0) / 1e6), nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents, frames: m.Frames },
+    memory: { ...proc, heapMB: r1((heap?.usedSize ?? 0) / 1e6), nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents, frames: m.Frames },
     relays: { opened: relays.opened, open: relays.live.size, reqs: relays.reqs, closes: relays.closes, events: relays.events, subsOpen: relays.subs.size, byKind: relays.byKind },
     soak,
     profile: top,
@@ -431,7 +444,7 @@ try {
       const r = await visit(device);
       r.run = run;
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)}), frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)}), frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
@@ -451,7 +464,7 @@ results.summary = Object.fromEntries(DEVICES.map((d) => {
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
     uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),
     longTasks: of((r) => r.longTasks.n), mainMsPerS: of((r) => r.mainThreadMsPerS.task), scriptMsPerS: of((r) => r.mainThreadMsPerS.script),
-    heapMB: of((r) => r.memory.heapMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
+    heapMB: of((r) => r.memory.heapMB), rendererMB: of((r) => r.memory.rendererMB), gpuMB: of((r) => r.memory.gpuMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
     sockets: of((r) => r.relays.opened), reqs: of((r) => r.relays.reqs), subsOpen: of((r) => r.relays.subsOpen),
     machineLoad: of((r) => r.load), errors: rs.reduce((a, r) => a + r.errors.length, 0),
   }];
