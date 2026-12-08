@@ -20,7 +20,9 @@ One new tag on the world's announcement (kind `37300`, [NSWP-01](../../protocol/
 
 Left out, a world is `open`, as every world is today. The announcement is the place for it because every feed,
 search and shelf already reads announcements, and none asks a world's site anything before showing it ("Looking is
-private", [NSWP-08](../../protocol/08-lists.md)). A maker changes it by announcing again, like any other tag.
+private", [NSWP-08](../../protocol/08-lists.md)). A maker changes it by announcing again, like any other tag. A word a
+reader doesn't know is read as `doors`, with a warning: it keeps the maker's narrower wish, and a value added later
+fails safe in a reader that came before it (the orchestrator, 2026-12-08).
 
 ## What a compliant client does with a `doors` world
 
