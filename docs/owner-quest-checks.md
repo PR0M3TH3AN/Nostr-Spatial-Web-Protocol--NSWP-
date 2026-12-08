@@ -38,6 +38,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
+- **55. Does the Cathedral hold in your Quest?** (three minutes; live now): it is the heaviest of our worlds, and
+  only a real headset can say whether its browser keeps the tab.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
   now sings within seconds.
 - **31. Other people are the Docent in the Foundry**: live since kit 0.116.0 (PRs 947 and 948, the Foundry
@@ -1080,3 +1082,14 @@ next release.
 - Try once more with the Quest's Wi-Fi turned off for a few seconds just after typing the code, then on again. Say
   whether it still ended signed in.
 
+## 55. Does the Cathedral hold in your Quest? (three minutes; live now, kit 0.139.0)
+
+The performance work measured the live Cathedral holding about 1.2 GB of memory while the Doxology plays, the most of
+any of our worlds (the Grove holds about 0.6 GB). Nothing here can say whether a Quest's browser keeps a tab that big.
+Your answer sets how far the next Cathedral, with the carols, may go.
+
+1. In your Quest, open https://cathedral.bitblocks.network/ and wait until the choir sings the Doxology.
+2. Enter VR and stay about two minutes, looking round and walking a little.
+
+- Say: whether the page ever reloaded by itself, went black or closed.
+- Say: whether it stuttered, and when (while the singers' parts were still arriving, or all the time).
