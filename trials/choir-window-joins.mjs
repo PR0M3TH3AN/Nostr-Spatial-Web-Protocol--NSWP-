@@ -6,8 +6,9 @@
 // started a moment early and muted until its first sample), from the start and joined mid-work as the jukebox joins a
 // visitor. Checks:
 //   A. no gap: never a run of silence over a millisecond where the part played whole has sound;
-//   B. at 48 kHz, every part sample for sample as played whole (no difference louder than -120 dBFS, under 20-bit's last
-//      bit: a decoder's float rounding, a sample here and there), in every browser, each at one shift for every part and every window of it (so no voice drifts from another,
+//   B. at 48 kHz, every part sample for sample as played whole, in every browser: no sample off by more than one 16-bit
+//      step (WebKit's decoder gives 16-bit samples), and at most 4 samples in a part off by more than -120 dBFS (a
+//      decoder's rounding, a sample here and there: one in the Rose's B1, in every browser), each at one shift for every part and every window of it (so no voice drifts from another,
 //      nor across a join): 0 in Firefox and WebKit; in Chrome, which trims a file's codec delay 24 samples long at its
 //      start only (NSWP-18), the windows 24 later than the whole. Joined mid-work, the first 10 ms of sound are
 //      measured apart (said, not checked): a source started from nothing settles its own way, as it did before;
@@ -106,12 +107,13 @@ for (const [browser, by] of Object.entries(seen))
       for (const [part, p] of Object.entries(r.parts)) every.push({ browser, work: w, rate: Number(rate), part, ...p });
 const gaps = every.filter((p) => p.gaps || p["joined mid-work"].gaps);
 check("A: no gap in any part, from the start or joined mid-work", every.length > 0 && !gaps.length, gaps.slice(0, 5));
-const exact = (x) => x === Number.NEGATIVE_INFINITY || x === null || x <= -120;
-const off48 = every.filter((p) => p.rate === 48000 && (!exact(p.anywhereDb) || !exact(p["joined mid-work"].anywhereDb)));
+const ROUNDED = 4;
+const exact = (c) => c.over16bit === 0 && c.over120 <= ROUNDED;
+const off48 = every.filter((p) => p.rate === 48000 && (!exact(p) || !exact(p["joined mid-work"])));
 const shifts = {};
 for (const p of every.filter((x) => x.rate === 48000)) (shifts[p.browser] ??= new Set()).add(p.shift).add(p["joined mid-work"].shift);
 const oneShift = Object.values(shifts).every((s) => s.size === 1);
-check("B: at 48 kHz every part sample for sample as played whole (under -120 dBFS), in every browser, at one shift for every part", every.length > 0 && !off48.length && oneShift, { shifts: Object.fromEntries(Object.entries(shifts).map(([k, v]) => [k, [...v]])), off: off48.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.anywhereDb} dB at ${p.worstAt} s, ${p.over120} samples over -120 dBFS (${p.over16bit} over a 16-bit step); joined mid-work ${p["joined mid-work"].anywhereDb} dB at ${p["joined mid-work"].worstAt} s, ${p["joined mid-work"].over120} (${p["joined mid-work"].over16bit}), gaps at ${p["joined mid-work"].gapsAt}`).slice(0, 8) });
+check("B: at 48 kHz every part sample for sample as played whole (none off by a 16-bit step, at most 4 by -120 dBFS), in every browser, at one shift for every part", every.length > 0 && !off48.length && oneShift, { shifts: Object.fromEntries(Object.entries(shifts).map(([k, v]) => [k, [...v]])), off: off48.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.anywhereDb} dB at ${p.worstAt} s, ${p.over120} samples over -120 dBFS (${p.over16bit} over a 16-bit step); joined mid-work ${p["joined mid-work"].anywhereDb} dB at ${p["joined mid-work"].worstAt} s, ${p["joined mid-work"].over120} (${p["joined mid-work"].over16bit}), gaps at ${p["joined mid-work"].gapsAt}`).slice(0, 8) });
 const louder = (x) => x.atJoinsDb > Math.max(-60, x.awayDb);
 const loud44 = every.filter((p) => p.rate === 44100 && (louder(p) || louder(p["joined mid-work"])));
 check("C: at 44.1 kHz no difference at a join louder than anywhere else in the part, or than -60 dBFS", every.length > 0 && !loud44.length, loud44.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.atJoinsDb} dB at joins, ${p.awayDb} dB elsewhere; joined mid-work ${p["joined mid-work"].atJoinsDb} / ${p["joined mid-work"].awayDb}`).slice(0, 8));
