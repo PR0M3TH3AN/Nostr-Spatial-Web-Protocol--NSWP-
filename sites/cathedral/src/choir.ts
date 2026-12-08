@@ -1,16 +1,17 @@
 /**
  * The Cathedral's choir (docs/plans/worlds-cathedral.md, "Where the choir stands"; nswp-sdk/music, NSWP-18): twelve of
- * the kit's Docents on the hall's first two risers, singing the hall's programme through the kit's jukebox
+ * the kit's Docents on the hall's second and third risers, singing the hall's programme through the kit's jukebox
  * (protocol/18-performances.md, "A jukebox"). Anyone in the room may ask for what plays next, from the menu's "Ask for
  * the next piece"; with nobody asking, it plays the work played longest ago. Whoever has been in the room longest
  * chooses, and says when each work begins, so everyone in the hall hears the same bar; alone, or with no room, the
  * visitor is their own host and it plays as before.
  *
  * Each singer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
- * make`), the nearest singers' first, so the music engine isn't loaded at all; until a part comes, its singer sings with
- * the kit's stand-in voice. Where the hall served none, they are made on this device (makeSingerParts, the archive's
- * engine from the hall's own `music/kit/`). Either way a part is kept in this browser, so a second visit begins with
- * every voice its own.
+ * make`, pinned in pieces so it plays from its opening while the rest comes), the nearest singers' first, so the music
+ * engine isn't loaded at all; until a part comes, its singer sings with the kit's stand-in voice. Where the hall served
+ * none, they are made on this device (makeSingerParts, the archive's engine from the hall's own `music/kit/`). Either
+ * way a part is kept in this browser, so a second visit begins with every voice its own. The choir alone for now: a
+ * work's organ waits, off the stage, until the kit makes it heard beside the choir.
  *
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
@@ -24,8 +25,8 @@ import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type Jukebo
  * the owner chose. With nobody asking, the jukebox plays the work played longest ago, so a hall nobody has asked of
  * goes through them in this order. Each work's `shownAs` is what the board and the menu's tab call it for visitors,
  * where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH (source-transcription draft)"); its files are
- * as the archive pinned them. Lo, How a Rose E'er Blooming and the Messiah's choruses Nos. 4 and 7, chosen with these,
- * come in once the kit reads their files.
+ * as the archive pinned them. Lo, How a Rose E'er Blooming and the Messiah's choruses Nos. 4 and 7 (after them, before
+ * the Doxology) come in once the kit makes their parts; the Messiah's solos wait on the owner's word.
  */
 export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
   { work: "christmas-o-come-o-come-emmanuel", shownAs: "O Come, O Come, Emmanuel" },
@@ -40,9 +41,9 @@ const REST = 25;
 
 /**
  * The hall's stage in the stage's own frame (+z toward the audience, 0 at the middle of the front edge, which stands at
- * the first riser's front, z = -24.35 in the hall). The twelve gold marks: sopranos and altos on the first riser,
- * sopranos to the audience's left; tenors and basses on the second, standing between them. The hall's own echo and reach (agreed with the agents
- * session, D234): five seconds, a third heard, a voice carrying 80 m.
+ * the first riser's front, z = -24.35 in the hall). The twelve gold marks: sopranos and altos on the second riser,
+ * sopranos to the audience's left; tenors and basses on the third, standing between them. The hall's own echo and
+ * reach (agreed with the agents session, D234): five seconds, a third heard, a voice carrying 80 m.
  */
 export const CATHEDRAL_STAGE: StageLayout = {
   parts: {
@@ -52,11 +53,12 @@ export const CATHEDRAL_STAGE: StageLayout = {
     T: { row: 1, from: -3.52, to: -0.44 },
     B: { row: 1, from: 0.44, to: 3.52 },
   },
-  // Set so each singer's feet are on its mark (z -24.9 and -26.0 in the hall): the kit stands a Docent 0.23 m behind
-  // its row's line.
+  // On the second and third risers, one up from the first, so the seated band before them hides no one in the front row
+  // from the back pews (trials/front-row.mjs; the orchestrator, after NSWP 1297). Set so each singer's feet are on its
+  // mark (z -26.0 and -27.1 in the hall): the kit stands a Docent 0.23 m behind its row's line.
   rows: [
-    { back: 0.32, up: 0.3 },
     { back: 1.42, up: 0.6 },
+    { back: 2.52, up: 0.9 },
   ],
   conductor: { x: 0, z: 6.95 },
   audience: { x: 0, z: 30, depth: 22 },
@@ -83,8 +85,8 @@ async function theWork(work: string): Promise<Performance | null> {
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
     if (!read.ok) return null;
-    // The choir alone for now: a work's organ, strings and oboes stay silent, and off the stage, until the kit's
-    // instrument players come. Each singer's own part is unchanged.
+    // The choir alone for now: a work's organ stays silent, and off the stage, until the kit makes it heard beside the
+    // choir (as made, 36 dB under it) and fetches it without holding up the singers. Each singer's part is unchanged.
     return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument") };
   } catch {
     return null;
@@ -237,6 +239,9 @@ export async function openChoir(kit: {
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
         ready: choir.partsReady,
         total: choir.partsTotal,
+        // Of those, the singers' and the players' (the organ, the strings): each with its own part, of how many.
+        singers: { ready: choir.performers.filter((s) => s.kind === "singer" && s.made).length, total: choir.performers.filter((s) => s.kind === "singer" && !s.waits).length },
+        players: { ready: choir.performers.filter((s) => s.kind === "player" && s.made).length, total: choir.performers.filter((s) => s.kind === "player" && !s.waits).length },
         made,
         served: progress?.fromWorld ?? 0,
         // Of each work, how many parts came served made.

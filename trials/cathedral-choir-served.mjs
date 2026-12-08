@@ -9,8 +9,10 @@
 // in is written down: one of each section first.
 //
 // Each visitor's link: every file the page asks of the hall comes after the link's latency, behind the bytes already
-// on their way, at the link's speed. LINKS=<way>:<Mbit/s>:<ms>,… (left out: desk:50:20 and phone:9:150, a phone on
-// 4G; LINKS=phone:1.6:150 is Lighthouse's slow phone, to measure). FIRST=<work> names the work heard first.
+// on their way, at the link's speed, handed over whole: a part pinned in pieces can't play early here, so its times
+// are each file whole (trials/cathedral-choir-slow-link.mjs streams, for the first chord as it really comes).
+// LINKS=<way>:<Mbit/s>:<ms>,… (left out: desk:50:20 and phone:9:150, a phone on 4G; LINKS=phone:1.6:150 is
+// Lighthouse's slow phone, to measure). FIRST=<work> names the work heard first.
 //
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
 //
@@ -87,16 +89,16 @@ try {
     else await page.mouse.click(300, 470);
     // The first whole chord: a part of every section its own (sopranos, altos, tenors, basses: the first four of the
     // twelve come one of each section, nearest first); then all twelve.
-    const chord = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 4 ? window.__nswpTest.state.choir : null)), 120000);
+    const chord = await until(() => ev(() => (window.__nswpTest.state.choir?.singers?.ready >= 4 ? window.__nswpTest.state.choir : null)), 120000);
     const chordS = Math.round((Date.now() - pressed) / 100) / 10;
     const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c && c.total && c.ready === c.total ? c : null; }), 240000);
     const allS = Math.round((Date.now() - pressed) / 100) / 10;
     // How many came served is noted once each part's fetch is counted, a moment after its voice is in use: wait for it.
-    const choir = (await until(() => ev((w) => { const c = window.__nswpTest.state.choir; return c?.servedOf?.[w] === c?.total ? c : null; }, WORK), 10000)) ?? (await ev(() => window.__nswpTest.state.choir));
+    const choir = (await until(() => ev((w) => { const c = window.__nswpTest.state.choir; return c?.servedOf?.[w] === c?.singers?.total ? c : null; }, WORK), 10000)) ?? (await ev(() => window.__nswpTest.state.choir));
     const partBytes = Object.values(JSON.parse(readFileSync(join(DIST, "music", WORK, "parts.json"), "utf8")).parts ?? {}).map((p) => p.bytes).filter(Number.isFinite);
-    results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, firstChordAfterPressS: chord ? chordS : null, allTwelveAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, servedOf: choir?.servedOf };
+    results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, firstChordAfterPressS: chord ? chordS : null, everyPartAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, singers: choir?.singers, players: choir?.players, servedOf: choir?.servedOf };
     check(`${at}: the work heard first is ${WORK}`, choir?.work === WORK, choir);
-    check(`${at}: every singer's own part, twelve of twelve`, !!all && all.total === 12 && all.ready === 12, choir);
+    check(`${at}: every singer's own part, twelve of twelve, and no player on the stage (the choir alone)`, !!all && all.singers.total === 12 && all.singers.ready === 12 && all.players.total === 0, choir);
     check(`${at}: all twelve came from the hall, made`, choir?.servedOf?.[WORK] === 12, choir);
     check(`${at}: the first whole chord (a part of every section) after the press: under 20 s`, !!chord && chordS < 20, { chordS, choir });
     // The music engine never loaded: nothing under music/kit/ asked for.
@@ -104,7 +106,7 @@ try {
     const parts = asked.filter((a) => a.path.startsWith(`/music/${WORK}/parts/`)).map((a) => a.path.slice(`/music/${WORK}/parts/`.length));
     results[`${at}: parts fetched, in order`] = parts;
     check(`${at}: the music engine is never loaded: nothing under music/kit/ asked for`, engine.length === 0, engine.map((a) => a.path));
-    check(`${at}: twelve parts fetched from the hall`, new Set(parts).size === 12, parts);
+    check(`${at}: twelve parts fetched from the hall, the singers'`, new Set(parts).size === 12, parts);
     check(`${at}: no page errors, and no shader or WebGL line`, errors.length === 0, errors);
     await ctx.close();
   }
