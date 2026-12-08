@@ -509,6 +509,15 @@ scene.add(hall.group);
   and ports are asked too, as your worlds are served there. The same rule
   holds for a hall door's "Check this site" and a home frame's picture.
   `loadPicture` takes the same names, and still follows redirects.
+- **A hall that gathers worlds says so** (`through`: `"search"`, `"feed"`,
+  `"ranked"`, `"starter"`, `"shop"`, or `{ list: <its signer> }`), and then
+  stands no door to a world whose own announcement (the door's
+  `announcement`) says it is found only through doors (protocol/01-worlds.md,
+  "Found only through doors"; `hallMayShow`). Left out, it is a hall of your
+  own doors, or of the visitor's Saved Doors or history, and shows every door
+  you hand it, save one that came only through a list another key signed
+  (its `listedBy`). Core's `gathered(things, through, worldOf)` is the same
+  rule for a feeder that filters before it hands doors over.
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
   for now". Those words are the kit's. Yours are a door's `label` and `why`,
@@ -1945,7 +1954,24 @@ close. Say it in world.json, and the kit hears the place through it:
   part whole (`Choir.useSamples`, for samples of a world's own).
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
-  later (a fetch still on its way). Parts made before
+  later (a fetch still on its way). To stop the fetching itself, give
+  `makeSingerParts` a fourth argument `{ signal }` (an
+  `AbortController`'s) and abort it when the choir is let go: a fetch on
+  its way is aborted, nothing more is fetched, read back, made or handed
+  on, and the call rejects with the signal's reason.
+  `choir.perform(work)` changes works in place, for a programme sung by
+  one choir: its figures stay where they stand, and each takes the new
+  work's notes, words and dynamics by its part and its place in it (a
+  part's first singer the first singer's); one with nothing in the new
+  work waits through it. It stops and lets every part go first
+  (`forget`): hand it the new work's parts and `start` it, as for the
+  first. Build the choir with every work's cast (`o.waiting`, the rest of
+  a programme's parts): a part it has no place for (more singers in a
+  part than it has, another instrument in a player's place) is refused by
+  its name, and nothing is changed. A choir hidden (its `group.visible`
+  false, or anything it stands in) is posed by nothing and three.js walks
+  none of its figures' bones, at no cost a frame; seen again, each takes
+  up where the music is, which went on being heard. Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
   when `nswp music check` says the work or the engine changed. With a
   band, `makeParts` fetches the players' parts once the singers' first

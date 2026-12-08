@@ -94,7 +94,10 @@ The orchestrator asked: "I need to know whether today's live site is already too
   - The hall has 4,697 objects, 432 skinned meshes and 2,736 bones, 2,052 of them in hidden choirs.
   - three.js works out every object's place each frame, hidden ones too. That is 38% of the desk's script time and
     33% of the phone's (CPU profile).
-  - Leaving a hidden choir's places alone while it is hidden is tried in `trials/perf-try/`.
+  - Leaving a hidden choir's places alone while it is hidden is tried in `trials/perf-try/`. The kit's choir does it
+    itself since the builder's branch `choir-perform` (2026-12-08): hidden, it is posed by nothing and three.js walks
+    none of its bones (`matrixWorldAutoUpdate` alone stops only the group's own). The Cathedral already takes its
+    hidden choirs out of the scene, so its frame numbers don't move with it.
 - **Run again:**
 
       npm run trial -- trials/perf.mjs --live=https://cathedral.bitblocks.network --press-nothing --devices=desk,phone,headset --runs=3 --seconds=8

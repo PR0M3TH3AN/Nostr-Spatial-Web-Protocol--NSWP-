@@ -132,7 +132,9 @@ its furthest seats, and its keys' console clear of the lines from its side seats
 middle, not 5.8.
 
 Every performer a world has on a stage stays on it for every work, waiting quietly when it has nothing in the one
-being performed. Nobody appears or disappears between works.
+being performed. Nobody appears or disappears between works. The kit's choir does this in place
+(`Choir.perform(work)`): built with every work's cast, its figures stay on their marks from one work to the next, each
+taking the new work's notes, words and dynamics by its part and place, or waiting.
 
 ## An instrument
 

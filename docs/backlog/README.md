@@ -34,7 +34,8 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 2. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
    1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
    live. The performance session is profiling it.
-3. `worlds-found-only-through-doors`: built by the NSWP builder; its PR comes now that 1327 is merged.
+3. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
+   then BitPortal, BitFeed and BitRoad take their parts.
 4. `door-title-and-world-details`: every door alike first (BitPortal, after the feed fix); the door title and the
    world's details after the kit release (the NSWP builder).
 5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
@@ -298,3 +299,8 @@ urgent (a live fault), it goes first.
 | [search-cyberspace-from-the-browser](search-cyberspace-from-the-browser.md) | BitBrowser's home page search lands in Cyberspace with what was typed already searched: Cyberspace reads `#q=` | BitBrowser (built); BitPortal | asked (BitPortal's half) |
 | [share-with-every-site-by-choice](share-with-every-site-by-choice.md) | A visitor can choose, in their browser, to carry what they bring to every site, not only spatial web sites; NSWP-03 says a client may offer it | BitBrowser (built); NSWP builder (spec note) | asked (the spec's half) |
 | [operator-lists-panel](operator-lists-panel.md) | The owner keeps his allowed and blocked lists from inside the portal, in VR and on a flat screen, each change confirmed by BitLogin | BitGate; BitLogin; BitPortal | designed; on hold for his word (the command is built) |
+| [docent-in-every-agent-trial](docent-in-every-agent-trial.md) | Every agents' browser trial draws its agents as Docents, as the playground does | nswp-agents | partly done (three flat views left) |
+| [a-visitors-own-llm-speaks-for-cast](a-visitors-own-llm-speaks-for-cast.md) | A visitor's own LLM writes a cast member's or companion's lines, unless they choose the voice service | nswp-agents; kit | built in a trial copy only |
+| [vault-in-a-headset](vault-in-a-headset.md) | The visitor jumps or vaults over low cover in a headset too | nswp-agents; kit | done at a desk; asked in a headset |
+| [default-voice](default-voice.md) | The agents' default voice: the Chimera voice stays; a Microsoft voice (2026-11-23) not built unless he says | nswp-agents | decided |
+| [bitroad-september-decisions](bitroad-september-decisions.md) | The owner's September decisions on the first paid release (buyer confirms receipt, human-handled refunds first, a 1,000-sat test allowance, the test fee receiver, an isolated test runner), found in BitRoad's uncommitted work | BitRoad; BitUnlock | recorded; waits on BitUnlock's staging migrations |

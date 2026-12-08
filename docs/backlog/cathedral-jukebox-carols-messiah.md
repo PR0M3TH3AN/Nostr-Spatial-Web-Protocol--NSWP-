@@ -52,7 +52,10 @@
   1.2 GB) is measured against: in a scratch merge of the two, that worst case held 842 MB at a desk, 846 MB on a phone and
   878 MB in a headset (the Doxology alone: 1,204 and 1,236 MB). Between works the hall holds the stage's choir, the host's
   pick (in a room it leaves the board's next for its 1.5 s lead before it begins) and the next: never more than three. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
-  AbortSignal for `makeSingerParts`.
+  AbortSignal for `makeSingerParts`. `forget` came with NSWP 1327, the AbortSignal with NSWP 1342
+  (`makeSingerParts(from, choir, onProgress, { signal })`), and `perform` is the builder's branch `choir-perform`
+  (2026-12-08): with it the hall can keep one choir, built with every work's cast, and change its work in place.
+  Using it here is the worlds session's.
 - **The rest, in order (the orchestrator, 2026-12-08):** the Rose, then Messiah Nos. 4 and 7, then the carols' organ,
   then the Messiah's band, one PR at a time from main, each measured against NSWP 1327's 896 MB and merged in that
   order once the kit release is cut, so the release ships what was measured.

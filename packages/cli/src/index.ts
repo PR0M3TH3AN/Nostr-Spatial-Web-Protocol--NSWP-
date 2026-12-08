@@ -45,6 +45,8 @@ import {
   readGlb,
   buildListEvent,
   buildWorldEvent,
+  discoveryOf,
+  gathered,
   checkDestination,
   coordinate,
   CURATION_SET_KIND,
@@ -213,13 +215,15 @@ async function check(url: string): Promise<number> {
     if (v?.verified) anyVerified = true;
     out(`  ${v?.verified ? OK : WARN} ${bold(w.value.title)} ${dim(`by ${e.pubkey.slice(0, 12)}…  d=${w.value.d}`)}`);
     out(`      ${v?.verified ? green("verified for this origin") : yellow("listed, not verified")}`);
+    // Where it may be found, as its maker says (protocol/01-worlds.md, "Found only through doors").
+    out(`      ${discoveryOf(w.value) === "doors" ? "found only through doors: left out of search, feeds and other people's lists (the maker's wish, not secrecy)" : "found everywhere"}`);
     if (v && !v.verified) for (const c of v.checks.filter((x) => !x.ok)) out(`      ${BAD} ${c.message}`);
     printIssues([], w.warnings, "      ");
     const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 2) });
     out(dim(`      ${naddr}`));
     const airlock = m.manifest?.worlds[w.value.d]?.airlock;
     if (v?.verified && airlock && !seeDoor) seeDoor = `${airlock}#to=${naddr}`;
-    found.push({ id: e.id, pubkey: e.pubkey, d: w.value.d, valid: true, verified: v?.verified ?? false, checks: v?.checks ?? [] });
+    found.push({ id: e.id, pubkey: e.pubkey, d: w.value.d, valid: true, verified: v?.verified ?? false, discovery: discoveryOf(w.value), checks: v?.checks ?? [] });
   }
   report.announcements = found;
   report.verified = anyVerified;
@@ -643,6 +647,12 @@ function signWorld(inputPath: string): number {
     console.log(`${OK} Signed ${input.d} → ${outPath}`);
   } else process.stdout.write(text);
   printIssues([], r.warnings);
+  // Found only through doors (protocol/01-worlds.md): said back, with what it is and isn't. On stderr where the event went to stdout.
+  if (discoveryOf(r.value) === "doors") {
+    const say = outPath ? console.log : console.error;
+    say(`${OK} ${input.d} is found only through doors: left out of search, feeds, ranked halls, starter sets, shops and lists by other keys; shown through a door that names it, lists by your own key, a visitor's Saved Doors and history, and its exact address.`);
+    say(dim(`    It is your wish, which compliant clients keep, not secrecy: the announcement is public on relays. A world closed to people is by invitation ("byInvitation").`));
+  }
   return 0;
 }
 
@@ -769,7 +779,10 @@ async function worlds(): Promise<number> {
   }
   const res = await queryRelays(relays, { kinds: [WORLD_KIND], limit: 500 }, 6000);
   const rows: Record<string, unknown>[] = [];
-  const events = latestAddressable(res.events).sort((a, b) => b.created_at - a.created_at);
+  const all = latestAddressable(res.events).sort((a, b) => b.created_at - a.created_at);
+  // Worlds found only through doors are gathered by no one else's list (protocol/08-lists.md): left out, and counted.
+  const events = gathered(all, "feed");
+  const doorsOnly = all.length - events.length;
   for (const e of events) {
     const w = parseWorldEvent(e);
     if (!w.ok || !w.value.coordinate || skip.has(w.value.coordinate) || w.value.status === "retired") continue;
@@ -786,8 +799,11 @@ async function worlds(): Promise<number> {
       console.log(dim(`    ${new Date(e.created_at * 1000).toISOString().slice(0, 10)}  ${verified === null ? "" : verified ? "verified  " : "not verified  "}${w.value.coordinate}`));
     }
   }
-  if (json) console.log(JSON.stringify({ relays: res.relays, worlds: rows }, null, 2));
-  else console.log(`\n${rows.length} world${rows.length === 1 ? "" : "s"}${notOn ? " not on that list" : ""}. ${has("verify") ? "" : dim("Add --verify to check each site vouches for its announcement.")}`);
+  if (json) console.log(JSON.stringify({ relays: res.relays, worlds: rows, foundOnlyThroughDoors: doorsOnly }, null, 2));
+  else {
+    console.log(`\n${rows.length} world${rows.length === 1 ? "" : "s"}${notOn ? " not on that list" : ""}. ${has("verify") ? "" : dim("Add --verify to check each site vouches for its announcement.")}`);
+    if (doorsOnly) console.log(dim(`${doorsOnly} more ${doorsOnly === 1 ? "is" : "are"} found only through doors, so left out: ${doorsOnly === 1 ? "its maker asks" : "their makers ask"} not to be listed by anyone else.`));
+  }
   return 0;
 }
 

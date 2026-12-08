@@ -107,6 +107,15 @@ export function cleanItemsRule(rule: unknown): ItemsRule {
   return typeof rule === "string" && (ITEM_RULES as readonly string[]).includes(rule) ? (rule as ItemsRule) : "none";
 }
 
+/**
+ * Where a world may be found, as its maker says (protocol/01-worlds.md, "Found only through doors"): `open`, found
+ * everywhere, as every world is that says nothing; `doors`, found only through doors, lists by its own key, a
+ * visitor's own Saved Doors and history, and its exact address. The maker's wish, which a compliant client keeps;
+ * not secrecy (discovery.ts).
+ */
+export const WORLD_DISCOVERY = ["open", "doors"] as const;
+export type Discovery = (typeof WORLD_DISCOVERY)[number];
+
 export const CATEGORIES = ["game", "experience", "social", "app", "site"] as const;
 export type Category = (typeof CATEGORIES)[number];
 const CATEGORY_WORDS: Record<Category, string> = { game: "A game", experience: "An experience", social: "A place to meet", app: "An app", site: "A site" };

@@ -16,6 +16,8 @@ import { CURATION_SET_KIND, LIMITS, WORLD_KIND } from "./constants.js";
 import { getTags, getTagValue, hasEventShape, isHex64, nowSeconds, verifyEvent, type EventTemplate, type NostrEvent } from "./event.js";
 import { coordinate, parseCoordinate } from "./nip19.js";
 import { Collector, type Result } from "./result.js";
+import { gathered } from "./discovery.js";
+import type { World } from "./world.js";
 
 /**
  * Ceilings a reader enforces whatever a list claims. `ahead`: how far ahead of the reader's clock a copy may be
@@ -162,4 +164,17 @@ export function resolveList(events: readonly unknown[], q: { coordinate: string;
   // The newest copy that can't be read leaves no list: an older one never stands in for it.
   const r = newest ? parseListEvent(newest, { requireSigned: true }) : null;
   return r?.ok ? { list: r.value, id: newest!.id, futureDated } : { list: null, id: null, futureDated };
+}
+
+/**
+ * A list's worlds as a reader shows them: of the worlds it has read (each from its own announcement), those the list
+ * names, in the curator's order, each once. A world found only through doors (protocol/01-worlds.md) is left out
+ * unless the list is signed by that world's own key: a campaign may publish its own map of chapters, and nobody else
+ * gathers them (`gathered`, discovery.ts). A world the list names and the reader hasn't read is not there to show.
+ */
+export function listedWorlds<W extends Pick<World, "coordinate" | "discovery" | "pubkey">>(list: Pick<WorldList, "worlds" | "pubkey">, worlds: readonly W[]): W[] {
+  const byCoordinate = new Map<string, W>();
+  for (const w of worlds) if (w.coordinate && !byCoordinate.has(w.coordinate)) byCoordinate.set(w.coordinate, w);
+  const named = list.worlds.map((c) => byCoordinate.get(c)).filter((w): w is W => w !== undefined);
+  return gathered(named, { list: list.pubkey ?? "" });
 }

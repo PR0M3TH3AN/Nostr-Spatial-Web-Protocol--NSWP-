@@ -23,10 +23,11 @@ import { heldFromKept, holdMade, SamplesPart, type HeldPart, type PartTaker } fr
  * A part made on this device, handed to a player: at once as made (heard as soon as it is), then held small in its place
  * (`holdMade`: Opus where this browser encodes it, else 16-bit at its own rate), and what to keep of it returned.
  */
-async function handMade(to: PartTaker, id: string, samples: Float32Array, rate: number): Promise<Kept> {
+async function handMade(to: PartTaker, id: string, samples: Float32Array, rate: number, signal?: AbortSignal): Promise<Kept> {
   to.usePart(id, new SamplesPart(samples, rate));
   const { held, kept } = await holdMade(samples, rate);
-  to.usePart(id, held);
+  // Aborted while it was being made small: not handed on again.
+  if (!signal?.aborted) to.usePart(id, held);
   return kept;
 }
 
@@ -88,14 +89,21 @@ interface Library {
  * when all are ready. Where the world serves every part made, the music engine isn't loaded at all. Throws if a part
  * has to be made here and the library cannot be had, or a singer fails to be made. `o.onOpenings`: called once, when
  * the first round of served parts has each handed on its opening (or failed), or at once where none are fetched
- * (`fetchServedParts`). `o.beforeMaking`: awaited before any singer is made on this device.
+ * (`fetchServedParts`). `o.beforeMaking`: awaited before any singer is made on this device. `o.signal`: once
+ * aborted (a choir let go, a visitor gone), nothing more is fetched (a fetch on its way is aborted with it), read back,
+ * begun or decoded, no part is handed on, the singers being made are stopped, and it rejects with the signal's reason.
  */
 export async function makeSingerParts(
   from: MakeFrom,
   onPart: PartTaker | OnPartSamples,
   onProgress: (p: MakeProgress) => void = () => {},
-  o: { onOpenings?: () => void; beforeMaking?: () => Promise<void> } = {},
+  o: { onOpenings?: () => void; beforeMaking?: () => Promise<void>; signal?: AbortSignal } = {},
 ): Promise<void> {
+  const signal = o.signal;
+  const halt = () => {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+  };
+  halt();
   const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const tell = () => onProgress({ ...state });
   // The parts the world serves made, first: each as it comes, in place of its stand-in.
@@ -104,14 +112,17 @@ export async function makeSingerParts(
     kind: "singer",
     ...(o.onOpenings ? { onOpenings: o.onOpenings } : {}),
     ...(from.distance ? { distance: from.distance } : {}),
+    ...(signal ? { signal } : {}),
     onEach: (r) => {
       Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
       tell();
     },
   });
+  halt();
   const got = served?.got ?? new Set<string>();
   if (served?.listed && served.total > 0 && !served.failed.length && got.size === served.total) return;
   await o.beforeMaking?.();
+  halt();
 
   const base = from.library.replace(/[^/]*$/, "");
   const [lib, core, pool, store] = await Promise.all([
@@ -121,7 +132,9 @@ export async function makeSingerParts(
     import(/* @vite-ignore */ `${base}store.js`) as Promise<{ StemStore: { open(o: { memory: boolean }): Promise<unknown> } }>,
   ]);
   // The library's own store in memory only: it keeps nothing in this browser.
+  halt();
   const r = await lib.Renderer.open({ workBase: from.workBase, engineBase: from.engineBase, store: await store.StemStore.open({ memory: true }) });
+  halt();
   const ids = r.choirParts.map((p) => p.id);
   const ctx = r._ctx(undefined, ids);
   // One voice of each section first, so a whole chord is the choir's own soonest (the Worlds session: "a whole real
@@ -140,12 +153,14 @@ export async function makeSingerParts(
   const todo: typeof singers = [];
   for (const one of singers) {
     const kept = await recall(ctx.K.singer[one.s.id]);
+    halt();
     if (!kept) {
       todo.push(one);
       continue;
     }
     if (typeof onPart === "function") {
       const { samples, rate } = await expand(kept);
+      halt();
       onPart(one.s.id, samples, rate);
     } else onPart.usePart(one.s.id, heldFromKept(kept));
     Object.assign(state, { made: state.made + 1, fromKept: state.fromKept + 1, keptBytes: state.keptBytes + keptBytes(kept), codec: kept.codec });
@@ -155,10 +170,13 @@ export async function makeSingerParts(
   if (!todo.length) return;
 
   const mod = await r._chimeraModule();
+  halt();
   const workerPool = new pool.WorkerPool(Math.max(1, Math.min(WORKERS_MOST, threads - 1)));
   try {
     await inOrder(todo, budget, async ({ s, voice }) => {
+      halt();
       const inp = await r._input(s);
+      halt();
       const jsonText = core.applyOverrides(inp.text, inp.json, ctx.voice);
       const res = await workerPool.run("chimera", (wm) => {
         const msg: Record<string, unknown> = { jsonText, voice };
@@ -168,6 +186,7 @@ export async function makeSingerParts(
         }
         return { msg };
       });
+      halt();
       let kept: Kept;
       if (typeof onPart === "function") {
         onPart(s.id, res.samples, res.rate);
@@ -175,17 +194,18 @@ export async function makeSingerParts(
         tell();
         kept = await compress(res.samples, res.rate);
       } else {
-        const made = handMade(onPart, s.id, res.samples, res.rate);
+        const made = handMade(onPart, s.id, res.samples, res.rate, signal);
         state.made++;
         tell();
         kept = await made;
       }
+      halt();
       const ok = await keep(ctx.K.singer[s.id], kept);
       state.keptHere &&= ok;
       if (ok) state.keptBytes += keptBytes(kept);
       state.codec = kept.codec;
       tell();
-    });
+    }, signal);
   } finally {
     workerPool.cancel();
   }
@@ -301,13 +321,23 @@ export function sectionsFirst<P extends { singerList: readonly unknown[] }>(part
  * Runs `make` on each job, beginning them strictly in the list's order, never more at once than `budget()` says (asked
  * again as each ends, and every half second while one waits, so a budget that rises lets more begin, and one at 0
  * holds every job not yet begun). Resolves when all have ended; rejects with the first failure, beginning no more.
+ * `signal`: once aborted, it begins no more and rejects with its reason at once, even while every job waits on a budget
+ * of 0; a job begun is left to its own end (`make` says what aborting does to it).
  */
-export function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>): Promise<void> {
+export function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job: J) => Promise<void>, signal?: AbortSignal): Promise<void> {
   return new Promise((done, fail) => {
     let next = 0;
     let running = 0;
     let failed = false;
     let waiting: ReturnType<typeof setTimeout> | null = null;
+    const stop = () => {
+      if (failed) return;
+      failed = true;
+      if (waiting) clearTimeout(waiting);
+      fail(signal!.reason ?? new Error("aborted"));
+    };
+    if (signal?.aborted) return stop();
+    signal?.addEventListener("abort", stop, { once: true });
     const pump = () => {
       if (failed) return;
       while (next < jobs.length && running < budget()) {
@@ -319,14 +349,19 @@ export function inOrder<J>(jobs: readonly J[], budget: () => number, make: (job:
             pump();
           },
           (e: unknown) => {
+            if (failed) return;
             failed = true;
             if (waiting) clearTimeout(waiting);
+            signal?.removeEventListener("abort", stop);
             fail(e);
           },
         );
       }
       if (next >= jobs.length) {
-        if (!running) done();
+        if (!running) {
+          signal?.removeEventListener("abort", stop);
+          done();
+        }
         return;
       }
       if (!waiting) {

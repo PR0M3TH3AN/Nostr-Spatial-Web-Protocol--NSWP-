@@ -20,7 +20,9 @@ One new tag on the world's announcement (kind `37300`, [NSWP-01](../../protocol/
 
 Left out, a world is `open`, as every world is today. The announcement is the place for it because every feed,
 search and shelf already reads announcements, and none asks a world's site anything before showing it ("Looking is
-private", [NSWP-08](../../protocol/08-lists.md)). A maker changes it by announcing again, like any other tag.
+private", [NSWP-08](../../protocol/08-lists.md)). A maker changes it by announcing again, like any other tag. A word a
+reader doesn't know is read as `doors`, with a warning: it keeps the maker's narrower wish, and a value added later
+fails safe in a reader that came before it (the orchestrator, 2026-12-08).
 
 ## What a compliant client does with a `doors` world
 
@@ -65,6 +67,8 @@ line, so nobody mistakes it for a lock. A site that also wants other people's li
    `nswp check` to say which it is; the kit's halls and lists; the maker's docs, the template's README and RULES.md,
    and the bitportal-kit skills. Small, and it needs nothing else first: it is taken now, while the release waits on
    the Cathedral's memory, and rides that release if it is ready in time.
-2. **BitFeed:** its feeds leave `doors` worlds out, with a test.
+2. **BitFeed:** its feeds leave `doors` worlds out, with a test. Brief:
+   [`worlds-found-only-through-doors-bitfeed.md`](worlds-found-only-through-doors-bitfeed.md).
 3. **BitPortal:** Cyberspace's Feed, search and halls through core's filter; Saved Doors and Travel unchanged.
-4. **BitRoad:** shop browsing leaves them out; a world's own store page still answers its address.
+4. **BitRoad:** shop browsing leaves them out; a world's own store page still answers its address. Brief:
+   [`worlds-found-only-through-doors-bitroad.md`](worlds-found-only-through-doors-bitroad.md).

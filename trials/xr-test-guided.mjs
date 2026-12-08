@@ -16,7 +16,9 @@ const IWER = readFileSync(`${W}/node_modules/iwer/build/iwer.min.js`, "utf8");
 const DIR = `${W}/sites/gallery/dist/xr-test`;
 // The gallery's own content rules for its guided test, as built (once a copy here, which drifted from the live rules).
 const HEAD = siteRules(`${W}/sites/gallery/dist`)("/xr-test/");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// Sealed: every address the trial doesn't answer itself goes nowhere, unless LIVE_SHELL asks for the live portal.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...(process.env.LIVE_SHELL ? [] : ["--host-resolver-rules=MAP * ~NOTFOUND"]), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+setTimeout(() => (console.error("xr-test-guided: over its 9 minutes"), process.exit(2)), 9 * 60_000).unref();
 const bad = []; const notes = [];
 const want = (name, got, expected) => { const ok = JSON.stringify(got) === JSON.stringify(expected); notes.push(`${ok ? "ok  " : "BAD "} ${name}`); if (!ok) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };
 const open = async ({ grant = false, shell = true } = {}) => {
@@ -72,6 +74,11 @@ const pull = async (page, done) => until(page, async () => { if (await done()) r
     await guideSays(page, /one question/);
     s = await st(tf(page));
     want(`1c step ${n}: starts on A outside BitPortal's page, the trigger takes the right door, lands flat on ${doors[n].to}, says so, sends it, asks`, [top, new URL(tf(page).url()).host.split(".")[0], s.presenting, has(s.log, doors[n].line), has(s.log, /NO sessiongranted after 3 seconds: this browser did not carry VR across\.$/), has(s.log, /log sent \(arrived flat\)/)], [[false, "gallery.bitblocks.network"], doors[n].to, false, true, true, true]);
+    // A door that leaves VR by design (steps 1 and 4) lists landing flat first and says the door leaves VR; the others
+    // ask as before. The answers' words are the same.
+    const asked = await tf(page).evaluate(() => [...document.querySelectorAll("#guide button")].map((b) => b.textContent));
+    const leaves = n === 1 || n === 4;
+    want(`1c step ${n}: the answers, ${leaves ? "landing flat first, and the line that this door leaves VR" : "staying in VR first, and no line about leaving it"}`, [asked, /This door leaves VR, as worlds do today\./.test(s.guide)], [leaves ? ["I was put back on a flat page", "I stayed in VR, and the next room appeared by itself", "Something else: black, stuck, or an error"] : ["I stayed in VR, and the next room appeared by itself", "I was put back on a flat page", "Something else: black, stuck, or an error"], leaves]);
     await press(page, "I was put back on a flat page");
     await guideSays(page, new RegExp(`Step ${n} of 7 is done`));
     s = await st(tf(page));
