@@ -91,3 +91,14 @@ stranger's door as vouched for; or open a world without the Airlock.
   providers). PRs go to BitFeed's `next` branch; merging to its main
   deploys feed.bitblocks.network and is the owner's word.
 
+- **The feed holds still while you walk** (the owner, 2026-12-08): "the
+  feed in the cyberspace seems to refresh and load all the doors again
+  when i press to walk forward or move in the world. Can we make sure this
+  shutter or refresh only happens in the initial load unless the user
+  clicks a refresh button on the feed controls? (add a refresh button as
+  well)". So the Feed's doors are fetched and laid out once, on arrival.
+  Walking, turning or any other move never reloads them, and no door
+  flickers or is drawn again from nothing. New doors come only from a
+  **Refresh** control in the Feed's own controls, pressed by the visitor,
+  in every mode (desk, phone, headset). Doors coming nearer still sharpen
+  as before ("always soft" stays). With BitPortal.
