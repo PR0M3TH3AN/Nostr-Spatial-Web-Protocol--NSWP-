@@ -6,7 +6,11 @@
 - **Who:** a design first (the orchestrator with BitLogin, the owner
   choosing); then BitLogin and the kit. The menus' half is
   `headset-menu-like-the-flat-one`, already designed.
-- **State:** way 2 chosen by the owner, 2026-11-25 ("yeah lets build that",
+- **State (2026-12-08):** live: Way 1, BitLogin's own `/headset/` page from the world's Sign In using Phone (BitLogin
+  6983e66; the kit's `outOfVr`, kit 0.94.0), and the VR way at every pairing (BitLogin 74, 2026-11-30;
+  `everything-in-vr`). Way 2, device keys: built and off (the kit's half since kit 0.99.0), to be put to the owner as
+  a third choice. Making the phone's way reliable is `phone-sign-in-reliable`.
+  Earlier state: way 2 chosen by the owner, 2026-11-25 ("yeah lets build that",
   after the phone pairing was described to him). BitLogin designs the
   pairing first, to the orchestrator; then BitLogin builds it and the kit
   draws the code and QR in the headset menu, by names given.

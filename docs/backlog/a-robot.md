@@ -4,7 +4,10 @@
   concept. Bipedal huminoid. Id like to see some concepts first."
 - **Who:** the 3D artist (concepts, then the model); later, by what it is
   for, the agents' playground (its body and walker) and the kit.
-- **State:** four concept directions with the owner (bitportal-art
+- **State (2026-12-08):** live: the Docent was the one chosen (bitportal-art
+  8c4eb11, 2026-11-25), and it is every visitor's body in the kit's worlds
+  since kit 0.102.0 (`docent-as-the-player`).
+  Earlier state: four concept directions with the owner (bitportal-art
   dcedab5, `assets/robot/concept/`): Courier, a slim runner; Warden, a big
   gate guard with the arch mark on its chest; Docent, a friendly guide with
   one round eye; Monolith, faceless, with an arch-shaped head. Waiting for

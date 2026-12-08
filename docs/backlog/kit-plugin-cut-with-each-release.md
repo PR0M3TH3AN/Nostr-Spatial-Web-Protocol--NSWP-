@@ -4,7 +4,10 @@
   ("ok lets document each gap in the back log").
 - **Who:** the NSWP builder (`scripts/`, beside `release-prepare` and
   `release-all`). After the plugin's first cut exists.
-- **State:** planned, 2026-12-03 ([docs/plans/kit-plugin-cut.md](../plans/kit-plugin-cut.md)). The orchestrator's
+- **State (2026-12-08):** live: built (NSWP 951, 952, 953, kit 0.116.0), and each release since has its cut, to
+  0.139.0 (the CHANGELOG says each). Publishing each cut to Tessera is the orchestrator's hand on the owner's word of
+  2026-12-03 (`kit-plugin-on-tessera`). Open: Tessera repacks a folder itself (below).
+  Earlier state: planned, 2026-12-03 ([docs/plans/kit-plugin-cut.md](../plans/kit-plugin-cut.md)). The orchestrator's
   brief: a gate check of every name a skill uses, `release:prepare` packing the plugin and stamping its kit, and
   publishing at the owner's word only, after the sites are live. The check is in the gate (`npm run plugin:check`,
   PR 1), the archive is `npm run plugin:pack` (PR 2), and `release:prepare` stamps and packs it (PR 3). Open: Tessera

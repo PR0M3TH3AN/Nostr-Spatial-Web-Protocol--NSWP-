@@ -16,6 +16,9 @@
   in-house concept art style."
 - **Who:** a new session the owner starts, coordinated by the
   orchestrator. Its first prompt: [`docs/sessions/3d-artist.md`](../sessions/3d-artist.md).
-- **State:** the prompt written; the session not yet started. Blender is
+- **State (2026-12-08):** merged in bitportal-art: the session has worked since 2026-11-25. The owner chose the house
+  concept-art style that day from five candidates (bitportal-art e6dba72), and Blender is in use there. Its work since
+  has entries of its own (`a-robot`, `hats`, `how-things-are-held`).
+  Earlier state: the prompt written; the session not yet started. Blender is
   not installed (his word first). The first job is example art in four or
   five candidate styles, quoted before anything is spent.

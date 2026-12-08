@@ -6,7 +6,9 @@
   need both."
 - **Who:** the agents session (the playground). The kit later, when the
   dialogue comes across (step 3 of bringing the agents' work in).
-- **State:** briefed 2026-12-03.
+- **State (2026-12-08):** merged in nswp-agents (its PR 17, merged 2026-12-04): the cafe and the vault have no
+  consoles; the dialogue does all they did.
+  Earlier state: briefed 2026-12-03.
 
 ## Wanted
 

@@ -7,7 +7,11 @@
 - **Who:** the NSWP builder (the kit's portal window and its water, `createPortalWindow`; the hall of doors; what a
   world's announcement and the template's build say of a small picture); BitPortal (its copies of pictures, and
   Cyberspace's halls).
-- **State:** asked. One design with `hall-doors-materialise` (2026-12-03, briefed) and
+- **State (2026-12-08):** live: the kit's half in kit 0.135.0 (NSWP 1226, 1228, 1229) and the finer water in 0.136.0
+  (NSWP 1244); our worlds' announcements signed with their soft pictures (NSWP 1232, 1233); the template's half
+  (template 227, 2026-12-05); BitPortal's copies and halls (BitPortal 390, 2026-12-05). Cyberspace keeps its doors
+  soft (BitPortal 392).
+  Earlier state: asked. One design with `hall-doors-materialise` (2026-12-03, briefed) and
   `cyberspace-search-hall-empty-until-searched` (2026-12-04): all three are about how a door comes to be seen. A
   design page with pictures or a short film for the owner first.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PRs 2 to 5.

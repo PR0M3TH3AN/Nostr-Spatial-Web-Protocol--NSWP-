@@ -7,6 +7,9 @@
   user."
 - **Who:** BitPortal (Cyberspace's scene). The NSWP builder only if the
   kit's hall of doors draws the titles.
+- **State (2026-12-08):** live (BitPortal 344 and 348, merged to its main 2026-12-04): the box low at the middle of
+  the crossing, each hall's title on the floor at its mouth. The box is walked through; walking round it waits on
+  `a-walk-finds-its-way-round`, and no answer from the owner on round or through is written here.
 - **Live since kit 0.124.0** (2026-12-04). Walked through, as built; BitPortal 348 put that one choice behind
   `LECTERN_WALKED_AROUND`. With it set to walk around, a walk straight at the box stops at its edge and goes
   nowhere, since the kit's walk doesn't plan a way round (`a-walk-finds-its-way-round`): so through is the

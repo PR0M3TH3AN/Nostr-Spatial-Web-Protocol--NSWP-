@@ -8,7 +8,12 @@
   faults are fixed."
 - **Who:** the orchestrator (the walk, the list of what stops it, the
   order); then whichever session owns each thing that stops it.
-- **State:** **begun 2026-12-04.** The four live faults are fixed and live (kit 0.121.0 to 0.123.0,
+- **State (2026-12-08):** building; the last part is shut. Builds, publishes and is found are done (stage B,
+  2026-12-04, NSWP 1106: The Tide Clock hosted, announced, and found in Cyberspace's Feed); all 28 stops of walk 1 are
+  closed and live (kit 0.126.0). Shows something: the stranger's item is drawn in hand in its own world since kit
+  0.128.0 (`a-strangers-item-in-other-worlds`). The cleared-tab sign-out is live (BitLogin 83). Selling and being paid
+  are still shut.
+  Earlier state: **begun 2026-12-04.** The four live faults are fixed and live (kit 0.121.0 to 0.123.0,
   bitlogin.network on the wallet-door fix); the cleared-tab sign-out (BitLogin 83) is built and waits
   for the owner's word. **Stranger's walk 1, stage A, is done:** `docs/plans/strangers-walk-1.md`
   (NSWP 1072). A fresh agent, told nothing by us, started from the two public addresses, built a

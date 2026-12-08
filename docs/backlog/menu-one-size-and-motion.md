@@ -11,7 +11,9 @@
 - **Who:** the NSWP builder (the kit's menu, `packages/sdk/src/ui/hud.ts`,
   which is the menu a world draws and the one BitPortal's shell draws; then
   the headset's). BitPortal follows by vendoring.
-- **State:** one size live (kit 0.88.0, mended in 0.89.0 and 0.90.0).
+- **State (2026-12-08):** live: one size since kit 0.88.0 (mended in 0.89.0 and 0.90.0), and the motion since kit
+  0.92.0 (NSWP 563).
+  Earlier state: one size live (kit 0.88.0, mended in 0.89.0 and 0.90.0).
   **The motion (items 2 and 3) is built, 2026-11-25, and its look approved
   by the owner** on a served copy: "yeah looks good". Not merged; for kit
   0.92.0.

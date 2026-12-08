@@ -13,7 +13,10 @@
   `sites/library`, and the kit's books and shelves); BitFeed and BitGate
   (searching, ranking and the operators' lists); BitUnlock later, for
   skills that are sold.
-- **State:** asked 2026-12-03. It waits on the skills standard
+- **State (2026-12-08):** asked. The skills standard it waited on is designed and its first skills are published
+  (`agent-skills-where-they-live`, 2026-12-04). The library itself is not built, and where it lives beyond Tessera is
+  not yet said.
+  Earlier state: asked 2026-12-03. It waits on the skills standard
   (`agent-skills-where-they-live`), which is being designed; the
   standard's design is told what this needs.
 

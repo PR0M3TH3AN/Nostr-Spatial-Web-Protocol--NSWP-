@@ -5,7 +5,10 @@
   social feed using announced worlds and bitfeed."
 - **Who:** a decision by the owner first (the questions below). Then the
   kit (the place and its doors) and BitPortal (what feeds it).
-- **State:** asked. A first reading and the choices are below; nothing is
+- **State (2026-12-08):** live: the kit's hall of doors since kit 0.114.0 (NSWP 886, 887, 888; its end words, NSWP
+  902, kit 0.115.0), and BitPortal feeds it in Cyberspace, a place off the visitor's room, whose three arms are the
+  kit's halls (BitPortal 304 and 308, merged 2026-12-03).
+  Earlier state: asked. A first reading and the choices are below; nothing is
   decided, briefed or named.
 
 ## What is already there

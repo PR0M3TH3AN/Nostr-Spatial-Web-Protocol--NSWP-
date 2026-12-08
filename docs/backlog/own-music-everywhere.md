@@ -10,7 +10,9 @@
   client's menu's step 2. Controls: the NSWP builder (the kit's menu, the
   Sound tab). From BitLogin's files: BitLogin and BitPortal, with the menu's
   step 4. Not briefed.
-- **State:** asked. **The controls: merged** (a490259, NSWP 414, on the owner's
+- **State (2026-12-08):** live in part: the playback controls in every kit since 0.85.0 (NSWP 414). The other two
+  pieces (playing on through a door, and playing from BitLogin's files) are not recorded as built.
+  Earlier state: asked. **The controls: merged** (a490259, NSWP 414, on the owner's
   word of 2026-11-23, "Yes, merge it", after they saw the pictures; shuffle,
   repeat and the bar's key kept). Not live. The other two pieces are as they
   were.

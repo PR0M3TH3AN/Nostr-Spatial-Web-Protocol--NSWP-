@@ -7,7 +7,13 @@
   builders. And our framework. So that its consistent for everyone."
 - **Who:** the NSWP builder: the template's plumbing, and a check that
   keeps the two in step.
-- **State:** building in pieces as they are found: the frame guard,
+- **State (2026-12-08):** building, as each gap is found. The mends of
+  2026-12-02 are in (template 164 to 167, 171); the parity check `npm run
+  template:parity` is in the gate since kit 0.111.0 (NSWP 853); what waited
+  for a release came with the template's games half (template 170). The
+  template has taken each release since with its catch-ups (template 217,
+  231, 233), to kit 0.139.0 (template 237).
+  Earlier state: building in pieces as they are found: the frame guard,
   how the visitor plays and the headset's second press are mended
   (template PRs 164, 165, 166, 2026-12-02); the held view kept clear,
   the stick scrolling the menu, typing in a headset and the arrival nudge

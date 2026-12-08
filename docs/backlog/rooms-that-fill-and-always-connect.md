@@ -7,7 +7,9 @@
 - **Who:** the NSWP builder (the kit's rooms, `packages/sdk/src/room.ts`);
   a relay server for connections is a new hosted thing, the owner's word
   first.
-- **State:** the cause found (below); the builder builds (2), (4), (3) in
+- **State (2026-12-08):** live: parts 2, 3 and 4 in kit 0.92.0 (NSWP 570, 572, 571), and part 1, TURN, since kit
+  0.95.0 (NSWP 607: `ICE_FROM` names the bitblocks-ice Worker, deployed 2026-11-25).
+  Earlier state: the cause found (below); the builder builds (2), (4), (3) in
   that order; TURN priced (below), set up only on the owner's word. Part 2
   (said when it fails, `unreached`) merged 2026-11-25 (444a549), not live;
   part 4 (`ROOM_RELAYS`, eight) merged (16baaa2), not live; part 3 (lobbies

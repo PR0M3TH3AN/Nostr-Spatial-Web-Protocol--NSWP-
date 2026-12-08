@@ -3,7 +3,9 @@
 - **Asked:** 2026-11-23. The owner handed over a design pack ("NSWP Agent
   Platform, Modular Design Pack", 0.3 draft) and said of it: "This is not a
   priority. Id like for each to be added to the backlog."
-- **State:** done 2026-11-23 in `nswp-agents`, on the branch
+- **State (2026-12-08):** merged in `nswp-agents` (its PR 1, merged 2026-12-03). The other pieces are not started as
+  the pack defines them; see `ai-keys-and-agents`.
+  Earlier state: done 2026-11-23 in `nswp-agents`, on the branch
   `agents/m0-contracts` (its pull request 1, open and unmerged, which also
   carries the owner's earlier unfinished work; merging is the owner's word).
   Its gate passed, 254 tests. Nothing new runs in the app yet. The other pieces are

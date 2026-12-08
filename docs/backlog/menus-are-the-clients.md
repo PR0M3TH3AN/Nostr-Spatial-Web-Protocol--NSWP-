@@ -14,7 +14,14 @@
   up to the top of the list for the backlog so we get it in place asap."
 - **Who:** a written design first (`docs/plans/the-clients-menu.md`), then
   the kit (the NSWP builder) and BitPortal's shell (the BitPortal session).
-- **State:** asked; first in the order (the owner, 2026-11-23). Design
+- **State (2026-12-08):** live: the client's menu, the kit's half from kit
+  0.84.0, BitPortal's own menu above a world switched on after the three
+  mends (BitPortal 237, merged 2026-11-25), and the template's page speaking
+  its words (template 150). A world's rows marked as the world's wherever a
+  client draws them since kit 0.131.0 (NSWP 1196). The Wallet and Files
+  tabs, the order and the pin are `menu-tabs-wallet-files-order-pin`, still
+  asked.
+  Earlier state: asked; first in the order (the owner, 2026-11-23). Design
   drafted: [`docs/plans/the-clients-menu.md`](../plans/the-clients-menu.md),
   answered by the orchestrator on 2026-11-23 (names given, steps agreed).
   Steps 0 (the seam) and 0b (the press trial) are being built by the NSWP

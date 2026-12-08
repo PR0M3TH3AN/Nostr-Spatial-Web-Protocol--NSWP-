@@ -7,7 +7,11 @@
   do 4 and 5 as well. That is awesome."
 - **Who:** the BitPortal session (briefed by the orchestrator, 2026-11-23).
   NSWP's scripts (`scripts/`), beside `release-all.mjs`.
-- **State:** building (this pull request: the script, its rehearsal and its
+- **State (2026-12-08):** live, in use: `npm run release:prepare` is in kit
+  0.84.0 (NSWP 339), and each release's plugin cut is written by it
+  (`kit-plugin-cut-with-each-release`, to kit 0.139.0). It never deploys;
+  `release:all -- --go` stays the separate step.
+  Earlier state: building (this pull request: the script, its rehearsal and its
   test; the one real release made with it is still to come).
 
 ## What it does

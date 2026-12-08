@@ -9,7 +9,11 @@
   brief.
 - **When:** after the work in progress settles (the agents playground's door, the WebAssembly setting's release). Then
   this, then AdZap (`ads-on-billboards`).
-- **State:** asked. Not briefed.
+- **State (2026-12-08):** building, money not switched on. Decided 2026-12-03 (selling in its final form, below); its
+  stages 1 and 2 are being built: BitUnlock's platform listings, shares and ecash steps (BitUnlock 37, 40, 45, 63, 66
+  to 69, merged 2026-12-03/04) and the template's selling wired and closed (template 195). Selling is still shut, and
+  no real sats are split.
+  Earlier state: asked. Not briefed.
 - **The owner, the same day, asked whether the lawyer had answered:** "Not yet but do it anyway." Read by the
   orchestrator, and said back to him: build all of it, splits included, tested end to end with test payments in
   BitUnlock's sandbox. Switching shares on so real sats are split stays a step of its own, at his word.

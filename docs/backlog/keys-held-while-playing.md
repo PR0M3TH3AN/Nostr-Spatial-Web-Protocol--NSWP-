@@ -7,7 +7,12 @@
 - **Who:** the agents session first, in its playground (D194,
   `embed/keep-open.ts`); then the kit and BitPortal's shell. Not briefed for
   the kit; no names given.
-- **State:** built in the playground, not yet tried by the owner in his own
+- **State (2026-12-08):** live: crouch on Ctrl (NSWP 863) and a game a slip
+  of the fingers can't close (NSWP 866) in kit 0.112.0; the view going down
+  with crouch and the browser's Ctrl shortcuts refused under a client in kit
+  0.113.0 (NSWP 871, 875). The owner's own check in his Brave (his check 28)
+  is open.
+  Earlier state: built in the playground, not yet tried by the owner in his own
   browser. In the kit, planned in `docs/plans/keys-held-while-playing.md`:
   crouch on Ctrl (step 1, PR 863, merged 2026-12-02); asking before
   leaving, the keys held in full screen and the refusals, with the kit's

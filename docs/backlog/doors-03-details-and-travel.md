@@ -3,7 +3,11 @@
 - **Asked:** 2026-11-21. The owner: "Also in the menus doors need a details
   section like the items with this same info and a travel here button."
 - **Who:** BitPortal's session, both halves.
-- **State:** building. Merged: the kit's half (kit 0.74.0, NSWP pull requests 254 and 258), BitPortal's room (BitPortal pull request 167, 42e5432) and the template's Travel tab (template pull request 116, d4529c5). Left: the engine script's own Travel tab. Not live.
+- **State (2026-12-08):** building, mostly live: the kit's half since kit 0.74.0 (NSWP 254, 258), BitPortal's room
+  (BitPortal 167, merged to its main 2026-11-22) and the template's Travel tab (template 116). Left: the engine
+  script's own Travel tab with each door's details and "Travel here" (its Travel tab has the doors, not their
+  details).
+  Earlier state: building. Merged: the kit's half (kit 0.74.0, NSWP pull requests 254 and 258), BitPortal's room (BitPortal pull request 167, 42e5432) and the template's Travel tab (template pull request 116, d4529c5). Left: the engine script's own Travel tab. Not live.
 - **Needs:** [doors-02](doors-02-what-a-world-offers.md), for "this same
   info".
 

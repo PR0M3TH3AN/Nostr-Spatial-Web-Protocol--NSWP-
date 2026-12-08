@@ -23,5 +23,9 @@
   on /pair/ and carry on; 6 a second press keeps the code; 7 finding the world again. 3, one Allow on the phone,
   said yes by the owner, 2026-12-07 ("Yes to all"): a phone pairing gives what one Allow in the window gives, every
   item shown on the phone first.
-- **State:** fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
+- **State (2026-12-08):** live in part on bitlogin.network: fix 1, the header (BitLogin 108, released by its PR 111,
+  2026-12-07), and fix 2, reconnecting and repeating, with one key per hello (BitLogin 109 and 110, released by its PR
+  114 at a3f2d417, 2026-12-08). On beta, not live: fixes 3 to 7 (BitLogin 112). Each release to main is the owner's
+  word; his Quest check 54 is open.
+  Earlier state: fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
   rest on beta next; each release to main is his word for its commit.

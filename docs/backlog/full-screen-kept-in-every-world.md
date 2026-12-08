@@ -4,7 +4,9 @@
   it? All the rest stay in full screen? We should never be dropping out of full screen"
 - **Who:** BitPortal (its shell, the page that keeps the screen filled); the NSWP builder only if the kit's port has
   to say more about who is speaking.
-- **State:** the cause found the same day; **the owner's answer the same day: yes** (below). BitPortal writes a
+- **State (2026-12-08):** live since 2026-12-04: BitPortal's design note (BitPortal 368) and the change (BitPortal
+  373: strangers' shown worlds in the page that keeps the screen), merged to its main.
+  Earlier state: the cause found the same day; **the owner's answer the same day: yes** (below). BitPortal writes a
   short design note, then builds it, ahead of its other work.
 
 ## Why it happens

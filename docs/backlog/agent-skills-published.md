@@ -14,7 +14,10 @@
   skill: built). Then a written design: the kit and the protocol (what a
   world and an item say), Tessera (publishing; the owner's own app, not
   briefed), BitLogin (where an agent's learned skills are kept).
-- **State:** the shape is built and shown in the playground. Publishing is
+- **State (2026-12-08):** live: the first skills are published, `shooting` and `taking-cover` 0.2.0 and the set
+  `fighter-basics`, 2026-12-04, with the official key (`agent-skills-where-they-live`), and the playground carries the
+  set (nswp-agents PR 32). The yard's fighters still run the arena's code skills.
+  Earlier state: the shape is built and shown in the playground. Publishing is
   asked for and not designed; nothing has been published anywhere. Part of
   `ai-keys-and-agents`, which is last and not a priority.
 

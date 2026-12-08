@@ -15,7 +15,11 @@
 - **Who:** a plan first (this entry). Then the 3D artist (a player's
   Docent), the kit (the figure, the looks, rooms), NSWP-05 and NSWP-06 by
   names given, BitPortal ("Your look"). Not briefed to build.
-- **State:** **started, 2026-11-30.** The owner, asked "Start building
+- **State (2026-12-08):** live: phase 1 (NSWP 697 to 714, kit 0.101.0 and 0.102.0), phase 2 (NSWP 722 to 751, kit
+  0.103.0 and 0.104.0; mended in 0.107.0), and phase 3's look changed only in the game, with hats (BitPortal 322 and
+  328, 2026-12-03). Sitting on a world's own seat is the kit's since 0.136.0 (NSWP 1237). The phases' own headset
+  checks (the owner's Quest checks 16 to 22) are still open.
+  Earlier state: **started, 2026-11-30.** The owner, asked "Start building
   the Docent as the player's body now?": "Yes, start it". Briefed the same
   day: the NSWP builder on phase 1 (a plan at `docs/plans/docent-figure.md`
   first, then slices); the 3D artist on the range the legs and arms can
