@@ -1,9 +1,10 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { docentFileNow, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { insideTorso } from "../src/docent-walk.js";
 import { Choir, LONG_REST, PLAYER_LOUDNESS, SATB_LAYOUT, type Performance, type Performer, type Syllable } from "../src/music.js";
 import { docentForTests } from "./docent-file.js";
+import type { HeldPart } from "../src/music-windows.js";
 
 /**
  * The choir on the kit's own Docents (nswp-sdk/music, NSWP-18), from a work made here by hand: two sopranos singing a
@@ -40,6 +41,21 @@ const work: Performance = {
   ],
 };
 const other: Performance["parts"][number] = { id: "T", label: "Tenor", kind: "singer", sound: "tenor", performers: [singer("T1", 3101)] };
+
+/** A page's AudioBuffer, made up: samples and a rate. */
+class madeUpBuffer {
+  readonly sampleRate: number;
+  readonly length: number;
+  private readonly data: Float32Array;
+  constructor(o: { length: number; sampleRate: number }) {
+    this.sampleRate = o.sampleRate;
+    this.length = o.length;
+    this.data = new Float32Array(o.length);
+  }
+  getChannelData() {
+    return this.data;
+  }
+}
 
 /** A stand-in for the page's audio: a clock a test sets, and nodes that do nothing. */
 function clock(): BaseAudioContext & { currentTime: number } {
@@ -138,12 +154,16 @@ describe("a choir on the kit's Docents", () => {
     await Promise.all(choir.performers.map((s) => s.figure.ready));
     const ctx = clock();
     choir.start(ctx, {} as AudioNode);
-    // A 997 Hz sine at 0.01: -43 LUFS. Its first ten seconds are measured at once, the rest between frames.
+    // A 997 Hz sine at 0.01: -43 LUFS, measured a window at a time as it is decoded (here, a buffer made up).
     const organ = Float32Array.from({ length: 48000 * 30 }, (_, i) => 0.01 * Math.sin((2 * Math.PI * 997 * i) / 48000));
+    vi.stubGlobal("AudioBuffer", madeUpBuffer);
     choir.useSamples("organ", organ, 48000);
+    expect(choir.levelOf("organ")).toBe(-3);
+    for (let i = 0; i < 100 && choir.levelOf("organ") === -3; i++) await new Promise((ok) => setTimeout(ok, 5));
     expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
     await new Promise((ok) => setTimeout(ok, 50));
     expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
+    vi.unstubAllGlobals();
     // A singer is as made.
     choir.useSamples("S1", organ, 48000);
     expect(choir.levelOf("S1")).toBe(0);
@@ -152,6 +172,186 @@ describe("a choir on the kit's Docents", () => {
     choir.setPartLevel("S", -6);
     expect(choir.levelOf("S2")).toBe(-6);
     choir.stop();
+    choir.dispose();
+  });
+});
+
+/**
+ * A part held as it came and played a window at a time (music-windows.ts): a page's audio made up, each node saying how
+ * it was started, stopped and joined, and a part whose windows "decode" to buffers that say which they are.
+ */
+interface Made {
+  kind: string;
+  started?: [number, number, number];
+  stopped?: number;
+  onended?: (() => void) | null;
+  buffer?: { sampleRate: number; length: number; which: number };
+  ramps: [string, number, number][];
+}
+function recorder() {
+  const made: Made[] = [];
+  const param = (m: Made, name: string) => ({
+    value: 1,
+    setValueAtTime: (v: number, t: number) => m.ramps.push([`${name} at`, v, t]),
+    linearRampToValueAtTime: (v: number, t: number) => m.ramps.push([`${name} to`, v, t]),
+    setTargetAtTime: () => {},
+    cancelScheduledValues: () => {},
+  });
+  const node = (kind: string) => {
+    const m: Made = { kind, ramps: [] };
+    made.push(m);
+    return {
+      connect: (to: unknown) => to,
+      disconnect: () => {},
+      gain: param(m, "gain"),
+      positionX: param(m, "x"),
+      positionY: param(m, "y"),
+      positionZ: param(m, "z"),
+      set panningModel(_v: string) {},
+      set buffer(b: Made["buffer"]) {
+        m.buffer = b;
+      },
+      set onended(f: (() => void) | null) {
+        m.onended = f;
+      },
+      start: (when: number, offset: number, duration: number) => (m.started = [when, offset, duration]),
+      stop: (when: number) => (m.stopped = when),
+      ...({} as Record<string, unknown>),
+    };
+  };
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 48000,
+    listener: new Proxy({}, { get: () => ({ value: 0 }) }),
+    createGain: () => node("gain"),
+    createPanner: () => node("panner"),
+    createBufferSource: () => node("source"),
+  };
+  // Anything else (a stand-in voice's oscillators) does nothing.
+  const rest = clock() as unknown as Record<string | symbol, unknown>;
+  const all = new Proxy(ctx, { get: (t, k) => (k in t ? (t as Record<string | symbol, unknown>)[k] : rest[k]), set: (t, k, v) => ((t as Record<string | symbol, unknown>)[k] = v, true) });
+  return { ctx: all as unknown as BaseAudioContext & { currentTime: number }, made, sources: () => made.filter((m) => m.kind === "source" && m.started) };
+}
+/** A part of `n` windows of 5 s, each decoding to a buffer that says which (a second of pre-roll before it, 0.1 s after). */
+function fivePart(n: number): HeldPart & { asked: number[] } {
+  const asked: number[] = [];
+  return {
+    form: "webm",
+    whole: true,
+    bytes: 1,
+    windows: Array.from({ length: n }, (_, i) => ({ start: i * 5, end: i === n - 1 ? null : (i + 1) * 5 })),
+    asked,
+    decode: async (i: number, rate: number) => {
+      asked.push(i);
+      const skip = i ? 1 : 0;
+      return { buffer: { sampleRate: rate, length: Math.round((skip + 5.1) * rate), which: i } as unknown as AudioBuffer, skip };
+    },
+    listen: () => () => {},
+  };
+}
+
+describe("a choir holds each part as it came and plays it a window at a time", () => {
+  it("decodes a window shortly before it is due, places each on the clock to meet the next at one sample, and lets each go once played", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx, sources } = recorder();
+    ctx.currentTime = 10.000013;
+    const part = fivePart(4);
+    choir.usePart("S1", part);
+    choir.start(ctx, {} as AudioNode);
+    await choir.look();
+    const startAt = Math.round((10.000013 + 0.15) * 48000) / 48000;
+    // On a sample of the clock.
+    expect(Number.isInteger(Math.round(startAt * 48000 * 1e6) / 1e6)).toBe(true);
+    expect(part.asked).toEqual([0]);
+    expect(sources().map((m) => m.started)).toEqual([[startAt, 0, 5]]);
+    // Four seconds ahead of the music: the next window, from its own first sample (after its pre-roll) for five seconds.
+    ctx.currentTime = startAt + 1.5;
+    await choir.look();
+    expect(part.asked).toEqual([0, 1]);
+    expect(sources()[1]!.started).toEqual([startAt + 5, 1, 5]);
+    // Once played, a window is let go: two at most held.
+    sources()[0]!.onended?.();
+    ctx.currentTime = startAt + 6.5;
+    await choir.look();
+    expect(part.asked).toEqual([0, 1, 2]);
+    // The last window plays to the end of what was decoded.
+    ctx.currentTime = startAt + 11.5;
+    await choir.look();
+    expect(sources()[3]!.started).toEqual([startAt + 15, 1, undefined]);
+    expect(part.asked).toEqual([0, 1, 2, 3]);
+    choir.stop();
+    choir.dispose();
+  });
+
+  it("starts mid-work at the window that holds the moment, from where the music is on the clock as it begins", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx, sources } = recorder();
+    const part = fivePart(6);
+    choir.usePart("S1", part);
+    choir.start(ctx, {} as AudioNode, 12.5);
+    await choir.look();
+    const startAt = Math.round((0.15 - 12.5) * 48000) / 48000;
+    expect(part.asked).toEqual([2, 3]);
+    // The clock at 0 is the music at 12.35 s (it starts 0.15 s on at 12.5): from 0.01 s, as soon as it can be.
+    const [when, offset, length] = sources()[0]!.started!;
+    expect(when).toBe(0.01);
+    expect(offset).toBeCloseTo(1 + (0.01 - startAt - 10), 9);
+    expect(when + length).toBeCloseTo(startAt + 15, 9);
+    expect(sources()[1]!.started).toEqual([startAt + 15, 1, 5]);
+    choir.dispose();
+  });
+
+  it("another part in its place takes over at one moment, faded over 20 ms; forget lets every part go", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx, sources, made } = recorder();
+    choir.usePart("S1", fivePart(4));
+    choir.start(ctx, {} as AudioNode);
+    await choir.look();
+    ctx.currentTime = 2;
+    const next = fivePart(4);
+    choir.usePart("S1", next);
+    await choir.look();
+    // The old window stops 0.12 s on; the new one starts 0.1 s on, from that moment in it.
+    expect(sources()[0]!.stopped).toBeCloseTo(2.12, 9);
+    const startAt = Math.round(0.15 * 48000) / 48000;
+    const [when, offset] = sources()[1]!.started!;
+    expect(when).toBeCloseTo(2.1, 9);
+    expect(offset).toBeCloseTo(2.1 - startAt, 9);
+    const fades = made.filter((m) => m.kind === "gain" && m.ramps.length).map((m) => m.ramps);
+    expect(fades).toContainEqual([["gain at", 1, 2.1], ["gain to", 0, 2.12]]);
+    expect(fades).toContainEqual([["gain at", 0, 2.1], ["gain to", 1, 2.12]]);
+    expect(choir.partsReady).toBe(1);
+    choir.forget();
+    expect(choir.partsReady).toBe(0);
+    expect(choir.at).toBe(null);
+    choir.dispose();
+  });
+
+  it("a player is measured a window at a time before it is heard, each window let go", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx, sources } = recorder();
+    choir.start(ctx, {} as AudioNode);
+    // A 997 Hz sine at 0.01: -43 LUFS, 30 s of it in windows of 5 s.
+    const organ = Float32Array.from({ length: 48000 * 30 }, (_, i) => 0.01 * Math.sin((2 * Math.PI * 997 * i) / 48000));
+    vi.stubGlobal("AudioBuffer", madeUpBuffer);
+    try {
+      choir.useSamples("organ", organ, 48000);
+      expect(sources().length).toBe(0);
+      for (let i = 0; i < 50 && choir.levelOf("organ") === 0; i++) await new Promise((ok) => setTimeout(ok, 5));
+      expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01, 1);
+      await choir.look();
+      expect(sources().length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     choir.dispose();
   });
 });

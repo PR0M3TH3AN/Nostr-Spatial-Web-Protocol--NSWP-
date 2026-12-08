@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lagOf, madeEngineOf, madePartsProblems, musicRepin, piecesOf } from "../../cli/src/music-make.js";
 import { opusHead, preSkipOf, vint, webmOpus } from "../../cli/src/webm-opus.js";
-import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, madePartSoFar, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
+import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartIndex, madePartPieceEnds, madePartSoFar, madePartWindow, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 const H = (c: string) => c.repeat(64);
@@ -96,6 +96,55 @@ describe("a part in pieces", () => {
     const firstCluster = Buffer.from(file).toString("latin1").indexOf(CLUSTER);
     expect(Buffer.from(soFar.subarray(soFar.length - (end - firstCluster))).equals(Buffer.from(file.subarray(firstCluster, end)))).toBe(true);
     expect(madePartSoFar(new Uint8Array([1, 2, 3]))).toBe(null);
+  });
+  it("read a cluster at a time: each cluster's place and start, from the whole file or the file so far", () => {
+    const all = madePartIndex(file)!;
+    expect(all.clusters.length).toBe(22);
+    expect(all.clusters.slice(0, 3).map((c) => c.ms)).toEqual([0, 5000, 10000]);
+    expect(all.clusters.at(-1)!.end).toBe(file.length);
+    // The header: what madePartSoFar makes of the bytes before the first cluster.
+    expect(Buffer.from(all.header).equals(Buffer.from(madePartSoFar(file.subarray(0, all.clusters[0]!.at))!))).toBe(true);
+    const first = madePartPieceEnds(file)[0]!;
+    expect(madePartIndex(file.subarray(0, first))!.clusters.length).toBe(2);
+    // A cluster cut short isn't one yet.
+    expect(madePartIndex(file.subarray(0, first + 100))!.clusters.length).toBe(2);
+    expect(madePartIndex(new Uint8Array([1, 2, 3]))).toBe(null);
+  });
+  it("a window: the header, the last second of the cluster before as pre-roll, the cluster, the first moment of the next", () => {
+    const index = madePartIndex(file)!;
+    const blocks = (b: Uint8Array) => Buffer.from(b).toString("latin1").split("\xa3").length - 1;
+    const w = madePartWindow(file, index, 3, { preMs: 1000, postMs: 100 })!;
+    expect(w.skip).toBe(1);
+    const s = Buffer.from(w.bytes).toString("latin1");
+    expect(s.startsWith(Buffer.from(index.header).toString("latin1"))).toBe(true);
+    // Three clusters: the pre-roll at 14 s (the cluster before's own time, 10 s, and 4 s into it), cluster 3 as it was, 20 s.
+    const parts = s.slice(index.header.length).split(CLUSTER).slice(1);
+    expect(parts.length).toBe(3);
+    // A cluster's time: after its size (EBML's own length), its first child (0xe7), a one-byte size, then the time.
+    const time = (p: string) => {
+      const b = Buffer.from(p, "latin1");
+      let at = 1;
+      while (!(b[0]! & (0x80 >> (at - 1)))) at++;
+      expect(b[at]).toBe(0xe7);
+      return b.readUIntBE(at + 2, b[at + 1]! & 0x7f);
+    };
+    expect(parts.map(time)).toEqual([14000, 15000, 20000]);
+    const c3 = index.clusters[3]!;
+    expect(s.includes(Buffer.from(file.subarray(c3.at, c3.end)).toString("latin1"))).toBe(true);
+    // 50 packets of pre-roll (a second of 20 ms), 5 of post: each packet's own bytes, its time from its new cluster's.
+    expect(blocks(Buffer.from(parts[0]!, "latin1"))).toBe(50);
+    expect(blocks(Buffer.from(parts[2]!, "latin1"))).toBe(5);
+    const firstBlock = parts[0]!.indexOf("\xa3");
+    // a3, an 8-byte size, track 0x81, time 0, keyframe, then packet 200 (14 s / 20 ms) as written.
+    expect([...Buffer.from(parts[0]!.slice(firstBlock + 9, firstBlock + 14), "latin1")]).toEqual([0x81, 0, 0, 0x80, 0xf8]);
+    expect(Buffer.from(parts[0]!, "latin1")[firstBlock + 14]).toBe(700 & 0xff);
+    // The first window has nothing before it; the last nothing after.
+    expect(madePartWindow(file, index, 0, { preMs: 1000, postMs: 100 })!.skip).toBe(0);
+    const last = madePartWindow(file, index, 21, { preMs: 1000, postMs: 100 })!;
+    expect(Buffer.from(last.bytes).toString("latin1").split(CLUSTER).length - 1).toBe(2);
+    // A whole cluster of pre-roll where asked for as much.
+    expect(madePartWindow(file, index, 3, { preMs: 5000, postMs: 0 })!.skip).toBe(5);
+    expect(madePartWindow(file, index, 99, { preMs: 1000, postMs: 100 })).toBe(null);
   });
 });
 

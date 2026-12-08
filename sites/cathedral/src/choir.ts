@@ -190,7 +190,8 @@ export async function openChoir(kit: {
         const work = w;
         await makeSingerParts(
           { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-          (singer, samples, rate) => void choir.useSamples(singer, samples, rate),
+          // The choir holds each part as it came and decodes it a window at a time (NSWP-18), never whole.
+          choir,
           (p) => {
             progress = p;
             served[work] = p.fromWorld;

@@ -17,7 +17,9 @@
  *
  * Every performer of a programme can stand on the stage for every work (`waiting`): one with nothing in this work
  * waits through it, quiet. Its words are on the visitor's screen while it sings, by default (`music-captions.ts`).
- * Each part is its own part where a world has made it (`useSamples`), else a stand-in voice (`music-stand-in-voice.ts`).
+ * Each part is its own part where a world has one (`usePart`, as `makeParts` hands each; or `useSamples`), else a stand-in
+ * voice (`music-stand-in-voice.ts`). A part is held as small as it came and decoded a window at a time shortly before it
+ * is due (`music-windows.ts`): what a choir holds decoded is a few seconds a performer, whatever the work's length.
  */
 import * as THREE from "three";
 import { generatedLook, type Look } from "@nswp/core";
@@ -30,6 +32,7 @@ import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.j
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
 import { LoudnessMeter, playerLevel } from "./music-loudness.js";
+import { PartPlayer, SamplesPart, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
@@ -38,11 +41,10 @@ import type { Torso } from "./docent-walk.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
 export const LONG_REST = 6;
-/** How far ahead a part handed over again (longer) switches, in seconds: past this render's audio, so both are scheduled. */
-const SWITCH_AHEAD_S = 0.1;
-/** A player's part measured before it is first heard, in seconds of it (some milliseconds); the rest in slices this long. */
+/** A player's part measured before it is first heard, in seconds of it (some milliseconds); the rest a window at a time. */
 const MEASURE_AT_ONCE_S = 10;
-const MEASURE_SLICE_S = 5;
+/** How often each part's next windows are looked at while it plays, in seconds (`PartPlayer`, `PLAY_AHEAD_S` ahead). */
+const PLAY_LOOK_S = 0.5;
 /** How long a level takes to change (a part measured further, a world's `setPartLevel`): about a second. */
 const LEVEL_RAMP_S = 1;
 
@@ -114,10 +116,25 @@ interface Performing {
   face: string | null;
   side: number;
   voice: StandInVoice | null;
-  made: { buffer: AudioBuffer | null; samples: Float32Array; rate: number } | null;
-  playing: { source: AudioBufferSourceNode; panner: PannerNode } | null;
+  /** Its own part, as held (`usePart`), and how to stop hearing that more of it has come. */
+  own: HeldPart | null;
+  unlisten: (() => void) | null;
+  /** Its own part playing (a window at a time), into its place in the room. */
+  playing: PartPlayer | null;
+  panner: PannerNode | null;
   /** Its own level: the kit's (a player's, from its part as measured so far) and the world's, in dB; and its gain. */
-  loud: { kit: number; world: number; meter: LoudnessMeter | null; gain: GainNode | null; measuring: boolean };
+  loud: {
+    kit: number;
+    world: number;
+    /** The part it measures, how many of its windows it has measured, and whether enough to be heard at its level. */
+    of: HeldPart | null;
+    meter: LoudnessMeter | null;
+    measured: number;
+    ready: boolean;
+    gain: GainNode | null;
+    /** The measuring under way, if any: one at a time. */
+    measuring: object | null;
+  };
   idle: IdleTemper;
   around: Around;
   /** An instrument in its hands (`InstrumentDecl.held`): its model and bow, in its body's space, and where they are now. */
@@ -126,7 +143,7 @@ interface Performing {
 
 const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
 
-export class Choir {
+export class Choir implements PartTaker {
   /** Put this in the scene where the stage is: its +z faces the audience. */
   readonly group = new THREE.Group();
   readonly performers: Performing[] = [];
@@ -138,6 +155,7 @@ export class Choir {
   private startAt: number | null = null;
   private level = 1;
   private audio: { ctx: BaseAudioContext; out: GainNode } | null = null;
+  private looking: ReturnType<typeof setInterval> | null = null;
   private heardFrom: THREE.Vector3 | null = null;
   private rows: Performing[][] | null = null;
   private readonly world = new THREE.Vector3();
@@ -233,7 +251,7 @@ export class Choir {
     const figure = createDocent(look, { designation, ...(at ? { at } : {}) });
     this.group.add(figure.group);
     const seed = performer.seed ?? n + 1;
-    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id]! : 0, meter: null, gain: null, measuring: false }, idle: idleTemper(seed), around: { left: null, right: null } });
+    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, own: null, unlisten: null, playing: null, panner: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id]! : 0, of: null, meter: null, measured: 0, ready: false, gain: null, measuring: null }, idle: idleTemper(seed), around: { left: null, right: null } });
   }
 
   /** Its players' parts, by their performers' ids, as `makeParts` takes them (`instruments`): the instruments of this work. */
@@ -259,11 +277,15 @@ export class Choir {
     gain.connect(out);
     this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
     this.audio = { ctx, out: gain };
-    this.startAt = ctx.currentTime + 0.15 - from;
+    // On a sample of the audio clock, so every window of every part starts on one.
+    const begins = ctx.currentTime + 0.15 - from;
+    this.startAt = ctx.sampleRate > 0 ? Math.round(begins * ctx.sampleRate) / ctx.sampleRate : begins;
     this.group.updateMatrixWorld(true);
+    // Each part's next windows, decoded and scheduled a little ahead (an offline render asks for them itself: `look`).
+    if (!("startRendering" in ctx)) this.looking = setInterval(() => void this.look(), PLAY_LOOK_S * 1000);
     for (const s of this.performers) {
       if (s.waits) continue;
-      if (s.made) this.playPart(s);
+      if (s.own) this.playPart(s);
       else if (s.kind === "player") continue; // silent until its own part is made: no stand-in for an instrument
       else {
         s.voice = new StandInVoice(ctx, gain, { room: this.carry });
@@ -275,20 +297,38 @@ export class Choir {
   }
 
   /**
-   * A performer's own part, made from the score (mono, from the performance's second 0), in place of its stand-in. Given
-   * again, longer (a served part's opening, then more of it), it carries on from the same sample.
+   * A performer's own part (mono, from the performance's second 0), in place of its stand-in: as `makeParts` and
+   * `fetchServedParts` hand each (pass the choir itself), held as it came and decoded a window at a time as it is due.
+   * As more of it comes (a served part's opening, then the rest) it plays on. Another part given in its place (made here
+   * after a served one failed) takes over at one moment, at the same sample.
    */
-  useSamples(performer: string, samples: Float32Array, rate: number): boolean {
+  usePart(performer: string, part: HeldPart): boolean {
     const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
     if (!s) return false;
-    s.made = { buffer: null, samples, rate };
-    if (s.kind === "player") this.measure(s);
+    if (s.own !== part) {
+      s.unlisten?.();
+      s.own = part;
+      s.unlisten = part.listen(() => {
+        if (s.own !== part) return;
+        if (s.kind === "player") this.measure(s);
+        if (s.playing?.part === part) void s.playing.look();
+      });
+      if (s.kind === "player") this.measure(s);
+    }
     if (this.audio && this.startAt !== null) {
       s.voice?.dispose();
       s.voice = null;
       this.playPart(s);
     }
     return true;
+  }
+
+  /**
+   * A performer's own part as samples (mono, from the performance's second 0): held as given (the caller's own copy, not
+   * copied again) and played a window at a time. Given again, longer, it carries on from the same sample.
+   */
+  useSamples(performer: string, samples: Float32Array, rate: number): boolean {
+    return this.usePart(performer, new SamplesPart(samples, rate));
   }
 
   /**
@@ -308,37 +348,51 @@ export class Choir {
   }
 
   /**
-   * A player's part measured (`LoudnessMeter`), from where it was last measured to its end: its opening at once, so it
-   * is heard at its level from its first note; the rest a slice at a time between frames. Each time more is measured,
-   * its level follows (`leveled`), over about a second.
+   * A player's part measured (`LoudnessMeter`) a window at a time, each decoded, measured and let go: its first
+   * `MEASURE_AT_ONCE_S` before it is first heard, so it is heard at its level from its first note; the rest as it comes.
+   * Each time more is measured, its level follows (`leveled`), over about a second.
    */
   private measure(s: Performing): void {
-    const made = s.made!;
+    const part = s.own;
     const l = s.loud;
-    // A part that isn't the last one longer (made here after a served one failed) is measured afresh.
-    if (!l.meter || l.meter.rate !== made.rate || made.samples.length < l.meter.fed) l.meter = new LoudnessMeter(made.rate);
-    const meter = l.meter;
-    meter.feed(made.samples, meter.fed + made.rate * MEASURE_AT_ONCE_S);
-    l.kit = playerLevel(meter.now);
-    this.leveled(s, false);
+    if (!part) return;
+    // A part in another's place (made here after a served one failed) is measured afresh.
+    if (l.of !== part) Object.assign(l, { of: part, meter: null, measured: 0, ready: false, measuring: null });
     if (l.measuring) return;
-    l.measuring = true;
-    const more = () => {
-      const now = s.made;
-      if (l.meter !== meter || !now || meter.fed >= now.samples.length) {
-        l.measuring = false;
-        return;
+    const run = {};
+    l.measuring = run;
+    const mine = () => s.own === part && l.of === part && l.measuring === run;
+    const more = async (): Promise<void> => {
+      while (mine() && l.measured < part.windows.length) {
+        const i = l.measured;
+        const w = part.windows[i]!;
+        let d: DecodedWindow;
+        try {
+          d = await part.decode(i, 48000);
+        } catch {
+          break;
+        }
+        if (!mine()) break;
+        const rate = d.buffer.sampleRate;
+        l.meter ??= new LoudnessMeter(rate);
+        const from = Math.round(d.skip * rate);
+        const to = w.end === null ? d.buffer.length : Math.min(d.buffer.length, from + Math.round((w.end - w.start) * rate));
+        l.meter.next(d.buffer.getChannelData(0).subarray(from, to));
+        l.measured = i + 1;
+        l.kit = playerLevel(l.meter.now);
+        const first = !l.ready;
+        if (first && (w.end === null || w.end >= MEASURE_AT_ONCE_S || (part.whole && l.measured === part.windows.length))) {
+          l.ready = true;
+          this.leveled(s, false);
+          if (this.audio && this.startAt !== null) this.playPart(s);
+        } else if (l.ready) this.leveled(s, true);
       }
-      meter.feed(now.samples, meter.fed + now.rate * MEASURE_SLICE_S);
-      l.kit = playerLevel(meter.now);
-      if (meter.fed >= now.samples.length) {
-        l.measuring = false;
-        this.leveled(s, true);
-        return;
-      }
-      setTimeout(more, 0);
+      if (l.measuring !== run) return;
+      l.measuring = null;
+      // More came while the last was measured.
+      if (s.own === part && l.of === part && l.measured < part.windows.length) this.measure(s);
     };
-    setTimeout(more, 0);
+    void more();
   }
 
   /** Its gain to its level now: at once (before it is heard), or over about a second. */
@@ -382,7 +436,7 @@ export class Choir {
 
   /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
   get partsReady(): number {
-    return this.performers.filter((s) => s.made).length;
+    return this.performers.filter((s) => s.own).length;
   }
   get partsTotal(): number {
     return this.performers.filter((s) => !s.waits).length;
@@ -394,58 +448,54 @@ export class Choir {
     this.group.localToWorld(this.world);
   }
 
+  /**
+   * A performer's own part, sounding from where the music is (`PartPlayer`): its windows placed on the audio clock from
+   * now on. A part in another's place (made here after a served one failed) takes over at one moment a little ahead, at
+   * the same sample, so the bar is the one everyone hears.
+   */
   private playPart(s: Performing): void {
-    if (!this.audio || this.startAt === null || !s.made) return;
+    if (!this.audio || this.startAt === null || !s.own) return;
+    // A player is heard only once its opening is measured, at its level from its first note.
+    if (s.kind === "player" && !s.loud.ready) return;
     const { ctx, out } = this.audio;
-    // A part already sounding (its opening, now longer) hands over at one moment a little ahead, at the same sample:
-    // both scheduled on the audio clock, so there is no gap and no click, and the bar is the one everyone hears.
-    const was = s.playing;
-    const at = was ? ctx.currentTime + SWITCH_AHEAD_S : ctx.currentTime;
-    if (was) {
-      try {
-        was.source.stop(at);
-      } catch {
-        /* never started */
+    if (!s.playing) {
+      const panner = ctx.createPanner();
+      panner.panningModel = "HRTF";
+      placeInRoom(panner, this.carry);
+      this.voiceAt(s);
+      panner.positionX.value = this.world.x;
+      panner.positionY.value = this.world.y;
+      panner.positionZ.value = this.world.z;
+      if (!s.loud.gain) {
+        s.loud.gain = ctx.createGain();
+        s.loud.gain.connect(out);
+        this.leveled(s, false);
       }
-      // Let go of its place in the room once it has stopped (whether it had already run out or stops at the hand-over).
-      setTimeout(() => was.panner.disconnect(), (SWITCH_AHEAD_S + 0.25) * 1000);
+      panner.connect(s.loud.gain);
+      s.panner = panner;
+      s.playing = new PartPlayer(ctx, panner, this.startAt);
     }
-    if (!s.made.buffer) {
-      s.made.buffer = ctx.createBuffer(1, s.made.samples.length, s.made.rate);
-      s.made.buffer.copyToChannel(s.made.samples as Float32Array<ArrayBuffer>, 0);
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = s.made.buffer;
-    const panner = ctx.createPanner();
-    panner.panningModel = "HRTF";
-    placeInRoom(panner, this.carry);
-    this.voiceAt(s);
-    panner.positionX.value = this.world.x;
-    panner.positionY.value = this.world.y;
-    panner.positionZ.value = this.world.z;
-    if (!s.loud.gain) {
-      s.loud.gain = ctx.createGain();
-      s.loud.gain.connect(out);
-      this.leveled(s, false);
-    }
-    source.connect(panner).connect(s.loud.gain);
-    const into = at - this.startAt;
-    if (into < 0) source.start(this.startAt, 0);
-    else if (into < s.made.buffer.duration) source.start(at, into);
-    s.playing = { source, panner };
+    void s.playing.play(s.own);
+  }
+
+  /**
+   * Every playing part's next windows decoded and placed on the clock. Asked every `PLAY_LOOK_S` while it plays; an
+   * offline render asks for it itself (at each `suspend`), and awaits it.
+   */
+  async look(): Promise<void> {
+    await Promise.all(this.performers.map((s) => s.playing?.look()));
   }
 
   stop(): void {
+    if (this.looking !== null) clearInterval(this.looking);
+    this.looking = null;
     for (const s of this.performers) {
       s.voice?.dispose();
       s.voice = null;
-      try {
-        s.playing?.source.stop();
-      } catch {
-        /* never started: past its end */
-      }
-      s.playing?.panner.disconnect();
+      s.playing?.stop();
       s.playing = null;
+      s.panner?.disconnect();
+      s.panner = null;
       s.loud.gain?.disconnect();
       s.loud.gain = null;
     }
@@ -453,6 +503,21 @@ export class Choir {
     this.audio = null;
     this.startAt = null;
   }
+  /**
+   * Lets every performer's own part go (what it holds, as it came, and any window decoded), after stopping: the figures
+   * stay where they stand. Each is a stand-in again until it is given its part once more (`usePart`).
+   */
+  forget(): void {
+    this.stop();
+    for (const s of this.performers) {
+      s.unlisten?.();
+      s.unlisten = null;
+      s.own = null;
+      Object.assign(s.loud, { of: null, meter: null, measured: 0, ready: false, measuring: null });
+      if (s.kind === "player") s.loud.kit = 0;
+    }
+  }
+
 
   /**
    * Each frame: every performer from the music (or waiting), and the listener where the visitor's head is. `head` is
@@ -703,7 +768,7 @@ export class Choir {
   }
 
   dispose(): void {
-    this.stop();
+    this.forget();
     this.captions?.dispose();
     for (const s of this.performers) {
       // Its instrument and bow, held in its body: their own shapes and paints.

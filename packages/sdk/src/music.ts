@@ -18,7 +18,8 @@ export { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.j
 export { Choir, LONG_REST, performerLook, SATB_LAYOUT, type StageLayout } from "./music-choir.js";
 export { CAPTION_BOX, CAPTION_FULL_DB, CAPTION_GONE_DB, Captions, captionAt, captionedPerformer, captionLines, captionStrength, captionStrengthOfLevel, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";
 export * from "./music-keep.js";
-export { fetchServedParts, SERVED_AT_ONCE, type ServedResult } from "./music-served.js";
+export { fetchServedParts, SERVED_AT_ONCE, type OnPartSamples, type ServedResult } from "./music-served.js";
+export { decodeAt, heldFromKept, holdMade, PartPlayer, PLAY_AHEAD_S, SAMPLES_WINDOW_S, SamplesPart, SWITCH_AHEAD_S, SWITCH_FADE_S, WebmPart, WINDOW_POST_MS, WINDOW_PRE_MS, type DecodedWindow, type HeldPart, type PartTaker, type PartWindow } from "./music-windows.js";
 export { inOrder, makeParts, makeSingerParts, sectionsFirst, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakePartsFrom, type MakePartsProgress, type MakeProgress } from "./music-make-parts.js";
 export { makeInstrumentParts, toMono, type MakeInstrumentsFrom } from "./music-make-instruments.js";
 export { BOARD_READS, boardLayout, boardLetterHeight, fitWords, pixelsAt, type BoardLine, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeAsk, type JukeboxBoard, type JukeboxChannel, type JukeboxControls, type JukeboxOptions, type JukeQueued, type JukeWord } from "./music-jukebox.js";

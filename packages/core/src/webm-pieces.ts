@@ -155,3 +155,127 @@ export function madePartSoFar(head: Uint8Array): Uint8Array | null {
   }
   return out;
 }
+
+/** A made part's clusters so far, for decoding it a window at a time (`madePartWindow`). */
+export interface MadePartIndex {
+  /** The header a decoder needs before any cluster: the Segment's size unknown, the work's length left out. */
+  header: Uint8Array;
+  /** Each whole cluster so far: where its bytes are, and its start in milliseconds from the work's second 0. */
+  clusters: { at: number; end: number; ms: number }[];
+}
+
+const SIMPLE_BLOCK = 0xa3;
+
+/**
+ * The header and whole clusters of a made part's first bytes (all of it, or its file so far, ending where a piece ends):
+ * null where they aren't the WebM `nswp music make` writes (a cluster with no time of its own first, or a timescale
+ * other than a millisecond's).
+ */
+export function madePartIndex(soFar: Uint8Array): MadePartIndex | null {
+  const read = segmentOf(soFar);
+  if (!read) return null;
+  const info = read.children.find((e) => e.id === INFO);
+  if (info) {
+    for (let at = info.body; at < info.end; ) {
+      const e = element(soFar, at);
+      if (!e || e.end > info.end) return null;
+      if (e.id === TIMESCALE && uintOf(soFar, e) !== 1_000_000) return null;
+      at = e.end;
+    }
+  }
+  const first = read.children.find((e) => e.id === CLUSTER);
+  const headEnd = first ? first.at : (read.children[read.children.length - 1]?.end ?? read.segment.body);
+  const header = madePartSoFar(soFar.subarray(0, headEnd));
+  if (!header) return null;
+  const clusters: MadePartIndex["clusters"] = [];
+  for (const c of read.children) {
+    if (c.id !== CLUSTER || c.end > soFar.length) continue;
+    const t = element(soFar, c.body);
+    if (!t || t.id !== CLUSTER_TIME || t.end > c.end) return null;
+    clusters.push({ at: c.at, end: c.end, ms: uintOf(soFar, t) });
+  }
+  return { header, clusters };
+}
+
+const sized = (id: readonly number[], body: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(id.length + 8 + body.length);
+  out.set(id, 0);
+  out[id.length] = 0x01;
+  for (let i = 7, v = body.length; i >= 1; i--, v = Math.floor(v / 256)) out[id.length + i] = v & 0xff;
+  out.set(body, id.length + 8);
+  return out;
+};
+
+/**
+ * The blocks of a cluster from `fromMs` to before `toMs` (its own time), as a cluster of their own that starts at
+ * `fromMs`: a window's pre-roll or its last moment. Null where the cluster holds anything but simple blocks.
+ */
+function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: number }, fromMs: number, toMs: number): Uint8Array | null {
+  const top = element(file, c.at);
+  if (!top) return null;
+  const blocks: Uint8Array[] = [];
+  for (let at = top.body; at < top.end; ) {
+    const e = element(file, at);
+    if (!e || e.end > top.end) return null;
+    if (e.id === SIMPLE_BLOCK) {
+      // Its track (one byte, track 1), then its time from the cluster's as a signed 16-bit number.
+      if (file[e.body] !== 0x81) return null;
+      const rel = (((file[e.body + 1]! << 8) | file[e.body + 2]!) << 16) >> 16;
+      if (rel >= fromMs && rel < toMs) {
+        const body = file.slice(e.body, e.end);
+        const moved = rel - fromMs;
+        body[1] = (moved >> 8) & 0xff;
+        body[2] = moved & 0xff;
+        blocks.push(sized([SIMPLE_BLOCK], body));
+      }
+    } else if (e.id !== CLUSTER_TIME) return null;
+    at = e.end;
+  }
+  const t = c.ms + fromMs;
+  const time = Uint8Array.from([0xe7, 0x84, (t >>> 24) & 0xff, (t >>> 16) & 0xff, (t >>> 8) & 0xff, t & 0xff]);
+  const body = new Uint8Array(time.length + blocks.reduce((n, b) => n + b.length, 0));
+  body.set(time, 0);
+  let at = time.length;
+  for (const b of blocks) {
+    body.set(b, at);
+    at += b.length;
+  }
+  return sized([0x1f, 0x43, 0xb6, 0x75], body);
+}
+
+/**
+ * Cluster `i` of a made part as a file a browser decodes on its own, sample for sample as the whole file decodes there:
+ * the header, the last `preMs` of the cluster before it (Opus's decoder takes some music to settle, and the codec's
+ * delay is trimmed from the file's first sample, so the decode begins `skip` seconds before cluster `i`), the cluster,
+ * and the first `postMs` of the one after (the codec's delay ends a decode a few milliseconds short of its last
+ * packet's end). Null where the part isn't as `nswp music make` writes it.
+ */
+export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number, o: { preMs: number; postMs: number }): { bytes: Uint8Array; skip: number } | null {
+  const c = index.clusters[i];
+  if (!c) return null;
+  const pieces: Uint8Array[] = [index.header];
+  let skip = 0;
+  const before = index.clusters[i - 1];
+  if (before && o.preMs > 0) {
+    const length = c.ms - before.ms;
+    const from = Math.max(0, length - o.preMs);
+    const pre = from === 0 ? file.subarray(before.at, before.end) : partOfCluster(file, before, from, length);
+    if (!pre) return null;
+    pieces.push(pre);
+    skip = (length - from) / 1000;
+  }
+  pieces.push(file.subarray(c.at, c.end));
+  const after = index.clusters[i + 1];
+  if (after && o.postMs > 0) {
+    const post = partOfCluster(file, after, 0, o.postMs);
+    if (!post) return null;
+    pieces.push(post);
+  }
+  const bytes = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of pieces) {
+    bytes.set(p, at);
+    at += p.length;
+  }
+  return { bytes, skip };
+}
