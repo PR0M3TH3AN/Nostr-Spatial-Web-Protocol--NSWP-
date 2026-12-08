@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { docentFileNow, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { insideTorso } from "../src/docent-walk.js";
-import { Choir, LONG_REST, SATB_LAYOUT, type Performance, type Performer, type Syllable } from "../src/music.js";
+import { Choir, LONG_REST, PLAYER_LOUDNESS, SATB_LAYOUT, type Performance, type Performer, type Syllable } from "../src/music.js";
 import { docentForTests } from "./docent-file.js";
 
 /**
@@ -129,6 +129,29 @@ describe("a choir on the kit's Docents", () => {
     expect(choir.at).toBeNull();
     run(choir, 0.5);
     expect(LONG_REST).toBe(6);
+    choir.dispose();
+  });
+
+  it("a player's part is heard at the kit's level, from its own measure; a world's level on top, and changed while it plays", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, { ...SATB_LAYOUT, levels: { organ: -3 } }, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const ctx = clock();
+    choir.start(ctx, {} as AudioNode);
+    // A 997 Hz sine at 0.01: -43 LUFS. Its first ten seconds are measured at once, the rest between frames.
+    const organ = Float32Array.from({ length: 48000 * 30 }, (_, i) => 0.01 * Math.sin((2 * Math.PI * 997 * i) / 48000));
+    choir.useSamples("organ", organ, 48000);
+    expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 - 3, 1);
+    // A singer is as made.
+    choir.useSamples("S1", organ, 48000);
+    expect(choir.levelOf("S1")).toBe(0);
+    choir.setPartLevel("organ", 2);
+    expect(choir.levelOf("organ")!).toBeCloseTo(PLAYER_LOUDNESS + 43.01 + 2, 1);
+    choir.setPartLevel("S", -6);
+    expect(choir.levelOf("S2")).toBe(-6);
+    choir.stop();
     choir.dispose();
   });
 });

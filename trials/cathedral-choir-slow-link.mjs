@@ -100,12 +100,13 @@ try {
   // A real tap on the floor ahead: the browser lets sound start, and the hall's own music with it.
   const tapped = Date.now();
   await page.touchscreen.tap(195, 600);
-  const chord = await until(() => ev(() => (window.__nswpTest.state.choir?.ready >= 4 ? window.__nswpTest.state.choir : null)), 120000);
+  // The singers' own (a work's players, the carols' organ, are counted apart: `singers`, `players`).
+  const chord = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return (c?.singers?.ready ?? c?.ready) >= 4 ? c : null; }), 120000);
   const chordS = Math.round((Date.now() - tapped) / 100) / 10;
-  const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c && c.total && c.served === c.total ? c : null; }), 240000);
+  const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; const n = c?.singers?.total ?? c?.total; return c && n && c.served === n && (!c.players || c.players.ready === c.players.total) ? c : null; }), 240000);
   const allS = Math.round((Date.now() - tapped) / 100) / 10;
   const choir = await ev(() => window.__nswpTest.state.choir);
-  results[`a phone at ${MBIT} Mbit/s, ${MS} ms`] = { work: choir?.work, firstChordAfterTapS: chord ? chordS : null, everyPartWholeAfterTapS: all ? allS : null, ready: choir?.ready, served: choir?.served, total: choir?.total };
+  results[`a phone at ${MBIT} Mbit/s, ${MS} ms`] = { work: choir?.work, firstChordAfterTapS: chord ? chordS : null, everyPartWholeAfterTapS: all ? allS : null, ready: choir?.ready, served: choir?.served, total: choir?.total, singers: choir?.singers, players: choir?.players };
   results["parts asked for, with seconds from the tap"] = asked.filter((a) => a.path.includes("/parts/")).map((a) => `${a.path.split("/").pop()} ${((a.at - tapped) / 1000).toFixed(1)}`);
   check(`the work heard first is ${FIRST}`, choir?.work === FIRST, choir);
   check("the first whole chord (a part of every section its own) after the tap", !!chord, choir);

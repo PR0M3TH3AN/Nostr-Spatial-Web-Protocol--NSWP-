@@ -14,12 +14,81 @@
   "kit": "0.139.0",
   "parts": [
     {
+      "singer": "organ",
+      "section": "organ",
+      "kind": "instrument",
+      "file": "parts/organ.webm",
+      "bytes": 2396090,
+      "sha256": "def3d1d6f713e5beedbd8ef9e86bfa758cd184a4cdd4707ec1e082ae5fa5c475",
+      "seconds": 381,
+      "pieces": [
+        {
+          "bytes": 64042,
+          "sha256": "e846f9fab8991939bfad6de41c6cfa2c568d980797e6f8c33dc98c1f79c6f15e"
+        },
+        {
+          "bytes": 63616,
+          "sha256": "bc98e09ea70ec49617688843dd4bb62a384d0e61de9dc03d729c9bc22da7957c"
+        },
+        {
+          "bytes": 125611,
+          "sha256": "8758f996f2146090a6f8eae44d5d16776abb74774eb4536c6b1b92c727cf33ab"
+        },
+        {
+          "bytes": 252958,
+          "sha256": "71d48f73b2fdeab70aa1e50a1dd66c7390861aea79ad9cebce4858ea69f2cc9b"
+        },
+        {
+          "bytes": 507139,
+          "sha256": "3db23ecdcbc23c1ab203965de5b58106b224068e9cec0d59e2185edb859d6247"
+        },
+        {
+          "bytes": 1011229,
+          "sha256": "254d48919b28eed4f1e3797bee9737a913833481b230d424fa0f289829407d10"
+        },
+        {
+          "bytes": 371495,
+          "sha256": "48c2a6d8cfe9029adde556b82f93e20de98509a4afca43e930014f88012a2648"
+        }
+      ]
+    },
+    {
       "singer": "S1-openhymnal",
       "section": "S",
       "file": "parts/S1-openhymnal.webm",
       "bytes": 2389746,
       "sha256": "c576d173e7a0cb3e3d992365daec6f8c8d422a61db370b29920b05165b58c5ce",
-      "seconds": 378.4
+      "seconds": 378.4,
+      "pieces": [
+        {
+          "bytes": 64038,
+          "sha256": "feb434ff4172c819ca7a52c25d54967ca0a3c3d79debfe1a660f560d8b06f0e1"
+        },
+        {
+          "bytes": 63696,
+          "sha256": "91e0b0b39dcd5443728593aad7380d8e4a80ed49c51d20f53d120108188f559e"
+        },
+        {
+          "bytes": 125103,
+          "sha256": "bcc4437db60892149cf373b80ce1ed25dd1e1b44ff0bfa6aba8e1d0a0c60c5bf"
+        },
+        {
+          "bytes": 252503,
+          "sha256": "8a798e28c306dfca49a23293681bb9ba01a5f4477d6747f387ce478eb3b5acf0"
+        },
+        {
+          "bytes": 507017,
+          "sha256": "ef49b908c422332cb51f57509e5e55c71d7fd9c039d0b92ea19766e1edf5e924"
+        },
+        {
+          "bytes": 1010063,
+          "sha256": "eef6a7b69037829988f76434fa7e702bb2207612148a4a1a6db40e5890cd4701"
+        },
+        {
+          "bytes": 367326,
+          "sha256": "4105b4f30a6fe6c16cf82e6edbaf8900e19cf1f81d9989a3ce2efc3e7906e5d8"
+        }
+      ]
     },
     {
       "singer": "A1-openhymnal",
@@ -27,7 +96,37 @@
       "file": "parts/A1-openhymnal.webm",
       "bytes": 2389375,
       "sha256": "3eb3bcea0bb8c8e947c399398a3651a62aeb4695048d3a9c8ced1d84031f22a9",
-      "seconds": 378.4
+      "seconds": 378.4,
+      "pieces": [
+        {
+          "bytes": 64032,
+          "sha256": "73555b327721c1fa271a701be98f3d6541ee3b165c473678cfb8d2bfb7520c26"
+        },
+        {
+          "bytes": 63773,
+          "sha256": "a730f365c8a2895007d21d4a28e1d4a6fec2a543b4118919c8ab0feef56c55a9"
+        },
+        {
+          "bytes": 124993,
+          "sha256": "8f9c3be4d3c42bcc0fff953aa36d4cab92b0bfb08966f6f6b1b7b34aa6f3b04c"
+        },
+        {
+          "bytes": 252464,
+          "sha256": "27ea2fffc016de670084362af433699cc32b3aa2065661f367b51c141192aa53"
+        },
+        {
+          "bytes": 506784,
+          "sha256": "bc63da97b2b18931054ce4f7abba30cf2994156bd9e52f493954a180b9bc2918"
+        },
+        {
+          "bytes": 1009753,
+          "sha256": "06f90e41ef2e0001bec35c32df66fe3fc70709b99d4c4141b38f7527b5b9fe8b"
+        },
+        {
+          "bytes": 367576,
+          "sha256": "15e32f54a0a37fcdccf378a1b8bf9b4f8bb8cb7b90850a5f90aab92aaa13dc7a"
+        }
+      ]
     },
     {
       "singer": "T1-openhymnal",
@@ -35,7 +134,37 @@
       "file": "parts/T1-openhymnal.webm",
       "bytes": 2390267,
       "sha256": "a98044bb46e2d92c651ec2417f624472af7c82a651428c16d51c0eb9cb4659ff",
-      "seconds": 378.4
+      "seconds": 378.4,
+      "pieces": [
+        {
+          "bytes": 63999,
+          "sha256": "eb2f490bd4c6fc4cae03ac3c382cd5347781256e7e4821f557e013a58f7cda04"
+        },
+        {
+          "bytes": 63657,
+          "sha256": "3b80ac7655c8a54f722712b5fbff63781b1642e97ec2b48b170a3a55facd0e06"
+        },
+        {
+          "bytes": 125118,
+          "sha256": "b1001efaad798d5711b3d10b95bda9b76530e378243532de18fa7a5caf5a5627"
+        },
+        {
+          "bytes": 252678,
+          "sha256": "ee8c12ee3ce799922655a2ec685a9591f5696fe6d055e709f0ec329fdcadf717"
+        },
+        {
+          "bytes": 506688,
+          "sha256": "36cc2d1cc37a92a69224ba07828ace750f5c0443f7cd7a9f740db47e3e8f44f8"
+        },
+        {
+          "bytes": 1010385,
+          "sha256": "84a114f11988ebe095e78fec93eebd476d09c6dbaceffc2f811c4db0ed73ca60"
+        },
+        {
+          "bytes": 367742,
+          "sha256": "fa409beef19582ce4a2037f1d57d1b30ad41b7746c198e6044260ac85545b4ee"
+        }
+      ]
     },
     {
       "singer": "B1-openhymnal",
@@ -43,7 +172,37 @@
       "file": "parts/B1-openhymnal.webm",
       "bytes": 2390040,
       "sha256": "edf6e6d70bc1a9405260bfcdff08dc60ef2f5731f3a1d84097676ea09910a4ca",
-      "seconds": 378.4
+      "seconds": 378.4,
+      "pieces": [
+        {
+          "bytes": 64081,
+          "sha256": "7b67910fd5288e1951a1b161475762496e38ee968e6cc7c8cfc6f06df1fd9fe4"
+        },
+        {
+          "bytes": 63705,
+          "sha256": "64c5e6f2f682df52bbdb447077aeeeaf14384ae55d10241677b540dca79f709a"
+        },
+        {
+          "bytes": 125062,
+          "sha256": "5a9a310de9acea6619e5aa020bcd45072d7d260acb59728aa936f5782eedc94e"
+        },
+        {
+          "bytes": 252584,
+          "sha256": "a62df89df51173974567323dbee24dd2c8eb54543706b49950ab7b0b3f24fa1c"
+        },
+        {
+          "bytes": 506862,
+          "sha256": "730647ba8fad65dd7b24ecb44d579afedce8109092a1b27701df103c0ec2a458"
+        },
+        {
+          "bytes": 1010137,
+          "sha256": "17cb06deea09c50b089782dc7711b0225bea72102a6ef7117caf65e8e6d53073"
+        },
+        {
+          "bytes": 367609,
+          "sha256": "7692136942bf2c6aa03d36e3fbfd97e59ed182e38825553178245d9951acdf7f"
+        }
+      ]
     },
     {
       "singer": "S2-openhymnal",
@@ -51,7 +210,37 @@
       "file": "parts/S2-openhymnal.webm",
       "bytes": 2389761,
       "sha256": "8a01ec5cdc77c6f121966a23bbf2f84a2197108bff28962c74fffc96779dcfb9",
-      "seconds": 378.409
+      "seconds": 378.409,
+      "pieces": [
+        {
+          "bytes": 64047,
+          "sha256": "065787381e554e9dd86f39bf8b5496b23d7f4832c091b8116dccc169af394f9b"
+        },
+        {
+          "bytes": 63703,
+          "sha256": "cc297affb46e3ca8bf889ad073e54be4b127093084f97bded8fda90d8af27c8f"
+        },
+        {
+          "bytes": 125062,
+          "sha256": "751d41249556040dcf698f6f57c80f4fbf327b683e77bf19e25416a31ceca283"
+        },
+        {
+          "bytes": 252440,
+          "sha256": "28f517ed32a3bfa943670543989a8c53d401d3aad0fb81a64ebeaa82b2a5999c"
+        },
+        {
+          "bytes": 506795,
+          "sha256": "b48b0469289cfdc4527693d6d5c60fe8945738d491ece6bc9f4933b6573a7840"
+        },
+        {
+          "bytes": 1010321,
+          "sha256": "acba1bcdb8f5559b376aab86356425e1b1ca8e4e5a3622043d59c7b5b2544583"
+        },
+        {
+          "bytes": 367393,
+          "sha256": "27ecd4ab6a8c0d86237abcee24c683f5b7c059832a20f25fd4db9cc5b89be67b"
+        }
+      ]
     },
     {
       "singer": "A2-openhymnal",
@@ -59,7 +248,37 @@
       "file": "parts/A2-openhymnal.webm",
       "bytes": 2389576,
       "sha256": "3905177fee663230118a5144c65467668f7fee64f6b02022b0d53bcf36f1c10a",
-      "seconds": 378.409
+      "seconds": 378.409,
+      "pieces": [
+        {
+          "bytes": 64052,
+          "sha256": "3e71072e8bad9907ad3db876bfd84f2f2645bc59456819b57929184197d87296"
+        },
+        {
+          "bytes": 63756,
+          "sha256": "cc518ce4cd832d0c2d2cca4e1d5622c8d17403b0c7db02e9c291b60be7962a2a"
+        },
+        {
+          "bytes": 125018,
+          "sha256": "07a4c4c2ddc165ad41fb6deb7b61e92a7bcac9400018d78bd2f096d2f2d6a332"
+        },
+        {
+          "bytes": 252488,
+          "sha256": "de0373311938ab39e0f473da09ea5179ec2aa3ef8d616770b04ba2173462ed1a"
+        },
+        {
+          "bytes": 506599,
+          "sha256": "3e58ba6c6921e831c214825921a6a4a224bf0662a14c41ca9f6e41463f8d218c"
+        },
+        {
+          "bytes": 1010187,
+          "sha256": "7a298992d936098ce92528322f28a52dbfcfafce0646c0cbb73334c47492b052"
+        },
+        {
+          "bytes": 367476,
+          "sha256": "9879bfd455b53817160d63e60cb04b51e0ac49e643f0f1e18c3b77b03daf7198"
+        }
+      ]
     },
     {
       "singer": "T2-openhymnal",
@@ -67,7 +286,37 @@
       "file": "parts/T2-openhymnal.webm",
       "bytes": 2390473,
       "sha256": "842b5585b3dc0bf190f03207a09d521842135553b81ca2b68af1bffa9b1e6c4c",
-      "seconds": 378.409
+      "seconds": 378.409,
+      "pieces": [
+        {
+          "bytes": 64022,
+          "sha256": "5795748e820287c709daa3a142cc190c00b8a0cff41ad52beb5aade4239c5ef5"
+        },
+        {
+          "bytes": 63638,
+          "sha256": "e692700f1b8230c9f8a8c52fa275a99348b6a6f50531876cf6c8655cc2c507dd"
+        },
+        {
+          "bytes": 125203,
+          "sha256": "e3178a2cdf787fa629efd6e58087c859053fe8e133ec4c15851609ed84b3691d"
+        },
+        {
+          "bytes": 252496,
+          "sha256": "e062f050e7a9b3f26e8c03eed1357f0639c0eb4d0d8ac8fdadf03bc85894ca38"
+        },
+        {
+          "bytes": 506604,
+          "sha256": "3114fdfb8a6449731e5d665413b611c4bbe5f6ec233b6a4dbfa2ddbc514b4910"
+        },
+        {
+          "bytes": 1010874,
+          "sha256": "3c40d876ae45b591bb4de0246ba309bb1b5c8b6e9dad2e50b612959f0b50eb46"
+        },
+        {
+          "bytes": 367636,
+          "sha256": "2a92084a27cf3877366282383b98cfba7476e456ca22f7bd58e14ad4ebac4434"
+        }
+      ]
     },
     {
       "singer": "B2-openhymnal",
@@ -75,7 +324,37 @@
       "file": "parts/B2-openhymnal.webm",
       "bytes": 2389583,
       "sha256": "bd33e66f8f383c7230a9022a9e090127ef70d7cbeb43a987c622dbcaf447581e",
-      "seconds": 378.409
+      "seconds": 378.409,
+      "pieces": [
+        {
+          "bytes": 64100,
+          "sha256": "e1d476b7dee205958cc67d08a0d1d089f0d4c4b316dc1c296582b400c0610865"
+        },
+        {
+          "bytes": 63688,
+          "sha256": "e8fd584d66a84985729bfab97284ed7b9133fcc819fdf4b0dac8b6b7ae8c8026"
+        },
+        {
+          "bytes": 125126,
+          "sha256": "214093b0a2c7c3612e60909b38247bc9aee37b139b486f9bcd131bda91414010"
+        },
+        {
+          "bytes": 252260,
+          "sha256": "773e6d887c4bdd0b38d5f62abda2f93c225e87f054dd202ae9d954ec7ec4464b"
+        },
+        {
+          "bytes": 506737,
+          "sha256": "fdeeca965c77ac87b94f5fb8395ee6bf76b83ba10ed38810dcfdbcaa79056dcd"
+        },
+        {
+          "bytes": 1009974,
+          "sha256": "1b6d34c1a4bbbca6624faaed874b7a33789a09ec8de26aa838c12ddf5a4aab28"
+        },
+        {
+          "bytes": 367698,
+          "sha256": "3c313fa37be0e9d7b6ca0e1c06126ac8b41e421c4c89a9b045ae0335799b6516"
+        }
+      ]
     },
     {
       "singer": "S3-openhymnal",
@@ -83,7 +362,37 @@
       "file": "parts/S3-openhymnal.webm",
       "bytes": 2390599,
       "sha256": "ac2a7fa122508f43b064294e912c5c0925674bcbbe858fbd9ff0ad13b6f4b1ab",
-      "seconds": 378.418
+      "seconds": 378.418,
+      "pieces": [
+        {
+          "bytes": 64037,
+          "sha256": "8301ecfeb71befd302828f420030fd23d4aec2025939bd26d43b63b590d441bc"
+        },
+        {
+          "bytes": 63713,
+          "sha256": "75be32ce5dd6f74a58e5e8d18a913c71487e36ae906d48618502decf3857148a"
+        },
+        {
+          "bytes": 125082,
+          "sha256": "c8ae582d7b870d3a7e1ab74d765a51c2fd5d970a398df2abb7730b70506f6443"
+        },
+        {
+          "bytes": 252547,
+          "sha256": "bcd7c6ec350f391a43b6707041108ca8e72202fd4b0c6330560fc73f6dfb0277"
+        },
+        {
+          "bytes": 506997,
+          "sha256": "c2d09f963cf10b0c557fee463a892263ae8f155ac7b6cbec6f58fead6fcfd7d6"
+        },
+        {
+          "bytes": 1010795,
+          "sha256": "d38fd2d1ce6d28d99719f2dcbdcbc99e126ce9a5990cdeec392a5c3633875ea0"
+        },
+        {
+          "bytes": 367428,
+          "sha256": "a74d576a460fa77ffbf6e7b3e726b81a175b01f0dc691b8980b2b5fd552df0e5"
+        }
+      ]
     },
     {
       "singer": "A3-openhymnal",
@@ -91,7 +400,37 @@
       "file": "parts/A3-openhymnal.webm",
       "bytes": 2389856,
       "sha256": "638bb70070675facd001b840218274bdf95f80463fa9c6bc98c77efb5a1a1a7f",
-      "seconds": 378.418
+      "seconds": 378.418,
+      "pieces": [
+        {
+          "bytes": 64008,
+          "sha256": "11c5e0e4c20fd605609ea6bc34884c5d7bfb46c99e6555d3b6f9729d9a6e67ee"
+        },
+        {
+          "bytes": 63772,
+          "sha256": "d808374e45e751a2fc42f8e80513646b6a86129faf1660ed9523c989e0834cd1"
+        },
+        {
+          "bytes": 124995,
+          "sha256": "810f044e7ca4bfdcea492b991c0736a7b643a3c86a3d5a7c92fe6e089483e6bd"
+        },
+        {
+          "bytes": 252512,
+          "sha256": "18f0f2aebe50b7078a4fc145c6b3f5e31163868bf1e1d2ec272f1efb57bda163"
+        },
+        {
+          "bytes": 506722,
+          "sha256": "d149d17ddea9d5abe4887734623c2b5be73a0df8b02d0adb3027fbfa4ec21881"
+        },
+        {
+          "bytes": 1010223,
+          "sha256": "f72411eeb6341ddff6f433c4bb4c92e902e362416d5fe022fd730823a0fff081"
+        },
+        {
+          "bytes": 367624,
+          "sha256": "43cad6f2a72d1d97a93d43183de661fa30f89ad43386420270fbe75bbaf68d9e"
+        }
+      ]
     },
     {
       "singer": "T3-openhymnal",
@@ -99,7 +438,37 @@
       "file": "parts/T3-openhymnal.webm",
       "bytes": 2390393,
       "sha256": "2c89ddf4f936d50e55cfc24a34aa068f05e4d26fde55ec89356bdcbae0f2c507",
-      "seconds": 378.418
+      "seconds": 378.418,
+      "pieces": [
+        {
+          "bytes": 63989,
+          "sha256": "536e19e6cbf0ead196874f915e7221c54a9003c81edbc4aab8e3d9f95da3584d"
+        },
+        {
+          "bytes": 63763,
+          "sha256": "a7a586e3b4c1849183cd16222d363c86f3c7b3838c24fb002c2159f5722ba2dc"
+        },
+        {
+          "bytes": 125030,
+          "sha256": "fdc973334132381caec7fb9ac1b4d466ba3378128aad4ae7f2346ddf3c82e159"
+        },
+        {
+          "bytes": 252561,
+          "sha256": "611c88aff631d1aea21b342573829379752682d56477abb4de9c63503c3ebab6"
+        },
+        {
+          "bytes": 506723,
+          "sha256": "6bfa652cb66792106b7497b6d5a9a1fb6bda845ce23cd459bcfe4b880bbc50c5"
+        },
+        {
+          "bytes": 1010424,
+          "sha256": "687f376fc7a72f49d91acfc0293eba16d3554231e11a6d5e5f12ab819eb008a3"
+        },
+        {
+          "bytes": 367903,
+          "sha256": "dda99ed50b660c225910849a279327988327d8b3bb6909cdb74c5259bfb382ff"
+        }
+      ]
     },
     {
       "singer": "B3-openhymnal",
@@ -107,7 +476,37 @@
       "file": "parts/B3-openhymnal.webm",
       "bytes": 2390166,
       "sha256": "cbd436dacd2bfe9c840ec2ec004519ea71294eed338b5a9d052e2fc18019ee15",
-      "seconds": 378.418
+      "seconds": 378.418,
+      "pieces": [
+        {
+          "bytes": 64138,
+          "sha256": "0919327e5cd4c3aebfdbee47a66d0e021e24faeaa88f1694c7f53a90addca3d9"
+        },
+        {
+          "bytes": 63653,
+          "sha256": "d802c2f32ad241bea5550133b0ef2bb0a710196a07657bf70987c2d1e5db88a8"
+        },
+        {
+          "bytes": 125111,
+          "sha256": "4a3bd459e6011c5097dcfc7dc11a298c8e0014e0ec6e972646dd876e7ffc900f"
+        },
+        {
+          "bytes": 252389,
+          "sha256": "1584e0238f433c3220a7e528ad7b31b1ca525ce5f30dc037cb6e8161ec88458c"
+        },
+        {
+          "bytes": 506895,
+          "sha256": "7c9173af1c403742ce03ce6c83f6bead204eaa80002e90d8a19c5e628a3743ab"
+        },
+        {
+          "bytes": 1010200,
+          "sha256": "506f779c08ec4d77eba1c029ac8ce2f401b47c7cdf39f5c21bbfcaa8010b3b3f"
+        },
+        {
+          "bytes": 367780,
+          "sha256": "5859ba7154c5315d4d7d9a06f6f7d7f26e1c1f96a14708e986d49092b93125de"
+        }
+      ]
     }
   ]
 }

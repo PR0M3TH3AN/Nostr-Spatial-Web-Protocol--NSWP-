@@ -328,8 +328,9 @@ void startWorld({
       hall.line([-wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], [wide / 2, top + 0.004, zc + STAGE.deep / 2 - 0.05], 0.05, [0, 1, 0], { glow: 0.7 });
       // A footlight along each riser's face.
       lights.line([-wide / 2 + 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], [wide / 2 - 0.2, top - 0.13, zc + STAGE.deep / 2 + 0.012], 0.05, [0, 0, 1], { glow: 0, color: new THREE.Color(GOLD).multiplyScalar(0.8) });
-      // Twelve places to begin with: six on each of the first two risers, the second row between the first's.
-      const marks = k === 0 ? [-4.4, -2.64, -0.88, 0.88, 2.64, 4.4] : k === 1 ? [-3.52, -1.98, -0.44, 0.44, 1.98, 3.52] : [];
+      // Twelve places to begin with: six on each of the second and third risers (one up from the first, so the band
+      // before them hides no one), the back row between the front's.
+      const marks = k === 1 ? [-4.4, -2.64, -0.88, 0.88, 2.64, 4.4] : k === 2 ? [-3.52, -1.98, -0.44, 0.44, 1.98, 3.52] : [];
       for (const x of marks) lights.lathe([[0.2, top + 0.01], [0.13, top + 0.01]], [x, 0, zc], 10, () => ({ color: new THREE.Color(GOLD) }));
     }
     // Where sixty would be: a choir of forty across the four risers, and an orchestra of nineteen in three arcs before

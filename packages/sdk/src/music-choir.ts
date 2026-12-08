@@ -29,6 +29,7 @@ import { handsFor, moveHand, singHandsAt, type HandPlace } from "./music-hands.j
 import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.js";
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
+import { LoudnessMeter, playerLevel } from "./music-loudness.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
@@ -39,6 +40,11 @@ import type { Torso } from "./docent-walk.js";
 export const LONG_REST = 6;
 /** How far ahead a part handed over again (longer) switches, in seconds: past this render's audio, so both are scheduled. */
 const SWITCH_AHEAD_S = 0.1;
+/** A player's part measured before it is first heard, in seconds of it (some milliseconds); the rest in slices this long. */
+const MEASURE_AT_ONCE_S = 10;
+const MEASURE_SLICE_S = 5;
+/** How long a level takes to change (a part measured further, a world's `setPartLevel`): about a second. */
+const LEVEL_RAMP_S = 1;
 
 /**
  * A STAGE (`stage.json`, NSWP-18): where each part stands, in the stage's own metres (x across, +z toward the audience,
@@ -61,6 +67,11 @@ export interface StageLayout {
   players?: Record<string, { x: number; z: number; facing: number }>;
   /** The room: how far back a performer carries (`music-acoustics.ts`). Left out, open air. The echo is the world's. */
   acoustics?: Acoustics;
+  /**
+   * A part's own level, in dB, by its id: on top of the kit's (players brought up to `PLAYER_LOUDNESS` from their own
+   * parts, singers as made). `{ organ: -3 }` a little under the kit's; left out, 0 for each.
+   */
+  levels?: Record<string, number>;
 }
 
 /** The usual layout of an SATB choir: sopranos and altos in front, tenors and basses behind on a riser. */
@@ -105,6 +116,8 @@ interface Performing {
   voice: StandInVoice | null;
   made: { buffer: AudioBuffer | null; samples: Float32Array; rate: number } | null;
   playing: { source: AudioBufferSourceNode; panner: PannerNode } | null;
+  /** Its own level: the kit's (a player's, from its part as measured so far) and the world's, in dB; and its gain. */
+  loud: { kit: number; world: number; meter: LoudnessMeter | null; gain: GainNode | null; measuring: boolean };
   idle: IdleTemper;
   around: Around;
   /** An instrument in its hands (`InstrumentDecl.held`): its model and bow, in its body's space, and where they are now. */
@@ -133,6 +146,7 @@ export class Choir {
   /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
   private readonly furniture: THREE.Material | null;
   private ownFurniture: Alloy | null = null;
+  private readonly levels: Record<string, number>;
 
   constructor(
     readonly performance: Performance,
@@ -155,6 +169,7 @@ export class Choir {
   ) {
     this.furniture = o.furniture ?? null;
     this.room = layout.acoustics ?? ACOUSTICS.open;
+    this.levels = { ...layout.levels };
     this.docentAt = o.at;
     const cap = o.captions === false ? null : typeof o.captions === "object" ? o.captions : {};
     const words = cap && typeof document !== "undefined" ? captionedPerformer(performance, cap.part) : null;
@@ -218,7 +233,7 @@ export class Choir {
     const figure = createDocent(look, { designation, ...(at ? { at } : {}) });
     this.group.add(figure.group);
     const seed = performer.seed ?? n + 1;
-    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, idle: idleTemper(seed), around: { left: null, right: null } });
+    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, playing: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id]! : 0, meter: null, gain: null, measuring: false }, idle: idleTemper(seed), around: { left: null, right: null } });
   }
 
   /** Its players' parts, by their performers' ids, as `makeParts` takes them (`instruments`): the instruments of this work. */
@@ -267,12 +282,76 @@ export class Choir {
     const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
     if (!s) return false;
     s.made = { buffer: null, samples, rate };
+    if (s.kind === "player") this.measure(s);
     if (this.audio && this.startAt !== null) {
       s.voice?.dispose();
       s.voice = null;
       this.playPart(s);
     }
     return true;
+  }
+
+  /**
+   * A part's own level, in dB, on top of the kit's: every performer of the part (its id) is brought to it over about a
+   * second. As `StageLayout.levels`, while it plays.
+   */
+  setPartLevel(part: string, db: number): void {
+    if (!Number.isFinite(db)) return;
+    this.levels[part] = db;
+    for (const s of this.performers) if (s.part === part) this.leveled(s, true);
+  }
+
+  /** The level a performer is played at now, in dB (the kit's and the world's): 0 for a singer the world left as made. */
+  levelOf(performer: string): number | null {
+    const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
+    return s ? s.loud.kit + s.loud.world : null;
+  }
+
+  /**
+   * A player's part measured (`LoudnessMeter`), from where it was last measured to its end: its opening at once, so it
+   * is heard at its level from its first note; the rest a slice at a time between frames. Each time more is measured,
+   * its level follows (`leveled`), over about a second.
+   */
+  private measure(s: Performing): void {
+    const made = s.made!;
+    const l = s.loud;
+    // A part that isn't the last one longer (made here after a served one failed) is measured afresh.
+    if (!l.meter || l.meter.rate !== made.rate || made.samples.length < l.meter.fed) l.meter = new LoudnessMeter(made.rate);
+    const meter = l.meter;
+    meter.feed(made.samples, meter.fed + made.rate * MEASURE_AT_ONCE_S);
+    l.kit = playerLevel(meter.now);
+    this.leveled(s, false);
+    if (l.measuring) return;
+    l.measuring = true;
+    const more = () => {
+      const now = s.made;
+      if (l.meter !== meter || !now || meter.fed >= now.samples.length) {
+        l.measuring = false;
+        return;
+      }
+      meter.feed(now.samples, meter.fed + now.rate * MEASURE_SLICE_S);
+      l.kit = playerLevel(meter.now);
+      if (meter.fed >= now.samples.length) {
+        l.measuring = false;
+        this.leveled(s, true);
+        return;
+      }
+      setTimeout(more, 0);
+    };
+    setTimeout(more, 0);
+  }
+
+  /** Its gain to its level now: at once (before it is heard), or over about a second. */
+  private leveled(s: Performing, ramp: boolean): void {
+    s.loud.world = Number.isFinite(this.levels[s.part]) ? this.levels[s.part]! : 0;
+    const g = s.loud.gain;
+    if (!g || !this.audio) return;
+    const to = 10 ** ((s.loud.kit + s.loud.world) / 20);
+    if (ramp) g.gain.setTargetAtTime(to, this.audio.ctx.currentTime, LEVEL_RAMP_S / 3);
+    else {
+      g.gain.cancelScheduledValues(this.audio.ctx.currentTime);
+      g.gain.value = to;
+    }
   }
 
   /** How loud the loudest of its performers is at `from` (a gain, 1 near them), by the room's fall-off for its voices. */
@@ -344,7 +423,12 @@ export class Choir {
     panner.positionX.value = this.world.x;
     panner.positionY.value = this.world.y;
     panner.positionZ.value = this.world.z;
-    source.connect(panner).connect(out);
+    if (!s.loud.gain) {
+      s.loud.gain = ctx.createGain();
+      s.loud.gain.connect(out);
+      this.leveled(s, false);
+    }
+    source.connect(panner).connect(s.loud.gain);
     const into = at - this.startAt;
     if (into < 0) source.start(this.startAt, 0);
     else if (into < s.made.buffer.duration) source.start(at, into);
@@ -362,6 +446,8 @@ export class Choir {
       }
       s.playing?.panner.disconnect();
       s.playing = null;
+      s.loud.gain?.disconnect();
+      s.loud.gain = null;
     }
     this.audio?.out.disconnect();
     this.audio = null;
