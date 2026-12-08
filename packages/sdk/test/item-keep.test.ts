@@ -3,7 +3,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, type Filter, type NostrEvent, type QueryResult } from "@nswp/core";
 import { createItemKeep, ITEM_KEEP_LIMITS, noteFor } from "../src/item-keep.js";
-import { createItemStore, ITEM_ASK_AGAIN } from "../src/item-store.js";
+import { createItemStore, ITEM_ASK_AGAIN, ITEM_ASK_WAIT_MS } from "../src/item-store.js";
 import { forgetItemsSwitch, setShowsItems } from "../src/items.js";
 
 /**
@@ -169,9 +169,12 @@ describe("an item that wasn't found", () => {
     const store = createItemStore({ relays: ["wss://one.example"], query, viewer: () => null, keep: null });
     const changed: string[] = [];
     store.onChange((c) => changed.push(c));
-    expect(await store.describe(LANTERN)).toBeNull();
+    // Asked once its moment to be asked together with others has passed (`ITEM_ASK_WAIT_MS`).
+    const first = store.describe(LANTERN);
+    await vi.advanceTimersByTimeAsync(ITEM_ASK_WAIT_MS);
+    expect(await first).toBeNull();
     expect(store.known(LANTERN)).toBeNull();
-    await vi.advanceTimersByTimeAsync(ITEM_ASK_AGAIN.ms + 10);
+    await vi.advanceTimersByTimeAsync(ITEM_ASK_AGAIN.ms + ITEM_ASK_WAIT_MS + 10);
     expect([asked, store.known(LANTERN)?.title, changed]).toEqual([2, "Tin mug", [LANTERN]]);
   });
   it("is asked again only a few times, where it really isn't there", async () => {
@@ -179,7 +182,9 @@ describe("an item that wasn't found", () => {
     let asked = 0;
     const query = async (): Promise<QueryResult> => (asked++, { events: [], relays: { "wss://one.example": "eose" } });
     const store = createItemStore({ relays: ["wss://one.example"], query, viewer: () => null, keep: null });
-    expect(await store.describe(LANTERN)).toBeNull();
+    const first = store.describe(LANTERN);
+    await vi.advanceTimersByTimeAsync(ITEM_ASK_WAIT_MS);
+    expect(await first).toBeNull();
     await vi.advanceTimersByTimeAsync(ITEM_ASK_AGAIN.ms * 10);
     expect(asked).toBe(1 + ITEM_ASK_AGAIN.times);
   });

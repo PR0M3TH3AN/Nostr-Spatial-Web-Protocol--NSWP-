@@ -360,7 +360,10 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
  */
-export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
+export async function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
+  // Several filters go in one REQ (NIP-01): a relay sends what any of them matches, then one EOSE.
+  const filters = Array.isArray(filter) ? filter : [filter];
+  if (!filters.length) return { events: [], relays: {} };
   const byId = new Map<string, NostrEvent>();
   const status: Record<string, string> = {};
   await Promise.all(
@@ -396,7 +399,7 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
             opened() {
               if (status[url] || asked || !conn) return;
               asked = true;
-              conn.ws.send(JSON.stringify(["REQ", subId, filter]));
+              conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
               // Opened late: a fair moment to answer from now, not only what is left of the bound.
               const left = timeoutMs - (Date.now() - joinedAt);
               const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);

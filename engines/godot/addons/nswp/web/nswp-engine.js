@@ -6248,6 +6248,9 @@ var NSWP = (() => {
       c.idle = setTimeout(() => endConn(c, "closed"), keep6);
   }
   async function queryRelays(relays, filter, timeoutMs = 4e3, o = {}) {
+    const filters = Array.isArray(filter) ? filter : [filter];
+    if (!filters.length)
+      return { events: [], relays: {} };
     const byId = /* @__PURE__ */ new Map();
     const status = {};
     await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
@@ -6280,7 +6283,7 @@ var NSWP = (() => {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
-          conn.ws.send(JSON.stringify(["REQ", subId, filter]));
+          conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
           const left = timeoutMs - (Date.now() - joinedAt);
           const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
           if (left < fair) {
@@ -56123,6 +56126,8 @@ void main() {
   }
   var ITEM_ASK_AGAIN = { ms: 5e3, times: 2, hold: NO_ANSWER_HOLD };
   var AGAIN_MS = 4e3;
+  var ITEM_ASK_TOGETHER = 8;
+  var ITEM_ASK_WAIT_MS = 16;
   var KEPT_FILE_GRACE_MS = 1500;
   async function keptFileHash(bytes) {
     try {
@@ -56148,6 +56153,38 @@ void main() {
     };
     const described = /* @__PURE__ */ new Map();
     const settled = /* @__PURE__ */ new Map();
+    const usual = opts.relays ?? DEFAULT_RELAYS;
+    const isFor = (a, e) => e.kind === ITEM_KIND && e.pubkey === a.maker && e.tags.some((t) => t[0] === "d" && t[1] === a.d);
+    let asks = [];
+    const askTogether = () => {
+      const all = asks;
+      asks = [];
+      for (let i = 0; i < all.length; i += ITEM_ASK_TOGETHER) {
+        const group = all.slice(i, i + ITEM_ASK_TOGETHER);
+        const filters = group.map((a) => ({ kinds: [ITEM_KIND], authors: [a.maker], "#d": [a.d], limit: 4 }));
+        askWell(filters.length === 1 ? filters[0] : filters, {
+          own: [],
+          usual,
+          query,
+          timeoutMs: 4e3,
+          now,
+          onEvent: (e) => {
+            for (const a of group) if (isFor(a, e)) a.heard(e);
+          }
+        }).then(
+          (got) => {
+            for (const a of group) a.ok({ events: got.events.filter((e) => isFor(a, e)), relays: got.relays });
+          },
+          (err) => {
+            for (const a of group) a.no(err);
+          }
+        );
+      }
+    };
+    const askItem = (maker, d, heard) => new Promise((ok, no6) => {
+      asks.push({ maker, d, heard, ok, no: no6 });
+      if (asks.length === 1) setTimeout(askTogether, ITEM_ASK_WAIT_MS);
+    });
     const keep6 = opts.keep === void 0 ? pageItemKeep() : opts.keep;
     const host = opts.host ?? (() => typeof location === "undefined" ? "" : location.hostname);
     const tried = /* @__PURE__ */ new Map();
@@ -56264,7 +56301,6 @@ void main() {
         let found2 = described.get(coordinate2);
         if (!found2) {
           const [, maker, ...rest] = coordinate2.split(":");
-          const usual = opts.relays ?? DEFAULT_RELAYS;
           found2 = (async () => {
             let answered = false;
             let first = () => {
@@ -56279,7 +56315,7 @@ void main() {
             const kept2 = keep6 && showsItems() ? keep6.note(coordinate2).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
             const asking = Promise.all([
               // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
-              askWell({ kinds: [ITEM_KIND], authors: [maker], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now, onEvent: (e) => heard(e) }),
+              askItem(maker, rest.join(":"), (e) => heard(e)),
               // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
               kept2.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
             ]).then(([got, deletions]) => {

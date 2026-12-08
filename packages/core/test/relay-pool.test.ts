@@ -37,7 +37,7 @@ const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok" | "tampe
       const say = (w: unknown[]) => setTimeout(() => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(w) }), way === "slow" ? 300 : 2);
       if (word[0] === "EVENT") return say(["OK", (word[1] as { id: string }).id, true, ""]);
       if (word[0] !== "REQ" || way === "silent") return;
-      const kinds = (word[2] as { kinds: number[] }).kinds;
+      const kinds = word.slice(2).flatMap((f) => (f as { kinds: number[] }).kinds);
       // A hostile relay answers at once, each note tampered under its genuine id and signature: a name taken off a list.
       if (way === "tampers") {
         for (const n of [one, two]) if (kinds.includes(n.kind)) this.onmessage?.({ data: JSON.stringify(["EVENT", word[1], { ...n, content: `${n.content}, tampered`, tags: [] }]) });
@@ -62,6 +62,21 @@ afterEach(() => {
 });
 
 describe("a relay's connection, shared", () => {
+  it("several filters go in one REQ (NIP-01), answered as one asking: what any of them matches, then one EOSE", async () => {
+    const { made, said } = relays();
+    const got = await queryRelays(["wss://r.example"], [{ kinds: [1] }, { kinds: [2] }], 1000);
+    expect(made.length).toBe(1);
+    const reqs = said.filter((s) => s.word[0] === "REQ");
+    expect(reqs.map((r) => r.word.slice(2))).toEqual([[{ kinds: [1] }, { kinds: [2] }]]);
+    expect(got.events.map((e) => e.id).sort()).toEqual([one.id, two.id].sort());
+    expect(got.relays).toEqual({ "wss://r.example": "eose" });
+    // One filter alone is sent as it always was; none at all asks nothing.
+    await queryRelays(["wss://r.example"], { kinds: [1] }, 1000);
+    expect(said.filter((s) => s.word[0] === "REQ").at(-1)!.word.length).toBe(3);
+    expect(await queryRelays(["wss://r.example"], [], 1000)).toEqual({ events: [], relays: {} });
+    expect(said.filter((s) => s.word[0] === "REQ").length).toBe(2);
+  });
+
   it("a tampered copy under a genuine id, sent first by a hostile relay, never stands in for the genuine note", async () => {
     // BitGate PR 31: repeats set aside by id before the signature check let a hostile relay's tampered copy, sent first,
     // throw away every honest relay's genuine one. Here an event is kept by id only once its signature checks out.
