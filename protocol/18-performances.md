@@ -287,8 +287,14 @@ would use, in headless Chrome on the builder's machine, and writes it into `musi
 instrument's part first (an organ's, its own synth on the work's soundfont, folded to mono where it is made in
 stereo), then each singer's. In `parts.json` an instrument's part says `"kind": "instrument"`; a singer's says no kind.
 `music/<work>/parts.json`, beside `fetched.json`, lists each file with its size and SHA-256, and says what the parts were
-made from: the work's `render.json` and `data.json` as pinned, and the engine's `provenance.json`. `nswp music check`
-says when either has changed since: the parts are then made again.
+made from: the work's `render.json` and `data.json` as pinned, and in `from.engine` the files that make its parts as the
+kit pins them (its `provenance.json`), and no others: the Chimera engine its render chooses (its own `choir.engine`,
+else the kit's `chimera`) with the library's files that load and run it, and where it has an orchestra, FluidSynth with
+the files that run it and the soundfonts its parts name (as its `fetched.json` pins them), their SHA-256 together,
+sorted by path. Another engine added to the kit, or one changed that the work doesn't use, leaves its parts as they
+are. `nswp music check` says when any of it has changed since: the parts are then made again. Parts pinned the older way
+(the kit's whole `provenance.json`) are pinned anew as they are by `nswp music make <work> --repin`, only where the
+files that made them are, byte for byte, the kit's today; it refuses unless the work and every part are as pinned.
 
 Each part is Opus, mono, 48 kHz, in WebM (48 kbit/s unless the builder says otherwise; about 0.7 MB for the
 Doxology's 108 s, 8.3 MB for its choir of twelve). WebM and not Ogg, because every browser served decodes it with Web

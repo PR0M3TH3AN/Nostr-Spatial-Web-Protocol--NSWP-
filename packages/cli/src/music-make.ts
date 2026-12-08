@@ -62,6 +62,51 @@ export function musicKitFor(world: string, here = dirname(fileURLToPath(import.m
   return ways.find((d) => existsSync(join(d, "provenance.json")) && existsSync(join(d, "render", "renderer.js"))) ?? null;
 }
 
+/**
+ * What a work's parts are made by, as `from.engine` pins it: the kit's pins (its provenance.json) of the files that make
+ * them, and nothing else. The choir's Chimera engine as the work's render.json chooses it (its own `choir.engine`, else
+ * the kit's `chimera`, as the archive's library does: render/engine-selection.js) with the library's files that load and
+ * run it; where it has an orchestra, FluidSynth with the library's files that run it, and the soundfonts its parts name
+ * (as its fetched.json pins them). Their SHA-256 together, path and pin sorted by path: another engine added to the kit,
+ * or one changed that this work doesn't use, leaves it as it was.
+ */
+export function madeEngineOf(kit: string, dir: string): { pin: string; files: [path: string, sha256: string][]; missing: string[] } {
+  const read = <T>(f: string, or: T): T => (existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : or);
+  const prov = read<{ files?: { path: string; sha256: string }[] }>(join(kit, "provenance.json"), {});
+  const pinOf = new Map((prov.files ?? []).map((f) => [f.path, f.sha256]));
+  const engines = read<Record<string, { wasm?: string; js?: string }>>(join(kit, "engine", "engines.json"), {});
+  const render = read<{ choir?: { parts?: unknown[]; engine?: { wasm?: string } }; orchestra?: { parts?: unknown[] } }>(join(dir, "render.json"), {});
+  const fetched = read<{ soundfonts?: { file: string; sha256: string }[] }>(join(dir, "fetched.json"), {});
+  const want: string[] = [];
+  if (render.choir?.parts?.length) {
+    const wasm = render.choir.engine?.wasm ?? engines.chimera?.wasm;
+    want.push(wasm ? `engine/${wasm}` : "engine/(the chimera engine engines.json names)", "render/chimera-engine.js", "render/chimera-worker.js");
+  }
+  const files: [string, string][] = [];
+  if (render.orchestra?.parts?.length) {
+    const f = engines.fluidsynth;
+    want.push(f?.js ? `engine/${f.js}` : "engine/(fluidsynth's js)", f?.wasm ? `engine/${f.wasm}` : "engine/(fluidsynth's wasm)", "render/fluid-core.js", "render/fluid-worker.js");
+    for (const sf of fetched.soundfonts ?? []) if (sf.file.endsWith(".sf2")) files.push([sf.file, sf.sha256]);
+  }
+  const missing = want.filter((p) => !pinOf.has(p));
+  for (const p of want) if (pinOf.has(p)) files.push([p, pinOf.get(p)!]);
+  files.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return { pin: sha(new TextEncoder().encode(JSON.stringify({ madeBy: files }))), files, missing };
+}
+
+/** The made parts, or their pieces, that aren't as parts.json pins them. */
+function partsNotAsPinned(dir: string, made: MadeParts): MadePart[] {
+  return made.parts.filter((p) => {
+    const at = join(dir, p.file);
+    if (!existsSync(at)) return true;
+    const b = new Uint8Array(readFileSync(at));
+    if (b.length !== p.bytes || sha(b) !== p.sha256) return true;
+    // Its pieces, where it has them: each as pinned.
+    let from = 0;
+    return !!p.pieces?.some((x) => sha(b.subarray(from, (from += x.bytes))) !== x.sha256);
+  });
+}
+
 /** What a made parts.json says is wrong with the parts beside it: their files, and whether the work or engine changed since. */
 export function madePartsProblems(id: string, world: string, kit: string | null): string[] {
   const dir = join(world, "music", id);
@@ -71,22 +116,49 @@ export function madePartsProblems(id: string, world: string, kit: string | null)
   if (!read.ok) return [`music/${id}/parts.json: ${read.errors.map((e) => e.message).join(" ")}`];
   const made = read.value;
   const out: string[] = [];
-  const bad = made.parts.filter((p) => {
-    const at = join(dir, p.file);
-    if (!existsSync(at)) return true;
-    const b = new Uint8Array(readFileSync(at));
-    if (b.length !== p.bytes || sha(b) !== p.sha256) return true;
-    // Its pieces, where it has them: each as pinned.
-    let from = 0;
-    return !!p.pieces?.some((x) => sha(b.subarray(from, (from += x.bytes))) !== x.sha256);
-  });
+  const bad = partsNotAsPinned(dir, made);
   if (bad.length) out.push(`music/${id}: made parts not as pinned: ${bad.map((p) => p.file).join(", ")}. Make them again: nswp music make ${id}`);
   const pins = JSON.parse(readFileSync(join(dir, "fetched.json"), "utf8")) as { files: { file: string; sha256: string }[] };
   const pin = (f: string) => pins.files.find((p) => p.file === f)?.sha256 ?? "";
-  const engine = kit && existsSync(join(kit, "provenance.json")) ? sha(new Uint8Array(readFileSync(join(kit, "provenance.json")))) : made.from.engine;
+  const engine = kit && existsSync(join(kit, "provenance.json")) ? madeEngineOf(kit, dir) : null;
   if (made.from.render !== pin("render.json") || made.from.data !== pin("data.json")) out.push(`music/${id}: its made parts are from an earlier copy of the work. Make them again: nswp music make ${id}`);
-  else if (made.from.engine !== engine) out.push(`music/${id}: its made parts are from another version of the music engine. Make them again: nswp music make ${id}`);
+  else if (engine?.missing.length) out.push(`music/${id}: the music kit carries none of ${engine.missing.join(", ")}, which make its parts.`);
+  else if (engine && made.from.engine !== engine.pin) out.push(`music/${id}: its made parts are from another version of the music engine (${engine.files.map((f) => f[0]).join(", ")}). Make them again: nswp music make ${id}`);
   return out;
+}
+
+/**
+ * `nswp music make <work> --repin`: a work's made parts pinned to what makes them as this kit pins it (`madeEngineOf`), without
+ * making them again. For parts made before `from.engine` pinned only those files (it was the whole kit's
+ * provenance.json): the builder says it only where the files that made them are, byte for byte, the kit's today. It
+ * refuses unless the work's files and every part (and each of its pieces) are as pinned.
+ */
+export function musicRepin(id: string, where: string, kitDir?: string): MusicAddResult {
+  if (!/^[a-z0-9-]{3,120}$/.test(id)) return { ok: false, said: ["Name a work by its id, as its folder in music/ is named."] };
+  const world = resolve(where);
+  const dir = join(world, "music", id);
+  const file = join(dir, "parts.json");
+  if (!existsSync(file)) return { ok: false, said: [`music/${id}: no made parts to pin (no parts.json).`] };
+  const pinned = musicCheck(id, world);
+  if (!pinned.ok) return pinned;
+  const read = parseMadeParts(JSON.parse(readFileSync(file, "utf8")));
+  if (!read.ok) return { ok: false, said: [`music/${id}/parts.json: ${read.errors.map((e) => e.message).join(" ")}`] };
+  const made = read.value;
+  const bad = partsNotAsPinned(dir, made);
+  if (bad.length) return { ok: false, said: [`music/${id}: made parts not as pinned: ${bad.map((p) => p.file).join(", ")}. Nothing was changed: make them again, nswp music make ${id}`] };
+  const pins = JSON.parse(readFileSync(join(dir, "fetched.json"), "utf8")) as { files: { file: string; sha256: string }[] };
+  const pin = (f: string) => pins.files.find((p) => p.file === f)?.sha256 ?? "";
+  if (made.from.render !== pin("render.json") || made.from.data !== pin("data.json")) return { ok: false, said: [`music/${id}: its made parts are from an earlier copy of the work. Nothing was changed: make them again, nswp music make ${id}`] };
+  const kit = kitDir ? resolve(kitDir) : musicKitFor(world);
+  if (!kit || !existsSync(join(kit, "provenance.json"))) return { ok: false, said: ["No music kit found: a world from the template has it at vendor/nswp/music/; else say where with --kit <folder>."] };
+  const engine = madeEngineOf(kit, dir);
+  if (engine.missing.length) return { ok: false, said: [`music/${id}: the music kit carries none of ${engine.missing.join(", ")}, which make its parts. Nothing was changed.`] };
+  const files = `${engine.files.map(([p, h]) => `${p} ${h.slice(0, 12)}`).join(", ")}`;
+  if (made.from.engine === engine.pin) return { ok: true, said: [`music/${id}: already pinned to what makes it: ${files}.`] };
+  const raw = JSON.parse(readFileSync(file, "utf8")) as MadeParts;
+  raw.from.engine = engine.pin;
+  writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
+  return { ok: true, said: [`music/${id}: ${made.parts.length} made parts, each as pinned, now pinned to what makes them: ${files}. Nothing was made again.`] };
 }
 
 /** `nswp music check`, with the made parts too where there are any. */
@@ -273,6 +345,8 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
   if (!pinned.ok) return { ok: false, said: [...pinned.said, `Bring it in first: nswp music add ${id}`] };
   const kit = o.kit ? resolve(o.kit) : musicKitFor(world);
   if (!kit || !existsSync(join(kit, "render", "renderer.js"))) return { ok: false, said: ["No music kit found: a world from the template has it at vendor/nswp/music/ (kit 0.136.0 on); else say where with --kit <folder>."] };
+  const engineMissing = madeEngineOf(kit, dir).missing;
+  if (engineMissing.length) return { ok: false, said: [`music/${id}: the music kit carries none of ${engineMissing.join(", ")}, which make its parts.`] };
   const bitrate = o.bitrate ?? MADE_PARTS_BITRATE.usual;
   if (!Number.isInteger(bitrate) || bitrate < MADE_PARTS_BITRATE.least || bitrate > MADE_PARTS_BITRATE.most) return { ok: false, said: [`The bit rate is ${MADE_PARTS_BITRATE.least} to ${MADE_PARTS_BITRATE.most} bits a second.`] };
   const workers = Math.max(1, Math.min(8, o.workers ?? 4));
@@ -360,7 +434,7 @@ export async function musicMake(id: string, o: MusicMakeOptions): Promise<MusicA
     work: id,
     ...MADE_PARTS_CODEC,
     bitrate,
-    from: { render: pin("render.json"), data: pin("data.json"), engine: sha(new Uint8Array(readFileSync(join(kit, "provenance.json")))) },
+    from: { render: pin("render.json"), data: pin("data.json"), engine: madeEngineOf(kit, dir).pin },
     kit: KIT_VERSION,
     parts: order.map((x) => parts.get(x.singer)!),
   };
