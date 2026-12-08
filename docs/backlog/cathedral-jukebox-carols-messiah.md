@@ -36,6 +36,11 @@
   agents session's reader fix lands; the carols' organ with the kit's organ (NSWP 1292): `makeParts` in place of
   `makeSingerParts`, `players: { organ: { x: -5.8, z: 3.3, facing: (2 * Math.PI) / 3 } }`, `furniture: kit.alloy()`,
   its parts made by `nswp music make` and served; the organ's level against the choir measured from mid-nave.
+- **The organ follow-up (the worlds session):** the carols' organ and the choir a riser up, sent without the Rose and
+  the Messiah, which `nswp music make` can't make yet (both to the agents session): the Rose's part A3 decodes back
+  85 samples off its start (the limit is 48), twice; Messiah Nos. 4 and 7 ask for the engines `chimera_notes.wasm`
+  and `chimera_notes-score-pitch-v1.wasm`, which the kit's engines.json lists and doesn't carry. The organ, measured,
+  is about 36 dB under the choir from every pew.
 - **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.
