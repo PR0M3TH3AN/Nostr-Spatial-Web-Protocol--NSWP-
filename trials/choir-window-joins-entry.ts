@@ -3,6 +3,7 @@
 // with the same part decoded whole and played by one source (as the kit played it before). The player is driven by a
 // clock of the trial's own, half a second at a time, as the Choir's own `look` drives it while it plays.
 import { LoudnessMeter, partLoudness } from "../packages/sdk/src/music-loudness.js";
+import { canOpus } from "../packages/sdk/src/music-keep.js";
 import { decodeAt, PartPlayer, WebmPart } from "../packages/sdk/src/music-windows.js";
 
 /** A part's loudness as the Choir measures a player's: a window at a time, each decoded at 48 kHz and let go. */
@@ -123,8 +124,12 @@ async function windowed(ctx: OfflineAudioContext, part: WebmPart, startAt: numbe
 declare global {
   interface Window {
     joins(o: { work: string; rates: number[]; from: number; seconds?: number }): Promise<unknown>;
+    /** Whether this browser encodes Opus (WebCodecs), as a part made on the device is held where it can. */
+    opusHere(): Promise<boolean>;
   }
 }
+
+window.opusHere = () => canOpus(48000);
 
 window.joins = async (o) => {
   const list = (await (await fetch(`/music/${o.work}/parts.json`)).json()) as { parts: { singer: string; file: string }[] };

@@ -81,7 +81,7 @@ try {
       page.on("pageerror", (x) => errors.push(String(x)));
       await page.goto(`${SITE}/blank`);
       await page.waitForFunction(() => typeof window.joins === "function", null, { timeout: 30000 });
-      const by = (seen[e.name] = { version: browser.version() });
+      const by = (seen[e.name] = { version: browser.version(), "encodes Opus on the device": await page.evaluate(() => window.opusHere()) });
       for (const w of WORKS) {
         const t0 = Date.now();
         by[w] = await page.evaluate((o) => window.joins(o), { work: w, rates: RATES, from: FROM, ...(SECONDS ? { seconds: SECONDS } : {}) });
@@ -121,7 +121,7 @@ check("no page errors", Object.values(seen).every((b) => !b.errors?.length), Obj
 // What each browser and rate came to: the worst part, and every voice together.
 const summary = {};
 for (const [browser, by] of Object.entries(seen)) {
-  summary[browser] = { version: by.version };
+  summary[browser] = { version: by.version, "encodes Opus on the device": by["encodes Opus on the device"] };
   for (const rate of RATES) {
     const rows = every.filter((p) => p.browser === browser && p.rate === rate);
     const worst = (k) => Math.max(...rows.map((p) => (k === "mid" ? p["joined mid-work"].anywhereDb : p[k])));
