@@ -38,6 +38,10 @@
 //   --out=file.json keeps the whole result; --profile=N takes a CPU profile of N seconds in the window and prints
 //   the functions that cost most (build with NSWP_MINIFY=0 for their names).
 //   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets).
+//   --refuse=<pattern> answers the paths it matches with 404: what a part costs, by its absence.
+//   --try=<file> runs that script in the drawing frame once it has settled (an expression, awaited): a change measured
+//   in the page before it is written, the same harness before and after. With --ab, each device is visited without it
+//   and with it in turn, so both meet the machine as it is then (this laptop's load swings from 3 to 16).
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -62,6 +66,10 @@ const SECONDS = Number(flag("seconds", 8));
 const PROFILE = Number(flag("profile", 0));
 const SOAK = Number(flag("soak", 0));
 const OUT = flag("out");
+const TRY = flag("try") ? readFileSync(flag("try"), "utf8") : null;
+const AB = !!flag("ab") && !!TRY;
+const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
+const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
 const SOFTWARE = !!flag("software");
 const CAPPED = !!flag("capped");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".woff2": "font/woff2", ".wasm": "application/wasm", ".txt": "text/plain", ".ktx2": "image/ktx2", ".bin": "application/octet-stream" };
@@ -85,10 +93,10 @@ const brotli = (file, body) => {
 // In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
 const INSTRUMENT = `(() => {
   if (window.__perf) return;
-  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {} };
+  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
   const now = () => performance.now();
-  let f = { calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
-  const zero = () => ({ calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
+  let f = { getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
+  const zero = () => ({ getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
   const texSize = new WeakMap();
   const bound = new WeakMap();
   const triangles = (mode, count, n) => (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0) * (n || 1);
@@ -138,6 +146,15 @@ const INSTRUMENT = `(() => {
     wrap("texImage3D", upload((a) => (a.length >= 9 ? a[3] * a[4] * a[5] * 4 : 0)));
     wrap("texStorage2D", upload((a) => a[3] * a[4] * 4 * (a[1] > 1 ? 1.33 : 1)));
     wrap("compressedTexImage2D", upload((a) => a[a.length - 1]?.byteLength || 0));
+    // getParameter waits on the graphics process: who asks, and how often.
+    wrap("getParameter", function (o, a) {
+      f.getParams++;
+      if (P.paramStacks.size < 12 || Math.random() < 0.002) {
+        const st = (new Error().stack || "").split(String.fromCharCode(10)).slice(2, 7).map((l) => l.trim().replace(/^at /, "").split(location.origin + "/").join("")).join(" < ");
+        P.paramStacks.set(a[0] + " " + st, (P.paramStacks.get(a[0] + " " + st) || 0) + 1);
+      }
+      return o.apply(this, a);
+    });
     wrap("bufferData", function (o, a) { f.bufBytes += typeof a[1] === "number" ? a[1] : a[1]?.byteLength || 0; return o.apply(this, a); });
     wrap("bufferSubData", function (o, a) { f.bufBytes += a[2]?.byteLength || 0; return o.apply(this, a); });
     return gl;
@@ -240,11 +257,11 @@ const processes = async () => {
 console.log(`perf: ${DIST} at ${ORIGIN}${PATH}, drawn by ${gpu}, frames ${CAPPED ? "capped" : "uncapped"}`);
 
 /** One visit: a fresh context and page, measured as the top says. */
-async function visit(device) {
+async function visit(device, tryScript = TRY) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...DEVICE[device] });
   await ctx.addInitScript(INSTRUMENT);
   if (device === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true }); window.__perf?.patchXr?.();`);
-  const relays = { opened: 0, live: new Set(), reqs: 0, closes: 0, events: 0, subs: new Set(), byKind: {} };
+  const relays = { shapes: {}, opened: 0, live: new Set(), reqs: 0, closes: 0, events: 0, subs: new Set(), byKind: {} };
   let sock = 0;
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     const me = ++sock;
@@ -259,7 +276,16 @@ async function visit(device) {
       if (m[0] !== "REQ") return;
       relays.reqs++;
       relays.subs.add(`${me}|${m[1]}`);
-      for (const fl of m.slice(2)) { const k = (fl.kinds ?? ["any"]).join("+"); relays.byKind[k] = (relays.byKind[k] ?? 0) + 1; }
+      for (const fl of m.slice(2)) {
+        const k = (fl.kinds ?? ["any"]).join("+");
+        relays.byKind[k] = (relays.byKind[k] ?? 0) + 1;
+        // Its shape: what it names and how many of each, and to which relay.
+        const shape = `${k} ${Object.entries(fl).filter(([n]) => n !== "kinds").map(([n, v]) => (Array.isArray(v) ? `${n}x${v.length}` : `${n}=${v}`)).join(" ")}`;
+        const sh = (relays.shapes[shape] ??= { reqs: 0, relays: new Set(), values: new Set() });
+        sh.reqs++;
+        sh.relays.add(ws.url().replace(/^wss?:\/\//, "").replace(/\/$/, ""));
+        for (const v of [...(fl["#d"] ?? []), ...(fl.ids ?? [])]) sh.values.add(v);
+      }
       ws.send(JSON.stringify(["EOSE", m[1]]));
     });
   });
@@ -272,6 +298,8 @@ async function visit(device) {
       net.refused.add(url.origin);
       return route.abort();
     }
+    // --refuse=<pattern>: what a part costs, by its absence (the paths it matches answered 404).
+    if (REFUSE && REFUSE.test(url.pathname)) { net.refusedPaths = (net.refusedPaths ?? 0) + 1; return route.fulfill({ status: 404, contentType: "text/plain", body: "refused by --refuse" }); }
     const path = rulesFor.rewrite ? rulesFor.rewrite(url.pathname) : url.pathname;
     const on = normalize(join(DIST, path.endsWith("/") ? `${path}index.html` : path));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
@@ -315,6 +343,11 @@ async function visit(device) {
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
     return { fcp, firstDraw: window.__perf.firstDraw, ready: window.__perf.ready, dcl: nav?.domContentLoadedEventEnd ?? null, settled: performance.now() };
   });
+  // --try=<file>: a script run in the drawing frame once it has settled, to measure a change before it is written.
+  if (tryScript) {
+    const said = await fr.evaluate(tryScript).catch((e) => errors.push(`--try: ${String(e).slice(0, 200)}`));
+    if (said !== undefined) errors.length || console.log(`  --try said: ${JSON.stringify(said)}`);
+  }
   const loaded = { heads: net.heads ?? 0, requests: net.requests, bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
   if (device === "headset") {
     const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
@@ -324,7 +357,7 @@ async function visit(device) {
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
   // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
-  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; });
+  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
   const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const wall0 = Date.now();
   let profile = null;
@@ -344,7 +377,42 @@ async function visit(device) {
   const busy1 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const win = await fr.evaluate(() => {
     const P = window.__perf;
-    return { frames: P.frames, work: P.work, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
+    // The scene, where a kit world's hook reaches it: how many objects, meshes, skinned meshes, and how many have their
+    // matrices worked out again every frame.
+    let census = null;
+    try {
+      let top = window.__nswpTest?.console?.group;
+      while (top?.parent) top = top.parent;
+      if (top) {
+        census = { objects: 0, visible: 0, meshes: 0, skinned: 0, autoMatrix: 0, autoWorld: 0, lights: 0 };
+        top.traverse((o) => {
+          census.objects++;
+          if (o.visible) census.visible++;
+          if (o.isMesh) census.meshes++;
+          if (o.isSkinnedMesh) census.skinned++;
+          if (o.isLight) census.lights++;
+          if (o.matrixAutoUpdate) census.autoMatrix++;
+          if (o.matrixWorldAutoUpdate !== false) census.autoWorld++;
+        });
+        // Where they are: each subtree of more than 100, two levels down, by its name or kind.
+        const size = (o) => { let n = 0; o.traverse(() => n++); return n; };
+        const label = (o) => o.name || o.type;
+        census.where = [];
+        for (const c of top.children) {
+          const n = size(c);
+          if (n < 100) continue;
+          const kids = {};
+          for (const k of c.children) { const m = size(k); if (m >= 20) { const key = label(k); const e = (kids[key] ??= { n: 0, objects: 0, hidden: 0 }); e.n++; e.objects += m; if (!k.visible) e.hidden += m; } }
+          census.where.push({ at: label(c), objects: n, under: kids });
+        }
+        // Bones under something not drawn: worked out every frame for nothing.
+        let hiddenBones = 0;
+        top.traverse((o) => { if (o.isBone) { let p = o, shown = true; while (p) { if (!p.visible) { shown = false; break; } p = p.parent; } if (!shown) hiddenBones++; } });
+        census.bones = 0; top.traverse((o) => { if (o.isBone) census.bones++; });
+        census.hiddenBones = hiddenBones;
+      }
+    } catch {}
+    return { census, paramStacks: [...P.paramStacks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), frames: P.frames, work: P.work, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
   });
   // Memory after a collection.
   await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
@@ -388,6 +456,8 @@ async function visit(device) {
       workP95: r1(quant(win.work, 0.95)),
     },
     gl: {
+      getParamsP50: quant(per("getParams"), 0.5),
+      getParamStacks: win.paramStacks,
       callsP50: quant(per("calls").filter((c) => c > 0), 0.5),
       callsMax: Math.max(0, ...per("calls")),
       trisP50: quant(per("tris").filter((c) => c > 0), 0.5),
@@ -409,8 +479,9 @@ async function visit(device) {
     loaf: win.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 5),
     // Chrome's own: milliseconds of each second the main thread spent.
     mainThreadMsPerS: { task: busy("TaskDuration"), script: busy("ScriptDuration"), layout: busy("LayoutDuration"), style: busy("RecalcStyleDuration") },
+    scene: win.census,
     memory: { ...proc, heapMB: r1((heap?.usedSize ?? 0) / 1e6), nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents, frames: m.Frames },
-    relays: { opened: relays.opened, open: relays.live.size, reqs: relays.reqs, closes: relays.closes, events: relays.events, subsOpen: relays.subs.size, byKind: relays.byKind },
+    relays: { opened: relays.opened, open: relays.live.size, reqs: relays.reqs, closes: relays.closes, events: relays.events, subsOpen: relays.subs.size, byKind: relays.byKind, shapes: Object.fromEntries(Object.entries(relays.shapes).sort((a, b) => b[1].reqs - a[1].reqs).slice(0, 12).map(([k, v]) => [k, { reqs: v.reqs, relays: v.relays.size, distinct: v.values.size }])) },
     soak,
     profile: top,
   };
@@ -434,14 +505,16 @@ function topFunctions(profile, n) {
 }
 
 const results = { dist: DIST, origin: ORIGIN, path: PATH, gpu, capped: CAPPED, seconds: SECONDS, runs: [] };
-const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * DEVICES.length * (SECONDS + 120 + SOAK * 65) + 120) * 1000);
+const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * WAYS.length * (SECONDS + 120 + SOAK * 65) + 120) * 1000);
 watchdog.unref();
 try {
   // A visit first that counts for nothing: Chrome's first page pays its own start (the graphics process, shader caches).
   if (!flag("no-warmup")) { const w = await visit("desk").catch((e) => ({ error: String(e) })); console.log(`warm-up visit done${w.error ? ` (${w.error})` : ""}`); }
   for (let run = 1; run <= RUNS; run++)
-    for (const device of DEVICES) {
-      const r = await visit(device);
+    for (const device of WAYS) {
+      // --ab: each device without the --try script and with it, one after the other, so both meet the same machine.
+      const r = await visit(device.replace(/\+try$/, ""), AB ? (device.endsWith("+try") ? TRY : null) : TRY);
+      r.device = device;
       r.run = run;
       results.runs.push(r);
       console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)}), frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
@@ -453,7 +526,7 @@ try {
 
 // Each device across runs: the middle and the spread.
 const spread = (xs) => { const v = xs.filter((x) => x != null); if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return { mid: s[Math.floor(s.length / 2)], min: s[0], max: s.at(-1) }; };
-results.summary = Object.fromEntries(DEVICES.map((d) => {
+results.summary = Object.fromEntries(WAYS.map((d) => {
   const rs = results.runs.filter((r) => r.device === d);
   const of = (f) => spread(rs.map(f));
   return [d, {
