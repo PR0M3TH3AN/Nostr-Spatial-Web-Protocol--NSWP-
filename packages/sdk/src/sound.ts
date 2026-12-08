@@ -232,6 +232,9 @@ export interface ForeignSound {
   gain: number;
 }
 
+/** The one limiter everything passes on its way out (dB, ratio, seconds): a trial reads a mix through the same. */
+export const KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 0.003, release: 0.25 } as const;
+
 /** The longest such a sound may be, how loud its loudest moment may come out, and where it stops being heard. */
 export const FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 } as const;
 
@@ -285,11 +288,11 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   // Everything goes out through one limiter: a world's file can be as loud as it likes going in.
   const master = ctx.createGain();
   const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -14;
-  limiter.knee.value = 10;
-  limiter.ratio.value = 12;
-  limiter.attack.value = 0.003;
-  limiter.release.value = 0.25;
+  limiter.threshold.value = KIT_LIMITER.threshold;
+  limiter.knee.value = KIT_LIMITER.knee;
+  limiter.ratio.value = KIT_LIMITER.ratio;
+  limiter.attack.value = KIT_LIMITER.attack;
+  limiter.release.value = KIT_LIMITER.release;
   const meter = ctx.createAnalyser();
   meter.fftSize = 1024;
   master.connect(limiter);
