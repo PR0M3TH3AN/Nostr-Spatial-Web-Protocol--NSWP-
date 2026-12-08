@@ -104,7 +104,8 @@ export function orchestraLayout(stage: Rows & { players?: Record<string, PlayerP
       });
     const fits = (at: { x: number; z: number }[]) => at.every((p) => p.z >= clear && free(p.x, p.z));
     // Never straight behind a player nearer the audience: seen from the nave, one hides the other (one oboe behind the
-    // middle string of five, in the trial's pictures). Then half a place round, toward the audience's right.
+    // middle string of five, in the trial's pictures). Then half a place round, toward the audience's left (-x, the
+    // violins' side).
     const behind = (at: { x: number; z: number }[]) => at.some((p) => taken.some((t) => t.z > p.z && Math.abs(t.x - p.x) < ORCHESTRA.hidden));
     const even = placed(0);
     if (fits(even) && !behind(even)) return even;
