@@ -5,7 +5,8 @@
 //   A. Each sits where it pressed, its view lower.
 //   B. The board's next: with nobody asking, as many as it shows, each the music's own choice (a kit that has them);
 //      with an ask, that work first, asked by "you".
-//   C. The board's foot where the hall puts it (4.2 m up), its top no higher than its lines need.
+//   C. The board's foot where the hall puts it (4.2 m up), its plane the most it can show (as the hall placed it), and
+//      drawn only as high as its lines need, the rest cut out.
 //   D. No page errors, and no shader or WebGL line.
 // Each view is kept as a picture, to be looked at: LABEL=<before|after> names them, so one run on each kit can be put
 // side by side.
@@ -95,7 +96,8 @@ try {
         b.geometry.computeBoundingBox();
         const box = b.geometry.boundingBox.clone().applyMatrix4(b.matrixWorld);
         const r = (v) => Math.round(v * 100) / 100;
-        return { size: b.userData.size, foot: r(box.min.y), top: r(box.max.y), shown: b.userData.shown ?? null };
+        const m = Array.isArray(b.material) ? b.material[0] : b.material;
+        return { size: b.userData.size, foot: r(box.min.y), top: r(box.max.y), shown: b.userData.shown ?? null, blended: m.transparent, cutOut: m.alphaTest };
       });
 
     for (const asking of [false, true]) {
@@ -135,8 +137,10 @@ try {
       const b = await board();
       results[`${way}: the board, ${asking ? "one ask" : "nobody asking"}`] = b;
       check(`C. ${way}: the board's foot ${FOOT} m up (${asking ? "one ask" : "nobody asking"})`, !!b && Math.abs(b.foot - FOOT) < 0.05, b);
-      // A kit that draws it only as tall as its lines says how tall that is: its top there, not at the most it can show.
-      if (b?.shown != null) check(`C. ${way}: the board's top where its lines end, not at the most it could show (${asking ? "one ask" : "nobody asking"})`, Math.abs(b.top - b.foot - b.shown) < 0.05 && b.shown < b.size.height, b);
+      // Its plane is the most it can show, as the hall placed it; a kit that draws only its lines says how tall they are,
+      // and cuts out the rest rather than blending it (never sorted against the window behind: no flicker).
+      check(`C. ${way}: the board's plane as the hall placed it, the most it can show (${asking ? "one ask" : "nobody asking"})`, !!b && Math.abs(b.top - b.foot - b.size.height) < 0.05, b);
+      if (b?.shown != null) check(`C. ${way}: drawn only to its last line, the rest cut out, not blended (${asking ? "one ask" : "nobody asking"})`, b.shown < b.size.height - 0.5 && !b.blended && b.cutOut > 0, b);
     }
     check(`D. ${way}: no page errors, and no shader or WebGL line`, errors.length === 0, errors);
     await ctx.close();

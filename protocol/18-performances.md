@@ -220,7 +220,8 @@ there asked for, or, when nobody has, the one played longest ago (of those ready
   longest ago), each said to be the music's own choice; never what plays. The host's word carries both, the asks
   first, so a newcomer shows what the host would choose. A kit that knows only asks reads the same word: while
   nobody asks, it shows the music's choices as next without saying whose they are; with an ask, only the asks. The board is drawn only as tall as its lines, from where the
-  world puts its foot, upward: no empty panel over what is behind it. It is sized for the distance it is read from
+  world puts its foot, upward: no empty panel over what is behind it. Its plane stays the most it can show, so a
+  world places it once. It is sized for the distance it is read from
   (`readFrom`: its smallest words then look as tall as a menu row's on a desk's screen, 13 px of 720, at the kit's
   70°; larger on an upright phone, about half on one held on its side), a long title wrapped between words and made
   smaller before it is ever cut, and then only after a whole word; the whole queue, and who asked, in the menu

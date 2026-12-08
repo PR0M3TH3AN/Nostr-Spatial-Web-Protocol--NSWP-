@@ -675,9 +675,10 @@ export function boardLayout(board: JukeboxBoard, width: number, measure: (t: str
  * change. `readFrom`: how far off it is to be read from, in metres; its smallest words are then as a menu row's read on
  * a desk (`BOARD_READS`), and it is as wide as 24 of them unless `width` says. Without it, `width` metres wide (2.4 if
  * not said). Its size is `userData.size` (width, height, and the smallest words' height), all in metres: `height` is
- * the most it can ever show, and the mesh's middle is the middle of that, so a world places its foot by it. It is
- * drawn only as tall as what it shows now, from its foot up, and grows upward as lines come (`userData.shown`, its
- * height now): no empty panel above. Where there is no page (a test), a blank panel of the most it can show.
+ * the most it can ever show, its plane that size and its middle the middle of that, never changed once made, so a
+ * world places its foot by it, once. It is drawn only as tall as what it shows now, from its foot up, and grows upward
+ * as lines come (`userData.shown`, its height now): above its last line nothing is drawn, and nothing is there to
+ * press. Where there is no page (a test), a blank panel of the most it can show.
  */
 export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: number; next?: number } = {}): THREE.Mesh {
   const em = o.readFrom ? boardLetterHeight(o.readFrom) : (o.width ?? 2.4) / 24;
@@ -701,19 +702,18 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  // Its plane is the most it can show, made once: a world places it by that, once. Above its last line the canvas is
+  // left clear and cut out (`alphaTest`), not blended: drawn with the solid things, never sorted against a window
+  // behind it, so it can't flicker; and nothing there to press.
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, alphaTest: 0.5 }));
   mesh.name = "jukebox-board";
   mesh.userData.size = size;
-  // Drawn from the foot up: the panel only as tall as its lines, its texture the canvas's foot.
-  const fit = (used: number) => {
-    const h = Math.min(heightEm, used);
-    if (mesh.userData.shown === h * em) return;
-    const plane = new THREE.PlaneGeometry(width, h * em).translate(0, (h * em - height) / 2, 0);
-    const uv = plane.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * (h / heightEm));
-    mesh.geometry.dispose();
-    mesh.geometry = plane;
-    mesh.userData.shown = h * em;
+  // A ray finds the board only where it is drawn: its foot up to its last line.
+  const raycast = mesh.raycast.bind(mesh);
+  mesh.raycast = (caster, hits) => {
+    const mine: THREE.Intersection[] = [];
+    raycast(caster, mine);
+    for (const h of mine) if (!h.uv || h.uv.y * height <= (mesh.userData.shown ?? height)) hits.push(h);
   };
   const g = canvas.getContext("2d")!;
   const font = (kind: BoardLine["kind"], size: number) => `${kind === "heading" || kind === "title" ? 600 : 400} ${size * perEm}px ${kind === "title" || kind === "next" ? "Georgia, serif" : "system-ui, sans-serif"}`;
@@ -737,7 +737,7 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
       g.fillStyle = colour[l.kind];
       g.fillText(l.text, (1 + l.indent) * perEm, (top + l.y) * perEm);
     }
-    fit(used);
+    mesh.userData.shown = Math.min(heightEm, used) * em;
     texture.needsUpdate = true;
   };
   draw();
@@ -745,7 +745,7 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
   mesh.userData.dispose = () => {
     off();
     texture.dispose();
-    mesh.geometry.dispose();
+    geometry.dispose();
     (mesh.material as THREE.Material).dispose();
   };
   return mesh;
