@@ -1,0 +1,55 @@
+{
+  "work": "christmas-o-come-o-come-emmanuel",
+  "title": "O Come, O Come, Emmanuel",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-07T22:44:34.512Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-o-come-o-come-emmanuel.json",
+      "bytes": 364677,
+      "sha256": "c7a22e2b93ad7bf4ec2c59bfc05295dc6a30e67cc9498ff22a2b3ad5e9213422"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-o-come-o-come-emmanuel/timeline.json",
+      "bytes": 1035,
+      "sha256": "d62dcd9ad769f4e29c65a6162dc23dc6a62bd5fbeb7bd1af30e18a9913a255c6"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-o-come-o-come-emmanuel/render/render.json",
+      "bytes": 4831,
+      "sha256": "cdfed0cd758b46cc32133c30724f9970fb18b2a6b6bc2664f48fb07468ab8cf6"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-o-come-o-come-emmanuel/render/data.json",
+      "bytes": 643689,
+      "sha256": "a676cbed8f6b76a00a3f9e527c62c8baa31201b6a815654485f05519171fb3fe"
+    }
+  ],
+  "soundfonts": [
+    {
+      "file": "music/kit/engine/instruments/msg-church-organ.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-church-organ.sf2",
+      "bytes": 3106268,
+      "sha256": "543738e40c3fe06fcad5c8808f190d0988b01815feff5df4ce462f085e623e13"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-church-organ.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    }
+  ],
+  "sources": [
+    {
+      "role": "edition",
+      "title": "2006 Douglas D Anderson expressly public-domain four-part XML from original source page",
+      "url": "https://www.hymnsandcarolsofchristmas.com/Hymns_and_Carols/o_come_o_come_emmanuel.htm",
+      "license": "Public domain explicitly asserted in saved source page; Douglas D Anderson 2006 setting",
+      "note": "Source labels unison in free rhythm before Harmony at refrain. All four independent notated harmony lines sung throughout as explicit editorial choralization; organ/horn/trombone/tuba MIDI labels are not extra orchestral lines. Lower-part lyric underlay editorial; pitches and spans retained, held notes split for new syllables. Not claimed source-faithful historical SATB performance."
+    }
+  ]
+}

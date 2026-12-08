@@ -1,0 +1,55 @@
+{
+  "work": "christmas-of-the-fathers-love-begotten",
+  "title": "Of the Father's Love Begotten",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-07T22:44:35.320Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-of-the-fathers-love-begotten.json",
+      "bytes": 699255,
+      "sha256": "7de6017c23f3a29eef6aa74b8ddc21476d3ad9d772ff29c8e885f695538b1ea1"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-of-the-fathers-love-begotten/timeline.json",
+      "bytes": 1882,
+      "sha256": "3726c1eaab33e28492e8afdd659cfe9bc660e3fa089d3e57908244db3d1c4aee"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-of-the-fathers-love-begotten/render/render.json",
+      "bytes": 5098,
+      "sha256": "fd902aa42012bc34c544a5a1460877def0e7abcc82a6558be291082e12e6d188"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/christmas-of-the-fathers-love-begotten/render/data.json",
+      "bytes": 1237462,
+      "sha256": "136c8c2f6d12d8ee4303dd0ac68695850f5bf5fbfb233ea21b9cddbc0181ff15"
+    }
+  ],
+  "soundfonts": [
+    {
+      "file": "music/kit/engine/instruments/msg-church-organ.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-church-organ.sf2",
+      "bytes": 3106268,
+      "sha256": "543738e40c3fe06fcad5c8808f190d0988b01815feff5df4ce462f085e623e13"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-church-organ.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    }
+  ],
+  "sources": [
+    {
+      "role": "edition",
+      "title": "Church Hymnal Revised and Enlarged (Episcopal), Charles Hutchins ed., 1892 hymn 52 first tune, altered by Open Hymnal",
+      "url": "https://openhymnal.org/Abc/Of_The_Fathers_Love_Begotten-Divinum_Mysterium-Corde_Natus.abc",
+      "license": "Public domain explicitly in ABC copyright header; Open Hymnal Project 2014 Revision",
+      "note": "First five stanzas use complete printed soprano w lines including melismas. Stanzas 6-9 and lower-voice underlay editorial using same 52 syllable slots. Source held notes split only for syllable onsets. All source pitches and durations retained including rests. No invented historical harmony."
+    }
+  ]
+}

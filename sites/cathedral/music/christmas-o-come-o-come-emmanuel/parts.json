@@ -1,0 +1,113 @@
+{
+  "format": "nswp-made-parts/0.1",
+  "work": "christmas-o-come-o-come-emmanuel",
+  "container": "webm",
+  "codec": "opus",
+  "channels": 1,
+  "rate": 48000,
+  "bitrate": 48000,
+  "from": {
+    "render": "cdfed0cd758b46cc32133c30724f9970fb18b2a6b6bc2664f48fb07468ab8cf6",
+    "data": "a676cbed8f6b76a00a3f9e527c62c8baa31201b6a815654485f05519171fb3fe",
+    "engine": "06f5b33c6f54c5329f5693200b2cee2937d2465bde18d890f771b5b847ff8fa6"
+  },
+  "kit": "0.139.0",
+  "parts": [
+    {
+      "singer": "S1",
+      "section": "S",
+      "file": "parts/S1.webm",
+      "bytes": 1212509,
+      "sha256": "c6be7265b049b420f3e77acb97de6ff70ea2cb597155f697f88ba2517bb40d6a",
+      "seconds": 190.4
+    },
+    {
+      "singer": "A1",
+      "section": "A",
+      "file": "parts/A1.webm",
+      "bytes": 1212390,
+      "sha256": "cc8e70aaba38da6bba4e496a5f5c4c6a11eee05cb762274bda81943ad937bcce",
+      "seconds": 190.4
+    },
+    {
+      "singer": "T1",
+      "section": "T",
+      "file": "parts/T1.webm",
+      "bytes": 1212154,
+      "sha256": "16f43312ded66805f1adafbe7487e4213a0a2bb5e1626e745977900b85d6b6ed",
+      "seconds": 190.4
+    },
+    {
+      "singer": "B1",
+      "section": "B",
+      "file": "parts/B1.webm",
+      "bytes": 1212052,
+      "sha256": "6ba548f466251f1c781cf3c083e90d3ea5bc77f06de14930c105d6e074c3230e",
+      "seconds": 190.4
+    },
+    {
+      "singer": "S2",
+      "section": "S",
+      "file": "parts/S2.webm",
+      "bytes": 1212810,
+      "sha256": "e5917a3f1ed91ba2d5dd9de913f6fc67e069a76065fbbba8de728b0bea3b575b",
+      "seconds": 190.409
+    },
+    {
+      "singer": "A2",
+      "section": "A",
+      "file": "parts/A2.webm",
+      "bytes": 1212373,
+      "sha256": "d123a28a2482df71027f4132aed318f117ca55ca234d82665523e1db0736d0b7",
+      "seconds": 190.409
+    },
+    {
+      "singer": "T2",
+      "section": "T",
+      "file": "parts/T2.webm",
+      "bytes": 1212135,
+      "sha256": "1b06c7b94af3b9b6a85d34151c1ba2c288f3e4caf5cbaaa8836da411abb03a74",
+      "seconds": 190.409
+    },
+    {
+      "singer": "B2",
+      "section": "B",
+      "file": "parts/B2.webm",
+      "bytes": 1212066,
+      "sha256": "5e865a3da526598de1fc6618f926c97da22cf6fbb5a3aed38dd72e79e527fd8f",
+      "seconds": 190.409
+    },
+    {
+      "singer": "S3",
+      "section": "S",
+      "file": "parts/S3.webm",
+      "bytes": 1212546,
+      "sha256": "4586ac22e2f6a06bb247bb56792edca115582bec9bf2a413abc1eec000ac30b9",
+      "seconds": 190.418
+    },
+    {
+      "singer": "A3",
+      "section": "A",
+      "file": "parts/A3.webm",
+      "bytes": 1212460,
+      "sha256": "52722847668f22c8dd394d8bde26faa0eb46c98d1f114186c5653f548a376c26",
+      "seconds": 190.418
+    },
+    {
+      "singer": "T3",
+      "section": "T",
+      "file": "parts/T3.webm",
+      "bytes": 1212258,
+      "sha256": "299aaf8799f269ecebc5bf12a3684f1b7216726095bb80188dbfed64d1e5d4a4",
+      "seconds": 190.418
+    },
+    {
+      "singer": "B3",
+      "section": "B",
+      "file": "parts/B3.webm",
+      "bytes": 1212295,
+      "sha256": "3039e4465d5b09ff1b5f27a45a32902f3c0232a4c48b2760839e045c11c2c261",
+      "seconds": 190.418
+    }
+  ]
+}

@@ -4,10 +4,11 @@
 //   A. Both are in the room; one of them hosts, and both hear the same work, begun at the same moment.
 //   B. Ben asks for the next piece from the menu's tab: both boards say it is next, asked by Ben.
 //   C. Ada asks for it too: they share its place, both names by it.
-//   D. The work ends and, after the hall's rest, the host begins what they asked for: both begin it at the same moment,
-//      and their asks are spent.
+//   D. The work ends and, after the hall's rest, the host begins what they asked for (a carol, What Child Is This?): both
+//      begin it at the same moment, and their asks are spent. Its first whole chord (a voice of each section their own)
+//      within seconds of its beginning, every one of its parts served made by the hall, and nothing of the music engine
+//      (music/kit/) asked for: never made on the device.
 //   E. No page errors.
-// The hall's repertoire is one work for now (the Doxology), so what they ask for is the Doxology again.
 //
 // Sealed: no name resolves; the hall's build is answered, and the stand-in relay; nothing else is reached.
 //
@@ -19,7 +20,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = "https://192.168.77.9";
 const DIST = join(NSWP, "sites", "cathedral", "dist");
-const WORK = "hymns-doxology-old-hundredth";
+const WORK = "christmas-what-child-is-this";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".ktx2": "image/ktx2", ".bin": "application/octet-stream", ".webm": "audio/webm", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scripts/build-sites.mjs cathedral");
 
@@ -42,6 +43,8 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const visitor = async (name, way) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(way === "phone" ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1100, height: 700 } }) });
+  // Every path this visitor's page asks of the hall.
+  const asked = [];
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
       let m;
@@ -63,6 +66,7 @@ const visitor = async (name, way) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== SITE) return route.abort();
+    asked.push(url.pathname);
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -85,7 +89,7 @@ const visitor = async (name, way) => {
   if (way === "phone") await page.touchscreen.tap(195, 600);
   else await page.mouse.click(300, 470);
   const choir = () => ev(() => window.__nswpTest.state.choir ?? null);
-  return { name, way, ctx, page, errors, ev, until, choir, self: inRoom };
+  return { name, way, ctx, page, errors, ev, until, choir, asked, self: inRoom };
 };
 
 try {
@@ -109,8 +113,8 @@ try {
   check("A: one of them hosts, the other follows", !!ca && !!cb && ca.hosting !== cb.hosting && ca.inRoom && cb.inRoom, { ada: ca?.hosting, ben: cb?.hosting });
   check("A: both sing the same work, begun at the same moment (within 0.4 s)", !!sameStart, { ada: ca, ben: cb });
   // B. Ben asks, from the menu's "Ask for the next piece".
-  const asked = await ben.ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), WORK);
-  results["B: Ben's ask ran"] = asked ?? true;
+  const ran = await ben.ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), WORK);
+  results["B: Ben's ask ran"] = ran ?? true;
   const seenB = await ada.until(async () => {
     const [a, b] = await Promise.all(both.map((v) => v.choir()));
     const na = a?.next?.[0];
@@ -118,7 +122,7 @@ try {
     return na?.work === WORK && nb?.work === WORK && na.askedBy.length === 1 && na.askedBy[0] !== "you" && nb.askedBy[0] === "you" && b.mine === WORK ? { ada: na, ben: nb } : null;
   }, 20000);
   results["B: next, as each board says"] = seenB;
-  check("B: both boards say the Doxology is next, asked by Ben (on his own, by 'you')", !!seenB, await Promise.all(both.map((v) => v.choir())));
+  check("B: both boards say the carol is next, asked by Ben (on his own, by 'you')", !!seenB, await Promise.all(both.map((v) => v.choir())));
   // C. Ada asks for it too: one place, both names.
   await ada.ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), WORK);
   const seenC = await ada.until(async () => {
@@ -132,14 +136,30 @@ try {
   const again = await ada.until(async () => {
     const [a, b] = await Promise.all(both.map((v) => v.choir()));
     return a?.singing && b?.singing && a.startedWall > before + 1000 && b.startedWall > before + 1000 ? [a, b] : null;
-  }, 240000);
+  }, 300000);
   results["D: the asked-for work begun"] = again;
   check("D: after the end and the rest, what they asked for begins for both at the same moment (within 0.4 s)", !!again && again[0].work === WORK && Math.abs(again[0].startedWall - again[1].startedWall) < 400, again);
+  // Its first whole chord: how long after it began each visitor had a voice of each section their own.
+  const chord = await Promise.all(both.map(async (v) => {
+    const got = await v.until(async () => ((await v.choir())?.work === WORK && (await v.choir()).ready >= 4 ? await v.choir() : null), 15000);
+    return got ? { seconds: Math.round((Date.now() - got.startedWall) / 100) / 10, ready: got.ready, total: got.total, servedOf: got.servedOf } : null;
+  }));
+  results["D: the carol's first whole chord, after its beginning"] = chord;
+  check("D: the carol's first whole chord their own within 10 s of its beginning, on both", chord.every((c) => c && c.seconds < 10), chord);
+  const servedAll = await Promise.all(both.map((v) => v.until(async () => {
+    const c = await v.choir();
+    return c?.servedOf?.[WORK] === 12 ? c.servedOf : null;
+  }, 30000)));
+  results["D: the parts each work came with, served made"] = servedAll;
+  check("D: all twelve of the carol's parts served made by the hall, on both", servedAll.every(Boolean), await Promise.all(both.map((v) => v.choir())));
   const spent = again && (await ada.until(async () => {
     const [a, b] = await Promise.all(both.map((v) => v.choir()));
     return !a?.mine && !b?.mine && !a?.next?.some((q) => q.askedBy.length) && !b?.next?.some((q) => q.askedBy.length) ? [a, b] : null;
   }, 10000));
   check("D: and their asks are spent: nobody's ask is on either board", !!spent, await Promise.all(both.map((v) => v.choir())));
+  const engine = both.map((v) => v.asked.filter((p) => p.startsWith("/music/kit/")));
+  results["D: what each asked of the music engine (music/kit/)"] = engine;
+  check("D: nothing of the music engine asked for: no part made on either device", engine.every((e) => e.length === 0), engine);
   // The board itself hangs by the stage on both.
   const hung = await Promise.all(both.map((v) => v.ev(() => {
     let top = window.__nswpTest.console.group;
