@@ -246,10 +246,114 @@ export interface QueryResult {
 export const RELAY_ANSWER_MS = 1500;
 
 /**
+ * How long a relay's connection is kept open after the last asking on it has ended, in a browser: a page asks the same
+ * few relays again and again (a hall's worlds, each item, people's names), and each new connection was a handshake and
+ * a round trip before any answer (the performance session, 2026-12-08: Cyberspace opened 142 to 197 in its first
+ * quarter minute, one for each question). Outside a browser (the CLI, tests) a connection closes as its last asking
+ * ends, so a command never waits on an open socket.
+ */
+export const RELAY_KEEP_MS = 30_000;
+/**
+ * At most this many askings share one connection; more open another. A relay that limits subscriptions on a
+ * connection meets no more on one than it can take (many allow 10 to 20).
+ */
+export const RELAY_SUBS_PER_SOCKET = 8;
+
+/** One asking (or one publishing) on a shared connection. */
+interface RelayUser {
+  opened(): void;
+  heard(data: unknown[]): void;
+  /** The connection has ended: errored, closed by the relay, or let go. */
+  ended(status: string): void;
+}
+interface RelayConn {
+  url: string;
+  ws: WebSocket;
+  open: boolean;
+  ended: boolean;
+  users: Set<RelayUser>;
+  idle: ReturnType<typeof setTimeout> | undefined;
+  /** How many messages the relay has sent on it. */
+  heard: number;
+}
+const conns = new Map<string, RelayConn[]>();
+const keepMs = () => (typeof document !== "undefined" ? RELAY_KEEP_MS : 0);
+/** How many connections have been opened, and how many askings have used one already open: for trials and tests. */
+export const relayCounts = { opened: 0, shared: 0 };
+
+function endConn(c: RelayConn, status: string): void {
+  if (c.ended) return;
+  c.ended = true;
+  clearTimeout(c.idle);
+  const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
+  if (list.length) conns.set(c.url, list);
+  else conns.delete(c.url);
+  // Its listeners are taken off as it ends: a socket kept a while by the browser as it closes keeps nothing alive
+  // (BitPortal's soak: about 660 more listeners a minute while relays refused).
+  c.ws.onopen = c.ws.onerror = c.ws.onclose = c.ws.onmessage = null;
+  try {
+    c.ws.close();
+  } catch {
+    /* ignore */
+  }
+  const users = [...c.users];
+  c.users.clear();
+  for (const u of users) u.ended(status);
+}
+
+/** A connection to `url` with room for one more asking, opened if none: the connection, or why none could be made. */
+function joinRelay(url: string, user: RelayUser): RelayConn | string {
+  let c = conns.get(url)?.find((x) => !x.ended && x.users.size < RELAY_SUBS_PER_SOCKET);
+  if (c) relayCounts.shared++;
+  else {
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      return `error: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    relayCounts.opened++;
+    const made: RelayConn = { url, ws, open: false, ended: false, users: new Set(), idle: undefined, heard: 0 };
+    c = made;
+    conns.set(url, [...(conns.get(url) ?? []), made]);
+    ws.onopen = () => {
+      made.open = true;
+      for (const u of [...made.users]) u.opened();
+    };
+    ws.onerror = () => endConn(made, "error: connection failed");
+    ws.onclose = () => endConn(made, "closed");
+    ws.onmessage = (msg) => {
+      made.heard++;
+      let data: unknown;
+      try {
+        data = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(data)) return;
+      for (const u of [...made.users]) u.heard(data);
+    };
+  }
+  clearTimeout(c.idle);
+  c.idle = undefined;
+  c.users.add(user);
+  return c;
+}
+
+/** An asking's end on a connection: kept a while for the next, or closed where nothing else uses it. */
+function leaveRelay(c: RelayConn, user: RelayUser): void {
+  if (!c.users.delete(user) || c.users.size || c.ended) return;
+  const keep = keepMs();
+  if (!keep) endConn(c, "closed");
+  else c.idle = setTimeout(() => endConn(c, "closed"), keep);
+}
+
+/**
  * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`; a relay
  * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least). Each event is checked as it comes;
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
+ * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
  */
 export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
   const byId = new Map<string, NostrEvent>();
@@ -258,66 +362,65 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
     [...new Set(relays)].map(
       (url) =>
         new Promise<void>((resolve) => {
-          let ws: WebSocket;
           const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+          let conn: RelayConn | null = null;
+          let asked = false;
+          const joinedAt = Date.now();
+          let heardBefore = 0;
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
             clearTimeout(timer);
-            try {
-              if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(["CLOSE", subId]));
-              ws.close();
-            } catch {
-              /* ignore */
+            const c = conn;
+            if (c && !c.ended) {
+              try {
+                if (asked && c.open) c.ws.send(JSON.stringify(["CLOSE", subId]));
+              } catch {
+                /* ignore */
+              }
+              // Nothing at all came on this connection while it was asked: it may be dead without having said so. Let
+              // it go, so the next asking opens afresh, as each asking did before connections were shared.
+              if (s === "timeout" && c.heard === heardBefore) endConn(c, "closed");
+              else leaveRelay(c, user);
             }
-            // Its listeners are taken off as its asking ends: a socket kept a while by the browser as it closes keeps
-            // nothing of this asking alive (BitPortal's soak: about 660 more listeners a minute while relays refused).
-            if (ws) ws.onopen = ws.onerror = ws.onclose = ws.onmessage = null;
             resolve();
           };
           let timer = setTimeout(() => done("timeout"), timeoutMs);
-          const started = Date.now();
-          try {
-            ws = new WebSocket(url);
-          } catch (e) {
-            done(`error: ${e instanceof Error ? e.message : String(e)}`);
-            return;
-          }
-          ws.onopen = () => {
-            if (status[url]) return;
-            ws.send(JSON.stringify(["REQ", subId, filter]));
-            // Opened late: a fair moment to answer from now, not only what is left of the bound.
-            const left = timeoutMs - (Date.now() - started);
-            const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-            if (left < fair) {
-              clearTimeout(timer);
-              timer = setTimeout(() => done("timeout"), fair);
-            }
-          };
-          ws.onerror = () => done("error: connection failed");
-          ws.onclose = () => done("closed");
-          ws.onmessage = (msg) => {
-            let data: unknown;
-            try {
-              data = JSON.parse(String(msg.data));
-            } catch {
-              return;
-            }
-            if (!Array.isArray(data) || data[1] !== subId) return;
-            if (data[0] === "EVENT" && verifyEvent(data[2])) {
-              const fresh = !byId.has(data[2].id);
-              byId.set(data[2].id, data[2]);
-              if (fresh && o.onEvent) {
-                try {
-                  o.onEvent(data[2]);
-                } catch {
-                  /* a caller's own fault doesn't stop the asking */
-                }
+          const user: RelayUser = {
+            opened() {
+              if (status[url] || asked || !conn) return;
+              asked = true;
+              conn.ws.send(JSON.stringify(["REQ", subId, filter]));
+              // Opened late: a fair moment to answer from now, not only what is left of the bound.
+              const left = timeoutMs - (Date.now() - joinedAt);
+              const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+              if (left < fair) {
+                clearTimeout(timer);
+                timer = setTimeout(() => done("timeout"), fair);
               }
-            }
-            else if (data[0] === "EOSE") done("eose");
-            else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+            },
+            heard(data) {
+              if (data[1] !== subId) return;
+              if (data[0] === "EVENT" && verifyEvent(data[2])) {
+                const fresh = !byId.has(data[2].id);
+                byId.set(data[2].id, data[2]);
+                if (fresh && o.onEvent) {
+                  try {
+                    o.onEvent(data[2]);
+                  } catch {
+                    /* a caller's own fault doesn't stop the asking */
+                  }
+                }
+              } else if (data[0] === "EOSE") done("eose");
+              else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+            },
+            ended: (s) => done(s),
           };
+          const joined = joinRelay(url, user);
+          if (typeof joined === "string") return done(joined);
+          conn = joined;
+          heardBefore = joined.heard;
+          if (joined.open) user.opened();
         }),
     ),
   );
@@ -340,41 +443,39 @@ export interface PublishResult {
   relays: Record<string, string>;
 }
 
+/** Send an event to relays and wait for each one's OK (or `timeoutMs`), on the relay's shared connection. */
 export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000): Promise<PublishResult> {
   const status: Record<string, string> = {};
   await Promise.all(
     [...new Set(relays)].map(
       (url) =>
         new Promise<void>((resolve) => {
-          let ws: WebSocket;
+          let conn: RelayConn | null = null;
+          let sent = false;
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
             clearTimeout(timer);
-            try {
-              ws.close();
-            } catch {
-              /* ignore */
-            }
+            if (conn && !conn.ended) leaveRelay(conn, user);
             resolve();
           };
           const timer = setTimeout(() => done("timeout"), timeoutMs);
-          try {
-            ws = new WebSocket(url);
-          } catch (e) {
-            done(`error: ${e instanceof Error ? e.message : String(e)}`);
-            return;
-          }
-          ws.onopen = () => ws.send(JSON.stringify(["EVENT", event]));
-          ws.onerror = () => done("error: connection failed");
-          ws.onmessage = (msg) => {
-            try {
-              const data = JSON.parse(String(msg.data));
-              if (Array.isArray(data) && data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
-            } catch {
-              /* ignore */
-            }
+          const user: RelayUser = {
+            opened() {
+              if (status[url] || sent || !conn) return;
+              sent = true;
+              conn.ws.send(JSON.stringify(["EVENT", event]));
+            },
+            heard(data) {
+              if (data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+            },
+            // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
+            ended: (s) => void (s.startsWith("error") && done(s)),
           };
+          const joined = joinRelay(url, user);
+          if (typeof joined === "string") return done(joined);
+          conn = joined;
+          if (joined.open) user.opened();
         }),
     ),
   );
