@@ -11,9 +11,17 @@
  * each file is checked whole before it is used. Each is kept on the device as it came (by its hash) once the whole file
  * is checked, so a second visit fetches nothing. A part that can't be had, or isn't as pinned, or won't decode here is
  * left to be made on this device, as in a world without made parts.
+ *
+ * Handed to a player (`PartTaker`, a `Choir`), each part is held as it came, checked, and grows as its pieces come
+ * (`WebmPart`): it is decoded a window at a time as it is played, never whole. Handed to a function, as before, each is
+ * decoded: its opening so far, then whole.
  */
 import { madePartSoFar, nextPart, parseMadeParts, type MadePart } from "@nswp/core";
 import { keep, recall } from "./music-keep.js";
+import { decodeAt, SamplesPart, WebmPart, type HeldPart, type PartTaker } from "./music-windows.js";
+
+/** A part handed on as samples: its singer, the music so far from the work's second 0, its rate, and whether it is only its opening. */
+export type OnPartSamples = (singer: string, samples: Float32Array, rate: number, early?: boolean) => void;
 
 /**
  * Files fetched at once, at least: enough to fill a phone's connection. The first round is one of every section at once
@@ -49,42 +57,16 @@ const sha256 = async (b: Uint8Array<ArrayBuffer>) => hex(await crypto.subtle.dig
 let decodesSoFar = true;
 
 /**
- * A part pinned in pieces, read as it comes. Each piece is checked against its pin as it completes; then the file so
- * far is decoded and handed to `early` (one decode at a time, the newest checked bytes each time). Resolves with the
- * whole file, checked against each piece's pin; rejects where a piece isn't as pinned or there are more bytes than pinned.
+ * A part pinned in pieces, read as it comes. Each piece is checked against its pin as it completes; then `checked` is
+ * told the file's bytes checked so far (`file`, filled as it comes). Resolves with the whole file, checked against each
+ * piece's pin; rejects where a piece isn't as pinned or there are more bytes than pinned.
  */
-async function readInPieces(res: Response, p: MadePart & { pieces: NonNullable<MadePart["pieces"]> }, early: (samples: Float32Array) => void): Promise<Uint8Array<ArrayBuffer>> {
+async function readInPieces(res: Response, p: MadePart & { pieces: NonNullable<MadePart["pieces"]> }, told: (file: Uint8Array<ArrayBuffer>, checked: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   const file = new Uint8Array(p.bytes);
   const reader = res.body!.getReader();
   let have = 0;
   let checked = 0;
   let piece = 0;
-  let decoding = false;
-  let decodedTo = 0;
-  const decodeNewest = async (): Promise<void> => {
-    if (decoding || !decodesSoFar) return;
-    decoding = true;
-    try {
-      while (decodedTo < checked && checked < p.bytes && decodesSoFar) {
-        const upTo = checked;
-        const soFar = madePartSoFar(file.subarray(0, upTo));
-        if (!soFar) {
-          decodesSoFar = false;
-          break;
-        }
-        try {
-          const samples = await decode(soFar.buffer as ArrayBuffer);
-          // The whole file may have come while this decoded: it is handed on by then, and this is older.
-          if (checked < p.bytes) early(samples);
-        } catch {
-          decodesSoFar = false;
-        }
-        decodedTo = upTo;
-      }
-    } finally {
-      decoding = false;
-    }
-  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -100,7 +82,7 @@ async function readInPieces(res: Response, p: MadePart & { pieces: NonNullable<M
         piece++;
         grew = true;
       }
-      if (grew && checked < p.bytes) void decodeNewest();
+      if (grew && checked < p.bytes) told(file, checked);
     }
   } catch (e) {
     void reader.cancel().catch(() => {});
@@ -110,22 +92,89 @@ async function readInPieces(res: Response, p: MadePart & { pieces: NonNullable<M
   return file;
 }
 
+/**
+ * A part's file so far decoded and handed to `early` as its checked bytes grow (one decode at a time, the newest checked
+ * bytes each time; none once the whole file has come): for a function given samples.
+ */
+function openingsDecoded(early: (samples: Float32Array) => void): { told: (file: Uint8Array<ArrayBuffer>, checked: number) => void; whole: () => void } {
+  let checked = 0;
+  let all = false;
+  let file: Uint8Array<ArrayBuffer> | null = null;
+  let decoding = false;
+  let decodedTo = 0;
+  const decodeNewest = async (): Promise<void> => {
+    if (decoding || !decodesSoFar) return;
+    decoding = true;
+    try {
+      while (decodedTo < checked && !all && file && decodesSoFar) {
+        const upTo = checked;
+        const soFar = madePartSoFar(file.subarray(0, upTo));
+        if (!soFar) {
+          decodesSoFar = false;
+          break;
+        }
+        try {
+          const samples = await decode(soFar.buffer as ArrayBuffer);
+          // The whole file may have come while this decoded: it is handed on by then, and this is older.
+          if (!all) early(samples);
+        } catch {
+          decodesSoFar = false;
+        }
+        decodedTo = upTo;
+      }
+    } finally {
+      decoding = false;
+    }
+  };
+  return {
+    told: (f, upTo) => {
+      file = f;
+      checked = upTo;
+      void decodeNewest();
+    },
+    whole: () => {
+      all = true;
+    },
+  };
+}
+
 /** A part's bytes to samples, by Web Audio at 48 kHz, its own rate. */
 async function decode(bytes: ArrayBuffer): Promise<Float32Array> {
-  const Offline = globalThis.OfflineAudioContext ?? (globalThis as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
-  if (!Offline) throw new Error("no Web Audio here");
-  const ctx = new Offline(1, 1, 48000);
-  const b = await new Promise<AudioBuffer>((ok, no) => {
-    const p = ctx.decodeAudioData(bytes.slice(0), ok, no);
-    if (p && typeof (p as Promise<AudioBuffer>).then === "function") (p as Promise<AudioBuffer>).then(ok, no);
-  });
-  return b.getChannelData(0);
+  return (await decodeAt(bytes.slice(0), 48000)).getChannelData(0);
 }
 
 /**
- * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes. A part pinned in
- * pieces is handed on first as its opening (`early` true: the music so far, checked, from the work's second 0, longer
- * each time), then whole; a part that fails after its opening was handed on is in `failed`, and is made on the device
+ * Whether this browser decodes a made part a window at a time (`WebmPart`): tried on a part's first window until one
+ * does. Where none does, each part is held decoded whole, as before.
+ */
+let windowsDecode = false;
+async function decodesWindows(part: WebmPart): Promise<boolean> {
+  if (windowsDecode) return true;
+  try {
+    windowsDecode = (await part.decodeAsIs(0, 48000)).buffer.length > 0;
+  } catch {
+    /* not here */
+  }
+  return windowsDecode;
+}
+
+/** A served part's checked bytes as a player holds them: as they came, where this browser decodes them a window at a time. */
+async function heldOf(file: Uint8Array<ArrayBuffer>, upTo: number, whole: boolean): Promise<HeldPart | null> {
+  let part: WebmPart | null = null;
+  try {
+    part = new WebmPart(file, upTo, whole);
+  } catch {
+    /* not as `nswp music make` writes: decoded whole below */
+  }
+  if (part && (await decodesWindows(part))) return part;
+  return whole ? new SamplesPart(await decode(file.subarray(0, upTo).slice().buffer), 48000) : null;
+}
+
+/**
+ * Hands each served part of the work at `workBase` (its folder, ending "/") to `onPart` as it comes: a player (`Choir`:
+ * its `usePart`), which holds each as it came and decodes it a window at a time; or a function, given samples. A part
+ * pinned in pieces is handed on first as its opening (to a player, held as it came and growing as the rest is checked;
+ * to a function, `early` true: the music so far, checked, from the work's second 0, longer each time), then whole; a part that fails after its opening was handed on is in `failed`, and is made on the device
  * like any other. Resolves once every listed part came or failed; never rejects. `distance` says how far each singer is from the visitor now, by its id.
  * `kind`: only the singers' parts, or only the instruments'; left out, every part listed. `onOpenings` is called once,
  * when each part of the first round has handed something on (its opening, or its whole file) or failed, so other
@@ -133,7 +182,7 @@ async function decode(bytes: ArrayBuffer): Promise<Float32Array> {
  */
 export async function fetchServedParts(
   workBase: string,
-  onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
+  onPart: PartTaker | OnPartSamples,
   o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument" } = {},
 ): Promise<ServedResult> {
   let opened = false;
@@ -149,7 +198,7 @@ export async function fetchServedParts(
 
 async function fetchAll(
   workBase: string,
-  onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
+  onPart: PartTaker | OnPartSamples,
   o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument" },
   openings: () => void,
 ): Promise<ServedResult> {
@@ -170,6 +219,8 @@ async function fetchAll(
   r.listed = true;
   r.total = parts.length;
   const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed], begunEarly: new Set(r.begunEarly) });
+  const taker = typeof onPart === "function" ? null : onPart;
+  const samplesTo = typeof onPart === "function" ? onPart : null;
 
   // What this browser kept of them first: a second visit has every voice at once.
   const left: MadePart[] = [];
@@ -177,7 +228,11 @@ async function fetchAll(
     const kept = await recall(`served:${p.sha256}`);
     if (kept && kept.codec === "webm") {
       try {
-        onPart(p.singer, await decode(kept.data), 48000);
+        if (taker) {
+          const held = await heldOf(new Uint8Array(kept.data), kept.data.byteLength, true);
+          if (!held) throw new Error("won't decode here");
+          taker.usePart(p.singer, held);
+        } else samplesTo!(p.singer, await decode(kept.data), 48000);
         r.got.add(p.singer);
         r.fromKept++;
         r.keptBytes += kept.data.byteLength;
@@ -214,24 +269,56 @@ async function fetchAll(
         const res = await get(new URL(p.file, base).href);
         if (!res.ok) throw new Error(`the world answered ${res.status}`);
         const pieces = p.pieces;
-        const bytes: ArrayBuffer =
+        const opened = () => {
+          r.begunEarly.add(p.singer);
+          heardFrom(p.singer);
+          tell();
+        };
+        // To a player: held from its first checked piece, growing as each is checked (one hand-over; a player plays on).
+        let held: HeldPart | null = null;
+        let holding: Promise<void> = Promise.resolve();
+        const toPlayer = (file: Uint8Array<ArrayBuffer>, checked: number) => {
+          holding = holding.then(async () => {
+            if (held instanceof WebmPart) return held.grow(checked, false);
+            if (held) return;
+            held = await heldOf(file, checked, false);
+            if (!held) return;
+            taker!.usePart(p.singer, held);
+            opened();
+          });
+        };
+        const toFunction = samplesTo
+          ? openingsDecoded((samples) => {
+              samplesTo(p.singer, samples, 48000, true);
+              opened();
+            })
+          : null;
+        const bytes: Uint8Array<ArrayBuffer> =
           pieces && pieces.length > 1 && res.body && decodesSoFar
-            ? (
-                await readInPieces(res, { ...p, pieces }, (samples) => {
-                  r.begunEarly.add(p.singer);
-                  onPart(p.singer, samples, 48000, true);
-                  heardFrom(p.singer);
-                  tell();
-                })
-              ).buffer
-            : await res.arrayBuffer();
-        if (bytes.byteLength !== p.bytes || (await sha256(new Uint8Array(bytes))) !== p.sha256) throw new Error("not the file its pin names");
-        const samples = await decode(bytes);
-        onPart(p.singer, samples, 48000);
+            ? await readInPieces(res, { ...p, pieces }, taker ? toPlayer : toFunction!.told)
+            : new Uint8Array(await res.arrayBuffer());
+        toFunction?.whole();
+        if (bytes.byteLength !== p.bytes || (await sha256(bytes)) !== p.sha256) throw new Error("not the file its pin names");
+        let frames = 0;
+        if (taker) {
+          await holding;
+          const was = held as HeldPart | null;
+          if (was instanceof WebmPart) was.grow(p.bytes, true);
+          else {
+            held = await heldOf(bytes, p.bytes, true);
+            if (!held) throw new Error("won't decode here");
+          }
+          taker.usePart(p.singer, held!);
+        } else {
+          const samples = await decode(bytes.buffer);
+          frames = samples.length;
+          samplesTo!(p.singer, samples, 48000);
+        }
         heardFrom(p.singer);
         r.got.add(p.singer);
         r.fetchedBytes += bytes.byteLength;
-        const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48000, frames: samples.length, data: bytes });
+        // Its length in samples where it was decoded whole (a player's isn't: unused for a part kept as served).
+        const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48000, frames, data: bytes.buffer });
         r.keptHere &&= ok;
         if (ok) r.keptBytes += bytes.byteLength;
       } catch (e) {

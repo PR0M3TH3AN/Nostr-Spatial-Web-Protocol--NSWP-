@@ -62,6 +62,7 @@ export * from "./press.js";
 export * from "./performance.js";
 export * from "./made-parts.js";
 export * from "./webm-pieces.js";
+export * from "./webm-opus.js";
 
 export const VERSION = "0.1.0";
 export * from "./door-glow.js";

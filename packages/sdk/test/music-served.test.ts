@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
-import { fetchServedParts, makeParts } from "../src/music.js";
+import { fetchServedParts, makeParts, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
 
 /**
  * The parts a world serves made (NSWP-18, "Parts a world serves made"), fetched by the visitor's device in place of
@@ -194,5 +194,90 @@ describe("a player's part never holds up the first chord", () => {
     expect(at("ask organ")).toBeGreaterThan(at("got S1"));
     expect(at("ask organ")).toBeGreaterThan(at("got A1"));
     expect(said.filter((x) => x.startsWith("got")).sort()).toEqual(["got A1", "got A2", "got S1", "got S2", "got organ"]);
+  });
+});
+
+describe("a part handed to a player, held as it came", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  const file = webmOpus({ channels: 1, rate: 48000, frames: 5400 * 960, packets: Array.from({ length: 5400 }, (_, i) => ({ timestamp: i * 20000, data: new Uint8Array([0xf8, i & 0xff, 1, 2]) })) });
+  const pieces = piecesOf(file)!;
+  const listed = { ...list, parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: file.length, sha256: sha(file), seconds: 108, pieces }] };
+  const sending = () =>
+    (async (url: string) => {
+      if (url.endsWith("parts.json")) return new Response(JSON.stringify(listed));
+      const body = file.slice();
+      let at = 0;
+      return new Response(
+        new ReadableStream({
+          async pull(c) {
+            await new Promise((ok) => setTimeout(ok, 1));
+            if (at >= body.length) return c.close();
+            c.enqueue(body.slice(at, (at += 4096)));
+          },
+        }),
+      );
+    }) as unknown as typeof fetch;
+
+  it("its first window, primed, is decoded once (lined up by a short decode beside it) and kept while it is held", async () => {
+    const decoded: number[] = [];
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+        decoded.push(b.byteLength);
+        ok({ length: 48000, sampleRate: 48000, getChannelData: () => new Float32Array(48000) });
+      }
+    });
+    try {
+      const part = new WebmPart(file);
+      part.prime();
+      const first = await part.decode(0, WINDOW_RATE);
+      // The first window and the short decode to line it up by (a second and a tenth): two decodes, the second small.
+      expect(decoded.length).toBe(2);
+      expect(decoded[1]!).toBeLessThan(decoded[0]! / 2);
+      expect(await part.decode(0, WINDOW_RATE)).toBe(first);
+      part.prime();
+      expect(decoded.length).toBe(2);
+      // At another rate (a meter's own, say) it is decoded afresh.
+      await part.decode(0, 44100);
+      expect(decoded.length).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("one part, handed on from its first checked piece and growing as each is checked: never decoded whole", async () => {
+    const decoded: number[] = [];
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+        decoded.push(b.byteLength);
+        ok({ length: 48000, sampleRate: 48000, getChannelData: () => new Float32Array(48000) });
+      }
+    });
+    try {
+      const handed: { part: HeldPart; whole: boolean; windows: number }[] = [];
+      const grew: number[] = [];
+      const taker = {
+        usePart: (_id: string, part: HeldPart) => {
+          if (!handed.length) part.listen(() => grew.push(part.windows.length));
+          handed.push({ part, whole: part.whole, windows: part.windows.length });
+          return true;
+        },
+      };
+      const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", taker, { fetch: sending() });
+      expect(r.got.has("S1")).toBe(true);
+      expect(r.begunEarly.has("S1")).toBe(true);
+      // Its opening first (the first piece: two clusters, the second not playable until the next comes), then whole.
+      expect(handed[0]!.whole).toBe(false);
+      expect(handed[0]!.windows).toBe(1);
+      expect(handed.at(-1)!.whole).toBe(true);
+      expect(handed.every((h) => h.part === handed[0]!.part)).toBe(true);
+      expect(handed[0]!.part.windows.length).toBe(22);
+      expect(handed[0]!.part.bytes).toBe(file.length);
+      for (let i = 1; i < grew.length; i++) expect(grew[i]!).toBeGreaterThanOrEqual(grew[i - 1]!);
+      // Only windows decoded (its first, to see this browser can), never the file.
+      expect(decoded.length).toBe(1);
+      expect(Math.max(...decoded)).toBeLessThan(file.length / 5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -55,11 +55,22 @@ export class LoudnessMeter {
 
   /** Measures `samples` from `fed` up to `upTo` (left out, its end). The same part each time: only longer. */
   feed(samples: Float32Array, upTo = samples.length): void {
+    const end = Math.min(upTo, samples.length);
+    this.run(samples, this.fed, end);
+    this.fed = Math.max(this.fed, end);
+  }
+
+  /** Measures the part's next samples, those after the ones fed so far (a window of it at a time, as it is decoded). */
+  next(samples: Float32Array): void {
+    this.run(samples, 0, samples.length);
+    this.fed += samples.length;
+  }
+
+  private run(samples: Float32Array, from: number, end: number): void {
     const [{ b: b1, a: a1 }, { b: b2, a: a2 }] = this.k;
     let { x1, x2, y1, y2, z1, z2 } = this.f;
     let { sum, inStep, top } = this;
-    const end = Math.min(upTo, samples.length);
-    for (let i = this.fed; i < end; i++) {
+    for (let i = from; i < end; i++) {
       const x = samples[i]!;
       if (Math.abs(x) > top) top = Math.abs(x);
       const y = b1[0] * x + b1[1] * x1 + b1[2] * x2 - a1[0] * y1 - a1[1] * y2;
@@ -79,7 +90,6 @@ export class LoudnessMeter {
     }
     Object.assign(this.f, { x1, x2, y1, y2, z1, z2 });
     Object.assign(this, { sum, inStep, top });
-    this.fed = Math.max(this.fed, end);
   }
 
   /** What is measured so far: 400 ms blocks overlapping by 75%, gated at -70 LUFS and then 10 LU under their mean. */
