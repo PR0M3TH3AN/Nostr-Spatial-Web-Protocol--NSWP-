@@ -89,7 +89,7 @@ try {
 
   // 2. Asked for the Doxology: the work readied before is let go, the Doxology readied.
   await ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), ASKED);
-  const two = await until(async () => { const c = await look(); return c.made === "made" && same(c.held ?? [], [FIRST, ASKED]) ? c : null; }, 60000, 250);
+  const two = await until(async () => { const c = await look(); return c.servedOf?.[ASKED] === 12 && same(c.held ?? [], [FIRST, ASKED]) ? c : null; }, 60000, 250);
   const c2 = two ?? (await look());
   results["2. asked for the Doxology"] = { held: c2.held, next: c2.next, inScene: c2.inScene };
   check(`2. held: ${FIRST} and ${ASKED}; ${NEXT} let go`, !!two, c2.held);
@@ -100,7 +100,15 @@ try {
   const begun = await until(async () => { const c = await look(); return c.singing && c.work === ASKED ? c : null; }, 60000, 50);
   const c3 = begun ?? (await look());
   const restS = ended && begun ? Math.round((begun.startedWall - ended.wall) / 100) / 10 : null;
-  const lateS = begun ? Math.round(Math.abs(begun.at - (begun.wall - begun.startedWall) / 1000) * 100) / 100 : null;
+  // Where it is against where the jukebox's start puts it, over 2 s: the note is the last frame's, so a sample is
+  // behind by as long as that frame is old; the largest is the freshest (the kit begins 0.15 s ahead of the press).
+  let ahead = null;
+  for (let i = 0; begun && i < 20; i++) {
+    const d = await ev(() => { const c = window.__nswpTest.state.choir; return c.at === null ? null : c.at - (Date.now() - c.startedWall) / 1000; });
+    if (d !== null) ahead = ahead === null ? d : Math.max(ahead, d);
+    await page.waitForTimeout(100);
+  }
+  const lateS = ahead === null ? null : Math.round(Math.abs(ahead) * 100) / 100;
   results["3. the Doxology begins"] = { restS, lateS, at: c3.at, singers: c3.singers, held: c3.held, next: c3.next, inScene: c3.inScene, skinnedInScene: c3.skinnedInScene };
   check(`3. ${FIRST} ends, then ${ASKED} begins after the rest (${REST} s, within 1.5 s)`, restS !== null && Math.abs(restS - REST) <= 1.5, restS);
   check(`3. ${ASKED} sings where the jukebox's start puts it (within 0.5 s)`, lateS !== null && lateS <= 0.5, lateS);

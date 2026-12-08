@@ -158,8 +158,12 @@ export async function openChoir(kit: {
       if (wanted.has(w)) continue;
       c.dispose();
       choirs.delete(w);
+      letGoOf.get(c)?.();
     }
   };
+  // A choir let go while its parts are being fetched: the fetching moves on to what is wanted now at once (the kit's
+  // fetch of the rest runs on, its parts taken by nothing).
+  const letGoOf = new Map<Choir, () => void>();
   // Wakes the fetching below when what is wanted changes.
   let wake: (() => void) | null = null;
   const want = () => {
@@ -237,14 +241,23 @@ export async function openChoir(kit: {
         fetched.add(choir);
         const work = [...choirs].find(([, c]) => c === choir)![0];
         const held = () => choirs.get(work) === choir;
-        await makeSingerParts(
-          { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-          (singer, samples, rate) => void (held() && choir.useSamples(singer, samples, rate)),
-          (p) => {
-            progress = p;
-            served[work] = p.fromWorld;
-          },
-        );
+        const gone = new Promise<void>((r) => letGoOf.set(choir, r));
+        await Promise.race([
+          gone,
+          makeSingerParts(
+            { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
+            (singer, samples, rate) => void (held() && choir.useSamples(singer, samples, rate)),
+            (p) => {
+              if (!held()) return;
+              progress = p;
+              served[work] = p.fromWorld;
+            },
+          ).catch((e) => {
+            // Its failing counts only while it is still wanted.
+            if (held()) throw e;
+          }),
+        ]);
+        letGoOf.delete(choir);
       }
     } catch (e) {
       made = "cannot";
