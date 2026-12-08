@@ -368,7 +368,15 @@ choirs made on arrival, a phone's renderer held 2.95 GB in the first minute and 
 0.94 GB (a headset's: 2.96 and 3.79 GB, now 0.94 and 0.95), of which the first windows kept are about 50 MB
 (`trials/perf.mjs`). Every served part of the Cathedral's works played window by window, against the same part decoded
 whole, through every join, from the start and joined mid-work, in Chrome, Firefox and WebKit at 48 and 44.1 kHz:
-JOIN_RESULT (`trials/choir-window-joins.mjs`).
+no gap anywhere, and at 48 kHz every
+part sample for sample as played whole in each (one sample in Lo, How a Rose's B1 a decoder's rounding apart: -129.7
+dBFS in Chrome and Firefox, one 16-bit step in WebKit, whose decoder gives 16-bit samples), at one shift for every part;
+at 44.1 kHz no join louder than the rest of the part, the joins exact in Firefox and at most -82 dBFS in WebKit, and in
+Chrome -36 dBFS where its part decoded whole is 22.05 samples early everywhere; no crossfade in any. WebKit's offline
+renderer now and then drops a render quantum (128 samples, its source 128 samples late after it), however a part is
+played, a part played whole more often than windows; a render it touches is done again, and said
+(`trials/choir-window-joins.mjs`). The level each performer's part reaches the music with is the same as when parts were
+played whole, to 0.01 dB (`trials/cathedral-choir-levels.mjs`).
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
