@@ -10,7 +10,11 @@ session), with every project's own `docs/TODO.md`.
   "won't now"; the owner gets the default lines for each, together, to read and change.
 - [ ] **Ask about the BitUnlock export on 2026-12-11.** `~/Backups/bitunlock/pre-0048-2026-12-04.sql`: delete only
   on his word then.
-- [ ] **Put BitRoad's to-do PR to him** when the BitRoad session opens it (a BitRoad merge goes live).
+- [ ] **Put BitRoad's to-do PR to him** (bitroad 7, head cba3e6dc; a BitRoad merge goes live). With it: the
+  uncommitted September work in his BitRoad checkout (about 43 changed and 70 new files) is to be committed,
+  finished or discarded by his word; its TODO records four September decisions of his not in `docs/backlog`
+  (original-buyer confirmation of receipt, an isolated real-sats test runner with throwaway test credentials, a
+  shared fee receiver, a 1,000-sat test allowance), to be confirmed with him before they are written in.
 
 ## After the next kit release
 
@@ -19,6 +23,15 @@ session), with every project's own `docs/TODO.md`.
 - [ ] **The builder's door work:** `DOOR_LOOK`, the door title and details, and the Cyberspace door, in the order
   in `docs/backlog/README.md`, "Up next".
 - [ ] **Switch day,** with the release after the next: tell the owner the day before.
+
+## Owed to sessions
+
+- [ ] **BitPortal: Cyberspace reads `#q=`** (`search-cyberspace-from-the-browser`), briefed after its PR 414.
+- [ ] **BitFeed: three words.** Whether `holdWhileUnread` becomes the default; BitPortal's wording of the hold rule
+  for `docs/access.md`; the `bitfeed/1` recipe event kind (with Priority 6, on hold).
+- [ ] **Pull BitGate's `next` into `~/Documents/GitHub/bitgate-lists`** before the next signing with sign-as
+  (it was at 325ef02, 2026-12-04).
+- [ ] **The worlds session's Cathedral music** merges after the kit release, one PR at a time.
 
 ## Kept going
 

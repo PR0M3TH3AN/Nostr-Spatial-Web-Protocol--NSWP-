@@ -66,7 +66,7 @@ his word.
 
 ## 6. BitRoad's own state, 2026-12-08
 
-From a read-only look: its last commit was 2026-11-18; it still carries BitLogin 249cc9e, from before this week's
+From a read-only look: its last commit was 2026-11-18; it still carries BitLogin 03af915 (corrected 2026-12-08 by the BitRoad session; this said 249cc9e), from before this week's
 fixes; it reads relays through its own bundled nostr-tools, the library behind the relay hole closed this week in
 BitGate, BitFeed and BitUnlock, and nobody has checked BitRoad for it; and BitUnlock's browser saw no products on
 bitroad.network last week, where the owner's test purchase begins.

@@ -25,7 +25,7 @@
 - **What it must not do:**
   - Lose any noticeable quality or any feature (the owner's own condition).
   - Narrow anything for performance's sake without asking him first, saying what it costs a visitor
-    (`tell-the-owner-when-a-rule-narrows-a-feature`).
+    (the owner, 2026-12-04; the record is `docs/plans/narrowed-for-privacy.md`).
   - Deploy anything; going live stays the orchestrator's release, and his word where it always was.
 - **Already in the backlog and taken in here:** `playground-slow-on-a-phone` (the agents session's five rounds and
   their findings), `cyberspace-stutters-over-time` (fixed live in 0.122.0; its soak is a baseline to keep).
