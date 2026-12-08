@@ -29,7 +29,7 @@ import { keepSheet } from "./sheet-box.js";
 import { loadPicture } from "../picture.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
-import { alpha as a, lengths, SHEET_LOOK as LOOK } from "./sheet-look.js";
+import { alpha as a, FAINT_KEY, lengths, SHEET_LOOK as LOOK } from "./sheet-look.js";
 
 /** The mark's own numbers, as the menu's styles take them (ui/mark.ts): the one shape, drawn from one place. */
 const T = MARK.tile;
@@ -181,7 +181,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .key.pin .arch { border-style: dashed; }
 /* A thing they keep on their bar: its own picture in the arch. Dimmed where it can't be held here, never dropped. */
 .key.kept .arch canvas { width: 100%; height: 100%; border-radius: inherit; image-rendering: auto; }
-.key.kept.faint { opacity: .45; }
+/* A key that is there but waiting (a kept thing that can't be held here; the room's keys while it is joined): dimmed,
+   arch, picture and words alike, and still in its place. The headset's bar draws it the same (menu-drawing.ts). */
+.key.faint { opacity: ${FAINT_KEY}; }
 /* A key is a small doorway: an arch, standing on a sill that lights when it is on. */
 .key .arch { width: ${LOOK.key.arch[0]}px; height: ${LOOK.key.arch[1]}px; display: grid; place-items: center; border-radius: ${LOOK.key.corners[0]}px ${LOOK.key.corners[0]}px ${LOOK.key.corners[1]}px ${LOOK.key.corners[1]}px;
   background: rgba(var(--accent), ${a(LOOK.key.fill)}); border: 1px solid rgba(var(--accent), ${a(LOOK.key.edge)}); transition: background .15s, border-color .15s, transform .15s; }
@@ -1682,7 +1684,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
           }
           const b = el(
             "button",
-            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.kept && item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
             el("span", { class: "arch" }, face),
             el("span", { class: "sill" }),
             el("span", { class: "name" }, item.short),
