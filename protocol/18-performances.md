@@ -358,8 +358,9 @@ in Chrome and WebKit at 44.1 kHz). Each window is let go once played, so a part 
 whatever the work's length, and its first window, kept while the part is held (about 1 MB), so a work begins as soon as
 it is asked to, as when every part was held decoded whole. A player's loudness is measured the same way, window by window as its pieces come. A part
 made on the device is held as Opus in the same WebM where the browser can encode Opus (WebCodecs), else as 16-bit
-samples at 48 kHz (96 kB a second: 36 MB for six minutes), and played the same way. The Cathedral, its four works'
-choirs made on arrival, held MEMORY_BEFORE of the renderer's memory, and holds MEMORY_AFTER
+samples at 48 kHz (96 kB a second: 36 MB for six minutes), and played the same way. Playing in the Cathedral, its four works'
+choirs made on arrival, a phone's renderer held 2.95 GB in the first minute and 3.78 GB at most; it holds 0.94 GB and
+0.94 GB (a headset's: 2.96 and 3.79 GB, now 0.94 and 0.95), of which the first windows kept are about 50 MB
 (`trials/perf.mjs`). Every served part of the Cathedral's works played window by window, against the same part decoded
 whole, through every join, from the start and joined mid-work, in Chrome, Firefox and WebKit at 48 and 44.1 kHz:
 JOIN_RESULT (`trials/choir-window-joins.mjs`).
