@@ -39,7 +39,14 @@
 //   npm run trial -- trials/perf.mjs --dist=<a build folder> --path=/walk/cyberspace/ --origin=https://portal.test
 //   --out=file.json keeps the whole result; --profile=N takes a CPU profile of N seconds in the window and prints
 //   the functions that cost most (build with NSWP_MINIFY=0 for their names).
-//   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets).
+//   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets, the
+//   renderer's memory, long sounds heard); rendererPeakMB is the most over the window and the soak.
+// "Heard" counts long sounds (4 s or more: a choir's part, a song) as the page starts them, the choir builder's way
+// (trials/cathedral-jukebox.mjs), with when, in seconds from the press: a number taken "while playing" shows it was.
+// Sound here can start before any press, --press-nothing too: the harness's own calls into the page and its stand-in
+// relays' routed sockets give the page user activation, and Chrome's --autoplay-policy=user-gesture-required doesn't
+// stop that (tried on the 0.139.0 Cathedral: its choir heard from load with nothing pressed). Read "heard" before
+// calling a number silent.
 //   --live=<https://a.site> measures the live site, read only and sealed; --press-nothing presses nothing at all.
 //   --refuse=<pattern> answers the paths it matches with 404: what a part costs, by its absence.
 //   --try=<file> runs that script in the drawing frame once it has settled (an expression, awaited): a change measured
@@ -272,6 +279,21 @@ console.log(`perf: ${DIST} at ${ORIGIN}${PATH}, drawn by ${gpu}, frames ${CAPPED
 async function visit(device, tryScript = TRY) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...DEVICE[device] });
   await ctx.addInitScript(INSTRUMENT);
+  // Heard (the choir builder's way, trials/cathedral-jukebox.mjs): when each long sound (4 s or more: a part, a song,
+  // not a cue) is to begin, by the wall clock, so a memory number "while playing" can show it was.
+  await ctx.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    window.__heard = [];
+    AudioBufferSourceNode.prototype.start = function (when, ...rest) {
+      try {
+        const b = this.buffer;
+        if (b && b.duration >= 4) window.__heard.push(Date.now() + Math.max(0, (when ?? 0) - this.context.currentTime) * 1000);
+      } catch {
+        /* measured or not, it plays */
+      }
+      return start.call(this, when, ...rest);
+    };
+  });
   if (device === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true }); window.__perf?.patchXr?.();`);
   const relays = { shapes: {}, opened: 0, live: new Set(), reqs: 0, closes: 0, events: 0, subs: new Set(), byKind: {} };
   let sock = 0;
@@ -397,6 +419,14 @@ async function visit(device, tryScript = TRY) {
     await until(() => fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
+  const pressAt = Date.now();
+  // Long sounds begun in any frame of the page, as seconds from the press (negative: before it).
+  const heardNow = async () => {
+    const all = [];
+    for (const f of page.frames()) all.push(...(await f.evaluate(() => window.__heard ?? []).catch(() => [])));
+    return all.sort((a, b) => a - b).map((t) => r1((t - pressAt) / 1000));
+  };
+  const heardBefore = (await heardNow()).length;
   // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
   await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
   const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
@@ -470,10 +500,12 @@ async function visit(device, tryScript = TRY) {
       await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
       const h = await cdp.send("Runtime.getHeapUsage").catch(() => null);
       const mm = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
-      soak.push({ minute, load: load(), ...(await processes()), p50: r1(quant(w.frames, 0.5)), p95: r1(quant(w.frames, 0.95)), workP50: r1(quant(w.work, 0.5)), longTasks: w.long, heapMB: r1((h?.usedSize ?? 0) / 1e6), nodes: mm.Nodes, listeners: mm.JSEventListeners, tex: w.live.tex, texMB: r1(w.live.texBytes / 1e6), buffers: w.live.buf, programs: w.live.prog, texMade: w.made.tex, sockets: relays.opened - sock0, reqs: relays.reqs - req0, requests: net.requests - rq0 });
+      const heardSoFar = await heardNow();
+      soak.push({ minute, load: load(), ...(await processes()), heard: heardSoFar.length, lastHeard: heardSoFar.at(-1) ?? null, p50: r1(quant(w.frames, 0.5)), p95: r1(quant(w.frames, 0.95)), workP50: r1(quant(w.work, 0.5)), longTasks: w.long, heapMB: r1((h?.usedSize ?? 0) / 1e6), nodes: mm.Nodes, listeners: mm.JSEventListeners, tex: w.live.tex, texMB: r1(w.live.texBytes / 1e6), buffers: w.live.buf, programs: w.live.prog, texMade: w.made.tex, sockets: relays.opened - sock0, reqs: relays.reqs - req0, requests: net.requests - rq0 });
       console.log(`  soak ${device} minute ${minute}: ${JSON.stringify(soak.at(-1))}`);
     }
   }
+  const heardEnd = await heardNow().catch(() => []);
   await ctx.close();
   const per = (k) => win.gl.map((g) => g[k]);
   const busy = (k) => r1(((busy1[k] ?? 0) - (busy0[k] ?? 0)) * 1000 / wall);
@@ -524,6 +556,7 @@ async function visit(device, tryScript = TRY) {
     memory: { ...proc, heapMB: r1((heap?.usedSize ?? 0) / 1e6), nodes: m.Nodes, listeners: m.JSEventListeners, documents: m.Documents, frames: m.Frames },
     relays: { opened: relays.opened, open: relays.live.size, reqs: relays.reqs, closes: relays.closes, events: relays.events, subsOpen: relays.subs.size, byKind: relays.byKind, shapes: Object.fromEntries(Object.entries(relays.shapes).sort((a, b) => b[1].reqs - a[1].reqs).slice(0, 12).map(([k, v]) => [k, { reqs: v.reqs, relays: v.relays.size, distinct: v.values.size }])) },
     soak,
+    heard: { beforePress: heardBefore, all: heardEnd.length, first: heardEnd[0] ?? null, last: heardEnd.at(-1) ?? null },
     profile: top,
   };
 }
@@ -558,7 +591,7 @@ try {
       r.device = device;
       r.run = run;
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.requests} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
@@ -578,7 +611,7 @@ results.summary = Object.fromEntries(WAYS.map((d) => {
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
     uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),
     longTasks: of((r) => r.longTasks.n), mainMsPerS: of((r) => r.mainThreadMsPerS.task), scriptMsPerS: of((r) => r.mainThreadMsPerS.script),
-    heapMB: of((r) => r.memory.heapMB), rendererMB: of((r) => r.memory.rendererMB), gpuMB: of((r) => r.memory.gpuMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
+    heapMB: of((r) => r.memory.heapMB), rendererMB: of((r) => r.memory.rendererMB), rendererPeakMB: of((r) => Math.max(r.memory.rendererMB, ...r.soak.map((m) => m.rendererMB))), heard: of((r) => r.heard.all), gpuMB: of((r) => r.memory.gpuMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
     sockets: of((r) => r.relays.opened), reqs: of((r) => r.relays.reqs), subsOpen: of((r) => r.relays.subsOpen),
     machineLoad: of((r) => r.load), errors: rs.reduce((a, r) => a + r.errors.length, 0),
   }];
