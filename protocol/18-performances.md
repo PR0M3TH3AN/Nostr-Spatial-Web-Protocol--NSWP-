@@ -267,8 +267,9 @@ own music steps back while a performance is heard near.
 The engines come with the kit (the archive's owner, 2026-12-04: "go with your recommendations"), served from each
 world's own site, at `music/kit/`, and only by a world whose world.json names music (`"music": ["<work>", …]`, the
 works it performs, at its top level; not part of its announcement): the archive's own render
-library, the Chimera notes engine and FluidSynth, each with its licence beside it and a provenance file of each one's
-source and hash. A work's own files, and the soundfonts its parts name, are copied into the world that performs it by
+library, the Chimera notes engines (every one its `engines.json` lists, since a work names the one it was made with)
+and FluidSynth, each with its licence beside it and a provenance file of each one's source and hash. A work's own
+files, and the soundfonts its parts name, are copied into the world that performs it by
 `nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world. It
 reads the archive's packed files exactly as the archive's own engine does (`decode` in its `data.js`): tables,
 columns, running totals and runs, each inside any other to any depth; every work in its catalog reads this way.
