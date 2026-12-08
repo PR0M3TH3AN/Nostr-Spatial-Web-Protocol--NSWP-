@@ -14,6 +14,10 @@ Each goes in from main when the orchestrator says, since the kit release is stil
 - [ ] **Lo, How a Rose E'er Blooming in the jukebox.** Its parts are made and on main (NSWP 1309) but not served:
   list it in `sites/cathedral/world.json`'s `music` and in `src/choir.ts`'s programme, after the carols and before
   the Doxology. `nswp music check` every served work in the same PR.
+- [ ] **One set of singers that changes works.** The kit has it now: `Choir.perform(performance)` (NSWP 1345), the
+  `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir built with every work's
+  cast and changes its work in place, so the next work's second set of Docents goes, and a let-go work's fetch is
+  stopped instead of running on unheard. Next after the Rose, before Messiah Nos. 4 and 7 (the orchestrator, 2026-12-08), so the new works land on one set of singers.
 - [ ] **Messiah Nos. 4 and 7, choir first.** `nswp music add` and `make` for both (the kit reads their packing
   since NSWP 1293 and carries their engines since 1301), served in pieces, after the carols, before the Doxology.
 - [ ] **The carols' organ back.** `makeParts` in place of `makeSingerParts`, the organist at
@@ -22,10 +26,6 @@ Each goes in from main when the orchestrator says, since the kit release is stil
 - [ ] **The Messiah's band with the kit's players.** Strings and oboes for Nos. 4 and 7, seated and looking played
   (NSWP 1294, 1295), with 4 to 6 m of stage in front of the choir for them; heard against the choir from mid-nave.
   Today they are silent and unseen.
-- [ ] **One set of singers that changes works.** The kit has it now: `Choir.perform(performance)` (NSWP 1345), the
-  `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir built with every work's
-  cast and changes its work in place, so the next work's second set of Docents goes, and a let-go work's fetch is
-  stopped instead of running on unheard. Its place in the order is the orchestrator's to say.
 - [ ] **Each of the above measured against the memory bar.** The performance harness on the worst case each one
   makes (one more part a work, a band), beside 1327's 896 MB, so nothing goes back over live's 1.24 GB.
 
@@ -44,8 +44,8 @@ Each goes in from main when the orchestrator says, since the kit release is stil
   is on a phone, a headset's own browser or a desk (or a budget). Today the trees have one level everywhere.
 - [ ] **On hold: the hall's own floor over the kit's lit ground.** Waits on a word to leave the kit's ground out
   inside a world's floor; the mirror floor today counts on the kit drawing its ground first (`renderOrder = -2`).
-- [ ] **On hold: the Cathedral's name, and whether it is a church.** The owner's word when he wants to give it.
-  Recommended: a concert hall in a cathedral's form, no altar, the music saying what it is.
+- [x] **Decided: the Cathedral is a concert hall in a cathedral's form.** No altar, the music saying what it is, and
+  its name stays as it is (the owner, 2026-12-08: "yes to all your recommendations").
 
 ## The Fair: parked
 
@@ -57,9 +57,9 @@ On `refs/heads/worlds-fair-graybox` (2dc4c5b8), not for main (`docs/plans/worlds
   achievement said in a few words mid-round (`game-worlds-kit-gaps.md`, "what the Fair's graybox met").
 - [ ] **On hold: why one dart at a still target didn't count.** One of three `trials/fair-look.mjs` runs started a
   round with no dart counted. Not known why. Looked at again when the Fair is taken up.
-- [ ] **On hold: the Fair's questions for the owner.** Its name and address (recommended "The Fair",
-  `fair.bitblocks.network`, a new host project), darts between visitors (recommended on), and the twelve hats
-  published as prizes (his step, `docs/backlog/hats.md`). Asked only once he can stand in it.
+- [x] **Decided: "The Fair", at `fair.bitblocks.network`, darts between visitors on.** The owner, 2026-12-08 ("yes
+  to all your recommendations"). Its DNS is his Cloudflare step, asked for only when the Fair is built.
+- [ ] **On hold: the twelve hats as the Fair's prizes.** Waits on the owner publishing them (`docs/backlog/hats.md`).
 - [ ] **On hold: keepers at the stalls and fair-goers.** The Fair's second stage. Waits on agents reaching the kit.
 - [ ] **On hold: the bandstand as a venue.** A stage of declared places, benches in an arc, a programme board, the
   kit's choir and players as in the Cathedral. Comes with the Fair.
