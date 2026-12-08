@@ -5,6 +5,7 @@
   5, 33, 34, 39, 40). The owner started its builder from a written brief.
 - **Who:** the NSWP builder.
 - **State:** live as kit 0.73.0 (deployed 2026-11-21). No world is paid. 
+- **Decided 2026-12-08** (the orchestrator's recommendation, on the owner's word below): the first of BitPortal's own things sold is a small paid world of the owner's own, behind this front room. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 The first thing in the kit that asks a visitor to buy: a world says it is
 paid and by which listing; a gate the world puts where it likes, with

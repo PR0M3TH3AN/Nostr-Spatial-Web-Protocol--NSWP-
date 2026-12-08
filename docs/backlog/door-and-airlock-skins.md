@@ -11,6 +11,7 @@
   `packages/sdk/src/three.ts` and `door-*.ts`, the Airlock's chamber), then
   the template and BitPortal by vendoring. Not briefed.
 - **State:** asked.
+- **Decided 2026-12-08** (the orchestrator's recommendation, taken on the owner's word below): an Airlock chamber wears the look of the client that runs it (BitPortal's, or the world being left), never the destination's, so a doubtful crossing can't dress itself as trusted. The panel with the address and the verified mark is never skinned. A world dresses its own doors; the kit always draws the door's facts on a plate no skin covers. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 ## What it is
 

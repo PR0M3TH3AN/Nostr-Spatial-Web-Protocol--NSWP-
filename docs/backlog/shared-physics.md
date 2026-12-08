@@ -10,6 +10,7 @@
   objects? Will everyone in the room have a consistent experience?"
 - **Who:** not briefed. The kit. The owner asked to talk it through.
 - **State:** asked
+- **Decided 2026-12-08** (the orchestrator's recommendation, on the owner's word below): casual play first, whoever touched a thing runs it, with no server; games add a referee (the host, then a room server) after. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 Everything below is the orchestrator's reading, to be argued with.
 

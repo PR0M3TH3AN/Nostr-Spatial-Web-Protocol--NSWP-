@@ -6,6 +6,7 @@
   or proven at scale."
 - **Who:** BitPortal's session.
 - **State:** live (deployed 2026-11-21 with kit 0.73.0; seen on portal.bitblocks.network). 
+- **Decided 2026-12-08** (on the owner's word below): the notice shows once, then again after 90 days in the same browser, as built; never mid-visit, on the Airlock, or to someone coming home from a world. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 On arriving at BitPortal, a visitor is told once, plainly: this is early, a
 prototype, not ready for many people at once, and much of what is planned
