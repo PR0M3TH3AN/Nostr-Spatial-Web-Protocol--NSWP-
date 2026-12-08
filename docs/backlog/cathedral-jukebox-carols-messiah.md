@@ -31,6 +31,10 @@
   - **Messiah Nos. 4 and 7:** their data.json packs columns as `{"$d": [first, deltas…]}` and a `$c` column as a `$t`
     table, which `nswp music add`'s `unpack` doesn't read ("(cols[0] ?? []).map is not a function"); the archive's own
     engine reads `$d` (packages/sdk/assets/music/render/data.js).
+- **Next (one follow-up PR from main, the orchestrator, 2026-12-07):** the Rose and Messiah Nos. 4 and 7 once the
+  agents session's reader fix lands; the carols' organ with the kit's organ (NSWP 1292): `makeParts` in place of
+  `makeSingerParts`, `players: { organ: { x: -5.8, z: 3.3, facing: (2 * Math.PI) / 3 } }`, `furniture: kit.alloy()`,
+  its parts made by `nswp music make` and served; the organ's level against the choir measured from mid-nave.
 - **State:** the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.
