@@ -6859,9 +6859,9 @@ ${roomName}`)));
   }
   var selfMemo = null;
   var selfOf = (sessionKey) => {
-    const key = bytesToHex(sessionKey);
-    if (selfMemo?.key !== key)
-      selfMemo = { key, self: getPublicKey(sessionKey) };
+    const digest = bytesToHex(sha256(sessionKey));
+    if (selfMemo?.digest !== digest)
+      selfMemo = { digest, self: getPublicKey(sessionKey) };
     return selfMemo.self;
   };
   function openSignal(event, sessionKey, topic, now = nowSeconds()) {
