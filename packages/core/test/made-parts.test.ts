@@ -224,7 +224,9 @@ describe("nswp music check, of made parts", () => {
     writeFileSync(join(dir, "render.json"), JSON.stringify(latest));
     writeFileSync(join(dir, "data.json"), "{}");
     const files = ["work.json", "render.json", "data.json"].map((file) => ({ file, sha256: sha(new Uint8Array(readFileSync(join(dir, file)))), bytes: readFileSync(join(dir, file)).length, from: "x" }));
-    writeFileSync(join(dir, "fetched.json"), JSON.stringify({ files, soundfonts: [{ file: "music/kit/engine/instruments/msg-church-organ.sf2", sha256: H("d") }] }));
+    mkdirSync(join(world, "music", "kit", "engine", "instruments"), { recursive: true });
+    writeFileSync(join(world, "music", "kit", "engine", "instruments", "msg-church-organ.sf2"), "organ");
+    writeFileSync(join(dir, "fetched.json"), JSON.stringify({ files, soundfonts: [{ file: "music/kit/engine/instruments/msg-church-organ.sf2", sha256: sha("organ") }] }));
     const pinned = (f: string) => files.find((x) => x.file === f)!.sha256;
     const old = sha(new Uint8Array(readFileSync(join(kit, "provenance.json"))));
     const write = (partSha: string) => writeFileSync(join(dir, "parts.json"), JSON.stringify(made({ from: { render: pinned("render.json"), data: pinned("data.json"), engine: old }, parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 10, sha256: partSha, seconds: 1 }] })));
