@@ -275,6 +275,11 @@ interface RelayConn {
   idle: ReturnType<typeof setTimeout> | undefined;
   /** How many messages the relay has sent on it. */
   heard: number;
+  /**
+   * An asking timed out with nothing heard on it since it joined: it may be dead without having said so. No new asking
+   * joins it, and it ends once the askings already on it have each ended in their own time.
+   */
+  stale: boolean;
 }
 const conns = new Map<string, RelayConn[]>();
 const keepMs = () => (typeof document !== "undefined" ? RELAY_KEEP_MS : 0);
@@ -303,7 +308,7 @@ function endConn(c: RelayConn, status: string): void {
 
 /** A connection to `url` with room for one more asking, opened if none: the connection, or why none could be made. */
 function joinRelay(url: string, user: RelayUser): RelayConn | string {
-  let c = conns.get(url)?.find((x) => !x.ended && x.users.size < RELAY_SUBS_PER_SOCKET);
+  let c = conns.get(url)?.find((x) => !x.ended && !x.stale && x.users.size < RELAY_SUBS_PER_SOCKET);
   if (c) relayCounts.shared++;
   else {
     let ws: WebSocket;
@@ -313,7 +318,7 @@ function joinRelay(url: string, user: RelayUser): RelayConn | string {
       return `error: ${e instanceof Error ? e.message : String(e)}`;
     }
     relayCounts.opened++;
-    const made: RelayConn = { url, ws, open: false, ended: false, users: new Set(), idle: undefined, heard: 0 };
+    const made: RelayConn = { url, ws, open: false, ended: false, users: new Set(), idle: undefined, heard: 0, stale: false };
     c = made;
     conns.set(url, [...(conns.get(url) ?? []), made]);
     ws.onopen = () => {
@@ -340,11 +345,11 @@ function joinRelay(url: string, user: RelayUser): RelayConn | string {
   return c;
 }
 
-/** An asking's end on a connection: kept a while for the next, or closed where nothing else uses it. */
+/** An asking's end on a connection: kept a while for the next, or closed where nothing else uses it (or it is stale). */
 function leaveRelay(c: RelayConn, user: RelayUser): void {
   if (!c.users.delete(user) || c.users.size || c.ended) return;
   const keep = keepMs();
-  if (!keep) endConn(c, "closed");
+  if (!keep || c.stale) endConn(c, "closed");
   else c.idle = setTimeout(() => endConn(c, "closed"), keep);
 }
 
@@ -378,10 +383,11 @@ export async function queryRelays(relays: string[], filter: Filter, timeoutMs = 
               } catch {
                 /* ignore */
               }
-              // Nothing at all came on this connection while it was asked: it may be dead without having said so. Let
-              // it go, so the next asking opens afresh, as each asking did before connections were shared.
-              if (s === "timeout" && c.heard === heardBefore) endConn(c, "closed");
-              else leaveRelay(c, user);
+              // Nothing at all came on this connection while it was asked: it may be dead without having said so. No
+              // new asking joins it, so the next opens afresh, as each asking did before connections were shared; the
+              // askings already on it keep their own time, and it ends when the last of them does.
+              if (s === "timeout" && c.heard === heardBefore) c.stale = true;
+              leaveRelay(c, user);
             }
             resolve();
           };
