@@ -35,6 +35,11 @@ interface Compared {
   shift: number;
   /** The largest difference's place, in seconds of the work. */
   worstAt: number;
+  /** How many samples differ by more than -120 dBFS, and by more than one 16-bit step (-90.3 dBFS). */
+  over120: number;
+  over16bit: number;
+  /** Where each gap starts, in seconds of the work (the first few). */
+  gapsAt: number[];
 }
 
 const db = (x: number) => (x > 0 ? Math.round(200 * Math.log10(x)) / 10 : Number.NEGATIVE_INFINITY);
@@ -78,6 +83,8 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
   // before it, settles its own way (both ways), and where the windows play later than the whole (Chrome) they have sound
   // there that the whole, started at the same moment, has before it.
   let atOnset = 0;
+  let over120 = 0;
+  let over16bit = 0;
   const settled = onset ? onset + Math.round(0.01 * rate) : 0;
   for (let i = Math.max(0, -shift); i < ref.length - Math.max(0, shift); i++) {
     const d = Math.abs(g(i) - ref[i]!);
@@ -85,6 +92,8 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
       atOnset = Math.max(atOnset, d);
       continue;
     }
+    if (d > 1e-6) over120++;
+    if (d > 1 / 32768 + 1e-9) over16bit++;
     if (d > most) {
       most = d;
       worst = i;
@@ -92,18 +101,22 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
     if (!byJoin[i] && i >= start && d > away) away = d;
   }
   let gaps = 0;
+  const gapsAt: number[] = [];
   const ms = Math.round(rate / 1000);
   for (let i = Math.round(LEAD * rate), run = 0, loud = 0; i < ref.length; i++) {
     if (got[i] === 0) {
       run++;
       loud = Math.max(loud, Math.abs(ref[i]!));
     } else {
-      if (run > ms && loud > 1e-4) gaps++;
+      if (run > ms && loud > 1e-4) {
+        gaps++;
+        if (gapsAt.length < 5) gapsAt.push(Math.round(((i - run) / rate - LEAD + from) * 1000) / 1000);
+      }
       run = 0;
       loud = 0;
     }
   }
-  return { anywhereDb: db(most), atJoinsDb: db(atJoins), awayDb: db(away), onsetDb: db(atOnset), gaps, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
+  return { anywhereDb: db(most), atJoinsDb: db(atJoins), awayDb: db(away), onsetDb: db(atOnset), gaps, gapsAt, over120, over16bit, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
 }
 
 async function render(rate: number, seconds: number, fill: (ctx: OfflineAudioContext) => Promise<void>): Promise<Float32Array> {
@@ -111,6 +124,10 @@ async function render(rate: number, seconds: number, fill: (ctx: OfflineAudioCon
   await fill(ctx);
   return (await ctx.startRendering()).getChannelData(0);
 }
+
+/** Every window whose decode failed, as "work part window: why" (the player lets it go, and asks again next look). */
+const failed: string[] = [];
+let naming = "";
 
 /** The kit's player on a clock of the trial's own, looked at every half second from 0 to `seconds`. */
 async function windowed(ctx: OfflineAudioContext, part: WebmPart, startAt: number, seconds: number): Promise<number> {
@@ -124,7 +141,13 @@ async function windowed(ctx: OfflineAudioContext, part: WebmPart, startAt: numbe
   }) as BaseAudioContext;
   const player = new PartPlayer(clock, ctx.destination, startAt);
   let decoded = 0;
-  const counting = { ...part, windows: part.windows, decode: (i: number, rate: number) => (decoded++, part.decode(i, rate)), listen: part.listen.bind(part) } as unknown as WebmPart;
+  const counting = { ...part, windows: part.windows, decode: (i: number, rate: number) => (
+      decoded++,
+      part.decode(i, rate).catch((x: unknown) => {
+        failed.push(`${naming} ${i}: ${String(x)}`);
+        throw x;
+      })
+    ), listen: part.listen.bind(part) } as unknown as WebmPart;
   await player.play(counting);
   for (now = 0; now < LEAD + seconds; now += 0.5) await player.look();
   return decoded;
@@ -152,6 +175,7 @@ window.joins = async (o) => {
     for (const p of list.parts) {
       const bytes = new Uint8Array(await (await fetch(`/music/${o.work}/${p.file}`)).arrayBuffer());
       const part = new WebmPart(bytes);
+      naming = `${o.work} ${p.singer} ${rate}`;
       const whole = await decodeAt(bytes.slice().buffer, 48000);
       seconds = Math.min(o.seconds ?? Number.POSITIVE_INFINITY, whole.duration);
       joins = part.windows.slice(1).map((w) => w.start).filter((t) => t < seconds);
@@ -183,7 +207,7 @@ window.joins = async (o) => {
       // Its loudness, window by window as the Choir measures a player's, against the part decoded whole.
       const loud = rate === 48000 ? { "LUFS, whole": Math.round(partLoudness(whole.getChannelData(0), 48000).lufs * 1000) / 1000, "LUFS, a window at a time": Math.round((await windowedLoudness(part)) * 1000) / 1000 } : {};
       const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
-      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, "its first 10 ms (dBFS)": m.onsetDb, gaps: m.gaps, shift: m.shift, worstAt: m.worstAt }, ms: Math.round(performance.now() - t0) };
+      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, "its first 10 ms (dBFS)": m.onsetDb, gaps: m.gaps, gapsAt: m.gapsAt, over120: m.over120, over16bit: m.over16bit, shift: m.shift, worstAt: m.worstAt }, ms: Math.round(performance.now() - t0) };
       together ??= { ref: new Float32Array(ref.length), got: new Float32Array(ref.length) };
       for (let i = 0; i < ref.length && i < together.ref.length; i++) {
         together.ref[i]! += ref[i]!;
@@ -198,6 +222,7 @@ window.joins = async (o) => {
     const t = compare(together!.got, together!.ref, rate, joins, 0);
     const tm = compare(mid!.got, mid!.ref, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
     out[String(rate)] = {
+      "windows whose decode failed": failed.splice(0),
       seconds: Math.round(seconds * 1000) / 1000,
       joins: joins.length,
       "every voice together": { anywhereDb: t.anywhereDb, atJoinsDb: t.atJoinsDb, awayDb: t.awayDb, gaps: t.gaps, worstAt: t.worstAt, shift: t.shift },
