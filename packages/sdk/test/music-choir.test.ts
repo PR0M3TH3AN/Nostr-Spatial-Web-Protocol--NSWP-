@@ -270,7 +270,7 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     ctx.currentTime = startAt + 1.5;
     await choir.look();
     expect(part.asked).toEqual([0, 1]);
-    expect(sources()[1]!.started).toEqual([startAt + 5, 1, 5]);
+    expect(sources()[1]!.started).toEqual([Math.round((startAt + 5) * 48000) / 48000, 1, 5]);
     // Once played, a window is let go: two at most held.
     sources()[0]!.onended?.();
     ctx.currentTime = startAt + 6.5;
@@ -279,7 +279,7 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     // The last window plays to the end of what was decoded.
     ctx.currentTime = startAt + 11.5;
     await choir.look();
-    expect(sources()[3]!.started).toEqual([startAt + 15, 1, undefined]);
+    expect(sources()[3]!.started).toEqual([Math.round((startAt + 15) * 48000) / 48000, 1, undefined]);
     expect(part.asked).toEqual([0, 1, 2, 3]);
     choir.stop();
     choir.dispose();
@@ -333,7 +333,8 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     expect(when).toBe(0.01);
     expect(offset).toBeCloseTo(1 + (0.01 - startAt - 10), 9);
     expect(when + length).toBeCloseTo(startAt + 15, 9);
-    expect(sources()[1]!.started).toEqual([startAt + 15, 1, 5]);
+    // On a sample of the clock, as every window is placed.
+    expect(sources()[1]!.started).toEqual([Math.round((startAt + 15) * 48000) / 48000, 1, 5]);
     choir.dispose();
   });
 

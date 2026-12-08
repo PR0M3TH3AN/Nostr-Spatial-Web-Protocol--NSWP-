@@ -6,9 +6,11 @@
 // started a moment early and muted until its first sample), from the start and joined mid-work as the jukebox joins a
 // visitor. Checks:
 //   A. no gap: never a run of silence over a millisecond where the part played whole has sound;
-//   B. at 48 kHz, every part sample for sample as played whole, in every browser, each at one shift for every part and
-//      every window of it (so no voice drifts from another, nor across a join): 0 in Firefox and WebKit; in Chrome, which
-//      trims a file's codec delay 24 samples long at its start only (NSWP-18), the windows 24 later than the whole;
+//   B. at 48 kHz, every part sample for sample as played whole (no difference louder than -140 dBFS, under 24-bit's last
+//      bit), in every browser, each at one shift for every part and every window of it (so no voice drifts from another,
+//      nor across a join): 0 in Firefox and WebKit; in Chrome, which trims a file's codec delay 24 samples long at its
+//      start only (NSWP-18), the windows 24 later than the whole. Joined mid-work, the first 10 ms of sound are
+//      measured apart (said, not checked): a source started from nothing settles its own way, as it did before;
 //   C. at 44.1 kHz, within 10 ms of every join, no difference from the part played whole louder than anywhere else in
 //      it, or than -60 dBFS (in Chrome the whole is 22.05 samples early there, which no whole shift meets);
 //   D. each part's loudness measured a window at a time, as the Choir measures a player's, within 0.05 LU of the whole's.
@@ -104,7 +106,7 @@ for (const [browser, by] of Object.entries(seen))
       for (const [part, p] of Object.entries(r.parts)) every.push({ browser, work: w, rate: Number(rate), part, ...p });
 const gaps = every.filter((p) => p.gaps || p["joined mid-work"].gaps);
 check("A: no gap in any part, from the start or joined mid-work", every.length > 0 && !gaps.length, gaps.slice(0, 5));
-const exact = (x) => x === Number.NEGATIVE_INFINITY || x === null;
+const exact = (x) => x === Number.NEGATIVE_INFINITY || x === null || x <= -140;
 const off48 = every.filter((p) => p.rate === 48000 && (!exact(p.anywhereDb) || !exact(p["joined mid-work"].anywhereDb)));
 const shifts = {};
 for (const p of every.filter((x) => x.rate === 48000)) (shifts[p.browser] ??= new Set()).add(p.shift).add(p["joined mid-work"].shift);
@@ -133,6 +135,7 @@ for (const [browser, by] of Object.entries(seen)) {
       "worst part, within 10 ms of a join (dBFS)": worst("atJoinsDb"),
       "worst part, away from the joins (dBFS)": worst("awayDb"),
       "worst part joined mid-work (dBFS)": worst("mid"),
+      "worst part joined mid-work, its first 10 ms (dBFS)": Math.max(...rows.map((p) => p["joined mid-work"]["its first 10 ms (dBFS)"] ?? Number.NEGATIVE_INFINITY)),
       gaps: rows.reduce((n, p) => n + p.gaps + p["joined mid-work"].gaps, 0),
       "every voice together, worst work (dBFS)": Math.max(...WORKS.map((w) => by[w]?.[rate]?.["every voice together"]?.anywhereDb ?? Number.NEGATIVE_INFINITY)),
     };

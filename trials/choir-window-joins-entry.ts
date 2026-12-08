@@ -57,7 +57,7 @@ function shiftOf(got: Float32Array, ref: Float32Array, rate: number): number {
   return best[1]!;
 }
 
-function compare(got: Float32Array, ref: Float32Array, rate: number, joins: number[], from: number, shift = shiftOf(got, ref, rate)): Compared & { most: number; atJoins: number; shift: number } {
+function compare(got: Float32Array, ref: Float32Array, rate: number, joins: number[], from: number, onset = 0, shift = shiftOf(got, ref, rate)): Compared & { most: number; atJoins: number; shift: number; onsetDb: number } {
   let most = 0;
   let worst = 0;
   const g = (i: number) => got[i + shift] ?? 0;
@@ -74,8 +74,17 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
   // Away from every join: from 10 ms after the music starts (a window joined mid-work starts its resampler there).
   let away = 0;
   const start = Math.round((LEAD + 0.01) * rate);
+  // Joined mid-work, the first 10 ms from where the sound begins are measured apart: a source started there, with nothing
+  // before it, settles its own way (both ways), and where the windows play later than the whole (Chrome) they have sound
+  // there that the whole, started at the same moment, has before it.
+  let atOnset = 0;
+  const settled = onset ? onset + Math.round(0.01 * rate) : 0;
   for (let i = Math.max(0, -shift); i < ref.length - Math.max(0, shift); i++) {
     const d = Math.abs(g(i) - ref[i]!);
+    if (i < settled) {
+      atOnset = Math.max(atOnset, d);
+      continue;
+    }
     if (d > most) {
       most = d;
       worst = i;
@@ -94,7 +103,7 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
       loud = 0;
     }
   }
-  return { anywhereDb: db(most), atJoinsDb: db(atJoins), awayDb: db(away), gaps, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
+  return { anywhereDb: db(most), atJoinsDb: db(atJoins), awayDb: db(away), onsetDb: db(atOnset), gaps, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
 }
 
 async function render(rate: number, seconds: number, fill: (ctx: OfflineAudioContext) => Promise<void>): Promise<Float32Array> {
@@ -173,8 +182,8 @@ window.joins = async (o) => {
       const c = compare(got, ref, rate, joins, 0);
       // Its loudness, window by window as the Choir measures a player's, against the part decoded whole.
       const loud = rate === 48000 ? { "LUFS, whole": Math.round(partLoudness(whole.getChannelData(0), 48000).lufs * 1000) / 1000, "LUFS, a window at a time": Math.round((await windowedLoudness(part)) * 1000) / 1000 } : {};
-      const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from);
-      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, gaps: m.gaps, shift: m.shift }, ms: Math.round(performance.now() - t0) };
+      const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
+      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, "its first 10 ms (dBFS)": m.onsetDb, gaps: m.gaps, shift: m.shift, worstAt: m.worstAt }, ms: Math.round(performance.now() - t0) };
       together ??= { ref: new Float32Array(ref.length), got: new Float32Array(ref.length) };
       for (let i = 0; i < ref.length && i < together.ref.length; i++) {
         together.ref[i]! += ref[i]!;
@@ -187,12 +196,12 @@ window.joins = async (o) => {
       }
     }
     const t = compare(together!.got, together!.ref, rate, joins, 0);
-    const tm = compare(mid!.got, mid!.ref, rate, joins.filter((j) => j > o.from), o.from);
+    const tm = compare(mid!.got, mid!.ref, rate, joins.filter((j) => j > o.from), o.from, Math.round(0.01 * rate));
     out[String(rate)] = {
       seconds: Math.round(seconds * 1000) / 1000,
       joins: joins.length,
       "every voice together": { anywhereDb: t.anywhereDb, atJoinsDb: t.atJoinsDb, awayDb: t.awayDb, gaps: t.gaps, worstAt: t.worstAt, shift: t.shift },
-      "every voice together, joined mid-work": { from: o.from, anywhereDb: tm.anywhereDb, atJoinsDb: tm.atJoinsDb, awayDb: tm.awayDb, gaps: tm.gaps, shift: tm.shift },
+      "every voice together, joined mid-work": { from: o.from, anywhereDb: tm.anywhereDb, atJoinsDb: tm.atJoinsDb, awayDb: tm.awayDb, "its first 10 ms (dBFS)": tm.onsetDb, gaps: tm.gaps, shift: tm.shift },
       parts,
     };
   }

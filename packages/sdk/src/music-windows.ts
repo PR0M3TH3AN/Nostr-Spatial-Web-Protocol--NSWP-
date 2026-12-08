@@ -417,9 +417,11 @@ export class PartPlayer {
     const { ctx, startAt } = this;
     const w = sd.part.windows[i]!;
     const rate = d.buffer.sampleRate;
-    const first = startAt + w.start + (d.late ?? 0);
+    // At the context's own rate, on its samples: a start between two samples is interpolated, a little off the window's own.
+    const on = rate === ctx.sampleRate ? (t: number) => Math.round(t * rate) / rate : (t: number) => t;
+    const first = on(startAt + w.start + (d.late ?? 0));
     const toEnd = w.end === null && sd.until === Number.POSITIVE_INFINITY;
-    const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : startAt + w.end);
+    const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : on(startAt + w.end));
     const soonest = ctx.currentTime + 0.01;
     const begin = Math.max(first, sd.from, soonest);
     if (begin >= last) return;
