@@ -36,7 +36,7 @@ const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok"> = {}) =
       const way = how[this.url] ?? "ok";
       if (word[0] === "EVENT") return say(["OK", (word[1] as { id: string }).id, true, ""]);
       if (word[0] !== "REQ" || way === "silent") return;
-      const kinds = (word[2] as { kinds: number[] }).kinds;
+      const kinds = word.slice(2).flatMap((f) => (f as { kinds: number[] }).kinds);
       for (const n of [one, two]) if (kinds.includes(n.kind)) say(["EVENT", word[1], n]);
       if (way === "drops") return void setTimeout(() => { this.readyState = 3; this.record.closed = true; this.onclose?.(); }, 20);
       if (way !== "noEnd") say(["EOSE", word[1]]);
@@ -56,6 +56,21 @@ afterEach(() => {
 });
 
 describe("a relay's connection, shared", () => {
+  it("several filters go in one REQ (NIP-01), answered as one asking: what any of them matches, then one EOSE", async () => {
+    const { made, said } = relays();
+    const got = await queryRelays(["wss://r.example"], [{ kinds: [1] }, { kinds: [2] }], 1000);
+    expect(made.length).toBe(1);
+    const reqs = said.filter((s) => s.word[0] === "REQ");
+    expect(reqs.map((r) => r.word.slice(2))).toEqual([[{ kinds: [1] }, { kinds: [2] }]]);
+    expect(got.events.map((e) => e.id).sort()).toEqual([one.id, two.id].sort());
+    expect(got.relays).toEqual({ "wss://r.example": "eose" });
+    // One filter alone is sent as it always was; none at all asks nothing.
+    await queryRelays(["wss://r.example"], { kinds: [1] }, 1000);
+    expect(said.filter((s) => s.word[0] === "REQ").at(-1)!.word.length).toBe(3);
+    expect(await queryRelays(["wss://r.example"], [], 1000)).toEqual({ events: [], relays: {} });
+    expect(said.filter((s) => s.word[0] === "REQ").length).toBe(2);
+  });
+
   it("two callers with different filters share one socket, each under its own subscription, each given only its own", async () => {
     const { made, said } = relays();
     const [a, b] = await Promise.all([queryRelays(["wss://r.example"], { kinds: [1] }, 1000), queryRelays(["wss://r.example"], { kinds: [2] }, 1000)]);
