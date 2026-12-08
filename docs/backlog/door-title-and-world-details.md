@@ -1,0 +1,16 @@
+# Every door alike, a door title with a logo, and a world's details
+
+- **Asked:** 2026-12-08, by the owner, with a picture of Cyberspace's Feed: "Also on all our doors, we still have some
+  that use the old door style without our blur and water effect? I dont think this effect will be permanent but i do
+  want to make sure all doors are consistent. And can we have above the door a place for a logo (2D or 3D supported)
+  and if there is none then we fall back to the kinda labels we have there now? And when a user points at the
+  logo/lable (we can call it the door title) it should highlight and allow them to click to open a details page about
+  that world. I think of this kinda like the steam page for that world. Or the BitRoad Store page for that world. It
+  could have videos, images and text describing it. This should work in VR, desktop and mobile." Then: "so maybe this
+  would be info from the nostr announcement note that we load in like a steam store page?"
+- **Who:** BitPortal (Cyberspace and the room); the NSWP builder (the kit's `DOOR_LOOK`, the `logo` and `media` tags,
+  the door title and the details panel); BitRoad (a world's store page from the same note).
+- **Design:** [`docs/plans/door-title-and-world-details.md`](../plans/door-title-and-world-details.md), settled by the
+  orchestrator the same day.
+- **State (2026-12-08):** written down. Every door alike goes to BitPortal after the feed fix. The rest comes after
+  the kit release.
