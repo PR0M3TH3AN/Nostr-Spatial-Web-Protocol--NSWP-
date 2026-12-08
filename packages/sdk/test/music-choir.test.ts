@@ -274,18 +274,30 @@ describe("a choir changes works in place (perform), and a hidden one is posed by
     choir.start(ctx, {} as AudioNode);
     run(choir, 1, ctx);
     const pose = () => choir.performers.map((s) => s.figure.head.quaternion.toArray().join()).join("|");
+    // Where three.js last put each figure's head, in the world: what its bones are drawn from.
+    const placed = () => choir.performers.map((s) => s.figure.head.matrixWorld.elements.join()).join("|");
     for (const hide of [choir.group, room]) {
       hide.visible = false;
       const before = pose();
-      run(choir, 1, ctx);
+      const was = placed();
+      // Moved while hidden, the room walked as a page's renderer walks it: its own place goes with it, its figures' don't.
+      room.position.x += 1;
+      for (let i = 0; i < 30; i++) {
+        ctx.currentTime += 1 / 30;
+        choir.update(1 / 30, eyes);
+        room.updateMatrixWorld();
+      }
       expect(pose()).toBe(before);
-      expect(choir.group.matrixWorldAutoUpdate).toBe(false);
+      expect(placed()).toBe(was);
+      expect(choir.group.localToWorld(new THREE.Vector3()).x).toBeCloseTo(room.position.x, 9);
       // The music goes on while it is hidden.
       expect(choir.at).toBeGreaterThan(1.5);
       hide.visible = true;
-      run(choir, 0.5, ctx);
+      choir.update(1 / 30, eyes);
+      room.updateMatrixWorld();
       expect(pose()).not.toBe(before);
-      expect(choir.group.matrixWorldAutoUpdate).toBe(true);
+      expect(placed()).not.toBe(was);
+      expect(Math.abs(choir.performers[0]!.figure.head.getWorldPosition(new THREE.Vector3()).x - choir.group.localToWorld(choir.performers[0]!.place.clone()).x)).toBeLessThan(0.5);
     }
     choir.dispose();
   });

@@ -143,9 +143,33 @@ interface Performing {
 
 const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
 
+/**
+ * A choir's group. While it, or anything it stands in, is hidden, three.js walks none of what it holds: its own place
+ * is kept (`localToWorld` on it is right), but its figures' bones keep the places they had, at no cost a frame, until
+ * it is seen again, when all are brought up to date at once. Without this, three.js works out every bone of every
+ * figure each frame, hidden or not (`matrixWorldAutoUpdate` stops only the object's own): 2,736 bones for a choir of
+ * 48. Something that reads a hidden figure's places (a ray cast at it) reads where it last stood.
+ */
+class Stage extends THREE.Group {
+  override updateMatrixWorld(force?: boolean): void {
+    for (let o: THREE.Object3D | null = this; o; o = o.parent) {
+      if (o.visible) continue;
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldAutoUpdate) {
+        if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        else this.matrixWorld.copy(this.matrix);
+      }
+      // Seen again, everything it holds is brought up to date.
+      this.matrixWorldNeedsUpdate = true;
+      return;
+    }
+    super.updateMatrixWorld(force);
+  }
+}
+
 export class Choir implements PartTaker {
   /** Put this in the scene where the stage is: its +z faces the audience. */
-  readonly group = new THREE.Group();
+  readonly group: THREE.Group = new Stage();
   readonly performers: Performing[] = [];
   /** Its words on the visitor's screen, unless the world said not; null while its work has none. */
   get captions(): Captions | null {
@@ -159,7 +183,7 @@ export class Choir implements PartTaker {
     return this.work;
   }
   private work: Performance;
-  /** Whether it was seen last frame: a hidden choir's figures are posed by nothing, and three.js walks none of them. */
+  /** Whether it was seen last frame: a hidden choir's figures are posed by nothing (and three.js walks none: `Stage`). */
   private seen = true;
   /** The room it performs in. */
   readonly room: Acoustics;
@@ -621,7 +645,6 @@ export class Choir implements PartTaker {
     for (let o: THREE.Object3D | null = this.group; o; o = o.parent) if (!o.visible) shown = false;
     if (shown !== this.seen) {
       this.seen = shown;
-      this.group.matrixWorldAutoUpdate = shown;
       if (!shown) this.captions?.hide();
     }
     if (!shown) {
