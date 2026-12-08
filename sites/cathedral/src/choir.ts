@@ -151,19 +151,31 @@ export async function openChoir(kit: {
   let letGo: (() => void) | null = null;
   /** The next work, as the board has it (asked for, or the jukebox's own choice), unless it is the one on the stage. */
   const nextWork = (): string | null => jukebox.board.next.map((q) => q.work).find((w) => w !== shownWork && works.has(w)) ?? null;
-  /** Lets go of every choir but the one on the stage, the one playing and the next. */
+  /**
+   * The work the host has picked, from its pick until it is begun here: in a room it begins a lead (1.5 s) after it is
+   * picked, and for that time the board has it playing (`now`), out of next, before `begin` comes here.
+   */
+  const picked = (): string | null => {
+    const w = jukebox.board.now?.work;
+    return w && works.has(w) ? w : null;
+  };
+  /** Lets go of every choir but the one on the stage, the one playing (or picked) and the next: never more than three. */
   const keep = () => {
-    // Between works nothing is let go: once the host picks the next, the board counts it as playing (out of next) for
-    // its lead before `begin` comes here, and the choir readied for it must still be held then. The next begin lets go.
-    if (!playing) return;
-    const wanted = new Set([shownWork, playing?.work, nextWork()].filter((w): w is string => !!w));
+    const wanted = new Set([shownWork, playing?.work, picked(), nextWork()].filter((w): w is string => !!w));
     for (const [w, c] of choirs) {
       if (wanted.has(w)) continue;
       c.dispose();
       choirs.delete(w);
       letGoOf.get(c)?.();
+      // For the note: how many of its parts it holds once let go, and so whether it takes any after (it must not).
+      const gone = { work: w, ready: c.partsReady, readyNow: () => c.partsReady, refused: 0 };
+      letGoLog.push(gone);
+      if (letGoLog.length > 8) letGoLog.shift();
+      letGoRecord.set(c, gone);
     }
   };
+  const letGoLog: { work: string; ready: number; readyNow: () => number; refused: number }[] = [];
+  const letGoRecord = new WeakMap<Choir, { refused: number }>();
   // A choir let go while its parts are being fetched: the fetching moves on to what is wanted now at once (the kit's
   // fetch of the rest runs on, its parts taken by nothing).
   const letGoOf = new Map<Choir, () => void>();
@@ -172,6 +184,8 @@ export async function openChoir(kit: {
   const want = () => {
     keep();
     if (playing) build(playing.work);
+    const p = picked();
+    if (p) build(p);
     const n = nextWork();
     if (n) build(n);
     wake?.();
@@ -230,7 +244,7 @@ export async function openChoir(kit: {
     // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
     for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
     want();
-    const toFetch = () => [playing?.work ?? shownWork, nextWork()].map((w) => (w ? choirs.get(w) : undefined)).find((c): c is Choir => !!c && !fetched.has(c));
+    const toFetch = () => [playing?.work ?? picked() ?? shownWork, nextWork()].map((w) => (w ? choirs.get(w) : undefined)).find((c): c is Choir => !!c && !fetched.has(c));
     try {
       for (;;) {
         const choir = toFetch();
@@ -249,7 +263,11 @@ export async function openChoir(kit: {
           gone,
           makeSingerParts(
             { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => choir.distanceTo(id, visitorAt) },
-            (singer, samples, rate) => void (held() && choir.useSamples(singer, samples, rate)),
+            (singer, samples, rate) => {
+              // A part for a choir let go is taken by nothing (and counted, for the note).
+              if (held()) choir.useSamples(singer, samples, rate);
+              else (letGoRecord.get(choir) ?? { refused: 0 }).refused++;
+            },
             (p) => {
               if (!held()) return;
               progress = p;
@@ -318,8 +336,11 @@ export async function openChoir(kit: {
         served: progress?.fromWorld ?? 0,
         // Of each work, how many parts came served made.
         servedOf: { ...served },
-        // The works whose singers and parts are held now: the one on the stage, and the next.
+        // The works whose singers and parts are held now: the one on the stage, the one picked or playing, and the next.
         held: [...choirs.keys()],
+        // The last few let go: the parts each held once let go, and now (the same: it takes none after), and how many
+        // parts came for it after and were taken by nothing.
+        letGo: letGoLog.map((g) => ({ work: g.work, ready: g.ready, readyNow: g.readyNow(), refused: g.refused })),
         hosting: jukebox.hosting,
         inRoom: !!channel,
         now: b.now?.work ?? null,

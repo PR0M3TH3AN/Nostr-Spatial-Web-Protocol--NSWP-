@@ -5,8 +5,10 @@
 //   - while the first work (O Come, O Come, Emmanuel) sings, only it and the next (the jukebox's own choice) are held,
 //     and only their parts are fetched; one choir stands in the scene;
 //   - asked for the Doxology, the hall lets the work it had readied go and readies the Doxology: its parts fetched;
+//   - during the rest, the next changed three times (asks for two other works, then the Doxology again): never more
+//     than three choirs held, and the choirs let go take no part after;
 //   - at the first work's end, after the hall's rest, the Doxology begins on time, every singer with its own part at
-//     once (fetched while the first sang), the first work's choir let go, and still one choir in the scene.
+//     once (fetched again in the rest), the first work's choir let go, and still one choir in the scene.
 //
 // It waits out the first work in real time (3 min 10 s, then the 25 s rest): about four and a half minutes.
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
@@ -97,6 +99,21 @@ try {
 
   // 3. The first work ends; after the rest the Doxology begins on time, ready, and the first is let go.
   const ended = await until(async () => { const c = await look(); return c.work === null ? c : null; }, 260000, 200);
+  // In the rest, the next changes three times (asks, one each: a new one takes the last's place); then the Doxology's.
+  const rest = { heldMost: 0, steps: [] };
+  for (const w of [...ORDER.filter((x) => x !== FIRST && x !== ASKED).slice(0, 2).reverse(), ASKED]) {
+    await ev((x) => window.__nswpTest.controls.run(`jukebox-ask-${x}`), w);
+    const got = await until(async () => { const c = await look(); return c.held?.includes(w) && c.next?.[0]?.work === w ? c : null; }, 4000, 100);
+    const c = got ?? (await look());
+    rest.heldMost = Math.max(rest.heldMost, c.held?.length ?? 99);
+    rest.steps.push({ asked: w, next: c.next?.[0]?.work ?? null, held: c.held, work: c.work });
+  }
+  const afterRest = await look();
+  results["3. the next changed three times in the rest"] = { ...rest, letGo: afterRest.letGo };
+  check("3. in the rest, each ask readies its work, and the hall is still resting", rest.steps.every((x) => x.next === x.asked && x.held?.includes(x.asked) && x.work === null), rest.steps);
+  check("3. never more than three choirs held through those asks", rest.heldMost <= 3, rest.heldMost);
+  const letGoInRest = (afterRest.letGo ?? []).filter((g) => g.work !== FIRST);
+  check("3. the choirs let go took no part after (each holds what it held when let go)", letGoInRest.length >= 2 && letGoInRest.every((g) => g.readyNow === g.ready), afterRest.letGo);
   const begun = await until(async () => { const c = await look(); return c.singing && c.work === ASKED ? c : null; }, 60000, 50);
   const c3 = begun ?? (await look());
   const restS = ended && begun ? Math.round((begun.startedWall - ended.wall) / 100) / 10 : null;
@@ -112,7 +129,7 @@ try {
   results["3. the Doxology begins"] = { restS, lateS, at: c3.at, singers: c3.singers, held: c3.held, next: c3.next, inScene: c3.inScene, skinnedInScene: c3.skinnedInScene };
   check(`3. ${FIRST} ends, then ${ASKED} begins after the rest (${REST} s, within 1.5 s)`, restS !== null && Math.abs(restS - REST) <= 1.5, restS);
   check(`3. ${ASKED} sings where the jukebox's start puts it (within 0.5 s)`, lateS !== null && lateS <= 0.5, lateS);
-  check(`3. at its first frame singing, every singer has its own part (fetched while ${FIRST} sang)`, c3.singers?.ready === 12 && c3.singers?.total === 12, c3.singers);
+  check(`3. at its first frame singing, every singer has its own part (fetched again in the rest, after the asks)`, c3.singers?.ready === 12 && c3.singers?.total === 12, c3.singers);
   const three = await until(async () => { const c = await look(); return !c.held?.includes(FIRST) ? c : null; }, 10000, 200);
   check(`3. ${FIRST} let go: held is ${ASKED} and its next`, !!three && three.held.length === 2 && three.held.includes(ASKED), (three ?? c3).held);
   check("3. one choir in the scene, as many singers as before", c3.inScene === 1 && c3.skinnedInScene === c1.skinnedInScene, { inScene: c3.inScene, skinned: c3.skinnedInScene, before: c1.skinnedInScene });
