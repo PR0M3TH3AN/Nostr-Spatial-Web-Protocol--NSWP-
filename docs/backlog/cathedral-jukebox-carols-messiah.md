@@ -52,7 +52,8 @@
   1.2 GB) is measured against: in a scratch merge of the two, that worst case held 842 MB at a desk, 846 MB on a phone and
   878 MB in a headset (the Doxology alone: 1,204 and 1,236 MB). Between works the hall holds the stage's choir, the host's
   pick (in a room it leaves the board's next for its 1.5 s lead before it begins) and the next: never more than three. Asked of the kit: a Choir that changes works in place (`perform`), `forget`, and an
-  AbortSignal for `makeSingerParts`.
+  AbortSignal for `makeSingerParts`. `forget` came with NSWP 1327; the AbortSignal is the builder's branch
+  `singer-parts-abort` (2026-12-08): `makeSingerParts(from, choir, onProgress, { signal })`.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7

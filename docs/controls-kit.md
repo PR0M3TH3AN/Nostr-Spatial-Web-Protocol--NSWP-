@@ -1954,7 +1954,11 @@ close. Say it in world.json, and the kit hears the place through it:
   part whole (`Choir.useSamples`, for samples of a world's own).
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
-  later (a fetch still on its way). Parts made before
+  later (a fetch still on its way). To stop the fetching itself, give
+  `makeSingerParts` a fourth argument `{ signal }` (an
+  `AbortController`'s) and abort it when the choir is let go: a fetch on
+  its way is aborted, nothing more is fetched, read back, made or handed
+  on, and the call rejects with the signal's reason. Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
   when `nswp music check` says the work or the engine changed. With a
   band, `makeParts` fetches the players' parts once the singers' first
