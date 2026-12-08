@@ -14,7 +14,8 @@
  * - **What travels** is the room's own channel, two words (protocol/06-rooms.md): `juke:here:` (each member's joining
  *   time and their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays,
  *   its start, and the next few, one message to all at each start and to each newcomer). Someone blocked is never
- *   heard, so neither are their asks.
+ *   heard, so neither are their asks. The host's next few are the asks, then what the music would choose if nobody
+ *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
  *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
  *   juke.setChannel(roomJukeboxChannel(presence.session));   // again whenever the room changes; null out of one
@@ -35,7 +36,7 @@ export const JUKE = {
    * those already there to open (a second or two here). One opening later still is followed as soon as it does.
    */
   settleMs: 3000,
-  /** How many of the queue the board shows; the menu lists them all. */
+  /** How many the board shows next: the queue's first, then the music's own choices. The menu lists the whole queue. */
   shown: 3,
   /** The longest word the room carries. */
   longest: 200,
@@ -135,6 +136,19 @@ export function jukeboxPick(queue: readonly JukeQueued[], ready: readonly string
   return best;
 }
 
+/**
+ * What the music would choose, one after another, if nobody asked: `jukeboxPick`'s rule run on. Every work but those
+ * in `leave` (asked for, or playing), those ready first, each by the one played longest ago (never played first, in
+ * the programme's order).
+ */
+export function jukeboxChoices(works: readonly string[], lastStart: ReadonlyMap<string, number>, leave: Iterable<string>, ready: readonly string[]): string[] {
+  const out = new Set(leave);
+  const when = (w: string) => lastStart.get(w) ?? -Infinity;
+  const left = works.filter((w) => !out.has(w));
+  const oldest = (a: string, b: string) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0);
+  return [...left.filter((w) => ready.includes(w)).sort(oldest), ...left.filter((w) => !ready.includes(w)).sort(oldest)];
+}
+
 /** The room as a jukebox needs it. `roomJukeboxChannel` makes one of the kit's `RoomSession`. */
 export interface JukeboxChannel {
   /** This visitor's key in the room. */
@@ -175,8 +189,11 @@ export function roomJukeboxChannel(room: RoomLike): JukeboxChannel {
 export interface JukeboxBoard {
   /** What plays, or null. */
   now: { work: string; title: string } | null;
-  /** The next few, as the board shows them. */
-  next: { work: string; title: string; askedBy: string[] }[];
+  /**
+   * The next few, as the board shows them: the queue's first, then what the music chooses if nobody asks
+   * (`chosen: "music"`, nobody in `askedBy`).
+   */
+  next: { work: string; title: string; askedBy: string[]; chosen?: "asked" | "music" }[];
   /** The whole queue, as the menu lists it. */
   queue: { work: string; title: string; askedBy: string[] }[];
   /** This visitor's own ask, if not spent. */
@@ -311,10 +328,16 @@ export class Jukebox {
 
   /** What plays, what comes next, and this visitor's own ask. */
   get board(): JukeboxBoard {
-    const titled = (q: JukeQueued) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)) });
+    const titled = (q: JukeQueued) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)), chosen: "asked" as const });
     const queue = this.queue().map(titled);
-    // A newcomer who has yet to hear everyone's asks shows the host's own word on what comes next.
-    const next = queue.length || !this.hostNext.length ? queue.slice(0, JUKE.shown) : this.hostNext.slice(0, JUKE.shown).map((w) => ({ work: w, title: this.titleOf(w), askedBy: [] }));
+    // Then the music's own choices: as the host last said them (it knows what has played longer than a newcomer
+    // does), less what has since been asked for; the host itself, or with no word from one, by the rule here.
+    const leave = new Set(queue.map((q) => q.work));
+    const playing = this.current?.work ?? this.runner.playing;
+    if (playing) leave.add(playing);
+    const said = this.leading() ? [] : this.hostNext.filter((w) => !leave.has(w));
+    const music = said.length ? said : this.choices(leave);
+    const next = [...queue, ...music.map((w) => ({ work: w, title: this.titleOf(w), askedBy: [], chosen: "music" as const }))].slice(0, JUKE.shown);
     return {
       now: this.runner.playing ? { work: this.runner.playing, title: this.titleOf(this.runner.playing) } : null,
       next,
@@ -359,6 +382,17 @@ export class Jukebox {
     const asks = [...this.members].map(([key, m]) => ({ key, ask: m.ask }));
     asks.push({ key: this.me(), ask: this.mine });
     return jukeboxQueue(asks, this.lastStart, this.works);
+  }
+
+  /** What the music would choose next, by the rule, leaving out `leave`. */
+  private choices(leave: Iterable<string>): string[] {
+    return jukeboxChoices(this.works, this.lastStart, leave, this.works.filter((w) => this.runner.isReady(w)));
+  }
+
+  /** The host's next few, for its word: the queue, then the music's own choices after `work`. */
+  private nextWords(work: string): string[] {
+    const asked = this.queue().map((q) => q.work);
+    return [...asked, ...this.choices([...asked, work])];
   }
 
   private electedHost(): string {
@@ -410,7 +444,7 @@ export class Jukebox {
     this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     // Only while it plays or is about to: between works they hear the next at its start, with everyone.
     const c = this.current;
-    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.queue().map((q) => q.work)), key);
+    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
   }
 
   private gone(key: string): void {
@@ -434,7 +468,7 @@ export class Jukebox {
     this.spend(work, start);
     this.current = { work, start };
     this.hostNext = [];
-    this.channel?.send(jukeNow(work, start, this.queue().map((q) => q.work)));
+    this.channel?.send(jukeNow(work, start, this.nextWords(work)));
     return work;
   }
 
@@ -601,10 +635,11 @@ export function fitWords(text: string, width: number, measure: (t: string, size:
 
 /**
  * The board's lines: "Playing now" and its title (up to two lines, smaller before it is ever cut), "Next" and the next
- * `next` (each up to two lines, with who asked), and how many more. Sizes in the smallest words' height: nothing
- * smaller than 1. `width` the board's, less its margins. Also its whole height, for the most it can show.
+ * `next` (each up to two lines, with who asked, or that it is the music's own choice), and how many more asks. Sizes in
+ * the smallest words' height: nothing smaller than 1. `width` the board's, less its margins. Also how tall these lines
+ * are, margins and all (`height`), and the most it can ever need (`tallest`).
  */
-export function boardLayout(board: JukeboxBoard, width: number, measure: (t: string, size: number) => number, next: number = JUKE.shown): { lines: BoardLine[]; tallest: number } {
+export function boardLayout(board: JukeboxBoard, width: number, measure: (t: string, size: number) => number, next: number = JUKE.shown): { lines: BoardLine[]; height: number; tallest: number } {
   const lines: BoardLine[] = [];
   let y = 1;
   const put = (text: string, size: number, kind: BoardLine["kind"], indent = 0) => {
@@ -617,28 +652,32 @@ export function boardLayout(board: JukeboxBoard, width: number, measure: (t: str
   y += 0.5;
   put("Next", 1, "heading");
   if (!board.next.length) put("Nobody has asked: the music chooses.", 1, "quiet");
+  // Only the asks are counted as more: the music's choices beyond these are what it would play after.
+  const asked = board.next.slice(0, next).filter((q) => q.chosen !== "music").length;
   board.next.slice(0, next).forEach((q, i) => {
     const t = fitWords(`${i + 1}. ${q.title}`, width, measure, { size: 1.3, least: 1, most: 2 });
     for (const l of t.lines) put(l, t.size, "next");
     if (q.askedBy.length) {
       const a = fitWords(`asked by ${q.askedBy.join(", ")}`, width - 1, measure, { size: 1, least: 1, most: 1 });
       put(a.lines[0]!, 1, "asked", 1);
-    }
+    } else if (q.chosen === "music") put("the music's own choice", 1, "quiet", 1);
     y += 0.25;
   });
-  const more = board.queue.length - Math.min(next, board.next.length);
+  const more = board.queue.length - asked;
   if (more > 0) for (const l of fitWords(`and ${more} more: "Ask for the next piece" in the menu`, width, measure, { size: 1, least: 1, most: 2 }).lines) put(l, 1, "quiet");
   // The most it can ever need: two lines of title, and each of the next with two lines and who asked.
   const tallest = 1 + 1 * LINE + 2 * 1.7 * LINE + 0.5 + 1 * LINE + next * (2 * 1.3 * LINE + LINE + 0.25) + 2 * LINE + 1;
-  return { lines, tallest };
+  return { lines, height: y + 1, tallest };
 }
 
 /**
- * The board by the stage: what plays and the next few, with who asked, redrawn as they change. `readFrom`: how far
- * off it is to be read from, in metres; its smallest words are then as a menu row's read on a desk (`BOARD_READS`),
- * and it is as wide as 24 of them unless `width` says. Without it, `width` metres wide (2.4 if not said). Its size is
- * `userData.size` (width, height, and the smallest words' height), all in metres. Where there is no page (a test), a
- * blank panel of that size.
+ * The board by the stage: what plays and the next few, with who asked or that the music chose it, redrawn as they
+ * change. `readFrom`: how far off it is to be read from, in metres; its smallest words are then as a menu row's read on
+ * a desk (`BOARD_READS`), and it is as wide as 24 of them unless `width` says. Without it, `width` metres wide (2.4 if
+ * not said). Its size is `userData.size` (width, height, and the smallest words' height), all in metres: `height` is
+ * the most it can ever show, and the mesh's middle is the middle of that, so a world places its foot by it. It is
+ * drawn only as tall as what it shows now, from its foot up, and grows upward as lines come (`userData.shown`, its
+ * height now): no empty panel above. Where there is no page (a test), a blank panel of the most it can show.
  */
 export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: number; next?: number } = {}): THREE.Mesh {
   const em = o.readFrom ? boardLetterHeight(o.readFrom) : (o.width ?? 2.4) / 24;
@@ -665,6 +704,17 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   mesh.name = "jukebox-board";
   mesh.userData.size = size;
+  // Drawn from the foot up: the panel only as tall as its lines, its texture the canvas's foot.
+  const fit = (used: number) => {
+    const h = Math.min(heightEm, used);
+    if (mesh.userData.shown === h * em) return;
+    const plane = new THREE.PlaneGeometry(width, h * em).translate(0, (h * em - height) / 2, 0);
+    const uv = plane.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * (h / heightEm));
+    mesh.geometry.dispose();
+    mesh.geometry = plane;
+    mesh.userData.shown = h * em;
+  };
   const g = canvas.getContext("2d")!;
   const font = (kind: BoardLine["kind"], size: number) => `${kind === "heading" || kind === "title" ? 600 : 400} ${size * perEm}px ${kind === "title" || kind === "next" ? "Georgia, serif" : "system-ui, sans-serif"}`;
   const measureAs = (kind: BoardLine["kind"]) => (t: string, size: number) => {
@@ -673,17 +723,21 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
   };
   const colour = { heading: "#c9b98a", title: "#ffffff", next: "#ffffff", asked: "#b8b4c4", quiet: "#b8b4c4" } as const;
   const draw = () => {
-    g.fillStyle = "#1b1a22";
-    g.fillRect(0, 0, canvas.width, canvas.height);
     // Laid out with the serif's own widths for titles, the plain face's for the rest.
     const serif = measureAs("title");
     const plain = measureAs("asked");
-    const { lines } = boardLayout(juke.board, widthEm - 2, (t, s) => (/^(Playing now|Next|asked by|and \d|Nobody|"Ask|in the menu)/.test(t) ? plain(t, s) : serif(t, s)), next);
+    const { lines, height: used } = boardLayout(juke.board, widthEm - 2, (t, s) => (/^(Playing now|Next|asked by|the music|and \d|Nobody|"Ask|in the menu)/.test(t) ? plain(t, s) : serif(t, s)), next);
+    // Its lines at the canvas's foot, as the panel is drawn from its foot.
+    const top = Math.max(0, heightEm - used);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = "#1b1a22";
+    g.fillRect(0, top * perEm, canvas.width, canvas.height);
     for (const l of lines) {
       g.font = font(l.kind, l.size);
       g.fillStyle = colour[l.kind];
-      g.fillText(l.text, (1 + l.indent) * perEm, l.y * perEm);
+      g.fillText(l.text, (1 + l.indent) * perEm, (top + l.y) * perEm);
     }
+    fit(used);
     texture.needsUpdate = true;
   };
   draw();
@@ -691,7 +745,7 @@ export function jukeboxBoard(juke: Jukebox, o: { width?: number; readFrom?: numb
   mesh.userData.dispose = () => {
     off();
     texture.dispose();
-    geometry.dispose();
+    mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
   };
   return mesh;
