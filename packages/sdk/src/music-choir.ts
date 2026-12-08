@@ -116,8 +116,8 @@ interface Performing {
   face: string | null;
   side: number;
   voice: StandInVoice | null;
-  /** Its own part, as held (`usePart`), and how to stop hearing that more of it has come. */
-  own: HeldPart | null;
+  /** Its own part, as held (`usePart`), and how to stop hearing that more of it has come. Null: a stand-in sings. */
+  made: HeldPart | null;
   unlisten: (() => void) | null;
   /** Its own part playing (a window at a time), into its place in the room. */
   playing: PartPlayer | null;
@@ -251,7 +251,7 @@ export class Choir implements PartTaker {
     const figure = createDocent(look, { designation, ...(at ? { at } : {}) });
     this.group.add(figure.group);
     const seed = performer.seed ?? n + 1;
-    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, own: null, unlisten: null, playing: null, panner: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id]! : 0, of: null, meter: null, measured: 0, ready: false, gain: null, measuring: null }, idle: idleTemper(seed), around: { left: null, right: null } });
+    this.performers.push({ kind, instrument, ...(waits ? { waits } : {}), part: part.id, performer, figure, place, facing, dynamics: part.dynamics, temper: temperament(seed), now: { lift: 0, lean: 0, raise: 0, open: 0 }, hands: { right: at0(), left: at0() }, face: "", side: n % 2 ? 1 : -1, voice: null, made: null, unlisten: null, playing: null, panner: null, loud: { kit: 0, world: Number.isFinite(this.levels[part.id]) ? this.levels[part.id]! : 0, of: null, meter: null, measured: 0, ready: false, gain: null, measuring: null }, idle: idleTemper(seed), around: { left: null, right: null } });
   }
 
   /** Its players' parts, by their performers' ids, as `makeParts` takes them (`instruments`): the instruments of this work. */
@@ -285,7 +285,7 @@ export class Choir implements PartTaker {
     if (!("startRendering" in ctx)) this.looking = setInterval(() => void this.look(), PLAY_LOOK_S * 1000);
     for (const s of this.performers) {
       if (s.waits) continue;
-      if (s.own) this.playPart(s);
+      if (s.made) this.playPart(s);
       else if (s.kind === "player") continue; // silent until its own part is made: no stand-in for an instrument
       else {
         s.voice = new StandInVoice(ctx, gain, { room: this.carry });
@@ -305,11 +305,11 @@ export class Choir implements PartTaker {
   usePart(performer: string, part: HeldPart): boolean {
     const s = this.performers.find((x) => x.performer.id === performer && !x.waits);
     if (!s) return false;
-    if (s.own !== part) {
+    if (s.made !== part) {
       s.unlisten?.();
-      s.own = part;
+      s.made = part;
       s.unlisten = part.listen(() => {
-        if (s.own !== part) return;
+        if (s.made !== part) return;
         if (s.kind === "player") this.measure(s);
         if (s.playing?.part === part) void s.playing.look();
       });
@@ -353,7 +353,7 @@ export class Choir implements PartTaker {
    * Each time more is measured, its level follows (`leveled`), over about a second.
    */
   private measure(s: Performing): void {
-    const part = s.own;
+    const part = s.made;
     const l = s.loud;
     if (!part) return;
     // A part in another's place (made here after a served one failed) is measured afresh.
@@ -361,7 +361,7 @@ export class Choir implements PartTaker {
     if (l.measuring) return;
     const run = {};
     l.measuring = run;
-    const mine = () => s.own === part && l.of === part && l.measuring === run;
+    const mine = () => s.made === part && l.of === part && l.measuring === run;
     const more = async (): Promise<void> => {
       while (mine() && l.measured < part.windows.length) {
         const i = l.measured;
@@ -390,7 +390,7 @@ export class Choir implements PartTaker {
       if (l.measuring !== run) return;
       l.measuring = null;
       // More came while the last was measured.
-      if (s.own === part && l.of === part && l.measured < part.windows.length) this.measure(s);
+      if (s.made === part && l.of === part && l.measured < part.windows.length) this.measure(s);
     };
     void more();
   }
@@ -436,7 +436,7 @@ export class Choir implements PartTaker {
 
   /** How many perform their own part (the rest stand-ins), and how many have a part in this work. */
   get partsReady(): number {
-    return this.performers.filter((s) => s.own).length;
+    return this.performers.filter((s) => s.made).length;
   }
   get partsTotal(): number {
     return this.performers.filter((s) => !s.waits).length;
@@ -454,7 +454,7 @@ export class Choir implements PartTaker {
    * the same sample, so the bar is the one everyone hears.
    */
   private playPart(s: Performing): void {
-    if (!this.audio || this.startAt === null || !s.own) return;
+    if (!this.audio || this.startAt === null || !s.made) return;
     // A player is heard only once its opening is measured, at its level from its first note.
     if (s.kind === "player" && !s.loud.ready) return;
     const { ctx, out } = this.audio;
@@ -475,7 +475,7 @@ export class Choir implements PartTaker {
       s.panner = panner;
       s.playing = new PartPlayer(ctx, panner, this.startAt);
     }
-    void s.playing.play(s.own);
+    void s.playing.play(s.made);
   }
 
   /**
@@ -512,7 +512,7 @@ export class Choir implements PartTaker {
     for (const s of this.performers) {
       s.unlisten?.();
       s.unlisten = null;
-      s.own = null;
+      s.made = null;
       Object.assign(s.loud, { of: null, meter: null, measured: 0, ready: false, measuring: null });
       if (s.kind === "player") s.loud.kit = 0;
     }
