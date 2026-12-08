@@ -27,7 +27,7 @@
  * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
-import { checkPreviewBytes, doorGlowOf, hasEventShape, PREVIEW_LIMITS, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS, type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
 import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate } from "./home.js";
@@ -161,6 +161,30 @@ export interface DoorHallOptions {
    * at an angle, never cover them. Left out, none.
    */
   walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
+  /**
+   * What feeds it, where it gathers worlds (`FoundThrough`, @nswp/core's discovery.ts): `"search"`, `"feed"`,
+   * `"ranked"`, `"starter"`, `"shop"` or `{ list: <its signer> }`. A door whose own announcement says it is found only
+   * through doors (`["discovery", "doors"]`) is then left out (`hallMayShow`). Left out, a hall of the world's own doors,
+   * or of the visitor's Saved Doors or history, which shows every door it is handed; a door that came through a list
+   * signed by another key (its `listedBy`) is still left out there.
+   */
+  through?: FoundThrough;
+}
+
+/**
+ * Whether a hall shows a door a feeder handed it, found the way the hall's are (protocol/01-worlds.md, "Found only
+ * through doors"). Read from the door's own announcement, where it came with one: a world found only through doors is
+ * left out of a hall that gathers worlds (`through` a search, a feed, ranking, a starter set, a shop, or a list by
+ * another key), and out of any hall where it came only through a list another key signed (`listedBy`), unless that
+ * hall is of doors that name it, Saved Doors, history or addresses given. A door with no announcement is shown:
+ * nothing says it is found only through doors.
+ */
+export function hallMayShow(door: Pick<HallDoor, "announcement" | "listedBy">, through?: FoundThrough): boolean {
+  const world = hasEventShape(door.announcement) ? door.announcement : null;
+  if (!world) return true;
+  if (through !== undefined && !findable(world, through)) return false;
+  const led = typeof through === "string" && (LED_THROUGH as readonly string[]).includes(through);
+  return led || !hasEventShape(door.listedBy) || findable(world, { list: door.listedBy.pubkey });
 }
 
 /** How far out from a hall's middle its glowing walls stand (`walls`): behind its doors (2.2 m), past where a visitor walks (2.05 m). */
@@ -521,6 +545,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           for (const d of (Array.isArray(page?.doors) ? page.doors : []).slice(0, PAGE_MOST)) {
             const destination = d?.destination;
             if (!destination || (typeof destination.url !== "string" && typeof destination.naddr !== "string")) continue;
+            // A world found only through doors, where this hall gathers worlds: left out.
+            if (!hallMayShow(d, o.through)) continue;
             doors.push({
               destination,
               label: clean(d.label, 60) || "A door",

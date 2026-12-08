@@ -64,6 +64,9 @@ import {
   verifyOrigin,
   verifyRoomPass,
   audienceOf,
+  discoveryOf,
+  findable,
+  type FoundThrough,
   buildBridgeGrant,
   buildWorldGrant,
   verifyWorldGrant,
@@ -173,7 +176,10 @@ const withTags = (f: (tags: string[][]) => string[][]): EventTemplate => {
   return { ...t, tags: f(t.tags) };
 };
 
-type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; items_only?: string[] | null; items_refused?: string[] | null; access?: string[]; byInvitation?: boolean } };
+type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; items_only?: string[] | null; items_refused?: string[] | null; access?: string[]; byInvitation?: boolean; discovery?: "open" | "doors"; shownThrough?: Record<string, boolean> } };
+/** Each way a world could be come to, and whether a world found as `discovery` says is shown that way. */
+const SHOWN_THROUGH: Record<string, FoundThrough> = { search: "search", feed: "feed", ranked: "ranked", starter: "starter", shop: "shop", door: "door", saved: "saved", history: "history", address: "address", "list by its own key": { list: PK1 }, "list by another key": { list: PK2 } };
+const shownThroughFor = (discovery: "open" | "doors"): Record<string, boolean> => Object.fromEntries(Object.keys(SHOWN_THROUGH).map((k) => [k, discovery === "open" || !["search", "feed", "ranked", "starter", "shop", "list by another key"].includes(k)]));
 const worldCases: Omit<WorldVector, "event"> & { event: unknown }[] = [];
 const goodWorld = sign(buildWorldEvent(baseWorld));
 const tampered = { ...goodWorld, content: "edited after signing" };
@@ -238,6 +244,14 @@ const worldVectors: WorldVector[] = [
   { name: "by_invitation", description: "Says it is by invitation: one tag, with nothing after it. A door shows it.", event: sign(buildWorldEvent({ ...baseWorld, byInvitation: true })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], byInvitation: true } },
   { name: "by_invitation_with_a_value", description: "The tag takes no value: what follows is ignored with a warning, and the tag still says it.", event: withTags((t) => [...t, ["by-invitation", "friends only"]]), expect: { valid: true, signatureValid: null, errors: [], warnings: ["ignored_value"], byInvitation: true } },
   { name: "not_by_invitation", description: "Says nothing of it: a door doesn't say it is by invitation.", event: goodWorld, expect: { valid: true, signatureValid: true, errors: [], warnings: [], byInvitation: false } },
+  // Where a world may be found (protocol/01-worlds.md, "Found only through doors"). `discovery` in `expect` is
+  // `discoveryOf`; `shownThrough` is `findable` for each way it could be come to (a list "by its own key" is signed by
+  // the world's key, PK1; "by another key" by PK2).
+  { name: "found_only_through_doors", description: "Says it is found only through doors: left out of search, feeds, ranked halls, starter sets, shops and other people's lists; shown through a door, a list by its own key, Saved Doors, history and its exact address.", event: sign(buildWorldEvent({ ...baseWorld, discovery: "doors" })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], discovery: "doors", shownThrough: shownThroughFor("doors") } },
+  { name: "found_everywhere_said", description: "Says it is found everywhere: the same as saying nothing.", event: sign(buildWorldEvent({ ...baseWorld, discovery: "open" })), expect: { valid: true, signatureValid: true, errors: [], warnings: [], discovery: "open", shownThrough: shownThroughFor("open") } },
+  { name: "found_everywhere_unsaid", description: "Says nothing of it: found everywhere, as every world was before the tag.", event: goodWorld, expect: { valid: true, signatureValid: true, errors: [], warnings: [], discovery: "open", shownThrough: shownThroughFor("open") } },
+  { name: "a_discovery_nobody_knows", description: "A word that isn't one of the two is read as doors, with a warning: a world is never shown in more places than its maker asked.", event: withTags((t) => [...t, ["discovery", "hidden"]]), expect: { valid: true, signatureValid: null, errors: [], warnings: ["unknown_discovery"], discovery: "doors", shownThrough: shownThroughFor("doors") } },
+  { name: "discovery_with_no_value", description: "The tag with nothing after it says nothing: found everywhere, with a warning.", event: withTags((t) => [...t, ["discovery"]]), expect: { valid: true, signatureValid: null, errors: [], warnings: ["empty_tag"], discovery: "open", shownThrough: shownThroughFor("open") } },
   { name: "tampered_content", description: "Content changed after signing: the structure is valid but the signature is not.", event: tampered, expect: { valid: true, signatureValid: false, errors: [], warnings: [] } },
   {
     name: "missing_required",
@@ -350,6 +364,15 @@ for (const v of worldVectors) {
   if (v.expect.items_refused !== undefined && r.ok) expectEqual(`world/${v.name} items_refused`, r.value.items_refused ?? null, v.expect.items_refused);
   if (v.expect.access !== undefined && r.ok) expectEqual(`world/${v.name} access`, r.value.access ?? [], v.expect.access);
   if (v.expect.byInvitation !== undefined && r.ok) expectEqual(`world/${v.name} byInvitation`, r.value.byInvitation === true, v.expect.byInvitation);
+  if (v.expect.discovery !== undefined && r.ok) {
+    expectEqual(`world/${v.name} discovery`, discoveryOf(r.value), v.expect.discovery);
+    // Read from the announcement's own tags as a feed holds it, by the same rule.
+    expectEqual(`world/${v.name} discovery of the event`, discoveryOf(v.event as { tags: string[][] }), v.expect.discovery);
+  }
+  if (v.expect.shownThrough !== undefined && r.ok) {
+    const world = { ...r.value, pubkey: r.value.pubkey ?? PK1 };
+    expectEqual(`world/${v.name} shownThrough`, Object.fromEntries(Object.entries(SHOWN_THROUGH).map(([k, through]) => [k, findable(world, through)])), v.expect.shownThrough);
+  }
 }
 void worldCases;
 
