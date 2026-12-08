@@ -188,7 +188,7 @@ interface Made {
   buffer?: { sampleRate: number; length: number; which: number };
   ramps: [string, number, number][];
 }
-function recorder() {
+function recorder(sampleRate = 48000) {
   const made: Made[] = [];
   const param = (m: Made, name: string) => ({
     value: 1,
@@ -221,7 +221,7 @@ function recorder() {
   };
   const ctx = {
     currentTime: 0,
-    sampleRate: 48000,
+    sampleRate,
     listener: new Proxy({}, { get: () => ({ value: 0 }) }),
     createGain: () => node("gain"),
     createPanner: () => node("panner"),
@@ -282,6 +282,38 @@ describe("a choir holds each part as it came and plays it a window at a time", (
     expect(sources()[3]!.started).toEqual([startAt + 15, 1, undefined]);
     expect(part.asked).toEqual([0, 1, 2, 3]);
     choir.stop();
+    choir.dispose();
+  });
+
+  it("in a context at 44.1 kHz, each window decoded at 48 kHz starts 50 ms early, muted until its first sample; a first window that decodes early plays late", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx, sources, made } = recorder(44100);
+    const part = fivePart(3);
+    const decode = part.decode;
+    // The first window as Chrome decodes it from the file's start: 24 samples early, so played 24 samples late.
+    part.decode = async (i, rate) => ({ ...(await decode(i, rate)), ...(i === 0 ? { late: 24 / 48000 } : {}) });
+    choir.usePart("S1", part);
+    choir.start(ctx, {} as AudioNode);
+    ctx.currentTime = 0;
+    await choir.look();
+    const startAt = Math.round(0.15 * 44100) / 44100;
+    expect(sources()[0]!.buffer).toMatchObject({ sampleRate: 48000 });
+    // Nothing before it to start early from.
+    const [w0, o0, d0] = sources()[0]!.started!;
+    expect(w0).toBeCloseTo(startAt + 24 / 48000, 12);
+    expect(o0).toBe(0);
+    expect(w0 + d0).toBeCloseTo(startAt + 5 + 0.02, 12);
+    ctx.currentTime = startAt + 1.5;
+    await choir.look();
+    // The next: 50 ms early into its pre-roll, on for 20 ms past its end, heard from its first sample to its last.
+    const [w1, o1, d1] = sources()[1]!.started!;
+    expect(w1).toBeCloseTo(startAt + 5 - 0.05, 12);
+    expect(o1).toBeCloseTo(1 - 0.05, 12);
+    expect(d1).toBeCloseTo(5 + 0.05 + 0.02, 12);
+    const gates = made.filter((m) => m.kind === "gain" && m.ramps.length).map((m) => m.ramps);
+    expect(gates).toContainEqual([["gain at", 1, startAt + 5], ["gain at", 0, startAt + 10]]);
     choir.dispose();
   });
 

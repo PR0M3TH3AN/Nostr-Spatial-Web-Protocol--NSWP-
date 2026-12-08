@@ -151,7 +151,7 @@ let windowsDecode = false;
 async function decodesWindows(part: WebmPart): Promise<boolean> {
   if (windowsDecode) return true;
   try {
-    windowsDecode = (await part.decode(0, 48000)).buffer.length > 0;
+    windowsDecode = (await part.decodeAsIs(0, 48000)).buffer.length > 0;
   } catch {
     /* not here */
   }

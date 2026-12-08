@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lagOf, madeEngineOf, madePartsProblems, musicRepin, piecesOf } from "../../cli/src/music-make.js";
 import { opusHead, preSkipOf, vint, webmOpus } from "../../cli/src/webm-opus.js";
-import { FIRST_WINDOW_MOVE_MS, MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartIndex, madePartPieceEnds, madePartSoFar, madePartWindow, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
+import { MADE_PART_FIRST_PIECE_S, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartIndex, madePartPieceEnds, madePartSoFar, madePartWindow, nextPart, parseMadeParts, type MadeParts } from "../src/index.js";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 const H = (c: string) => c.repeat(64);
@@ -138,11 +138,10 @@ describe("a part in pieces", () => {
     // a3, an 8-byte size, track 0x81, time 0, keyframe, then packet 200 (14 s / 20 ms) as written.
     expect([...Buffer.from(parts[0]!.slice(firstBlock + 9, firstBlock + 14), "latin1")]).toEqual([0x81, 0, 0, 0x80, 0xf8]);
     expect(Buffer.from(parts[0]!, "latin1")[firstBlock + 14]).toBe(700 & 0xff);
-    // The first window has nothing before it, and is moved 5 s on (Chrome trims the codec delay long at time 0 only),
-    // its last moment with it; the last has nothing after.
+    // The first window has nothing before it, the file's own start; the last has nothing after.
     const w0 = madePartWindow(file, index, 0, { preMs: 1000, postMs: 100 })!;
     expect(w0.skip).toBe(0);
-    expect(Buffer.from(w0.bytes).toString("latin1").slice(index.header.length).split(CLUSTER).slice(1).map(time)).toEqual([FIRST_WINDOW_MOVE_MS, 10000]);
+    expect(Buffer.from(w0.bytes).toString("latin1").slice(index.header.length).split(CLUSTER).slice(1).map(time)).toEqual([0, 5000]);
     const last = madePartWindow(file, index, 21, { preMs: 1000, postMs: 100 })!;
     expect(Buffer.from(last.bytes).toString("latin1").split(CLUSTER).length - 1).toBe(2);
     // A whole cluster of pre-roll where asked for as much.

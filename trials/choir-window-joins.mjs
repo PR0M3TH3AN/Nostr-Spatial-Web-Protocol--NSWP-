@@ -2,13 +2,15 @@
 // came, each five-second cluster decoded on its own with the second before it as pre-roll, placed on the audio clock to
 // meet the next at one sample), against each part decoded whole and played by one source, as the kit played it before.
 // Every served part of every work the Cathedral serves, through every join, rendered offline in Chrome, Firefox and
-// WebKit at 48 kHz and at 44.1 kHz (a context at another rate than the parts'), from the start and joined mid-work as
-// the jukebox joins a visitor. Checks:
+// WebKit at 48 kHz and at 44.1 kHz (a context at another rate than the parts', where each window's source resamples,
+// started a moment early and muted until its first sample), from the start and joined mid-work as the jukebox joins a
+// visitor. Checks:
 //   A. no gap: never a run of silence over a millisecond where the part played whole has sound;
 //   B. at 48 kHz, every part sample for sample as played whole, in every browser, each at one shift for every part and
 //      every window of it (so no voice drifts from another, nor across a join): 0 in Firefox and WebKit; in Chrome, which
 //      trims a file's codec delay 24 samples long at its start only (NSWP-18), the windows 24 later than the whole;
-//   C. at 44.1 kHz, within 10 ms of every join, no difference from the part played whole louder than -60 dBFS;
+//   C. at 44.1 kHz, within 10 ms of every join, no difference from the part played whole louder than anywhere else in
+//      it, or than -60 dBFS (in Chrome the whole is 22.05 samples early there, which no whole shift meets);
 //   D. each part's loudness measured a window at a time, as the Choir measures a player's, within 0.05 LU of the whole's.
 //
 // Sealed: no name resolves; nothing but the works' parts.json and parts is answered. Firefox and WebKit come from another
@@ -108,8 +110,9 @@ const shifts = {};
 for (const p of every.filter((x) => x.rate === 48000)) (shifts[p.browser] ??= new Set()).add(p.shift).add(p["joined mid-work"].shift);
 const oneShift = Object.values(shifts).every((s) => s.size === 1);
 check("B: at 48 kHz every part sample for sample as played whole, in every browser, at one shift for every part", every.length > 0 && !off48.length && oneShift, { shifts: Object.fromEntries(Object.entries(shifts).map(([k, v]) => [k, [...v]])), off: off48.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.anywhereDb} dB at ${p.worstAt} s`).slice(0, 8) });
-const loud44 = every.filter((p) => p.rate === 44100 && (p.atJoinsDb > -60 || p["joined mid-work"].atJoinsDb > -60));
-check("C: at 44.1 kHz no difference at a join louder than -60 dBFS", every.length > 0 && !loud44.length, loud44.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.atJoinsDb} dB`).slice(0, 8));
+const louder = (x) => x.atJoinsDb > Math.max(-60, x.awayDb);
+const loud44 = every.filter((p) => p.rate === 44100 && (louder(p) || louder(p["joined mid-work"])));
+check("C: at 44.1 kHz no difference at a join louder than anywhere else in the part, or than -60 dBFS", every.length > 0 && !loud44.length, loud44.map((p) => `${p.browser} ${p.work} ${p.part}: ${p.atJoinsDb} dB at joins, ${p.awayDb} dB elsewhere; joined mid-work ${p["joined mid-work"].atJoinsDb} / ${p["joined mid-work"].awayDb}`).slice(0, 8));
 const louds = every.filter((p) => p.rate === 48000);
 const offLoud = louds.filter((p) => !(Math.abs(p["LUFS, whole"] - p["LUFS, a window at a time"]) <= 0.05));
 check("D: each part's loudness a window at a time within 0.05 LU of the whole's", louds.length > 0 && !offLoud.length, offLoud.map((p) => `${p.browser} ${p.work} ${p.part}: ${p["LUFS, whole"]} / ${p["LUFS, a window at a time"]}`).slice(0, 8));
@@ -128,6 +131,7 @@ for (const [browser, by] of Object.entries(seen)) {
       "shifts (samples)": [...new Set(rows.map((p) => p.shift))],
       "worst part, anywhere (dBFS)": worst("anywhereDb"),
       "worst part, within 10 ms of a join (dBFS)": worst("atJoinsDb"),
+      "worst part, away from the joins (dBFS)": worst("awayDb"),
       "worst part joined mid-work (dBFS)": worst("mid"),
       gaps: rows.reduce((n, p) => n + p.gaps + p["joined mid-work"].gaps, 0),
       "every voice together, worst work (dBFS)": Math.max(...WORKS.map((w) => by[w]?.[rate]?.["every voice together"]?.anywhereDb ?? Number.NEGATIVE_INFINITY)),

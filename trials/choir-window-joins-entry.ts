@@ -24,9 +24,10 @@ async function windowedLoudness(part: WebmPart): Promise<number> {
 const LEAD = 0.25;
 
 interface Compared {
-  /** The largest difference anywhere, and within 10 ms of a join, in dB under full scale (-Infinity: none at all). */
+  /** The largest difference anywhere, within 10 ms of a join, and further from every join, in dB under full scale (-Infinity: none at all). */
   anywhereDb: number;
   atJoinsDb: number;
+  awayDb: number;
   /** Runs of silence longer than a millisecond where the part as played whole has sound. */
   gaps: number;
   /** How many samples later the windows play than the part played whole (one for every part: no voice drifts). */
@@ -40,8 +41,8 @@ const db = (x: number) => (x > 0 ? Math.round(200 * Math.log10(x)) / 10 : Number
 /**
  * How many samples later the windows play than the part played whole: the shift, within 64, at which a stretch of 0.2 s
  * a few seconds in differs least. Chrome trims a file's codec delay as 7 ms where it is 6.5 (NSWP-18), at a file's start
- * only, so a part decoded whole there is 24 samples early; windows (all but the first decoded from inside the part)
- * aren't.
+ * only, so a part decoded whole there is 24 samples early; windows aren't (the first, which starts at the file's start
+ * too, is lined up with the second). At 44.1 kHz that is 22.05 samples, so no whole shift meets it exactly there.
  */
 function shiftOf(got: Float32Array, ref: Float32Array, rate: number): number {
   const at = Math.min(Math.round((LEAD + 7) * rate), Math.floor(ref.length / 2));
@@ -59,18 +60,26 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
   let most = 0;
   let worst = 0;
   const g = (i: number) => got[i + shift] ?? 0;
+  let atJoins = 0;
+  const near = Math.round(0.01 * rate);
+  const byJoin = new Uint8Array(ref.length);
+  for (const j of joins) {
+    const c = Math.round((LEAD + j - from) * rate);
+    for (let i = Math.max(0, c - near); i < Math.min(ref.length, c + near); i++) {
+      byJoin[i] = 1;
+      atJoins = Math.max(atJoins, Math.abs(g(i) - ref[i]!));
+    }
+  }
+  // Away from every join: from 10 ms after the music starts (a window joined mid-work starts its resampler there).
+  let away = 0;
+  const start = Math.round((LEAD + 0.01) * rate);
   for (let i = Math.max(0, -shift); i < ref.length - Math.max(0, shift); i++) {
     const d = Math.abs(g(i) - ref[i]!);
     if (d > most) {
       most = d;
       worst = i;
     }
-  }
-  let atJoins = 0;
-  const near = Math.round(0.01 * rate);
-  for (const j of joins) {
-    const c = Math.round((LEAD + j - from) * rate);
-    for (let i = Math.max(0, c - near); i < Math.min(ref.length, c + near); i++) atJoins = Math.max(atJoins, Math.abs(g(i) - ref[i]!));
+    if (!byJoin[i] && i >= start && d > away) away = d;
   }
   let gaps = 0;
   const ms = Math.round(rate / 1000);
@@ -84,7 +93,7 @@ function compare(got: Float32Array, ref: Float32Array, rate: number, joins: numb
       loud = 0;
     }
   }
-  return { anywhereDb: db(most), atJoinsDb: db(atJoins), gaps, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
+  return { anywhereDb: db(most), atJoinsDb: db(atJoins), awayDb: db(away), gaps, worstAt: Math.round((worst / rate - LEAD + from) * 1000) / 1000, most, atJoins, shift };
 }
 
 async function render(rate: number, seconds: number, fill: (ctx: OfflineAudioContext) => Promise<void>): Promise<Float32Array> {
@@ -143,13 +152,15 @@ window.joins = async (o) => {
       const got = await render(rate, seconds, async (ctx) => {
         decoded = await windowed(ctx, part, LEAD, seconds);
       });
-      // Joined mid-work, as the jukebox joins a visitor: the window that holds the moment first.
+      // Joined mid-work, as the jukebox joins a visitor: the work's `from` due at LEAD on the clock, the window that holds
+      // it first. As the Choir does, the player begins at once (0.01 s on the clock), a little before the moment; so does
+      // the part played whole here.
       const after = seconds - o.from;
       const refMid = await render(rate, after, async (ctx) => {
         const s = ctx.createBufferSource();
         s.buffer = whole;
         s.connect(ctx.destination);
-        s.start(LEAD, o.from);
+        s.start(0.01, o.from - (LEAD - 0.01));
       });
       const gotMid = await render(rate, after, async (ctx) => {
         await windowed(ctx, part, LEAD - o.from, after);
@@ -158,7 +169,7 @@ window.joins = async (o) => {
       // Its loudness, window by window as the Choir measures a player's, against the part decoded whole.
       const loud = rate === 48000 ? { "LUFS, whole": Math.round(partLoudness(whole.getChannelData(0), 48000).lufs * 1000) / 1000, "LUFS, a window at a time": Math.round((await windowedLoudness(part)) * 1000) / 1000 } : {};
       const m = compare(gotMid, refMid, rate, joins.filter((j) => j > o.from), o.from);
-      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, gaps: m.gaps, shift: m.shift }, ms: Math.round(performance.now() - t0) };
+      parts[p.singer] = { windows: decoded, ...loud, ...c, most: undefined, atJoins: undefined, "joined mid-work": { anywhereDb: m.anywhereDb, atJoinsDb: m.atJoinsDb, awayDb: m.awayDb, gaps: m.gaps, shift: m.shift }, ms: Math.round(performance.now() - t0) };
       together ??= { ref: new Float32Array(ref.length), got: new Float32Array(ref.length) };
       for (let i = 0; i < ref.length && i < together.ref.length; i++) {
         together.ref[i]! += ref[i]!;
@@ -175,8 +186,8 @@ window.joins = async (o) => {
     out[String(rate)] = {
       seconds: Math.round(seconds * 1000) / 1000,
       joins: joins.length,
-      "every voice together": { anywhereDb: t.anywhereDb, atJoinsDb: t.atJoinsDb, gaps: t.gaps, worstAt: t.worstAt, shift: t.shift },
-      "every voice together, joined mid-work": { from: o.from, anywhereDb: tm.anywhereDb, atJoinsDb: tm.atJoinsDb, gaps: tm.gaps, shift: tm.shift },
+      "every voice together": { anywhereDb: t.anywhereDb, atJoinsDb: t.atJoinsDb, awayDb: t.awayDb, gaps: t.gaps, worstAt: t.worstAt, shift: t.shift },
+      "every voice together, joined mid-work": { from: o.from, anywhereDb: tm.anywhereDb, atJoinsDb: tm.atJoinsDb, awayDb: tm.awayDb, gaps: tm.gaps, shift: tm.shift },
       parts,
     };
   }

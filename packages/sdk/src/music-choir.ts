@@ -32,7 +32,7 @@ import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.j
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
 import { LoudnessMeter, playerLevel } from "./music-loudness.js";
-import { PartPlayer, SamplesPart, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
+import { PartPlayer, SamplesPart, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
@@ -368,7 +368,7 @@ export class Choir implements PartTaker {
         const w = part.windows[i]!;
         let d: DecodedWindow;
         try {
-          d = await part.decode(i, 48000);
+          d = await part.decode(i, WINDOW_RATE);
         } catch {
           break;
         }

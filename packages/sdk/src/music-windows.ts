@@ -6,13 +6,17 @@
  * - **Served made** (`music-served.ts`), or kept as served: the WebM file as checked, about 2.4 MB for six minutes. Each
  *   window is one of its clusters (five seconds; `madePartWindow`), decoded on its own by the browser's own
  *   `decodeAudioData` with the end of the cluster before it as pre-roll, which decodes sample for sample as the whole file
- *   does there. Played from the cluster's first sample to the next cluster's, so windows meet at one sample.
+ *   does there (Chrome, Firefox, WebKit). Played from the cluster's first sample to the next cluster's, so windows meet at
+ *   one sample. The first window, at the file's own start, is lined up with the second where a browser trims the codec's
+ *   delay there otherwise than inside a file (Chrome: 24 samples, NSWP-18).
  * - **Made on this device**: Opus through the browser's WebCodecs where it has an encoder, written as the same WebM and
  *   held the same way; else 16-bit at its own rate (48 kHz), 96 kB a second, decoded a window at a time.
  * - **Handed in as samples** (`Choir.useSamples`): held as given, the caller's own copy, a window at a time from it.
  *
  * A player (`Choir`) asks for a window shortly before it is due, plays it, and lets it go once played: what is held
- * decoded is a few windows, whatever the work's length.
+ * decoded is a few windows, whatever the work's length. Windows are decoded at 48 kHz, the parts' own rate; in a context
+ * at another rate each source resamples, started a moment early and muted until its first sample (`EARLY_S`), so its
+ * resampler has settled where it meets the window before.
  */
 import { madePartIndex, madePartWindow, webmOpus, type MadePartIndex } from "@nswp/core";
 import { canOpus, compress, type Kept } from "./music-keep.js";
@@ -34,6 +38,8 @@ export interface PartWindow {
 export interface DecodedWindow {
   buffer: AudioBuffer;
   skip: number;
+  /** How much later than its place it is played, in seconds: the first window, where it decodes early (Chrome). */
+  late?: number;
 }
 
 /** A part as a player holds it. */
@@ -46,7 +52,7 @@ export interface HeldPart {
   readonly bytes: number;
   /** Its windows that can be played now, in order: each one whose end is known, and the last once it is whole. */
   readonly windows: readonly PartWindow[];
-  /** Window `i`'s samples at `rate` (the player's own), and where in them it begins. */
+  /** Window `i`'s samples at `rate` (`WINDOW_RATE` for a player; a part held as samples gives its own), and where in them it begins. */
   decode(i: number, rate: number): Promise<DecodedWindow>;
   /** Told each time more of it has come; returns how to stop being told. */
   listen(told: () => void): () => void;
@@ -107,6 +113,8 @@ export class WebmPart extends Held {
   private upTo: number;
   private all: boolean;
   private playable: PartWindow[] = [];
+  /** The second window, decoded with the first to line the two up, until it is asked for. */
+  private second: { rate: number; got: Promise<DecodedWindow> } | null = null;
 
   private readonly file: Uint8Array;
 
@@ -155,10 +163,74 @@ export class WebmPart extends Held {
   }
 
   async decode(i: number, rate: number): Promise<DecodedWindow> {
+    if (i === 1 && this.second?.rate === rate) {
+      const got = this.second.got;
+      this.second = null;
+      return got;
+    }
+    const got = this.decodeAsIs(i, rate);
+    if (i !== 0 || this.index.clusters.length < 2) return got;
+    // The first window decodes from the file's own start, where a browser may trim the codec's delay otherwise than
+    // inside it (Chrome, 24 samples early): lined up with the second window's pre-roll, which decodes as the rest do.
+    const second = this.decodeAsIs(1, rate);
+    this.second = { rate, got: second };
+    const first = await got;
+    const late = await second.then((d) => lineUp(first, d, (this.index.clusters[1]!.ms - this.index.clusters[0]!.ms) / 1000), () => 0);
+    if (late > 0) return { ...first, late };
+    if (late < 0) return { ...first, skip: first.skip - late };
+    return first;
+  }
+
+  /** Window `i` decoded as it is, the first not lined up with the second: to see that a browser decodes windows at all. */
+  async decodeAsIs(i: number, rate: number): Promise<DecodedWindow> {
     const w = madePartWindow(this.file, this.index, i, { preMs: WINDOW_PRE_MS, postMs: WINDOW_POST_MS });
     if (!w) throw new Error("not a made part");
     return { buffer: await decodeAt(w.bytes.buffer as ArrayBuffer, rate), skip: w.skip };
   }
+}
+
+/** How far the first window is lined up with, against, in samples either way. */
+const LINE_UP_SAMPLES = 64;
+
+/**
+ * How much later the first window should play than its place, in seconds (less than 0: earlier), to meet the second at
+ * one sample: the shift within `LINE_UP_SAMPLES` at which the loudest tenth of a second of the half second before the
+ * second begins (at `join`) is in the first as in the second's own pre-roll (settled by then). 0 where none is (a part
+ * too short, silent there, or nothing alike).
+ */
+function lineUp(first: DecodedWindow, second: DecodedWindow, join: number): number {
+  const rate = first.buffer.sampleRate;
+  if (second.buffer.sampleRate !== rate || second.skip < 0.5) return 0;
+  const a = first.buffer.getChannelData(0);
+  const b = second.buffer.getChannelData(0);
+  const n = Math.round(0.1 * rate);
+  let back = 0.5;
+  let loud = 0;
+  for (const s of [0.5, 0.4, 0.3, 0.2, 0.1]) {
+    const from = Math.round((second.skip - s) * rate);
+    let l = 0;
+    for (let i = 0; i < n && from + i < b.length; i++) l = Math.max(l, Math.abs(b[from + i]!));
+    if (l > loud) {
+      loud = l;
+      back = s;
+    }
+  }
+  const at = Math.round((join - back + first.skip) * rate);
+  const from = Math.round((second.skip - back) * rate);
+  if (at - LINE_UP_SAMPLES < 0 || at + LINE_UP_SAMPLES + n > a.length || from + n > b.length) return 0;
+  let best = Number.POSITIVE_INFINITY;
+  let shift = 0;
+  for (let off = -LINE_UP_SAMPLES; off <= LINE_UP_SAMPLES && best > 0; off++) {
+    let d = 0;
+    for (let i = 0; i < n && d < best; i++) d = Math.max(d, Math.abs(a[at + off + i]! - b[from + i]!));
+    if (d < best || (d === best && Math.abs(off) < Math.abs(shift))) {
+      best = d;
+      shift = off;
+    }
+  }
+  // Only where it is the same music, sample for sample: silence, or another decoder's rounding, says nothing.
+  if (loud < 1e-3 || best > loud * 1e-3) return 0;
+  return -shift / rate;
 }
 
 /** A part as samples, a window at a time: 16-bit (made here with no Opus encoder) or float as handed in. */
@@ -233,12 +305,22 @@ export const PLAY_AHEAD_S = 4;
 export const SWITCH_AHEAD_S = 0.1;
 /** How long the one fades into the other there (a part made here in a served one's place is another rendering of it). */
 export const SWITCH_FADE_S = 0.02;
+/** The rate windows are decoded at: the made parts' own, whatever the context's. */
+export const WINDOW_RATE = 48000;
+/**
+ * In a context at another rate, how early each window's source starts, muted until the window's first sample, and how
+ * long it runs on, muted, past its last: a source's resampler takes some music to settle, and so meets the window
+ * before at one sample (measured in Chrome, Firefox and WebKit at 44.1 kHz: started at its first sample, 0.11 apart
+ * there; a moment early, no more than anywhere else in the part).
+ */
+export const EARLY_S = 0.05;
+const RUN_ON_S = 0.02;
 
 /** A part sounding: its own fade (for a hand-over), its windows placed on the clock and those being decoded. */
 interface Sounding {
   part: HeldPart;
   fade: GainNode;
-  windows: Map<number, AudioBufferSourceNode>;
+  windows: Map<number, { source: AudioBufferSourceNode; gate: GainNode | null }>;
   decoding: Set<number>;
   /** On the audio clock: from when it plays (a part handed over plays from the moment it takes over), and until when. */
   from: number;
@@ -313,7 +395,7 @@ export class PartPlayer {
       if (w.end !== null && startAt + w.end <= now) return;
       sd.decoding.add(i);
       asked.push(
-        sd.part.decode(i, ctx.sampleRate).then(
+        sd.part.decode(i, WINDOW_RATE).then(
           (d) => {
             sd.decoding.delete(i);
             if (this.now === sd) this.place(sd, i, d);
@@ -335,20 +417,38 @@ export class PartPlayer {
     const { ctx, startAt } = this;
     const w = sd.part.windows[i]!;
     const rate = d.buffer.sampleRate;
-    const first = startAt + w.start;
+    const first = startAt + w.start + (d.late ?? 0);
+    const toEnd = w.end === null && sd.until === Number.POSITIVE_INFINITY;
     const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : startAt + w.end);
-    const begin = Math.max(first, sd.from, ctx.currentTime + 0.01);
+    const soonest = ctx.currentTime + 0.01;
+    const begin = Math.max(first, sd.from, soonest);
     if (begin >= last) return;
+    const from = d.skip + (begin - first);
     const source = ctx.createBufferSource();
     source.buffer = d.buffer;
-    source.connect(sd.fade);
+    // At the context's own rate a window starts and stops on its samples. At another, its source starts a moment early
+    // and runs on a moment, muted outside the window.
+    let gate: GainNode | null = null;
+    let early = 0;
+    let runOn = 0;
+    if (rate !== ctx.sampleRate) {
+      early = Math.max(0, Math.min(EARLY_S, from, begin - soonest));
+      runOn = toEnd ? 0 : RUN_ON_S;
+      gate = ctx.createGain();
+      gate.gain.value = 0;
+      gate.gain.setValueAtTime(1, begin);
+      if (!toEnd) gate.gain.setValueAtTime(0, last);
+      source.connect(gate);
+      gate.connect(sd.fade);
+    } else source.connect(sd.fade);
     // The last window plays to the end of what decoded; every other to the next one's first sample.
-    if (w.end === null && sd.until === Number.POSITIVE_INFINITY) source.start(begin, d.skip + (begin - first));
-    else source.start(begin, d.skip + (begin - first), last - begin);
-    sd.windows.set(i, source);
+    if (toEnd) source.start(begin - early, from - early);
+    else source.start(begin - early, from - early, last - begin + early + runOn);
+    sd.windows.set(i, { source, gate });
     source.onended = () => {
       source.disconnect();
-      if (sd.windows.get(i) === source) sd.windows.delete(i);
+      gate?.disconnect();
+      if (sd.windows.get(i)?.source === source) sd.windows.delete(i);
     };
   }
 
@@ -356,7 +456,7 @@ export class PartPlayer {
   private end(sd: Sounding, at?: number): void {
     const now = this.ctx.currentTime;
     sd.until = Math.min(sd.until, at ?? now);
-    for (const [i, source] of sd.windows) {
+    for (const [i, { source, gate }] of sd.windows) {
       try {
         source.stop(at ?? now);
       } catch {
@@ -364,6 +464,7 @@ export class PartPlayer {
       }
       if (at === undefined) {
         source.disconnect();
+        gate?.disconnect();
         sd.windows.delete(i);
       }
     }

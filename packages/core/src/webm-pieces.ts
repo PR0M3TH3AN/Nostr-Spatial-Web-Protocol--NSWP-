@@ -165,8 +165,6 @@ export interface MadePartIndex {
 }
 
 const SIMPLE_BLOCK = 0xa3;
-/** How far on a part's first window is moved in time when it is decoded on its own (`madePartWindow`), in ms. */
-export const FIRST_WINDOW_MOVE_MS = 5000;
 
 /**
  * The header and whole clusters of a made part's first bytes (all of it, or its file so far, ending where a piece ends):
@@ -210,10 +208,9 @@ const sized = (id: readonly number[], body: Uint8Array): Uint8Array => {
 
 /**
  * The blocks of a cluster from `fromMs` to before `toMs` (its own time), as a cluster of their own that starts at
- * `fromMs`, and `moveMs` later: a window's pre-roll or its last moment, or a whole cluster moved. Null where the cluster
- * holds anything but simple blocks.
+ * `fromMs`: a window's pre-roll or its last moment. Null where the cluster holds anything but simple blocks.
  */
-function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: number }, fromMs: number, toMs: number, moveMs = 0): Uint8Array | null {
+function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: number }, fromMs: number, toMs: number): Uint8Array | null {
   const top = element(file, c.at);
   if (!top) return null;
   const blocks: Uint8Array[] = [];
@@ -234,7 +231,7 @@ function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: numbe
     } else if (e.id !== CLUSTER_TIME) return null;
     at = e.end;
   }
-  const t = c.ms + fromMs + moveMs;
+  const t = c.ms + fromMs;
   const time = Uint8Array.from([0xe7, 0x84, (t >>> 24) & 0xff, (t >>> 16) & 0xff, (t >>> 8) & 0xff, t & 0xff]);
   const body = new Uint8Array(time.length + blocks.reduce((n, b) => n + b.length, 0));
   body.set(time, 0);
@@ -251,9 +248,9 @@ function partOfCluster(file: Uint8Array, c: { at: number; end: number; ms: numbe
  * the header, the last `preMs` of the cluster before it (Opus's decoder takes some music to settle, and the codec's
  * delay is trimmed from the file's first sample, so the decode begins `skip` seconds before cluster `i`), the cluster,
  * and the first `postMs` of the one after (the codec's delay ends a decode a few milliseconds short of its last
- * packet's end). The first window, at the part's own start, is moved `FIRST_WINDOW_MOVE_MS` on: Chrome trims the codec
- * delay as 7 ms where it is 6.5 at a file's time 0 only (NSWP-18), and so every window decodes alike there. Null where
- * the part isn't as `nswp music make` writes it.
+ * packet's end). The first window, at the file's own start, has no pre-roll: Chrome trims the codec delay there as 7 ms
+ * where it is 6.5 (NSWP-18), so it decodes 24 samples earlier than the others; a player lines it up with the next
+ * (`WebmPart` in the SDK). Null where the part isn't as `nswp music make` writes it.
  */
 export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number, o: { preMs: number; postMs: number }): { bytes: Uint8Array; skip: number } | null {
   const c = index.clusters[i];
@@ -269,13 +266,10 @@ export function madePartWindow(file: Uint8Array, index: MadePartIndex, i: number
     pieces.push(pre);
     skip = (length - from) / 1000;
   }
-  const move = c.ms === 0 && skip === 0 ? FIRST_WINDOW_MOVE_MS : 0;
-  const self = move ? partOfCluster(file, c, 0, Number.POSITIVE_INFINITY, move) : file.subarray(c.at, c.end);
-  if (!self) return null;
-  pieces.push(self);
+  pieces.push(file.subarray(c.at, c.end));
   const after = index.clusters[i + 1];
   if (after && o.postMs > 0) {
-    const post = partOfCluster(file, after, 0, o.postMs, move);
+    const post = partOfCluster(file, after, 0, o.postMs);
     if (!post) return null;
     pieces.push(post);
   }
