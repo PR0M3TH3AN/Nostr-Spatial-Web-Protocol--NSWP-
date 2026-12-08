@@ -67,6 +67,8 @@ line, so nobody mistakes it for a lock. A site that also wants other people's li
    `nswp check` to say which it is; the kit's halls and lists; the maker's docs, the template's README and RULES.md,
    and the bitportal-kit skills. Small, and it needs nothing else first: it is taken now, while the release waits on
    the Cathedral's memory, and rides that release if it is ready in time.
-2. **BitFeed:** its feeds leave `doors` worlds out, with a test.
+2. **BitFeed:** its feeds leave `doors` worlds out, with a test. Brief:
+   [`worlds-found-only-through-doors-bitfeed.md`](worlds-found-only-through-doors-bitfeed.md).
 3. **BitPortal:** Cyberspace's Feed, search and halls through core's filter; Saved Doors and Travel unchanged.
-4. **BitRoad:** shop browsing leaves them out; a world's own store page still answers its address.
+4. **BitRoad:** shop browsing leaves them out; a world's own store page still answers its address. Brief:
+   [`worlds-found-only-through-doors-bitroad.md`](worlds-found-only-through-doors-bitroad.md).
