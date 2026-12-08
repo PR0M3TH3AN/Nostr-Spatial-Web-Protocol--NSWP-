@@ -127,12 +127,31 @@ async function decode(bytes: ArrayBuffer): Promise<Float32Array> {
  * pieces is handed on first as its opening (`early` true: the music so far, checked, from the work's second 0, longer
  * each time), then whole; a part that fails after its opening was handed on is in `failed`, and is made on the device
  * like any other. Resolves once every listed part came or failed; never rejects. `distance` says how far each singer is from the visitor now, by its id.
- * `kind`: only the singers' parts, or only the instruments'; left out, every part listed.
+ * `kind`: only the singers' parts, or only the instruments'; left out, every part listed. `onOpenings` is called once,
+ * when each part of the first round has handed something on (its opening, or its whole file) or failed, so other
+ * fetches can wait behind a first chord: at once where there is nothing to fetch, and at the latest as this resolves.
  */
 export async function fetchServedParts(
   workBase: string,
   onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument" } = {},
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument" } = {},
+): Promise<ServedResult> {
+  let opened = false;
+  const openings = () => {
+    if (opened) return;
+    opened = true;
+    o.onOpenings?.();
+  };
+  const r = await fetchAll(workBase, onPart, o, openings);
+  openings();
+  return r;
+}
+
+async function fetchAll(
+  workBase: string,
+  onPart: (singer: string, samples: Float32Array, rate: number, early?: boolean) => void,
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument" },
+  openings: () => void,
 ): Promise<ServedResult> {
   const r: ServedResult = { listed: false, total: 0, got: new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [], begunEarly: new Set() };
   const get = o.fetch ?? fetch;
@@ -172,12 +191,25 @@ export async function fetchServedParts(
   }
 
   const begun: MadePart[] = parts.filter((p) => r.got.has(p.singer));
+  const sections = new Set(left.map((p) => p.section)).size;
+  const atOnce = Math.max(1, o.atOnce ?? Math.min(SERVED_AT_ONCE_MOST, Math.max(SERVED_AT_ONCE, sections)));
+  // The first round: the first `atOnce` begun. Once each has handed something on, or failed, the openings are in.
+  const round = Math.min(atOnce, left.length);
+  const first = new Set<string>();
+  const heard = new Set<string>();
+  const heardFrom = (singer: string) => {
+    if (!first.has(singer) || heard.has(singer)) return;
+    heard.add(singer);
+    if (heard.size === round) openings();
+  };
+  if (!round) openings();
   const one = async (): Promise<void> => {
     for (;;) {
       const p = nextPart(left, begun, o.distance);
       if (!p) return;
       left.splice(left.indexOf(p), 1);
       begun.push(p);
+      if (first.size < round) first.add(p.singer);
       try {
         const res = await get(new URL(p.file, base).href);
         if (!res.ok) throw new Error(`the world answered ${res.status}`);
@@ -188,6 +220,7 @@ export async function fetchServedParts(
                 await readInPieces(res, { ...p, pieces }, (samples) => {
                   r.begunEarly.add(p.singer);
                   onPart(p.singer, samples, 48000, true);
+                  heardFrom(p.singer);
                   tell();
                 })
               ).buffer
@@ -195,6 +228,7 @@ export async function fetchServedParts(
         if (bytes.byteLength !== p.bytes || (await sha256(new Uint8Array(bytes))) !== p.sha256) throw new Error("not the file its pin names");
         const samples = await decode(bytes);
         onPart(p.singer, samples, 48000);
+        heardFrom(p.singer);
         r.got.add(p.singer);
         r.fetchedBytes += bytes.byteLength;
         const ok = await keep(`served:${p.sha256}`, { codec: "webm", rate: 48000, frames: samples.length, data: bytes });
@@ -202,12 +236,11 @@ export async function fetchServedParts(
         if (ok) r.keptBytes += bytes.byteLength;
       } catch (e) {
         r.failed.push({ singer: p.singer, why: e instanceof Error ? e.message : String(e) });
+        heardFrom(p.singer);
       }
       tell();
     }
   };
-  const sections = new Set(left.map((p) => p.section)).size;
-  const atOnce = o.atOnce ?? Math.min(SERVED_AT_ONCE_MOST, Math.max(SERVED_AT_ONCE, sections));
-  await Promise.all(Array.from({ length: Math.max(1, atOnce) }, one));
+  await Promise.all(Array.from({ length: atOnce }, one));
   return r;
 }

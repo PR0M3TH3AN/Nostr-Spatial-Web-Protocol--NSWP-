@@ -10,6 +10,7 @@ export * from "./music-sing.js";
 export * from "./music-idle.js";
 export * from "./music-hands.js";
 export * from "./music-acoustics.js";
+export { LoudnessMeter, partLoudness, playerLevel, PLAYER_LEVEL_MOST, PLAYER_LOUDNESS, type PartLoudness } from "./music-loudness.js";
 export * from "./music-instruments.js";
 export { choirFront, ORCHESTRA, orchestraLayout, type PlayerPlace } from "./music-orchestra.js";
 export { bowThrough, HELD_BREATH, HELD_PHRASE_GAP, HELD_REST, HELD_SHAPE, heldMoment, heldPose, stopAlong, stringFor, type HeldBody, type HeldPlace, type HeldPose } from "./music-held.js";

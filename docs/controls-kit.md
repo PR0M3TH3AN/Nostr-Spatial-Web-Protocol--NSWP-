@@ -1940,7 +1940,15 @@ close. Say it in world.json, and the kit hears the place through it:
   (its fourth argument, `early`, true until it is whole), and
   `Choir.useSamples` carries on from the same sample. Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
-  when `nswp music check` says the work or the engine changed.
+  when `nswp music check` says the work or the engine changed. With a
+  band, `makeParts` fetches the players' parts once the singers' first
+  round has its openings, so the first chord never waits on a player's
+  file. The choir plays each player's part at the kit's level, measured
+  from the part on the device (`PLAYER_LOUDNESS`, a section of the
+  choir's: an instrument comes out of its engine far quieter than a
+  voice), so a band is heard beside its choir with nothing made again; a
+  part's own level in dB goes on top, from the stage's `levels`
+  (`{ organ: -3 }`) or `choir.setPartLevel("organ", -3)` while it plays.
 - **A jukebox** (protocol/18-performances.md, "A jukebox"): a world's works
   played one after another for everyone in its room, each the next one
   somebody asked for, or, with nobody asking, the one played longest ago.
