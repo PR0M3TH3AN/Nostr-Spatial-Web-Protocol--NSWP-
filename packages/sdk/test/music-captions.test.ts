@@ -119,3 +119,26 @@ describe("the visitor's switch, \"Words of what is sung\" (sound.words)", () => 
     }
   });
 });
+
+describe("captions changing works (Choir.perform)", () => {
+  it("follow another work's words, shown again from nothing, the visitor's switch kept; none, and none show", () => {
+    const el = () => ({ setAttribute: () => {}, style: {} as Record<string, string>, remove: () => {} });
+    vi.stubGlobal("document", { createElement: el, body: { append: () => {} } });
+    try {
+      const sounds = { levels: { words: false }, onChange: () => () => {} };
+      const first = { id: "s", syllables: sung([["Praise"], ["God"]], 0) } as never;
+      const next = { id: "s", syllables: sung([["All"], ["people"]], 0) } as never;
+      const c = new Captions(first, undefined, { sounds });
+      const inside = c as unknown as { lines: unknown; shown: unknown; off: boolean };
+      c.follow(next);
+      expect(inside.lines).toEqual(captionLines(next));
+      expect(inside.shown).toBeNull();
+      expect(inside.off).toBe(true);
+      c.follow(null);
+      expect(inside.lines).toEqual([]);
+      c.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

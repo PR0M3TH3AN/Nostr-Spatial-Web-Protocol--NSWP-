@@ -183,6 +183,126 @@ describe("a choir on the kit's Docents", () => {
   });
 });
 
+describe("a choir changes works in place (perform), and a hidden one is posed by nothing", () => {
+  const second: Performance = {
+    ...work,
+    work: { ...work.work, id: "old-hundredth", title: "Old Hundredth" },
+    seconds: 9,
+    parts: [{ ...work.parts[0]!, performers: [singer("S1", 1303)] }, { ...other, performers: [singer("T1", 3202)] }],
+  };
+
+  it("the figures stay where they stand; each takes the new work's notes by its part and place, one with nothing in it waits", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false, waiting: [other] });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const figures = choir.performers.map((s) => s.figure);
+    const places = choir.performers.map((s) => s.place.clone());
+    choir.perform(second);
+    expect(choir.performance).toBe(second);
+    expect(choir.performers.map((s) => s.figure)).toEqual(figures);
+    expect(choir.performers.map((s) => s.place)).toEqual(places);
+    expect(choir.performers.map((s) => `${s.kind}:${s.performer.id}${s.waits ? " waits" : ""}`)).toEqual(["singer:S1", "singer:S2 waits", "player:organ waits", "singer:T1"]);
+    expect(choir.performers[0]!.performer).toBe(second.parts[0]!.performers[0]);
+    expect(choir.performers[1]!.performer.notes).toEqual([]);
+    expect(choir.partsTotal).toBe(2);
+    expect(choir.players).toEqual([]);
+    // Played, the tenor sings and the organist, with nothing in this work, waits.
+    const ctx = clock();
+    choir.start(ctx, {} as AudioNode);
+    run(choir, 3, ctx);
+    const [, s2, organ, tenor] = choir.performers;
+    expect(tenor!.figure.showing.face).toBe("named");
+    expect(s2!.figure.showing.face).toBe("set");
+    expect(organ!.figure.showing.face).toBe("set");
+    // And back: the first work, its organ and both sopranos, the tenor waiting again.
+    choir.perform(work);
+    expect(choir.performers.map((s) => `${s.performer.id}${s.waits ? " waits" : ""}`)).toEqual(["S1", "S2", "organ", "T1 waits"]);
+    expect(choir.players).toEqual(["organ"]);
+    choir.dispose();
+  });
+
+  it("its singers at the kit's level for the new work's number", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const twelve: Performance = { ...work, parts: [{ ...work.parts[0]!, performers: Array.from({ length: 12 }, (_, i) => singer(`S${i + 1}`, 1100 + i)) }] };
+    const choir = new Choir(twelve, SATB_LAYOUT, { captions: false });
+    expect(choir.levelOf("S1")).toBe(SINGER_LEVEL);
+    choir.perform({ ...twelve, parts: [{ ...twelve.parts[0]!, performers: twelve.parts[0]!.performers.slice(0, 6) }] });
+    expect(choir.levelOf("S1")).toBeCloseTo(SINGER_LEVEL + 10 * Math.log10(2), 9);
+    expect(choir.levelOf("S7")).toBeNull();
+    choir.dispose();
+  });
+
+  it("stops and lets every part go: the new work's parts are made and handed to it, as the first's were", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false, waiting: [other] });
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const { ctx } = recorder();
+    choir.usePart("S1", fivePart(2));
+    choir.start(ctx, {} as AudioNode);
+    expect(choir.partsReady).toBe(1);
+    choir.perform(second);
+    expect(choir.partsReady).toBe(0);
+    expect(choir.at).toBeNull();
+    // A part for one who waits through this work is not taken; one for the tenor is.
+    expect(choir.usePart("S2", fivePart(2))).toBe(false);
+    expect(choir.usePart("T1", fivePart(2))).toBe(true);
+    choir.dispose();
+  });
+
+  it("refuses a part it has no place for, by its name, and changes nothing", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    const was = choir.performers.map((s) => `${s.performer.id}${s.waits ? " waits" : ""}`);
+    expect(() => choir.perform(second)).toThrow("Tenor (T) has 1 singer in Old Hundredth, and this choir has no place: build it with every work's cast (o.waiting).");
+    const three: Performance = { ...work, parts: [{ ...work.parts[0]!, performers: [singer("S1", 1), singer("S2", 2), singer("S3", 3)] }] };
+    expect(() => choir.perform(three)).toThrow("Soprano (S) has 3 singers in Doxology, and this choir has places for 2");
+    const harp: Performance = { ...work, parts: [{ ...work.parts[1]!, sound: "harp" }] };
+    expect(() => choir.perform(harp)).toThrow(/^Organ \(organ\) plays/);
+    expect(choir.performance).toBe(work);
+    expect(choir.performers.map((s) => `${s.performer.id}${s.waits ? " waits" : ""}`)).toEqual(was);
+    choir.dispose();
+    expect(() => choir.perform(work)).toThrow("disposed");
+  });
+
+  it("hidden (itself, or what it stands in), none of its figures is posed and three.js walks none of them; seen again, they take up", async () => {
+    setDocentFile(file.scene, file.animations, undefined, file.extras);
+    const room = new THREE.Group();
+    const choir = new Choir(work, SATB_LAYOUT, { captions: false });
+    room.add(choir.group);
+    await Promise.all(choir.performers.map((s) => s.figure.ready));
+    const ctx = clock();
+    choir.start(ctx, {} as AudioNode);
+    run(choir, 1, ctx);
+    const pose = () => choir.performers.map((s) => s.figure.head.quaternion.toArray().join()).join("|");
+    // Where three.js last put each figure's head, in the world: what its bones are drawn from.
+    const placed = () => choir.performers.map((s) => s.figure.head.matrixWorld.elements.join()).join("|");
+    for (const hide of [choir.group, room]) {
+      hide.visible = false;
+      const before = pose();
+      const was = placed();
+      // Moved while hidden, the room walked as a page's renderer walks it: its own place goes with it, its figures' don't.
+      room.position.x += 1;
+      for (let i = 0; i < 30; i++) {
+        ctx.currentTime += 1 / 30;
+        choir.update(1 / 30, eyes);
+        room.updateMatrixWorld();
+      }
+      expect(pose()).toBe(before);
+      expect(placed()).toBe(was);
+      expect(choir.group.localToWorld(new THREE.Vector3()).x).toBeCloseTo(room.position.x, 9);
+      // The music goes on while it is hidden.
+      expect(choir.at).toBeGreaterThan(1.5);
+      hide.visible = true;
+      choir.update(1 / 30, eyes);
+      room.updateMatrixWorld();
+      expect(pose()).not.toBe(before);
+      expect(placed()).not.toBe(was);
+      expect(Math.abs(choir.performers[0]!.figure.head.getWorldPosition(new THREE.Vector3()).x - choir.group.localToWorld(choir.performers[0]!.place.clone()).x)).toBeLessThan(0.5);
+    }
+    choir.dispose();
+  });
+});
+
 /**
  * A part held as it came and played a window at a time (music-windows.ts): a page's audio made up, each node saying how
  * it was started, stopped and joined, and a part whose windows "decode" to buffers that say which they are.

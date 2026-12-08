@@ -1958,7 +1958,20 @@ close. Say it in world.json, and the kit hears the place through it:
   `makeSingerParts` a fourth argument `{ signal }` (an
   `AbortController`'s) and abort it when the choir is let go: a fetch on
   its way is aborted, nothing more is fetched, read back, made or handed
-  on, and the call rejects with the signal's reason. Parts made before
+  on, and the call rejects with the signal's reason.
+  `choir.perform(work)` changes works in place, for a programme sung by
+  one choir: its figures stay where they stand, and each takes the new
+  work's notes, words and dynamics by its part and its place in it (a
+  part's first singer the first singer's); one with nothing in the new
+  work waits through it. It stops and lets every part go first
+  (`forget`): hand it the new work's parts and `start` it, as for the
+  first. Build the choir with every work's cast (`o.waiting`, the rest of
+  a programme's parts): a part it has no place for (more singers in a
+  part than it has, another instrument in a player's place) is refused by
+  its name, and nothing is changed. A choir hidden (its `group.visible`
+  false, or anything it stands in) is posed by nothing and three.js walks
+  none of its figures' bones, at no cost a frame; seen again, each takes
+  up where the music is, which went on being heard. Parts made before
   pieces get them with `nswp music make <work> --pieces`. Make them again
   when `nswp music check` says the work or the engine changed. With a
   band, `makeParts` fetches the players' parts once the singers' first
