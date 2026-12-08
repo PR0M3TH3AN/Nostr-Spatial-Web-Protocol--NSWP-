@@ -7,7 +7,10 @@
 - **Who:** BitLogin (a method that signs a look note, in its own window); NSWP-05 (the text); the NSWP builder (the
   kit's "Your look" saving through it); BitPortal (its store keeping or reading the signed note). A decision of the
   owner's first.
-- **State:** wanted by the owner, 2026-12-03: "That works for now but yes i like the long term version as well. Keep
+- **State (2026-12-08):** building. The protocol's text is in kit 0.131.0 (NSWP 1181), and BitLogin's side is live on
+  bitlogin.network since its release f4b84d3 (BitLogin 102, released by BitLogin 107, 2026-12-07); it is unused until
+  the kit sends `look`. The kit's "Your look" saving through BitLogin is not built.
+  Earlier state: wanted by the owner, 2026-12-03: "That works for now but yes i like the long term version as well. Keep
   working through the backlog". BitLogin is briefed for a design first (no code, no deploy). Building follows phase 3.
 
 ## Why it is wanted

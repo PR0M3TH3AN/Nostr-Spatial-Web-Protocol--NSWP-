@@ -9,7 +9,10 @@
   Thats two different things there."
 - **Who:** not briefed. The kit and the protocol (NSWP-05); BitPortal for
   the screen where a look is made and chosen.
-- **State:** building, and parked (the orchestrator, 2026-11-23: the
+- **State (2026-12-08):** building, and parked. Steps 1 and 2 are live in every kit since 0.84.0 (NSWP 336, the model
+  tier and its reader; NSWP 342, people's own models drawn standing still). Not started: step 3 (walking a VRM, a
+  model's own clips), step 4 (engines and Godot), and BitPortal's half.
+  Earlier state: building, and parked (the orchestrator, 2026-11-23: the
   client's menu comes first). Merged: step 1, the model tier and its reader
   (920747f), and step 2, the kit drawing people's own models standing still
   (a516ab1). Still to come: step 3 (walking a VRM, a model's own clips),

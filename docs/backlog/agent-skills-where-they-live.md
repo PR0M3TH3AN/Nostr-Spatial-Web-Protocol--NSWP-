@@ -48,7 +48,11 @@
     published, so four of the five notes were sent there again afterwards, already signed, each verified first.
   - Still to do: the agents session's own check (`fetchSet` from the three relays, then `readCarried`), then the
     playground's `world.json` naming the set, as its own PR.
-- **State:** designed 2026-12-03: `docs/plans/skills-standard.md` in
+- **State (2026-12-08):** live: the standard is designed (nswp-agents PR 13), its reader and a world's carried copy
+  are built (nswp-agents 13 to 28), and the first two skills and the set `fighter-basics` were published 2026-12-04
+  with the official key, read back from three relays (below). The playground carries the set (nswp-agents PR 32,
+  merged 2026-12-04). Not built: the library of ours (`library-of-skills`).
+  Earlier state: designed 2026-12-03: `docs/plans/skills-standard.md` in
   nswp-agents (its PR 13), read by the orchestrator, names settled. Nothing
   built or published. Briefed that day to the agents session. The
   owner, on the recommendation below: "Yes, have the agents session draft

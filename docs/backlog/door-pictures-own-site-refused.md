@@ -3,7 +3,10 @@
 - **Found:** 2026-12-04, by the owner in Cyberspace: "i noticed that the 360 images are not loading in anymore."
 - **Who:** the NSWP builder (the kit's rule) and BitPortal (what it hands the kit, and the trial that should have
   failed).
-- **State:** **fixed, live in kit 0.129.0 (2026-12-04)**, the same day it went live in 0.128.0. The kit allows a
+- **State (2026-12-08):** fixed, live in kit 0.129.0 (NSWP 1160; BitPortal 365), and the two small hardenings are live
+  in kit 0.130.0 (NSWP 1177: a name or password in an own-site address refused, an address read against the document's
+  base).
+  Earlier state: **fixed, live in kit 0.129.0 (2026-12-04)**, the same day it went live in 0.128.0. The kit allows a
   page's own site (NSWP 1160); BitPortal hands whole addresses and its Cyberspace trial fails when a hall's doors have
   no pictures (BitPortal 365). The orchestrator's look at the live Feed hall after the release, as a fresh guest: 8
   doors with pictures in each hall, twelve of the portal's own copies fetched, no page error. Two small hardenings of

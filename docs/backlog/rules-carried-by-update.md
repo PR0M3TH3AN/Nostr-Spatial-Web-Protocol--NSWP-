@@ -5,7 +5,9 @@
   first cut was written.
 - **Who:** the NSWP builder; the template first, then the plugin's entry
   skill (the orchestrator).
-- **State:** planned, 2026-12-03 ("A plan", below), briefed by the orchestrator to the NSWP builder.
+- **State (2026-12-08):** live: the kit's rules are in the template's `RULES.md`, replaced by every `npm run update`
+  (template 185, merged 2026-12-03), and the plugin's skills read it first (NSWP 965, kit 0.117.0).
+  Earlier state: planned, 2026-12-03 ("A plan", below), briefed by the orchestrator to the NSWP builder.
 
 ## The gap
 

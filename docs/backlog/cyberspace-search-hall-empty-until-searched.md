@@ -6,7 +6,10 @@
   to allow the hall to expand and fill with results."
 - **Who:** BitPortal (Cyberspace's scene, `src/walk/cyberspace.ts`). The NSWP builder only if the kit's hall of doors
   has to learn to change its length while it stands.
-- **State:** asked. It waits behind the door pictures' live fault of the same day (below), which is BitPortal's and
+- **State (2026-12-08):** live: the search hall is empty until something is searched (BitPortal 370, merged
+  2026-12-04), and its doors arrive by the kit's hall (`arriving`, `again()`, `endWords`; NSWP 1228, kit 0.135.0)
+  since BitPortal 390 (2026-12-05).
+  Earlier state: asked. It waits behind the door pictures' live fault of the same day (below), which is BitPortal's and
   the builder's first.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (`arriving`, `again()`, `endWords`).
   **Built 2026-12-04, the kit's half:** `createDoorHall({ arriving: true, endWords })`, `hall.again()` and `info().settled` (doors-come-to-be-seen PR 3). BitPortal builds its search hall on them.

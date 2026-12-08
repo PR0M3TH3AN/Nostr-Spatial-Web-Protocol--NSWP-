@@ -6,7 +6,9 @@
 - **Who:** the NSWP builder (`scripts/serve-local.mjs`,
   `docs/local-server.md`); then the plugin's checking skill (the
   orchestrator).
-- **State:** built in NSWP, 2026-12-03 (`serve-local.mjs --site`, `npm run serve:local`, `docs/local-server.md`);
+- **State (2026-12-08):** released in kit 0.117.0 (`serve-local.mjs --site`, `npm run serve:local`,
+  `docs/local-server.md`), and the template's README points to it (template 184, merged 2026-12-03).
+  Earlier state: built in NSWP, 2026-12-03 (`serve-local.mjs --site`, `npm run serve:local`, `docs/local-server.md`);
   the template's README pointer is to come, in its own PR.
 
 ## The gap

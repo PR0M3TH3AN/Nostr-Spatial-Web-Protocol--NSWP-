@@ -6,7 +6,10 @@
   down to the most narrow possible option."
 - **Who:** the NSWP builder (the protocol's words on what travels, NSWP-02 and NSWP-03 `mic`, and the kit's side of
   an arrival); BitPortal (`src/shared/travel.ts`, the Airlock's box in `src/go/airlock.ts`).
-- **State:** decided by the owner 2026-12-04. The fault below is closed live in kit 0.127.0 (2026-12-04). The
+- **State (2026-12-08):** live: the carry in kit 0.130.0 (NSWP 1175: a mic that was on stays on in a client's frame,
+  on the client's word), the first press of Mic in a frame not lent it in kit 0.131.0 (NSWP 1188), and BitPortal's
+  side, with one switch for strangers' worlds (BitPortal 360, 374, 382, 2026-12-04).
+  Earlier state: decided by the owner 2026-12-04. The fault below is closed live in kit 0.127.0 (2026-12-04). The
   carry itself is designed (below) and being built by BitPortal and the NSWP builder; not live.
 
 ## The fault found on the way, closed in kit 0.127.0

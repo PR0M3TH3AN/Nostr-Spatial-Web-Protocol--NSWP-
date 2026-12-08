@@ -3,7 +3,11 @@
 - **Asked:** 2026-11-24, by the orchestrator, from BitPortal's step 2 (its
   PR 209). Not an ask of the owner's.
 - **Who:** the NSWP builder, with step 3 of `docs/plans/the-clients-menu.md`.
-- **State:** built in the kit, 2026-11-24, for a world made with Three.js;
+- **State (2026-12-08):** live: `covers` for a world made with Three.js
+  since kit 0.88.0 (NSWP 493), the engine script's `NSWP.cover()` and
+  `NSWP.bounds()` since kit 0.92.0 (NSWP 554), and BitPortal's room keeping
+  its view clear (BitPortal 221, 2026-11-24).
+  Earlier state: built in the kit, 2026-11-24, for a world made with Three.js;
   not yet handed to a world made with another engine (the engine script's
   names are asked). Not live. Written into the plan as a piece of
   step 3 (2026-11-24, section 15, "The view clear of the menu"), with an

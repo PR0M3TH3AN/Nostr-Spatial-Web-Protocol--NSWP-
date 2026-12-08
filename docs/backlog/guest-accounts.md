@@ -7,7 +7,9 @@
   with less friction."
 - **Who:** a written design first, by the BitLogin session (it holds
   accounts and keys) with the kit's half by the NSWP builder. Not briefed.
-- **State:** BitLogin's half live (a76ff51, 2026-11-25, on the owner's
+- **State (2026-12-08):** live: BitLogin's half since 2026-11-25 (a76ff51); the kit's four parts in kits 0.92.0 to
+  0.94.0 (NSWP 582, 583, 588, 593); BitPortal's guest in the room with its bag (BitPortal 246 to 250, 2026-11-25).
+  Earlier state: BitLogin's half live (a76ff51, 2026-11-25, on the owner's
   "Yes, release 4425c08"): a guest per family per browser, signing notes,
   reactions and its bag with no press, "Secure this account" keeping its
   key, passes tagged `["nswp:guest","1"]`. BitPortal's first half (its Bag

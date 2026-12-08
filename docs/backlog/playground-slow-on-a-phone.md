@@ -18,7 +18,11 @@
   minute (collected, not leaked); pooling a pit's bodies across replays would stop that and the replay hitch, and
   is written down for after a verdict. The square in a fighter's step: a finding and a proposal are coming as a
   docs PR, with the clock test turned into counted work.
-- **State:** **five rounds in, still over a phone's budget; a verdict waits for a quiet machine or the owner's
+- **State (2026-12-08):** still over a phone's budget as last measured; a verdict waits for a quiet machine or the
+  owner's phone. Since the line below: the plaza's texture leak is fixed and live, with the draw-call cuts
+  (nswp-agents 23 and 24, redeployed 2026-12-04, above), and the square in a fighter's step is found and a grid
+  proposed, with the test counting work (nswp-agents 25).
+  Earlier state: **five rounds in, still over a phone's budget; a verdict waits for a quiet machine or the owner's
   phone.** Live on the playground (deployed 2026-12-03/04): three leaks stopped, unseen pits not posed, far
   agents drawn simpler, fighters thinking in turn; it no longer grew while open in the yard. Merged 2026-12-04,
   not deployed (nswp-agents 23, D216): nothing under a pixel on the screen is drawn; draw calls from the plaza

@@ -8,7 +8,9 @@
   user wants."
 - **Who:** BitPortal (the portal's places, the shell's Travel tab, the
   Room). The NSWP builder where the kit's Travel tab or "Home" changes.
-- **State:** planned (BitPortal 377, `docs/plans/the-room-is-home.md`); settled by the orchestrator on 2026-12-04 from
+- **State (2026-12-08):** live (BitPortal 378, merged to its main 2026-12-04): six frames, Cyberspace first, and one
+  Home.
+  Earlier state: planned (BitPortal 377, `docs/plans/the-room-is-home.md`); settled by the orchestrator on 2026-12-04 from
   his words above, and being built. Six frames, Cyberspace first and fixed; the rest the visitor's saved doors in
   wall order, blank ("Save a door and it goes here") until saved. Home is the Room in every menu, and "Back to your
   room" goes. A visitor who had set a world of their own as home keeps it, as their second frame, filled for them.

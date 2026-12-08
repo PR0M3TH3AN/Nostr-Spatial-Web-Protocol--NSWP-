@@ -10,7 +10,9 @@
 - **Who:** the NSWP builder (the kit's hall of doors, `createDoorHall` and
   `followHall`, so every world with a hall has it); BitPortal
   (Cyberspace's scene and its neon look).
-- **State:** briefed 2026-12-03. A design with a short film or pictures
+- **State (2026-12-08):** live: a hall's doors draw in, settle, fade and leave by the kit's hall (NSWP 1228 and 1229,
+  kit 0.135.0), with their soft pictures under the water, in Cyberspace (BitPortal 390, 2026-12-05).
+  Earlier state: briefed 2026-12-03. A design with a short film or pictures
   for the owner first.
   Planned 2026-12-04, agreed with the orchestrator: [doors-come-to-be-seen](../plans/doors-come-to-be-seen.md) §9, PR 3 (arriving) and PR 4 (leaving, the fades).
 

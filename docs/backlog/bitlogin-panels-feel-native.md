@@ -7,7 +7,10 @@
 - **Who:** the BitLogin session measures and reports first; then BitLogin
   (its pages) and BitPortal (how the shell holds the panel). Briefed
   2026-11-23 for the measurement only.
-- **State:** measured 2026-11-23; fixes 1 to 3 and the `show` message being built on BitLogin's beta; the shell's half (fix 4) follows. Nothing live.
+- **State (2026-12-08):** live: fixes 1 to 3 and the `show` message on bitlogin.network (BitLogin 51 and 52, merged to
+  its main 2026-11-23), and the shell keeping the panel between openings, fix 4 (BitPortal 197 and 198, 2026-11-23).
+  No numbers taken on the live site are written here, and the owner has not said he tried it.
+  Earlier state: measured 2026-11-23; fixes 1 to 3 and the `show` message being built on BitLogin's beta; the shell's half (fix 4) follows. Nothing live.
 
 ## Why it matters now
 

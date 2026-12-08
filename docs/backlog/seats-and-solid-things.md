@@ -8,7 +8,11 @@
 - **Who:** the playground first (its world format, its walker); then the
   kit's pieces (`addBench`, `addLamp`, `addPlant` and the rest) by names
   given.
-- **State:** the playground's half built the same day (its D114, free):
+- **State (2026-12-08):** live in the kit: seats and footprints as data, and one solid list walking refuses (NSWP
+  1214, kit 0.134.0); sitting (NSWP 1237, kit 0.136.0); every bench of ours a kit seat (NSWP 1257, kit 0.137.0); a
+  bench in one line (NSWP 1268, kit 0.139.0); in the template as `ctx.solid`, `ctx.seat` and `ctx.bench` (template
+  224, 234).
+  Earlier state: the playground's half built the same day (its D114, free):
   any thing may declare `solid`, `footprint`, `facing` and `seat`;
   bodies walk round what is solid; "sit on the bench" walks to the seat's
   front from wherever the body is, turns, and sits, legs bent to the seat

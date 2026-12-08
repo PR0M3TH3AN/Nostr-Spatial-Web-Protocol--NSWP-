@@ -6,7 +6,9 @@
   dart gun?" ("bad" read as "bag".)
 - **Who:** BitPortal (the room's Bag tab); the orchestrator (the owner's
   list).
-- **State:** briefed to BitPortal.
+- **State (2026-12-08):** live (BitPortal 311, merged to its main
+  2026-12-03): only the dart blaster is offered in the Bag.
+  Earlier state: briefed to BitPortal.
 
 ## Where the other five were offered
 

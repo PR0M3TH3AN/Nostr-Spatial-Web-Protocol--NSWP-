@@ -43,7 +43,12 @@
   in the Agent Playground); the 3D artist later (instruments, outfits); the worlds session (a venue in a world of
   ours: the Fair's bandstand); the NSWP builder where the kit must carry sound placed per performer or keep a room
   in time.
-- **State:** asked 2026-12-04; a plan first (`docs/plans/live-music.md` in `nswp-agents`), then the Doxology. It is
+- **State (2026-12-08):** live in part. Live: the plan (nswp-agents 34, 37, 43, 49); a choir of Docents singing the
+  Doxology on the playground (nswp-agents 41, 2026-12-04) and in the Cathedral (NSWP 1239, kit 0.136.0); the music in
+  the kit (NSWP-18, kits 0.131.0 to 0.139.0). Merged, not live: the organist (NSWP 1292), an orchestra laid out and
+  seated (1294), strings and an oboe that look played (1295). Merged: the Cathedral's choir a riser up (1303); its
+  organ waits on the kit's level and fetch-order fixes.
+  Earlier state: asked 2026-12-04; a plan first (`docs/plans/live-music.md` in `nswp-agents`), then the Doxology. It is
   the agents session's focus by his word, ahead of its other queued work once the playground has kit 0.127.0.
 
 ## What he wants

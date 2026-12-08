@@ -8,7 +8,11 @@
   are not listed."
 - **Who:** the NSWP builder (the bar); BitPortal's session first, then
   the builder (the Bag).
-- **State:** the bar is built (2026-11-24): in the kit, for every world
+- **State (2026-12-08):** live: on a phone a world that asks for quiet keeps
+  its bar (NSWP 539, kit 0.90.0), and since kit 0.102.0 the same console in
+  every world (NSWP 711). The Bag's part, the relay mends, is live in kit
+  0.90.0 (`relays-chosen-well`).
+  Earlier state: the bar is built (2026-11-24): in the kit, for every world
   that asks for quiet, where the visit started by touch the quiet form
   keeps the bar. `trials/arcade-bar.mjs` holds it, at a phone's size with
   real taps, and at a desk where nothing changed. The Bag's part is the

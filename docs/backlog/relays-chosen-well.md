@@ -14,7 +14,10 @@
 - **Who:** the NSWP builder (the kit's relay code, which BitPortal and
   every world already carry); then BitLogin, BitUnlock and BitGate, each
   saying what it does with relays today.
-- **State:** the first of two pull requests is built (2026-11-24): the
+- **State (2026-12-08):** live: both pull requests in kit 0.90.0 (NSWP 531, `askOwn`; NSWP 546, every reader and
+  sender of a visitor's own notes on the relay book's rules). Not recorded as done: the written design for one relay
+  code in every project.
+  Earlier state: the first of two pull requests is built (2026-11-24): the
   helper `askOwn`, the Bag, `sendWell`'s least count and its usual relay,
   `RELAY_PICK.listed`, `closed`, and the relay list. The second moves the
   other readers and senders onto it. The four small mends (with two more

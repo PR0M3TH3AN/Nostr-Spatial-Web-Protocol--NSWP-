@@ -10,7 +10,10 @@
   the mark the others take); BitPortal (its pages' icons and its own
   menu's button, from the kit's); BitBrowser (its app's icon, when the
   app is next built).
-- **State:** built, in two pull requests for kit 0.91.0: the menu's
+- **State (2026-12-08):** live since kit 0.91.0 (NSWP 549, the menu's
+  button; NSWP 551, the mark's pictures and each site's page icon), and
+  BitPortal's icon (BitPortal 241). No web app manifest: the owner's to say.
+  Earlier state: built, in two pull requests for kit 0.91.0: the menu's
   button (the mark, no words, the hover hint, the headset's button,
   `markSvg`), then the kit's pictures of it (`packages/sdk/assets/mark/`,
   `scripts/make-mark.mjs`) and each reference site's page icon. No web

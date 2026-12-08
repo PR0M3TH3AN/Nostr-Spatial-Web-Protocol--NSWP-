@@ -5,7 +5,10 @@
   intense its smooth locomotion. (i like smooth loco in VR)"
 - **Who:** BitPortal (to check its room shows it and say what the owner
   will see); the kit has it.
-- **State:** building. Step 1 merged (BitPortal pull request 169, b1dbc81: intense now goes through a door from BitPortal's room). Step 2, checked: the kit's own way out was already right (a world reads how the visitor moves before ending the session; the Gallery told the Airlock `moving=intense` in the made-up headset), and `keptSettings` was not a fault (`intense` is the desk's, `turn` the notch). Step 3 written in the kit: the `headset` setting, the two one-time questions, "How you move", touch never intense. Next: BitPortal keeps `headset` in its settings note, and its room asks. Not live.
+- **State (2026-12-08):** live in part: step 1 (BitPortal 169, merged to its main 2026-11-22), step 3 in kit 0.76.0
+  (the `headset` setting and the two one-time questions) and a fade for the kit's jumps in kit 0.83.0. Not recorded as
+  done: BitPortal keeping `headset` in its settings note, and the owner's own walk on the Quest (Done looks like).
+  Earlier state: building. Step 1 merged (BitPortal pull request 169, b1dbc81: intense now goes through a door from BitPortal's room). Step 2, checked: the kit's own way out was already right (a world reads how the visitor moves before ending the session; the Gallery told the Airlock `moving=intense` in the made-up headset), and `keptSettings` was not a fault (`intense` is the desk's, `turn` the notch). Step 3 written in the kit: the `headset` setting, the two one-time questions, "How you move", touch never intense. Next: BitPortal keeps `headset` in its settings note, and its room asks. Not live.
 
 ## What is already built
 

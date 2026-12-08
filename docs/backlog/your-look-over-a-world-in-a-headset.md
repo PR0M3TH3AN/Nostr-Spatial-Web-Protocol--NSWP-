@@ -3,7 +3,10 @@
 - **Asked:** the owner's standing want (`vr-is-the-point`, `stay-in-the-3d-world`): every function in VR, without
   leaving the 3D world. Changing your look is one. Written down 2026-12-03 from BitPortal's slice 8 report.
 - **Who:** the NSWP builder (the kit, the template); BitPortal; BitLogin for way 2.
-- **State:** asked. Way 1's kit half is merged (NSWP 962, "Your look"'s preview travels as the card's picture, 5 a
+- **State (2026-12-08):** live in part: way 1's kit half since kit 0.117.0 (NSWP 962), its two mends since kit
+  0.118.0, and BitPortal's shell on it (BitPortal 330, 2026-12-03). Way 2 is `a-look-signed-once`: BitLogin's side
+  live, the kit's not built.
+  Earlier state: asked. Way 1's kit half is merged (NSWP 962, "Your look"'s preview travels as the card's picture, 5 a
   second while the tab shows).
 
 ## Today (BitPortal 328, 2026-12-03)

@@ -8,7 +8,10 @@
 - **Who:** BitPortal (Cyberspace's halls, the door page); BitFeed if the
   ranking's own lists stage lets it through; BitGate if the list is read
   wrongly.
-- **State:** **live since kit 0.121.0** (2026-12-04, BitPortal 336), and looked at live (the last section). Two
+- **State (2026-12-08):** live since kit 0.121.0 (2026-12-04, BitPortal 336), looked at live (the last section), and
+  both follow-ups are live too (BitPortal 338, merged 2026-12-04): a list with a copy dated ahead holds, and the door
+  page asks the relays for fresh lists every time.
+  Earlier state: **live since kit 0.121.0** (2026-12-04, BitPortal 336), and looked at live (the last section). Two
   follow-ups are with BitPortal: a list with a copy dated ahead holds, as BitFeed's rule has it; and the door page
   waits a moment for fresh lists even where a kept copy reads, with a slow refresh during a visit.
 

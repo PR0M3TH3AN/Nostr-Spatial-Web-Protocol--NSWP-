@@ -17,7 +17,14 @@
   two controllers of the Quest's kind drawn as pale see-through shells with
   fine lines over them, each held by a solid, soft blue hand that fades out
   at the wrist, thumbs on the sticks, a finger on each trigger.
-- **State:** the first part is built and merged (NSWP PR 485, 2026-11-24,
+- **State (2026-12-08):** live in part: the first part since kit 0.88.0
+  (NSWP 485, the kit and the Godot add-on); the artist's hands and
+  controllers as the kit's own for a Quest since kit 0.93.0 (NSWP 587), in
+  BitPortal's room (BitPortal 254) and the template (template 143); the
+  hands round the handle as the owner posed them since kit 0.132.0 (NSWP
+  1199). Not seen by the owner in a headset (his Quest check 9). The third
+  part, a world's own look for the hands, is not recorded as built.
+  Earlier state: the first part is built and merged (NSWP PR 485, 2026-11-24,
   the kit and the Godot add-on; not live, and not yet seen in a headset).
   The second and third are asked and set out below; nothing of them is
   built, fetched or briefed. Asked whether the new look should be built

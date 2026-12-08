@@ -10,4 +10,6 @@
   links: Search, the Feed, the Saved hall), "Enter Cyberspace" first, a real picture or short loop of the halls as they
   are; and every line that no longer matches what a visitor finds (arriving in the room seen, the Room as home, what is
   now live) brought up to date.
-- **State:** asked; with BitPortal.
+- **State (2026-12-08):** live (BitPortal 394, merged to its main 2026-12-05; the picture and the loop of the halls,
+  BitPortal 396, 2026-12-07).
+  Earlier state: asked; with BitPortal.

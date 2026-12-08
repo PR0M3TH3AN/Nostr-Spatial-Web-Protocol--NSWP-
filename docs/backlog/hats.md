@@ -7,7 +7,10 @@
   of."
 - **Who:** the 3D artist first (a set to look at); then NSWP-05 and the
   kit by names given; BitPortal's "Your look".
-- **State:** the six accessories and the twelve hats are **built** by the
+- **State (2026-12-08):** live: the twelve hats signed and published with the official key (2026-12-03, NSWP 957),
+  worn by the kit (the Bag's Wear, NSWP 715; "Your look"'s Hat row, NSWP 944 and 945), and offered in BitPortal's
+  "Your look" (BitPortal 328, 2026-12-03).
+  Earlier state: the six accessories and the twelve hats are **built** by the
   artist (bitportal-art 552b432). The twelve are our own items, ready to
   sign (`sites/items/hats.json`). The kit wears them (the Bag's Wear, the
   room word `wear:`), and "Your look" has a Hat row for the hats in a

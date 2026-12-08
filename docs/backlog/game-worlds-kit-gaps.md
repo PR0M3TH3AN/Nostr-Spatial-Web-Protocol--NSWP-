@@ -10,7 +10,12 @@
   COMBATRIG "BitPortal world & VR" session for COMBATRIG itself (bitp-1, a
   verified door, 12-01; bitp-2, arrival through doors, 12-08; bitp-3, a VR
   cockpit prototype, 12-15).
-- **State:** asked (the orchestrator answered COMBATRIG's questions; the
+- **State (2026-12-08):** building: briefed 2026-12-01 as a plan first (`docs/plans/games-with-items.md`, below) and
+  taken piece by piece since. Live among them: a world's acoustics (NSWP 1150) and other people's footsteps (NSWP
+  1156), kit 0.129.0; seats and solid things (NSWP 1214, kit 0.134.0; sitting, NSWP 1237, kit 0.136.0); a headset's
+  trigger on a thing a world named (NSWP 1224, kit 0.135.0); a door's light in every engine (NSWP 1275, kit 0.139.0).
+  What is still open is said in each section below.
+  Earlier state: asked (the orchestrator answered COMBATRIG's questions; the
   gaps below are not briefed)
 
 ## The orchestrator's answers

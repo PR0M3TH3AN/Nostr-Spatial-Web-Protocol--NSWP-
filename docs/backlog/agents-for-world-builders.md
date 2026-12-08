@@ -4,7 +4,11 @@
   "gameplay with agents", and: "ok lets document each gap in the back log".
 - **Who:** a written design first (the agents' session and the
   orchestrator, then the NSWP builder). Then the kit, by names given.
-- **State:** asked. The largest gap between what the owner listed and what
+- **State (2026-12-08):** briefed: a design that answers part of it is
+  written (nswp-agents PR 38, `docs/plans/runtime-module.md`, merged
+  2026-12-04, docs only): the agents' runtime as one MIT module a world
+  carries, vendored into the template. Nothing of it is built.
+  Earlier state: asked. The largest gap between what the owner listed and what
   a builder can do today.
 
 ## The gap

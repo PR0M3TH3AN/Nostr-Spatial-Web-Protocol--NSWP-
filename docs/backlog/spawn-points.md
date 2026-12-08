@@ -4,7 +4,10 @@
   in each world with a minimum number set so that the game can always
   find a clear area to spawn if someone else is there."
 - **Who:** not briefed. The kit (and the template and other engines).
-- **State:** merged 2026-11-22: the kit's half in kit 0.81.0 (NSWP 316, 318), the template (129) and BitPortal's room (194); not live. Not tried in a headset, on a phone, or with two visitors in Godot. A fade for the step aside comes with the casual fade (`docs/plans/seated-mode.md`).
+- **State (2026-12-08):** live: the kit's half since kit 0.81.0 (NSWP 316, 318), the template (template 129) and
+  BitPortal's room (BitPortal 194, merged 2026-11-22). Not tried in a headset, on a phone, or with two visitors in
+  Godot.
+  Earlier state: merged 2026-11-22: the kit's half in kit 0.81.0 (NSWP 316, 318), the template (129) and BitPortal's room (194); not live. Not tried in a headset, on a phone, or with two visitors in Godot. A fade for the step aside comes with the casual fade (`docs/plans/seated-mode.md`).
 
 ## What exists today
 

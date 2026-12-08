@@ -5,7 +5,9 @@
   use this feature"".
 - **Who:** the NSWP builder (one piece the kit uses in every tab that says
   it); BitPortal (its own pages and rows).
-- **State:** built in the kit, 2026-11-25 (`signInHere`); not merged. BitPortal's own lines are its own.
+- **State (2026-12-08):** live since kit 0.92.0 (NSWP 567, `signInHere`), and in BitPortal's own pages (BitPortal 245,
+  2026-11-25).
+  Earlier state: built in the kit, 2026-11-25 (`signInHere`); not merged. BitPortal's own lines are its own.
 
 ## Today
 

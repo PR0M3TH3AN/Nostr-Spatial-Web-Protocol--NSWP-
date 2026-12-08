@@ -15,7 +15,10 @@
 - **Who:** the worlds session (the hall: a new world under `sites/`); the agents session (the choir and orchestra,
   `live-music-choir-and-orchestra`, and the stage's format); the NSWP builder (what the kit lacks: a world's
   acoustics on every sound, and whatever a mirror floor and glass need); the 3D artist later.
-- **State:** asked 2026-12-04. It is the worlds session's first build, ahead of The Fair
+- **State (2026-12-08):** live at cathedral.bitblocks.network since kit 0.131.0 (NSWP 1194, on the owner's "Yes, go
+  live"), with its door in BitPortal's starter set (BitPortal 380); its choir sings the Doxology since kit 0.136.0
+  (NSWP 1239). Merged: the choir a riser up (NSWP 1303); the organ out again until the kit fixes its level.
+  Earlier state: asked 2026-12-04. It is the worlds session's first build, ahead of The Fair
   (`docs/plans/worlds-studio.md`). A design page first (`docs/plans/worlds-cathedral.md`), then a graybox to stand
   in on this machine. Not built. Its name, address and host project are the owner's word when there is something to
   stand in.

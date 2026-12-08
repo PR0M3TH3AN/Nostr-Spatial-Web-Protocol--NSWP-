@@ -12,7 +12,10 @@
   that are written down today); the NSWP builder for
   `guides-for-items-and-games`, which the item and game skills wait for;
   the owner for anything signed or made public.
-- **State:** building, the first cut only. Asked whether to start it now,
+- **State (2026-12-08):** live on Tessera: `bitportal-kit@0.116.0` published 2026-12-03 by the official key (NSWP 966,
+  below), and each kit release since is cut with it (`kit-plugin-cut-with-each-release`; the folder is at 0.139.0).
+  Not tried by an agent with only the plugin (`kit-plugin-fresh-agent-trial`).
+  Earlier state: building, the first cut only. Asked whether to start it now,
   "writing only, kept as a private Tessera draft until you say publish",
   the owner, 2026-12-01: "Yes go with your recommended". Saving the draft
   to Tessera is signed with a key, so it waits for the owner to say which

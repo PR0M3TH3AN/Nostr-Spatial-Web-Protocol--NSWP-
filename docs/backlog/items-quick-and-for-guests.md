@@ -13,7 +13,11 @@
   traveling across worlds seamlessly. Same for items in hand".
 - **Who:** the kit (the Bag, items, what is carried through a door) and
   BitPortal (the room, the shell's menu, every world's settings).
-- **State:** live faults, briefed the same day, ahead of new work.
+- **State (2026-12-08):** live: one press takes, bags and holds (NSWP 703, 704, 706, kit 0.101.0); held through a door
+  and kept on the bar (NSWP 708, 710, kit 0.102.0); a world adding what it offers to the bag (NSWP 874, kit 0.113.0,
+  with BitLogin's `bagAdd`); a guest's first bag started where a relay is slow or refuses (NSWP 1253, kit 0.137.0).
+  Last written as not yet: The Foundry's engine adding by `bagAdd`.
+  Earlier state: live faults, briefed the same day, ahead of new work.
 
 ## What his pictures show (a guest in BitPortal's room)
 

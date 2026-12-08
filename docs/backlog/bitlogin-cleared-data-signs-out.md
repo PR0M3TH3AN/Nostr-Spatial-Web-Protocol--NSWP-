@@ -3,7 +3,9 @@
 - **Asked:** 2026-12-03, by the owner, after the wallet-door fault was traced: "Yes, sign it out for bitlogin clear
   data", and of sats just received: "Yes, save them first".
 - **Who:** the BitLogin session (all of it: BitLogin PR 83).
-- **State:** built 2026-12-04, its gate and the hosted checks passed. It keeps a saving-only copy of the key for one
+- **State (2026-12-08):** live on bitlogin.network since 2026-12-04 (BitLogin 83, merged to its main). A follow-up for
+  a slow store (BitLogin 113) is on beta and not live.
+  Earlier state: built 2026-12-04, its gate and the hosted checks passed. It keeps a saving-only copy of the key for one
   hour in the signed-out tab, so an invoice paid just after the clear is still kept. Asked whether to go live with
   that hour as built, the owner answered on 2026-12-04: "Yes for your recommendations" (the orchestrator's being
   yes). Going live is the merge to BitLogin's main, which deploys bitlogin.network: the orchestrator's, pinned to
