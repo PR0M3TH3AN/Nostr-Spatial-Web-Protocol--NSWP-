@@ -16,7 +16,7 @@
  * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent } from "@nswp/core";
+import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent, type QueryResult } from "@nswp/core";
 import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { fetchAtByHash, fetchByHashSaying, onFileHostsChange, type FileFault } from "./file-hosts.js";
@@ -194,6 +194,13 @@ export const ITEM_ASK_AGAIN = { ms: 5000, times: 2, hold: NO_ANSWER_HOLD } as co
 
 /** How long after a file failed to come it may be asked for again: a bad moment on the network isn't for the rest of the visit. */
 const AGAIN_MS = 4000;
+/**
+ * At most this many items are asked for in one REQ, each its own filter (NIP-01): a relay that limits a REQ's filters
+ * meets no more than it can take.
+ */
+export const ITEM_ASK_TOGETHER = 8;
+/** Items asked for within this long of the first wait for one another, to be asked together: about one frame. */
+export const ITEM_ASK_WAIT_MS = 16;
 /** At most how long a model waits for the device's keep, where files are kept, before it is fetched anyway. */
 export const KEPT_FILE_GRACE_MS = 1500;
 
@@ -228,6 +235,43 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   };
   const described = new Map<string, Promise<Item | null>>();
   const settled = new Map<string, Item | null>();
+  const usual = opts.relays ?? DEFAULT_RELAYS;
+  // Items asked for in the same turn go to the relays together, one filter each in one REQ (`ITEM_ASK_TOGETHER` at
+  // most), so a hall of doors asks once, not once a door (Cyberspace: 78 REQs for items, one item each). Each item
+  // hears only its own notes, as they come, and gets the relays' answer as it did when asked alone.
+  type ItemAsk = { maker: string; d: string; heard: (e: NostrEvent) => void; ok: (r: QueryResult) => void; no: (e: unknown) => void };
+  const isFor = (a: ItemAsk, e: NostrEvent) => e.kind === ITEM_KIND && e.pubkey === a.maker && e.tags.some((t) => t[0] === "d" && t[1] === a.d);
+  let asks: ItemAsk[] = [];
+  const askTogether = () => {
+    const all = asks;
+    asks = [];
+    for (let i = 0; i < all.length; i += ITEM_ASK_TOGETHER) {
+      const group = all.slice(i, i + ITEM_ASK_TOGETHER);
+      const filters = group.map((a) => ({ kinds: [ITEM_KIND], authors: [a.maker], "#d": [a.d], limit: 4 }));
+      askWell(filters.length === 1 ? filters[0]! : filters, {
+        own: [],
+        usual,
+        query,
+        timeoutMs: 4000,
+        now,
+        onEvent: (e) => {
+          for (const a of group) if (isFor(a, e)) a.heard(e);
+        },
+      }).then(
+        (got) => {
+          for (const a of group) a.ok({ events: got.events.filter((e) => isFor(a, e)), relays: got.relays });
+        },
+        (err) => {
+          for (const a of group) a.no(err);
+        },
+      );
+    }
+  };
+  const askItem = (maker: string, d: string, heard: (e: NostrEvent) => void): Promise<QueryResult> =>
+    new Promise((ok, no) => {
+      asks.push({ maker, d, heard, ok, no });
+      if (asks.length === 1) setTimeout(askTogether, ITEM_ASK_WAIT_MS);
+    });
   const keep = opts.keep === undefined ? pageItemKeep() : opts.keep;
   /** The unsigned items tried here, by coordinate: only on a host of the kit's own local serving. */
   const host = opts.host ?? (() => (typeof location === "undefined" ? "" : location.hostname));
@@ -380,7 +424,6 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       let found = described.get(coordinate);
       if (!found) {
         const [, maker, ...rest] = coordinate.split(":");
-        const usual = opts.relays ?? DEFAULT_RELAYS;
         found = (async (): Promise<Item | null> => {
           // What this device kept and the relays are asked at once, side by side: whichever has a valid note first
           // shows the item, and a newer note from either replaces it. Reading the device never holds up asking.
@@ -400,7 +443,7 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
             : Promise.resolve(false);
           const asking = Promise.all([
             // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
-            askWell({ kinds: [ITEM_KIND], authors: [maker!], "#d": [rest.join(":")], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now, onEvent: (e) => heard(e) }),
+            askItem(maker!, rest.join(":"), (e) => heard(e)),
             // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
             kept.then((was) => (was ? askWell({ kinds: [5], authors: [maker!], "#a": [coordinate], limit: 4 }, { own: [], usual, query, timeoutMs: 4000, now }).catch(() => null) : null)),
           ])

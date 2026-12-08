@@ -11,6 +11,14 @@
 import { createNoAnswer } from "./no-answer.js";
 import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
 
+/**
+ * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
+ * as well: it is handed several only by a caller that asks with several (the item store, `ITEM_ASK_TOGETHER`).
+ */
+interface Querying {
+  query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: { onEvent?: (event: NostrEvent) => void }): Promise<QueryResult>;
+}
+
 const KEY = "nswp:relays";
 let notes: RelayNotes | null = null;
 const read = (): RelayNotes => {
@@ -77,7 +85,7 @@ export interface SentWell {
  *   took it in all, for the caller to say so where it is fewer, and to send it again.
  * - Relays found closed to writing take no place.
  */
-export async function sendWell(event: NostrEvent, o: { own: string[]; usual: string[]; publish?: typeof publishEvent; query?: typeof queryRelays; now?: () => number }): Promise<SentWell> {
+export async function sendWell(event: NostrEvent, o: { own: string[]; usual: string[]; publish?: typeof publishEvent; now?: () => number } & Querying): Promise<SentWell> {
   const publish = o.publish ?? publishEvent;
   const now = o.now ?? (() => Date.now());
   const wrapped = event.kind === WRAP_KIND;
@@ -112,7 +120,7 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
 }
 
 /** Ask the relays that are working, and remember how each answered. */
-export async function askWell(filter: Filter, o: { own: string[]; usual: string[]; query?: typeof queryRelays; timeoutMs?: number; now?: () => number; onEvent?: (event: NostrEvent) => void }): Promise<QueryResult> {
+export async function askWell(filter: Filter | Filter[], o: { own: string[]; usual: string[]; timeoutMs?: number; now?: () => number; onEvent?: (event: NostrEvent) => void } & Querying): Promise<QueryResult> {
   const now = o.now ?? (() => Date.now());
   const asked = relaysWell(o, now()).relays;
   // Where none of them answers, a few that monitors have found working are asked (NIP-66).
@@ -501,7 +509,7 @@ const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
  */
-export async function queryBacked(relays: string[], filter: Filter, timeoutMs = 4000, o: { query?: typeof queryRelays; now?: () => number; onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
+export async function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { now?: () => number; onEvent?: (event: NostrEvent) => void } & Querying = {}): Promise<QueryResult> {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
   const each = o.onEvent ? { onEvent: o.onEvent } : {};
