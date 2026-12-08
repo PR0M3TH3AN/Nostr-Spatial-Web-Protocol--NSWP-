@@ -8,7 +8,8 @@
 //   - during the rest, the next changed three times (asks for two other works, then the Doxology again): never more
 //     than three choirs held, and the choirs let go take no part after;
 //   - at the first work's end, after the hall's rest, the Doxology begins on time, every singer with its own part at
-//     once (fetched again in the rest), the first work's choir let go, and still one choir in the scene.
+//     once (fetched again in the rest), the first work's choir let go, and still one choir in the scene;
+//   - every choir let go can be collected: nothing keeps it, or the parts it decoded, alive.
 //
 // It waits out the first work in real time (3 min 10 s, then the 25 s rest): about four and a half minutes.
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
@@ -113,7 +114,7 @@ try {
   check("3. in the rest, each ask readies its work, and the hall is still resting", rest.steps.every((x) => x.next === x.asked && x.held?.includes(x.asked) && x.work === null), rest.steps);
   check("3. never more than three choirs held through those asks", rest.heldMost <= 3, rest.heldMost);
   const letGoInRest = (afterRest.letGo ?? []).filter((g) => g.work !== FIRST);
-  check("3. the choirs let go took no part after (each holds what it held when let go)", letGoInRest.length >= 2 && letGoInRest.every((g) => g.readyNow === g.ready), afterRest.letGo);
+  check("3. the choirs let go took no part after (each holds what it held when let go)", letGoInRest.length >= 2 && letGoInRest.every((g) => g.readyNow === null || g.readyNow === g.ready), afterRest.letGo);
   const begun = await until(async () => { const c = await look(); return c.singing && c.work === ASKED ? c : null; }, 60000, 50);
   const c3 = begun ?? (await look());
   const restS = ended && begun ? Math.round((begun.startedWall - ended.wall) / 100) / 10 : null;
@@ -133,6 +134,18 @@ try {
   const three = await until(async () => { const c = await look(); return !c.held?.includes(FIRST) ? c : null; }, 10000, 200);
   check(`3. ${FIRST} let go: held is ${ASKED} and its next`, !!three && three.held.length === 2 && three.held.includes(ASKED), (three ?? c3).held);
   check("3. one choir in the scene, as many singers as before", c3.inScene === 1 && c3.skinnedInScene === c1.skinnedInScene, { inScene: c3.inScene, skinned: c3.skinnedInScene, before: c1.skinnedInScene });
+  // 4. The choirs let go can be collected: nothing keeps one (and every part it decoded) alive. The garbage collected
+  // through the browser's own tools, again for up to 15 s (a let-go work's fetch may still be running on, unheard).
+  const cdp = await ctx.newCDPSession(page);
+  let gc = null;
+  for (let i = 0; i < 30; i++) {
+    await cdp.send("HeapProfiler.collectGarbage");
+    await page.waitForTimeout(500);
+    gc = await look();
+    if (gc.letGoReachable === 0) break;
+  }
+  results["4. the choirs let go, after the garbage is collected"] = { reachable: gc.letGoReachable, letGo: gc.letGo };
+  check("4. every choir let go is collected (none still reachable)", (gc.letGo?.length ?? 0) >= 3 && gc.letGoReachable === 0, { reachable: gc.letGoReachable, letGo: gc.letGo });
   check("no page errors, and no shader or WebGL line", errors.length === 0, errors);
   await ctx.close();
 } finally {

@@ -167,14 +167,15 @@ export async function openChoir(kit: {
       c.dispose();
       choirs.delete(w);
       letGoOf.get(c)?.();
-      // For the note: how many of its parts it holds once let go, and so whether it takes any after (it must not).
-      const gone = { work: w, ready: c.partsReady, readyNow: () => c.partsReady, refused: 0 };
+      // For the note: how many of its parts it holds once let go, and so whether it takes any after (it must not). Held
+      // weakly: the note must not keep a let-go choir (and every part it decoded) alive.
+      const gone = { work: w, ready: c.partsReady, ref: new WeakRef(c), refused: 0 };
       letGoLog.push(gone);
       if (letGoLog.length > 8) letGoLog.shift();
       letGoRecord.set(c, gone);
     }
   };
-  const letGoLog: { work: string; ready: number; readyNow: () => number; refused: number }[] = [];
+  const letGoLog: { work: string; ready: number; ref: WeakRef<Choir>; refused: number }[] = [];
   const letGoRecord = new WeakMap<Choir, { refused: number }>();
   // A choir let go while its parts are being fetched: the fetching moves on to what is wanted now at once (the kit's
   // fetch of the rest runs on, its parts taken by nothing).
@@ -338,9 +339,10 @@ export async function openChoir(kit: {
         servedOf: { ...served },
         // The works whose singers and parts are held now: the one on the stage, the one picked or playing, and the next.
         held: [...choirs.keys()],
-        // The last few let go: the parts each held once let go, and now (the same: it takes none after), and how many
-        // parts came for it after and were taken by nothing.
-        letGo: letGoLog.map((g) => ({ work: g.work, ready: g.ready, readyNow: g.readyNow(), refused: g.refused })),
+        // The last few let go: the parts each held once let go, and now (the same: it takes none after; null once it has
+        // been collected), how many parts came for it after and were taken by nothing, and how many are still about.
+        letGo: letGoLog.map((g) => ({ work: g.work, ready: g.ready, readyNow: g.ref.deref()?.partsReady ?? null, refused: g.refused })),
+        letGoReachable: letGoLog.filter((g) => g.ref.deref()).length,
         hosting: jukebox.hosting,
         inRoom: !!channel,
         now: b.now?.work ?? null,
