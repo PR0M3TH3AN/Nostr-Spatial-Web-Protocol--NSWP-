@@ -322,8 +322,9 @@ A part may be pinned in pieces as well as whole, so it plays from its opening wh
 cluster ends; the first holds the file's header and its first 10 seconds, and each after it doubles the music so far, to
 the end. `nswp music make` writes them; `nswp music make <work> --pieces` adds them to parts already made, from their
 files as they are. A device reads such a part as one fetch, as it comes, checks each piece against its own hash as it
-completes, and plays the file so far: never a byte before it is checked. Each time more is checked, the part carries on
-from the same sample, switched on the audio clock a moment ahead, so it never jumps and everyone hears the same bar. A
+completes, and plays it as it comes, a window at a time (below): never a byte before it is checked. Each time more is
+checked, its next windows are placed on the audio clock to meet the last at one sample, so it never jumps and everyone
+hears the same bar. A
 piece not as pinned ends the part there, and it is made on the device like any other. A part without pieces, or a
 browser that can't decode a file so far, waits for the whole file, as before; a kit from before pieces reads only the
 whole file's pin. The Doxology on an upright phone at 9 Mbit/s and 150 ms, its parts in pieces: the first whole chord
@@ -341,6 +342,26 @@ device measures each player's part as it comes (ITU-R BS.1770, gated) and plays 
 with the stage's `levels` on top. The parts as served are unchanged. From mid-nave the carols' organ sits 7 LU under
 its twelve singers, where it was 36 under, and the one limiter every sound passes pulls the mix down under 1 dB more
 for it (`trials/cathedral-band-level.mjs`).
+
+A device holds each part as it came: the file's bytes as checked (about 2.4 MB for six minutes), never the part decoded
+whole (72.6 MB for the same six minutes at 48 kHz). It decodes a window at a time, a few seconds before it is due, with
+the browser's own `decodeAudioData` at 48 kHz: the file's header, the last second of the cluster before as pre-roll,
+the cluster, and the first tenth of a second of the next. With that second of pre-roll a window decodes sample for
+sample as the whole file does there, in Chrome, Firefox and WebKit (measured; 0.2 s of pre-roll is not enough). So each
+window is placed on the audio clock from its cluster's first sample to the next cluster's, and meets the next at one
+sample, with nothing blended. The first window starts at the file's own start, where Chrome trims the codec's delay as
+7 ms (above): it is lined up with the second window by the second's pre-roll, so in Chrome every part now plays 24
+samples (0.5 ms) later than a part decoded whole did there, all together, where it was made to be. In a context at
+another rate than 48 kHz each window's source resamples: started 50 ms early and muted until its first sample, so its
+resampler has settled where it meets the window before (started at its first sample, two windows were 0.11 apart there
+in Chrome and WebKit at 44.1 kHz). Each window is let go once played, so a part holds two or three windows decoded,
+whatever the work's length. A player's loudness is measured the same way, window by window as its pieces come. A part
+made on the device is held as Opus in the same WebM where the browser can encode Opus (WebCodecs), else as 16-bit
+samples at 48 kHz (96 kB a second: 36 MB for six minutes), and played the same way. The Cathedral, its four works'
+choirs made on arrival, held MEMORY_BEFORE of the renderer's memory, and holds MEMORY_AFTER
+(`trials/perf.mjs`). Every served part of the Cathedral's works played window by window, against the same part decoded
+whole, through every join, from the start and joined mid-work, in Chrome, Firefox and WebKit at 48 and 44.1 kHz:
+JOIN_RESULT (`trials/choir-window-joins.mjs`).
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
@@ -371,9 +392,12 @@ In the kit, a piece at a time:
    Our sites' build serves it, and each work named, where a world.json names music (`scripts/music-site.mjs`). Its
    trial, `trials/music-make.mjs`, makes a work's parts end to end from a built site's `music/kit/`, under its rules;
 10. parts a world serves made: `nswp music make <work>` (Opus in WebM, pinned in `parts.json`, `@nswp/core`'s
-   `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`). Its
+   `parseMadeParts` and `nextPart`), fetched first by `makeSingerParts` (`fetchServedParts`, `Choir.distanceTo`).
+   Each held as it came and played a window at a time (`music-windows.ts`: `WebmPart`, `SamplesPart`, `PartPlayer`;
+   core's `madePartIndex` and `madePartWindow`), handed to the choir itself (`makeSingerParts(from, choir)`, its
+   `usePart`); `choir.forget()` lets every part go. Its trial, `trials/choir-window-joins.mjs`. Its
    trial, `trials/music-served.mjs`, times the first whole chord served and made, on a desk and on a phone. Every
-   part, instruments then singers, in one call: `makeParts({ ...from, instruments: choir.players }, onPart)`, its
+   part, instruments then singers, in one call: `makeParts({ ...from, instruments: choir.players }, choir)`, its
    progress counting the players apart (`players: { made, total }`); `makeSingerParts` is as it was. Its players
    seated (`InstrumentDecl.seat`, `instrumentSeat`, the kit's `addBench(b, soft, { back: false })`, drawn in the
    choir's `furniture`). Its trial, `trials/organ.mjs`, a made-up carol-shaped work with an organ, on a stage laid
