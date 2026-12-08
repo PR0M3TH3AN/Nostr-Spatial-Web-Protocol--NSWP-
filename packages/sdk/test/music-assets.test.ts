@@ -29,6 +29,21 @@ describe("the archive's engine in the kit", () => {
     }
   });
 
+  it("carries every engine its engines.json names, the bytes it pins (a work that names one is made, never a 404)", () => {
+    // Messiah No. 4 (`chimera`, the default) and No. 7 (`chimera-score-pitch-v1`) stopped at a 404 while only
+    // chimera-latest was carried.
+    const engines = JSON.parse(readFileSync(join(dir, "engine", "engines.json"), "utf8")) as Record<string, { wasm?: string; js?: string; sha256?: string }>;
+    const named = Object.entries(engines).filter(([, e]) => e.wasm);
+    expect(named.length).toBeGreaterThan(0);
+    for (const [name, e] of named) {
+      const listed = prov.files.find((f) => f.path === `engine/${e.wasm}`);
+      expect(listed, `${name}: engine/${e.wasm} in provenance.json`).toBeDefined();
+      if (e.sha256) expect(listed!.sha256, `${name}: the sha256 engines.json pins`).toBe(e.sha256);
+    }
+    // Each Chimera engine with Chimera's licence line, as the first came in.
+    for (const f of prov.files.filter((f) => /^engine\/.*chimera.*\.wasm$/.test(f.path))) expect(f.licence, f.path).toBe("MIT, engine/CHIMERA-LICENSE.txt (Copyright (c) 2026 Jameson Hodge)");
+  });
+
   it("carries each licence beside its piece: the render library's in its owner's words, Chimera's, FluidSynth's", () => {
     expect(readFileSync(join(dir, "render", "LICENSE"), "utf8").split("\n").slice(0, 3)).toEqual(["MIT License", "", "Copyright (c) thePR0M3TH3AN"]);
     expect(readFileSync(join(dir, "engine", "CHIMERA-LICENSE.txt"), "utf8")).toMatch(/^MIT License/);
