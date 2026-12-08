@@ -38,6 +38,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
+- **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
+  c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
 - **55. Does the Cathedral hold in your Quest?** (three minutes; live now): it is the heaviest of our worlds, and
   only a real headset can say whether its browser keeps the tab.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
@@ -1110,3 +1112,16 @@ answer sets how far the next Cathedral, with the carols, may go.
 
 - Say: whether the page ever reloaded by itself, went black or closed.
 - Say: whether it stuttered, and when (while the singers' parts were still arriving, or all the time).
+
+## 56. In BitBrowser, Cyberspace's doors keep you in VR (three minutes; live since 2026-12-08, BitPortal c96051e)
+
+You said moving between worlds in BitBrowser still forced flat screen mode. Inside BitBrowser, BitPortal used to show
+Cyberspace inside its own frame, so a door changed only that frame and BitBrowser couldn't carry VR through it. Now
+BitPortal leaves that frame out in BitBrowser: Cyberspace is the whole tab, and a door moves the whole tab, which is
+what BitBrowser carries VR through. Tried here only with a stand-in for BitBrowser, never in a real one.
+
+1. In your Quest, open BitBrowser and go to https://portal.bitblocks.network/, then Enter Cyberspace.
+2. Enter VR, walk into a door (the Feed's is fine) and go on through the Airlock into a world.
+
+- Say: whether you stayed in VR from Cyberspace through the door to the world, or where it dropped you to flat.
+- Say: if anything on the way looked different from before (the sign-in panel, the menu).
