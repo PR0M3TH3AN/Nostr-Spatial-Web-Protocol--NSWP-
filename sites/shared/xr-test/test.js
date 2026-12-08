@@ -332,11 +332,17 @@
       say(`ANSWER step ${STEP}: after the trigger at the door, "${text}"`);
       void stepDone("answered");
     };
-    show(`Step ${STEP} of ${LAST}: one question`, ["When you pulled the trigger at the door, what happened?"], [
-      ["I stayed in VR, and the next room appeared by itself", answer("I stayed in VR, and the next room appeared by itself")],
-      ["I was put back on a flat page", answer("I was put back on a flat page")],
-      ["Something else: black, stuck, or an error", answer("Something else: black, stuck, or an error")],
-    ]);
+    const stayed = ["I stayed in VR, and the next room appeared by itself", answer("I stayed in VR, and the next room appeared by itself")];
+    const flat = ["I was put back on a flat page", answer("I was put back on a flat page")];
+    const other = ["Something else: black, stuck, or an error", answer("Something else: black, stuck, or an error")];
+    // A door that leaves VR by design (no `keep`): landing flat is what it does, so that answer is first and the page
+    // says so. The answers' words are the same either way, so runs compare.
+    const leaves = !!plan && !plan.keep;
+    show(
+      `Step ${STEP} of ${LAST}: one question`,
+      ["When you pulled the trigger at the door, what happened?", ...(leaves ? ["This door leaves VR, as worlds do today."] : [])],
+      leaves ? [flat, stayed, other] : [stayed, flat, other],
+    );
   };
   async function finishInVr() {
     try {
