@@ -13,6 +13,7 @@
   asks BitGate about listings under a platform's terms (BitUnlock 37 and 42, merged 2026-12-03). Selling is still
   shut, so nobody is yet allowed or refused a sale by it.
   Earlier state: briefed
+- **Decided 2026-12-08** (the orchestrator's recommendation, on the owner's word below): the root of the curated lists is the owner's own published key (the official key), signing rarely and only who the curators are, through his own signer, never a file. The curator is a separate key, also kept in a signer. Publishing the lists is still his word when they are built and tried. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 ## What BitGate is
 
@@ -132,7 +133,7 @@ decision is ready to switch after 14 days on the real lists with no
 unexplained disagreement and, for BitUnlock, 20 decisions of each kind.
 Switching is the owner's word, one project and one decision at a time.
 
-Waiting on the owner: the root and curator keys, and publishing the lists.
+Waiting on the owner: publishing the lists. The keys are decided (2026-12-08, above): his own key as the root through his signer, a separate curator key in a signer.
 Meanwhile BitPortal's script may read public relays read-only (the
 orchestrator's answer), and everything else runs on the stand-in relay.
 

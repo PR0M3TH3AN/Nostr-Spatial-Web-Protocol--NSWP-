@@ -18,6 +18,7 @@
   graph), the protocol (a shared map as a Nostr note), BitPortal (the map
   as a place to travel from, and shared maps as a way to find worlds).
 - **State:** asked
+- **Decided 2026-12-08** (the orchestrator's recommendation, on the owner's word below): visiting counts toward your map from the start, not waiting on achievements. A sealed note only your key opens; "Add places I visit to my map" on by default; "Forget this place" and "Clear my map"; sharing sealed to each person you choose, which you can stop. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 Everything below is the orchestrator's reading, to be argued with.
 

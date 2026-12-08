@@ -11,6 +11,7 @@
   side, with one switch for strangers' worlds (BitPortal 360, 374, 382, 2026-12-04).
   Earlier state: decided by the owner 2026-12-04. The fault below is closed live in kit 0.127.0 (2026-12-04). The
   carry itself is designed (below) and being built by BitPortal and the NSWP builder; not live.
+- **Decided 2026-12-08** (the orchestrator's recommendation of 2026-12-04, on the owner's word below): in a headset, inside a stranger's world, with the microphone switched off, turning it on is leave VR, Mic in the portal's menu, back into VR. Only in that one case; anywhere it is already on, or in our own worlds, it stays on with nothing pressed. The one-press alternative would lend the microphone on any press inside a stranger's world, so any click there could open it. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 ## The fault found on the way, closed in kit 0.127.0
 

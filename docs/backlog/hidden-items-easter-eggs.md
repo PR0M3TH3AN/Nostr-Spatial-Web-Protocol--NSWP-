@@ -12,6 +12,7 @@
   [items-given-and-won](items-given-and-won.md), which is not built).
   The owner asked to think about it, not yet to build it.
 - **State:** asked
+- **Decided 2026-12-08** (the orchestrator's recommendation, on the owner's word below): everyone who finds an egg gets the item, and the order of finders is recorded; no sats as prizes to begin with; only the owner makes hunts at first. The owner, 2026-12-08: "go with your recommendations on everything so long as they are the best options for the user and developer experience. Leave any that i still need to physically test or something."
 
 Everything below is the orchestrator's reading, to be argued with. None
 of it is decided.
