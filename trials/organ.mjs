@@ -1,5 +1,6 @@
 // An organ beside the choir (NSWP-18, "Instruments"): a made-up carol-shaped work, the Doxology's four parts as
-// `nswp music add` writes them with an organ part doubling every note they sing, on a stage laid out as the Cathedral's,
+// `nswp music add` writes them with an organ part doubling every note they sing (or the work's own organ part, found by
+// its sound, `church-organ`, whatever the work names it; its other instruments left out), on a stage laid out as the Cathedral's,
 // the organ's console on the audience's left of the orchestra's ground, turned toward the nave. What should hold:
 //   A. Its parts served made (parts.json beside the singers', the organ's marked "instrument"): the kit's one call,
 //      `makeParts`, hands the organ's first, then every singer's, and never asks for the library that would make one.
@@ -74,10 +75,13 @@ try {
   const set = await page.evaluate((o) => window.organ.setUp(o), { performance, console: CONSOLE });
   const library = [...set.asked, ...asked].filter((p) => p.startsWith("/music/kit/"));
   results["A. the order makeParts handed the parts in"] = set.order.join(" ");
-  check("A. the players makeParts is given: the organ", JSON.stringify(set.players) === '["organ"]', set.players);
-  check("A. the organ's part first, then all twelve singers', each once", set.order[0] === "organ" && set.order.length === 13 && new Set(set.order).size === 13 && !set.failed, { order: set.order, failed: set.failed });
+  // The organ found by its sound, whatever the work names its part.
+  results["A. the organ's part"] = set.organ;
+  const n = set.organists.length + set.singers.length;
+  check("A. the players makeParts is given: the organ", JSON.stringify(set.players) === JSON.stringify(set.organists), { players: set.players, organ: set.organists });
+  check("A. the organ's part first, then every singer's, each once", set.organists.every((id, i) => set.order[i] === id) && set.order.length === n && new Set(set.order).size === n && !set.failed, { order: set.order, failed: set.failed });
   check("A. every part served: the library that makes one here never asked for", library.length === 0, library);
-  check("A. its progress counts the organ apart from the singers", set.progress?.players?.made === 1 && set.progress.players.total === 1 && set.progress.made === 12 && set.progress.fromWorld === 12, set.progress);
+  check("A. its progress counts the organ apart from the singers", set.progress?.players?.made === set.organists.length && set.progress.players.total === set.organists.length && set.progress.made === set.singers.length && set.progress.fromWorld === set.singers.length, set.progress);
 
   // B.
   await page.evaluate(() => window.organ.view(-3, 1.5, 7, -5.8, 0.8, 3.3));

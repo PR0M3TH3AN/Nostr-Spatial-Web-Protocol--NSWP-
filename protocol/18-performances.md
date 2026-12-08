@@ -124,6 +124,12 @@ theirs; keys at the audience's left of everyone, turned across the stage and a l
 instruments sit the same way in every work, by what they are and their names, not by where a work lists them. Where a
 stage gives no conductor, its mark is 3.3 m before the clear line in the middle.
 
+Seated, a player's head stands about as high as a standing singer's chin on a first riser, seen from the back of a
+flat nave. A world whose audience sits on the level puts its choir high enough that no front-row face is hidden from
+its furthest seats, and its keys' console clear of the lines from its side seats to the end singers: in the Cathedral
+(0.3 m risers, its back pew 40 m out), the choir's first row on the second riser, and the console 6.5 m from the
+middle, not 5.8.
+
 Every performer a world has on a stage stays on it for every work, waiting quietly when it has nothing in the one
 being performed. Nobody appears or disappears between works.
 
@@ -330,7 +336,9 @@ In the kit, a piece at a time:
    where it sits, and pictures from the nave. Where its players go when a stage doesn't say: `orchestraLayout(stage,
    parts)` and `choirFront(stage)`, its measures in `ORCHESTRA`, seated on the kit's chair or `addStool`
    (`STOOL_HEIGHT`). Its trial, `trials/orchestra.mjs`, lays out Messiah No. 4's band on a stage laid out as the
-   Cathedral's, with pictures from the nave.
+   Cathedral's, with pictures from the nave. How much of the choir's front row is seen past the band from the pews:
+   `trials/front-row.mjs`, each front-row head drawn alone and then with the band before it, from the front, middle
+   and back pews, both sides;
 11. its players playing what they hold: `heldPose(held, body, part, t)` (`music-held.ts`: `stringFor`, `stopAlong`,
    `heldMoment`, `bowThrough`, the holds' measures `HELD_SHAPE` fitted to the kit's Docent), its stand-ins `heldModel`
    and `bowModel` (`music-instruments.ts`, `InstrumentDecl.held`); a seated player's feet on the floor (`setFloor`, the

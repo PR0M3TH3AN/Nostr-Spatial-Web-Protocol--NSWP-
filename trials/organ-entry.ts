@@ -42,28 +42,35 @@ ground.position.set(0, 0.005, 3.025);
 scene.add(ground);
 const camera = new THREE.PerspectiveCamera(70, W / H, 0.05, 300);
 
-/** The console's place, as a world gives it (`StageLayout.players`): passed in by the trial. */
-const layout = (console: { x: number; z: number; facing: number }): StageLayout => ({
+/** The console's place, as a world gives it (`StageLayout.players`, by the organ part's id): passed in by the trial. */
+const layout = (organ: string, console: { x: number; z: number; facing: number }): StageLayout => ({
   parts: { S: { row: 0, from: -4.4, to: -0.88 }, A: { row: 0, from: 0.88, to: 4.4 }, T: { row: 1, from: -3.52, to: -0.44 }, B: { row: 1, from: 0.44, to: 3.52 } },
   rows: [{ back: 0.32, up: 0.3 }, { back: 1.42, up: 0.6 }],
   conductor: { x: 0, z: 6.95 },
   audience: { x: 0, z: 30, depth: 22 },
   acoustics: { reverbSeconds: 5, wet: 0.33, heardTo: 80 },
-  players: { organ: console },
+  players: { [organ]: console },
 });
 
-/** The work with an organ part beside its singers: every note any singer sings, once. */
+/**
+ * The work with an organ part beside its singers: its own, found by its sound (`church-organ`) whatever the work names
+ * it, else a made-up one, `organ`, playing every note any singer sings, once. The work's other instruments are left out:
+ * this is the organ's trial.
+ */
 function withOrgan(perf: Performance): Performance {
+  const singers = perf.parts.filter((p) => p.kind !== "instrument");
+  const own = perf.parts.find((p) => p.kind === "instrument" && p.sound === "church-organ");
+  if (own) return { ...perf, work: { ...perf.work, id: "made-up-carol", title: "A made-up carol" }, parts: [own, ...singers] };
   const seen = new Set<string>();
   const notes: [number, number, number][] = [];
-  for (const p of perf.parts) for (const f of p.performers) for (const n of f.notes) {
+  for (const p of singers) for (const f of p.performers) for (const n of f.notes) {
     const key = `${n[0].toFixed(3)}:${n[2]}`;
     if (seen.has(key)) continue;
     seen.add(key);
     notes.push([n[0], n[1], n[2]]);
   }
   notes.sort((a, b) => a[0] - b[0] || a[2] - b[2]);
-  return { ...perf, work: { ...perf.work, id: "made-up-carol", title: "A made-up carol" }, parts: [{ id: "organ", label: "Organ", kind: "instrument", sound: "church-organ", performers: [{ id: "organ", notes, syllables: [] }] }, ...perf.parts] };
+  return { ...perf, work: { ...perf.work, id: "made-up-carol", title: "A made-up carol" }, parts: [{ id: "organ", label: "Organ", kind: "instrument", sound: "church-organ", performers: [{ id: "organ", notes, syllables: [] }] }, ...singers] };
 }
 
 /** A part made of plain tones (an organ's three ranks for the organ, one for a singer), as its notes say. */
@@ -167,7 +174,7 @@ const dB = (v: number) => Math.round(20 * Math.log10(Math.max(v, 1e-9)) * 10) / 
 declare global {
   interface Window {
     organ: {
-      setUp(o: { performance: Performance; console: { x: number; z: number; facing: number } }): Promise<{ players: string[]; asked: string[]; order: string[]; progress: MakePartsProgress | null; failed: string | null }>;
+      setUp(o: { performance: Performance; console: { x: number; z: number; facing: number } }): Promise<{ organ: string; organists: string[]; singers: string[]; players: string[]; asked: string[]; order: string[]; progress: MakePartsProgress | null; failed: string | null }>;
       play(from: number): void;
       view(x: number, y: number, z: number, lx: number, ly: number, lz: number, fov?: number): void;
       seated(): { sitting: boolean; seat: number | null; hips: number; bodyFloor: number; bench: boolean };
@@ -184,7 +191,8 @@ let stage: StageLayout | null = null;
 window.organ = {
   async setUp({ performance: perf, console }) {
     work = withOrgan(perf);
-    stage = layout(console);
+    const organ = work.parts[0]!;
+    stage = layout(organ.id, console);
     // The world's served parts: parts.json and a WebM for each, as `nswp music make` writes them.
     const base = "/music/made-up-carol/";
     const files = new Map<string, Uint8Array>();
@@ -223,7 +231,7 @@ window.organ = {
       failed = String(e).slice(0, 300);
     }
     requestAnimationFrame(frame);
-    return { players: choir.players, asked, order, progress, failed };
+    return { organ: organ.id, organists: organ.performers.map((f) => f.id), singers: work.parts.slice(1).flatMap((p) => p.performers.map((f) => f.id)), players: choir.players, asked, order, progress, failed };
   },
   play(from) {
     audio ??= new AudioContext();
