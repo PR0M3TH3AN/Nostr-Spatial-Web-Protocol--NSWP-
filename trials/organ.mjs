@@ -3,7 +3,11 @@
 // its sound, `church-organ`, whatever the work names it; its other instruments left out), on a stage laid out as the Cathedral's,
 // the organ's console on the audience's left of the orchestra's ground, turned toward the nave. What should hold:
 //   A. Its parts served made (parts.json beside the singers', the organ's marked "instrument"): the kit's one call,
-//      `makeParts`, hands the organ's first, then every singer's, and never asks for the library that would make one.
+//      `makeParts`, hands every part once and never asks for the library that would make one; the organ's file is
+//      asked for only once each part of the singers' first round (one of every section at once) has been handed on,
+//      so the first chord never waits on it (NSWP 1308). A singer of the second round may be asked for before it: a
+//      fetch freed by a first-round part moves on at once. (Made on the device, a player's part is made before any
+//      singer's; this trial serves every part, so that isn't seen here.)
 //   B. The organist sits, as an orchestra's players do: on a kit bench, its hips on the bench's top.
 //   C. Playing, its hands are at the keys' height and move along them with the notes.
 //   D. From the middle of the nave the organ is heard from where it sits: more in the left ear than the right.
@@ -75,11 +79,19 @@ try {
   const set = await page.evaluate((o) => window.organ.setUp(o), { performance, console: CONSOLE });
   const library = [...set.asked, ...asked].filter((p) => p.startsWith("/music/kit/"));
   results["A. the order makeParts handed the parts in"] = set.order.join(" ");
+  results["A. the parts asked for and handed on, in order"] = set.timeline.join(", ");
   // The organ found by its sound, whatever the work names its part.
   results["A. the organ's part"] = set.organ;
   const n = set.organists.length + set.singers.length;
   check("A. the players makeParts is given: the organ", JSON.stringify(set.players) === JSON.stringify(set.organists), { players: set.players, organ: set.organists });
-  check("A. the organ's part first, then every singer's, each once", set.organists.every((id, i) => set.order[i] === id) && set.order.length === n && new Set(set.order).size === n && !set.failed, { order: set.order, failed: set.failed });
+  // The singers' first round: the first of their files asked for, as many as fetched at once.
+  const firstRound = set.timeline.filter((e) => e.startsWith("ask ") && !set.organists.includes(e.slice(4))).slice(0, set.round).map((e) => e.slice(4));
+  const organAsked = Math.min(...set.organists.map((id) => set.timeline.indexOf(`ask ${id}`)));
+  check(
+    "A. every part handed once; the organ asked for only once each of the singers' first round was handed on",
+    set.order.length === n && new Set(set.order).size === n && !set.failed && firstRound.length === set.round && organAsked >= 0 && firstRound.every((id) => { const got = set.timeline.indexOf(`got ${id}`); return got >= 0 && got < organAsked; }),
+    { firstRound, timeline: set.timeline, failed: set.failed },
+  );
   check("A. every part served: the library that makes one here never asked for", library.length === 0, library);
   check("A. its progress counts the organ apart from the singers", set.progress?.players?.made === set.organists.length && set.progress.players.total === set.organists.length && set.progress.made === set.singers.length && set.progress.fromWorld === set.singers.length, set.progress);
 
@@ -142,5 +154,5 @@ try {
 }
 results.pictures = shots;
 console.log(JSON.stringify(results, null, 2));
-console.log(fail.length ? `organ: ${fail.length} failed: ${fail.join("; ")}` : "organ: its parts served and handed first, the organist seated at its keys, heard from where it sits.");
+console.log(fail.length ? `organ: ${fail.length} failed: ${fail.join("; ")}` : "organ: its parts served, the organ's after the singers' first round, the organist seated at its keys, heard from where it sits.");
 process.exit(fail.length ? 1 : 0);

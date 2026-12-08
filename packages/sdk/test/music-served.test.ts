@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
-import { fetchServedParts } from "../src/music.js";
+import { fetchServedParts, makeParts } from "../src/music.js";
 
 /**
  * The parts a world serves made (NSWP-18, "Parts a world serves made"), fetched by the visitor's device in place of
@@ -138,6 +138,14 @@ describe("a part pinned in pieces, played from its opening while the rest comes"
     for (let i = 1; i < got.length; i++) expect(got[i]!.n).toBeGreaterThan(got[i - 1]!.n);
     expect(got.at(-1)).toEqual({ n: file.length, early: false });
   });
+  it("its openings are in once the first round has handed on an opening, before the whole file", async () => {
+    const { f } = sending(4096);
+    const said: string[] = [];
+    await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", (_s, _x, _r, early) => said.push(early ? "opening" : "whole"), { fetch: f, onOpenings: () => said.push("openings") });
+    expect(said.indexOf("openings")).toBe(1);
+    expect(said.filter((x) => x === "openings").length).toBe(1);
+    expect(said.at(-1)).toBe("whole");
+  });
   it("a piece not as pinned: nothing from it on is ever handed on, and the part is left to be made here", async () => {
     // A byte wrong in the third piece.
     const bad = pieces[0]!.bytes + pieces[1]!.bytes + 10;
@@ -154,5 +162,37 @@ describe("a part pinned in pieces, played from its opening while the rest comes"
     const f = (async (url: string) => (url.endsWith("parts.json") ? new Response(JSON.stringify(more)) : new Response(file.slice()))) as unknown as typeof fetch;
     const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f });
     expect(r.failed.map((x) => x.why)).toEqual(["not the file its pin names"]);
+  });
+});
+
+describe("a player's part never holds up the first chord", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  const bytes = new Uint8Array([1, 2, 3]);
+  const part = (singer: string, section: string, kind?: string) => ({ singer, section, ...(kind ? { kind } : {}), file: `parts/${singer}.webm`, bytes: 3, sha256: sha(bytes), seconds: 1 });
+  const work = { ...list, parts: [part("organ", "organ", "instrument"), part("S1", "S"), part("A1", "A"), part("S2", "S"), part("A2", "A")] };
+
+  it("openings said once: at once where nothing is listed, and where every part is fetched whole", async () => {
+    let n = 0;
+    await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: fake({}).f, onOpenings: () => n++ });
+    expect(n).toBe(1);
+  });
+  it("makeParts asks for the organ only once one voice of each section has come", async () => {
+    const said: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const name = new URL(url).pathname.split("/").pop()!;
+      if (name === "parts.json") return new Response(JSON.stringify(work));
+      said.push(`ask ${name.replace(".webm", "")}`);
+      await new Promise((ok) => setTimeout(ok, 5));
+      return new Response(bytes.slice());
+    });
+    try {
+      await makeParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "https://w.test/music/hymns-a-line-of-ken/", instruments: ["organ"] }, (id) => said.push(`got ${id}`));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const at = (x: string) => said.indexOf(x);
+    expect(at("ask organ")).toBeGreaterThan(at("got S1"));
+    expect(at("ask organ")).toBeGreaterThan(at("got A1"));
+    expect(said.filter((x) => x.startsWith("got")).sort()).toEqual(["got A1", "got A2", "got S1", "got S2", "got organ"]);
   });
 });

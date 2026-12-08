@@ -18153,6 +18153,7 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/sound.ts
+  var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
   var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
   var GAP = { step: 0.14, hover: 0.08, bump: 0.5, land: 0.2, notice: 0.25, chat: 0.3 };
   var JUMP = 1.2;
@@ -18196,11 +18197,11 @@ ${e.o.says}`;
     );
     const master = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -14;
-    limiter.knee.value = 10;
-    limiter.ratio.value = 12;
-    limiter.attack.value = 3e-3;
-    limiter.release.value = 0.25;
+    limiter.threshold.value = KIT_LIMITER.threshold;
+    limiter.knee.value = KIT_LIMITER.knee;
+    limiter.ratio.value = KIT_LIMITER.ratio;
+    limiter.attack.value = KIT_LIMITER.attack;
+    limiter.release.value = KIT_LIMITER.release;
     const meter = ctx.createAnalyser();
     meter.fftSize = 1024;
     master.connect(limiter);

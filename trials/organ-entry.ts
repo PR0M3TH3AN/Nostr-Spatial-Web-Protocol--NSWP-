@@ -9,6 +9,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { docentFile } from "../packages/sdk/src/docent.js";
 import { Choir, makeParts, type MakePartsProgress, type Performance, type StageLayout } from "../packages/sdk/src/music.js";
+import { SERVED_AT_ONCE, SERVED_AT_ONCE_MOST } from "../packages/sdk/src/music-served.js";
 import { webmOpus } from "../packages/cli/src/webm-opus.js";
 
 const W = 960;
@@ -174,7 +175,7 @@ const dB = (v: number) => Math.round(20 * Math.log10(Math.max(v, 1e-9)) * 10) / 
 declare global {
   interface Window {
     organ: {
-      setUp(o: { performance: Performance; console: { x: number; z: number; facing: number } }): Promise<{ organ: string; organists: string[]; singers: string[]; players: string[]; asked: string[]; order: string[]; progress: MakePartsProgress | null; failed: string | null }>;
+      setUp(o: { performance: Performance; console: { x: number; z: number; facing: number } }): Promise<{ organ: string; organists: string[]; singers: string[]; players: string[]; asked: string[]; order: string[]; timeline: string[]; round: number; progress: MakePartsProgress | null; failed: string | null }>;
       play(from: number): void;
       view(x: number, y: number, z: number, lx: number, ly: number, lz: number, fov?: number): void;
       seated(): { sitting: boolean; seat: number | null; hips: number; bodyFloor: number; bench: boolean };
@@ -205,10 +206,14 @@ window.organ = {
     const h = "0".repeat(64);
     files.set(`${base}parts.json`, new TextEncoder().encode(JSON.stringify({ format: MADE_PARTS_FORMAT, work: "made-up-carol", ...MADE_PARTS_CODEC, bitrate: 48000, from: { render: h, data: h, engine: h }, kit: "trial", parts: listed })));
     const asked: string[] = [];
+    // Each part's file asked for, and each part handed on, in the order they happened.
+    const timeline: string[] = [];
     const real = window.fetch.bind(window);
     window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href).pathname;
       asked.push(path);
+      const part = /\/parts\/([^/]+)\.webm$/.exec(path)?.[1];
+      if (part) timeline.push(`ask ${part}`);
       const body = files.get(path);
       if (body) return new Response(body.slice(), { status: 200 });
       return real(input, init);
@@ -224,6 +229,7 @@ window.organ = {
       // The library's address answers nothing: every part is served, so it is never asked for.
       await makeParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: base, instruments: choir.players }, (id, samples, rate) => {
         order.push(id);
+        timeline.push(`got ${id}`);
         parts.set(id, samples);
         choir!.useSamples(id, samples, rate);
       }, (p) => (progress = p));
@@ -231,7 +237,10 @@ window.organ = {
       failed = String(e).slice(0, 300);
     }
     requestAnimationFrame(frame);
-    return { organ: organ.id, organists: organ.performers.map((f) => f.id), singers: work.parts.slice(1).flatMap((p) => p.performers.map((f) => f.id)), players: choir.players, asked, order, progress, failed };
+    // The singers' first round, as `fetchServedParts` sizes it: one of every section at once.
+    const singerParts = work.parts.slice(1);
+    const round = Math.min(singerParts.flatMap((p) => p.performers).length, SERVED_AT_ONCE_MOST, Math.max(SERVED_AT_ONCE, singerParts.length));
+    return { organ: organ.id, organists: organ.performers.map((f) => f.id), singers: singerParts.flatMap((p) => p.performers.map((f) => f.id)), players: choir.players, asked, order, timeline, round, progress, failed };
   },
   play(from) {
     audio ??= new AudioContext();

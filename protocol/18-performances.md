@@ -112,6 +112,7 @@ middle of its front edge. A world places the stage where its venue is.
 | `parts` | For each part's `id`: its `row`, and the span across it fills (`from`, `to`). Its performers stand evenly along it |
 | `rows` | Each row's distance back from the front (`back`) and the height of its riser (`up`) |
 | `players` | For each instrument part's `id`: where its player is (`x`, `z`) and which way it faces (`facing`, radians about the vertical). Optional: a part left out is placed by the kit, as an orchestra sits (below) |
+| `levels` | For a part's `id`: its own level in dB, on top of the kit's (a player's part is brought up to a section's loudness, below; a singer's is as made). Optional: 0 for each part left out |
 | `conductor` | Where the conductor stands, facing the performers. Optional |
 | `audience` | Where the audience's ears are, for a world placing seats: a middle (`x`, `z`) and a `depth`. Optional |
 
@@ -331,8 +332,15 @@ whole files took 19.1 s (`trials/cathedral-choir-slow-link.mjs`, its link a real
 each file a little at a time). A stand-in voice sings each line until its part comes. Where every part
 comes this way, the engines aren't loaded at all. A part that can't be fetched, isn't as pinned, or won't decode on
 the device is made there instead, and a world that serves no made parts makes every part on the device, as above.
-Instruments' parts are fetched before any singer's, as they are made before them: the organ under the choir is heard
-as soon as the first chord is.
+Instruments' parts are fetched once the first round of singers' parts has its openings (one voice of every section), so
+the first chord never waits on a player's file: Of the Father's Love Begotten with its organ, on a phone at 9 Mbit/s and
+150 ms, sang its first chord 3.1 s after the tap, where fetching the organ first held it to 6.7 s. Made on the device,
+an instrument's part is made before any singer's (quick, and heard at once). An instrument's part comes out of its
+engine far quieter than a voice (the carols' organ -40.4 LUFS, the Cathedral's singers' parts -12.4 to -24.2), so a
+device measures each player's part as it comes (ITU-R BS.1770, gated) and plays it at a section's loudness, -11 LUFS,
+with the stage's `levels` on top. The parts as served are unchanged. From mid-nave the carols' organ sits 7 LU under
+its twelve singers, where it was 36 under, and the one limiter every sound passes pulls the mix down under 1 dB more
+for it (`trials/cathedral-band-level.mjs`).
 
 For the Doxology, on a desk at 50 Mbit/s: the first whole chord at 0.7 s, every voice at 1.6 s. On an upright phone
 at 9 Mbit/s and 150 ms, its page's CPU slowed 4×: 3.0 s and 7.9 s. Again on either, from what the browser kept: under a
