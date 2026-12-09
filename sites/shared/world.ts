@@ -18,7 +18,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -1298,35 +1298,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   reticle.renderOrder = 5;
   reticle.visible = false;
   scene.add(reticle);
+  /** The sky, the ground and glows (the place's environment) and the reticle are never in the way. */
+  const neverInTheWay = (o: THREE.Object3D) => o === environment.group || o === reticle;
   /**
-   * Every mesh a visitor could be pointing at instead of the floor: shown (and in nothing hidden), not see-through, not
-   * the reticle. The sky, the ground and glows (the place's environment, not walked into) are not.
+   * Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind
+   * it. The kit's `floorIsClear`: shown, opaque things tried by their boxes, only large ones by their triangles.
    */
-  const pointables: THREE.Object3D[] = [];
-  const gatherPointables = (o: THREE.Object3D) => {
-    if (o === environment.group || !o.visible) return;
-    if ((o as THREE.Mesh).isMesh && o !== reticle && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) pointables.push(o);
-    for (const c of o.children) gatherPointables(c);
-  };
-  /**
-   * Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind it.
-   * Only those meshes are looked at, and only as far as the floor: a hit beyond it, or on anything else,
-   * never stood in the way. Something in a hidden group isn't seen, so it never stands in the way either: a Docent's
-   * levels of detail not drawn, a choir put away. Looking at everything in the place, those included, then setting
-   * most aside, was 38% of a desk's time with a mouse over the Cathedral (2026-12-09): three quarters of the triangles
-   * looked at were skinned meshes in hidden levels of detail, each corner moved by its bones before it was tried.
-   */
-  const floorIsClear = () => {
-    const toFloor = raycaster.ray.origin.distanceTo(floorHit);
-    pointables.length = 0;
-    for (const c of scene.children) gatherPointables(c);
-    const far = raycaster.far;
-    raycaster.far = Math.max(raycaster.near, toFloor - 0.05);
-    const inTheWay = raycaster.intersectObjects(pointables, false)[0];
-    raycaster.far = far;
-    pointables.length = 0;
-    return !(inTheWay && inTheWay.distance < toFloor - 0.05);
-  };
+  const floorIsClear = () => floorClearOf(raycaster, floorHit, scene.children, { skip: neverInTheWay });
   // The gate itself, while it is shut: a sheet of light across the way, with a bright line where it meets the floor.
   let veil: THREE.Mesh | null = null;
   const pressGate = (): void => gateRows?.press();
