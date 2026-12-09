@@ -130,6 +130,7 @@ The hands are the controls, with no help.
 
 - The trigger of the hand that holds a thing uses it. The other hand's trigger selects.
 - A or X jumps. B or Y is the menu, except on the holding hand while what it holds has a second press.
+- The kit says which is which: a tag over the holding hand reads "Trigger Fire" and "B Reload" (Y on the left), in the item's own words, when it is taken up and while the thumb rests on B or Y, and the headset's menu bar leads with them while it is held. Draw neither yourself.
 - The grip takes a thing you made grabbable: `ctx.grabbable(mesh, options)`. `release: "throw"` lets it go with the hand's own speed and way. `strikes` and `onStrike` tell you when it meets a shape of the world at 1 m/s or more, and how hard. `blocks` and `onBlock` tell you when it is held across the front of the body.
 - Never make the grip the only way to do something a visitor needs.
 

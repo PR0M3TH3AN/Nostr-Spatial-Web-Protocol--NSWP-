@@ -58814,6 +58814,125 @@ if (fuv.x <= 1.0) {
     return group?.userData.nswpHeldModel ?? null;
   }
 
+  // packages/sdk/src/held-tag.ts
+  var HELD_TAG = {
+    /** How long it shows when a thing is taken up, or changes hands, in seconds. */
+    firstS: 5,
+    /** How long it stays once the thumb has left B or Y, in seconds. */
+    afterTouchS: 1.2,
+    /** How long it takes to come and go, in seconds. */
+    fadeS: 0.2,
+    /** How wide it is, in metres. */
+    width: 0.1,
+    /** How far above the holding hand's grip, in metres. */
+    above: 0.11
+  };
+  function heldTagLines(does, side) {
+    if (!does) return [];
+    const lines = [];
+    if (does.use) lines.push(["Trigger", does.use]);
+    if (does.second) lines.push([side === "left" ? "Y" : "B", does.second]);
+    return lines;
+  }
+  var HELD_TAG_START = { key: "", left: 0, k: 0 };
+  function stepHeldTag(s, o) {
+    const dt = Math.max(0, Number.isFinite(o.dt) ? o.dt : 0);
+    if (!o.key) return { key: "", left: 0, k: Math.max(0, s.k - dt / HELD_TAG.fadeS) };
+    let left = o.key !== s.key ? HELD_TAG.firstS : Math.max(0, s.left - dt);
+    if (o.touching) left = Math.max(left, HELD_TAG.afterTouchS);
+    const want2 = left > 0 ? 1 : 0;
+    const from = o.key !== s.key ? 0 : s.k;
+    const k = want2 ? Math.min(1, from + dt / HELD_TAG.fadeS) : Math.max(0, from - dt / HELD_TAG.fadeS);
+    return { key: o.key, left, k };
+  }
+  var PX = 512;
+  var LINE = 92;
+  var PAD = 26;
+  function createHeldTag() {
+    const group = new Group();
+    group.name = "nswp-held-tag";
+    group.visible = false;
+    const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+    const texture = canvas ? new CanvasTexture(canvas) : null;
+    if (texture) texture.colorSpace = SRGBColorSpace;
+    const material = new MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, opacity: 0 });
+    const plane = new Mesh(new PlaneGeometry(1, 1), material);
+    plane.renderOrder = 10;
+    group.add(plane);
+    let state = HELD_TAG_START;
+    let lines = [];
+    let side = null;
+    let drawn2 = "";
+    const at = new Vector3();
+    const eye = new Vector3();
+    const draw = (accent) => {
+      const sig = JSON.stringify([lines, accent]);
+      if (!canvas || !texture || sig === drawn2) return;
+      drawn2 = sig;
+      const h = PAD * 2 + LINE * lines.length;
+      canvas.width = PX;
+      canvas.height = h;
+      const g = canvas.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, PX, h);
+      g.fillStyle = "rgba(10, 16, 24, 0.86)";
+      g.beginPath();
+      g.roundRect(0, 0, PX, h, 30);
+      g.fill();
+      g.strokeStyle = accent;
+      g.lineWidth = 4;
+      g.stroke();
+      g.textBaseline = "middle";
+      lines.forEach(([control, what], i) => {
+        const y = PAD + LINE * i + LINE / 2;
+        g.font = "600 44px system-ui, sans-serif";
+        const w = Math.max(70, g.measureText(control).width + 34);
+        g.fillStyle = accent;
+        g.beginPath();
+        g.roundRect(PAD, y - 34, w, 68, 18);
+        g.fill();
+        g.fillStyle = "#0a1018";
+        g.fillText(control, PAD + 17, y + 2);
+        g.font = "500 48px system-ui, sans-serif";
+        g.fillStyle = "#eef5fb";
+        g.fillText(what, PAD + w + 24, y + 2);
+      });
+      texture.needsUpdate = true;
+      plane.scale.set(HELD_TAG.width, HELD_TAG.width * h / PX, 1);
+    };
+    return {
+      group,
+      update(dt, o) {
+        const now = o.grip && o.side ? heldTagLines(o.does, o.side) : [];
+        const key = now.length ? `${o.side}|${JSON.stringify(now)}` : "";
+        state = stepHeldTag(state, { dt, key, touching: !!o.touching && now.length > 0 });
+        if (now.length) {
+          lines = now;
+          side = o.side;
+        }
+        material.opacity = state.k;
+        group.visible = state.k > 1e-3 && !!o.grip;
+        if (!group.visible || !o.grip) return;
+        draw(o.accent ?? "#ffb65c");
+        o.grip.getWorldPosition(at);
+        at.y += HELD_TAG.above;
+        if (group.parent) group.parent.worldToLocal(group.position.copy(at));
+        else group.position.copy(at);
+        o.camera.getWorldPosition(eye);
+        group.lookAt(eye);
+      },
+      get shown() {
+        return { lines: state.k > 0 ? lines : [], side: state.k > 0 ? side : null, k: Math.round(state.k * 1e3) / 1e3 };
+      },
+      dispose() {
+        group.removeFromParent();
+        plane.geometry.dispose();
+        material.dispose();
+        texture?.dispose();
+      }
+    };
+  }
+
   // packages/sdk/src/held-view.ts
   var HELD_HOLD = {
     across: 0.72,
@@ -60818,17 +60937,17 @@ if (fuv.x <= 1.0) {
   }
   function speechSprite(text2, width = 0.8) {
     const FULL = 768;
-    const PAD = 30;
-    const LINE = 54;
+    const PAD2 = 30;
+    const LINE2 = 54;
     const TAIL = 22;
     const canvas = document.createElement("canvas");
     const g = canvas.getContext("2d");
     const font2 = "500 42px system-ui, sans-serif";
     g.font = font2;
-    const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD * 2, 5);
-    const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD * 2;
+    const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+    const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
     canvas.width = Math.min(FULL, wide);
-    canvas.height = rows.length * LINE + PAD * 1.4 + TAIL;
+    canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
     const h = canvas.height - TAIL;
     g.fillStyle = "rgba(246,248,251,0.95)";
     g.beginPath();
@@ -60840,7 +60959,7 @@ if (fuv.x <= 1.0) {
     g.fillStyle = "#141a22";
     g.font = font2;
     g.textBaseline = "middle";
-    rows.forEach((row, i) => g.fillText(row, PAD, PAD * 0.7 + LINE * (i + 0.5), canvas.width - PAD * 2));
+    rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
     const sprite = new Sprite(new SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
@@ -60903,6 +61022,8 @@ if (fuv.x <= 1.0) {
     const stepTurn = new Quaternion();
     const stepRight = new Vector3();
     const stepToward = new Vector3();
+    const heldTag = createHeldTag();
+    d.scene.add(heldTag.group);
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
@@ -61070,6 +61191,13 @@ if (fuv.x <= 1.0) {
       const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
       heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
       return true;
+    };
+    const tendHeldTag = (dt) => {
+      const i = mine ? hand() : -1;
+      const source = i >= 0 ? [...d.renderer.xr.getSession()?.inputSources ?? []][i] : void 0;
+      const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
+      const upper = source?.gamepad?.buttons[5];
+      heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play2?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
     };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
@@ -62114,6 +62242,9 @@ if (fuv.x <= 1.0) {
       get holdingHand() {
         return mine ? hand() : -1;
       },
+      get heldTag() {
+        return heldTag.shown;
+      },
       get ownHeld() {
         const described = mine ? d.items?.known(mine) : null;
         const i = hand();
@@ -62341,9 +62472,13 @@ if (fuv.x <= 1.0) {
         placeMine(dt);
         if (d.renderer.xr.isPresenting) {
           ownGrips.tend();
+          tendHeldTag(dt);
           const open3 = { trigger: 0, squeeze: 0 };
           session2?.setHands({ left: ownGrips.closed("left") ?? open3, right: ownGrips.closed("right") ?? open3 });
-        } else session2?.setHands(null);
+        } else {
+          session2?.setHands(null);
+          tendHeldTag(dt);
+        }
         tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
@@ -66312,6 +66447,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       close
     };
   }
+  function headsetBar(view2) {
+    if (!view2.hotbar.some((h) => h.lead)) return view2;
+    const hotbar = [...view2.hotbar.filter((h) => h.lead), ...view2.hotbar.filter((h) => !h.lead)].map((h) => ({ ...h, key: "" }));
+    return { ...view2, hotbar, pins: view2.pins.map((p) => ({ ...p, key: "" })) };
+  }
   function layBar(view2, o) {
     const scale = view2.theme.scale || 1;
     const B = SHEET_LOOK.bar;
@@ -66930,7 +67070,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       paint() {
         if (opts.shown && !opts.shown()) return false;
-        const view2 = controls2.view();
+        const view2 = headsetBar(controls2.view());
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
@@ -68746,6 +68886,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
       if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
       if (now.use && taken) {
+        if (o.presenting?.()) return;
         if (onTouch) controls2.say(touchHint(now.use));
         else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }

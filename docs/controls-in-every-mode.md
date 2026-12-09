@@ -150,6 +150,11 @@ The hands are the controls, with no help.
 - **A or X** jumps.
 - **B or Y** is the menu, except the holding hand's while what it holds has a
   second press, when it is that press.
+- **The kit says which is which.** A tag over the holding hand reads "Trigger
+  Fire" and "B Reload" (Y on the left), in the item's own words, for a few
+  seconds when it is taken up and again while the thumb rests on B or Y. The
+  menu's bar in a headset leads with the same two while it is held. You draw
+  neither.
 - **The grip** takes a thing you made grabbable (`ctx.grabbable(mesh,
   options)`):
   - `release: "throw"` lets it go with the hand's own speed and way;

@@ -371,6 +371,19 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
 }
 
 /** The bar laid out: the place's own keys, then the tabs kept on it, as at a desk. */
+/**
+ * The headset's bar: what is in the hand (`lead`: Fire, Reload) first, while something that does something is held
+ * (the owner, 2026-12-09: "The dart guns reload also seems missing from the buttons"; the orchestrator: "Fire and
+ * Reload leading the headset bar while something is held"). At a desk the place's own first keys lead, and the number
+ * keys say so; in a headset there is no keyboard to press them on, so while the held keys lead their numbers are left
+ * off rather than shown out of order. Nothing held, the bar is the desk's.
+ */
+export function headsetBar(view: UiView): UiView {
+  if (!view.hotbar.some((h) => h.lead)) return view;
+  const hotbar = [...view.hotbar.filter((h) => h.lead), ...view.hotbar.filter((h) => !h.lead)].map((h) => ({ ...h, key: "" }));
+  return { ...view, hotbar, pins: view.pins.map((p) => ({ ...p, key: "" })) };
+}
+
 export function layBar(view: UiView, o: { measure: Measure }): { width: number; height: number; keys: MenuBox[]; theirs: number | null } {
   const scale = view.theme.scale || 1;
   const B = LOOK.bar;
@@ -1096,7 +1109,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     },
     paint() {
       if (opts.shown && !opts.shown()) return false;
-      const view = controls.view();
+      // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
+      const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
