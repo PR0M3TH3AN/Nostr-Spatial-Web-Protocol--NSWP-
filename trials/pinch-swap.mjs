@@ -12,7 +12,7 @@
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/pinch-swap.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 
 // Its own time limit: a trial that hangs never holds the machine's lock for long.
 setTimeout(() => {
@@ -58,12 +58,12 @@ try {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === REAL && url.pathname.startsWith("/items/")) {
       const file = join(NSWP, "sites", "items", "models", url.pathname.slice("/items/".length));
-      return existsSync(file) ? route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : route.fulfill({ status: 404, body: "" });
+      return existsSync(file) ? fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : fulfill(route, { status: 404, body: "" });
     }
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];

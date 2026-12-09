@@ -20,7 +20,7 @@
 //   npm run build && node trials/bag-asks-nothing.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.localhost";
@@ -48,8 +48,8 @@ try {
   const refused = new Set();
   const serveFrom = (route, root, pathname) => {
     const on = normalize(join(root, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
-    if (!on.startsWith(root) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(root)(pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
+    if (!on.startsWith(root) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(root)(pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
   };
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());

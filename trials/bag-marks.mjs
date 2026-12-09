@@ -3,7 +3,7 @@
 // "Paper". Then the offered item taken, and one put away, to see the tiles follow without the menu reopening.
 // `SHOTS_ONLY=1` takes the pictures and checks nothing (for a "before" from a build without the marks).
 // Nothing is fetched from anywhere: the page and its script are served by this script.
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { execFileSync } = await import("node:child_process");
 const { mkdirSync, mkdtempSync, readFileSync } = await import("node:fs");
@@ -30,8 +30,8 @@ for (const [label, viewport, accent] of [["desk", { width: 1100, height: 700 }, 
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== ORIGIN) return route.abort();
-    if (url.pathname === "/bag.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: script });
-    return route.fulfill({ status: 200, contentType: "text/html", body: page });
+    if (url.pathname === "/bag.js") return fulfill(route, { status: 200, contentType: "text/javascript", body: script });
+    return fulfill(route, { status: 200, contentType: "text/html", body: page });
   });
   const p = await ctx.newPage();
   await p.goto(`${ORIGIN}/`);

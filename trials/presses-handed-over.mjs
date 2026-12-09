@@ -39,7 +39,7 @@
 //
 //   node trials/presses-handed-over.mjs
 //   xvfb-run -a -s "-screen 0 1280x900x24" node trials/presses-handed-over.mjs --shown
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
 const { execFileSync } = await import("node:child_process");
@@ -214,8 +214,8 @@ const fresh = async (what, by, allow = ALLOW, choose = null, from = browser) => 
   const ctx = await from.newContext({ viewport: { width: 900, height: 620 }, acceptDownloads: true });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === CLIENT) return route.fulfill({ status: 200, contentType: "text/html", body: above(what, by, allow) });
-    if (url.origin === WORLD) return route.fulfill({ status: 200, contentType: "text/html", body: world });
+    if (url.origin === CLIENT) return fulfill(route, { status: 200, contentType: "text/html", body: above(what, by, allow) });
+    if (url.origin === WORLD) return fulfill(route, { status: 200, contentType: "text/html", body: world });
     return route.abort();
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());

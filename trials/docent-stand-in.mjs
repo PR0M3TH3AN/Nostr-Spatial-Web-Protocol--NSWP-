@@ -7,7 +7,7 @@
 //   npm run build && npm run trial -- trials/docent-stand-in.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const WORLD = "https://grove.test";
@@ -63,10 +63,10 @@ try {
       }
       if (url.pathname.startsWith("/docent/")) fetched.push(`${name}:${url.pathname}`);
       // The Docent's file can't be had here: what stands for each person is the stand-in, never the old figure.
-      if (url.pathname.endsWith("/docent.glb")) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+      if (url.pathname.endsWith("/docent.glb")) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const page = await ctx.newPage();
     const errors = [];

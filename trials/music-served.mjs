@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const FROM = process.argv[2];
@@ -97,7 +97,7 @@ async function visit(way, served, ctx = null) {
     }
     const p = url.pathname;
     const file = p === "/" || p === "/make.js" ? join(page, p === "/" ? "index.html" : p) : join(site, p);
-    if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    if (!existsSync(file)) return fulfill(route, { status: 404, body: "" });
     const body = readFileSync(file);
     // One shared line: a file waits for those before it, then for its own bytes at the line's rate, after the delay.
     const now = Date.now();
@@ -107,7 +107,7 @@ async function visit(way, served, ctx = null) {
     fetched.push(p);
     const headers = { ...rulesFor(p) };
     for (const k of Object.keys(headers)) if (/^content-security-policy$/i.test(k)) headers[k] = headers[k].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers, body });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers, body });
   });
   const tab = await ctx.newPage();
   const cdp = await ctx.newCDPSession(tab);

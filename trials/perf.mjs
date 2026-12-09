@@ -40,7 +40,9 @@
 //   --out=file.json keeps the whole result; --profile=N takes a CPU profile of N seconds in the window and prints
 //   the functions that cost most (build with NSWP_MINIFY=0 for their names).
 //   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets, the
-//   renderer's memory, long sounds heard); rendererPeakMB is the most over the window and the soak.
+//   renderer's memory, long sounds heard). rendererPeakMB is the most of the renderer's samples: one as the window ends,
+//   after a collection, and one at each soak minute's end (no sample within the window, so a brief peak between
+//   samples is missed).
 // "Heard" counts long sounds (4 s or more: a choir's part, a song) as the page starts them, the choir builder's way
 // (trials/cathedral-jukebox.mjs), with when, in seconds from the press: a number taken "while playing" shows it was.
 // Sound here can start before any press, --press-nothing too: the harness's own calls into the page and its stand-in
@@ -53,11 +55,20 @@
 //   in the page before it is written, the same harness before and after. With --ab, each device is visited without it
 //   and with it in turn, so both meet the machine as it is then (this laptop's load swings from 3 to 16).
 //   trials/perf-try/ keeps the scripts tried so far, each saying what it tries.
+//   --then=<file> runs that script in the drawing frame after the press, awaited, right before the window (a desk is
+//   clicked in its middle first): the window read with a work playing and the next one made, say (the worlds session's,
+//   measuring NSWP 1323's worst case).
+//   --init=<file> adds that script to every page and frame before anything of their own, beside the harness's: to keep
+//   hold of what a page makes (its three.js scenes through __THREE_DEVTOOLS__, say) for a --try script to read.
+//   --settle=<s> waits at most s seconds for the page to settle (no request for three seconds; 30 by default): a world
+//   that streams music for a minute and more is measured while it does, and a soak stays within the lock's 10 minutes.
+// "brotli" is what brotli would send of the files served by settle (files already squeezed count as they are), worked
+// out after each visit: never while a request waits, nor in the window.
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { brotliCompressSync } from "node:zlib";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { brotliCompress } from "node:zlib";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const flag = (name, dflt) => {
@@ -83,6 +94,9 @@ const PROFILE = Number(flag("profile", 0));
 const SOAK = Number(flag("soak", 0));
 const OUT = flag("out");
 const TRY = flag("try") ? readFileSync(flag("try"), "utf8") : null;
+const THEN = flag("then") ? readFileSync(flag("then"), "utf8") : null;
+const INIT = flag("init") ? readFileSync(flag("init"), "utf8") : null;
+const SETTLE_MOST = Number(flag("settle", 30));
 const AB = !!flag("ab") && !!TRY;
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
@@ -101,9 +115,13 @@ const rulesFor = (() => {
   fn.rewrite = (p) => rewrites.find((r) => r.fits.test(p))?.to ?? p;
   return fn;
 })();
+// What brotli would send of a file, once per file. Asked for after a visit, and worked out on libuv's own threads: done
+// while the request waited, a big script's answer was held for its compression (a second and more at the top quality).
+const SQUEEZED = /\.(webp|png|jpe?g|gif|avif|ogg|opus|mp3|m4a|mp4|webm|weba|glb|wasm|woff2|ktx2)$/;
 const brotliOf = new Map();
-const brotli = (file, body) => {
-  if (!brotliOf.has(file)) brotliOf.set(file, /\.(webp|png|jpg|ogg|opus|mp3|m4a|glb|wasm|woff2|ktx2)$/.test(file) ? body.length : brotliCompressSync(body).length);
+const brotli = (file, length) => {
+  if (SQUEEZED.test(file)) return Promise.resolve(length);
+  if (!brotliOf.has(file)) brotliOf.set(file, new Promise((ok) => brotliCompress(readFileSync(file), (e, out) => ok(e ? length : out.length))));
   return brotliOf.get(file);
 };
 
@@ -279,6 +297,7 @@ console.log(`perf: ${DIST} at ${ORIGIN}${PATH}, drawn by ${gpu}, frames ${CAPPED
 async function visit(device, tryScript = TRY) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...DEVICE[device] });
   await ctx.addInitScript(INSTRUMENT);
+  if (INIT) await ctx.addInitScript(INIT);
   // Heard (the choir builder's way, trials/cathedral-jukebox.mjs): when each long sound (4 s or more: a part, a song,
   // not a cue) is to begin, by the wall clock, so a memory number "while playing" can show it was.
   await ctx.addInitScript(() => {
@@ -323,7 +342,7 @@ async function visit(device, tryScript = TRY) {
       ws.send(JSON.stringify(["EOSE", m[1]]));
     });
   });
-  const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [], repeats: { n: 0, bytes: 0, paths: {} } };
+  const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [], repeats: { n: 0, bytes: 0, paths: {} }, squeezes: [] };
   const t0 = Date.now();
   // A route turns the browser's HTTP cache off (Playwright), so a file asked for again (by a second document, say) comes
   // whole here, where a visitor's browser would revalidate it for a few bytes. Each path's bytes count once; a request
@@ -342,9 +361,10 @@ async function visit(device, tryScript = TRY) {
     }
     seenPaths.add(key);
     net.bytes += bytes;
-    net.brotli += br;
     const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
-    k.n++; k.bytes += bytes; k.brotli += br;
+    k.n++; k.bytes += bytes;
+    // A file's brotli size is asked for after the visit (br: the file's path), a live site's as it came (br: a number).
+    if (typeof br === "number") { net.brotli += br; k.brotli += br; } else net.squeezes.push({ kind, file: br, bytes });
     net.list.push({ at: Date.now() - t0, path: url.pathname, bytes, ...extra });
   };
   await ctx.route("**/*", (route) => {
@@ -362,22 +382,22 @@ async function visit(device, tryScript = TRY) {
       return route.fetch().then(async (resp) => {
         const body = await resp.body();
         tally(url, extname(url.pathname).slice(1) || "html", body.length, 0, { encoding: resp.headers()["content-encoding"] ?? null });
-        return route.fulfill({ response: resp, body });
+        return fulfill(route, { response: resp, body });
       }, () => route.abort());
     }
     // --refuse=<pattern>: what a part costs, by its absence (the paths it matches answered 404).
-    if (REFUSE && REFUSE.test(url.pathname)) { net.refusedPaths = (net.refusedPaths ?? 0) + 1; return route.fulfill({ status: 404, contentType: "text/plain", body: "refused by --refuse" }); }
+    if (REFUSE && REFUSE.test(url.pathname)) { net.refusedPaths = (net.refusedPaths ?? 0) + 1; return fulfill(route, { status: 404, contentType: "text/plain", body: "refused by --refuse" }); }
     const path = rulesFor.rewrite ? rulesFor.rewrite(url.pathname) : url.pathname;
     const on = normalize(join(DIST, path.endsWith("/") ? `${path}index.html` : path));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     // A HEAD (the kit's check for a newer build) carries no body: counted as a request, not as bytes.
     if (route.request().method() === "HEAD") {
       net.heads = (net.heads ?? 0) + 1;
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rulesFor(url.pathname), etag: `"${statSync(on).mtimeMs}"` }, body: "" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...rulesFor(url.pathname), etag: `"${statSync(on).mtimeMs}"` }, body: "" });
     }
     const body = readFileSync(on);
-    tally(url, extname(on).slice(1) || "html", body.length, brotli(on, body));
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname), body });
+    tally(url, extname(on).slice(1) || "html", body.length, on);
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname), body });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -397,8 +417,8 @@ async function visit(device, tryScript = TRY) {
   // ready ten seconds after its first frame.
   const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null || (window.__perf?.firstDraw != null && !window.__nswpTest && performance.now() - window.__perf.firstDraw > 10000 && ((window.__perf.ready = window.__perf.firstDraw), true))); }, 180000);
   let fr = await drawing();
-  // Settled: no request for three seconds (60 at most).
-  await until(() => Date.now() - net.lastAt > 3000, 60000);
+  // Settled: no request for three seconds, --settle seconds at most.
+  const settledOk = !!(await until(() => Date.now() - net.lastAt > 3000, SETTLE_MOST * 1000));
   const loadOf = await fr.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0];
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
@@ -409,6 +429,7 @@ async function visit(device, tryScript = TRY) {
     const said = await fr.evaluate(tryScript).catch((e) => errors.push(`--try: ${String(e).slice(0, 200)}`));
     if (said !== undefined) errors.length || console.log(`  --try said: ${JSON.stringify(said)}`);
   }
+  const squeezedBySettle = net.squeezes.length;
   const loaded = { heads: net.heads ?? 0, requests: net.requests, distinct: net.requests - net.repeats.n, repeated: net.repeats.n, repeatedBytes: net.repeats.bytes, repeatedPaths: Object.entries(net.repeats.paths).sort((a, b) => b[1] - a[1]).slice(0, 12), bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
   if (PRESS_NOTHING) {
     // Nothing pressed: the page as it stands for someone who has only arrived.
@@ -420,6 +441,12 @@ async function visit(device, tryScript = TRY) {
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
   const pressAt = Date.now();
+  // --then=<file>: after the press, awaited, right before the window. A desk is clicked in its middle first.
+  if (THEN) {
+    if (device === "desk") await page.mouse.click(720, 450).catch(() => {});
+    const said = await fr.evaluate(THEN).catch((e) => errors.push(`--then: ${String(e).slice(0, 200)}`));
+    if (said !== undefined) console.log(`  --then said: ${JSON.stringify(said)}`);
+  }
   // Long sounds begun in any frame of the page, as seconds from the press (negative: before it).
   const heardNow = async () => {
     const all = [];
@@ -507,6 +534,12 @@ async function visit(device, tryScript = TRY) {
   }
   const heardEnd = await heardNow().catch(() => []);
   await ctx.close();
+  // What brotli would have sent of what came by settle, worked out now that nothing is measured.
+  for (const q of net.squeezes.slice(0, squeezedBySettle)) {
+    const n = await brotli(q.file, q.bytes);
+    loaded.brotli += n;
+    loaded.byKind[q.kind].brotli += n;
+  }
   const per = (k) => win.gl.map((g) => g[k]);
   const busy = (k) => r1(((busy1[k] ?? 0) - (busy0[k] ?? 0)) * 1000 / wall);
   const top = profile ? topFunctions(profile, 15) : null;
@@ -515,7 +548,7 @@ async function visit(device, tryScript = TRY) {
     load: load(),
     ready: !!readyOk,
     errors,
-    loadMs: { fcp: r1(loadOf.fcp), firstDraw: r1(loadOf.firstDraw), ready: r1(loadOf.ready), settled: r1(loadOf.settled) },
+    loadMs: { fcp: r1(loadOf.fcp), firstDraw: r1(loadOf.firstDraw), ready: r1(loadOf.ready), settled: r1(loadOf.settled), settleCapped: !settledOk },
     loaded,
     refused: [...net.refused],
     frames: {
@@ -591,7 +624,7 @@ try {
       r.device = device;
       r.run = run;
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
@@ -611,7 +644,8 @@ results.summary = Object.fromEntries(WAYS.map((d) => {
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
     uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),
     longTasks: of((r) => r.longTasks.n), mainMsPerS: of((r) => r.mainThreadMsPerS.task), scriptMsPerS: of((r) => r.mainThreadMsPerS.script),
-    heapMB: of((r) => r.memory.heapMB), rendererMB: of((r) => r.memory.rendererMB), rendererPeakMB: of((r) => Math.max(r.memory.rendererMB, ...r.soak.map((m) => m.rendererMB))), heard: of((r) => r.heard.all), gpuMB: of((r) => r.memory.gpuMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
+    heapMB: of((r) => r.memory.heapMB), rendererMB: of((r) => r.memory.rendererMB), // The most of the renderer's samples: the window's end and each soak minute's (none within the window).
+    rendererPeakMB: of((r) => Math.max(r.memory.rendererMB, ...r.soak.map((m) => m.rendererMB))), heard: of((r) => r.heard.all), gpuMB: of((r) => r.memory.gpuMB), nodes: of((r) => r.memory.nodes), listeners: of((r) => r.memory.listeners),
     sockets: of((r) => r.relays.opened), reqs: of((r) => r.relays.reqs), subsOpen: of((r) => r.relays.subsOpen),
     machineLoad: of((r) => r.load), errors: rs.reduce((a, r) => a + r.errors.length, 0),
   }];

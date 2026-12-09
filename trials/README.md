@@ -108,6 +108,12 @@ open on the device and read out.
   to each request and nothing else, and prints which addresses were asked for. (`menu-above.mjs` and
   `menu-rows.mjs` went onto `main` on 2026-11-23 with their sockets unrouted. Nothing was asked for in any
   run, but nothing would have stopped it.)
+- **A trial answers a routed request with `fulfill(route, …)` from `lib.mjs`, never `route.fulfill` itself.**
+  A host answers a HEAD with headers alone; Playwright's `route.fulfill` hands the page whatever body it is given,
+  HEAD or not, and the kit's freshness check asks for the page and its script with HEAD a moment after a world
+  starts. A server of a trial's own that throttles what it sends (a slow link) answers a HEAD with headers alone
+  too, before anything goes down its pipe. (On 2026-12-09 the Cathedral's slow-link trial sent a second whole
+  `app.js` to the freshness check, holding its link from about 4 s to 8 s.)
 - **A trial about presses or keys never runs anything inside the page it is
   asking about.** A scripted call into a page counts there as the visitor's own
   press, and so does the call a scripting tool makes to find a button

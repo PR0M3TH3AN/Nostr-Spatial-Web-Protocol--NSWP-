@@ -19,7 +19,7 @@
 //   npm run build && PW_OTHER=… npm run trial -- trials/fullscreen-in-frame.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const pwOther = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
@@ -67,12 +67,12 @@ for (const engine of ENGINES) {
           // The page above: a frame, and (case 1) the one thing a client says of the screen, in answer to `here`, a second
           // later: BitPortal's errors came as the world added its sections, before its shell had said it holds the screen.
           const answer = c.holds ? `addEventListener("message", (e) => { if (e.data && e.data.nswp === "here") setTimeout(() => e.source.postMessage({ nswp: "screen", holds: true, filled: false }, "*"), 1000); });` : "";
-          return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>above</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><script>${answer}</script><iframe src="${WORLD}/" allow="${c.allow}"></iframe>` });
+          return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>above</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><script>${answer}</script><iframe src="${WORLD}/" allow="${c.allow}"></iframe>` });
         }
         if (url.origin !== WORLD) return route.abort();
         const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-        if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+        if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
       });
       const page = await ctx.newPage();
       const pageErrors = [];

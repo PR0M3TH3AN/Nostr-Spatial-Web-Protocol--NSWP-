@@ -27,7 +27,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const other = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
@@ -75,11 +75,11 @@ try {
         const url = new URL(route.request().url());
         asked.add(url.origin === SITE ? url.pathname.replace(/\/parts\/[^/]+$/, "/parts/*") : url.origin);
         if (url.origin !== SITE) return route.abort();
-        if (url.pathname === "/blank") return route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><title>window joins</title><script type="module" src="/entry.js"></script>' });
-        if (url.pathname === "/entry.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: readFileSync(join(work, "entry.js")) });
+        if (url.pathname === "/blank") return fulfill(route, { status: 200, contentType: "text/html", body: '<!doctype html><title>window joins</title><script type="module" src="/entry.js"></script>' });
+        if (url.pathname === "/entry.js") return fulfill(route, { status: 200, contentType: "text/javascript", body: readFileSync(join(work, "entry.js")) });
         const on = normalize(join(ROOT, url.pathname));
-        if (!url.pathname.startsWith("/music/") || !on.startsWith(join(ROOT, "music")) || !existsSync(on)) return route.fulfill({ status: 404, body: "" });
-        return route.fulfill({ status: 200, contentType: on.endsWith(".json") ? "application/json" : "audio/webm", body: readFileSync(on) });
+        if (!url.pathname.startsWith("/music/") || !on.startsWith(join(ROOT, "music")) || !existsSync(on)) return fulfill(route, { status: 404, body: "" });
+        return fulfill(route, { status: 200, contentType: on.endsWith(".json") ? "application/json" : "audio/webm", body: readFileSync(on) });
       });
       const page = await ctx.newPage();
       const errors = [];

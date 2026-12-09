@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { mkdirSync } from "node:fs";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = "https://gallery.test";
@@ -38,7 +38,7 @@ try {
     // The kit's hands, as every world serves them.
     if (url.origin === SITE && /^\/hands\/kit\/[a-z-]+\.glb$/.test(url.pathname)) {
       const file = join(KIT_HANDS, url.pathname.slice("/hands/kit/".length));
-      return existsSync(file) ? route.fulfill({ status: 200, contentType: "application/octet-stream", body: readFileSync(file) }) : route.fulfill({ status: 404, body: "not here" });
+      return existsSync(file) ? fulfill(route, { status: 200, contentType: "application/octet-stream", body: readFileSync(file) }) : fulfill(route, { status: 404, body: "not here" });
     }
     if (url.origin !== SITE || !url.pathname.startsWith("/trial-pages/quest-hands/")) {
       elsewhere.add(url.origin);
@@ -46,8 +46,8 @@ try {
     }
     const rest = url.pathname.slice("/trial-pages/quest-hands/".length) || "index.html";
     const file = normalize(join(PAGE, rest));
-    if (!file.startsWith(PAGE) || !existsSync(file)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "gallery", "dist"))(url.pathname), body: readFileSync(file) });
+    if (!file.startsWith(PAGE) || !existsSync(file)) return fulfill(route, { status: 404, body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "gallery", "dist"))(url.pathname), body: readFileSync(file) });
   });
   await ctx.routeWebSocket(/.*/, (ws) => ws.close());
   const page = await ctx.newPage();

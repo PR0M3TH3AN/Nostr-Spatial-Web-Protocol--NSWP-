@@ -10,7 +10,7 @@
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-reaches-ice.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { ROOM_ICE_ORIGIN } = await import(`${NSWP}/scripts/site-connect.mjs`);
 
@@ -41,12 +41,12 @@ try {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === ROOM_ICE_ORIGIN) {
       asked.push(url.href);
-      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": SITE }, body: JSON.stringify(ANSWER) });
+      return fulfill(route, { status: 200, contentType: "application/json", headers: { "access-control-allow-origin": SITE }, body: JSON.stringify(ANSWER) });
     }
     if (url.origin !== SITE) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   // Every refusal by the page's rules, as the page itself hears of it.
   await ctx.addInitScript(() => {

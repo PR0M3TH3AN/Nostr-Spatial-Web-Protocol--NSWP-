@@ -18,7 +18,7 @@
 //   npm run build:godot && node trials/godot-pixels.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "engines", "godot", "dist");
@@ -88,8 +88,8 @@ try {
     if (url.origin !== ORIGIN) return route.abort();
     const p = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(DIST, p));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   const page = await ctx.newPage();

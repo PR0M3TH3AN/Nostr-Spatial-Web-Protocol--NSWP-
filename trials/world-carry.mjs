@@ -30,7 +30,7 @@
 //   npm run build && npm run trial -- trials/world-carry.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -104,22 +104,22 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const serve = (route) => {
   const url = new URL(route.request().url());
   if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-  if (url.pathname === "/__set-up" && url.origin === OLD) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: SET_UP });
-  if (url.pathname === "/__look" && (url.origin === OLD || url.origin === NEW)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: LOOK });
+  if (url.pathname === "/__set-up" && url.origin === OLD) return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: SET_UP });
+  if (url.pathname === "/__look" && (url.origin === OLD || url.origin === NEW)) return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: LOOK });
   if (url.origin === PORTAL) {
-    if (url.pathname === "/framing") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><meta charset="utf-8"><title>the client, a stand-in</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="${OLD}/"></iframe>` });
-    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><meta charset="utf-8"><title>the client, a stand-in</title>` });
+    if (url.pathname === "/framing") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><meta charset="utf-8"><title>the client, a stand-in</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="${OLD}/"></iframe>` });
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><meta charset="utf-8"><title>the client, a stand-in</title>` });
   }
   if (url.origin !== OLD && url.origin !== NEW) return (elsewhere.add(url.origin), route.abort());
   const rules = siteRules(DIST);
   if (url.pathname === "/carry/" || url.pathname === "/carry/index.html")
-    return route.fulfill({ status: 200, contentType: TYPES[".html"], headers: { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": core.CARRY_CSP }, body: core.CARRY_HTML });
+    return fulfill(route, { status: 200, contentType: TYPES[".html"], headers: { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": core.CARRY_CSP }, body: core.CARRY_HTML });
   if (url.pathname === "/carry/carry.js")
-    return route.fulfill({ status: 200, contentType: TYPES[".js"], headers: { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": core.CARRY_CSP }, body: CARRY_JS });
-  if (url.pathname === "/" || url.pathname === "/index.html") return route.fulfill({ status: 200, contentType: TYPES[".html"], headers: rules("/"), body: PAGE });
+    return fulfill(route, { status: 200, contentType: TYPES[".js"], headers: { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": core.CARRY_CSP }, body: CARRY_JS });
+  if (url.pathname === "/" || url.pathname === "/index.html") return fulfill(route, { status: 200, contentType: TYPES[".html"], headers: rules("/"), body: PAGE });
   const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-  if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
+  if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+  return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
 };
 
 /** A visitor's browser: its pages, what they say, and the addresses its top page went to. */

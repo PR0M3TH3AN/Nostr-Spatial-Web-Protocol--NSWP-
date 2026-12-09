@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -142,14 +142,14 @@ try {
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-      if (url.href === MODEL_URL) return route.fulfill({ status: 200, contentType: TYPES[".glb"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(MODEL_FILE) });
+      if (url.href === MODEL_URL) return fulfill(route, { status: 200, contentType: TYPES[".glb"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(MODEL_FILE) });
       // The sign-in address, the client that sent Ada and the room's connection helpers: asked by every page, and
       // never reached here. Anything else asked for is counted.
       if (url.origin === "https://bitlogin.network" || url.origin === "https://client.example" || url.hostname.endsWith(".workers.dev")) return route.abort();
       if (url.origin !== WORLD) return elsewhere.add(url.origin), route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     await ctx.exposeFunction("__trialCancelled", cancelledFor(name));
     if (o.buys) await ctx.exposeFunction("__trialSandboxBuy", (listing) => sandboxBuy(listing));
