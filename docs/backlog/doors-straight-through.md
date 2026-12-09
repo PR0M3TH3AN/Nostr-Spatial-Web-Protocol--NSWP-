@@ -8,7 +8,10 @@
   walked into.
 - **Who:** BitBrowser (done in its build); BitPortal (`/go/` and the room's doors); the NSWP builder (the kit's
   crossing chamber in our worlds).
-- **State:** briefed (2026-12-09).
+- **State:** briefed (2026-12-09). The kit's part in review (2026-12-09): `doors` and `doorsNoted` travel; core
+  `atTheDoor`, `doorsSetting` and `DOORS_NOTE` are the one rule for every Airlock; the reference Airlock follows it.
+  The kit's chamber needs nothing more: a kit world's chosen door plays it and hands the visitor's settings to their
+  Airlock, which decides.
 
 ## One rule in every part
 

@@ -5610,6 +5610,10 @@ var NSWP = (() => {
       out.ownSize = s.ownSize;
     if (typeof s.unseen === "boolean")
       out.unseen = s.unseen;
+    if (s.doors === "through" || s.doors === "ask")
+      out.doors = s.doors;
+    if (s.doorsNoted === true)
+      out.doorsNoted = true;
     if (s.wearing === "")
       out.wearing = "";
     else {

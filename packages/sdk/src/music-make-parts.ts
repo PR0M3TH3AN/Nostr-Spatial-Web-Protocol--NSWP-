@@ -15,6 +15,7 @@
  * `_chimeraModule`, `choirParts`) are its own names at the hash in provenance.json.
  */
 import { compress, expand, keep, keptBytes, recall, type Kept } from "./music-keep.js";
+import type { MadeParts } from "@nswp/core";
 import { fetchServedParts, type OnPartSamples } from "./music-served.js";
 import { makeInstrumentParts } from "./music-make-instruments.js";
 import { heldFromKept, holdMade, SamplesPart, type HeldPart, type PartTaker } from "./music-windows.js";
@@ -53,6 +54,11 @@ export interface MakeFrom {
   distance?: (singer: string) => number;
   /** Whether to fetch the parts the world serves made (`music/<work>/parts.json`) before making any here. Left out: yes. */
   served?: boolean;
+  /**
+   * The work's parts list, asked for already (`askServedList`, beside the work's performance): no list is asked for
+   * again, and the first parts are asked for at once. Left out: asked for when called.
+   */
+  servedList?: Promise<MadeParts | null>;
 }
 
 export interface MakeProgress {
@@ -112,6 +118,7 @@ export async function makeSingerParts(
     kind: "singer",
     ...(o.onOpenings ? { onOpenings: o.onOpenings } : {}),
     ...(from.distance ? { distance: from.distance } : {}),
+    ...(from.servedList ? { list: from.servedList } : {}),
     ...(signal ? { signal } : {}),
     onEach: (r) => {
       Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
@@ -281,7 +288,7 @@ export async function makeParts(
   const play = (): Promise<void> =>
     (playing ??= (async () => {
       if ((from.instruments !== undefined && !from.instruments.length) || signal?.aborted) return;
-      const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...(signal ? { signal } : {}) });
+      const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...(from.servedList ? { list: from.servedList } : {}), ...(signal ? { signal } : {}) });
       if (signal?.aborted) return;
       if (served) players.total = Math.max(players.total, served.total);
       const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;

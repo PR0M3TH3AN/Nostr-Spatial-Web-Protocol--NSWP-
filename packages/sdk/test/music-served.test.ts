@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
-import { fetchServedParts, makeParts, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
+import { askServedList, fetchServedParts, makeParts, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
 
 /**
  * The parts a world serves made (NSWP-18, "Parts a world serves made"), fetched by the visitor's device in place of
@@ -69,6 +69,32 @@ describe("parts a world serves made", () => {
     expect([players.listed, players.total]).toEqual([true, 1]);
     const singers = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, kind: "singer" });
     expect(singers.total).toBe(4);
+  });
+
+  it("a list asked for already, beside the work's performance: none asked for again, the first part asked for at once", async () => {
+    const { f, asked } = fake({ "/music/hymns-a-line-of-ken/parts.json": list });
+    const early = askServedList("https://w.test/music/hymns-a-line-of-ken/", { fetch: f });
+    expect(asked).toEqual(["/music/hymns-a-line-of-ken/parts.json"]);
+    const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, atOnce: 1, list: early });
+    expect(r.listed).toBe(true);
+    expect(asked.filter((p) => p.endsWith("parts.json"))).toHaveLength(1);
+    expect(asked[1]).toBe("/music/hymns-a-line-of-ken/parts/S1.webm");
+  });
+  it("a list asked for already is null where there is none, it doesn't read, or it was let go; and then nothing is listed", async () => {
+    expect(await askServedList("https://w.test/music/hymns-a-line-of-ken/", { fetch: fake({}).f })).toBeNull();
+    expect(await askServedList("https://w.test/music/hymns-a-line-of-ken/", { fetch: fake({ "/music/hymns-a-line-of-ken/parts.json": { format: "x" } }).f })).toBeNull();
+    const stop = new AbortController();
+    stop.abort();
+    const { f, asked } = fake({ "/music/hymns-a-line-of-ken/parts.json": list });
+    expect(await askServedList("https://w.test/music/hymns-a-line-of-ken/", { fetch: f, signal: stop.signal })).toBeNull();
+    expect(asked).toEqual([]);
+    const thrown = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    expect(await askServedList("https://w.test/music/hymns-a-line-of-ken/", { fetch: thrown })).toBeNull();
+    const r = await fetchServedParts("https://w.test/music/hymns-a-line-of-ken/", () => {}, { fetch: f, list: Promise.resolve(null) });
+    expect(r.listed).toBe(false);
+    expect(asked).toEqual([]);
   });
 
   it("one of every section at once in the first round, where a work has more sections than three", async () => {
@@ -193,6 +219,31 @@ describe("a player's part never holds up the first chord", () => {
     const at = (x: string) => said.indexOf(x);
     expect(at("ask organ")).toBeGreaterThan(at("got S1"));
     expect(at("ask organ")).toBeGreaterThan(at("got A1"));
+    expect(said.filter((x) => x.startsWith("got")).sort()).toEqual(["got A1", "got A2", "got S1", "got S2", "got organ"]);
+  });
+  it("makeParts with the list asked for already: the singers' and the players' parts from it, no list asked for", async () => {
+    const said: string[] = [];
+    // Web Audio, made up, of its own: an earlier test's unstubbing takes the file's away.
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+        ok({ getChannelData: () => new Float32Array(b.byteLength) });
+      }
+    });
+    vi.stubGlobal("fetch", async (url: string) => {
+      const name = new URL(url).pathname.split("/").pop()!;
+      said.push(`ask ${name.replace(".webm", "")}`);
+      if (name === "parts.json") return new Response(JSON.stringify(work));
+      await new Promise((ok) => setTimeout(ok, 5));
+      return new Response(bytes.slice());
+    });
+    try {
+      const servedList = askServedList("https://w.test/music/hymns-a-line-of-ken/");
+      await makeParts({ library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "https://w.test/music/hymns-a-line-of-ken/", instruments: ["organ"], servedList }, (id) => said.push(`got ${id}`));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(said.filter((x) => x === "ask parts.json")).toEqual(["ask parts.json"]);
+    expect(said[0]).toBe("ask parts.json");
     expect(said.filter((x) => x.startsWith("got")).sort()).toEqual(["got A1", "got A2", "got S1", "got S2", "got organ"]);
   });
   it("makeParts let go (its signal aborted): no player's part asked for, made or handed on, no singer's handed on, and it rejects", async () => {
