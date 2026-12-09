@@ -7976,7 +7976,9 @@ ${roomName}`)));
         // Whether it holds only a device key, the identity's key staying on their phone (NSWP-10, "A device's own key").
         ...pubkey && d.unlocked && d.device === true ? { device: true } : {},
         // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
-        ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}
+        ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {},
+        // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
+        ...d.allowInVr === true ? { allowInVr: true } : {}
       };
     }
     if (typeof d.id !== "string" || !ID.test(d.id))
@@ -14746,6 +14748,8 @@ postMessage({ t: "started" });
     confirm: () => false,
     vrOff: () => {
     },
+    allowInVr: false,
+    askAllow: async () => "refused",
     onRefusedWords: () => () => {
     },
     walletState: async () => null,
@@ -14837,6 +14841,7 @@ postMessage({ t: "started" });
     let device = false;
     let vr2 = [];
     let confirming = null;
+    let allowInVr = false;
     const answering = /* @__PURE__ */ new Map();
     const wordsHeard = /* @__PURE__ */ new Set();
     const heard = (words2) => {
@@ -14902,7 +14907,7 @@ postMessage({ t: "started" });
         return false;
       }
     };
-    const putToThem = (request, read6) => new Promise((done) => {
+    const putToThem = (request, read6, o = {}) => new Promise((done) => {
       for (const [id2, earlier] of put) {
         put.delete(id2);
         clearTimeout(earlier.timer);
@@ -14915,8 +14920,8 @@ postMessage({ t: "started" });
       const timer = setTimeout(() => {
         put.delete(request.id);
         done(null);
-      }, 8e3);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer });
+      }, o.within ?? 8e3);
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {} });
       tell2(request);
     });
     const onMessage = (e) => {
@@ -14949,7 +14954,18 @@ postMessage({ t: "started" });
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
         device = reply.unlocked && reply.device === true;
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
-        if (!vr2.length && confirming) confirming = null;
+        allowInVr = reply.allowInVr === true;
+        if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
+        const pressed = reply.id ? answering.get(reply.id) : void 0;
+        if (pressed !== void 0) {
+          answering.delete(reply.id);
+          const was = put.get(pressed);
+          if (was) {
+            put.delete(pressed);
+            clearTimeout(was.timer);
+            was.finish(reply);
+          }
+        }
         tellRefused({ device });
         for (const go2 of [...firstAnswer]) go2();
         return changed();
@@ -14973,6 +14989,7 @@ postMessage({ t: "started" });
           clearTimeout(personal.timer);
           personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
           confirming = { ...asked2, ask: forAsk, shown: Date.now() };
+          personal.drawn?.();
           changed();
           return;
         }
@@ -15176,6 +15193,15 @@ postMessage({ t: "started" });
         }
         tell2({ t: "confirmed", id: id2, confirm: c.confirm, yes, ...yes && file ? { file } : {}, ...c.what === "allow" ? { answer: yes ? "allow" : "no", ...offered ? { account } : {} } : {} });
         return true;
+      },
+      get allowInVr() {
+        return allowInVr;
+      },
+      askAllow() {
+        if (!allowInVr || !frame2) return Promise.resolve("refused");
+        return new Promise((done) => {
+          void putToThem({ t: "allow", id: `al${++n}` }, (reply) => reply.t === "state" ? true : null, { within: 3e3, drawn: () => done("drawn") }).then(() => done("refused"));
+        });
       },
       vrOff() {
         if (!vr2.length) return;
@@ -15904,7 +15930,12 @@ postMessage({ t: "started" });
         acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"]
       };
     },
-    note: () => worldSigner().confirming ? "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here." : ""
+    note: () => {
+      const signer = worldSigner();
+      if (!signer.confirming) return "";
+      if (signer.confirming.what === "allow" && !signer.vr.length) return "In BitLogin's own words, asked inside VR, where BitLogin's own page can't be seen: a world could show you anything here.";
+      return "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here.";
+    }
   });
   function vrWayActions(controls2, opts = {}) {
     const signer = worldSigner();
@@ -70068,7 +70099,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       signer.want([...signer.more, what]);
       const here = signer.panel;
       const inVr = opts.presenting();
-      const shown5 = outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+      const toWindow = () => outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+      if (inVr && signer.allowInVr) {
+        void signer.askAllow().then((asked2) => {
+          if (asked2 === "drawn") return;
+          controls2.say(`${where} asks it outside VR for a moment.`);
+          toWindow();
+        });
+        return `This world needs your say before it can ${to}: once. ${where} asks it here, in VR.`;
+      }
+      const shown5 = toWindow();
       if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
       return shown5 ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
     };

@@ -289,6 +289,12 @@ export type SignerRequest =
   /** The VR way off for this world, at once, from the visitor's press in it. On again only at a pairing. */
   | { t: "vrOff"; id: string }
   /**
+   * Allow in VR (protocol/10-identity.md, "The VR way"): put this world's Allow, as `want` last said it, to the
+   * visitor inside VR, from their press there, where the signer's state said `allowInVr`. Answered by `confirm`
+   * (`what: "allow"`), to be drawn, or by `refused` at once, and then the world opens the signer's own window.
+   */
+  | { t: "allow"; id: string }
+  /**
    * The VR way's wallet and files (vr-way.ts; BitLogin's docs/vr-way.md, "What the frame answers"), for the kit to
    * draw: the wallet's state, an invoice to receive by and its claim, and the visitor's files. Sending, taking a
    * token and saving a file come back as a `confirm` first.
@@ -344,7 +350,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[] }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -436,6 +442,7 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "wallet") return { t: "wallet", id: d.id };
   if (d.t === "pay" && cleanInvoice(d.invoice)) return { t: "pay", id: d.id, invoice: cleanInvoice(d.invoice) };
   if (d.t === "file-pick") return { t: "file-pick", id: d.id };
+  if (d.t === "allow") return { t: "allow", id: d.id };
   if (d.t === "tip" && cleanTip(d.sats) !== null && (d.to === undefined || isHex64(d.to))) return { t: "tip", id: d.id, sats: cleanTip(d.sats)!, ...(isHex64(d.to) ? { to: d.to } : {}) };
   // A listing: a seller's own (30078), or a thing's own note sold through a platform (its own kind; protocol/10, "A
   // maker's own note as the listing").
@@ -488,6 +495,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(pubkey && d.unlocked && d.device === true ? { device: true } : {}),
       // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
       ...(pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}),
+      // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
+      ...(d.allowInVr === true ? { allowInVr: true } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;

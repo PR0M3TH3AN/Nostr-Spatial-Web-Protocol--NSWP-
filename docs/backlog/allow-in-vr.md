@@ -5,7 +5,7 @@
   answers asks the kit put through putToThem." The shape is below, in the orchestrator's words made into steps.
 - **Who:** NSWP builder (kit), after arrive-facing-the-room. BitLogin builds its side to the same shape, after its
   storage-access step 1.
-- **State:** asked
+- **State:** building (the kit's half: the NSWP builder's PR, `signer.allowInVr`, `signer.askAllow`, `askWorldSigner`; tests `allow-in-vr.test.ts`). BitLogin's half: not yet
 
 ## The shape
 
