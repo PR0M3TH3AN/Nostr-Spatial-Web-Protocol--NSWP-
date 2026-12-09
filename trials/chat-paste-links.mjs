@@ -39,7 +39,7 @@ addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "nsw
 say({ t: "ready" });
 </script>`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   const timer = setTimeout(() => { console.error("chat-paste-links: out of time"); process.exit(2); }, 240000);
@@ -166,7 +166,8 @@ try {
   await trigger("right");
   const crossing = await until(() => page.evaluate(() => { const c = window.__nswpTest.crossing?.(); return c && c !== "none" ? c : null; }), 4000);
   check("pressed, the crossing's room shuts round the visitor", !!crossing, crossing);
-  const went = await until(() => (toAirlock.length ? toAirlock[0] : null), 15000);
+  // The page's own address once it has gone: a request never carries what is after the "#", where the Airlock is told.
+  const went = await until(() => (toAirlock.length && page.url().startsWith(AIRLOCK) ? page.url() : null), 15000);
   const hash = went ? new URL(went).hash : "";
   check("they go to their Airlock, for the address, with ask=1", !!went && hash.includes(`to=${encodeURIComponent("https://grove.bitblocks.network/")}`) && /(#|&)ask=1(&|$)/.test(hash), went);
   check("nothing went wrong on the page", errors.length === 0, errors);
