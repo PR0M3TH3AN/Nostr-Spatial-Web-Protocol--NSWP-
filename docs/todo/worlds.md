@@ -11,13 +11,13 @@ chord (NSWP 1308, 1312), where a made part starts (1307, the Rose's A3), and the
 Each goes in from main when the orchestrator says, since the kit release is still being readied.
 (`docs/backlog/cathedral-jukebox-carols-messiah.md`)
 
-- [ ] **Lo, How a Rose E'er Blooming in the jukebox.** Its parts are made and on main (NSWP 1309) but not served:
-  list it in `sites/cathedral/world.json`'s `music` and in `src/choir.ts`'s programme, after the carols and before
-  the Doxology. `nswp music check` every served work in the same PR.
+- [x] **Lo, How a Rose E'er Blooming in the jukebox.** Served and sung after the carols and before the Doxology,
+  choir only (NSWP 1349, merged 2026-12-09 after kit 0.142.0).
 - [ ] **One set of singers that changes works.** The kit has it now: `Choir.perform(performance)` (NSWP 1345), the
-  `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir built with every work's
-  cast and changes its work in place, so the next work's second set of Docents goes, and a let-go work's fetch is
-  stopped instead of running on unheard. Next after the Rose, before Messiah Nos. 4 and 7 (the orchestrator, 2026-12-08), so the new works land on one set of singers.
+  `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir, built with the first
+  work's cast, and changes its work in place, so the next work's second set of Docents goes, and a let-go work's
+  fetch is stopped instead of running on unheard. In review; before Messiah Nos. 4 and 7 (the orchestrator,
+  2026-12-08), so the new works land on one set of singers.
 - [ ] **Messiah Nos. 4 and 7, choir first.** `nswp music add` and `make` for both (the kit reads their packing
   since NSWP 1293 and carries their engines since 1301), served in pieces, after the carols, before the Doxology.
 - [ ] **The carols' organ back.** `makeParts` in place of `makeSingerParts`, the organist at
