@@ -93,7 +93,10 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text().slice(0, 200)}`));
+  // The world's room asks its ICE host for relay servers, refused here as in trials/echo-check.mjs: that refusal's
+  // console line is the only one let by.
+  const ice = (o) => /^https:\/\/bitblocks-ice\./.test(o);
+  page.on("console", (m) => m.type() === "error" && !(/Failed to load resource: net::ERR_FAILED/.test(m.text()) && [...elsewhere].every(ice)) && errors.push(`console: ${m.text().slice(0, 200)}`));
   const popups = [];
   page.on("popup", (p) => popups.push(p));
   const said = [];
@@ -144,7 +147,7 @@ try {
   const later = await you();
   check("no longer a guest, neither phone row is offered", !later.some((r) => r.id === "sign-in-from-phone" || r.id === "create-from-phone"), later);
   check("nothing went wrong on the page", errors.length === 0, errors);
-  check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+  check("nothing was asked of anywhere else (the room's ICE host is refused)", [...elsewhere].every(ice), [...elsewhere]);
 } finally {
   await browser.close();
 }
