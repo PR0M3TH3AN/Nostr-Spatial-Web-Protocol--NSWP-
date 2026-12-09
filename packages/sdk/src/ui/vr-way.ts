@@ -127,7 +127,8 @@ export const vrWaySection = (): UiSection => ({
 
 /**
  * The presses: yes and no on a question, a row for each of its lines and each file of a pick, "Use BitLogin inside
- * VR: on" (which turns it off), and "Create an account using Phone" for a guest in a headset.
+ * VR: on" (which turns it off), and for a guest in a headset "Sign In using Phone" (their real account) and "Create an
+ * account using Phone" (the guest made one): both paths, as BitLogin's own client offers a guest.
  */
 export function vrWayActions(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction[] {
   const signer = worldSigner();
@@ -239,6 +240,26 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       act: () => {
         signer.vrOff();
         controls.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
+      },
+    },
+    {
+      id: "sign-in-from-phone",
+      section: "you",
+      icon: "key",
+      label: "Sign In using Phone",
+      short: "Sign in",
+      // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
+      hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
+      act: () => {
+        outOfVr(
+          controls,
+          () => {
+            const phone = signer.signInFromPhone();
+            void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
+            return { shown: phone.opened, gone: phone.done.then(() => undefined) };
+          },
+          "sign-in",
+        );
       },
     },
     {

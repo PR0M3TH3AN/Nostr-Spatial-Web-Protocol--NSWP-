@@ -242,6 +242,11 @@ export interface QueryResult {
  * that opens many at once (a Bag's items, each asked of several relays) can spend most of the bound connecting. On
  * the live portal (0.103.0) one item's only relay with its note was asked 0.2 s before the bound and answered just
  * after it, and the tile stayed unnamed.
+ *
+ * And how long a relay still sending is given after the last thing it sent, where that runs past the bound: each
+ * event is checked on the page's own thread as it comes, so a long answer on a busy page arrives slowly. BitPortal
+ * (2026-12-08, load 25): Cyberspace's pool, asked for up to 500 announcements as its build ran, was given up on mid-
+ * answer. Never past the bound and this much more from the REQ, so a relay that sends forever still ends.
  */
 export const RELAY_ANSWER_MS = 1500;
 
@@ -355,7 +360,8 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
 
 /**
  * Ask relays for what a filter matches, and wait for each to say it has sent everything (or for `timeoutMs`; a relay
- * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least). Each event is checked as it comes;
+ * whose connection opened late has `RELAY_ANSWER_MS` from being asked, at least, and one still sending has it from the
+ * last thing it sent, up to the bound and `RELAY_ANSWER_MS` more from being asked). Each event is checked as it comes;
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
@@ -374,6 +380,11 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           let conn: RelayConn | null = null;
           let asked = false;
           const joinedAt = Date.now();
+          // The moment a relay is given: from being asked where it opened late, and from the last thing it sent.
+          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+          // When it is given up on, unless something moves it later; and how late that can be moved (set once asked).
+          let deadline = joinedAt + timeoutMs;
+          let hardest = deadline;
           let heardBefore = 0;
           const done = (s: string) => {
             if (status[url]) return;
@@ -394,32 +405,43 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
             }
             resolve();
           };
-          let timer = setTimeout(() => done("timeout"), timeoutMs);
+          // One timer: each event only moves the deadline, and the timer, once it fires, waits on for what is left.
+          const due = () => {
+            const left = deadline - Date.now();
+            if (left > 1) timer = setTimeout(due, left);
+            else done("timeout");
+          };
+          let timer = setTimeout(due, timeoutMs);
           const user: RelayUser = {
             opened() {
               if (status[url] || asked || !conn) return;
               asked = true;
               conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+              const now = Date.now();
+              hardest = now + timeoutMs + fair;
               // Opened late: a fair moment to answer from now, not only what is left of the bound.
-              const left = timeoutMs - (Date.now() - joinedAt);
-              const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-              if (left < fair) {
+              if (now + fair > deadline) {
+                deadline = now + fair;
                 clearTimeout(timer);
-                timer = setTimeout(() => done("timeout"), fair);
+                timer = setTimeout(due, fair);
               }
             },
             heard(data) {
               if (data[1] !== subId) return;
-              if (data[0] === "EVENT" && verifyEvent(data[2])) {
-                const fresh = !byId.has(data[2].id);
-                byId.set(data[2].id, data[2]);
-                if (fresh && o.onEvent) {
-                  try {
-                    o.onEvent(data[2]);
-                  } catch {
-                    /* a caller's own fault doesn't stop the asking */
+              if (data[0] === "EVENT") {
+                if (verifyEvent(data[2])) {
+                  const fresh = !byId.has(data[2].id);
+                  byId.set(data[2].id, data[2]);
+                  if (fresh && o.onEvent) {
+                    try {
+                      o.onEvent(data[2]);
+                    } catch {
+                      /* a caller's own fault doesn't stop the asking */
+                    }
                   }
                 }
+                // Still sending: a fair moment from the last thing it sent (after the checking, which takes the time).
+                deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
               } else if (data[0] === "EOSE") done("eose");
               else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
             },

@@ -136,8 +136,9 @@ export interface WorldSigner {
    * Sign in from the visitor's phone, for a headset (BitLogin's "Way 1"): its own page, `<sign-in address>/headset/`,
    * opened as a window of its own from the visitor's press, never the client's panel, whose address bar would be the
    * world's. It finds this signer through its opener, so no "noopener". `opened`: whether the window opened (false:
-   * the browser refused, or nobody can sign in here). `done`: once it has closed, the signer is asked how it stands,
-   * once, and this says whether they are signed in now. Closed without pairing, they are as they were.
+   * the browser refused, nobody can sign in here, or they are signed in already as an account). A guest can: their
+   * real account takes the guest's place. `done`: once it has closed, the signer is asked how it stands, once, and
+   * this says whether they are signed in now as an account, not a guest. Closed without pairing, they are as they were.
    */
   signInFromPhone(): { opened: boolean; done: Promise<boolean> };
   /**
@@ -830,8 +831,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return state !== "none" && showPage();
     },
     signInFromPhone() {
-      if (state === "none" || state === "unlocked" || !windowAt) return { opened: false, done: Promise.resolve(false) };
-      return fromPhone("", () => state === "unlocked");
+      // A guest can sign in to their real account from their phone too (BitLogin's own client offers it to one): only
+      // someone signed in already as an account has nothing to do here.
+      if (state === "none" || (state === "unlocked" && guest !== true) || !windowAt) return { opened: false, done: Promise.resolve(false) };
+      return fromPhone("", () => state === "unlocked" && guest !== true);
     },
     createFromPhone() {
       // Only for a guest: it is the guest that becomes the account.
