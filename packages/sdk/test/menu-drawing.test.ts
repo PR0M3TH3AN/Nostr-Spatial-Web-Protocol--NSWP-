@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindLaid, laySheet, layBar, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { boxAt, kindLaid, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
 import { SHEET_LOOK } from "../src/ui/sheet-look.js";
 
@@ -95,6 +95,35 @@ describe("the headset's menu, laid out as the flat one", () => {
     const first = laySheet(v, v.sections[0]!.id, { measure, width: 780 });
     expect(first.tabsScroll).toBe(0);
     expect(first.more).toEqual({ left: false, right: true });
+  });
+
+  it("offers a tab to be pressed only where its middle is clear of the strip's arrows", () => {
+    const v = view((c) => {
+      for (let i = 0; i < 18; i++) c.addSection({ id: `t${i}`, label: `A long tab ${i}` });
+      for (let i = 0; i < 18; i++) c.add({ id: `r${i}`, section: `t${i}`, label: "Row", act });
+    });
+    const arrow = SHEET_LOOK.tabs.more.width;
+    const at = (scroll: number) => laySheet(v, "t0", { measure, width: 780, tabsScroll: scroll, bring: false });
+    // Slid so that one tab's middle stands `gap` short of the right arrow's edge, with an arrow on each side.
+    const slid = (id: string, gap: number) => {
+      const t = at(0).tabs.find((x) => x.id === id)!;
+      const L = at(t.x + t.w / 2 - (780 - 1 - arrow - gap));
+      expect(L.more).toEqual({ left: true, right: true });
+      return L;
+    };
+    // Its middle on the arrow's edge, or a hand's wobble short of it: a press there would land on the arrow.
+    for (const gap of [-1, 0, 5, TAB_CLEAR_OF_ARROW - 1]) expect(boxAt(slid("tab:t9", gap), "tab:t9", 0), `${gap} short`).toBeNull();
+    // Clear of it: there to press, where it is drawn.
+    const L = slid("tab:t9", TAB_CLEAR_OF_ARROW + 1);
+    const t = L.tabs.find((x) => x.id === "tab:t9")!;
+    expect(boxAt(L, "tab:t9", 0)).toMatchObject({ id: "tab:t9", x: t.x - L.tabsScroll });
+    // The same at the left arrow.
+    const left = (gap: number) => {
+      const t = at(0).tabs.find((x) => x.id === "tab:t9")!;
+      return at(t.x + t.w / 2 - (1 + arrow + gap));
+    };
+    expect(boxAt(left(TAB_CLEAR_OF_ARROW - 1), "tab:t9", 0)).toBeNull();
+    expect(boxAt(left(TAB_CLEAR_OF_ARROW + 1), "tab:t9", 0)).not.toBeNull();
   });
 
   it("wraps a row's long words onto more lines, and the row grows for them", () => {

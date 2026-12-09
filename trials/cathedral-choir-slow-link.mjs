@@ -12,6 +12,11 @@
 // before it in the hall's order are not served, so the jukebox, alone, begins it at once. DIST=<a Cathedral build> to
 // measure another build (a "before"). RAW=1 sends every file as it is, as this trial did before it compressed.
 //
+// Drawn by this machine's graphics card where it has one (ANGLE on GL), as a phone draws on its own: under SwiftShader
+// the Docent's first colour emoji alone took 549 ms of the tap's first 2.1 s (60 ms on the card; the Performance
+// session, 2026-12-09), so the software renderer's figures are mostly its own. SOFTWARE=1 draws in SwiftShader
+// anyway; a machine with no card falls back to it. Every figure is printed with what drew it.
+//
 // Sealed: every name but this machine's address resolves nowhere; relays are closed. Its certificate is made for the
 // run in a scratch folder (openssl), and deleted after.
 //
@@ -102,7 +107,28 @@ const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: r
 });
 await new Promise((ok) => server.listen(0, HOST, ok));
 const SITE = `https://${HOST}:${server.address().port}`;
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const SEAL = `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`;
+const SOFT = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const CARD = ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"];
+/** What draws a browser's WebGL, asked of a blank page: "none" where it draws none. */
+const drawer = async (b) => {
+  const p = await b.newPage();
+  try {
+    return await p.evaluate(() => { const c = document.createElement("canvas").getContext("webgl2"); const e = c?.getExtension("WEBGL_debug_renderer_info"); return c ? (e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : "unnamed") : "none"; });
+  } finally {
+    await p.close();
+  }
+};
+const software = (r) => /swiftshader|llvmpipe|softpipe|^none$/i.test(r);
+let browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [SEAL, ...(process.env.SOFTWARE ? SOFT : CARD)] });
+let drawnBy = await drawer(browser);
+if (!process.env.SOFTWARE && software(drawnBy)) {
+  // No card here (or Chrome won't use it): SwiftShader, said as such beside every figure.
+  await browser.close();
+  browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [SEAL, ...SOFT] });
+  drawnBy = await drawer(browser);
+}
+results["drawn by"] = drawnBy;
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -130,7 +156,8 @@ try {
   const all = await until(() => ev(() => { const c = window.__nswpTest.state.choir; const n = c?.singers?.total ?? c?.total; return c && n && c.served === n && (!c.players || c.players.ready === c.players.total) ? c : null; }), 240000);
   const allS = Math.round((Date.now() - tapped) / 100) / 10;
   const choir = await ev(() => window.__nswpTest.state.choir);
-  results[`a phone at ${MBIT} Mbit/s, ${MS} ms`] = { work: choir?.work, firstChordAfterTapS: chord ? chordS : null, everyPartWholeAfterTapS: all ? allS : null, ready: choir?.ready, served: choir?.served, total: choir?.total, singers: choir?.singers, players: choir?.players };
+  results[`a phone at ${MBIT} Mbit/s, ${MS} ms`] = { work: choir?.work, firstChordAfterTapS: chord ? chordS : null, everyPartWholeAfterTapS: all ? allS : null, ready: choir?.ready, served: choir?.served, total: choir?.total, singers: choir?.singers, players: choir?.players, drawnBy };
+  console.log(`a phone at ${MBIT} Mbit/s, ${MS} ms: first chord ${chord ? `${chordS} s` : "none"}, every part whole ${all ? `${allS} s` : "not"}, drawn by ${drawnBy}`);
   results["parts asked for, with seconds from the tap"] = asked.filter((a) => a.path.includes("/parts/")).map((a) => `${a.path.split("/").pop()} ${((a.at - tapped) / 1000).toFixed(1)}`);
   check(`the work heard first is ${FIRST}`, choir?.work === FIRST, choir);
   check("the first whole chord (a part of every section its own) after the tap", !!chord, choir);
@@ -144,7 +171,7 @@ try {
 }
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
-  console.error(`cathedral-choir-slow-link: ${fail.length} failed: ${fail.join("; ")}`);
+  console.error(`cathedral-choir-slow-link: ${fail.length} failed (drawn by ${drawnBy}): ${fail.join("; ")}`);
   process.exit(1);
 }
-console.log(`cathedral-choir-slow-link: as expected, ${Object.values(results).filter((v) => v === "ok").length} checks`);
+console.log(`cathedral-choir-slow-link: as expected, ${Object.values(results).filter((v) => v === "ok").length} checks, drawn by ${drawnBy}`);
