@@ -40,6 +40,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
   c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
+- **57. Search Cyberspace from BitBrowser's home page** (two minutes; live since 2026-12-08, BitPortal fd49460):
+  what you type lands in Cyberspace already searched. With 56, in your new build.
 - **55. Does the Cathedral hold in your Quest?** (three minutes; live now): it is the heaviest of our worlds, and
   only a real headset can say whether its browser keeps the tab.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
@@ -1125,3 +1127,15 @@ what BitBrowser carries VR through. Tried here only with a stand-in for BitBrows
 
 - Say: whether you stayed in VR from Cyberspace through the door to the world, or where it dropped you to flat.
 - Say: if anything on the way looked different from before (the sign-in panel, the menu).
+
+## 57. Search Cyberspace from BitBrowser's home page (two minutes; live since 2026-12-08, BitPortal fd49460)
+
+You asked for a search bar on BitBrowser's home page whose "Search Cyberspace" takes you into Cyberspace with the
+search already made. BitBrowser's half was built; now Cyberspace reads what it is handed. Tried here only with a
+stand-in for BitBrowser.
+
+1. In your Quest, open BitBrowser's home page, type a world's name (Grove, say) and choose Search Cyberspace.
+2. Look at the search hall when you arrive, then reload the page once.
+
+- Say: whether you arrived with your words in the search box and the hall already lined with what it found.
+- Say: whether the reload left the search empty, as it should.
