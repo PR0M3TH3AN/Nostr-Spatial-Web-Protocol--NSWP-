@@ -1,21 +1,25 @@
 // The Cathedral's served choir on a slow link, as it really comes (protocol/18-performances.md, "Parts a world serves
 // made"): this checkout's Cathedral as built, served by a real HTTPS server on this machine that sends every file
 // through one shared link, 16 KB a turn, each response after the link's latency. A part pinned in pieces can then play
-// from its opening while the rest comes; a link that hands over each file whole after its time can't show that.
+// from its opening while the rest comes; a link that hands over each file whole after its time can't show that. It
+// compresses what the live host compresses (brotli, where the browser asks for it): every file of 1 KB or more but
+// sound, pictures and video, which come already squeezed. Sent raw, the Messiah's 427 KB performance held the link
+// for 0.6 s that it doesn't live.
 //
 // An upright phone in a fresh profile, after a real tap: the first whole chord (a part of every section its own) and
 // every part whole from the hall, timed from the tap; the parts asked for, in order, with when. LINK=<Mbit/s>:<ms>
 // (left out: 9:150, a phone on 4G). FIRST=<work> names the work heard first (left out: the hall's own first): the works
 // before it in the hall's order are not served, so the jukebox, alone, begins it at once. DIST=<a Cathedral build> to
-// measure another build (a "before").
+// measure another build (a "before"). RAW=1 sends every file as it is, as this trial did before it compressed.
 //
 // Sealed: every name but this machine's address resolves nowhere; relays are closed. Its certificate is made for the
 // run in a scratch folder (openssl), and deleted after.
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-choir-slow-link.mjs
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:https";
+import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
@@ -40,6 +44,18 @@ const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
 };
+
+// As the live host answers (checked on cathedral.bitblocks.network, 2026-12-09): JSON, scripts, WebAssembly, models
+// and soundfonts come brotli-compressed; parts (.webm), sound, pictures and files under 1 KB come as they are.
+const SQUEEZED = new Set([".webm", ".ogg", ".mp3", ".webp", ".png", ".ktx2"]);
+// Squeezed before the server listens, as the host has them ready, so squeezing takes no time from any ask.
+const squeezed = new Map();
+for (const e of readdirSync(DIST, { recursive: true, withFileTypes: true })) {
+  const on = join(e.parentPath, e.name);
+  if (!e.isFile() || SQUEEZED.has(extname(on)) || BEFORE.some((w) => on.startsWith(join(DIST, "music", w) + "/"))) continue;
+  const raw = readFileSync(on);
+  if (raw.length >= 1024) squeezed.set(on, brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 5, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }));
+}
 
 // The link: one pipe, shared turn by turn between the responses on it.
 const CHUNK = 16384;
@@ -69,9 +85,11 @@ const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: r
   if (path.startsWith("/music/")) asked.push({ path, at: Date.now() });
   const left = BEFORE.some((w) => path.startsWith(`/music/${w}/`));
   if (left || !on.startsWith(DIST) || !existsSync(on) || !statSync(on).isFile()) return void res.writeHead(404).end();
-  const body = readFileSync(on);
+  const raw = readFileSync(on);
+  const br = /\bbr\b/.test(req.headers["accept-encoding"] ?? "") && squeezed.has(on) && process.env.RAW !== "1";
+  const body = br ? squeezed.get(on) : raw;
   setTimeout(() => {
-    res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...rules(path) });
+    res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...(br ? { "content-encoding": "br", vary: "Accept-Encoding" } : {}), ...rules(path) });
     // A HEAD is answered as a host answers it, headers alone (the kit's freshness check asks the page and its script
     // this way): sent down the pipe whole, it held the link for as long as the script takes.
     if (req.method === "HEAD") {
