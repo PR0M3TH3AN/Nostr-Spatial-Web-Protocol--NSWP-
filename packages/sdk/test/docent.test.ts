@@ -154,6 +154,34 @@ describe("a Docent", () => {
     }
     expect(most).toBeLessThan(1e-6);
   });
+  it("works out each matrix a step needs once: no more than 160 products a full step, its fingers left to the renderer", () => {
+    // Aiming a bone used to work out everything under it, so every finger again for each bone down the arm: 261
+    // products a full step for a body of 95 parts, before the renderer worked out all 95 again that frame.
+    ready();
+    const d = createDocent(look);
+    const scene = new THREE.Scene();
+    scene.add(d.group);
+    const product = THREE.Matrix4.prototype.multiplyMatrices;
+    let products = 0;
+    THREE.Matrix4.prototype.multiplyMatrices = function (a, b) {
+      products++;
+      return product.call(this, a, b);
+    };
+    try {
+      for (let f = 0; f < 30; f++) {
+        d.head.position.set(f * 0.02, 1.6, 0);
+        if (f === 29) products = 0;
+        d.step(1 / 60, 0, "full");
+        scene.updateMatrixWorld();
+      }
+      const stepped = products;
+      products = 0;
+      scene.updateMatrixWorld();
+      expect(stepped - products).toBeLessThanOrEqual(160);
+    } finally {
+      THREE.Matrix4.prototype.multiplyMatrices = product;
+    }
+  });
   it("shows one level of detail at a time", () => {
     ready();
     const d = createDocent(look);
