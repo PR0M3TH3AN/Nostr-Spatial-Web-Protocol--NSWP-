@@ -56,7 +56,7 @@ const check = (name, ok, got) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true }; localStorage.setItem("nswp:comfort", JSON.stringify({ move: "smooth", turn: "steps", turnStep: 45, narrow: false, fade: false, moveHand: "left" }));`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true }; try { if (location.origin === "${WORLD}") localStorage.setItem("nswp:comfort", JSON.stringify({ move: "smooth", turn: "steps", turnStep: 45, narrow: false, fade: false, moveHand: "left" })); } catch {}`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
