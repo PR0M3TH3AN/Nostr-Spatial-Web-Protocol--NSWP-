@@ -11,8 +11,11 @@
   word. One SceneContext addition, plumbing re-recorded." It is what the owner will hold in the playground.
 - **Who:** the NSWP builder (the kit, then the template's plumbing once a release carries it); the agents session (the
   playground uses it).
-- **State (2026-12-09):** `queued`, after the template PR for kit 0.141.0 and the write-a-scene skill's
-  `ctx.presence`, before anything else in the builder's order.
+- **State (2026-12-09):** `building`. The kit's half is its own PR: `presence.holdOwn(thing, how, does)` gives 1 to
+  5 in the kit's worlds, `createHeldTag` is exported, and our worlds' page gives B to `heldDoes`/`pressSecond`
+  (`hold-own.test.ts`, `trials/hold-own.mjs`). The template's half (a `SceneContext` addition such as
+  `ctx.hold(thing, how, does)` over `holdOwn`, with `holding()` asking `heldDoes`, the plumbing re-recorded) is a
+  template PR once a kit release carries it.
 - **Builds on:** `hands-everywhere-and-hand-swap` (the swap, the hand word, the tag; NSWP 1362, 1364, 1369, 1375),
   `intent-in-every-mode` (B or Y on the holding hand reloads).
 

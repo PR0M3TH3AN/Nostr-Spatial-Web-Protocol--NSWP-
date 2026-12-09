@@ -61319,7 +61319,7 @@ if (fuv.x <= 1.0) {
       ownHeld?.model?.hold(null);
       ownHeld = null;
     };
-    const holdInOwnHand = (i, thing, described) => {
+    const holdInOwnHand = (i, thing, how) => {
       const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
       const side = handed === "left" || handed === "right" ? handed : null;
       const grip = side ? gripOf(side) : null;
@@ -61332,7 +61332,6 @@ if (fuv.x <= 1.0) {
         palmsOnGrips.set(side, palm);
         if (palm.parent !== grip) grip.add(palm);
       }
-      const how = howHeld(described);
       if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
       const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
       const handGrip = holdInHand(thing, palm, how, side, points);
@@ -61358,8 +61357,9 @@ if (fuv.x <= 1.0) {
       }));
     }
     const onHeld = (at) => {
-      if (!mineModel) return false;
-      const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
+      const thing = heldThing();
+      if (!thing) return false;
+      const ball = new Box3().setFromObject(thing).getBoundingSphere(new Sphere());
       return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
     };
     const tendSwap = () => {
@@ -61371,7 +61371,7 @@ if (fuv.x <= 1.0) {
         squeezedWas[side] = now;
         const pinched = pinchBegan[side];
         pinchBegan[side] = null;
-        if (!began && !pinched || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        if (!began && !pinched || side === heldSide || !heldThing() || !ownHeld) continue;
         if (pinched) {
           const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new Vector3()) ?? null;
           if (!at || !onHeld(at)) continue;
@@ -61389,14 +61389,15 @@ if (fuv.x <= 1.0) {
       heldSide = side;
       session2?.setHeldSide(side);
       placeMine();
+      own2?.does.onSide?.(side);
       changed();
     };
     const tendHeldTag = (dt) => {
-      const i = mine ? hand() : -1;
+      const i = mine || own2 ? hand() : -1;
       const source = i >= 0 ? [...d.renderer.xr.getSession()?.inputSources ?? []][i] : void 0;
       const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
       const upper = source?.gamepad?.buttons[5];
-      heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play2?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+      heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
     };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
@@ -61409,9 +61410,35 @@ if (fuv.x <= 1.0) {
       placeMine();
       await play2?.held(described, model2);
     };
+    let own2 = null;
+    const heldThing = () => own2?.thing ?? (mine ? mineModel : null);
+    const outOfHand = (thing) => {
+      const parent = thing.parent;
+      if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
+    };
+    const heldDoes = () => {
+      if (own2) return own2.does.use || own2.does.second ? { use: own2.does.use ?? "", second: own2.does.second ?? "" } : null;
+      return mine ? play2?.does ?? null : null;
+    };
+    const releaseOwn = () => {
+      if (!own2) return;
+      const thing = own2.thing;
+      own2 = null;
+      letGoOwn();
+      outOfHand(thing);
+      inHand = -2;
+      changed();
+    };
+    const placeOwn = (now) => {
+      if (!own2) return;
+      if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
+      letGoOwn();
+      outOfHand(own2.thing);
+    };
     const placeMine = (dt = 0) => {
       const now = hand();
       sway(dt, now >= 0);
+      if (own2) return void placeOwn(now);
       if (!mineModel) return;
       const described = mine ? d.items?.known(mine) ?? null : null;
       if (now < 0) {
@@ -61442,7 +61469,7 @@ if (fuv.x <= 1.0) {
       if (now >= 0) {
         if (now !== inHand) endSight();
         inHand = now;
-        if (described && holdInOwnHand(now, mineModel, described)) return;
+        if (described && holdInOwnHand(now, mineModel, howHeld(described))) return;
         letGoOwn();
         if (mineModel.parent !== d.controllers[now]) {
           mineModel.rotation.set(0, 0, 0);
@@ -62345,6 +62372,7 @@ if (fuv.x <= 1.0) {
           mineTints = cleanTints(described, tints ?? {});
           const model2 = await d.items.model(described, mineTints);
           put();
+          releaseOwn();
           mine = item;
           mineModel = model2;
           mineSha = described.model.sha256;
@@ -62449,13 +62477,41 @@ if (fuv.x <= 1.0) {
         return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
       },
       get holdingHand() {
-        return mine ? hand() : -1;
+        return mine || own2 ? hand() : -1;
       },
       get heldSide() {
         return heldSide;
       },
       swapHands() {
         swapTo(heldSide === "right" ? "left" : "right");
+      },
+      holdOwn(thing, how, does = {}) {
+        if (mine) void this.setHolding("");
+        releaseOwn();
+        const mineNow = { thing, how, does };
+        own2 = mineNow;
+        inHand = -2;
+        session2?.setHeldSide(heldSide);
+        placeMine();
+        changed();
+        return {
+          get side() {
+            return heldSide;
+          },
+          release() {
+            if (own2 === mineNow) releaseOwn();
+          }
+        };
+      },
+      get holdsAnything() {
+        return !!mine || !!own2;
+      },
+      get heldDoes() {
+        return heldDoes();
+      },
+      pressSecond() {
+        if (own2) return void own2.does.onSecond?.();
+        if (mine) play2?.second();
       },
       get heldTag() {
         return heldTag.shown;

@@ -294,6 +294,23 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   anything else upright, and gives the grip used, for the hand to close round
   (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
   and `palmOnGrip` are there too.
+- **A world's own held thing, as a Bag item is.** `presence.holdOwn(thing,
+  how, does)` does all of it for you: in a headset it puts the thing in the
+  holding hand's palm by its grip each frame, aimed along that hand's ray, the
+  hand closed round it; the free hand's grip (or bare hand's pinch) on it takes
+  it, as "Swap hands" in the Bag tab does at a desk and on a phone; the room is
+  told which hand; the tag over the hand says its presses; and B (Y on the
+  left) on the holding hand is its second press, the menu the free hand's.
+  `does` is `{ use: "Fire", second: "Reload", onSecond, onSide }`: the words
+  shown, what B does, and the side it went to (draw it on that side at a desk,
+  where you still draw it). The first press stays yours, from the holding
+  hand's trigger. The thing's origin is its foot, as an item's, for `how`
+  (`howHeld({ size, colliders: [], carry, muzzle })`). `release()` on what it
+  gives lets it go; a Bag item taken lets it go too, and `holdOwn` puts a Bag
+  item away. `presence.holdsAnything`, `presence.heldDoes` and
+  `presence.pressSecond()` answer for either. `createHeldTag` and
+  `heldTagLines` are exported from `nswp-sdk/three` for a world that draws its
+  own hand.
 - **What is drawn never blocks pointing.** The visitor's own controller and
   fingers are skipped by rays, so they can't be "in the way" of a step.
 - **Held things are local.** What a visitor picks up moves on their screen

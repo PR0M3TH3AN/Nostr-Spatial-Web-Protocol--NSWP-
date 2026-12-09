@@ -29,7 +29,10 @@ import { accountAction, filesAction, libraryAction, figureAction, identityAction
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 
-export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
+export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
+// The tag over the holding hand that says its presses ("Trigger Fire", "B Reload"), for a world that draws its own
+// held thing without the kit's hand (`presence.holdOwn` draws it for you).
+export { createHeldTag, heldTagLines, HELD_TAG, type HeldDoes, type HeldTag } from "./held-tag.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
 // A world's controls, here too: a world that takes them from this entry and its menu from `nswp-sdk/menu` keeps the
