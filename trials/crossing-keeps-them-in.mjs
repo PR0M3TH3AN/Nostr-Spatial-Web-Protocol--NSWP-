@@ -98,7 +98,16 @@ try {
 
   const shots = join(SHOTS, "crossing-keeps-them-in");
   mkdirSync(shots, { recursive: true });
-  const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
+  const measured = (results.measured = {});
+  /** Each picture with what it shows: the card's distance from the eyes, its size and its angle off the gaze, as the page has them. */
+  const shot = async (name) => {
+    measured[name] = await ev(() => {
+      const t = window.__nswpTest;
+      const card = t.crossingCard.cardPlace();
+      return card ? { away: Math.round(card.away * 1000) / 1000, size: card.size.map((n) => Math.round(n * 1000) / 1000), at: card.at.map((n) => Math.round(n * 100) / 100), head: t.where().map((n) => Math.round(n * 100) / 100), yaw: Math.round(t.headLook?.().yaw ?? NaN) } : null;
+    });
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+  };
   /** Where the head is on the floor, which way it looks (degrees), and where the card is: as the page draws them. */
   const seen = () =>
     ev(() => {
