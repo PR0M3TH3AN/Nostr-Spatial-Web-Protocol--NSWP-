@@ -5,7 +5,8 @@
   minimum."
 - **Who:** BitPortal (its shell's menu over every world, and its room); BitBrowser for its own shell; the NSWP builder
   if the kit's terminal panel needs anything.
-- **State:** briefed (2026-12-09).
+- **State:** being built (2026-12-09): one shared module in BitPortal with two homes, the shell menu's tab and a
+  page of its own at portal.bitblocks.network/computers/, which BitBrowser opens in a browser-owned tab.
 
 ## What is true today
 
@@ -31,3 +32,18 @@
 
 - In the Cathedral, the Grove or any world, the visitor opens the menu, finds Your computers, and runs a command on
   their own computer in a panel, at a desk and in a headset, then walks through a door with it still open.
+
+## Decided (2026-12-09, by the orchestrator on the owner's standing word to keep friction to a bare minimum)
+
+- Computers sync across the visitor's devices, sealed to their own key like the rest of their settings. Each terminal
+  still needs the computer's own yes and a grant from the visitor's signer. Worlds being built stay per device.
+- Adding in a headset: opening the Bridge's link there shows the key whole, in groups, to read and confirm in VR.
+  The usual path is to add at the desk once; sync then brings it to the headset.
+- Accepted limits: in a headset over another world, a terminal exists only in BitBrowser (through /computers/) and in
+  BitPortal's room, because elsewhere the world owns the headset session and a world must never draw the terminal.
+  A world on an older kit that draws its own menu gets no tab.
+
+## Later
+
+- Adding a computer with no link at all: the Bridge publishes a pairing request on relays and the visitor accepts it
+  in the menu, in any world, at a desk or in a headset. A Bridge change in NSWP; not started.
