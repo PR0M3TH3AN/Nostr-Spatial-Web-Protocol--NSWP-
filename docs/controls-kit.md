@@ -1630,6 +1630,20 @@ Three sources, weakest first:
 The visitor wins, because the controls are theirs to read. Someone whose
 device asks for less motion gets less without choosing it.
 
+**Inside a client that draws the menu, the client's bar is in your colours.**
+Your world doesn't write anything for it. `createControls` tells the page
+above it the four colours you asked for (`{ nswp: "look" }`, NSWP-02's "A
+client that keeps the screen"): the accent, the ink, the glass and the
+warning colour, and never the visitor's choice. It says them again when
+`setTheme` changes them (not kept). `controls.worldColours` reads them. The
+client's end is `portBelow`: it draws its own bar, menu and panels in them
+while your world is in its frame. It keeps them readable with
+`coloursFromLook` (from `nswp-sdk/ui`: ink at least 4.5 to 1 on the glass,
+accent and warning at least 3 to 1), fades over `LOOK_FADE_MS`, and goes
+back to its own colours when a page says none within `LOOK_WAIT_MS`. The
+visitor's own choice in the client still wins. A client that doesn't want
+it passes `worldColours: false`.
+
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
 
