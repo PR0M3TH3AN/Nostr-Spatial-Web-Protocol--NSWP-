@@ -35,6 +35,12 @@ const fake = {
   },
   unlock: () => true,
   createFromPhone: () => ({ opened: true, done: Promise.resolve(true) }),
+  name: "Test Person" as string | null,
+  phoneSignIns: 0,
+  signInFromPhone() {
+    this.phoneSignIns++;
+    return { opened: true, done: Promise.resolve(true) };
+  },
 };
 const ask = (c: VrConfirm) => {
   fake.confirming = { ...c, shown: Date.now() };
@@ -48,7 +54,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  Object.assign(fake, { state: "unlocked", guest: null, vr: ["wallet", "files", "buy", "post", "lists"], confirming: null, presses: [], watchers: new Set(), words: new Set() });
+  Object.assign(fake, { state: "unlocked", guest: null, phoneSignIns: 0, vr: ["wallet", "files", "buy", "post", "lists"], confirming: null, presses: [], watchers: new Set(), words: new Set() });
   vi.doMock("../src/ui/identity.js", () => ({ worldSigner: () => fake }));
   mod = await import("../src/ui/vr-way.js");
   ({ createControls } = await import("../src/ui/model.js"));
@@ -139,5 +145,19 @@ describe("BitLogin's question, drawn in the menu", () => {
     fake.guest = true;
     expect(menu(false).you()).not.toContain("create-from-phone");
     expect(menu(true).you()).toContain("create-from-phone");
+  });
+
+  it("offers a guest in a headset Sign In using Phone too, for their real account, and says who they are once in", async () => {
+    expect(menu(true).you()).not.toContain("sign-in-from-phone");
+    fake.guest = true;
+    expect(menu(false).you()).not.toContain("sign-in-from-phone");
+    const m = menu(true);
+    expect(m.you()).toContain("sign-in-from-phone");
+    const said: string[] = [];
+    m.controls.onSay((w) => said.push(w));
+    m.controls.run("sign-in-from-phone");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.phoneSignIns).toBe(1);
+    expect(said).toContain("You are signed in as Test Person.");
   });
 });

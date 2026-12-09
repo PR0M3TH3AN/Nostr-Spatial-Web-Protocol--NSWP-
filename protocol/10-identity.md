@@ -412,6 +412,13 @@ guest is the same guest wherever they go there, and their pass says so:
   [NSWP-17](17-items.md)).
 - **Said plainly to the visitor:** every world they reach knows it is the same
   guest, and the account lives in that browser only.
+- **A guest can sign in to an account of their own.** Where the sign-in
+  address's page can be shown, its sign-in is offered as to anyone. In a
+  headset, where it can't, both of its paths are offered from the visitor's
+  phone: "Sign In using Phone", where their own account takes the guest's
+  place, and "Create an account using Phone", where the guest becomes an
+  account with the same key (the kit: `signer.signInFromPhone()`,
+  `signer.createFromPhone()`).
 
 ## Signed in everywhere
 

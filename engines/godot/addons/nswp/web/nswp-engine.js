@@ -14884,8 +14884,8 @@ postMessage({ t: "started" });
         return state !== "none" && showPage();
       },
       signInFromPhone() {
-        if (state === "none" || state === "unlocked" || !windowAt) return { opened: false, done: Promise.resolve(false) };
-        return fromPhone("", () => state === "unlocked");
+        if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
+        return fromPhone("", () => state === "unlocked" && guest !== true);
       },
       createFromPhone() {
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -15715,6 +15715,26 @@ postMessage({ t: "started" });
         act: () => {
           signer.vrOff();
           controls2.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
+        }
+      },
+      {
+        id: "sign-in-from-phone",
+        section: "you",
+        icon: "key",
+        label: "Sign In using Phone",
+        short: "Sign in",
+        // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
+        hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
+        act: () => {
+          outOfVr(
+            controls2,
+            () => {
+              const phone = signer.signInFromPhone();
+              void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
+              return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+            },
+            "sign-in"
+          );
         }
       },
       {
