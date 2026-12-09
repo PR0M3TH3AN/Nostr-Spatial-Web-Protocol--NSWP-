@@ -97,7 +97,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.142.0";
+  var KIT_VERSION = "0.143.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -57810,6 +57810,38 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     };
   }
 
+  // packages/sdk/src/skeletons.ts
+  var SAME_REST = 1e-6;
+  function sameSkeleton(a, b) {
+    if (a === b) return true;
+    if (a.bones.length !== b.bones.length || a.boneInverses.length !== b.boneInverses.length) return false;
+    for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i]) return false;
+    for (let i = 0; i < a.boneInverses.length; i++) {
+      const x = a.boneInverses[i].elements;
+      const y = b.boneInverses[i].elements;
+      for (let k = 0; k < 16; k++) if (Math.abs(x[k] - y[k]) > SAME_REST) return false;
+    }
+    return true;
+  }
+  function shareSkeletons(root) {
+    const kept2 = [];
+    let shared2 = 0;
+    root.traverse((o) => {
+      const mesh = o;
+      if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
+      const same = kept2.find((s) => sameSkeleton(s, mesh.skeleton));
+      if (!same) {
+        kept2.push(mesh.skeleton);
+        return;
+      }
+      if (same === mesh.skeleton) return;
+      mesh.skeleton.dispose();
+      mesh.skeleton = same;
+      shared2++;
+    });
+    return shared2;
+  }
+
   // packages/sdk/src/docent-paint.ts
   var DOCENT_FINISHES = {
     matte: { metalness: 0, roughness: 0.78, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0 },
@@ -58627,6 +58659,7 @@ if (fuv.x <= 1.0) {
   };
   function makeDocentBody(file, look) {
     const model2 = clone(file.scene);
+    shareSkeletons(model2);
     model2.name = "docent";
     model2.userData.nswpNoHit = true;
     const bone = (name) => model2.getObjectByName(name);
@@ -61350,6 +61383,7 @@ if (fuv.x <= 1.0) {
         const root = await scene(model2, budget);
         if (!root) return null;
         const copy = clone(root);
+        shareSkeletons(copy);
         copy.updateMatrixWorld(true);
         const box = new Box3().setFromObject(copy);
         const tall = box.max.y - box.min.y;
