@@ -1365,3 +1365,18 @@ through, so its card comes up.
 - Say: whether the stick ever took you out of the chamber with the card up; whether you ever felt pushed or pulled
   when you stepped or leaned (you shouldn't); whether the card was ever behind you or out of reach; whether its
   following felt too slow, too eager or swimmy; and whether Back and Go did as before.
+
+## 70. A door that didn't open lets you go on (two minutes; not live yet, waits for the next kit release and BitBrowser's build with its answer)
+
+In the Starter Home you walked into the Grove's door in BitBrowser, nothing happened, and every door stayed dead. Now,
+when a door doesn't open, you're put a step back out of it, told so, and the door works again.
+
+In BitBrowser, open the Grove (or any of our worlds) and press Enter VR.
+
+1. Walk into any door with the stick. BitBrowser's own card comes up for it. Choose Stay.
+2. You're standing a step in front of the door, not inside the arch, and "That door didn't open. Walk in or press it
+   to try again." shows low in front of you for a few seconds.
+3. Walk into the same door again. BitBrowser's card comes up again. This time choose Go: you go on to the world.
+
+- Say: whether you were ever left standing in the arch with nothing happening; whether the step back felt like a jolt
+  (it moves you a little at once); and whether the words were easy to read.

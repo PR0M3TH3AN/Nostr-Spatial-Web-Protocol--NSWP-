@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A door that didn't open lets the visitor go on** (SDK `portal.go`, new `door-stayed.ts`; `sites/shared/world.ts`): a browser that takes doors itself is asked just after the headset frame, never inside it; its no (`navigate` answering a Promise that settles false) puts them a metre back out of the arch with "That door didn't open. Walk in or press it to try again.", and the door works again (`GoOptions.stayed`); with no answer, a door walked into lets go once they are a metre out of it, and a chosen door's shut chamber after 30 s in view (`GO_UNANSWERED_S`). Before, the page waited for good and every door in the world stayed dead.
 - **`makeParts` can be let go, as `makeSingerParts` can** (the orchestrator, for the Cathedral's organ: the hall holds at most three works' parts and stops a work's fetch when it lets it go; the worlds session). SDK: `makeParts(from, onPart, onProgress, { signal })`. Once the signal is aborted, the singers' parts stop as `makeSingerParts` stops them, no player's part is asked for or made, nothing more is handed on, and the call rejects with the signal's reason. Without a signal, nothing changes. Unit test: `music-served.test.ts`. Docs: `docs/controls-kit.md`, the plugin's write-a-scene skill.
 ## 0.146.0
 
