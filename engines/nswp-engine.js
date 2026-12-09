@@ -59616,6 +59616,53 @@ if (fuv.x <= 1.0) {
     return smaller;
   }
 
+  // packages/sdk/src/held-over.ts
+  var HELD_OVER = {
+    /** The share of the depth range nearest the eye that a held thing is drawn in. */
+    share: 0.01
+  };
+  var HELD_OVER_LINE = `gl_Position.z = mix(-gl_Position.w, gl_Position.z, ${HELD_OVER.share.toFixed(4)});`;
+  var madeFrom = /* @__PURE__ */ new WeakMap();
+  var heldOverCopy = (from) => {
+    const copy = from.clone();
+    const before = from.onBeforeCompile;
+    const key = from.customProgramCacheKey.bind(from);
+    copy.onBeforeCompile = (shader, renderer) => {
+      before.call(from, shader, renderer);
+      shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+	${HELD_OVER_LINE}`);
+    };
+    copy.customProgramCacheKey = () => `${key()}|nswp-held-over`;
+    madeFrom.set(copy, from);
+    return copy;
+  };
+  var trueDepthAgain = (copy) => {
+    const from = madeFrom.get(copy);
+    if (!from) return copy;
+    const c = copy;
+    const f = from;
+    if (c.userData?.nswpTint) {
+      if (c.color && f.color) f.color.copy(c.color);
+      if (c.emissive && f.emissive) f.emissive.copy(c.emissive);
+    }
+    copy.dispose();
+    return from;
+  };
+  function drawnOver(root, drawOver) {
+    const copies = /* @__PURE__ */ new Map();
+    const made = (m) => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m);
+    const done = /* @__PURE__ */ new Map();
+    const undone = (m) => done.get(m) ?? done.set(m, trueDepthAgain(m)).get(m);
+    root.traverse((o) => {
+      const mesh = o;
+      if (!mesh.isMesh || !mesh.material) return;
+      const one = (m) => drawOver ? madeFrom.has(m) || m.isRawShaderMaterial ? m : made(m) : undone(m);
+      const now = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (now.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+    });
+  }
+
   // packages/sdk/src/view-covers.ts
   var sources = /* @__PURE__ */ new Map();
   function addViewCover(source, kind = "page") {
@@ -61885,6 +61932,7 @@ if (fuv.x <= 1.0) {
       if (!described || !d.items) return;
       const model2 = await d.items.model(described, mineTints);
       if (mine !== item) return;
+      if (mineModel) drawnOver(mineModel, false);
       mineModel?.removeFromParent();
       mineModel = model2;
       mineSha = described.model.sha256;
@@ -61907,11 +61955,13 @@ if (fuv.x <= 1.0) {
       own2 = null;
       letGoOwn();
       outOfHand(thing);
+      drawnOver(thing, false);
       inHand = -2;
       changed();
     };
     const placeOwn = (now) => {
       if (!own2) return;
+      drawnOver(own2.thing, now < 0);
       if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
       letGoOwn();
       outOfHand(own2.thing);
@@ -61921,6 +61971,7 @@ if (fuv.x <= 1.0) {
       sway(dt, now >= 0);
       if (own2) return void placeOwn(now);
       if (!mineModel) return;
+      drawnOver(mineModel, now < 0);
       const described = mine ? d.items?.known(mine) ?? null : null;
       if (now < 0) {
         const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
@@ -62836,6 +62887,7 @@ if (fuv.x <= 1.0) {
           const put = () => {
             mine = "";
             letGoOwn();
+            if (mineModel) drawnOver(mineModel, false);
             mineModel?.removeFromParent();
             mineModel = null;
             inHand = -2;
