@@ -111,7 +111,8 @@ const hits: THREE.Intersection[] = [];
  * - anything smaller than `large` stands in the way where its box does;
  * - only a large mesh, or one whose box holds the eye, is tried triangle by triangle, and only as far as the floor:
  *   its triangles in runs of 128 in order, each run's box worked out once for its geometry and tried first.
- * Trying every triangle of every mesh took 36–40% of a desk's time with a mouse over the Cathedral (2026-12-09).
+ * Trying every triangle of every mesh took a third of a desk's time with a mouse over the Cathedral; this, under 4%
+ * (2026-12-09).
  * A box is a little larger than what it holds: just round something, the ring may not show where a triangle would
  * have let it.
  */

@@ -1389,7 +1389,7 @@ addBagControls(controls, {
   box in the world: a figure by the box round its bones, anything smaller than 6 m where its box is. Only a large mesh,
   or one round the eye (a hall's own walls), is tried by its triangles, in runs, each run's box first. `skip` says what
   is never in the way, with all it holds: the sky, the ground, the reticle. Trying every triangle of every mesh with
-  three's `intersectObjects` took 39–42% of a desk's time with a mouse over the Cathedral; this takes 3.5–3.9%. A box is
+  three's ray cast took 32–34% of a desk's time with a mouse over the Cathedral; this takes 3.6–3.9%. A box is
   a little larger than what it holds, so just round a small thing the ring may not show where a triangle would have let
   it. The worlds page calls it for you.
 - **WebAssembly isn't in a page's rules unless the world needs it.** A world
