@@ -47,5 +47,5 @@
    Folded into 4 or 5, whichever touches that code, or its own small PR. **Building** (2026-12-09, the orchestrator:
    "the thing stays put and the lines stand on the right while something is held in the left, mirrored, still above
    Fire and Reload"): `controls.setHeldSide`, the menu word `state.heldSide`, `trials/says-clear-of-a-left-hold.mjs`.
-   Not cleared: an upright phone, where what is held is near the middle in either hand and a line is most of the
-   width.
+   On an upright phone what is held is near the middle in either hand: the lines clear it by standing above Fire and
+   Reload. Not cleared: a held thing with no buttons there, where a line can still lie across its top.

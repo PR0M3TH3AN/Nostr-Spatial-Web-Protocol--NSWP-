@@ -8232,6 +8232,7 @@ ${roomName}`)));
       guest: s.named === true && s.guest === true,
       signIn: MENU_SIGN_IN.includes(s.signIn) ? s.signIn : "none",
       holding: id(s.holding) ?? "",
+      heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
       items: cleanItemsRule(s.items),
       hum: s.hum === true,
       echo: s.echo === true
@@ -17484,6 +17485,7 @@ ${e.o.says}`;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
     let playing = false;
     let padUp = false;
+    let heldSide = "right";
     const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
@@ -17646,6 +17648,7 @@ ${e.o.says}`;
           level: presence3,
           playing,
           pad: padUp,
+          heldSide,
           corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -17680,6 +17683,12 @@ ${e.o.says}`;
       setPad(on3) {
         if (on3 === padUp) return;
         padUp = on3;
+        changed();
+      },
+      setHeldSide(side) {
+        const next = side === "left" ? "left" : "right";
+        if (next === heldSide) return;
+        heldSide = next;
         changed();
       },
       get pad() {
@@ -63542,7 +63551,8 @@ if (fuv.x <= 1.0) {
       corner: view2.corner,
       // A world that has taken every key says so, and the client leaves the digits alone.
       keys: view2.keys.hotbar || view2.keys.menu !== null,
-      state,
+      // The hand what is held is drawn in, from the controls (`setHeldSide`), said only where it is the left.
+      state: view2.heldSide === "left" ? { ...state, heldSide: "left" } : state,
       target: view2.target ? [view2.target, ...view2.detail].slice(0, 6) : [],
       loading: view2.loading,
       sections: [...view2.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
@@ -64129,6 +64139,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
+   so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
+   stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
+.says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
+.says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -64507,6 +64522,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barOn = el("button", { class: "more right spent", type: "button", "aria-label": "More keys", tabindex: "-1" }, "\u203A");
     const bar = el("div", { class: "bar glass" }, barBack, hotbar, barOn);
     const says = el("div", { class: "says", role: "status" });
+    let heldLeft = false;
+    let saysPlace = "";
+    let chatPlace = "";
     const asFace = el("span", { class: "face", "aria-hidden": "true" });
     const asLead = el("small");
     const asName = el("b");
@@ -65259,6 +65277,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.toggleAttribute("data-bar", barShown(view2.presence, view2.pad));
       host.toggleAttribute("data-pad", view2.pad);
       host.dataset.corner = view2.corner;
+      if (heldLeft !== (view2.heldSide === "left")) {
+        heldLeft = view2.heldSide === "left";
+        keepSaysClear();
+      }
       host.classList.toggle("no-menu-key", view2.keys.menu === null);
       host.classList.toggle("no-hotbar-keys", !view2.keys.hotbar);
       const hintWords = view2.keys.menu ? `Menu, ${view2.keys.menu.toUpperCase()}` : "Menu";
@@ -65706,6 +65728,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const away = () => {
         line3.remove();
         fitSays();
+        keepSaysClear();
       };
       line3.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -65714,6 +65737,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says.append(line3);
       while (says.childElementCount > 3) says.firstElementChild?.remove();
       fitSays();
+      keepSaysClear();
       const stays = sayStays(text2);
       setTimeout(() => line3.classList.add("going"), stays - 600);
       setTimeout(away, stays);
@@ -65808,15 +65832,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const r = bar.getBoundingClientRect();
       return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
     }, "bar");
-    let saysPlace = "";
-    const keepSaysClear = () => {
+    function keepSaysClear() {
+      const right = heldLeft && says.parentElement !== sheet;
+      says.classList.toggle("right", right);
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-      const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+      const r = says.getBoundingClientRect();
+      const covers = viewCovers(["buttons"]);
+      const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
       const place = lift === null ? "" : `${lift}`;
-      if (place === saysPlace) return;
-      saysPlace = place;
-      says.style.bottom = place ? `${place}px` : "";
-    };
+      if (place !== saysPlace) {
+        saysPlace = place;
+        says.style.bottom = place ? `${place}px` : "";
+      }
+      const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+      if (over !== chatPlace) {
+        chatPlace = over;
+        chat.style.bottom = over ? `${over}px` : "";
+      }
+    }
     const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
     keepSheet(hud2, () => {
       if (host.hidden || !open3) return { box: null, moving: false };
@@ -69021,6 +69054,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const touchHint = (use) => controls2.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
     let padSaid = controls2.pad;
     const refresh = () => {
+      controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
@@ -69124,6 +69158,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         thumbs.dispose();
         controls2.remove("item-thumbs");
         controls2.remove("item-swap-hands");
+        controls2.setHeldSide("right");
         o.dom?.removeEventListener("mousedown", onDown);
         o.dom?.removeEventListener("contextmenu", onMenu2);
         if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);

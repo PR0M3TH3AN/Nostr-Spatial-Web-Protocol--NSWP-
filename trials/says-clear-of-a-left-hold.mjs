@@ -132,10 +132,9 @@ try {
     results[`${where}: held in the left, a line said`] = { heldAt, heldThen, lines };
     check(`${where}: the blaster held in the left is drawn on the left of the view`, !!heldAt && heldAt.x + heldAt.w / 2 < lines.width / 2, heldAt);
     check(`${where}: the line said stands on the right`, lines.right && !!lines.says && lines.says.x + lines.says.w / 2 > lines.width / 2, { says: lines.says, held: heldThen });
-    // At a desk that clears it. An upright phone draws what is held near the middle in either hand, and a line is most
-    // of the width: there the line still crosses its top, as it did on the left (said in the PR, measured here).
-    if (phone) results[`${where}: the line crosses the blaster's top`] = overlap(lines.says, heldThen);
-    else check(`${where}: nowhere over the blaster`, !overlap(lines.says, heldThen), { says: lines.says, held: heldThen });
+    // An upright phone draws what is held near the middle in either hand: there it is cleared by the lines standing
+    // above Fire and Reload.
+    check(`${where}: nowhere over the blaster`, !overlap(lines.says, heldThen), { says: lines.says, held: heldThen });
     check(`${where}: the blaster didn't move for it`, !!heldThen && Math.abs(heldThen.x - heldAt.x) <= 2 && Math.abs(heldThen.y - heldAt.y) <= 2, { heldAt, heldThen });
     check(`${where}: the chat's line stands above the line said, not under it`, !lines.chat || !overlap(lines.chat, lines.says), { chat: lines.chat, says: lines.says });
     if (phone) {

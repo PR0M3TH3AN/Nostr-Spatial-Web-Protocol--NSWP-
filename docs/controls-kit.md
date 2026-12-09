@@ -1586,8 +1586,9 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   menu (`controls.setHeldSide`, `UiView.heldSide`), and a framed world tells
   its client the same (`state.heldSide` in its description,
   protocol/02-doors.md), so a client's own lines move too. On an upright
-  phone what is held is near the middle in either hand, and a line still
-  crosses its top. Nothing for a page to do.
+  phone what is held is near the middle in either hand: the lines clear it
+  by standing above Fire and Reload, and a held thing with no buttons can
+  still have a line across its top. Nothing for a page to do.
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give
