@@ -490,10 +490,11 @@ const carried = (opts: GoOptions, immersive: boolean) => ({
 
 /**
  * Seconds a page waits on a browser that takes doors itself but gives no answer (its `navigate` returns no Promise)
- * before it lets the visitor go on, counted only while the page and its headset session are "visible". Long, because
- * such a browser may draw its own Airlock over a page it leaves "visible" (docs/backlog/door-didnt-open.md).
+ * before it lets the visitor go on, counted only while the page and its headset session are "visible". A browser that
+ * draws its own panels over a page marks the session "visible-blurred" meanwhile (browser/spec.md section 4; BitBrowser
+ * since its door-answer build), so time spent reading them isn't counted (docs/backlog/door-didnt-open.md).
  */
-export const GO_UNANSWERED_S = 30;
+export const GO_UNANSWERED_S = 10;
 
 /** Hear whether the door opened: the browser's own no, or, where it gives no answer, the page still here in view. */
 const listenForStaying = (answer: unknown, stayed: (why: "refused" | "unanswered") => void, session: XRSession | null) => {
