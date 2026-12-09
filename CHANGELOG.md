@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The crossing chamber holds a client's Airlock card** (SDK `crossing-card.ts`, new, and `chamber.ts`: `crossing.ask`, `update(part)`, `stop`, `page`, `dismiss`, `read`, `pick`, `aim`, `press`, `holding`; protocol/02-doors.md, "The chamber"; docs/backlog/crossing-chamber-card.md, the shape agreed with BitPortal through the orchestrator, 2026-12-09). BitPortal's shell can ask its Airlock's question in the chamber round the visitor, so a headset crossing stays in the room:
+  - The card is drawn by the kit, from data: where the door leads, the address whole (wrapped, never cut), lines, switches, choices of one, pages that scroll, at most three buttons with a lead, and a countdown on the card with Cancel that answers "timeout" at 0 and moves nothing.
+  - Redrawn in place by `update` or a second `ask`.
+  - It stays up after a press; a press with no ask waiting does nothing and isn't kept. No button, Cancel or Stop is taken within 0.9 s of the card coming up or its buttons changing.
+  - `stop(label)` is Stop alone, for a known world going straight through. `dismiss()` opens the room again.
+  - Only a client asks with it: a world's page never does. Our worlds' page routes headset rays to it first (`sites/shared/world.ts`), for a client made from it and for the trial.
+  - Tests: `crossing-card.test.ts` (the model, the layout); `trials/crossing-card.mjs` (a made-up Quest 3, every press the trigger aimed at the card: 22 checks, among them where the card stands and how big, Cancel, and the guard timed on the page).
+
 - **Three checks that failed on a busy machine wait on what they check** (tests and a trial only; the orchestrator's check:changed at load 27, 2026-12-09):
   - `relay-query.test.ts`, "takes all 500 of a slow answer": runs on the relay's clock (fake timers), so the time spent checking 500 signatures no longer counts against the hard limit. It timed out 1 run in 3 under 8 busy cores; 5 of 5 now at load 28. The limit is unchanged.
   - `trials/vr-way.mjs`, "the press that says yes isn't there at first": watched on the page, each look with how long after the question was shown, in place of a round trip that took longer than the guard at load 8 to 11.

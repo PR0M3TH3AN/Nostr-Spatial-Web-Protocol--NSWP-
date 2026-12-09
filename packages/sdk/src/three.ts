@@ -724,5 +724,7 @@ export { createKeyboard, type AskOptions, type Keyboard, type KeyboardOptions } 
 export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-aside.js";
 export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingState } from "./chamber.js";
+// The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
+export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
