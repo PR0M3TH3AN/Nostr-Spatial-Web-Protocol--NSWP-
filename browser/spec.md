@@ -156,6 +156,29 @@ a method that isn't offered isn't there.
 | `nswp.home()` | Go to the visitor's home |
 | `nswp.can(name)` | Whether this browser offers a feature |
 
+**What `navigate` answers, and when it is heard** (agreed 2026-12-09 between
+the sessions building the browser and the kit, after a door walked into in a
+headset was dropped and its world waited on it for good):
+
+- It is `(destination, carried) => void | Promise<boolean>`. The Promise
+  settles `false` when the door won't open: the visitor stayed at the
+  Airlock, the destination failed its checks, or a door came with no press
+  out of VR. It never settles when the visitor leaves, and never says which
+  of those it was. A browser with no such signal returns nothing.
+- The kit asks just after the headset frame, never inside it, so the
+  shell's work can't hold up a frame. On `false` it lets the visitor go on:
+  a step back out of the doorway, a line saying the door didn't open, and
+  the door works again. With no answer, a door walked into is let go of
+  once they walk a metre out of it, and a chosen door after 30 seconds in
+  which the page and its session are `visible`. A shell that draws its
+  panels over a page should mark the session `visible-blurred` meanwhile
+  (BitBrowser: on its list), so that time isn't counted.
+- In an immersive session a door walked into counts without user
+  activation: walking through it is the visitor's act. Out of VR a press is
+  still required.
+- A browser may resolve a destination named only by its Nostr address
+  (`naddr`, no web address) through the visitor's portal Airlock.
+
 A page is told nothing about the visitor by any of these. On arrival it gets
 the same arrival context as today ([NSWP-03](../protocol/03-arrival.md)), with
 whatever the visitor chose at the Airlock and nothing else.

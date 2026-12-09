@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The browser's plan says what `nswp.navigate` answers** (`browser/spec.md` section 4, BitBrowser's words): a `Promise<boolean>` that settles false when the door won't open and never settles when they leave, or nothing; a door walked into counts in VR without a press; an naddr-only door may go through the visitor's portal Airlock.
 - **`whenSessionGranted` is exported from `nswp-sdk/three`** (SDK): a page with its own way into VR (BitPortal's way home in BitBrowser) runs something when the browser grants a session with no press, from the kit's own listener, which hears the event from load, rather than keeping a copy.
 ## 0.146.0
 
