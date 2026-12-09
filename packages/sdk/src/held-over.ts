@@ -26,7 +26,7 @@ const madeFrom = new WeakMap<THREE.Material, THREE.Material>();
 /** Whether this material is a copy drawn over the world. */
 export const isDrawnOver = (m: THREE.Material): boolean => madeFrom.has(m);
 
-const over = (from: THREE.Material): THREE.Material => {
+const heldOverCopy = (from: THREE.Material): THREE.Material => {
   const copy = from.clone();
   const before = from.onBeforeCompile;
   const key = from.customProgramCacheKey.bind(from);
@@ -40,7 +40,7 @@ const over = (from: THREE.Material): THREE.Material => {
   return copy;
 };
 
-const back = (copy: THREE.Material): THREE.Material => {
+const trueDepthAgain = (copy: THREE.Material): THREE.Material => {
   const from = madeFrom.get(copy);
   if (!from) return copy;
   // A tint changed while it was held (items.ts, applyTints) is kept: it went to the copy.
@@ -55,22 +55,22 @@ const back = (copy: THREE.Material): THREE.Material => {
 };
 
 /**
- * Draw a held thing over the world (`on`), or at true depth again. Only its meshes' own materials change, each for a
+ * Draw a held thing over the world (`drawOver`), or at true depth again. Only its meshes' own materials change, each for a
  * copy of its own; points, lines and sprites are left as they are.
  */
-export function drawnOver(root: THREE.Object3D, on: boolean): void {
+export function drawnOver(root: THREE.Object3D, drawOver: boolean): void {
   // One copy for each material, however many of its meshes share it.
   const copies = new Map<THREE.Material, THREE.Material>();
-  const made = (m: THREE.Material): THREE.Material => copies.get(m) ?? copies.set(m, over(m)).get(m)!;
+  const made = (m: THREE.Material): THREE.Material => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m)!;
   const done = new Map<THREE.Material, THREE.Material>();
-  const undone = (m: THREE.Material): THREE.Material => done.get(m) ?? done.set(m, back(m)).get(m)!;
+  const undone = (m: THREE.Material): THREE.Material => done.get(m) ?? done.set(m, trueDepthAgain(m)).get(m)!;
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || !mesh.material) return;
-    const one = (m: THREE.Material): THREE.Material => (on ? (madeFrom.has(m) || (m as THREE.RawShaderMaterial).isRawShaderMaterial ? m : made(m)) : undone(m));
+    const one = (m: THREE.Material): THREE.Material => (drawOver ? (madeFrom.has(m) || (m as THREE.RawShaderMaterial).isRawShaderMaterial ? m : made(m)) : undone(m));
     // Each frame asks again: nothing is made or swapped where it is already as asked.
     const now = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    if (now.every((m) => madeFrom.has(m) === on || (on && (m as THREE.RawShaderMaterial).isRawShaderMaterial))) return;
+    if (now.every((m) => madeFrom.has(m) === drawOver || (drawOver && (m as THREE.RawShaderMaterial).isRawShaderMaterial))) return;
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
   });
 }
