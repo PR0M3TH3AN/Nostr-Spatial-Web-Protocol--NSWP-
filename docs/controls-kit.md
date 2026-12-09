@@ -2210,6 +2210,14 @@ close. Say it in world.json, and the kit hears the place through it:
   on, and the call rejects with the signal's reason. With `makeParts`,
   that holds for the players' parts too (the organ, the strings): none
   is asked for or made once it is aborted.
+  Ask for a work's list of parts beside its performance:
+  `const list = askServedList("/music/<work>/")` when you fetch its
+  `performance.json`, then `servedList: list` in what you give
+  `makeSingerParts` or `makeParts`. Left to them, the list is asked for
+  only once they are called, after the performance has come, and the
+  first parts only once the list has. The list never rejects; where the
+  world serves none it is null, and every part is made on the device as
+  before.
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a
