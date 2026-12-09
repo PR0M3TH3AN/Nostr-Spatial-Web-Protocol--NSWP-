@@ -457,8 +457,20 @@ world still reads how they arrived: all of it happens in the frame.
     `{ nswp: "look", accent, ink, glass, warn }`. These are the colours the
     world asks of its console: its own ask, never the visitor's choice. Each
     is six-digit hex (`#rrggbb`), and a word with anything else in one of
-    them is ignored whole. Nothing else is taken: no fonts, words, pictures
-    or layout;
+    them is ignored whole. Nothing else is taken: no words, pictures, font
+    files or layout of the world's own;
+  - and, where the world has a skin (NSWP-11, "A world's skin"; proposed,
+    with core's cleaning only), the same word carries it whole as `ui`:
+    `{ nswp: "look", accent, ink, glass, warn, ui: { hud, skin, mark } }`.
+    A client cleans it field by field as core's `cleanUi` does, so one wrong
+    field costs none of the rest, and a client that knows nothing of `ui`
+    reads the four colours as before. It draws its bar, menu and panels in
+    the skin (at `full`, its colours only; at `restyled`, its shapes, type,
+    icons and size too, piece by piece). At `own` it draws only its mark,
+    at `mark.corner` and never fainter than 0.4, and its bar steps aside.
+    The world says `hud` as it is drawn now (core's `uiHudNow`): `own` only
+    while it means an action, so a client never has to know its actions.
+    Every colour of it, a piece's too, is kept readable as the four are;
   - the client takes it only from the page in its frame that said `here`
     last and speaks the menu's words. It keeps text readable whatever the
     colours: the ink at least 4.5 to 1 against the glass, the accent and

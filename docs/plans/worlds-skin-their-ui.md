@@ -50,11 +50,16 @@ in a made-up Quest 3. They were sent to the orchestrator and are not committed.
 
 ## The three levels, as data
 
+**As built (2026-12-09):** the field is `hud`, and the level called Quiet here is `own`. The console's presence
+already says `level` with `full`, `quiet` and `hidden` (NSWP-11, "The world leads"), in the same description a client
+reads, and `quiet` there means something else (the keys are the world's). Below, "Quiet" is the plan's word for
+`own`. The words are in NSWP-11, "A world's skin", and the look word that carries it upward in NSWP-02.
+
 In `world.json` (and the same from a page, `controls.setSkin`), checked by core like every other field:
 
 ```json
 "ui": {
-  "level": "full",
+  "hud": "full",
   "skin": {
     "accent": "#7cf0c8", "ink": "#e8fff6", "glass": "#04130f", "warn": "#ff7566",
     "corners": "square",
@@ -70,7 +75,7 @@ In `world.json` (and the same from a page, `controls.setSkin`), checked by core 
 
 | Field | Values | Meaning |
 |---|---|---|
-| `level` | `full` (default), `restyled`, `quiet` | How much of the client's UI is drawn |
+| `hud` | `full` (default), `restyled`, `own` | How much of the client's UI is drawn |
 | `skin.accent`, `ink`, `glass`, `warn` | `#rrggbb` | Today's theme colours, as the world's |
 | `skin.corners` | `round` (default), `soft`, `square` | |
 | `skin.type` | `sans` (default), `mono`, `narrow`, `serif` | Each is a system font stack: no font file is fetched |
@@ -78,7 +83,7 @@ In `world.json` (and the same from a page, `controls.setSkin`), checked by core 
 | `skin.bar` | `bottom` (default), `top` | Where the bar sits at a desk and on a phone. In a headset the bar is on the wrist either way |
 | `skin.size` | 0.85 to 1.25 | Multiplied by the visitor's own size, never in place of it |
 | `skin.pieces` | `bar`, `console`, `panels`, `prompts`, `meters` | Any of the fields above for one piece only |
-| `mark.corner` | the four corners | Where the mark sits at the Quiet level |
+| `mark.corner` | the four corners | Where the mark sits at the Quiet (`own`) level |
 | `mark.dim` | 0.4 to 1 | How faint the mark is. It can never be 0, covered, or moved off screen |
 
 - **Full** draws the client's bar, menu and panels in the world's colours (`client-bar-in-the-worlds-colours`), with
@@ -147,7 +152,10 @@ Answered by the orchestrator, 2026-12-09: D1, D2 and D3 yes, with the conditions
 
 1. **Words (NSWP-02):** the `ui` field, the three levels, and what is always the client's. This includes:
    - core's cleaning of `ui`, with generated vectors;
-   - `nswp check` warning about a Quiet world with no actions, which then keeps its bar (D1).
+   - `nswp check` warning about a Quiet world with no actions, which then keeps its bar (D1). As built, a world's
+     actions are said only at run time (`controls.means`), so no check of its files can see them: core's `uiHudNow`
+     keeps the bar while a world means none, the world says `hud` upward as drawn now, and the kit says so in the
+     console once (step 2). The template's check reports `uiProblems` (step 3).
 2. **The kit:**
    - the HUD's pieces drawn from `skin`: corners, type, icons, the bar's side and size, per piece;
    - the headset console from the same;

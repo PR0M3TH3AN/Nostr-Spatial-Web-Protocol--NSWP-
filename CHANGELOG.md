@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's skin for the visitor's console: the words and core's cleaning** (core `ui-skin.ts`: `cleanUi`, `uiProblems`, `uiHudNow`, `uiLookOf`, `contrastOf`, `UI_SKIN`, `UI_TYPE_STACKS`, `UI_PLAIN`; protocol/11-the-visitors-console.md, "A world's skin"; protocol/02-doors.md, the look word's `ui`; `vectors/ui-skin.json`; step 1 of docs/plans/worlds-skin-their-ui.md, agreed with the orchestrator 2026-12-09):
+  - A world says how the client's HUD is drawn in it, in its world.json as `ui`: `hud` (`full`, `restyled`, `own`), a `skin` (colours, corners, a system type, icons, the bar's side, a size multiplied by the visitor's own, and any piece styled by itself) and its `mark` (corner, and a dim that is never below 0.4).
+  - Core takes it field by field: a wrong field is left out or held to its bounds and costs none of the rest. `uiProblems` says what is wrong in a builder's words, and warns of a colour the client will move because it is too faint on the glass.
+  - `uiHudNow`: a world whose HUD is its own but means no action keeps the client's bar, restyled (D1). The world says `hud` upward as drawn now, so a client above never needs its actions.
+  - Named `hud`, and `own` for the plan's "Quiet", since the console's presence already has `level` with `quiet` in the same description.
+  - Nothing is drawn from it yet: the kit is the plan's step 2. Tests: `ui-skin.test.ts` (4) and the vectors (9 cases, 4 HUDs drawn now, 3 looks).
+
 - **An address wrapped on the chamber's sign or the crossing card never breaks after a hyphen** (SDK `crossing-card.ts` `wrapWhole`; the orchestrator's note on 1386, 2026-12-09): a line ending "the-long-hall-of-" read as a wrap hyphen, so "ofpictures". It breaks only after `/ . ? & =`; where a break would fall just after a hyphen it moves before it, so the next line starts with it. Tests: `crossing-card.test.ts` (no line of an address ends with "-", at six widths, and a run of hyphenated words).
 
 - **The crossing chamber's sign wraps a long address whole; the crossing card scrolls by a ray's drag and a flat wheel; its trial hook is on local hosts only; the controls skill names `ctx.hold`** (SDK `chamber.ts`: `laySign`, `SIGN`, `Chamber.saying`, `CrossingRead`, `crossing.scrollBy`, `dragStart`, `dragMove`, `dragEnd`; `sites/shared/world.ts`; `plugins/bitportal-kit/skills/controls-in-every-mode`; BitPortal's note and the orchestrator's follow-ups to 1383, 2026-12-09):
