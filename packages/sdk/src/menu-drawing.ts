@@ -430,6 +430,13 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
 }
 
 /**
+ * How far, in the menu's CSS pixels, a tab's middle must stand clear of an arrow at the end of the strip before it is
+ * where a ray can press it: a press aimed at its middle, wobbling as a hand does, then lands on the tab and not on the
+ * arrow. A tab half under an arrow is not offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09).
+ */
+export const TAB_CLEAR_OF_ARROW = 12;
+
+/**
  * Where a pressable thing is on the sheet just now, by its id: with the strip of tabs and the list as they are slid.
  * Null where it isn't on the sheet, or is slid out of sight.
  */
@@ -437,11 +444,12 @@ export function boxAt(L: SheetLayout, id: string, rowsScroll: number): MenuBox |
   const tab = L.tabs.find((t) => t.id === id);
   if (tab) {
     const x = tab.x - L.tabsScroll;
-    // Slid out of sight along the strip, or under an arrow: not where a ray can press it.
+    // Slid out of sight along the strip, or its middle under an arrow or too near one: not where a ray can press it.
     const M = LOOK.tabs.more;
-    const from = L.more.left ? 1 + M.width : 1;
-    const to = L.width - (L.more.right ? 1 + M.width : 1);
-    if (x + tab.w / 2 < from || x + tab.w / 2 > to) return null;
+    const from = L.more.left ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1;
+    const to = L.width - (L.more.right ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1);
+    const mid = x + tab.w / 2;
+    if (mid < from || mid > to) return null;
     return { ...tab, x };
   }
   if (id === "tabs-left" || id === "tabs-right") {
