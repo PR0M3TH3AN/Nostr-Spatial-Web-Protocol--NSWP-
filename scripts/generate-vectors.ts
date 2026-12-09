@@ -24,6 +24,7 @@ import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwner
 import { createHash } from "node:crypto";
 import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
 import { buildHands, parseHands } from "../packages/core/src/hands.js";
+import { readVrConfirm, VR_CONFIRM } from "../packages/core/src/vr-way.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
@@ -3379,6 +3380,39 @@ const files: Record<string, unknown> = {
       "How closed a visitor's hands are (docs/plans/docent-figure.md, phase 2, slice 3), said to a room as `hands:<lt><ls><rt><rs>`: four digits in tenths, the left trigger, the left squeeze, the right trigger and the right squeeze, 0 open to 9 fully closed (anything from 0.95 up is said as 9). From a controller, its trigger and squeeze buttons; from a tracked hand, the trigger is the pinch and the squeeze how far its other three fingers are curled. None tracked is `hands:0000`. `said`: hands as they are said. `read`: a word as a receiver reads it, or null for anything else.",
     said,
     read,
+  };
+}
+
+// ---- The VR way's Allow (protocol/10-identity.md, "The VR way"; BitLogin's VS2): a `confirm` with `what: "allow"`, as read.
+{
+  const C = "0f".repeat(12);
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const ada = { n: 1, name: "Ada", short: "npub1ada…" };
+  const base = { confirm: C, what: "allow", site: "https://museum.example", accounts: [ada] };
+  const confirms: { name: string; description: string; confirm: Record<string, unknown>; read: unknown }[] = [
+    {
+      name: "an_allow",
+      description: "A site, its name, how long, the line on where paying is allowed, two accounts with the second chosen, and lines in BitLogin's order with the sensitive one moved last.",
+      confirm: { ...base, siteName: "The Museum", lasts: 2592000, more: "Paying is allowed on BitLogin's own page.", lines: [{ group: "Read", words: "Read your profile", sensitive: false }, { group: "Private", words: "Read your private messages", sensitive: true }, { group: "Read", words: "Read your follows", sensitive: false }], accounts: [{ ...ada, color: "#AABBCC" }, { n: 2, name: "Ada at work", short: "npub1wrk…" }], chosen: 2 },
+      read: { confirm: C, what: "allow", lasts: 2592000, site: "https://museum.example", siteName: "The Museum", more: "Paying is allowed on BitLogin's own page.", allows: [{ group: "Read", words: "Read your profile", sensitive: false }, { group: "Read", words: "Read your follows", sensitive: false }, { group: "Private", words: "Read your private messages", sensitive: true }], accounts: [{ ...ada, color: "#aabbcc" }, { n: 2, name: "Ada at work", short: "npub1wrk…" }], chosen: 2 },
+    },
+    { name: "a_picture_sent_whole", description: "A PNG or JPEG sent whole as a data: address, within its bytes, is kept.", confirm: { ...base, accounts: [{ ...ada, picture: png }] }, read: { confirm: C, what: "allow", site: "https://museum.example", allows: [], accounts: [{ ...ada, picture: png }], chosen: 1 } },
+    { name: "a_picture_by_address", description: "A picture by address is dropped: the kit fetches nothing. The account's colour is drawn instead, or the kit's own.", confirm: { ...base, accounts: [{ ...ada, picture: "https://museum.example/ada.png" }] }, read: { confirm: C, what: "allow", site: "https://museum.example", allows: [], accounts: [ada], chosen: 1 } },
+    { name: "a_picture_of_another_kind", description: "Only PNG and JPEG are kept: an SVG is dropped.", confirm: { ...base, accounts: [{ ...ada, picture: "data:image/svg+xml;base64,PHN2Zz4=" }] }, read: { confirm: C, what: "allow", site: "https://museum.example", allows: [], accounts: [ada], chosen: 1 } },
+    { name: "a_picture_too_large", description: `More than ${VR_CONFIRM.pictureBytes} bytes is dropped.`, confirm: { ...base, accounts: [{ ...ada, picture: `data:image/png;base64,${"A".repeat(Math.ceil((VR_CONFIRM.pictureBytes + 3) / 3) * 4)}` }] }, read: { confirm: C, what: "allow", site: "https://museum.example", allows: [], accounts: [ada], chosen: 1 } },
+    { name: "accounts_by_number_each_once", description: "An account is its number, each once; one without a number, or with a number already given, is left off. A chosen number not offered is the first.", confirm: { ...base, accounts: [ada, { n: 1, name: "again" }, { n: -1, name: "bad" }, { name: "none" }], chosen: 7 }, read: { confirm: C, what: "allow", site: "https://museum.example", allows: [], accounts: [ada], chosen: 1 } },
+    { name: "no_site", description: "An Allow without a site is nothing to draw.", confirm: { confirm: C, what: "allow", accounts: [ada] }, read: null },
+    { name: "no_account", description: "An Allow without an account to allow as is nothing to draw.", confirm: { ...base, accounts: [] }, read: null },
+  ];
+  for (const c of confirms) expectEqual(`vr-way/${c.name}`, readVrConfirm(c.confirm), c.read);
+  files["vr-way.json"] = {
+    description:
+      "BitLogin's Allow drawn by a world, the VR way (protocol/10-identity.md, \"The VR way\"): a `confirm` with `what: \"allow\"`, as a world reads it before drawing it (`read`; null where there is nothing to draw). Its `lines` are read as `allows`: `{ group, words, sensitive }`, BitLogin's order with the sensitive ones last; a heading is drawn wherever `group` changes, and a sensitive line is marked. An account is offered by its number `n`, and the press is `confirmed` with `yes`, `answer` (`\"allow\"` or `\"no\"`) and that `account`, no sooner than `guardMs` after the question was shown and not after `withinMs`; running out is Not now, and nothing is granted. A picture is only ever a PNG or JPEG sent whole, within `pictureBytes`, and drawn only within `picturePx` on a side; the kit fetches nothing.",
+    guardMs: VR_CONFIRM.guardMs,
+    withinMs: VR_CONFIRM.withinMs,
+    pictureBytes: VR_CONFIRM.pictureBytes,
+    picturePx: VR_CONFIRM.picturePx,
+    confirms,
   };
 }
 
