@@ -1,6 +1,8 @@
 // The Cathedral's served choir on a slow link, as it really comes (protocol/18-performances.md, "Parts a world serves
 // made"): this checkout's Cathedral as built, served by a real HTTPS server on this machine that sends every file
-// through one shared link, 16 KB a turn, each response after the link's latency. A part pinned in pieces can then play
+// through one shared link, 16 KB a turn, each response after the link's latency. It compresses what the live host
+// compresses (brotli, where the browser asks for it): every file of 1 KB or more but sound, pictures and video, which
+// come already squeezed. Sent raw, the Messiah's 427 KB performance took the link 0.6 s the live host doesn't. A part pinned in pieces can then play
 // from its opening while the rest comes; a link that hands over each file whole after its time can't show that.
 //
 // An upright phone in a fresh profile, after a real tap: the first whole chord (a part of every section its own) and
@@ -16,6 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:https";
+import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
@@ -39,6 +42,15 @@ const fail = [];
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
+};
+
+// As the live host answers (checked on cathedral.bitblocks.network, 2026-12-09): JSON, scripts, WebAssembly, models
+// and soundfonts come brotli-compressed; parts (.webm), sound, pictures and files under 1 KB come as they are.
+const SQUEEZED = new Set([".webm", ".ogg", ".mp3", ".webp", ".png", ".ktx2"]);
+const squeezedOnce = new Map();
+const squeezed = (on, body) => {
+  if (!squeezedOnce.has(on)) squeezedOnce.set(on, brotliCompressSync(body, { params: { [zlib.BROTLI_PARAM_QUALITY]: 5, [zlib.BROTLI_PARAM_SIZE_HINT]: body.length } }));
+  return squeezedOnce.get(on);
 };
 
 // The link: one pipe, shared turn by turn between the responses on it.
@@ -69,9 +81,11 @@ const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: r
   if (path.startsWith("/music/")) asked.push({ path, at: Date.now() });
   const left = BEFORE.some((w) => path.startsWith(`/music/${w}/`));
   if (left || !on.startsWith(DIST) || !existsSync(on) || !statSync(on).isFile()) return void res.writeHead(404).end();
-  const body = readFileSync(on);
+  const raw = readFileSync(on);
+  const br = /\bbr\b/.test(req.headers["accept-encoding"] ?? "") && raw.length >= 1024 && !SQUEEZED.has(extname(on));
+  const body = br ? squeezed(on, raw) : raw;
   setTimeout(() => {
-    res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...rules(path) });
+    res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...(br ? { "content-encoding": "br", vary: "Accept-Encoding" } : {}), ...rules(path) });
     // A HEAD is answered as a host answers it, headers alone (the kit's freshness check asks the page and its script
     // this way): sent down the pipe whole, it held the link for as long as the script takes.
     if (req.method === "HEAD") {
