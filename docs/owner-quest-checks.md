@@ -1383,3 +1383,14 @@ worlds) and press Enter VR.
 
 - Say: whether you were ever left standing in the arch with nothing happening; whether the step back felt like a jolt
   (it moves you a little at once); and whether the words were easy to read.
+
+## 71. Signed in once, every world: the ordinary Quest browser (two minutes; live)
+
+The one thing nobody can find out without your headset: whether the Quest's own browser gives BitLogin its sign-in in
+every world with nothing to press, as Chrome does on a computer.
+
+In the ordinary Quest browser (not BitBrowser), flat, be signed in at portal.bitblocks.network. Then open
+grove.bitblocks.network in a new tab and open the menu.
+
+- Say: whether the menu showed you signed in with nothing pressed; or whether you had to press something first (what
+  it said), or open BitLogin's window. Then the same once more after closing and reopening the Quest browser.
