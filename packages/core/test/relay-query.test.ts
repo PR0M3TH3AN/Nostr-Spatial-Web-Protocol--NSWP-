@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { finalizeEvent, queryRelays, type NostrEvent } from "../src/index.js";
+import { finalizeEvent, queryRelays, RELAY_ANSWER_MS, type NostrEvent } from "../src/index.js";
 import { TEST_KEY_1 } from "./helpers.js";
 
 /** Asking relays (core relay.ts): each event handed over the moment it comes, while the slowest is still heard out. */
@@ -27,6 +27,51 @@ const sockets = (timing: Record<string, { openMs?: number; eventMs?: number; end
       const say = (word: unknown[]) => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(word) });
       if (t.eventMs !== undefined) setTimeout(() => say(["EVENT", sub, note]), t.eventMs);
       setTimeout(() => say(["EOSE", sub]), t.endMs);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  };
+
+
+/** Five hundred notes, each its own: a relay's whole answer to a pool's question (BitPortal's POOL_FILTER asks for 500). */
+const many = Array.from({ length: 500 }, (_, i) => finalizeEvent({ kind: 1, created_at: 1_700_000_000 + i, tags: [], content: `note ${i}` }, TEST_KEY_1));
+
+/**
+ * A stand-in socket that sends a long answer slowly: opens after `openMs`, then `perTick` of `events` each `tickMs`
+ * from the REQ, and says it has sent everything after the last (never, where `forever` is set: it starts over).
+ */
+const streaming = (o: { openMs: number; events: NostrEvent[]; perTick: number; tickMs: number; forever?: boolean; silent?: boolean }) =>
+  class {
+    static OPEN = 1;
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: ((m: { data: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    static askedAt = 0;
+    constructor(readonly url: string) {
+      setTimeout(() => this.readyState === 0 && ((this.readyState = 1), this.onopen?.()), o.openMs);
+    }
+    send(text: string) {
+      const [type, sub] = JSON.parse(text) as [string, string];
+      if (type !== "REQ" || o.silent) return;
+      const say = (word: unknown[]) => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(word) });
+      let next = 0;
+      const tick = setInterval(() => {
+        if (this.readyState !== 1) return clearInterval(tick);
+        for (let k = 0; k < o.perTick; k++) {
+          if (next >= o.events.length) {
+            if (!o.forever) {
+              clearInterval(tick);
+              say(["EOSE", sub]);
+              return;
+            }
+            next = 0;
+          }
+          say(["EVENT", sub, o.events[next++]]);
+        }
+      }, o.tickMs);
     }
     close() {
       this.readyState = 3;
@@ -63,5 +108,40 @@ describe("asking relays", () => {
     const started = Date.now();
     expect((await queryRelays(["wss://never.example"], { kinds: [1] }, 300)).relays).toEqual({ "wss://never.example": "timeout" });
     expect(Date.now() - started).toBeLessThan(600);
+  });
+  // BitPortal (2026-12-08, load 25): Cyberspace's pool asked for up to 500 announcements as its build ran; the relay was
+  // still sending them, each checked on the page's own thread as it came, when its moment from the REQ ran out.
+  describe("a relay still sending is heard out, from the last thing it sent", () => {
+    // A bound of RELAY_ANSWER_MS and a connection opening 50 ms in: the late-open moment, RELAY_ANSWER_MS from the REQ.
+    const bound = RELAY_ANSWER_MS;
+    it("takes all 500 of a slow answer that runs past RELAY_ANSWER_MS from the REQ, to its end", async () => {
+      // Ten each 40 ms: 2 s from the REQ before the EOSE, never a gap near RELAY_ANSWER_MS. A bound of 3 s, opened
+      // late at 1.55 s: on main the moment is RELAY_ANSWER_MS from the REQ, and the hard limit 4.5 s from it leaves a
+      // busy machine's slower checking room (a whole test run at once took the 2 s answer past 3 s).
+      vi.stubGlobal("WebSocket", streaming({ openMs: 1550, events: many, perTick: 10, tickMs: 40 }));
+      const heard: NostrEvent[] = [];
+      const got = await queryRelays(["wss://slow.example"], { kinds: [1] }, 3000, { onEvent: (e) => heard.push(e) });
+      expect(got.relays).toEqual({ "wss://slow.example": "eose" });
+      expect([got.events.length, heard.length]).toEqual([500, 500]);
+    }, 15_000);
+    it("still gives up on a relay asked late that sends nothing, RELAY_ANSWER_MS from the REQ", async () => {
+      vi.stubGlobal("WebSocket", streaming({ openMs: 50, events: [], perTick: 0, tickMs: 40, silent: true }));
+      const started = Date.now();
+      const got = await queryRelays(["wss://silent.example"], { kinds: [1] }, bound);
+      const took = Date.now() - started;
+      expect(got.relays).toEqual({ "wss://silent.example": "timeout" });
+      expect(took).toBeGreaterThanOrEqual(50 + RELAY_ANSWER_MS - 20);
+      expect(took).toBeLessThan(50 + RELAY_ANSWER_MS + 400);
+    }, 15_000);
+    it("ends a relay that never stops sending, at the bound and RELAY_ANSWER_MS more from the REQ", async () => {
+      vi.stubGlobal("WebSocket", streaming({ openMs: 50, events: many.slice(0, 20), perTick: 1, tickMs: 20, forever: true }));
+      const started = Date.now();
+      const got = await queryRelays(["wss://endless.example"], { kinds: [1] }, bound);
+      const took = Date.now() - started;
+      expect(got.relays).toEqual({ "wss://endless.example": "timeout" });
+      expect(got.events.length).toBe(20);
+      expect(took).toBeGreaterThanOrEqual(50 + bound + RELAY_ANSWER_MS - 20);
+      expect(took).toBeLessThan(50 + bound + RELAY_ANSWER_MS + 500);
+    }, 15_000);
   });
 });
