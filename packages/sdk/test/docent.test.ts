@@ -91,6 +91,69 @@ describe("a Docent", () => {
     // One program for every Docent's body.
     expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
   });
+  it("moves its nine skinned meshes with one skeleton, its own", async () => {
+    ready();
+    const a = createDocent(look);
+    const b = createDocent(generatedLook("someone else"));
+    expect(await a.ready).toBe(true);
+    const skeletons = (d: typeof a) => {
+      const all: THREE.Skeleton[] = [];
+      d.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push((o as THREE.SkinnedMesh).skeleton));
+      return all;
+    };
+    // Three levels of detail, three pieces each, on the file's 57 bones: worked out and sent once a frame, not three
+    // times. Never another Docent's.
+    expect(skeletons(a)).toHaveLength(9);
+    expect(new Set(skeletons(a)).size).toBe(1);
+    expect(skeletons(a)[0]!.bones).toHaveLength(57);
+    expect(skeletons(b)[0]).not.toBe(skeletons(a)[0]);
+    expect(skeletons(a)[0]!.bones[0]).not.toBe(skeletons(b)[0]!.bones[0]);
+  });
+  it("changes level of detail mid-walk with no jump: the level it changes to draws from the bones as they are that frame", () => {
+    ready();
+    const d = createDocent(look);
+    const scene = new THREE.Scene();
+    scene.add(d.group);
+    const lod = (n: number) => {
+      const all: THREE.SkinnedMesh[] = [];
+      d.model.getObjectByName(`LOD${n}`)!.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push(o as THREE.SkinnedMesh));
+      return all;
+    };
+    // What a mesh would draw with a skeleton of its own, worked out now from the same bones and rests.
+    const ownSkeleton = (m: THREE.SkinnedMesh) => {
+      const own = new THREE.Skeleton(m.skeleton.bones, m.skeleton.boneInverses.map((x) => x.clone()));
+      own.update();
+      return own;
+    };
+    const drawn = (m: THREE.SkinnedMesh, i: number, s = m.skeleton) => {
+      const was = m.skeleton;
+      m.skeleton = s;
+      const p = m.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.position as THREE.BufferAttribute, i));
+      m.skeleton = was;
+      return p;
+    };
+    // Walking: level 0 for half a second, then level 1, then level 0 again. Each frame, as the renderer does, the
+    // skeleton of what is shown is worked out once, and only that one.
+    const dt = 1 / 60;
+    let most = 0;
+    for (let f = 0; f < 90; f++) {
+      const level = f >= 30 && f < 60 ? 1 : 0;
+      d.head.position.set(f * 0.02, 1.6, -f * 0.02);
+      d.head.quaternion.setFromEuler(new THREE.Euler(0, f * 0.01, 0, "YXZ"));
+      d.step(dt, level);
+      d.group.updateMatrixWorld(true);
+      const shown = lod(level);
+      for (const s of new Set(shown.map((m) => m.skeleton))) s.update();
+      // Every shown piece, at every corner a tenth of the way along, draws as one with a skeleton of its own would:
+      // the frame it is first shown again too, never from the bones as they were when it was last shown.
+      for (const m of shown) {
+        const own = ownSkeleton(m);
+        const n = (m.geometry.attributes.position as THREE.BufferAttribute).count;
+        for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 10))) most = Math.max(most, drawn(m, i).distanceTo(drawn(m, i, own)));
+      }
+    }
+    expect(most).toBeLessThan(1e-6);
+  });
   it("shows one level of detail at a time", () => {
     ready();
     const d = createDocent(look);
