@@ -881,7 +881,8 @@ export function addRoomControls(
     // unless they chose BitLogin inside VR for posts: then its question is drawn here (ui/vr-way.ts). Asked in the
     // press itself, so that a window it needs may open.
     let asked: Promise<NostrEvent | null> = Promise.resolve(null);
-    vrOrAside(
+    // In a headset the question is put a moment after the press, once they have read why they are leaving VR.
+    const opened = vrOrAside(
       controls,
       "post",
       () => {
@@ -890,6 +891,7 @@ export function addRoomControls(
       },
       "allow",
     );
+    await opened.gone;
     const signed = await asked;
     // Whatever signed it, what is sent on is checked first: a real signature, by them, deleting this post and nothing else.
     const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
