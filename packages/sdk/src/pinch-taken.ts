@@ -6,19 +6,19 @@
  *
  * Kept by the input source the pinch is of, from the frame it took the thing until that source's `selectend`.
  */
-const taken = new WeakSet<object>();
+const pinchesTaken = new WeakSet<object>();
 
 /** This source's pinch took something: its select is not a press, until it ends. */
 export function takePinch(source: object): void {
-  taken.add(source);
+  pinchesTaken.add(source);
 }
 
 /** This source's pinch is over (its `selectend`). */
 export function letPinchGo(source: object): void {
-  taken.delete(source);
+  pinchesTaken.delete(source);
 }
 
 /** Whether this source's pinch, still down, took something. */
 export function pinchTaken(source: object | null | undefined): boolean {
-  return !!source && taken.has(source);
+  return !!source && pinchesTaken.has(source);
 }
