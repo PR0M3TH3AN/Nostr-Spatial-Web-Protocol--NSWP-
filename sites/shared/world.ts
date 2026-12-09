@@ -1263,17 +1263,31 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   reticle.renderOrder = 5;
   reticle.visible = false;
   scene.add(reticle);
-  /** Is this something a visitor could be pointing at instead of the floor? The sky, the ground and glows are not. */
-  const solid = (o: THREE.Object3D) => {
-    if (!(o as THREE.Mesh).isMesh || o === reticle || !o.visible) return false;
-    if ((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent) return false;
-    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === environment.group) return false;
-    return true;
+  /**
+   * Every mesh a visitor could be pointing at instead of the floor: shown, not see-through, not the reticle. The sky,
+   * the ground and glows (the place's environment, not walked into) are not.
+   */
+  const solids: THREE.Object3D[] = [];
+  const gatherSolids = (o: THREE.Object3D) => {
+    if (o === environment.group) return;
+    if ((o as THREE.Mesh).isMesh && o !== reticle && o.visible && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) solids.push(o);
+    for (const c of o.children) gatherSolids(c);
   };
-  /** Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind it. */
+  /**
+   * Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind it.
+   * Only those meshes are looked at, and only as far as the floor: a hit beyond it, or on anything else,
+   * never stood in the way. Looking at everything in the place, every triangle of every mesh hidden, see-through or
+   * past the floor, then setting most aside, was 38% of a desk's time with a mouse over the Cathedral (2026-12-09).
+   */
   const floorIsClear = () => {
     const toFloor = raycaster.ray.origin.distanceTo(floorHit);
-    const inTheWay = raycaster.intersectObjects(scene.children, true).find((h) => solid(h.object));
+    solids.length = 0;
+    for (const c of scene.children) gatherSolids(c);
+    const far = raycaster.far;
+    raycaster.far = Math.max(raycaster.near, toFloor - 0.05);
+    const inTheWay = raycaster.intersectObjects(solids, false)[0];
+    raycaster.far = far;
+    solids.length = 0;
     return !(inTheWay && inTheWay.distance < toFloor - 0.05);
   };
   // The gate itself, while it is shut: a sheet of light across the way, with a bright line where it meets the floor.
