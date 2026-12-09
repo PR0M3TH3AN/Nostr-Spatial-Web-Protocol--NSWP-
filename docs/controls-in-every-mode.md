@@ -160,7 +160,8 @@ The hands are the controls, with no help.
   between; the tag, the trigger and B or Y follow it. At a desk and on a phone
   it is the Bag tab's "Swap hands" press, which draws it on the left of the
   view (the kit repository's worlds; the template's page gets it in a later
-  template release).
+  template release). Everyone else in the room sees it move to that hand
+  (the room word `hand`, NSWP-06).
 - **The grip** takes a thing you made grabbable (`ctx.grabbable(mesh,
   options)`):
   - `release: "throw"` lets it go with the hand's own speed and way;
