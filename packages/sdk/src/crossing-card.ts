@@ -92,6 +92,8 @@ export interface CardRead {
   pages: { id: string; label: string }[];
   /** The page open, or null for the card itself. */
   page: string | null;
+  /** The open page's own lines, as drawn (`lines` stays the card's); none while the card itself is up. */
+  pageLines: CardLine[];
   /** Whole seconds left on the countdown, or null where none runs. */
   countdown: number | null;
   /** The Stop button's words while a known world goes straight through, or null. */
@@ -357,7 +359,7 @@ export function createCardModel(): CardModel {
       changed();
     },
     read(now) {
-      if (stopLabel !== null) return { title: "", address: "", lines: [], switches: [], choices: [], buttons: [], pages: [], page: null, countdown: null, stop: stopLabel, asking: false, guarded: guarded(now) };
+      if (stopLabel !== null) return { title: "", address: "", lines: [], switches: [], choices: [], buttons: [], pages: [], page: null, pageLines: [], countdown: null, stop: stopLabel, asking: false, guarded: guarded(now) };
       if (!card) return null;
       return {
         title: card.title,
@@ -368,6 +370,7 @@ export function createCardModel(): CardModel {
         buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card!.lead === b.id })),
         pages: (card.pages ?? []).map((p) => ({ id: p.id, label: p.label })),
         page,
+        pageLines: page ? cleanLines(card.pages?.find((p) => p.id === page)?.lines) : [],
         countdown: countdownEnd === null ? null : Math.max(0, Math.ceil((countdownEnd - now) / 1000)),
         stop: null,
         asking: !!waiting,

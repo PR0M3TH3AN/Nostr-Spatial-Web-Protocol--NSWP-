@@ -115,7 +115,7 @@ try {
   const phone = popups.at(-1);
   check("the press opens BitLogin's /headset/ page as a window of its own", popups.length === 1 && phone?.url() === `${SIGN_IN}/headset/`, popups.map((p) => p.url()));
   check("the session is ended for it", !(await presenting()), await page.evaluate(() => window.__nswpTest.state.xr));
-  check("the first time, one line says what this is", said.includes("This opens BitLogin outside VR for a moment. Press Back into VR when you're done."), said);
+  check("first, one line says why, in VR (ui/vr-aside.ts, VR_ASIDE_SAYS)", said.includes("Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR."), said);
   const dimmed = await offer();
   check("Back into VR is up, and can't be pressed while BitLogin's page is open", dimmed?.go === "Back into VR" && dimmed.disabled === true, dimmed);
   await phone?.close();
@@ -134,7 +134,7 @@ try {
   await page.waitForTimeout(500);
   const fallback = await offer();
   check("refused, the session still ends, and the page offers Open BitLogin", !(await presenting()) && fallback?.go === "Open BitLogin" && !fallback.disabled, fallback);
-  check("the line before isn't said a second time", !said.includes("This opens BitLogin outside VR for a moment. Press Back into VR when you're done."), said);
+  check("the line why is said every time", said.includes("Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR."), said);
   const opened = popups.length;
   await pressOffer();
   await page.waitForTimeout(800);
@@ -147,7 +147,8 @@ try {
   await pressOffer();
   check("and one press goes back into VR", await until(presenting, 15000), await page.evaluate(() => window.__nswpTest.state.xr));
   check("nothing went wrong on the page", errors.length === 0, errors);
-  check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+  // The room asks the kit's TURN address (room.ts, ICE_FROM) as it starts: refused here, as other trials do.
+  check("nothing was asked of anywhere else", [...elsewhere].every((o) => o === "https://bitblocks-ice.bitunlock.workers.dev"), [...elsewhere]);
 } finally {
   await browser.close();
 }

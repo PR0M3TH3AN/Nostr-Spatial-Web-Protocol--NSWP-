@@ -38,6 +38,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
+- **68. Leaving VR says why first** (two minutes; not live yet, waits for the next kit release): the fault you
+  raised, "Sign In using Phone" ending in a flat white page with no word, which looked like a crash.
 - **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
   c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
 - **57. Search Cyberspace from BitBrowser's home page** (two minutes; live since 2026-12-08, BitPortal fd49460):
@@ -1320,3 +1322,22 @@ you haven't been to through BitPortal before (save one from the list if the wall
 - Say: if the card never appears or is blank; if the address is cut off or differs from where you land; if Back drops
   you out of VR; if a switch you flipped isn't what happened at the world; or if you see the flat Airlock page at a
   door that isn't blocked.
+
+## 68. Leaving VR says why first (two minutes; not live yet, waits for the next kit release)
+
+You pressed "Sign In using Phone" in the headset menu, the session ended at once into a flat white page, and it looked
+like a crash. Now every press that has to leave VR says why first, in VR, and waits a moment so you can read it: about
+2.5 seconds the first time on your Quest, about 1.5 seconds after that. Then it goes, as before.
+
+In the Quest Browser, open the Grove signed out and press Enter VR.
+
+1. Open the menu, go to You, and press **Sign In using Phone**. A line comes up low in front of you: "Taking you out of
+   VR to finish on your phone. You'll come back signed in: press Back into VR." You stay in VR long enough to read it.
+2. Then the session ends and BitLogin's phone page opens. It should open by itself, with no second press. If the Quest
+   shows an "Open BitLogin" button on the flat page instead, press it: that is the fallback, and say so.
+3. Close that page without signing in. "Back into VR" is up; press it and you're back where you were.
+4. Press Sign In using Phone again. The same line comes up again, for a shorter moment, then the same page.
+
+- Say: whether you could read the line before VR ended, both times; whether the page opened by itself or needed the
+  "Open BitLogin" press (that tells us whether the Quest still counts your trigger press after the wait); and whether
+  the wait felt too long or too short.

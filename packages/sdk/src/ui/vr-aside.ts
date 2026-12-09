@@ -52,33 +52,65 @@ export function hostVrAside(controls: Controls, host: VrAsideHost): void {
   hosts.set(controls, host);
 }
 
-/** The one line before the first time, on this device. */
-export const VR_ASIDE_WORDS = "This opens BitLogin outside VR for a moment. Press Back into VR when you're done.";
+/**
+ * What each way out says in VR, every time, before it goes (the owner took a session ending into a flat page with no
+ * word for a crash, 2026-12-09): why, what to do out there, and that "Back into VR" brings them back.
+ */
+export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
+  "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+  secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
+  wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
+  files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
+  buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
+  allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
+  file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done.",
+};
+
+/**
+ * How long the line is up in VR before the session ends: long enough to read the first time on a device, shorter
+ * after. Both well inside the few seconds a browser lets a press open a window.
+ */
+export const VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 } as const;
+
 const TOLD_KEY = "nswp:vr-aside-told";
 const toldBefore = (): boolean => {
   try {
     if (globalThis.localStorage?.getItem(TOLD_KEY)) return true;
     globalThis.localStorage?.setItem(TOLD_KEY, "1");
   } catch {
-    /* a private window: told each time, which is no harm */
+    /* a private window: the longer hold each time, which is no harm */
   }
   return false;
 };
+/** A way out already on its way, for these controls: a second press in the hold goes with it. */
+const leaving = new WeakMap<Controls, Opened>();
 
 /**
- * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens. In one, the session is
- * ended, the screen opened in the same press, and "Back into VR" put up; where a window was refused, one press on
- * the flat page opens it.
+ * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens. In one, it says why in
+ * VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is opened, still from the press, the
+ * session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
+ * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.
  */
 export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy): Opened {
   if (!(VR_ASIDE as readonly string[]).includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
   const host = hosts.get(controls);
   if (!host || !host.presenting()) return open();
-  if (!toldBefore()) controls.say(VR_ASIDE_WORDS);
-  // Opened first, while the press is still a press: a window is let open only from one.
-  const opened = open();
-  void host.end().then(() => (opened.shown ? host.back(opened.gone) : host.openFromHere(open)));
-  return opened;
+  const already = leaving.get(controls);
+  if (already) return already;
+  const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
+  let gone = (): void => {};
+  const going: Opened = { shown: true, gone: new Promise<void>((done) => (gone = done)) };
+  leaving.set(controls, going);
+  // Said a moment after the press, so that whatever the press itself says doesn't take its place.
+  setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
+  setTimeout(() => {
+    leaving.delete(controls);
+    // Opened first, while the press is still a press: a window is let open only from one.
+    const opened = open();
+    void opened.gone.then(gone, gone);
+    void (host.presenting() ? host.end() : Promise.resolve()).then(() => (opened.shown ? host.back(opened.gone) : host.openFromHere(open)));
+  }, hold);
+  return going;
 }
 
 /** A window of BitLogin's: gone once it is closed. Watched, since a closed window says nothing. */

@@ -444,7 +444,12 @@ describe("the one control", () => {
     hostVrAside(c.controls, { presenting: () => true, end: async () => void order.push("end"), back: () => void order.push("back"), openFromHere: () => void order.push("open from here") });
     c.controls.run("gate-buy");
     await pass(0);
-    // Asked in the press, then the session ended, then Back into VR: no "step out" left to the visitor.
+    // First why, in VR, held up to be read (ui/vr-aside.ts); nothing asked or ended yet.
+    const { VR_ASIDE_SAYS, VR_ASIDE_HOLD } = await import("../src/ui/vr-aside.js");
+    expect(c.said.at(-1)).toBe(VR_ASIDE_SAYS.buy);
+    expect([signer.buy.mock.calls.length, order.length]).toEqual([0, 0]);
+    // Then asked, still from the press, then the session ended, then Back into VR: no "step out" left to the visitor.
+    await pass(VR_ASIDE_HOLD.firstMs + 10);
     expect(signer.buy).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["end", "back"]);
     expect(c.said.some((t) => /Step out|can't be seen/.test(t))).toBe(false);
