@@ -1393,6 +1393,15 @@ addBagControls(controls, {
   once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
   meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
   Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12).
+- **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
+  for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
+  pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its
+  box in the world: a figure by the box round its bones, anything smaller than 6 m where its box is. Only a large mesh,
+  or one round the eye (a hall's own walls), is tried by its triangles, in runs, each run's box first. `skip` says what
+  is never in the way, with all it holds: the sky, the ground, the reticle. Trying every triangle of every mesh with
+  three's ray cast took 32–34% of a desk's time with a mouse over the Cathedral; this takes 3.6–3.9%. A box is
+  a little larger than what it holds, so just round a small thing the ring may not show where a triangle would have let
+  it. The worlds page calls it for you.
 - **WebAssembly isn't in a page's rules unless the world needs it.** A world
   whose engine is shipped as WebAssembly (Godot, a voice or a physics engine)
   needs `'wasm-unsafe-eval'` in `script-src`. No other world does: it lets a
