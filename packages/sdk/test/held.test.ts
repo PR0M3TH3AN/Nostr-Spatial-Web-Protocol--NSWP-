@@ -8,6 +8,7 @@ import { createDocent, docentStance, resetDocentFiles, setDocentFile } from "../
 import { itemBox as heldBox } from "@nswp/core";
 import { howHeld, HELD_CLOSED, HELD_ONE_HAND } from "../src/held.js";
 import { docentForTests } from "./docent-file.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 let file: Awaited<ReturnType<typeof docentForTests>>;
 beforeAll(async () => {
@@ -368,5 +369,64 @@ describe("a Docent holding a thing in its left hand", () => {
     expect(docentStance(d)!.held!).toMatchObject({ side: "right" });
     expect(docentStance(d)!.held!.palmOff).toBeLessThan(0.001);
     expect(d.closing.right.pose).toBe("wrap");
+  });
+});
+
+describe("a held thing and a closed hand, with one skeleton for the whole figure", () => {
+  /**
+   * What each of the Docent's skinned meshes draws, against the file's own copy with a skeleton for each mesh (as three
+   * gives them): its bones set as the Docent's are, every fifth corner of every mesh, on every level of detail.
+   */
+  const againstOwnSkeletons = (d: ReturnType<typeof createDocent>) => {
+    const own = cloneSkinned(file.scene);
+    const named = new Map<string, THREE.Object3D>();
+    own.traverse((o) => o.name && named.set(o.name, o));
+    d.model.traverse((o) => {
+      const there = o !== d.model && o.name ? named.get(o.name) : undefined;
+      if (there) there.position.copy(o.position), there.quaternion.copy(o.quaternion), there.scale.copy(o.scale);
+    });
+    own.matrixAutoUpdate = false;
+    own.matrix.copy(d.model.matrixWorld);
+    own.updateMatrixWorld(true);
+    let most = 0;
+    let meshes = 0;
+    d.model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const theirs = named.get(mesh.name) as THREE.SkinnedMesh;
+      expect(theirs.skeleton).not.toBe(mesh.skeleton);
+      mesh.skeleton.update();
+      theirs.skeleton.update();
+      const at = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < at.count; i += 5) {
+        const a = mesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(at, i));
+        const b = theirs.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(at, i));
+        most = Math.max(most, a.distanceTo(b));
+      }
+      meshes++;
+    });
+    return { most, meshes };
+  };
+  for (const level of [0, 1, 2] as const)
+    it(`moves every mesh as a skeleton of its own would, at level ${level}: the hand closed round a blaster, its trigger pressed`, () => {
+      const { d, at, yaw } = docentAt(PLACES[1]);
+      const said = STARTERS["dart blaster"]!;
+      d.hold(thingFor(said), howHeld(said));
+      d.setHands({ left: { trigger: 0, squeeze: 0 }, right: { trigger: 0.9, squeeze: 0 } });
+      walk(d, 0.5, at, yaw, level);
+      // The nearest two close the fingers; the far one holds it in the palm with none.
+      if (level < 2) expect(d.closing.right).toEqual({ pose: "trigger", amount: 1 });
+      expect(d.held?.thing).toBeDefined();
+      const { most, meshes } = againstOwnSkeletons(d);
+      expect(meshes).toBe(9);
+      expect(most).toBeLessThan(1e-5);
+    });
+  it("moves every mesh as its own would with the thing swapped to the other hand", () => {
+    const { d, at, yaw } = docentAt(PLACES[2]);
+    const said = STARTERS["tin mug"]!;
+    d.hold(thingFor(said), howHeld(said), "left");
+    walk(d, 0.3, at, yaw, 0);
+    expect(d.held?.side).toBe("left");
+    expect(againstOwnSkeletons(d).most).toBeLessThan(1e-5);
   });
 });
