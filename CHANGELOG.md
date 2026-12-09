@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An address wrapped on the chamber's sign or the crossing card never breaks after a hyphen** (SDK `crossing-card.ts` `wrapWhole`; the orchestrator's note on 1386, 2026-12-09): a line ending "the-long-hall-of-" read as a wrap hyphen, so "ofpictures". It breaks only after `/ . ? & =`; where a break would fall just after a hyphen it moves before it, so the next line starts with it. Tests: `crossing-card.test.ts` (no line of an address ends with "-", at six widths, and a run of hyphenated words).
+
 - **The crossing chamber's sign wraps a long address whole; the crossing card scrolls by a ray's drag and a flat wheel; its trial hook is on local hosts only; the controls skill names `ctx.hold`** (SDK `chamber.ts`: `laySign`, `SIGN`, `Chamber.saying`, `CrossingRead`, `crossing.scrollBy`, `dragStart`, `dragMove`, `dragEnd`; `sites/shared/world.ts`; `plugins/bitportal-kit/skills/controls-in-every-mode`; BitPortal's note and the orchestrator's follow-ups to 1383, 2026-12-09):
   - The sign over the chamber's doors drew each line squeezed into its width, so a long address became unreadable, and straight through it is the only place the address is. Now it is wrapped whole onto as many lines as it needs (breaking after its own `/ . ? & = -`), never cut and never squeezed: the largest sizes that fit are taken, the address no smaller than 30 of the sign's 384 pixels; the note goes first where there is no room. It helps every chamber, arriving and leaving too.
   - `crossing.read()` gives `sign: { title, address, note }`, what the sign says: during Stop alone the card has no address, and the sign has it.
