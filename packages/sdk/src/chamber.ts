@@ -11,17 +11,28 @@
  * **It is scenery, and proves nothing.** The world a visitor is in draws it,
  * so a dishonest world could draw it any way it liked. The check on where a
  * door really leads is the Airlock, which is the visitor's own page and which
- * no world can draw. So the chamber never asks for anything, never says
+ * no world can draw. So a world's chamber never asks for anything, never says
  * "verified", and has nothing in it to press (protocol/02-doors.md).
+ *
+ * **The client's own chamber can hold the Airlock's card.** Where the page is
+ * the visitor's own client (BitPortal's room, its `/go/`), the Airlock itself
+ * asks in the chamber, in a headset, with no flat moment: `crossing.ask(card)`
+ * (crossing-card.ts), `crossing.stop()` while a known world goes straight
+ * through. A world's page never calls them: there they would be a world
+ * pretending to be an Airlock.
  *
  *   const crossing = createCrossing({ scene, camera, accent });
  *   crossing.arrive({ title, ready: worldLoaded, hold: () => waitingToEnterVr });
  *   await crossing.leave({ title: "The Grove", address: "grove.example" }); portal.go(...);
  *   // each frame: crossing.update(t, dt)
+ *   // a client's Airlock in a headset (docs/backlog/crossing-chamber-card.md):
+ *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
+ *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
  */
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
+import { CARD, cardAt, createCardModel, drawCard, layCard, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 const R = 1.8; // from the middle to the wall
 const H = 2.8;
@@ -240,6 +251,10 @@ export interface CrossingOptions {
    * parent), a console. The room is drawn over everything else; these are drawn after it.
    */
   keep?: THREE.Object3D[];
+  /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
+  look?: () => { accent: string; ink: string; glass: string; warn: string };
+  /** The headset's session, for the thumbsticks that scroll the card while a ray rests on it. */
+  session?: () => XRSession | null | undefined;
 }
 
 export interface ArriveOptions {
@@ -267,7 +282,36 @@ export interface Crossing {
   leave(opts: { title: string; address?: string }): Promise<void>;
   /** May the visitor's head be here? While the room is shut round them, only inside it. */
   allows(x: number, z: number): boolean;
+  /** Each frame. */
   update(t: number, dt: number): void;
+  /**
+   * The client's Airlock only (never a world's page): put the card up in the chamber, bringing the room up round the
+   * visitor if it isn't, or redraw the card that is up, and wait for a press. A press answers it and leaves the card
+   * up; a press with nothing waiting does nothing. At the countdown's end it answers "timeout" and does nothing more.
+   */
+  ask(card: CrossingCard): Promise<CrossingAnswer>;
+  /** Redraw the card that is up in place: its lines, switches, choices, buttons or countdown. */
+  update(part: Partial<CrossingCard>): void;
+  /** Only a Stop button, while a known world goes straight through: resolves when it is pressed. */
+  stop(label?: string): Promise<void>;
+  /** Open one of the card's pages, or (null) go back to the card. */
+  page(id: string | null): void;
+  /**
+   * Take the card down, and open the room round the visitor again, as on arriving: for Back, where they stay in this
+   * world. Going on, don't: the card goes with the page.
+   */
+  dismiss(): void;
+  /** Everything on the card as drawn, or null: for trials. */
+  read(): CardRead | null;
+  /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
+  pick(raycaster: THREE.Raycaster): string | null;
+  aim(hit: string | null): void;
+  /** Press what `pick` said: true where it did something. */
+  press(hit: string): boolean;
+  /** Whether a ray rests on the card: its sticks scroll it, and don't walk or turn the visitor. */
+  readonly holding: boolean;
+  /** For tests: where the middle of something on the card is in the world ("button:go", "switch:mic"), or null. */
+  whereIs(target: string): [number, number, number] | null;
   dispose(): void;
 }
 
@@ -321,6 +365,93 @@ export function createCrossing(o: CrossingOptions): Crossing {
     keepInSight(next !== "none");
   };
 
+  // ---- The client's Airlock card (crossing-card.ts): a plane in front of the visitor, drawn on a canvas.
+  const model = createCardModel();
+  const now = () => performance.now();
+  /** Canvas pixels to each of the card's CSS pixels, and metres to each. */
+  const K = 2;
+  const METRES = 0.8 / CARD.width;
+  let cardMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let laid: CardLayout | null = null;
+  let drawn = "";
+  let hot: string | null = null;
+  let aimed = false;
+  let scroll = 0;
+  const measurer = (): ((text: string, font: string) => number) => {
+    const g = (canvas ??= document.createElement("canvas")).getContext("2d")!;
+    return (text, font) => {
+      g.font = font;
+      return g.measureText(text).width;
+    };
+  };
+  const countdownNow = () => model.read(now())?.countdown ?? null;
+  /** The room up round the visitor for the card, as leaving brings it up, if it isn't already. */
+  const roomForCard = (title: string, address: string) => {
+    if (chamber && state !== "none" && state !== "opening") return;
+    const c = place();
+    c.door = 0;
+    c.presence = moves() ? 0 : 1;
+    c.say([title ? `To ${title}` : "", address, ""]);
+    enter("leaving");
+  };
+  /** Stand the card in front of the visitor: in the room's own frame, at their eyes, an arm and a half off. */
+  const standCard = () => {
+    if (!cardMesh) {
+      const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+      cardMesh.name = "nswp-crossing-card";
+      cardMesh.renderOrder = CHAMBER_ORDER + 1;
+      o.scene.add(cardMesh);
+    }
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing);
+    const turn = chamber ? chamber.group.rotation.y : Math.atan2(-facing.x, -facing.z);
+    const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    const middle = chamber ? chamber.group.position : at;
+    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.rotation.set(0, turn, 0);
+    cardMesh.visible = true;
+    drawn = "";
+  };
+  /** Draw the card again where anything on it changed. */
+  const paintCard = () => {
+    if (!cardMesh) return;
+    if (!model.up) {
+      cardMesh.visible = false;
+      return;
+    }
+    const countdown = countdownNow();
+    laid = layCard(model, countdown, measurer());
+    scroll = Math.max(0, Math.min(scroll, laid.content - laid.view.h));
+    const key = `${model.version}|${hot}|${Math.round(scroll)}|${countdown}`;
+    if (key === drawn) return;
+    drawn = key;
+    const c = (canvas ??= document.createElement("canvas"));
+    c.width = Math.ceil(laid.width * K);
+    c.height = Math.max(1, Math.ceil(laid.height * K));
+    const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+    drawCard(c.getContext("2d")!, laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    const material = cardMesh.material;
+    material.map?.dispose();
+    material.map = new THREE.CanvasTexture(c);
+    material.map.colorSpace = THREE.SRGBColorSpace;
+    material.needsUpdate = true;
+    cardMesh.scale.set(laid.width * METRES, laid.height * METRES, 1);
+  };
+  const stickScroll = (dt: number) => {
+    if (!aimed || !laid || laid.content <= laid.view.h) return;
+    let y = 0;
+    for (const source of o.session?.()?.inputSources ?? []) {
+      const axes = source.gamepad?.axes ?? [];
+      const v = axes[3] ?? axes[1] ?? 0;
+      if (Math.abs(v) > Math.abs(y)) y = v;
+    }
+    if (Math.abs(y) < 0.2) return;
+    scroll += y * dt * 700;
+  };
+  const ray = new THREE.Raycaster();
+
   return {
     get state() {
       return state;
@@ -354,7 +485,16 @@ export function createCrossing(o: CrossingOptions): Crossing {
       if (!chamber || (state !== "arriving" && state !== "shut" && state !== "leaving")) return true;
       return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
     },
-    update(t, dt) {
+    update(tOrPart: number | Partial<CrossingCard>, dtIn?: number) {
+      if (typeof tOrPart !== "number") {
+        model.update(tOrPart, now());
+        return void paintCard();
+      }
+      const t = tOrPart;
+      const dt = dtIn ?? 0;
+      model.tick(now());
+      stickScroll(dt);
+      paintCard();
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -384,11 +524,89 @@ export function createCrossing(o: CrossingOptions): Crossing {
         }
       }
     },
+    ask(card) {
+      roomForCard(card.title, card.address);
+      const asked = model.ask(card, now());
+      if (!cardMesh?.visible) {
+        scroll = 0;
+        standCard();
+      }
+      paintCard();
+      return asked;
+    },
+    stop(label) {
+      roomForCard("", "");
+      const stopped = model.stop(label, now());
+      scroll = 0;
+      standCard();
+      paintCard();
+      return stopped;
+    },
+    page(id) {
+      model.openPage(id);
+      scroll = 0;
+      paintCard();
+    },
+    dismiss() {
+      model.dismiss();
+      hot = null;
+      aimed = false;
+      paintCard();
+      if (chamber && (state === "leaving" || state === "shut")) {
+        ready = true;
+        hold = undefined;
+        enter("opening");
+      }
+    },
+    read() {
+      return model.read(now());
+    },
+    pick(raycaster) {
+      if (!cardMesh?.visible || !laid || !model.up) return null;
+      ray.ray.copy(raycaster.ray);
+      const hit = ray.intersectObject(cardMesh, false)[0];
+      if (!hit?.uv) return null;
+      const target = cardAt(laid, hit.uv.x * laid.width, (1 - hit.uv.y) * laid.height, scroll);
+      return target ? `card:${target}` : null;
+    },
+    aim(hit) {
+      aimed = !!hit;
+      const next = hit && hit !== "card:pane" ? hit.slice(5) : null;
+      if (next !== hot) {
+        hot = next;
+        paintCard();
+      }
+    },
+    press(hit) {
+      if (!hit.startsWith("card:") || hit === "card:pane") return false;
+      const target = hit.slice(5);
+      const did = model.press(target, now());
+      if (did && (target === "back" || target.startsWith("page:"))) scroll = 0;
+      paintCard();
+      return did;
+    },
+    get holding() {
+      return aimed;
+    },
+    whereIs(target) {
+      const b = laid?.boxes.find((x) => x.id === target);
+      if (!b || !cardMesh?.visible || !laid) return null;
+      const y = b.scrolls ? b.y - scroll : b.y;
+      const local = new THREE.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
+      cardMesh.updateWorldMatrix(true, false);
+      return cardMesh.localToWorld(local).toArray().map((n) => Math.round(n * 1000) / 1000) as [number, number, number];
+    },
     dispose() {
       chamber?.dispose();
       chamber = null;
       state = "none";
       keepInSight(false);
+      model.dismiss();
+      cardMesh?.material.map?.dispose();
+      cardMesh?.material.dispose();
+      cardMesh?.geometry.dispose();
+      cardMesh?.removeFromParent();
+      cardMesh = null;
     },
   };
 }
