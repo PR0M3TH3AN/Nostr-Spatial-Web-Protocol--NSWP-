@@ -1356,8 +1356,12 @@ through, so its card comes up.
 2. Turn your body right round, slowly, as if to look at the wall behind you. Once you've turned a little way, the card
    comes round after you and settles in front of you again. It doesn't jump.
 3. Snap-turn with the right stick. You turn, and the card follows.
-4. Point at the card and press Back. The chamber opens and the stick walks you anywhere again.
-5. Go to the door again and press Go. You go on to the world, as before.
+4. Take two real steps forward in your room (clear the space first). Nothing moves you back: the world stays put under
+   your feet, the card comes along in front of you, and "Step back into the chamber" shows over it. Step back and the
+   line goes.
+5. Point at the card and press Back. The chamber opens and the stick walks you anywhere again.
+6. Go to the door again and press Go. You go on to the world, as before.
 
-- Say: whether the stick ever took you out of the chamber with the card up; whether the card was ever behind you or
-  out of reach; whether its following felt too slow, too eager or swimmy; and whether Back and Go did as before.
+- Say: whether the stick ever took you out of the chamber with the card up; whether you ever felt pushed or pulled
+  when you stepped or leaned (you shouldn't); whether the card was ever behind you or out of reach; whether its
+  following felt too slow, too eager or swimmy; and whether Back and Go did as before.

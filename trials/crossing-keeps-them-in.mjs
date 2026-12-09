@@ -12,7 +12,8 @@
 // Pictures in SHOTS/crossing-keeps-them-in/ (never committed).
 //
 // Sealed: no host resolves, every request answered here, no relay answered. Real: the Grove as built, the kit.
-// Made up: the headset, its sticks and buttons (iwer).
+// Made up: the headset, its sticks and buttons (iwer). The visitor's saved choice here is walking smoothly
+// (`nswp:comfort`), so a held stick walks; their hands point at the floor, so no ray rests on the card.
 //
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/crossing-keeps-them-in.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -55,7 +56,7 @@ const check = (name, ok, got) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true };`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true }; localStorage.setItem("nswp:comfort", JSON.stringify({ move: "smooth", turn: "steps", turnStep: 45, narrow: false, fade: false, moveHand: "left" }));`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -118,6 +119,13 @@ try {
   };
   const from = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) * 100) / 100;
 
+  // Both hands low at their sides, pointing at the floor: a ray resting on the card keeps it still and takes the
+  // sticks (for scrolling it), as it should; here nothing points at it.
+  await ev(() => {
+    const down = [Math.sin((-70 * Math.PI) / 360), 0, 0, Math.cos((-70 * Math.PI) / 360)];
+    for (const side of ["left", "right"]) window.__xr.controllers[side].quaternion.set(...down);
+  });
+  await page.waitForTimeout(300);
   // The card up, as a client's Airlock puts it.
   await ev((c) => window.__nswpTest.crossingCard.ask(c), CARD);
   await page.waitForTimeout(1200);
@@ -131,7 +139,8 @@ try {
   await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
   await page.waitForTimeout(400);
   const pushed = await seen();
-  check("the stick pushed for 3 s: still inside the room", from(pushed.head, middle) <= INSIDE + 0.02, { from: from(pushed.head, middle), inside: INSIDE });
+  // Walking smoothly (their saved choice here), 3 s is far more than the room: they walked to its edge and stopped.
+  check("the stick pushed for 3 s: they walked, to the edge of the room and no further", from(pushed.head, middle) >= INSIDE - 0.15 && from(pushed.head, middle) <= INSIDE + 0.02, { from: from(pushed.head, middle), inside: INSIDE });
   check("the stick pushed for 3 s: the card in view", inView(pushed).ok, inView(pushed));
   await shot("1-after-the-stick");
 
