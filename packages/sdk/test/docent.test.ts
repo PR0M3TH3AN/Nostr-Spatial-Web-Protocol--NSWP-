@@ -91,6 +91,24 @@ describe("a Docent", () => {
     // One program for every Docent's body.
     expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
   });
+  it("moves its nine skinned meshes with one skeleton, its own", async () => {
+    ready();
+    const a = createDocent(look);
+    const b = createDocent(generatedLook("someone else"));
+    expect(await a.ready).toBe(true);
+    const skeletons = (d: typeof a) => {
+      const all: THREE.Skeleton[] = [];
+      d.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push((o as THREE.SkinnedMesh).skeleton));
+      return all;
+    };
+    // Three levels of detail, three pieces each, on the file's 57 bones: worked out and sent once a frame, not three
+    // times. Never another Docent's.
+    expect(skeletons(a)).toHaveLength(9);
+    expect(new Set(skeletons(a)).size).toBe(1);
+    expect(skeletons(a)[0]!.bones).toHaveLength(57);
+    expect(skeletons(b)[0]).not.toBe(skeletons(a)[0]);
+    expect(skeletons(a)[0]!.bones[0]).not.toBe(skeletons(b)[0]!.bones[0]);
+  });
   it("shows one level of detail at a time", () => {
     ready();
     const d = createDocent(look);

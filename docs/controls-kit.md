@@ -1343,6 +1343,12 @@ addBagControls(controls, {
   `blob:` addresses, and in Chromium it fetches them. Without it, no model's
   pictures load: a model is drawn without them. The Docent (people's
   figure) is still drawn in its paint, a plain picture in place of its own.
+- **A skinned model of your own: `shareSkeletons(model)` (from `nswp-sdk/three`) before it is first drawn.** Three's loader, and its
+  skinned clone, give every skinned mesh a skeleton of its own, even where a model's meshes share one skin (its
+  pieces, its levels of detail). The renderer works out each skeleton's bones and sends them to the graphics card
+  once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
+  meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
+  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12).
 - **WebAssembly isn't in a page's rules unless the world needs it.** A world
   whose engine is shipped as WebAssembly (Godot, a voice or a physics engine)
   needs `'wasm-unsafe-eval'` in `script-src`. No other world does: it lets a
