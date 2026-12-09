@@ -463,6 +463,39 @@
       }
     },
     {
+      "name": "doors_setting_travels",
+      "description": "Doors straight through (protocol/02-doors.md): \"Ask at each door\" (`doors`), and that the note on the first card was shown (`doorsNoted`, only true).",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7ImRvb3JzIjoiYXNrIiwiZG9vcnNOb3RlZCI6dHJ1ZSwidGV4dCI6MS4xfX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1,
+            "doors": "ask",
+            "doorsNoted": true
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "doors_setting_keeps_only_its_two_words",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7ImRvb3JzIjoibmV2ZXIiLCJkb29yc05vdGVkIjpmYWxzZSwidGV4dCI6MS4xfX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
       "name": "settings_keep_what_is_known_and_in_range",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InNvdW5kIjp7Im11c2ljIjo3LCJlZmZlY3RzIjotMiwidm9pY2VzIjoibG91ZCIsImJhc3MiOjF9LCJ0ZXh0Ijo5LCJ3cmlzdCI6ImFua2xlIiwidHVybiI6NjAsImZ1bGwiOiJ5ZXMiLCJ0aGVtZSI6ImRhcmsifX0",
       "expect": {
