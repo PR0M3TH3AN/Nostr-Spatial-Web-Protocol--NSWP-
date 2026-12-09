@@ -379,8 +379,18 @@ ready. The flat pages in between are the lift moving.
 **It is scenery, and it proves nothing.** The world a visitor is standing in
 draws it, so a dishonest world can draw it any way it likes. So:
 
-- It never asks for anything and has nothing in it to press. A chamber with a
-  "continue" in it would be a world pretending to be an Airlock.
+- A world's chamber never asks for anything and has nothing in it to press. A
+  chamber with a "continue" in it would be a world pretending to be an
+  Airlock.
+- **A client's own chamber may hold its Airlock's card.** A client that draws
+  the chamber in its own page, where no world's script runs (BitPortal's shell
+  around a framed world), may put its Airlock's question on a card in the room
+  (the reference SDK's `crossing.ask`): where the door leads, its address
+  whole, what the Airlock knows, and at most three buttons, none pressed
+  sooner than 0.9 seconds after the card came up or its buttons changed. Only
+  the client asks with it; a world's page never does, and the reference SDK's
+  worlds draw no card. What a visitor sees on it is the client's, and it is no
+  more a proof than any page: the Airlock still checks the destination.
 - It never says a destination is verified. It shows the address as the world
   names it, and says the visitor's Airlock checks it next.
 - It never delays a departure. The reference one is shut in about half a
