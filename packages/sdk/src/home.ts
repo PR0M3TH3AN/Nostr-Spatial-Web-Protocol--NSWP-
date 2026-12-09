@@ -199,6 +199,44 @@ function veilMaterial(color: THREE.Color): THREE.ShaderMaterial {
   });
 }
 
+let glowGeometry: THREE.BufferGeometry | null = null;
+/**
+ * The shape of a doorway's light, every doorway's (`gateGlow`): two upright sheets round the arch, a hand's width in
+ * front and behind, and the pool on the floor (its corners laid on the floor by the shader, `floor`), in one shape, so
+ * a doorway's light is one thing drawn, not three (the performance session: a hall of fifteen neon doors drew 45, the
+ * floor's fifteen every frame, wherever the visitor looked, since its corners move in the shader and it was never left
+ * out). Its bounds are where the shader puts it, so a doorway behind the visitor isn't drawn at all.
+ */
+export function gateGlowGeometry(): THREE.BufferGeometry {
+  if (glowGeometry) return glowGeometry;
+  const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
+  const parts: THREE.BufferGeometry[] = [];
+  for (const z of [0.125, -0.125]) {
+    const sheet = new THREE.PlaneGeometry(w, h);
+    sheet.translate(0, h / 2 - 0.2, z);
+    sheet.setAttribute("floor", new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
+    parts.push(sheet);
+  }
+  const [pw, pd] = [3.4, 4.8];
+  const pool = new THREE.PlaneGeometry(pw, pd);
+  pool.setAttribute("floor", new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
+  parts.push(pool);
+  // One shape of the three: each a plane of four corners and two triangles.
+  const names = ["position", "normal", "uv", "floor"] as const;
+  const merged = new THREE.BufferGeometry();
+  for (const name of names) {
+    const size = parts[0]!.getAttribute(name).itemSize;
+    merged.setAttribute(name, new THREE.Float32BufferAttribute(parts.flatMap((g) => Array.from(g.getAttribute(name).array as Float32Array)), size));
+  }
+  merged.setIndex(parts.flatMap((g, k) => Array.from(g.getIndex()!.array).map((i) => i + k * 4)));
+  for (const g of parts) g.dispose();
+  // Where it is drawn: the sheets, and the pool as the shader lays it (x across, z along the floor).
+  merged.boundingBox = new THREE.Box3(new THREE.Vector3(-Math.max(w, pw) / 2, -0.2, -pd / 2), new THREE.Vector3(Math.max(w, pw) / 2, h - 0.2, pd / 2));
+  merged.boundingSphere = merged.boundingBox.getBoundingSphere(new THREE.Sphere());
+  glowGeometry = merged;
+  return merged;
+}
+
 /**
  * The light a doorway gives off: a soft glow round its arch and a pool on the
  * floor in front and behind. Drawn, since nothing here is lit by lights.
@@ -227,18 +265,9 @@ function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.Sha
       }`,
   });
   const group = new THREE.Group();
-  const [w, h] = [PORTAL_WIDTH + 2.6, PORTAL_HEIGHT + 1.7];
-  for (const z of [0.125, -0.125]) {
-    const sheet = new THREE.PlaneGeometry(w, h);
-    sheet.translate(0, h / 2 - 0.2, z);
-    sheet.setAttribute("floor", new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
-    group.add(new THREE.Mesh(sheet, material));
-  }
-  const pool = new THREE.PlaneGeometry(3.4, 4.8);
-  pool.setAttribute("floor", new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
-  const onFloor = new THREE.Mesh(pool, material);
-  onFloor.frustumCulled = false; // its corners are moved to the floor in the shader
-  group.add(onFloor);
+  const glow = new THREE.Mesh(gateGlowGeometry(), material);
+  glow.name = "gate-glow";
+  group.add(glow);
   return { group, material };
 }
 
@@ -431,7 +460,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       veil.dispose();
       plane.dispose();
       glow.material.dispose();
-      for (const sheet of glow.group.children) (sheet as THREE.Mesh).geometry.dispose();
       offers.dispose();
       (alloy ?? wireMaterial)!.dispose();
       for (const w of windows) {
@@ -441,7 +469,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         material.dispose();
       }
       windows.length = 0;
-      // The frame's shape (`archFrameGeometry`, `wireFrameGeometry`) and the opening's mask are every doorway's: kept.
+      // The frame's shape (`archFrameGeometry`, `wireFrameGeometry`), its light's (`gateGlowGeometry`) and the opening's
+      // mask are every doorway's: kept.
     },
   };
   return gate;
