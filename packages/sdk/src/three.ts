@@ -645,7 +645,8 @@ export { createFigure, type Figure, type FigureFacts, type FigureStyle } from ".
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { PERSON_FACES } from "./docent-screens.js";
-export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
+export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
+export { heldInPalm, heldTurn, holdInHand, howHeld, mirroredGrip, palmOnGrip, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
 export { HELD_HOLD, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 export { addViewCover, viewCovers, type ViewBox } from "./view-covers.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";

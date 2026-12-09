@@ -57745,6 +57745,12 @@ else diffuseColor.rgb = pGlow * 0.3;`
     thing.position.copy(palm.worldToLocal(at));
     thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
   }
+  function holdInHand(thing, palm, how, side, points) {
+    const grip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
+    if (thing.parent !== palm) palm.add(thing);
+    heldInPalm(thing, palm, grip, points ? how.carry === "aimed" ? { along: points } : { facing: points } : {});
+    return grip;
+  }
   function palmOnGrip(side) {
     const palm = new Group();
     palm.name = "nswp-palm-on-grip";
@@ -60890,6 +60896,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
+  var SWAP_REACH = 0.06;
   var SIZE_EASE_AFTER_MS = 2e3;
   var STANDING_EYES = 1.6;
   function markSprite(mark) {
@@ -60982,7 +60989,15 @@ if (fuv.x <= 1.0) {
   function heldPlaceInView(view2, described, over = {}) {
     const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
     const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : HELD_HOLD;
-    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), over.covers ?? viewCovers());
+    const covers = over.covers ?? viewCovers();
+    if (over.side === "left") {
+      const flipped = covers.map((c) => ({ ...c, x: view2.width - c.x - c.w }));
+      const hold2 = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), flipped);
+      const at2 = placeInView(view2, hold2, size);
+      const left = { ...hold2, across: 1 - hold2.across, turn: [hold2.turn[0], -hold2.turn[1], -hold2.turn[2]] };
+      return { base: [-at2.x, at2.y - size.tall / 2, at2.z], turn: [...left.turn], depth: at2.depth, hold: left };
+    }
+    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), covers);
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
@@ -61123,9 +61138,12 @@ if (fuv.x <= 1.0) {
     };
     const askedScript = { sha: "" };
     const itemMutes = /* @__PURE__ */ new Set();
+    let heldSide = "right";
     const hand = () => {
       if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
       const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      const inSide = sources2.findIndex((s) => s.handedness === heldSide);
+      if (inSide >= 0 && inSide < d.controllers.length) return inSide;
       const right = sources2.findIndex((s) => s.handedness === "right");
       return right >= 0 && right < d.controllers.length ? right : 0;
     };
@@ -61181,16 +61199,37 @@ if (fuv.x <= 1.0) {
         if (palm.parent !== grip) grip.add(palm);
       }
       const how = howHeld(described);
-      const handGrip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
       if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
-      if (thing.parent !== palm) palm.add(thing);
+      const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
+      const handGrip = holdInHand(thing, palm, how, side, points);
       if (!ownHeld) {
         heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
         ownHeld = { palm, model: heldHand };
       }
-      const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
-      heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
       return true;
+    };
+    const squeezedWas = { left: false, right: false };
+    const tendSwap = () => {
+      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      for (const side of ["left", "right"]) {
+        const pad = sources2.find((x) => x.handedness === side)?.gamepad;
+        const now = !!pad?.buttons[1]?.pressed;
+        const began = now && !squeezedWas[side];
+        squeezedWas[side] = now;
+        if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        const grip = gripOf(side);
+        if (!grip) continue;
+        const at = grip.getWorldPosition(new Vector3());
+        const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
+        if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+        swapTo(side);
+      }
+    };
+    const swapTo = (side) => {
+      if (side === heldSide) return;
+      heldSide = side;
+      placeMine();
+      changed();
     };
     const tendHeldTag = (dt) => {
       const i = mine ? hand() : -1;
@@ -61218,7 +61257,7 @@ if (fuv.x <= 1.0) {
       if (now < 0) {
         const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
         const view2 = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
-        const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null });
+        const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
         const hold = placed2.hold;
         const far = placed2.depth;
         hip.set(...placed2.base);
@@ -62242,6 +62281,12 @@ if (fuv.x <= 1.0) {
       get holdingHand() {
         return mine ? hand() : -1;
       },
+      get heldSide() {
+        return heldSide;
+      },
+      swapHands() {
+        swapTo(heldSide === "right" ? "left" : "right");
+      },
       get heldTag() {
         return heldTag.shown;
       },
@@ -62266,7 +62311,8 @@ if (fuv.x <= 1.0) {
         const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new Vector3(...handGrip.at))).multiplyScalar(1e3).toArray().map((n) => Math.round(n * 10) / 10) : null;
         const across = (v3) => v3.clone().sub(ray.clone().multiplyScalar(v3.dot(ray))).normalize();
         const roll = Math.round(across(heldUp).angleTo(across(new Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
-        return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+        const otherModel = side ? heldModelOn(gripOf(side === "left" ? "right" : "left")) : null;
+        return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
       },
       setSighting(on3) {
         sightWant = on3 && !!mine && !d.renderer.xr.isPresenting;
@@ -62469,6 +62515,7 @@ if (fuv.x <= 1.0) {
         clock += dt;
         tendArrival();
         tendMusic(dt);
+        if (d.renderer.xr.isPresenting) tendSwap();
         placeMine(dt);
         if (d.renderer.xr.isPresenting) {
           ownGrips.tend();
@@ -68891,6 +68938,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }
     };
+    if (o.swap) {
+      const swap = o.swap;
+      controls2.add({
+        id: "item-swap-hands",
+        section: "bag",
+        icon: "turn",
+        hidden: () => !swap.holds(),
+        label: () => `Swap hands: into your ${swap.side() === "right" ? "left" : "right"} hand`,
+        short: "Swap hands",
+        act: () => swap.swap()
+      });
+    }
     controls2.add({
       id: "item-thumbs",
       section: "bag",
@@ -68959,6 +69018,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopCover();
         thumbs.dispose();
         controls2.remove("item-thumbs");
+        controls2.remove("item-swap-hands");
         o.dom?.removeEventListener("mousedown", onDown);
         o.dom?.removeEventListener("contextmenu", onMenu2);
         if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);
