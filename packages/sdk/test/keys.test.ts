@@ -12,12 +12,15 @@ describe("the keys", () => {
     expect(rows[2]!.map((k) => k.id)).toEqual(["shift", ..."zxcvbnm", "back"]);
     expect(rows.at(-1)!.map((k) => k.id)).toEqual(["cancel", "done"]);
     expect(keyRows("letters", { system: true }).at(-1)!.map((k) => k.id)).toEqual(["cancel", "system", "done"]);
+    // Paste where the page can ask for the clipboard, beside Speak and the headset's own keyboard.
+    expect(keyRows("letters", { paste: true, mic: true, system: true }).at(-1)!.map((k) => k.id)).toEqual(["cancel", "mic", "paste", "system", "done"]);
+    expect(keyRows("symbols", { paste: true }).at(-1)!.map((k) => k.id)).toEqual(["cancel", "paste", "done"]);
     expect(keyRows("symbols")[0]!.map((k) => k.id).join("")).toBe("1234567890");
   });
 
   it("each have a place on the board, inside it, and none on another", () => {
     for (const layer of ["letters", "symbols"] as const) {
-      const keys = placeKeys(layer, { system: true });
+      const keys = placeKeys(layer, { system: true, mic: true, paste: true });
       for (const k of keys) {
         expect(k.x).toBeGreaterThanOrEqual(0);
         expect(k.x + k.width).toBeLessThanOrEqual(1.0001);
@@ -105,5 +108,23 @@ describe("typing", () => {
     const e = new TextEntry({ value: "x" });
     expect(e.press("nope")).toBe("typing");
     expect(e.value).toBe("x");
+  });
+});
+
+describe("Paste", () => {
+  it("is a key that asks for the clipboard, and types nothing itself", () => {
+    const e = new TextEntry();
+    e.type("Go to ");
+    expect(e.press("paste")).toBe("paste");
+    expect(e.value).toBe("Go to ");
+  });
+
+  it("types what came off the clipboard as one line where the words are one line, and whole where they are more", () => {
+    const one = new TextEntry();
+    one.type("see https://grove.bitblocks.network/\nnow");
+    expect(one.value).toBe("see https://grove.bitblocks.network/ now");
+    const many = new TextEntry({ multiline: true });
+    many.type("one\r\ntwo");
+    expect(many.value).toBe("one\ntwo");
   });
 });

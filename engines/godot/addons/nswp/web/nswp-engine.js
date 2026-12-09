@@ -6035,7 +6035,7 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-    parts4.push(...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+    parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
   }
@@ -14307,6 +14307,7 @@ postMessage({ t: "started" });
     }
   };
   var carried = (opts, immersive) => ({
+    ...opts.ask ? { ask: true } : {},
     immersive,
     ...opts.joined ? { joined: true, ...opts.mic ? { mic: true } : {} } : {},
     ...opts.blocked?.length ? { blocked: opts.blocked } : {},
@@ -17423,8 +17424,30 @@ ${e.o.says}`;
     watchers5.add(cb);
     return () => void watchers5.delete(cb);
   }
+  var LINK = /https:\/\/[^\s<>"'`]+/g;
+  function chatParts(text2) {
+    const out = [];
+    let at = 0;
+    for (const m of text2.matchAll(LINK)) {
+      let url = m[0];
+      for (; ; ) {
+        const last = url.at(-1);
+        const opens = { ")": "(", "]": "[", "}": "{" }[last];
+        if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
+        else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
+        else break;
+      }
+      if (!checkDestination(url).ok) continue;
+      if (m.index > at) out.push({ text: text2.slice(at, m.index) });
+      out.push({ text: url, link: url });
+      at = m.index + url.length;
+    }
+    if (at < text2.length) out.push({ text: text2.slice(at) });
+    return out;
+  }
   function createUiChat(changed) {
     let send = null;
+    let follow = null;
     let title = "Room chat";
     let lines = [];
     let unread = 0;
@@ -17475,8 +17498,16 @@ ${e.o.says}`;
         unread = 0;
         bump2();
       },
+      follow(url) {
+        const chk = checkDestination(url);
+        if (follow && chk.ok) follow(chk.value.url);
+      },
+      onFollow(fn) {
+        follow = fn;
+        bump2();
+      },
       view() {
-        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, version };
+        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
       }
     };
   }
@@ -64947,6 +64978,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li b { font-weight: 650; margin-right: .45em; color: var(--who, rgb(var(--accent))); }
 .chat li.mine b { color: rgba(var(--ink), .62); }
 .chat li.aside { color: rgba(var(--ink), .6); font-size: .93em; }
+.chat li .link { color: rgb(var(--accent)); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+.chat li a.link { cursor: pointer; }
 .chat .empty { margin: 0; padding: 14px; color: rgba(var(--ink), .7); }
 .chat form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(var(--accent), .22); }
 .chat input { flex: 1; min-width: 0; font: inherit; font-size: max(16px, 1em); color: rgb(var(--ink)); background: rgba(var(--ink), .07);
@@ -65733,9 +65766,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const lines = chatState === "peek" ? c.lines.slice(-PEEK_LINES) : c.lines;
       const atEnd = chatLines.scrollHeight - chatLines.scrollTop - chatLines.clientHeight < 40;
+      const linked = (text2) => chatParts(text2).map((p) => {
+        if (!p.link) return p.text;
+        if (!c.follows) return el("span", { class: "link" }, p.text);
+        const a = el("a", { class: "link", href: p.link, rel: "noreferrer" }, p.text);
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          controls2.chat.follow(p.link);
+        });
+        return a;
+      });
       chatLines.replaceChildren(
         ...lines.map((line3) => {
-          const li = el("li", { class: line3.note ? "aside" : line3.mine ? "mine" : "" }, !line3.note && el("b", {}, line3.mine ? "You" : line3.who), line3.note ? "" : " ", line3.text);
+          const li = el("li", { class: line3.note ? "aside" : line3.mine ? "mine" : "" }, !line3.note && el("b", {}, line3.mine ? "You" : line3.who), line3.note ? "" : " ", ...line3.note ? [line3.text] : linked(line3.text));
           if (line3.color && !line3.mine) li.style.setProperty("--who", line3.color);
           return li;
         })

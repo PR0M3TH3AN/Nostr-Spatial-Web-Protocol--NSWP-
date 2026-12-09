@@ -36,6 +36,7 @@ const T = MARK.tile;
 const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
+import { chatParts } from "./chat.js";
 import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
 import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
@@ -246,6 +247,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li b { font-weight: 650; margin-right: .45em; color: var(--who, rgb(var(--accent))); }
 .chat li.mine b { color: rgba(var(--ink), .62); }
 .chat li.aside { color: rgba(var(--ink), .6); font-size: .93em; }
+.chat li .link { color: rgb(var(--accent)); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+.chat li a.link { cursor: pointer; }
 .chat .empty { margin: 0; padding: 14px; color: rgba(var(--ink), .7); }
 .chat form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(var(--accent), .22); }
 .chat input { flex: 1; min-width: 0; font: inherit; font-size: max(16px, 1em); color: rgb(var(--ink)); background: rgba(var(--ink), .07);
@@ -1169,10 +1172,24 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     const lines = chatState === "peek" ? c.lines.slice(-PEEK_LINES) : c.lines;
     const atEnd = chatLines.scrollHeight - chatLines.scrollTop - chatLines.clientHeight < 40;
+    // A link in a line is shown whole, as it was written. Pressed, it is a door someone else chose: the page takes
+    // the visitor through their Airlock, whose card shows where it really leads. Where the page has no way through,
+    // it is only words.
+    const linked = (text: string): Child[] =>
+      chatParts(text).map((p) => {
+        if (!p.link) return p.text;
+        if (!c.follows) return el("span", { class: "link" }, p.text);
+        const a = el("a", { class: "link", href: p.link, rel: "noreferrer" }, p.text);
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          controls.chat.follow(p.link!);
+        });
+        return a;
+      });
     chatLines.replaceChildren(
       ...lines.map((line) => {
         // A space between the name and the words, for whoever hears the line read out: the gap seen is a margin.
-        const li = el("li", { class: line.note ? "aside" : line.mine ? "mine" : "" }, !line.note && el("b", {}, line.mine ? "You" : line.who), line.note ? "" : " ", line.text);
+        const li = el("li", { class: line.note ? "aside" : line.mine ? "mine" : "" }, !line.note && el("b", {}, line.mine ? "You" : line.who), line.note ? "" : " ", ...(line.note ? [line.text] : linked(line.text)));
         if (line.color && !line.mine) li.style.setProperty("--who", line.color);
         return li;
       }),
