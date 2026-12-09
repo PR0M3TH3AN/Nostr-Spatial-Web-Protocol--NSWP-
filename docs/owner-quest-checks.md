@@ -362,6 +362,8 @@ tried with BitLogin's real pages and the real room in a made-up headset, never w
    The Allow screen says BitPortal will have both at once. Allow it, then "Back into VR".
 4. In the menu: You says who you are, and Wallet and Files are still there.
 5. From a guest (sign out first): "Create an account using Phone" the same way.
+6. From a guest, in a kit world such as the Grove (from the kit release after 0.140.0): You, "Sign In using Phone",
+   the same way. Back in VR it says "You are signed in as <your name>", as your own account, not a guest.
 
 - Say: whether the window opened on the first press each time, or needed a second.
 - Say: whether the words on the Allow screen and on the phone were clear about what BitPortal gets.
