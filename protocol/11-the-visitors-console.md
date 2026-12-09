@@ -198,8 +198,9 @@ from the arrival and go out on the link.
 ## A world's skin
 
 **Status:** proposed. The words, and core's cleaning of them (`cleanUi`,
-`uiProblems`, `uiHudNow`, `uiLookOf`; [`vectors/ui-skin.json`](../vectors/ui-skin.json)).
-The kit does not draw it yet. Plan:
+`uiProblems`, `uiHudNow`, `uiLookOf`; [`vectors/ui-skin.json`](../vectors/ui-skin.json)),
+and the reference kit's drawing of it at a desk, on a phone and in a headset (SDK `ui/skin.ts`,
+`controls.setSkin`, `controls.openMenu`; `trials/ui-skin.mjs`). Plan:
 [`docs/plans/worlds-skin-their-ui.md`](../docs/plans/worlds-skin-their-ui.md).
 
 A world can say how the client's HUD is drawn in it, as plain data. It says
