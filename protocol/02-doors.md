@@ -157,6 +157,12 @@ somewhere new, whatever the visitor's setting.
 - **One rule in every Airlock** (core `atTheDoor`): the client's own word on
   whether the door checks out, and the visitor's two settings, give `through`,
   `note` (the card, once) or `card`.
+- **A door someone else chose** is never gone through straight: a link
+  written in a room's chat ([NSWP-06](06-rooms.md), "Words") comes with
+  `ask=1`, and the Airlock shows the whole card, whatever the visitor's
+  setting (`atTheDoor`'s `ask`). Anyone can add `ask=1` to a link: it only
+  ever makes an Airlock ask. A browser that takes doors itself is handed
+  `ask: true` with the rest of what the visitor carries.
 - An Airlock going straight through still says where while it goes.
 
 ## What every door shows

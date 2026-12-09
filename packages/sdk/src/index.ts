@@ -451,6 +451,12 @@ export interface GoOptions {
   /** Override the Airlock choice (tests, dedicated browsers). */
   airlock?: string;
   /**
+   * Someone other than the visitor chose this door: a link written in a room's chat. Their Airlock shows the whole
+   * card whatever "Ask at each door" says (`ask=1`; protocol/02-doors.md, "Doors straight through"), and a browser
+   * that takes doors itself is handed `ask: true` to do the same.
+   */
+  ask?: boolean;
+  /**
    * The visitor is in a headset session as they leave. Their Airlock passes
    * it on, so the next place can offer the way back in at once. Left out, it
    * is taken from whether `xrSession` was given.
@@ -479,6 +485,7 @@ export interface GoOptions {
 
 /** What a visitor's state adds to the link that takes them on. */
 const carried = (opts: GoOptions, immersive: boolean) => ({
+  ...(opts.ask ? { ask: true as const } : {}),
   immersive,
   ...(opts.joined ? { joined: true, ...(opts.mic ? { mic: true } : {}) } : {}),
   ...(opts.blocked?.length ? { blocked: opts.blocked } : {}),

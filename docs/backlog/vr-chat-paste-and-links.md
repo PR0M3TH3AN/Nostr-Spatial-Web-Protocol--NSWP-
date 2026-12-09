@@ -29,4 +29,13 @@ uses the kit's.
 - Done looks like: someone in the room sends a world's address; others see it as a link, press it in VR, see the card,
   and Go or Back.
 
-**State:** briefed (2026-12-09).
+**State:** briefed (2026-12-09). The kit's part in review (2026-12-09):
+- **Paste** is a key on the kit's keyboard (`navigator.clipboard.readText` from the press). Refused, it says so in
+  the headset (`PASTE_SAID`) and hands over to the headset's own keyboard where the session offers one.
+- **Links** are pressable in the room's chat on a flat screen and in a headset (`chatParts`,
+  `controls.chat.onFollow`). Our worlds go with `portal.go(..., { ask: true })` after the crossing's room shuts,
+  naming the address's host.
+- **`ask=1`** on the Airlock's link: the whole card, whatever "Ask at each door" says (core `atTheDoor`'s `ask`).
+  BitPortal's `/go/` and BitBrowser take it next.
+- **Not yet tried on a Quest:** whether the Quest Browser lets `readText` run from a select in an immersive
+  session, and whether its own keyboard's paste works there.

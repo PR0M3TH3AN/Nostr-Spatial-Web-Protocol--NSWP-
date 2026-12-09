@@ -195,7 +195,8 @@ async function render(): Promise<void> {
   // over the visitor's own "ask".
   const doors = doorsSetting(cleanSettings(readJson<unknown>(DOORS, {})), req.settings);
   const clean = verified && a.warnings.length === 0 && !a.publisherChanged && !(immersiveOnly && !vr);
-  const atDoor = atTheDoor(doors, clean);
+  // A door someone else chose for them (a link in a room's chat, `ask=1`) shows the card, whatever they set.
+  const atDoor = atTheDoor(doors, clean, { ask: req.ask });
   // The note is shown once: here, now.
   if (atDoor === "note") doors.doorsNoted = true;
   writeJson(DOORS, doors);

@@ -259,6 +259,13 @@ say:0a1b2c3d:Hello, room: how are you?
   joiner inside an emoji stays), and cuts it to 240 characters, whatever was
   sent. It is shown as text: never as markup, never as a link that opens
   itself, never fetched from.
+- **An address in it can be pressed, and is a door someone else chose.** An
+  https address in a line is shown whole, as written, never a title in its
+  place (the stop or bracket after it is the sentence's). Pressing it takes
+  the visitor through their own Airlock with `ask=1`
+  ([NSWP-02](02-doors.md), "Doors straight through"): the whole card, whatever
+  "Ask at each door" says, so they see where it really leads, and whether it
+  is a world at all, before going. Nothing is fetched for a link until then.
 - **Nobody floods a room.** A reader takes no more than five lines from one
   member in ten seconds and drops the rest unseen. An honest client holds
   itself to the same and tells its own visitor to wait.

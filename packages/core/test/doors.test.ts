@@ -50,3 +50,19 @@ describe("doors straight through (protocol/02-doors.md)", () => {
     expect(DOORS_NOTE).toMatch(/Ask at each door/);
   });
 });
+
+describe("a door someone else chose (ask=1)", () => {
+  it("shows the card at a clean door, whatever the visitor set", () => {
+    expect(atTheDoor({ doors: "through", doorsNoted: true }, true, { ask: true })).toBe("card");
+    expect(atTheDoor({}, true, { ask: true })).toBe("card");
+    expect(atTheDoor({ doorsNoted: true }, true, { ask: false })).toBe("through");
+  });
+
+  it("is on the link as ask=1, and read back", () => {
+    const url = buildAirlockUrl("https://portal.example/go/", { url: "https://grove.example/" }, { ask: true, immersive: true });
+    expect(new URL(url).hash).toMatch(/(^#|&)ask=1(&|$)/);
+    expect(parseAirlockFragment(new URL(url).hash)).toMatchObject({ ask: true, immersive: true, url: "https://grove.example/" });
+    expect(parseAirlockFragment("#to=https%3A%2F%2Fgrove.example%2F")?.ask).toBeUndefined();
+    expect(parseAirlockFragment("#to=https%3A%2F%2Fgrove.example%2F&ask=0")?.ask).toBeUndefined();
+  });
+});

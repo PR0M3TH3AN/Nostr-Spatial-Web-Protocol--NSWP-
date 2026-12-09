@@ -64,6 +64,12 @@ export function parsePortal(input: unknown): Result<Portal> {
 
 export interface AirlockUrlOptions {
   /**
+   * Someone other than the visitor chose this door for them: a link written in a room's chat (`ask=1`). Their
+   * Airlock shows the whole card, whatever "Ask at each door" says, so they see where it really leads before going
+   * (protocol/02-doors.md, "Doors straight through"). Anyone can add it to a link: it only ever makes an Airlock ask.
+   */
+  ask?: boolean;
+  /**
    * The visitor is in a headset session as they leave. The Airlock passes it
    * on, so the destination can offer the way back into one at once
    * (protocol/02-doors.md, "How many actions a crossing takes").
@@ -167,7 +173,7 @@ export function buildAirlockUrl(airlock: string, dest: PortalDestination, opts: 
   const parts = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-  parts.push(...(opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : []), ...stateFlags(opts), ...(isForm(opts.form) ? [`form=${opts.form}`] : []), ...settingsFlag(opts), ...blockedFlag(opts));
+  parts.push(...(opts.ask ? ["ask=1"] : []), ...(opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : []), ...stateFlags(opts), ...(isForm(opts.form) ? [`form=${opts.form}`] : []), ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts.join("&");
   return u.href;
 }
@@ -178,6 +184,8 @@ export interface AirlockRequest {
   naddr?: AddressPointer & { raw: string };
   url?: string;
   entryPoint?: string;
+  /** Someone other than the visitor chose this door for them (`ask=1`): the whole card, whatever their setting. */
+  ask?: boolean;
   /** The visitor left a headset session to come here (`xr=1`). */
   immersive?: boolean;
   /** The link says they were in the open room where they came from (`joined=1`). A claim, not a fact. */
@@ -269,6 +277,7 @@ export function parseAirlockFragment(hash: string): AirlockRequest | null {
   const entry = params.get("entry");
   if (entry && ENTRY_POINT.test(entry)) req.entryPoint = entry;
   if (params.get("xr") === "1") req.immersive = true;
+  if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";
   else if (params.get("who") === "look") req.who = "look";
   if (params.get("joined") === "1") {
