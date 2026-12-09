@@ -23,7 +23,7 @@ export interface VrWayControlsOptions {
 export const VR_WAY_TABS = 3;
 
 export function addVrWayControls(controls: Controls, opts: VrWayControlsOptions = {}): void {
-  controls.addSection(vrWaySection());
+  controls.addSection(vrWaySection(() => controls.signal("signer")));
   const rows = vrWayActions(controls, opts.presenting ? { presenting: opts.presenting } : {});
   controls.add(...(opts.section && opts.section !== "you" ? rows.map((r) => (r.section === "you" ? { ...r, section: opts.section } : r)) : rows));
   controls.addSection(vrWalletSection());

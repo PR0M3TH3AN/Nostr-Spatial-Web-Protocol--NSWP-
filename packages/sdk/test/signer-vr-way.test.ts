@@ -90,6 +90,21 @@ describe("the VR way", () => {
     expect(await late).toBeNull();
   });
 
+  it("answers an Allow as one of the accounts it offered, by number, and a no without one", () => {
+    void signer.saveFile({ name: "a.txt", type: "text/plain", bytes: new Uint8Array([1]) } as never);
+    say({ t: "confirm", id: last("file-save").id, confirm: C1, what: "allow", site: "https://museum.example", lines: [{ group: "Read", words: "Read your profile" }], accounts: [{ n: 3, name: "Ada", short: "npub1ada…" }] });
+    expect(signer.confirming).toMatchObject({ what: "allow", allows: [{ group: "Read", words: "Read your profile", sensitive: false }], chosen: 3 });
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    expect(signer.confirm(true)).toBe(false);
+    expect(signer.confirm(true, undefined, 4)).toBe(false);
+    expect(signer.confirm(true, undefined, 3)).toBe(true);
+    expect(last("confirmed")).toMatchObject({ confirm: C1, yes: true, answer: "allow", account: 3 });
+    void signer.saveFile({ name: "b.txt", type: "text/plain", bytes: new Uint8Array([1]) } as never);
+    say({ t: "confirm", id: last("file-save").id, confirm: "cd".repeat(12), what: "allow", site: "https://museum.example", accounts: [{ n: 3, name: "Ada" }] });
+    expect(signer.confirm(false, undefined, 3)).toBe(true);
+    expect(last("confirmed")).toMatchObject({ yes: false, answer: "no", account: 3 });
+  });
+
   it("answers a pick with one of the files it offered, and no other", async () => {
     const picked = signer.pickFile();
     say({ t: "confirm", id: last("file-pick").id, confirm: C1, what: "pick", files: [{ id: "f1", name: "a.png", size: 10, type: "image/png", private: true, folder: "" }] });

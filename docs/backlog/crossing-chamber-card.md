@@ -5,9 +5,12 @@
   function in VR. BitPortal's plan, `docs/plans/airlock-in-vr.md` in BitPortal (merged 2026-12-09), says what the
   card is for in its step 2, the room's VR path, and step 3, "More about this place" and Change.
 - **Who:** the NSWP builder, for the kit's half; BitPortal, for the room's Airlock, built on it.
-- **State (2026-12-09):** `asked`. Queued by the orchestrator after `client-bar-in-the-worlds-colours` and before the
-  plan for `worlds-skin-their-ui`. Nothing is built. `createCrossing` (`packages/sdk/src/chamber.ts`) draws the
-  chamber and its doors, but has no card that asks the visitor anything.
+- **State (2026-12-09):** `agreed`, then `building`. The shape was agreed with BitPortal through the orchestrator the
+  same day, with BitPortal's points 1 to 4 and the orchestrator's 5 to 7, then three more (Stop, the countdown, a
+  press with no ask), in "The agreed shape" below. It is built after 0.142.0, before BitLogin's Allow if BitLogin's
+  answers are slow. BitLogin's Allow is a separate piece: `what: "allow"` in the VR way (`ui/vr-way.ts`), not this
+  card, waiting on BitLogin's four answers. Before: `createCrossing` (`packages/sdk/src/chamber.ts`) drew the chamber
+  and its doors, but had no card that asks the visitor anything.
 
 ## The kit's half
 
@@ -23,6 +26,39 @@ skinning plan can reuse. That choice is the builder's. Either way it has:
    countdown, with a back button. Opening it holds the crossing where it is, as it does flat.
 5. **Switches:** on/off rows, for the Airlock's Change (what goes with the visitor). The choices and their defaults
    are the caller's.
+
+6. **A second user: BitLogin's sign-in drawn in VR** (the orchestrator, 2026-12-09; bitlogin beta
+   `docs/vr-sign-in.md`). Its signer frame sends `confirm` { `what: "allow"`, `id`, `site`, `family?`, lines with the
+   sensitive ones marked, the §SW9.3a line, accounts by number, `lasts` } and wants back `confirmed` { `id`, `answer`,
+   `account: n` }. Allow and Not now have equal weight and neither is the default; a press within 0.9 s of the card
+   coming up is refused; one card at a time. The card is made general enough for both users, and its shape is agreed
+   with BitLogin through the orchestrator before either side builds.
+
+## The agreed shape (2026-12-09)
+
+```ts
+crossing.ask(card): Promise<{ button: string; switches: Record<string, boolean>; choices: Record<string, string> }>
+crossing.update(part)   crossing.page(id | null)   crossing.dismiss()   crossing.read()   crossing.stop(label?)
+```
+
+- **The card:** `title`, and `address` drawn whole (wrapped, never cut). Then:
+  - `lines` (wrap, `warn`);
+  - `switches` (`enabled`);
+  - `choices` of one (options `enabled`, `chosen`);
+  - `pages` (scroll, Back);
+  - one to three `buttons` (`enabled`, `lead`), a hard cap, with no link type;
+  - `countdown` on the card, with "Continuing in N…" and Cancel;
+  - `onChange` on each switch or choice pressed.
+- **A press resolves `ask` and leaves the card up.** `update` redraws in place. The card goes only on `dismiss()` or
+  the move.
+- **The countdown:** at 0 the kit only resolves `{ button: "timeout" }`, and never moves the page or ends the
+  session. Opening a page or Cancel stops it.
+- **The guard:** 0.9 s from the card coming up, or from an `update` that changes its buttons. A press with no `ask`
+  pending does nothing, and is never held over.
+- **`stop(label?)`:** a Stop button only, while a known world goes straight through. It resolves on its press, under
+  the same guard, and goes with `dismiss()` or the move.
+- **`read()`:** everything as drawn, for trials.
+- **Pressing:** by ray and by hand, with scrolling by thumbstick, ray drag, wheel and drag.
 
 ## The client's half (BitPortal)
 

@@ -97,7 +97,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.141.0";
+  var KIT_VERSION = "0.142.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -7127,9 +7127,27 @@ ${roomName}`)));
     /** The most files a pick offers; more are left off. */
     files: 200,
     /** One line of BitLogin's words. */
-    lineChars: 300
+    lineChars: 300,
+    /** The most accounts an Allow offers to answer as; more are left off. */
+    accounts: 12,
+    /** An account's picture on an Allow: a PNG or JPEG sent whole, at most this many bytes... */
+    pictureBytes: 24 * 1024,
+    /** ...and at most this many pixels on a side (checked where it is drawn: a larger one isn't drawn). */
+    picturePx: 96
   };
-  var VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list"];
+  var VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list", "allow"];
+  var VR_PICTURE = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+  function cleanVrPicture(v2) {
+    if (typeof v2 !== "string" || v2.length > VR_CONFIRM.pictureBytes * 2)
+      return "";
+    const m = VR_PICTURE.exec(v2);
+    if (!m)
+      return "";
+    const b64 = m[1];
+    const bytes = b64.length / 4 * 3 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+    return b64.length % 4 === 0 && bytes > 0 && bytes <= VR_CONFIRM.pictureBytes ? v2 : "";
+  }
+  var VR_COLOR = /^#[0-9a-fA-F]{6}$/;
   var vrSats = (v2) => Number.isSafeInteger(v2) && v2 >= 0 ? v2 : void 0;
   var vrLine = (v2, chars = VR_CONFIRM.lineChars) => cleanLine(v2, chars) || void 0;
   var VR_FILE_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -7187,6 +7205,46 @@ ${roomName}`)));
       out.files = d.files.slice(0, VR_CONFIRM.files).map(cleanVrFile).filter((f) => !!f);
     if (out.what === "pick" && !out.files?.length)
       return null;
+    if (out.what === "allow")
+      return readVrAllow(d, out);
+    return out;
+  }
+  function readVrAllow(d, out) {
+    delete out.lines;
+    const site = vrLine(d.site, 300);
+    if (!site)
+      return null;
+    out.site = site;
+    for (const k of ["family", "siteName", "more"]) {
+      const v2 = vrLine(d[k]);
+      if (v2)
+        out[k] = v2;
+    }
+    const allows = (Array.isArray(d.lines) ? d.lines.slice(0, VR_CONFIRM.lines) : []).flatMap((l) => {
+      if (!l || typeof l !== "object")
+        return [];
+      const r = l;
+      const words2 = vrLine(r.words);
+      return words2 ? [{ group: vrLine(r.group, 120) ?? "", words: words2, sensitive: r.sensitive === true }] : [];
+    });
+    out.allows = [...allows.filter((l) => !l.sensitive), ...allows.filter((l) => l.sensitive)];
+    const seen = /* @__PURE__ */ new Set();
+    out.accounts = (Array.isArray(d.accounts) ? d.accounts.slice(0, VR_CONFIRM.accounts) : []).flatMap((a) => {
+      if (!a || typeof a !== "object")
+        return [];
+      const r = a;
+      const n = vrSats(r.n);
+      const name = vrLine(r.name, 120);
+      const short = vrLine(r.short, 80) ?? "";
+      if (n === void 0 || seen.has(n) || !(name || short))
+        return [];
+      seen.add(n);
+      const picture2 = cleanVrPicture(r.picture);
+      return [{ n, name: name ?? short, short, ...picture2 ? { picture: picture2 } : {}, ...typeof r.color === "string" && VR_COLOR.test(r.color) ? { color: r.color.toLowerCase() } : {} }];
+    });
+    if (!out.accounts.length)
+      return null;
+    out.chosen = seen.has(d.chosen) ? d.chosen : out.accounts[0].n;
     return out;
   }
   var VR_WALLET_MINTS = 20;
@@ -14970,12 +15028,14 @@ postMessage({ t: "started" });
         const { ask: _ask, ...shown5 } = confirming;
         return shown5;
       },
-      confirm(yes, file) {
+      confirm(yes, file, account) {
         const c = confirming;
         if (!c || !frame2) return false;
         const age = Date.now() - c.shown;
         if (yes && age < VR_CONFIRM.guardMs || age > VR_CONFIRM.withinMs) return false;
         if (yes && c.what === "pick" && !c.files?.some((f) => f.id === file)) return false;
+        const offered = c.what === "allow" && c.accounts?.some((a) => a.n === account);
+        if (yes && c.what === "allow" && !offered) return false;
         confirming = null;
         changed();
         const id2 = `c${++n}`;
@@ -14989,7 +15049,7 @@ postMessage({ t: "started" });
             personal.finish(null);
           }, ASK_PERSON_MS);
         }
-        tell2({ t: "confirmed", id: id2, confirm: c.confirm, yes, ...yes && file ? { file } : {} });
+        tell2({ t: "confirmed", id: id2, confirm: c.confirm, yes, ...yes && file ? { file } : {}, ...c.what === "allow" ? { answer: yes ? "allow" : "no", ...offered ? { account } : {} } : {} });
         return true;
       },
       vrOff() {
@@ -15609,6 +15669,7 @@ postMessage({ t: "started" });
   };
   function vrQuestionTitle(c) {
     if (c.title) return c.title;
+    if (c.what === "allow") return `Allow ${c.siteName ?? c.site ?? "this site"}?`;
     if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
     if (c.what === "take") return `Take ${satsWords(c.sats)}`;
     if (c.what === "save") return `Save ${c.name ?? "this file"} to your files`;
@@ -15634,8 +15695,26 @@ postMessage({ t: "started" });
     } else if (c.what === "save") {
       if (c.size !== void 0) parts3.push(sizeWords(c.size));
       if (c.private !== void 0) parts3.push(c.private ? "kept private" : "public: anyone with its address can fetch it");
+    } else if (c.what === "allow") {
+      if (c.site) parts3.push(c.site);
+      if (c.family) parts3.push(c.family);
+      if (c.lasts) parts3.push(`for ${lastsWords(c.lasts)}`);
     }
     return parts3.join(" \xB7 ");
+  }
+  var lastsWords = (s) => {
+    const [n, unit2] = s >= 86400 ? [Math.round(s / 86400), "day"] : s >= 3600 ? [Math.round(s / 3600), "hour"] : [Math.max(1, Math.round(s / 60)), "minute"];
+    return `${n} ${unit2}${n === 1 ? "" : "s"}`;
+  };
+  function vrAllowRows(c) {
+    const rows = [];
+    let group = null;
+    for (const l of c.allows ?? []) {
+      if (l.group !== group && l.group) rows.push({ heading: true, words: l.group, sensitive: l.sensitive });
+      group = l.group;
+      rows.push({ heading: false, words: l.sensitive ? `Sensitive: ${l.words}` : l.words, sensitive: l.sensitive });
+    }
+    return rows;
   }
   function vrQuestionLines(c) {
     return [
@@ -15645,6 +15724,7 @@ postMessage({ t: "started" });
     ];
   }
   function vrYesWords(c) {
+    if (c.what === "allow") return "Allow";
     if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
     if (c.what === "take") return `Take ${satsWords(c.sats)}`;
     if (c.what === "save") return "Save it";
@@ -15653,24 +15733,48 @@ postMessage({ t: "started" });
     if (c.what === "list") return c.starting ? "Start the list" : "Change the list";
     return "Sign it";
   }
-  var vrNoWords = (c) => c.what === "pay" || c.what === "buy" ? "Don't pay" : "No";
+  var vrNoWords = (c) => c.what === "pay" || c.what === "buy" ? "Don't pay" : c.what === "allow" ? "Not now" : "No";
+  var allowAs = null;
+  var allowingAs = (c) => allowAs?.confirm === c.confirm ? allowAs.n : c.chosen;
+  var faces = /* @__PURE__ */ new Map();
+  var decoding = /* @__PURE__ */ new Set();
+  function vrFace(picture2, decoded) {
+    if (!picture2 || typeof Image === "undefined") return null;
+    if (faces.has(picture2)) return faces.get(picture2);
+    if (decoding.has(picture2)) return void 0;
+    if (faces.size > 24) faces.clear();
+    decoding.add(picture2);
+    const img = new Image();
+    const done = (ok) => {
+      decoding.delete(picture2);
+      faces.set(picture2, ok && img.naturalWidth > 0 && img.naturalWidth <= VR_CONFIRM.picturePx && img.naturalHeight <= VR_CONFIRM.picturePx ? img : null);
+      decoded?.();
+    };
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = picture2;
+    return void 0;
+  }
   var vrAsideFor = (what) => what === "pay" || what === "take" ? "wallet" : what === "save" || what === "pick" ? "files" : what === "buy" || what === "have" ? "buy" : "allow";
-  var vrWaySection = () => ({
+  var vrWaySection = (redraw) => ({
     id: VR_ASKS_TAB,
     label: "BitLogin asks",
     icon: "key",
     card: () => {
       const c = worldSigner().confirming;
       if (!c) return null;
+      const as = c.what === "allow" ? c.accounts?.find((a) => a.n === allowingAs(c)) : void 0;
+      const face = as ? vrFace(as.picture, redraw) : null;
       return {
         title: vrQuestionTitle(c),
         tag: "BitLogin asks",
         proven: false,
         sub: vrQuestionAmounts(c),
         copy: "",
-        text: "",
+        text: as ? `As ${as.name}${as.short && as.short !== as.name ? ` \xB7 ${as.short}` : ""}` : "",
         picture: "",
-        color: "#f2a33a",
+        ...face ? { face } : {},
+        color: as?.color ?? "#f2a33a",
         now: [],
         acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"]
       };
@@ -15693,13 +15797,43 @@ postMessage({ t: "started" });
       rows = [];
       if (!c) return;
       lastWhat = c.what;
-      const lines = vrQuestionLines(c);
+      const lines = c.what === "allow" ? [] : vrQuestionLines(c);
       lines.forEach((words2, i) => {
         const id2 = `bitlogin-asks-line-${i}`;
         rows.push(id2);
         controls2.add({ id: id2, section: VR_ASKS_TAB, kind: "line", label: words2, act: () => {
         } });
       });
+      if (c.what === "allow") {
+        allowAs = null;
+        const accounts = c.accounts ?? [];
+        if (accounts.length > 1) {
+          accounts.forEach((a, i) => {
+            const id2 = `bitlogin-asks-as-${i}`;
+            rows.push(id2);
+            controls2.add({
+              id: id2,
+              section: VR_ASKS_TAB,
+              icon: "you",
+              label: `As ${a.name}${a.short && a.short !== a.name ? ` \xB7 ${a.short}` : ""}`,
+              on: () => up() ? allowingAs(up()) === a.n : false,
+              act: () => {
+                const now2 = up();
+                if (now2?.confirm !== c.confirm) return;
+                allowAs = { confirm: c.confirm, n: a.n };
+                controls2.signal("signer");
+              }
+            });
+          });
+        }
+        const allow = [...c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : [], ...vrAllowRows(c), ...c.more ? [{ heading: false, words: c.more, sensitive: false }] : []];
+        allow.forEach((r, i) => {
+          const id2 = `bitlogin-asks-allow-${i}`;
+          rows.push(id2);
+          controls2.add({ id: id2, section: VR_ASKS_TAB, kind: "line", icon: r.heading ? "list" : r.sensitive ? "key" : "check", ...r.sensitive ? { tone: "warn" } : {}, label: r.words, act: () => {
+          } });
+        });
+      }
       (c.files ?? []).forEach((file, i) => {
         const id2 = `bitlogin-asks-file-${i}`;
         rows.push(id2);
@@ -15736,7 +15870,10 @@ postMessage({ t: "started" });
       {
         id: "bitlogin-asks-yes",
         section: VR_ASKS_TAB,
-        tone: "primary",
+        // Allow and Not now are drawn alike: neither is the one to press.
+        get tone() {
+          return up()?.what === "allow" ? "normal" : "primary";
+        },
         icon: "check",
         label: () => {
           const c = up();
@@ -15745,7 +15882,8 @@ postMessage({ t: "started" });
         // Not there until 0.9 s after the question came up, and not taken sooner either.
         hidden: () => !up() || up().what === "pick" || !ready2(),
         act: () => {
-          if (!signer.confirm(true)) controls2.say("A moment: press again.");
+          const c = up();
+          if (!signer.confirm(true, void 0, c?.what === "allow" ? allowingAs(c) : void 0)) controls2.say("A moment: press again.");
         }
       },
       {
@@ -15758,8 +15896,10 @@ postMessage({ t: "started" });
         },
         hidden: () => !up(),
         act: () => {
-          signer.confirm(false);
-          controls2.say("Nothing was done.");
+          const c = up();
+          const allowing = c?.what === "allow";
+          signer.confirm(false, void 0, allowing ? allowingAs(c) : void 0);
+          controls2.say(allowing ? "Nothing was allowed." : "Nothing was done.");
         }
       },
       {
@@ -56730,6 +56870,22 @@ void main() {
     }
     return { trigger: share(thumb.distanceTo(index), R.pinchOpen, R.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
   }
+  function pinchOf(frame2, hand, space) {
+    const tips = [];
+    for (const name of ["thumb-tip", "index-finger-tip"]) {
+      const joint = hand.get(name);
+      let pose;
+      try {
+        pose = joint ? frame2.getJointPose?.(joint, space) : void 0;
+      } catch {
+        pose = void 0;
+      }
+      const p = pose?.transform.position;
+      if (!p) return null;
+      tips.push(new Vector3(p.x, p.y, p.z));
+    }
+    return tips[0].add(tips[1]).multiplyScalar(0.5);
+  }
   function createOwnGrips(o) {
     const slots = o.controllers.map((ray, i) => {
       const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
@@ -56739,12 +56895,13 @@ void main() {
       held2.matrixAutoUpdate = false;
       held2.visible = false;
       (grip.parent ?? o.rig).add(held2);
-      const slot = { grip, held: held2, source: null, closed: null };
+      const slot = { grip, held: held2, source: null, closed: null, pinch: null };
       if (grip !== ray) {
         grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
         grip.addEventListener("disconnected", (() => {
           slot.source = null;
           slot.closed = null;
+          slot.pinch = null;
           held2.visible = false;
         }));
       }
@@ -56767,6 +56924,13 @@ void main() {
         const s = slotOf(side);
         return s && (s.grip.visible || s.held.visible) ? s.closed : null;
       },
+      pinchAt(side) {
+        const s = slotOf(side);
+        if (!s?.pinch || !s.held.visible) return null;
+        const parent = s.held.parent ?? o.rig;
+        parent.updateMatrixWorld(true);
+        return parent.localToWorld(s.pinch.clone());
+      },
       tend() {
         const frame2 = o.renderer.xr.getFrame?.() ?? null;
         const space = o.renderer.xr.getReferenceSpace?.() ?? null;
@@ -56774,6 +56938,7 @@ void main() {
           const source = s.source;
           const buttons = source?.gamepad?.buttons;
           s.closed = source?.hand ? frame2 && space ? handClosedOf(frame2, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
+          s.pinch = source?.hand && frame2 && space ? pinchOf(frame2, source.hand, space) : null;
           if (!frame2 || !space || !source?.hand || !source.gripSpace) {
             s.held.visible = false;
             continue;
@@ -56792,6 +56957,15 @@ void main() {
         }
       }
     };
+  }
+
+  // packages/sdk/src/pinch-taken.ts
+  var pinchesTaken = /* @__PURE__ */ new WeakSet();
+  function takePinch(source) {
+    pinchesTaken.add(source);
+  }
+  function letPinchGo(source) {
+    pinchesTaken.delete(source);
   }
 
   // packages/sdk/src/alloy.ts
@@ -57941,13 +58115,13 @@ if (fuv.x <= 1.0) {
         fetch(`${at}docent-faces.json`, { credentials: "omit" }).then((r) => r.ok ? r.json() : null),
         new TextureLoader().loadAsync(`${at}docent-faces.png`)
       ]).then(([data, texture]) => {
-        const faces = data?.faces;
-        if (!faces) return null;
+        const faces2 = data?.faces;
+        if (!faces2) return null;
         texture.magFilter = texture.minFilter = NearestFilter;
         texture.generateMipmaps = false;
         texture.colorSpace = SRGBColorSpace;
         texture.flipY = false;
-        const first = Object.fromEntries(Object.entries(faces).flatMap(([name, f]) => typeof f.tiles?.[0] === "number" ? [[name, f.tiles[0]]] : []));
+        const first = Object.fromEntries(Object.entries(faces2).flatMap(([name, f]) => typeof f.tiles?.[0] === "number" ? [[name, f.tiles[0]]] : []));
         return { texture, columns: data.columns ?? 16, first };
       }).catch(() => null);
       atlases.set(at, got);
@@ -61285,7 +61459,7 @@ if (fuv.x <= 1.0) {
       ownHeld?.model?.hold(null);
       ownHeld = null;
     };
-    const holdInOwnHand = (i, thing, described) => {
+    const holdInOwnHand = (i, thing, how) => {
       const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
       const side = handed === "left" || handed === "right" ? handed : null;
       const grip = side ? gripOf(side) : null;
@@ -61298,7 +61472,6 @@ if (fuv.x <= 1.0) {
         palmsOnGrips.set(side, palm);
         if (palm.parent !== grip) grip.add(palm);
       }
-      const how = howHeld(described);
       if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
       const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
       const handGrip = holdInHand(thing, palm, how, side, points);
@@ -61309,6 +61482,26 @@ if (fuv.x <= 1.0) {
       return true;
     };
     const squeezedWas = { left: false, right: false };
+    const pinchBegan = { left: null, right: null };
+    for (const c of d.controllers) {
+      c.addEventListener("selectstart", ((e) => {
+        const source = e.data;
+        if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+      }));
+      c.addEventListener("selectend", ((e) => {
+        if (!e.data) return;
+        letPinchGo(e.data);
+        if (e.data.handedness === "left" || e.data.handedness === "right") {
+          if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
+        }
+      }));
+    }
+    const onHeld = (at) => {
+      const thing = heldThing();
+      if (!thing) return false;
+      const ball = new Box3().setFromObject(thing).getBoundingSphere(new Sphere());
+      return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
+    };
     const tendSwap = () => {
       const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
       for (const side of ["left", "right"]) {
@@ -61316,12 +61509,18 @@ if (fuv.x <= 1.0) {
         const now = !!pad?.buttons[1]?.pressed;
         const began = now && !squeezedWas[side];
         squeezedWas[side] = now;
-        if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        const pinched = pinchBegan[side];
+        pinchBegan[side] = null;
+        if (!began && !pinched || side === heldSide || !heldThing() || !ownHeld) continue;
+        if (pinched) {
+          const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new Vector3()) ?? null;
+          if (!at || !onHeld(at)) continue;
+          takePinch(pinched);
+          swapTo(side);
+          continue;
+        }
         const grip = gripOf(side);
-        if (!grip) continue;
-        const at = grip.getWorldPosition(new Vector3());
-        const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
-        if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+        if (!grip || !onHeld(grip.getWorldPosition(new Vector3()))) continue;
         swapTo(side);
       }
     };
@@ -61330,14 +61529,15 @@ if (fuv.x <= 1.0) {
       heldSide = side;
       session2?.setHeldSide(side);
       placeMine();
+      own2?.does.onSide?.(side);
       changed();
     };
     const tendHeldTag = (dt) => {
-      const i = mine ? hand() : -1;
+      const i = mine || own2 ? hand() : -1;
       const source = i >= 0 ? [...d.renderer.xr.getSession()?.inputSources ?? []][i] : void 0;
       const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
       const upper = source?.gamepad?.buttons[5];
-      heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play2?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+      heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
     };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
@@ -61350,9 +61550,35 @@ if (fuv.x <= 1.0) {
       placeMine();
       await play2?.held(described, model2);
     };
+    let own2 = null;
+    const heldThing = () => own2?.thing ?? (mine ? mineModel : null);
+    const outOfHand = (thing) => {
+      const parent = thing.parent;
+      if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
+    };
+    const heldDoes = () => {
+      if (own2) return own2.does.use || own2.does.second ? { use: own2.does.use ?? "", second: own2.does.second ?? "" } : null;
+      return mine ? play2?.does ?? null : null;
+    };
+    const releaseOwn = () => {
+      if (!own2) return;
+      const thing = own2.thing;
+      own2 = null;
+      letGoOwn();
+      outOfHand(thing);
+      inHand = -2;
+      changed();
+    };
+    const placeOwn = (now) => {
+      if (!own2) return;
+      if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
+      letGoOwn();
+      outOfHand(own2.thing);
+    };
     const placeMine = (dt = 0) => {
       const now = hand();
       sway(dt, now >= 0);
+      if (own2) return void placeOwn(now);
       if (!mineModel) return;
       const described = mine ? d.items?.known(mine) ?? null : null;
       if (now < 0) {
@@ -61383,7 +61609,7 @@ if (fuv.x <= 1.0) {
       if (now >= 0) {
         if (now !== inHand) endSight();
         inHand = now;
-        if (described && holdInOwnHand(now, mineModel, described)) return;
+        if (described && holdInOwnHand(now, mineModel, howHeld(described))) return;
         letGoOwn();
         if (mineModel.parent !== d.controllers[now]) {
           mineModel.rotation.set(0, 0, 0);
@@ -62286,6 +62512,7 @@ if (fuv.x <= 1.0) {
           mineTints = cleanTints(described, tints ?? {});
           const model2 = await d.items.model(described, mineTints);
           put();
+          releaseOwn();
           mine = item;
           mineModel = model2;
           mineSha = described.model.sha256;
@@ -62390,13 +62617,41 @@ if (fuv.x <= 1.0) {
         return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
       },
       get holdingHand() {
-        return mine ? hand() : -1;
+        return mine || own2 ? hand() : -1;
       },
       get heldSide() {
         return heldSide;
       },
       swapHands() {
         swapTo(heldSide === "right" ? "left" : "right");
+      },
+      holdOwn(thing, how, does = {}) {
+        if (mine) void this.setHolding("");
+        releaseOwn();
+        const mineNow = { thing, how, does };
+        own2 = mineNow;
+        inHand = -2;
+        session2?.setHeldSide(heldSide);
+        placeMine();
+        changed();
+        return {
+          get side() {
+            return heldSide;
+          },
+          release() {
+            if (own2 === mineNow) releaseOwn();
+          }
+        };
+      },
+      get holdsAnything() {
+        return !!mine || !!own2;
+      },
+      get heldDoes() {
+        return heldDoes();
+      },
+      pressSecond() {
+        if (own2) return void own2.does.onSecond?.();
+        if (mine) play2?.second();
       },
       get heldTag() {
         return heldTag.shown;
@@ -63236,7 +63491,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/ui/vr-way-controls.ts
   function addVrWayControls(controls2, opts = {}) {
-    controls2.addSection(vrWaySection());
+    controls2.addSection(vrWaySection(() => controls2.signal("signer")));
     const rows = vrWayActions(controls2, opts.presenting ? { presenting: opts.presenting } : {});
     controls2.add(...opts.section && opts.section !== "you" ? rows.map((r) => r.section === "you" ? { ...r, section: opts.section } : r) : rows);
     controls2.addSection(vrWalletSection());
@@ -70951,8 +71206,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (!res.ok) throw new Error(`${name}: ${res.status}`);
           return res;
         };
-        const [file, png, faces] = await Promise.all([get("docent.glb").then((r) => r.arrayBuffer()), get("docent-faces.png").then((r) => r.arrayBuffer()), get("docent-faces.json").then((r) => r.json())]);
-        return { file: base642(new Uint8Array(file)), png: base642(new Uint8Array(png)), faces };
+        const [file, png, faces2] = await Promise.all([get("docent.glb").then((r) => r.arrayBuffer()), get("docent-faces.png").then((r) => r.arrayBuffer()), get("docent-faces.json").then((r) => r.json())]);
+        return { file: base642(new Uint8Array(file)), png: base642(new Uint8Array(png)), faces: faces2 };
       } catch {
         return null;
       }
@@ -71089,12 +71344,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     image.onerror = () => reject(new Error("nswp-sdk: one of the six views isn't a picture"));
     image.src = `data:image/png;base64,${png}`;
   });
-  function previewFaces(faces) {
+  function previewFaces(faces2) {
     const asked2 = waiting2;
     if (!asked2) return "false";
     waiting2 = null;
     clearTimeout(asked2.timer);
-    const given = read3(faces).faces;
+    const given = read3(faces2).faces;
     const pngs = Array.isArray(given) ? given.filter((f) => typeof f === "string" && /^[A-Za-z0-9+/=]+$/.test(f)) : [];
     if (pngs.length !== PANORAMA_VIEWS.length) {
       asked2.reject(new Error("nswp-sdk: a picture needs six views"));

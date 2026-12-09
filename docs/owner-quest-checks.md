@@ -1194,5 +1194,7 @@ yellow. Tried here only in a made-up headset and on a made-up desk and phone.
 - Say: whether Fire and Reload came first on the bar while you held it.
 - Say: whether the blaster moved into the other hand cleanly, held by its grip, and the tag said Y there.
 - Say: whether the other person saw it move to your other hand.
+- Say (kit 0.142.0, with controllers put down so your bare hands show): whether pinching the held blaster with your
+  free hand moved it to that hand, without pressing anything behind it, and whether the next pinch fired.
 - Say: whether BitPortal's bar took each world's colours (the Gallery blue, the Cathedral pink), and came back to its
   own in Cyberspace, and whether everything stayed readable.

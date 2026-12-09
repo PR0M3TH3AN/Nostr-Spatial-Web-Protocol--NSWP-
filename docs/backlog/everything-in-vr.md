@@ -7,7 +7,8 @@
 - **Who:** the NSWP builder (the headset menu, `outOfVr`); BitLogin (its
   screens, a headset purse); BitPortal (the shell); BitBrowser (a trusted
   panel in VR).
-- **State (2026-12-08):** live: the VR way is a choice at every phone pairing since 2026-11-30 (BitLogin 74, its
+- **State (2026-12-09):** the kit draws BitLogin's Allow in VR (`what: "allow"` in the VR way, NSWP's PR); BitLogin's
+  frame sends it (its docs/vr-sign-in.md). Until then (2026-12-08): live: the VR way is a choice at every phone pairing since 2026-11-30 (BitLogin 74, its
   release 4ecaaed; kit 0.99.0), and in BitPortal's own room (BitLogin 75; kit 0.100.0; BitPortal 269). Not tried on a
   real headset and phone (the owner's Quest checks 13 and 14). BitBrowser's trusted panel is its own session's.
   Earlier state: chosen by the owner (below): a choice of 2D (safer) or VR (riskier), BitBrowser's trusted panel in parallel, no purse. 2026-11-30: BitLogin's half is built behind `VR_WAY` (off); the kit draws its questions (`ui/vr-way.ts`, "BitLogin asks"), "Use BitLogin inside VR: on" and "Create an account using Phone". Its wallet and Files tabs too (`ui/vr-wallet.ts`): what the wallet holds, Receive with a code to scan, Pay, Take, the files, and a picture taken in VR saved to them.
