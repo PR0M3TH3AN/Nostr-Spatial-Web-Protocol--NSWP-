@@ -4,7 +4,8 @@
   live players, and any world's NPCs can do the same. A world's scene can't see where the room's other players are
   today.
 - **Who:** the NSWP builder: the kit, and the template's plumbing (`src/plumbing/`, which must match the template).
-- **State (2026-12-09):** `building`. The kit's half is this PR: `presence.roomHeads()`, each other member drawn here
+- **State (2026-12-09):** `done`: kit 0.141.0, the template's `ctx.presence.heads()` in template PR 240
+  (e0387cb), and the write-a-scene skill names it. Before, the kit's half: `presence.roomHeads()`, each other member drawn here
   as `{ id, at }`, `id` the page's own (`m1`, ...) and never a key or a name (`trials/room-heads.mjs`, two visitors).
   The template's `ctx.presence.heads()` is a template PR once a kit release carries it, with the plumbing re-recorded.
   Before this, presence had only `heads()`, where everyone else's head is over the floor as (x, z), for a seat already

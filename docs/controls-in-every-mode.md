@@ -157,7 +157,8 @@ The hands are the controls, with no help.
   neither.
 - **The other hand takes what one holds.** The free hand's grip pressed on
   the held item takes it into that hand, by that hand's grip, nothing dropped
-  between; the tag, the trigger and B or Y follow it. At a desk and on a phone
+  between; the tag, the trigger and B or Y follow it. A free bare hand's
+  pinch on it does the same, and that pinch presses nothing else. At a desk and on a phone
   it is the Bag tab's "Swap hands" press, which draws it on the left of the
   view (the kit repository's worlds; the template's page gets it in a later
   template release), and the lines said over the view then stand on the
