@@ -135,8 +135,10 @@ export async function openChoir(kit: {
   // The works the jukebox plays: the first the hall has files for, and every one after it (one whose files don't come
   // is never ready, so never begun).
   const listed = WORKS.slice(WORKS.indexOf(first));
-  // Settles once the first frame is drawn (the second frame's `update`): the parts, and the other works'
-  // performances, are fetched from then, so nothing of the music is fetched beside what the world needs to draw.
+  // Settles once the first frame is drawn (the second frame's `update`): the other works' performances are fetched from
+  // then. The first work's parts are not held for it: they are asked for after ready already, and on the slow link
+  // holding them to the first frame drew it no sooner (the world's first frame waits on the processor, not the link)
+  // and began the first chord about 0.3 s later.
   let drawnOnce: () => void = () => {};
   const firstDrawn = new Promise<void>((r) => (drawnOnce = r));
   let updates = 0;
@@ -283,7 +285,6 @@ export async function openChoir(kit: {
   // fetched once for each choir built for it; a choir let go before its parts all came takes none of the rest.
   void (async () => {
     const fetched = new WeakSet<Choir>();
-    await firstDrawn;
     // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
     for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
     want();

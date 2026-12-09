@@ -2,8 +2,8 @@
 // performance session's measure of NSWP 1298: a choir per work, 48 Docents and every work's parts decoded on
 // arrival). One visitor at a desk, in a fresh profile, after a real press, the hall's whole programme served:
 //
-//   - before the world is ready, only the first work's performance.json is fetched of the music; its parts, and the
-//     other works' performances, only once the first frame is drawn (choir.ts, the performance session's slow link);
+//   - before the world is ready, only the first work's performance.json is fetched of the music; its parts after ready,
+//     and the other works' performances once the first frame is drawn (choir.ts, the performance session's slow link);
 //   - while the first work (O Come, O Come, Emmanuel) sings, only it and the next (the jukebox's own choice) are held,
 //     and only the first work's parts are fetched; one choir stands in the scene;
 //   - asked for the Doxology, the hall lets the work it had readied go and readies the Doxology, its parts not yet
@@ -104,14 +104,14 @@ try {
 
   // 0. Before ready, of the music only the first work's performance; the rest once the first frame is drawn.
   const marks = await until(() => ev(() => (window.__oneChoir.drawn !== null ? window.__oneChoir : null)), 30000);
-  await until(() => partsOf(FIRST).size > 0, 60000);
+  await until(() => ORDER.every((w) => askedAt.has(`/music/${w}/performance.json`)), 60000);
   const musicAsked = [...askedAt].sort((a, b) => a[1] - b[1]);
   const byReady = musicAsked.filter(([, t]) => marks && t <= marks.ready).map(([p]) => p);
-  const afterFirst = musicAsked.filter(([p]) => p !== `/music/${FIRST}/performance.json`);
-  const earliest = afterFirst.length ? afterFirst[0] : null;
-  results["0. the music asked for by ready, and the first after"] = { byReady, firstDrawnMsAfterReady: marks ? marks.drawn - marks.ready : null, next: earliest ? { path: earliest[0], msAfterFirstDrawn: marks ? earliest[1] - marks.drawn : null } : null };
+  const otherPerfs = musicAsked.filter(([p]) => p.endsWith("/performance.json") && p !== `/music/${FIRST}/performance.json`);
+  const earliest = otherPerfs.length ? otherPerfs[0] : null;
+  results["0. the music asked for by ready, and the other works' performances after"] = { byReady, firstDrawnMsAfterReady: marks ? marks.drawn - marks.ready : null, others: otherPerfs.length, earliest: earliest ? { path: earliest[0], msAfterFirstDrawn: marks ? earliest[1] - marks.drawn : null } : null };
   check(`0. by ready, only ${FIRST}'s performance.json of the music`, !!marks && same(byReady, [`/music/${FIRST}/performance.json`]), byReady);
-  check("0. its parts and the other works' performances asked for once the first frame is drawn", !!marks && !!earliest && earliest[1] >= marks.drawn, earliest);
+  check(`0. the other ${ORDER.length - 1} works' performances asked for once the first frame is drawn`, !!marks && otherPerfs.length === ORDER.length - 1 && earliest[1] >= marks.drawn, otherPerfs);
 
   // 1. The first work sings; it and the next are held, and only the first's parts are fetched.
   const one = await until(async () => { const c = await look(); return c.singing && c.work === FIRST && c.made === "made" && c.singers?.ready === 12 ? c : null; }, 120000, 250);
