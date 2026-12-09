@@ -5,7 +5,7 @@
   answers asks the kit put through putToThem." The shape is below, in the orchestrator's words made into steps.
 - **Who:** NSWP builder (kit), after arrive-facing-the-room. BitLogin builds its side to the same shape, after its
   storage-access step 1.
-- **State:** building (the kit's half: the NSWP builder's PR, `signer.allowInVr`, `signer.askAllow`, `askWorldSigner`; tests `allow-in-vr.test.ts`). BitLogin's half: not yet
+- **State:** building. The kit's half is live in kit 0.145.0 (`signer.allowInVr`, `signer.askAllow`, `askWorldSigner`; tests `allow-in-vr.test.ts`). BitLogin's half (VS2) is being built on its branch feat/vs2-allow-in-vr (2026-12-09).
 
 ## The shape
 
@@ -22,6 +22,18 @@ Nothing is sent before the visitor's press.
 only to the bitblocks family's own worlds. The page draws the card and sends the press, so a stranger's page could
 forge the answer. A stranger's world gets no `allowInVr` and keeps the window through `outOfVr`, the same rule as the
 microphone in strangers' worlds. The kit's side is the same either way.
+
+**Family means both of our domains** (the orchestrator to BitLogin, 2026-12-09): the worlds at bitblocks.network and at
+bitportal.network, the owner's own domain and the planned home of all our worlds. Strangers still keep the window.
+
+**What VS2 covers** (BitLogin's reading, agreed by the orchestrator, 2026-12-09):
+- Only on a grant the headset already holds from pairing with the phone, for a site or the whole family: a family world
+  asking for more than the family's set, or the application's own client asking for its set. A headset with no such
+  grant, or with "Step out each time" chosen, never gets `allowInVr`.
+- The press widens that grant through BitLogin's worker by exactly the lines the card showed. The frame never restores
+  the account's session. Money parts are never widened (VS3a). The phone is told by a note to self, with the take-back.
+- A family guest asked for more gets the card too, with the guest as its one account, widening the guest's own grant the
+  same way, with no trip to the window.
 
 ## The kit's half, and BitLogin's half
 
