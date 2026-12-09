@@ -6258,6 +6258,9 @@ var NSWP = (() => {
       let conn = null;
       let asked2 = false;
       const joinedAt = Date.now();
+      const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+      let deadline = joinedAt + timeoutMs;
+      let hardest = deadline;
       let heardBefore = 0;
       const done = (s) => {
         if (status[url])
@@ -6277,32 +6280,43 @@ var NSWP = (() => {
         }
         resolve();
       };
-      let timer = setTimeout(() => done("timeout"), timeoutMs);
+      const due = () => {
+        const left = deadline - Date.now();
+        if (left > 1)
+          timer = setTimeout(due, left);
+        else
+          done("timeout");
+      };
+      let timer = setTimeout(due, timeoutMs);
       const user = {
         opened() {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
           conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-          const left = timeoutMs - (Date.now() - joinedAt);
-          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-          if (left < fair) {
+          const now = Date.now();
+          hardest = now + timeoutMs + fair;
+          if (now + fair > deadline) {
+            deadline = now + fair;
             clearTimeout(timer);
-            timer = setTimeout(() => done("timeout"), fair);
+            timer = setTimeout(due, fair);
           }
         },
         heard(data) {
           if (data[1] !== subId)
             return;
-          if (data[0] === "EVENT" && verifyEvent(data[2])) {
-            const fresh = !byId.has(data[2].id);
-            byId.set(data[2].id, data[2]);
-            if (fresh && o.onEvent) {
-              try {
-                o.onEvent(data[2]);
-              } catch {
+          if (data[0] === "EVENT") {
+            if (verifyEvent(data[2])) {
+              const fresh = !byId.has(data[2].id);
+              byId.set(data[2].id, data[2]);
+              if (fresh && o.onEvent) {
+                try {
+                  o.onEvent(data[2]);
+                } catch {
+                }
               }
             }
+            deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
           } else if (data[0] === "EOSE")
             done("eose");
           else if (data[0] === "CLOSED")
@@ -14884,8 +14898,8 @@ postMessage({ t: "started" });
         return state !== "none" && showPage();
       },
       signInFromPhone() {
-        if (state === "none" || state === "unlocked" || !windowAt) return { opened: false, done: Promise.resolve(false) };
-        return fromPhone("", () => state === "unlocked");
+        if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
+        return fromPhone("", () => state === "unlocked" && guest !== true);
       },
       createFromPhone() {
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -15715,6 +15729,26 @@ postMessage({ t: "started" });
         act: () => {
           signer.vrOff();
           controls2.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
+        }
+      },
+      {
+        id: "sign-in-from-phone",
+        section: "you",
+        icon: "key",
+        label: "Sign In using Phone",
+        short: "Sign in",
+        // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
+        hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
+        act: () => {
+          outOfVr(
+            controls2,
+            () => {
+              const phone = signer.signInFromPhone();
+              void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
+              return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+            },
+            "sign-in"
+          );
         }
       },
       {

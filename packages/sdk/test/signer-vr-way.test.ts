@@ -135,6 +135,61 @@ describe("the VR way", () => {
     expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/headset/#create`, "bitlogin-headset", "popup");
   });
 
+  describe("signing in from the phone (signInFromPhone)", () => {
+    /** Its window, closed by the visitor after pairing (or not), and the signer's answer to "how do you stand?". */
+    const closeAfter = async (win: { closed: boolean }, answer: Record<string, unknown>) => {
+      win.closed = true;
+      await vi.advanceTimersByTimeAsync(400);
+      expect(last("state")).toBeTruthy();
+      say({ t: "state", ...answer });
+      await vi.advanceTimersByTimeAsync(1500);
+    };
+    const windowOpened = () => opened.mock.results.at(-1)?.value as { closed: boolean };
+
+    it("opens nothing where no signer has answered yet", async () => {
+      const { createWorldSigner } = await import("../src/signer.js");
+      const fresh = createWorldSigner({ at: { signer: `${SIGN_IN}/signer/`, window: `${SIGN_IN}/connect/` } } as Parameters<typeof createWorldSigner>[0]);
+      expect(fresh.state).toBe("none");
+      const phone = fresh.signInFromPhone();
+      expect(phone.opened).toBe(false);
+      expect(await phone.done).toBe(false);
+      expect(opened).not.toHaveBeenCalled();
+    });
+
+    it("opens nothing for someone signed in already as an account", async () => {
+      const phone = signer.signInFromPhone();
+      expect([phone.opened, await phone.done]).toEqual([false, false]);
+      expect(opened).not.toHaveBeenCalled();
+    });
+
+    it("opens the phone's page for someone signed out, and is done once they are signed in", async () => {
+      say({ t: "state", unlocked: false });
+      expect(signer.state).toBe("locked");
+      const phone = signer.signInFromPhone();
+      expect(phone.opened).toBe(true);
+      expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/headset/`, "bitlogin-headset", "popup");
+      await closeAfter(windowOpened(), { unlocked: true, pubkey: me, name: "Test Person" });
+      expect(await phone.done).toBe(true);
+    });
+
+    it("opens it for a guest too, and is done only once their real account has taken the guest's place", async () => {
+      const guestKey = getPublicKey(key(2));
+      say({ t: "state", unlocked: true, pubkey: guestKey, guest: true });
+      const first = signer.signInFromPhone();
+      expect(first.opened).toBe(true);
+      expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/headset/`, "bitlogin-headset", "popup");
+      // Closed without pairing: still the guest, so not signed in as an account.
+      await closeAfter(windowOpened(), { unlocked: true, pubkey: guestKey, guest: true });
+      expect(await first.done).toBe(false);
+      // Paired: the real account.
+      const second = signer.signInFromPhone();
+      expect(second.opened).toBe(true);
+      await closeAfter(windowOpened(), { unlocked: true, pubkey: me, name: "Test Person", guest: false });
+      expect(await second.done).toBe(true);
+      expect([signer.pubkey, signer.guest]).toEqual([me, false]);
+    });
+  });
+
   it("reads the wallet, makes an invoice and claims it, and pays and takes only after BitLogin's question", async () => {
     const state = signer.walletState();
     say({ t: "wallet-state", id: last("walletState").id, balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] });
