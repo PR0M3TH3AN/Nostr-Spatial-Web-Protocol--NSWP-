@@ -65,7 +65,27 @@ describe("people's own models, fetched and fitted", () => {
     drawn.traverse((o) => void ((o as THREE.Mesh).isMesh && metals.push(((o as THREE.Mesh).material as THREE.MeshStandardMaterial).metalness)));
     expect(metals).toEqual([0]);
     // A second wearer of the same file gets a copy of their own, the file fetched once.
-    expect(await looks.object(model({ height: 1 }))).not.toBe(drawn);
+    const other = (await looks.object(model({ height: 1 })))!;
+    expect(other).not.toBe(drawn);
+    // Its bones its own: a skeleton shared within one wearer's copy (shareSkeletons) is never another wearer's, and
+    // bending one wearer's head moves nothing of the other's.
+    const skins = (o: THREE.Object3D) => {
+      const all: THREE.SkinnedMesh[] = [];
+      o.traverse((x) => (x as THREE.SkinnedMesh).isSkinnedMesh && all.push(x as THREE.SkinnedMesh));
+      return all;
+    };
+    const [mine, theirs] = [skins(drawn)[0]!, skins(other)[0]!];
+    expect(theirs.skeleton).not.toBe(mine.skeleton);
+    expect(theirs.skeleton.bones.some((b) => mine.skeleton.bones.includes(b))).toBe(false);
+    other.updateMatrixWorld(true);
+    theirs.skeleton.update();
+    const top = () => theirs.applyBoneTransform(2, new THREE.Vector3().fromBufferAttribute(theirs.geometry.attributes.position as THREE.BufferAttribute, 2));
+    const before = top();
+    mine.skeleton.bones.find((b) => b.name === "head")!.rotation.z = 1;
+    drawn.updateMatrixWorld(true);
+    mine.skeleton.update();
+    theirs.skeleton.update();
+    expect(top().distanceTo(before)).toBe(0);
     expect(net.asked.length).toBe(1);
     expect(looks.why(model())).toBeNull();
   });

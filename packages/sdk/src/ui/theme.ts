@@ -117,6 +117,9 @@ export function mixHex(a: string, b: string, t: number): string {
   return `#${p.map((v, i) => Math.round(v + (q[i]! - v) * t).toString(16).padStart(2, "0")).join("")}`;
 }
 /** `colour` moved toward white or black, whichever the glass is farther from, until it reads on the glass. */
+export function readableOn(colour: string, glass: string, floor: number): string {
+  return readable(colour, glass, floor);
+}
 function readable(colour: string, glass: string, floor: number): string {
   if (contrastRatio(colour, glass) >= floor) return colour;
   const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";

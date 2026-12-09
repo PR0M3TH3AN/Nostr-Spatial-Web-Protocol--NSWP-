@@ -27,6 +27,6 @@
 ## Still his
 
 - **Two test wallets** whose connection strings were marked "exposed" in September held about 6,000 and 2,500 sats
-  then. Recommended: he empties them.
+  then. His answer, 2026-12-09: "Ok those wallet strings are fine." Nothing to do; not raised again.
 - **An unattended real-sats test purchase,** if he still wants it, is finished from the reference scripts once
   BitUnlock's refunds are on main.

@@ -14,6 +14,7 @@ import { AVATAR_KIND, decodeNaddr, DEFAULT_RELAYS, glbJson, LOOK_BUDGET, LOOK_MO
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { shareSkeletons } from "./skeletons.js";
 import { fetchByHashSaying, onFileHostsChange, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 import { arrival } from "./index.js";
 import { askOwn } from "./relay-book.js";
@@ -158,8 +159,10 @@ export function createLookModels(opts: LookModelsOptions = {}): LookModels {
     async object(model, budget = LOOK_BUDGET) {
       const root = await scene(model, budget);
       if (!root) return null;
-      // A copy for each wearer, sharing what it is drawn with. Skinned meshes keep their own skeletons.
+      // A copy for each wearer, sharing what it is drawn with. Each wearer's copy has skeletons of its own, one for
+      // the meshes in it that move with the same bones (`shareSkeletons`): they are worked out and sent once a frame.
       const copy = clone(root);
+      shareSkeletons(copy);
       copy.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(copy);
       const tall = box.max.y - box.min.y;

@@ -2,7 +2,7 @@
 // orchestrator, 2026-12-09): the guard, a press answering only an ask that waits, the countdown, choices and switches,
 // pages, Stop, and an address drawn whole.
 import { describe, expect, it } from "vitest";
-import { CARD, cardAt, cleanCard, createCardModel, layCard, wrapWhole, type CrossingCard } from "../src/crossing-card.js";
+import { ADDRESS, CARD, cardAt, cardFont, cleanCard, createCardModel, layCard, wrapWhole, type CrossingCard } from "../src/crossing-card.js";
 
 /** Seven pixels a letter: a measure with no browser. */
 const measure = (s: string) => s.length * 7;
@@ -158,6 +158,20 @@ describe("the card's layout", () => {
     const run = wrapWhole(measure, "aaaa-bbbb-cccc-dddd-eeee-ffff", "x", 70);
     expect(run.join("")).toBe("aaaa-bbbb-cccc-dddd-eeee-ffff");
     expect(run.slice(0, -1).filter((l) => l.endsWith("-"))).toEqual([]);
+  });
+
+  it("draws the address 1.15 times the card's words (about 15 px), whole, its lines as tall as its letters", () => {
+    const px = (f: string) => Number.parseFloat(f.split(" ")[1]!);
+    expect(ADDRESS).toBe(1.15);
+    expect(px(cardFont("address"))).toBeCloseTo(px(cardFont("text")) * 1.15, 5);
+    expect(Math.round(px(cardFont("address")))).toBe(15);
+    // Measured by its own size: larger letters, more lines, every letter still there.
+    const sized = (s: string, f: string) => s.length * px(f) * 0.6;
+    const m = createCardModel();
+    void m.ask(door(), 0);
+    const address = layCard(m, null, sized).boxes.find((b) => b.kind === "address")!;
+    expect(address.lines.join("")).toBe(door().address);
+    expect(address.h).toBeCloseTo(address.lines.length * px(cardFont("address")) * 1.35, 5);
   });
 
   it("lays out the card, its foot of buttons with the lead first, and what is pressed where", () => {

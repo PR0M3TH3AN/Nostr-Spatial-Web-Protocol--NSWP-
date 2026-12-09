@@ -119,6 +119,12 @@ export interface TravelSettings {
    */
   filesOwnHosts?: true;
   /**
+   * That every world's console is drawn in the visitor's client's own look, whatever skin the world has
+   * (protocol/11-the-visitors-console.md, "A world's skin"). Off unless they choose it. Only `true` travels: a link
+   * or a client may turn it on for them, and nothing turns it off but their own press.
+   */
+  ownLook?: true;
+  /**
    * Which tabs of the menu they keep on their bar, by name, in the order they pinned them: `PINS_MOST` at most.
    * An empty list is a choice too: they took them all off. A name a world has no tab for is simply not shown
    * there. Only they pin: a world never does it for them.
@@ -238,6 +244,8 @@ export function cleanSettings(input: unknown): TravelSettings {
   if (s.filesAnywhere === false) out.filesAnywhere = false;
   // Only the stricter choice travels: a link or a client can keep files to the visitor's own hosts, never loosen it.
   if (s.filesOwnHosts === true) out.filesOwnHosts = true;
+  // Only on travels, as with files: a link may give the visitor their own look, never take it from them.
+  if (s.ownLook === true) out.ownLook = true;
   if (Array.isArray(s.pins)) out.pins = [...new Set(s.pins.filter((name): name is string => typeof name === "string" && PIN_NAME.test(name)))].slice(0, PINS_MOST);
   if (Array.isArray(s.pinnedItems)) out.pinnedItems = [...new Set(s.pinnedItems.map((i) => itemCoordinate(i)).filter((i) => i && i.length <= 160))].slice(0, PINNED_ITEMS_MOST);
   if (s.holding === "") out.holding = "";
