@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral's carols are sung with their organ again** (`sites/cathedral/`; the orchestrator, after NSWP 1418): the hall makes its parts with `makeParts`, let go as `makeSingerParts` was, and asks for a carol's organ once one singer of each section has come. The organist plays at a console on the audience's left (`{ x: -6.5, z: 3.3, facing: 2π/3 }`), about 7 LU under the twelve singers from every pew. The organ parts are served as pinned before NSWP 1303 took them out. The Messiah's band still waits.
+
 ## 0.147.0
 
 - **The kit's plugin, cut for kit 0.147.0** (`plugins/bitportal-kit/`, version 0.147.0): changed since kit 0.146.0: add-the-kit-to-an-existing-site, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
