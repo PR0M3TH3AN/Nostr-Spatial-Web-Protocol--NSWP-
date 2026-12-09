@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral fetches one work's performance before it is ready, not four** (the orchestrator, 2026-12-09, from the performance session's slow link: the four works' `performance.json` were 203 KB fetched before ready, the Doxology's 140 KB of it). `sites/cathedral/src/choir.ts`: `openChoir` fetches the first work's performance (17 KB), builds its choir and begins the jukebox; the other works' performances come once the first frame is drawn, each ready to the jukebox as it comes (its host picks only a work that is ready, and a work another host began is begun where it has got to once it comes). The first work's parts are asked for as before, after ready: held to the first drawn frame too, they drew that frame no sooner (it waits on the processor, not the link) and began the first chord about 0.3 s later, so they are not held. Measured on the slow link (9 Mbit/s, 150 ms, one shared pipe; an emulated phone, CPU 4x), 3 runs each, alternating with main: music by ready 0.02 MB, was 0.20 (2.21 MB in all, was 2.39 to 2.49); ready 3.80 s at the median, was 3.92; first draw, the parts' start, the first sound and the bytes by settle (19.9 MB) as on main. Nothing seen or heard changes. `trials/cathedral-one-choir.mjs`: by ready only the first work's performance of the music; the other three once the first frame is drawn.
+
 ## 0.141.0
 
 - **The kit's plugin, cut for kit 0.141.0** (`plugins/bitportal-kit/`, version 0.141.0): changed since kit 0.140.0: check-in-every-mode, controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
