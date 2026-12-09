@@ -24,6 +24,13 @@ skinning plan can reuse. That choice is the builder's. Either way it has:
 5. **Switches:** on/off rows, for the Airlock's Change (what goes with the visitor). The choices and their defaults
    are the caller's.
 
+6. **A second user: BitLogin's sign-in drawn in VR** (the orchestrator, 2026-12-09; bitlogin beta
+   `docs/vr-sign-in.md`). Its signer frame sends `confirm` { `what: "allow"`, `id`, `site`, `family?`, lines with the
+   sensitive ones marked, the §SW9.3a line, accounts by number, `lasts` } and wants back `confirmed` { `id`, `answer`,
+   `account: n` }. Allow and Not now have equal weight and neither is the default; a press within 0.9 s of the card
+   coming up is refused; one card at a time. The card is made general enough for both users, and its shape is agreed
+   with BitLogin through the orchestrator before either side builds.
+
 ## The client's half (BitPortal)
 
 The room's Airlock uses the card for its VR path and for "More about this place" and Change, with `/go/`'s choices

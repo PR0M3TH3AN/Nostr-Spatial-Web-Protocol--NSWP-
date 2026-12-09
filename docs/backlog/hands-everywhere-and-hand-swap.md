@@ -38,15 +38,15 @@
 
 4. **Others see the hand it is in.** Presence says which hand holds (left or right), and others draw the held thing
    there. Today a remote held thing is drawn at the holder's right whatever hand holds it. A protocol word, small and
-   its own PR, after `scene-sees-room-heads` and `client-bar-in-the-worlds-colours`. **Building** (2026-12-09): the
+   its own PR, after `scene-sees-room-heads` and `client-bar-in-the-worlds-colours`. **Done** (2026-12-09, NSWP 1369): the
    room word `hand:left` / `hand:right` (NSWP-06), the Docent's `hold(thing, how, side)`, `trials/hand-word.mjs`.
 5. **A tracked hand's pinch swaps too.** A pinch by the free tracked hand on the held thing takes it, within the same
-   6 cm. Today only a controller's grip does. After 4. **Building** (2026-12-09): `ownGrips.pinchAt`, presence's
+   6 cm. Today only a controller's grip does. After 4. **Done** (2026-12-09, NSWP 1375): `ownGrips.pinchAt`, presence's
    pinch take (measured from where it pinches), pinch-taken.ts so the pinch that took it is no press
    (`input.claimed`), `trials/pinch-swap.mjs`.
 6. **A message the visitor needs to read is never covered.** At a desk, the room's joining message ("You are in the
    room…") sits bottom-left, over a thing held in the left hand; it counts as something the held thing keeps clear of.
-   Folded into 4 or 5, whichever touches that code, or its own small PR. **Building** (2026-12-09, the orchestrator:
+   Folded into 4 or 5, whichever touches that code, or its own small PR. **Done** (2026-12-09, NSWP 1370; the orchestrator:
    "the thing stays put and the lines stand on the right while something is held in the left, mirrored, still above
    Fire and Reload"): `controls.setHeldSide`, the menu word `state.heldSide`, `trials/says-clear-of-a-left-hold.mjs`.
    On an upright phone what is held is near the middle in either hand: the lines clear it by standing above Fire and
