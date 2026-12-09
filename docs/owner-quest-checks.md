@@ -1300,24 +1300,28 @@ to the laptop; BitBrowser PR 33). Send it to the Quest your usual way (wormhole.
 ## 67. The Airlock inside VR: doors in the room (ten minutes; not live yet, waits for the next portal deploy)
 
 Going through a door in BitPortal's room now shows the crossing card inside the chamber, in VR, instead of the flat
-Airlock page (BitPortal PR 437). Try it once the status page says the portal is deployed with it.
+Airlock page (BitPortal PRs 437 and 439). Try it once the status page says the portal is deployed with it.
 
 In the Quest Browser, open the portal, go to the room and press Enter VR. You need a door on the room's walls to a world
 you haven't been to through BitPortal before (save one from the list if the walls are empty).
 
 1. Point at that door and pull the trigger. The chamber's walls rise round you; you stay in VR, no flat page.
 2. A card stands in front of you: the world's name, its full address (long ones wrap, never cut), whether it's
-   verified, any warnings, and a line saying how you're going. Three buttons: Back, "More, or Change", and Go. For the
-   first second the buttons don't answer, on purpose.
+   verified, any warnings, a line saying how you're going, and switches (stay in the room, "Skip this screen next
+   time", "Always stop here"). Buttons: Back, "More about this place", and Go. For the first second the buttons don't
+   answer, on purpose.
 3. Press Back. The card goes, the chamber opens, and you're in the room, still in VR.
 4. The same door again, then Go. In the Quest Browser you drop out of VR for a moment and the world offers Enter VR
    again. In BitBrowser you stay in VR the whole way.
 5. Come back to the room, enter VR, and press the same door. Now it's a place you know: the address on the wall and a
    Stop button for a second, then straight through with no card.
-6. "More, or Change" opens the flat Airlock page, as every door did before. That's expected for now.
+6. On a new door's card, press "More about this place", read it, and press its Back. Flip "Skip this screen next
+   time" (verified worlds only) and watch the card say it back; where there's a "Go as" choice, change it and see the
+   line change. Then Go.
 
 - Say: if the card never appears or is blank; if the address is cut off or differs from where you land; if Back drops
-  you out of VR; or if you see the flat Airlock page without pressing "More, or Change".
+  you out of VR; if a switch you flipped isn't what happened at the world; or if you see the flat Airlock page at a
+  door that isn't blocked.
 
 ## 68. Leaving VR says why first (two minutes; not live yet, waits for the next kit release)
 

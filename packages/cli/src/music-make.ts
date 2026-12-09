@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, parseMadeParts, type MadePart, type MadePartPiece, type MadeParts } from "@nswp/core";
-import { musicCheck, type MusicAddResult } from "./music-add.js";
+import { musicCastFit, musicCheck, type MusicAddResult } from "./music-add.js";
 import { webmOpus } from "./webm-opus.js";
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -161,10 +161,14 @@ export function musicRepin(id: string, where: string, kitDir?: string): MusicAdd
   return { ok: true, said: [`music/${id}: ${made.parts.length} made parts, each as pinned, now pinned to what makes them: ${files}. Nothing was made again.`] };
 }
 
-/** `nswp music check`, with the made parts too where there are any. */
+/** `nswp music check`, with whether it fits the first served work's cast, and the made parts too where there are any. */
 export function musicCheckAll(id: string, world: string): MusicAddResult {
-  const r = musicCheck(id, world);
-  if (!r.ok || !existsSync(join(world, "music", id, "parts.json"))) return r;
+  const pins = musicCheck(id, world);
+  if (!pins.ok) return pins;
+  const cast = musicCastFit(id, world);
+  if (cast && !cast.ok) return { ok: false, said: [...pins.said, ...cast.said] };
+  const r = cast ? { ok: true, said: [...pins.said, ...cast.said] } : pins;
+  if (!existsSync(join(world, "music", id, "parts.json"))) return r;
   const problems = madePartsProblems(id, world, musicKitFor(world));
   if (problems.length) return { ok: false, said: [...r.said, ...problems] };
   const made = JSON.parse(readFileSync(join(world, "music", id, "parts.json"), "utf8")) as MadeParts;

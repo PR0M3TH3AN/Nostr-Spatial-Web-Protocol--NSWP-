@@ -22,7 +22,7 @@
  * is due (`music-windows.ts`): what a choir holds decoded is a few seconds a performer, whatever the work's length.
  */
 import * as THREE from "three";
-import { generatedLook, type Look } from "@nswp/core";
+import { castMisfits, generatedLook, type Look } from "@nswp/core";
 import { createDocent, docentFileNow, docentPlan, DOCENT_LIMITS, DOCENT_STANDING_EYES, type DocentFigure } from "./docent.js";
 import { beatAt, doingAt, soundingAt, type Performance, type Performer } from "./music-performance.js";
 import { expressionAt, gesture, singerPose, temperament } from "./music-sing.js";
@@ -312,13 +312,10 @@ export class Choir implements PartTaker {
     // Each part's places, in the order they were made: a part's singers left to right, as they were laid out.
     const places = new Map<string, Performing[]>();
     for (const s of this.performers) places.set(`${s.kind}:${s.part}`, [...(places.get(`${s.kind}:${s.part}`) ?? []), s]);
-    for (const p of next.parts) {
-      const kind = kindOf(p);
-      const have = places.get(`${kind}:${p.id}`) ?? [];
-      const want = kind === "player" ? Math.min(1, p.performers.length) : p.performers.length;
-      if (want > have.length) throw new Error(`${p.label} (${p.id}) has ${want} ${kind === "player" ? "player" : want === 1 ? "singer" : "singers"} in ${next.work.title}, and this choir has ${have.length === 0 ? "no place" : `places for ${have.length}`}: build it with every work's cast (o.waiting).`);
-      if (kind === "player" && want && have[0]!.instrument?.id !== instrumentFor(p.sound).id) throw new Error(`${p.label} (${p.id}) plays ${instrumentFor(p.sound).id} in ${next.work.title}, and this choir's ${p.id} is a ${have[0]!.instrument?.id}: build it with every work's cast (o.waiting).`);
-    }
+    // The kit's one rule for whether a work fits (`castMisfits`, @nswp/core), which `nswp music check` holds a world's
+    // served works to as well.
+    const misfit = castMisfits(this.performers.map((s) => ({ kind: s.kind, part: s.part, instrument: s.instrument?.id })), next, (sound) => instrumentFor(sound).id)[0];
+    if (misfit) throw new Error(`${misfit}: build it with every work's cast (o.waiting).`);
     this.forget();
     const parts = new Map(next.parts.map((p) => [`${kindOf(p)}:${p.id}`, p]));
     for (const [key, list] of places) {

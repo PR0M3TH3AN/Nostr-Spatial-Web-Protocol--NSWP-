@@ -2176,7 +2176,13 @@ close. Say it in world.json, and the kit hears the place through it:
   first. Build the choir with every work's cast (`o.waiting`, the rest of
   a programme's parts): a part it has no place for (more singers in a
   part than it has, another instrument in a player's place) is refused by
-  its name, and nothing is changed. A choir hidden (its `group.visible`
+  its name, and nothing is changed (`castMisfits` in `@nswp/core`, the
+  kit's one rule). A choir built with only the first work's cast (as one
+  that fetches the first work alone before it is ready is) can't sing a
+  later work with a part or a singer more: `nswp music check` refuses
+  such a served work, naming the part, so it can't drop out of a jukebox
+  unseen. Serve the largest cast first, or build with every work's cast
+  and say so in `world.json`: `"musicCast": "every"`. A choir hidden (its `group.visible`
   false, or anything it stands in) is posed by nothing and three.js walks
   none of its figures' bones, at no cost a frame; seen again, each takes
   up where the music is, which went on being heard. Parts made before
