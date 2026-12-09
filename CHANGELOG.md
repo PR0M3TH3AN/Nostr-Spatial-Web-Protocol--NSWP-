@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A relay still sending is heard out, from the last thing it sent** (core `queryRelays`, `RELAY_ANSWER_MS`; the orchestrator, from BitPortal's measure on 2026-12-08: at load 25, Cyberspace's pool asked for up to 500 announcements as its build ran, and a relay still sending them was given up on 1.5 s after the REQ, each event being checked on the page's own thread as it came). Each event a relay sends for an asking moves its end to at least `RELAY_ANSWER_MS` from then (the bound, where that is shorter), never past the bound and `RELAY_ANSWER_MS` more from the REQ, so a relay that sends forever still ends. A relay that sends nothing ends as before. One timer per asking as before: an event only moves the deadline. Core tests: a relay asked late that sends 500 events over 2 s now ends "eose" with all 500 (on main: "timeout" with 350 to 370); one that sends nothing still ends `RELAY_ANSWER_MS` from the REQ; one that never stops ends at the bound and `RELAY_ANSWER_MS` more.
+
 ## 0.140.0
 
 - **The kit's plugin, cut for kit 0.140.0** (`plugins/bitportal-kit/`, version 0.140.0): changed since kit 0.139.0: doors-and-announcing, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
