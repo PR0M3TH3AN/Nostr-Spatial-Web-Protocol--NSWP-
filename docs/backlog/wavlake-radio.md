@@ -4,7 +4,8 @@
   player. It should be able to search and play any music or albums on https://legacy.wavlake.com/"
 - **Who:** the NSWP builder (the kit's music tab, in every world and the template), after VR chat paste and links.
   BitPortal for carrying what is playing through doors, as in [own-music-everywhere](own-music-everywhere.md).
-- **State:** briefed (2026-12-09).
+- **State:** kit in review (2026-12-09): the Wavlake tab in our worlds; the template takes it in its own PR after the
+  release that carries it. Earlier: briefed (2026-12-09).
 
 ## What it is
 
@@ -36,3 +37,30 @@ visitor's own songs.
   controls, at a desk, on a phone and in a headset.
 - The template has it too, and the kit docs, the template's README and the plugin's skills say how a world keeps or
   leaves it out.
+
+## What was found (the NSWP builder, 2026-12-09)
+
+- **legacy.wavlake.com is a "Coming soon" page now**, with no catalog. player.wavlake.com redirects to wavlake.com.
+  dev.wavlake.com's API, event and MCP pages are all placeholders, and its publishing guide says the new platform is
+  not open to the public yet.
+- **The catalog is signed Nostr events on Wavlake's own relay**, `wss://relay.wavlake.com` (strfry; reads open,
+  writes only through Wavlake's publishing service; no search): a release is kind 34139 (title, artist, released, its
+  tracks in order as `a` tags), a track kind 36787 (title, artist, album, duration, `access_mode`). About 743
+  releases and 1,704 tracks on 2026-12-09, their pictures under `wavlake-images/migrated/`: the part of the old
+  catalog moved over so far, not all of what legacy.wavlake.com had. The kit reads it all at the first search and
+  searches it in the page.
+- **Playing.** `https://stream.wavlake.com/v1/audio/<d>` answers with CORS `*` and ranges. A free track (about one in
+  three) plays whole. A paywalled one answers 402: a cent a play, paid from a Wavlake account's credits (NIP-98,
+  `ledger_debit`). That is money, and not built: those play `?preview=true`, their first 40 seconds, marked so.
+- **Terms.** No terms for third-party players are published. The terms at docs.wavlake.com (2023, for the old site)
+  forbid reaching the service by automated means or means not provided. The kit scrapes no page: it reads the signed
+  events Wavlake serves from its public relay and plays its public stream addresses. Whether Wavlake welcomes a
+  third-party player is not said anywhere; asking them (contact@wavlake.com) is the owner's.
+- **Hosts in a world's content rules:** `media-src https://stream.wavlake.com`. The relay comes under the `wss:`
+  worlds already reach. No pictures are drawn, so no picture host (theirs are on storage.googleapis.com).
+- **Boosts and zaps (not built).** Each release's RSS feed (feeds.wavlake.com, Podcasting 2.0) names a Lightning
+  keysend split to two Lightning addresses, 90 to the artist and 10 to Wavlake; the Nostr events carry no zap or split
+  tags. A boost from the tab would take the visitor's own wallet (NWC or WebLN), the split read from the feed, and the
+  visitor's word on each payment. Money is the owner's word.
+- **Not yet:** playing on through a door (own-music-everywhere's first piece, not built for the visitor's own songs
+  either); album pictures; engines other than our worlds' page (`engine-menu.ts` doesn't call it).

@@ -311,8 +311,10 @@ for (const s of sites) {
     scriptSrc(webassemblyOf(s.name, config.worlds[s.name])),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
-    // A visitor's own files, played from where the browser keeps them: their music, and video on a panel.
-    "media-src 'self' blob:",
+    // A visitor's own files, played from where the browser keeps them: their music, and video on a panel. And in a
+    // world, music from Wavlake (sdk wavlake.ts, on the owner's ask of 2026-12-09): its stream host, by name, and no
+    // other. Its catalog comes from its relay, under the wss: worlds already reach.
+    s.world ? "media-src 'self' blob: https://stream.wavlake.com" : "media-src 'self' blob:",
     // Worlds reach Nostr relays (wss) for the room handshake; the Airlock also fetches manifests (https).
     // A world that draws what its visitors carry (protocol/17-items.md) fetches each item's model from wherever its
     // maker keeps it, so it may reach any https address. Every file is checked against the hash its description

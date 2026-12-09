@@ -2110,6 +2110,44 @@ sounds.moved(metres);
   visitor offers what their jukebox is playing, and others hear it only if
   they turned that on, by distance. `sharedMusic: false` leaves it out.
 
+### Music from Wavlake
+
+```js
+import { addWavlakeControls } from "nswp-sdk/three";
+addWavlakeControls(controls, sounds);      // after addSoundControls: a tab of its own, "Wavlake"
+```
+
+The visitor searches [Wavlake](https://wavlake.com)'s catalog for an artist, an album or a song, and plays what
+it finds through their own music's player: heard only by them, the place's music stepping back while it plays, and
+offered to people nearby only as their own music is. The same rows at a desk, on a phone and in a headset, where
+the search box is typed in with the kit's keyboard.
+
+- **What a search finds:** albums whose title or artist matches, and songs. An album pressed opens: "Play … in
+  order", and its songs. A song pressed plays, and the album's songs after it; pressed while other Wavlake songs
+  play, it is put after them ("Press it again to play it now"); pressed while it plays, it pauses. "Play … after what
+  is queued" puts a whole album there.
+- **The player's rows in Sound work for these too:** the place in the song, back and on, the next and previous of
+  what is queued, shuffle, repeat, and the bar's key. Next and previous go through Wavlake's queue while one of its
+  songs plays, and through the visitor's own songs while one of those does. A Wavlake song is never kept in the
+  browser, so it has no "Take out".
+- **From code:** `sounds.jukebox.listen(songs, from?)`, `queueUp(songs)` and `queued()` play songs from an address
+  (`src`) that are never kept; `wavlakeSong(track)` makes one of a Wavlake track.
+- **Where it comes from.** Wavlake publishes its catalog as signed Nostr events on its own relay,
+  `wss://relay.wavlake.com` (kind 34139 a release, 36787 a track), which only Wavlake writes to. The kit reads all of
+  it at the first search (eight pages of releases and eighteen of songs, December 2026) and searches it in the page:
+  the relay has no search. Each song is played from `https://stream.wavlake.com/v1/audio/<its name>`, made by the kit
+  from the song's own name, never an address an event gives.
+- **Songs Wavlake asks payment for.** About two in three ask a cent a play, paid from a Wavlake account. Nothing in
+  the kit pays: those play their first 40 seconds (Wavlake's preview), marked "a preview", and the tab says so once.
+  Free songs play whole.
+- **Content rules.** The page's `media-src` must name `https://stream.wavlake.com` (our worlds' does, from the
+  release that carries this); its catalog comes under the `wss:` a world already reaches. No pictures are drawn, so no picture
+  host is needed.
+- **Leaving it out:** don't call `addWavlakeControls`, and leave the host out of `media-src`.
+- **Not built:** boosting or zapping an artist from the tab (Wavlake's release feeds name a Lightning split, 90 to
+  the artist and 10 to Wavlake; a visitor's own wallet would pay, at their word each time), and playing on through
+  a door.
+
 ### The room's echo
 
 A place can sound like the room it is: a stone hall rings, a library is
