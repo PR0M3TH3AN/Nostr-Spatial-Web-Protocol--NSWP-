@@ -1267,11 +1267,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * Every mesh a visitor could be pointing at instead of the floor: shown, not see-through, not the reticle. The sky,
    * the ground and glows (the place's environment, not walked into) are not.
    */
-  const solids: THREE.Object3D[] = [];
-  const gatherSolids = (o: THREE.Object3D) => {
+  const pointables: THREE.Object3D[] = [];
+  const gatherPointables = (o: THREE.Object3D) => {
     if (o === environment.group) return;
-    if ((o as THREE.Mesh).isMesh && o !== reticle && o.visible && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) solids.push(o);
-    for (const c of o.children) gatherSolids(c);
+    if ((o as THREE.Mesh).isMesh && o !== reticle && o.visible && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) pointables.push(o);
+    for (const c of o.children) gatherPointables(c);
   };
   /**
    * Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind it.
@@ -1281,13 +1281,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    */
   const floorIsClear = () => {
     const toFloor = raycaster.ray.origin.distanceTo(floorHit);
-    solids.length = 0;
-    for (const c of scene.children) gatherSolids(c);
+    pointables.length = 0;
+    for (const c of scene.children) gatherPointables(c);
     const far = raycaster.far;
     raycaster.far = Math.max(raycaster.near, toFloor - 0.05);
-    const inTheWay = raycaster.intersectObjects(solids, false)[0];
+    const inTheWay = raycaster.intersectObjects(pointables, false)[0];
     raycaster.far = far;
-    solids.length = 0;
+    pointables.length = 0;
     return !(inTheWay && inTheWay.distance < toFloor - 0.05);
   };
   // The gate itself, while it is shut: a sheet of light across the way, with a bright line where it meets the floor.
