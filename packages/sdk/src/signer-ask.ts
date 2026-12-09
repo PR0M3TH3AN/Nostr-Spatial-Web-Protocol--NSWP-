@@ -1,7 +1,8 @@
 /**
  * Ask the visitor to let this world do one thing more (protocol/10-identity.md, "Asking for more"): say what is
  * wanted, and open their sign-in address's window, from the press that needed it. What they pressed is done when
- * their answer comes back. One for each controls: the room's following and messages, and the Bag's `items`.
+ * their answer comes back. One for each controls: the room's following and messages, and the Bag's `items`. In a
+ * headset, where the sign-in address says `allowInVr`, it is asked inside VR instead (NSWP-10, "The VR way").
  */
 import type { SignerMore } from "@nswp/core";
 import type { Controls } from "./ui/model.js";
@@ -40,7 +41,18 @@ export function askWorldSigner(controls: Controls, opts: { presenting: () => boo
     const here = signer.panel;
     // In a headset, out of VR for a moment for it, and back in one press (ui/vr-aside.ts).
     const inVr = opts.presenting();
-    const shown = outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+    const toWindow = () => outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(here) }), "allow").shown;
+    // Where the sign-in address lets a world ask its Allow inside VR, it is asked here, on its card ("BitLogin
+    // asks", ui/vr-way.ts), sent only now, at the press. Its own window, out of VR, only if it says no.
+    if (inVr && signer.allowInVr) {
+      void signer.askAllow().then((asked) => {
+        if (asked === "drawn") return;
+        controls.say(`${where} asks it outside VR for a moment.`);
+        toWindow();
+      });
+      return `This world needs your say before it can ${to}: once. ${where} asks it here, in VR.`;
+    }
+    const shown = toWindow();
     if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
     return shown ? (here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.`) : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
   };

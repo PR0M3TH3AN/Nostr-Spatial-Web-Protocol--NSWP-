@@ -190,7 +190,13 @@ export const vrWaySection = (redraw?: () => void): UiSection => ({
       acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"],
     };
   },
-  note: () => (worldSigner().confirming ? "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here." : ""),
+  note: () => {
+    const signer = worldSigner();
+    if (!signer.confirming) return "";
+    // An Allow asked in VR because BitLogin lets every world ask one so, where the visitor never chose the VR way.
+    if (signer.confirming.what === "allow" && !signer.vr.length) return "In BitLogin's own words, asked inside VR, where BitLogin's own page can't be seen: a world could show you anything here.";
+    return "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here.";
+  },
 });
 
 /**

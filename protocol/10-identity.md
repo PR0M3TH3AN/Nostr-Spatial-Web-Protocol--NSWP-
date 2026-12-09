@@ -890,14 +890,25 @@ them anything. Where they did:
   anything else is dropped and the account's `color` drawn instead. A
   world fetches nothing for it. Running out counts as Not now: nothing is
   granted. Vectors: `vectors/vr-way.json`.
-- **An Allow asked from a world in VR** (proposed: the kit's half and
-  BitLogin's are not built yet; docs/backlog/allow-in-vr.md). Where `state`
-  says `allowInVr: true` and the visitor is in VR, the world's Allow is asked
-  in VR rather than in BitLogin's own window: at the visitor's press, after
-  `want` as before, the world sends `{ t: "allow", id }`. The signer answers
-  `confirm` with `what: "allow"`, drawn as above, or `refused` at once, and
-  the world then opens the signer's own window, out of VR for a moment, as
-  without it. Nothing is sent before the press.
+- **An Allow asked from a world in VR** (the kit's half is built:
+  `signer.allowInVr`, `signer.askAllow`, used by `askWorldSigner`; BitLogin's
+  is not yet; docs/backlog/allow-in-vr.md). Where `state` says
+  `allowInVr: true`, locked or not, and the visitor is in VR, the world's
+  Allow is asked in VR rather than in BitLogin's own window: at the visitor's
+  press, after `want` as before, the world sends `{ t: "allow", id }`. The
+  signer answers `confirm` with `what: "allow"`, drawn as above, or `refused`
+  at once. On `refused`, or nothing within 3 seconds, the world opens the
+  signer's own window, out of VR for a moment, as without it. The press on
+  the question is `confirmed` as below, and the signer answers it with
+  `state`, under the `confirmed` request's `id`. Nothing is sent before the
+  press. A question up stays while `state` still says `allowInVr`, whether or
+  not `vr` names any part.
+  **A signer gives `allowInVr` only to a world whose code it trusts** (for
+  BitLogin, the bitblocks family's own worlds). The world's page draws the
+  question and sends the press, so a stranger's page could send `confirmed`
+  with a yes nobody pressed, and the signer couldn't tell. A stranger's world
+  gets no `allowInVr` and keeps the signer's own window, out of VR for a
+  moment, the same rule as the microphone in strangers' worlds.
 - **The visitor's press** is `confirmed`, a request of its own: `confirm`,
   `yes`, for a pick the one `file` pressed, and for an Allow `answer`
   (`"allow"` or `"no"`, the same as `yes`) and the `account` chosen, by its

@@ -76,6 +76,17 @@ export interface WorldSigner {
   /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
   vrOff(): void;
   /**
+   * Whether this world's Allow may be asked inside VR (the signer's state says `allowInVr`): then, in a headset,
+   * `askAllow` after `want`, from the press, in place of `unlock`.
+   */
+  readonly allowInVr: boolean;
+  /**
+   * Put this world's Allow, as `want` last said it, to the visitor inside VR, from their press: "drawn" once the
+   * signer's question is up (`confirming`, `what: "allow"`, answered with `confirm`), or "refused" where it said no or
+   * nothing in time. Then open its own window as before (`unlock`). Nothing is sent where `allowInVr` is false.
+   */
+  askAllow(): Promise<"drawn" | "refused">;
+  /**
    * BitLogin's words where it said no and said why, in the VR way ("Do this on BitLogin's own page.", "Add sats,
    * then ask again."), as they come. Returns how to stop being told.
    */
@@ -370,6 +381,8 @@ const NONE: WorldSigner = {
   confirming: null,
   confirm: () => false,
   vrOff: () => {},
+  allowInVr: false,
+  askAllow: async () => "refused",
   onRefusedWords: () => () => {},
   walletState: async () => null,
   walletReceive: async () => null,
@@ -456,7 +469,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
    */
-  const put = new Map<string, { shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  const put = new Map<string, { shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void }>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
   let name: string | null = null;
@@ -468,6 +481,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let device = false;
   let vr: VrPart[] = [];
   let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
+  let allowInVr = false;
   /** The press on a question, by its own id: which careful ask it answers. */
   const answering = new Map<string, string>();
   const wordsHeard = new Set<(words: string) => void>();
@@ -561,7 +575,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
   };
   /** Put a question to the visitor themselves, and read its answer. A signer that doesn't do this says nothing: then there is none. */
-  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null): Promise<T | null> =>
+  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void } = {}): Promise<T | null> =>
     new Promise((done) => {
       // One at a time, as the sign-in address keeps them: a new question ends the one before.
       for (const [id, earlier] of put) {
@@ -576,8 +590,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const timer = setTimeout(() => {
         put.delete(request.id);
         done(null);
-      }, 8000);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer });
+      }, o.within ?? 8000);
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.drawn ? { drawn: o.drawn } : {}) });
       tell(request);
     });
 
@@ -615,7 +629,20 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
-      if (!vr.length && confirming) confirming = null;
+      allowInVr = reply.allowInVr === true;
+      // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
+      if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
+      // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
+      const pressed = reply.id ? answering.get(reply.id) : undefined;
+      if (pressed !== undefined) {
+        answering.delete(reply.id!);
+        const was = put.get(pressed);
+        if (was) {
+          put.delete(pressed);
+          clearTimeout(was.timer);
+          was.finish(reply);
+        }
+      }
       tellRefused({ device });
       for (const go of [...firstAnswer]) go();
       return changed();
@@ -641,6 +668,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
         confirming = { ...asked, ask: forAsk, shown: Date.now() };
+        personal.drawn?.();
         changed();
         return;
       }
@@ -874,6 +902,16 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       }
       tell({ t: "confirmed", id, confirm: c.confirm, yes, ...(yes && file ? { file } : {}), ...(c.what === "allow" ? { answer: yes ? ("allow" as const) : ("no" as const), ...(offered ? { account: account! } : {}) } : {}) });
       return true;
+    },
+    get allowInVr() {
+      return allowInVr;
+    },
+    askAllow() {
+      if (!allowInVr || !frame) return Promise.resolve("refused" as const);
+      // A signer that says allowInVr answers at once: the press is still fresh enough for its window, if it says no.
+      return new Promise((done) => {
+        void putToThem({ t: "allow", id: `al${++n}` }, (reply) => (reply.t === "state" ? true : null), { within: 3000, drawn: () => done("drawn") }).then(() => done("refused"));
+      });
     },
     vrOff() {
       if (!vr.length) return;
