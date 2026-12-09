@@ -1366,12 +1366,15 @@ through, so its card comes up.
   when you stepped or leaned (you shouldn't); whether the card was ever behind you or out of reach; whether its
   following felt too slow, too eager or swimmy; and whether Back and Go did as before.
 
-## 70. A door that didn't open lets you go on (two minutes; not live yet, waits for the next kit release and BitBrowser's build with its answer)
+## 70. A door that didn't open lets you go on (two minutes; live since kit 0.147.0, with BitBrowser's newest test build)
 
 In the Starter Home you walked into the Grove's door in BitBrowser, nothing happened, and every door stayed dead. Now,
 when a door doesn't open, you're put a step back out of it, told so, and the door works again.
 
-In BitBrowser, open the Grove (or any of our worlds) and press Enter VR.
+Install BitBrowser's newest test build first (on the headset: "Download the newest test build" at
+http://192.168.68.84:8898/). Doors that check out now go straight through, so for this check turn on BitBrowser's
+Settings > Privacy > "Ask at each door", and turn it off again after. In BitBrowser, open the Grove (or any of our
+worlds) and press Enter VR.
 
 1. Walk into any door with the stick. BitBrowser's own card comes up for it. Choose Stay.
 2. You're standing a step in front of the door, not inside the arch, and "That door didn't open. Walk in or press it
