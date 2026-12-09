@@ -23,6 +23,7 @@
  *   // on select:   if (input.claimed(i)) return;   // that pinch picked something up
  *   input.grabbable(mesh);
  */
+import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
 import { createAlloy, type Alloy } from "./alloy.js";
@@ -794,7 +795,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         things.delete(object);
       };
     },
-    claimed: (slot) => held.get(slot)?.by === "pinch",
+    // A pinch that picked something up, or one that took what the other hand held (pinch-taken.ts, presence.ts).
+    claimed: (slot) => held.get(slot)?.by === "pinch" || pinchTaken(slots[slot]?.source),
     pulse,
     info() {
       const pads = renderer.xr.isPresenting ? read() : [];

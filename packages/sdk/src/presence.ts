@@ -7,6 +7,7 @@
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
+import { letPinchGo, takePinch } from "./pinch-taken.js";
 import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
@@ -47,7 +48,8 @@ import type { PaidShown } from "./paid-shown.js";
 const ARRIVING_SECONDS = 6;
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
- * thing's bounding ball: on it, or a finger's width off.
+ * thing's bounding ball: on it, or a finger's width off. A tracked hand's pinch takes it within the same, measured from
+ * where it pinches (between the thumb's and index's tips).
  */
 export const SWAP_REACH = 0.06;
 
@@ -365,7 +367,7 @@ export interface Presence {
   readonly holdingHand: number;
   /**
    * Which hand the item is in: "right" until they take it in the other. In a headset the free hand's grip pressed on
-   * the thing takes it (`SWAP_REACH`); everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
+   * the thing takes it (`SWAP_REACH`), or a tracked free hand's pinch on it; everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
    * thing is drawn on.
    */
   readonly heldSide: "left" | "right";
@@ -1087,7 +1089,29 @@ export function createPresence(d: PresenceOptions): Presence {
    * mirrored, and the first hand is free. It is never dropped between: the thing goes from one palm to the other in the
    * frame the grip is pressed. Read from the pads, a press as it begins, so a grip already held on arrival takes nothing.
    */
+  //
+  // A tracked hand has no grip to press: its pinch takes it instead, within the same reach of where it pinches. The pinch
+  // is the hand's `select` as it begins (`selectstart`), as the kit's own grabbing takes it (input.ts). That pinch is
+  // then no press of what the hand's ray points at, until it ends (pinch-taken.ts, `input.claimed`).
   const squeezedWas: Record<"left" | "right", boolean> = { left: false, right: false };
+  const pinchBegan: Record<"left" | "right", XRInputSource | null> = { left: null, right: null };
+  for (const c of d.controllers) {
+    c.addEventListener("selectstart" as never, ((e: { data?: XRInputSource }) => {
+      const source = e.data;
+      if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+    }) as never);
+    c.addEventListener("selectend" as never, ((e: { data?: XRInputSource }) => {
+      if (!e.data) return;
+      letPinchGo(e.data);
+      if (e.data.handedness === "left" || e.data.handedness === "right") if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
+    }) as never);
+  }
+  /** Whether a point is within `SWAP_REACH` of what is held. */
+  const onHeld = (at: THREE.Vector3): boolean => {
+    if (!mineModel) return false;
+    const ball = new THREE.Box3().setFromObject(mineModel).getBoundingSphere(new THREE.Sphere());
+    return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
+  };
   const tendSwap = (): void => {
     const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
     for (const side of ["left", "right"] as const) {
@@ -1095,12 +1119,18 @@ export function createPresence(d: PresenceOptions): Presence {
       const now = !!pad?.buttons[1]?.pressed;
       const began = now && !squeezedWas[side];
       squeezedWas[side] = now;
-      if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+      const pinched = pinchBegan[side];
+      pinchBegan[side] = null;
+      if ((!began && !pinched) || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+      if (pinched) {
+        const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new THREE.Vector3()) ?? null;
+        if (!at || !onHeld(at)) continue;
+        takePinch(pinched);
+        swapTo(side);
+        continue;
+      }
       const grip = gripOf(side);
-      if (!grip) continue;
-      const at = grip.getWorldPosition(new THREE.Vector3());
-      const ball = new THREE.Box3().setFromObject(mineModel).getBoundingSphere(new THREE.Sphere());
-      if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+      if (!grip || !onHeld(grip.getWorldPosition(new THREE.Vector3()))) continue;
       swapTo(side);
     }
   };

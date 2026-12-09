@@ -56730,6 +56730,22 @@ void main() {
     }
     return { trigger: share(thumb.distanceTo(index), R.pinchOpen, R.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
   }
+  function pinchOf(frame2, hand, space) {
+    const tips = [];
+    for (const name of ["thumb-tip", "index-finger-tip"]) {
+      const joint = hand.get(name);
+      let pose;
+      try {
+        pose = joint ? frame2.getJointPose?.(joint, space) : void 0;
+      } catch {
+        pose = void 0;
+      }
+      const p = pose?.transform.position;
+      if (!p) return null;
+      tips.push(new Vector3(p.x, p.y, p.z));
+    }
+    return tips[0].add(tips[1]).multiplyScalar(0.5);
+  }
   function createOwnGrips(o) {
     const slots = o.controllers.map((ray, i) => {
       const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
@@ -56739,12 +56755,13 @@ void main() {
       held2.matrixAutoUpdate = false;
       held2.visible = false;
       (grip.parent ?? o.rig).add(held2);
-      const slot = { grip, held: held2, source: null, closed: null };
+      const slot = { grip, held: held2, source: null, closed: null, pinch: null };
       if (grip !== ray) {
         grip.addEventListener("connected", ((e) => void (slot.source = e.data ?? null)));
         grip.addEventListener("disconnected", (() => {
           slot.source = null;
           slot.closed = null;
+          slot.pinch = null;
           held2.visible = false;
         }));
       }
@@ -56767,6 +56784,13 @@ void main() {
         const s = slotOf(side);
         return s && (s.grip.visible || s.held.visible) ? s.closed : null;
       },
+      pinchAt(side) {
+        const s = slotOf(side);
+        if (!s?.pinch || !s.held.visible) return null;
+        const parent = s.held.parent ?? o.rig;
+        parent.updateMatrixWorld(true);
+        return parent.localToWorld(s.pinch.clone());
+      },
       tend() {
         const frame2 = o.renderer.xr.getFrame?.() ?? null;
         const space = o.renderer.xr.getReferenceSpace?.() ?? null;
@@ -56774,6 +56798,7 @@ void main() {
           const source = s.source;
           const buttons = source?.gamepad?.buttons;
           s.closed = source?.hand ? frame2 && space ? handClosedOf(frame2, source.hand, space) : null : buttons ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 } : null;
+          s.pinch = source?.hand && frame2 && space ? pinchOf(frame2, source.hand, space) : null;
           if (!frame2 || !space || !source?.hand || !source.gripSpace) {
             s.held.visible = false;
             continue;
@@ -56792,6 +56817,15 @@ void main() {
         }
       }
     };
+  }
+
+  // packages/sdk/src/pinch-taken.ts
+  var pinchesTaken = /* @__PURE__ */ new WeakSet();
+  function takePinch(source) {
+    pinchesTaken.add(source);
+  }
+  function letPinchGo(source) {
+    pinchesTaken.delete(source);
   }
 
   // packages/sdk/src/alloy.ts
@@ -61309,6 +61343,25 @@ if (fuv.x <= 1.0) {
       return true;
     };
     const squeezedWas = { left: false, right: false };
+    const pinchBegan = { left: null, right: null };
+    for (const c of d.controllers) {
+      c.addEventListener("selectstart", ((e) => {
+        const source = e.data;
+        if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+      }));
+      c.addEventListener("selectend", ((e) => {
+        if (!e.data) return;
+        letPinchGo(e.data);
+        if (e.data.handedness === "left" || e.data.handedness === "right") {
+          if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
+        }
+      }));
+    }
+    const onHeld = (at) => {
+      if (!mineModel) return false;
+      const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
+      return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
+    };
     const tendSwap = () => {
       const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
       for (const side of ["left", "right"]) {
@@ -61316,12 +61369,18 @@ if (fuv.x <= 1.0) {
         const now = !!pad?.buttons[1]?.pressed;
         const began = now && !squeezedWas[side];
         squeezedWas[side] = now;
-        if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        const pinched = pinchBegan[side];
+        pinchBegan[side] = null;
+        if (!began && !pinched || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        if (pinched) {
+          const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new Vector3()) ?? null;
+          if (!at || !onHeld(at)) continue;
+          takePinch(pinched);
+          swapTo(side);
+          continue;
+        }
         const grip = gripOf(side);
-        if (!grip) continue;
-        const at = grip.getWorldPosition(new Vector3());
-        const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
-        if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+        if (!grip || !onHeld(grip.getWorldPosition(new Vector3()))) continue;
         swapTo(side);
       }
     };

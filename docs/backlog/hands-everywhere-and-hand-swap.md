@@ -41,7 +41,9 @@
    its own PR, after `scene-sees-room-heads` and `client-bar-in-the-worlds-colours`. **Building** (2026-12-09): the
    room word `hand:left` / `hand:right` (NSWP-06), the Docent's `hold(thing, how, side)`, `trials/hand-word.mjs`.
 5. **A tracked hand's pinch swaps too.** A pinch by the free tracked hand on the held thing takes it, within the same
-   6 cm. Today only a controller's grip does. After 4.
+   6 cm. Today only a controller's grip does. After 4. **Building** (2026-12-09): `ownGrips.pinchAt`, presence's
+   pinch take (measured from where it pinches), pinch-taken.ts so the pinch that took it is no press
+   (`input.claimed`), `trials/pinch-swap.mjs`.
 6. **A message the visitor needs to read is never covered.** At a desk, the room's joining message ("You are in the
    room…") sits bottom-left, over a thing held in the left hand; it counts as something the held thing keeps clear of.
    Folded into 4 or 5, whichever touches that code, or its own small PR. **Building** (2026-12-09, the orchestrator:
