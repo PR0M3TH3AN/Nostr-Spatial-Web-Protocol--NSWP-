@@ -224,7 +224,7 @@ it in its `world.json` as `ui`, and from its page (in the reference kit,
 | `skin.accent`, `ink`, `glass`, `warn` | `#rrggbb` | The world's colours for the console |
 | `skin.corners` | `round` (the default), `soft`, `square` | |
 | `skin.type` | `sans` (the default), `mono`, `narrow`, `serif` | Each is a system font stack. No font file is fetched |
-| `skin.icons` | `line` (the default), `solid` | The kit's two sets of icons |
+| `skin.icons` | `line` (the default), `bold` | The kit's icons as drawn, or with a heavier line |
 | `skin.bar` | `bottom` (the default), `top` | Where the bar sits at a desk and on a phone. In a headset it is on the wrist either way |
 | `skin.size` | 0.85 to 1.25 | Multiplied by the visitor's own size, never in place of it |
 | `skin.pieces` | `bar`, `console`, `panels`, `prompts`, `meters` | Any of the fields above but `bar`, for one piece only |

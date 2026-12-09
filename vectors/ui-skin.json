@@ -65,7 +65,7 @@
     },
     {
       "name": "restyled_whole",
-      "description": "A restyled HUD: colours, square corners, the mono type, solid icons, the bar on top, a little larger, one piece of its own, and the mark faint in its corner.",
+      "description": "A restyled HUD: colours, square corners, the mono type, bold icons, the bar on top, a little larger, one piece of its own, and the mark faint in its corner.",
       "ui": {
         "hud": "restyled",
         "skin": {
@@ -75,7 +75,7 @@
           "warn": "#ff7566",
           "corners": "square",
           "type": "mono",
-          "icons": "solid",
+          "icons": "bold",
           "bar": "top",
           "size": 1.1,
           "pieces": {
@@ -101,7 +101,7 @@
           "warn": "#ff7566",
           "corners": "square",
           "type": "mono",
-          "icons": "solid",
+          "icons": "bold",
           "size": 1.1,
           "bar": "top",
           "pieces": {

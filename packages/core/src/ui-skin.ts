@@ -21,7 +21,8 @@
 export type UiHud = "full" | "restyled" | "own";
 export type UiCorners = "round" | "soft" | "square";
 export type UiType = "sans" | "mono" | "narrow" | "serif";
-export type UiIcons = "line" | "solid";
+/** The kit's icons drawn as they are, or with a heavier line: one set of drawings, two weights. */
+export type UiIcons = "line" | "bold";
 export type UiBarSide = "bottom" | "top";
 /** The client's pieces a skin may style one by one. */
 export type UiPiece = "bar" | "console" | "panels" | "prompts" | "meters";
@@ -60,7 +61,7 @@ export const UI_SKIN = {
   huds: ["full", "restyled", "own"] as readonly UiHud[],
   corners: ["round", "soft", "square"] as readonly UiCorners[],
   types: ["sans", "mono", "narrow", "serif"] as readonly UiType[],
-  icons: ["line", "solid"] as readonly UiIcons[],
+  icons: ["line", "bold"] as readonly UiIcons[],
   bars: ["bottom", "top"] as readonly UiBarSide[],
   pieces: ["bar", "console", "panels", "prompts", "meters"] as readonly UiPiece[],
   markCorners: ["top-left", "top-right", "bottom-left", "bottom-right"] as readonly UiMarkCorner[],

@@ -79,7 +79,7 @@ In `world.json` (and the same from a page, `controls.setSkin`), checked by core 
 | `skin.accent`, `ink`, `glass`, `warn` | `#rrggbb` | Today's theme colours, as the world's |
 | `skin.corners` | `round` (default), `soft`, `square` | |
 | `skin.type` | `sans` (default), `mono`, `narrow`, `serif` | Each is a system font stack: no font file is fetched |
-| `skin.icons` | `line` (default), `solid` | The kit's two icon sets. A world's own icons are later, and only as the kit's shapes |
+| `skin.icons` | `line` (default), `solid` (as built: `bold`, the same icons with a heavier line, since the kit has one set of drawings) | The kit's two icon sets. A world's own icons are later, and only as the kit's shapes |
 | `skin.bar` | `bottom` (default), `top` | Where the bar sits at a desk and on a phone. In a headset the bar is on the wrist either way |
 | `skin.size` | 0.85 to 1.25 | Multiplied by the visitor's own size, never in place of it |
 | `skin.pieces` | `bar`, `console`, `panels`, `prompts`, `meters` | Any of the fields above for one piece only |

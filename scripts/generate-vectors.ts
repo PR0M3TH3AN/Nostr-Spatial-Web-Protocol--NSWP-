@@ -3426,9 +3426,9 @@ const files: Record<string, unknown> = {
     { name: "not_an_object", description: "Anything but an object is nothing said, and a fault to the check.", ui: "square", cleaned: plain, errors: 1, warnings: 0 },
     {
       name: "restyled_whole",
-      description: "A restyled HUD: colours, square corners, the mono type, solid icons, the bar on top, a little larger, one piece of its own, and the mark faint in its corner.",
-      ui: { hud: "restyled", skin: { accent: "#7CF0C8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "solid", bar: "top", size: 1.1, pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
-      cleaned: { hud: "restyled", skin: { accent: "#7cf0c8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "solid", size: 1.1, bar: "top", pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
+      description: "A restyled HUD: colours, square corners, the mono type, bold icons, the bar on top, a little larger, one piece of its own, and the mark faint in its corner.",
+      ui: { hud: "restyled", skin: { accent: "#7CF0C8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "bold", bar: "top", size: 1.1, pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
+      cleaned: { hud: "restyled", skin: { accent: "#7cf0c8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "bold", size: 1.1, bar: "top", pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
       errors: 0,
       warnings: 0,
     },
