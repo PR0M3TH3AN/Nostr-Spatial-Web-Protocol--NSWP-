@@ -13,7 +13,7 @@ const set = (does: { use: string; second: string } | null, presenting = false) =
   const said: string[] = [];
   const used: (THREE.Vector3 | undefined)[] = [];
   let seconds = 0;
-  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
   const play = { does, use: (toward?: THREE.Vector3) => void used.push(toward), second: () => void seconds++ } as unknown as Play;
   const sights: boolean[] = [];
   const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on), presenting: () => presenting });
@@ -76,7 +76,8 @@ describe("a press on the view, with something in hand that does something", () =
 
   it("offers Swap hands in the Bag tab while anything is held, saying which hand it goes into, and swaps", () => {
     const actions = new Map<string, UiAction>();
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+    const sides: string[] = [];
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: (s: string) => void sides.push(s), theme: DEFAULT_THEME } as unknown as Controls;
     let holds = false;
     let side: "left" | "right" = "right";
     const item = addItemControls(controls, { play: () => null, holdingHand: () => -1, swap: { holds: () => holds, side: () => side, swap: () => void (side = side === "right" ? "left" : "right") } });
@@ -89,7 +90,18 @@ describe("a press on the view, with something in hand that does something", () =
     void swap.act?.();
     expect(side).toBe("left");
     expect((swap.label as () => string)()).toBe("Swap hands: into your right hand");
+    // The controls are told the hand, so the lines said over the view stand clear of it (ui/hud.ts): the left only
+    // while something is held in it.
+    item.refresh();
+    expect(sides.at(-1)).toBe("left");
+    holds = false;
+    item.refresh();
+    expect(sides.at(-1)).toBe("right");
+    holds = true;
+    item.refresh();
+    expect(sides.at(-1)).toBe("left");
     item.dispose();
+    expect(sides.at(-1)).toBe("right");
     expect(actions.has("item-swap-hands")).toBe(false);
     // Not given the way to swap, it isn't offered.
     const none = set({ use: "Fire", second: "Reload" });
@@ -107,7 +119,7 @@ describe("a press on the view, with something in hand that does something", () =
     vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       let does: { use: string; second: string } | null = { use: "Fire", second: "Reload" };
       const play = { get does() { return does; }, use: () => {}, second: () => {} } as unknown as Play;
       const sights: boolean[] = [];
@@ -138,7 +150,7 @@ describe("a press on the view, with something in hand that does something", () =
     vi.stubGlobal("removeEventListener", (type: string, fn: (e: unknown) => void) => void keys.delete(fn));
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       const done: string[] = [];
       const play = { does: { use: "Fire", second: "Reload" }, use: () => void done.push("use"), second: () => void done.push("second") } as unknown as Play;
       const dom = new EventTarget();
