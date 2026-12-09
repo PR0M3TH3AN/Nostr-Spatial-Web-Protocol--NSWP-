@@ -16,7 +16,7 @@
  * (`WebmPart`): it is decoded a window at a time as it is played, never whole. Handed to a function, as before, each is
  * decoded: its opening so far, then whole.
  */
-import { madePartSoFar, nextPart, parseMadeParts, type MadePart } from "@nswp/core";
+import { madePartSoFar, nextPart, parseMadeParts, type MadePart, type MadeParts } from "@nswp/core";
 import { keep, recall } from "./music-keep.js";
 import { decodeAt, SamplesPart, WebmPart, type HeldPart, type PartTaker } from "./music-windows.js";
 
@@ -49,6 +49,30 @@ export interface ServedResult {
   failed: { singer: string; why: string }[];
   /** The singers whose opening was handed on before their whole file came (their parts pinned in pieces). */
   begunEarly: Set<string>;
+}
+
+/**
+ * A work's list of the parts its world serves made (`music/<work>/parts.json`), asked for now: for a world to ask for
+ * it beside the work's performance, and hand on as `list` (`fetchServedParts`) or `servedList` (`makeSingerParts`,
+ * `makeParts`), which then ask for no list of their own. Asked for only when they are called, the list waits for the
+ * performance to come first, and the first parts wait for the list: on a phone's link the Messiah's first parts were
+ * asked for 1.2–1.4 s after a tap, a carol's 0.07 s (the worlds session, 2026-12-09). Resolves with the list, or null
+ * where the world serves none, it doesn't read, or `signal` is aborted; never rejects.
+ */
+export function askServedList(workBase: string, o: { fetch?: typeof fetch; signal?: AbortSignal } = {}): Promise<MadeParts | null> {
+  const get = o.fetch ?? fetch;
+  const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
+  return (async () => {
+    try {
+      if (o.signal?.aborted) return null;
+      const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...(o.signal ? { signal: o.signal } : {}) });
+      if (!res.ok) return null;
+      const read = parseMadeParts(await res.json());
+      return read.ok ? read.value : null;
+    } catch {
+      return null;
+    }
+  })();
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -180,12 +204,13 @@ async function heldOf(file: Uint8Array<ArrayBuffer>, upTo: number, whole: boolea
  * when each part of the first round has handed something on (its opening, or its whole file) or failed, so other
  * fetches can wait behind a first chord: at once where there is nothing to fetch, and at the latest as this resolves.
  * `signal`: once aborted, nothing more is fetched (a fetch on its way is aborted with it) and nothing more is handed
- * on, and it resolves with what came before.
+ * on, and it resolves with what came before. `list`: the work's parts list asked for already (`askServedList`), so
+ * none is asked for here.
  */
 export async function fetchServedParts(
   workBase: string,
   onPart: PartTaker | OnPartSamples,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal } = {},
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; onOpenings?: () => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal; list?: Promise<MadeParts | null> } = {},
 ): Promise<ServedResult> {
   let opened = false;
   const openings = () => {
@@ -201,7 +226,7 @@ export async function fetchServedParts(
 async function fetchAll(
   workBase: string,
   onPart: PartTaker | OnPartSamples,
-  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal },
+  o: { distance?: (singer: string) => number; atOnce?: number; onEach?: (r: ServedResult) => void; fetch?: typeof fetch; kind?: "singer" | "instrument"; signal?: AbortSignal; list?: Promise<MadeParts | null> },
   openings: () => void,
 ): Promise<ServedResult> {
   const r: ServedResult = { listed: false, total: 0, got: new Set(), fromKept: 0, fetchedBytes: 0, keptBytes: 0, keptHere: true, failed: [], begunEarly: new Set() };
@@ -213,18 +238,12 @@ async function fetchAll(
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   };
   const base = new URL(workBase, globalThis.location?.href ?? "http://localhost/");
-  let parts: MadePart[];
-  try {
-    if (signal?.aborted) return r;
-    const res = await get(new URL("parts.json", base).href, { cache: "no-cache", ...asked });
-    if (!res.ok) return r;
-    const read = parseMadeParts(await res.json());
-    if (!read.ok) return r;
-    // Only the singers', or only the instruments', where asked: a parts.json may list both.
-    parts = o.kind ? read.value.parts.filter((p) => (p.kind ?? "singer") === o.kind) : read.value.parts;
-  } catch {
-    return r;
-  }
+  if (signal?.aborted) return r;
+  // The list asked for already (beside the work's performance), else now.
+  const list = await (o.list ?? askServedList(workBase, { fetch: get, ...asked }));
+  if (!list || signal?.aborted) return r;
+  // Only the singers', or only the instruments', where asked: a parts.json may list both.
+  const parts: MadePart[] = o.kind ? list.parts.filter((p) => (p.kind ?? "singer") === o.kind) : list.parts;
   r.listed = true;
   r.total = parts.length;
   const tell = () => o.onEach?.({ ...r, got: new Set(r.got), failed: [...r.failed], begunEarly: new Set(r.begunEarly) });
