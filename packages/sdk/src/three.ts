@@ -698,6 +698,13 @@ export { viewScale } from "./sign.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
 export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
+/**
+ * Run something when the browser says a headset session may start with no press (`sessiongranted`, as a browser that
+ * carries the session from one page to the next says it): at once if it already has. The kit listens from the moment
+ * it is loaded, since the event comes early; a page with its own way into VR (BitPortal's way home) calls this rather
+ * than listening itself, so the event is never missed for having come first.
+ */
+export { whenSessionGranted } from "./ui/headset.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
