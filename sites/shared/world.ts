@@ -431,16 +431,19 @@ type TestHooks = {
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
-  /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. */
+  /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. Local hosts only. */
   crossingCard?: {
     ask(card: CrossingCard): void;
     update(part: Partial<CrossingCard>): void;
     stop(label?: string): void;
+    leave(to: { title: string; address?: string }): Promise<void>;
     page(id: string | null): void;
     dismiss(): void;
     read(): unknown;
     whereIs(target: string): [number, number, number] | null;
-    cardPlace(): { at: [number, number, number]; size: [number, number]; away: number } | null;
+    cardPlace(): { at: [number, number, number]; size: [number, number]; away: number; scroll: number; scrollsTo: number } | null;
+    /** Where a point in the world is on a flat screen, in its pixels. */
+    onScreen(at: [number, number, number]): [number, number];
     answers(): { answer: unknown; after: number }[];
   };
   /** What the hand in a slot points at: a button of the console, something on a panel, a door, or nothing. */
@@ -1145,7 +1148,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
   const crossing = createCrossing({ scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
-  {
+  // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
+  // a card.
+  if (isLocalHost(location.hostname)) {
     // Each answer with how long after the card last came up or changed: what the guard is about, whatever the trial's
     // own round trips took.
     let answers: { answer: unknown; after: number }[] = [];
@@ -1165,10 +1170,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         void crossing.stop(label).then(() => heard("stopped"));
       },
       page: (id: string | null) => crossing.page(id),
+      // The room shut round them for a door, as a client does before Stop alone: its sign says where it leads.
+      leave: (to: { title: string; address?: string }) => crossing.leave(to),
       dismiss: () => crossing.dismiss(),
       read: () => crossing.read(),
       whereIs: (target: string) => crossing.whereIs(target),
       cardPlace: () => crossing.cardPlace(),
+      onScreen: (at: [number, number, number]): [number, number] => {
+        const v = new THREE.Vector3(...at).project(camera);
+        return [Math.round(((v.x + 1) / 2) * innerWidth), Math.round(((1 - v.y) / 2) * innerHeight)];
+      },
       answers: () => {
         const got = answers;
         answers = [];
@@ -1523,6 +1534,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (spot) stepTo(spot);
   });
   renderer.domElement.addEventListener("pointerleave", () => pointer.set(2, 2));
+  // A wheel turned over a client's Airlock card on a flat screen scrolls it, where it is longer than it can show.
+  renderer.domElement.addEventListener(
+    "wheel",
+    (e) => {
+      if (renderer.xr.isPresenting) return;
+      const at = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      raycaster.setFromCamera(at, camera);
+      if (!crossing.pick(raycaster)) return;
+      const px = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      if (crossing.scrollBy(px)) e.preventDefault();
+    },
+    { passive: false },
+  );
   addEventListener("pointermove", (e) => {
     if (dragging && !renderer.xr.isPresenting) {
       dragLook.drag(e.clientX - lastX, e.clientY - lastY);
@@ -1560,8 +1584,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
       ),
     );
+    // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
+    c.addEventListener("selectstart", () => {
+      aimDoorFrom(c);
+      crossing.dragStart(i, raycaster);
+    });
+    c.addEventListener("selectend", () => void crossing.dragEnd(i));
     c.addEventListener("select", () => {
       if (input?.claimed(i)) return; // that pinch picked something up; it wasn't a press
+      // A drag on the card ends as it is let go: that release is no press.
+      if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
       // A client's Airlock card in the chamber is in front of everything: a press on it is its, and nothing else's.
@@ -2460,9 +2492,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
       let cardAimed = null as string | null;
-      for (const c of controllers) {
+      for (const [hand, c] of controllers.entries()) {
         if (!c.visible) continue;
         aimFrom(c);
+        crossing.dragMove(hand, raycaster);
         const onCard = crossing.pick(raycaster);
         if (onCard) {
           cardAimed = onCard;

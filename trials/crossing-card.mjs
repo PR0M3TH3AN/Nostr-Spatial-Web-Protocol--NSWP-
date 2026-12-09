@@ -22,7 +22,8 @@ setTimeout(() => {
 }, 5 * 60_000).unref();
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const WORLD = "https://grove.test";
+// A local host: the page gives the card's hook (`crossingCard`) only there, as it gives a trial's clients.
+const WORLD = "https://grove.localhost";
 const REAL = "https://grove.bitblocks.network";
 const DIST = join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
@@ -112,7 +113,11 @@ try {
   const aimAt = async (target) => {
     const at = await card("whereIs", target);
     if (!at) return false;
-    const from = [at[0] + 0.12, at[1] - 0.18, at[2] + 0.55];
+    await aimAtPoint(at, [at[0] + 0.12, at[1] - 0.18, at[2] + 0.55]);
+    return true;
+  };
+  /** Point the right controller, held at `from`, at a point in the world. */
+  const aimAtPoint = async (at, from) => {
     // Toward it in the room's frame, from the room's floor (iwer's space is the rig's).
     const d = [at[0] - from[0], at[1] - from[1], at[2] - from[2]];
     const n = Math.hypot(...d);
@@ -125,7 +130,6 @@ try {
     const q = [c[0] / qn, c[1] / qn, c[2] / qn, w / qn];
     await ev(([p, q]) => { const x = window.__xr.controllers.right; x.position.set(p[0], p[1], p[2]); x.quaternion.set(q[0], q[1], q[2], q[3]); }, [[from[0] - floor[0], from[1] - floor[1], from[2] - floor[2]], q]);
     await page.waitForTimeout(250);
-    return true;
   };
   const pressOn = async (target) => {
     if (!(await aimAt(target))) return false;
@@ -205,10 +209,13 @@ try {
   const open = await until(async () => (["opening", "none"].includes(await ev(() => window.__nswpTest.crossing())) ? true : null), 8000);
   check("dismissed, the card goes and the room opens", (await read()) === null && !!open, { read: await read(), state: await ev(() => window.__nswpTest.crossing()) });
 
-  // ---- Straight through: Stop alone, under the guard.
+  // ---- Straight through: the room shuts for the door (its sign saying where, the address whole on further lines), then
+  // Stop alone, under the guard. The card has no address then: read() gives the sign's.
+  await card("leave", { title: door.title, address: door.address });
   await card("stop");
   const st = await until(async () => { const r = await read(); return r?.stop ? r : null; }, 3000);
   check("Stop alone while a known world goes straight through", st?.stop === "Stop", st);
+  check("during Stop, read() gives the sign's address, whole", st?.sign?.address === door.address && st?.sign?.title === `To ${door.title}`, st?.sign);
   await shot("4-stop");
   await aimAt("stop");
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
@@ -245,6 +252,50 @@ try {
   check("the countdown counts down on the card: 4, 3, 2, 1", counted.some((c) => c.countdown !== null) && counted.filter((c) => c.countdown !== null).every((c) => c.countdown === Math.max(1, Math.ceil((4000 - c.after) / 1000)) || Math.abs(4000 - c.after) % 1000 < 120), counted.filter((c, i) => i % 10 === 0));
   check("and is drawn there, with Cancel, while it counts", counted.some((c) => c.countdown !== null && c.drawn), { drawnLooks: counted.filter((c) => c.drawn).length, looks: counted.length });
   check("at 0 it answers timeout, no sooner, the card stays up and the page doesn't move", a4?.[0]?.answer?.button === "timeout" && a4[0].after >= 3950 && !!(await read()) && (await ev(() => location.href)) === href, { a4, href: await ev(() => location.href) });
+  // ---- A long card scrolls by a ray's drag: the trigger held on the microphone switch, the ray moved up the card, and
+  // let go. What scrolls follows the ray, and the release is no press (the switch stays off).
+  const long = { ...door, countdown: undefined, lines: [door.lines[0]], pages: Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, label: `More about this place, part ${i + 1}`, lines: [{ text: "..." }] })) };
+  await card("ask", long);
+  await until(async () => ((await card("cardPlace"))?.scrollsTo > 0 ? true : null), 5000);
+  await page.waitForTimeout(1000);
+  const before = await card("cardPlace");
+  const mic = await card("whereIs", "switch:mic");
+  const hand = mic && [mic[0] + 0.12, mic[1] - 0.18, mic[2] + 0.55];
+  if (mic) {
+    await aimAtPoint(mic, hand);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await page.waitForTimeout(300);
+    // Up the card in small steps, a frame or more each, as a hand moves.
+    for (let k = 1; k <= 6; k++) {
+      await aimAtPoint([mic[0], mic[1] + 0.02 * k, mic[2]], hand);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(300);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await page.waitForTimeout(500);
+  }
+  const dragged = await card("cardPlace");
+  const micNow = await card("whereIs", "switch:mic");
+  check("a long card scrolls by a ray's drag, what scrolls following the ray", !!before && before.scroll === 0 && dragged?.scroll > 40 && !!micNow && micNow[1] > mic[1] + 0.03, { before, dragged, mic, micNow });
+  check("and the release after a drag is no press: the switch stays off", (await read())?.switches[0]?.on === false && (await answers()).length === 0, (await read())?.switches);
+  await shot("6-scrolled");
+  await card("dismiss");
+
+  // ---- On a flat screen, a wheel turned over the card scrolls it (a page of its own, no headset session).
+  const flat = await ctx.newPage();
+  flat.on("pageerror", (e) => errors.push(`flat: ${String(e).slice(0, 200)}`));
+  await flat.goto(`${WORLD}/`, { timeout: 60000 });
+  const fev = (fn, arg) => flat.evaluate(fn, arg);
+  await until(() => fev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 60000);
+  await fev((d) => window.__nswpTest.crossingCard.ask(d), long);
+  const flatUp = await until(async () => { const p = await fev(() => window.__nswpTest.crossingCard.cardPlace()); return p?.scrollsTo > 0 ? p : null; }, 8000);
+  // Where the card's middle is on the screen, and the wheel turned there by a real mouse.
+  const middle = flatUp && (await fev((at) => window.__nswpTest.crossingCard.onScreen(at), flatUp.at));
+  await flat.mouse.move(middle ? middle[0] : 550, middle ? middle[1] : 330);
+  await flat.mouse.wheel(0, 240);
+  const wheeled = await until(async () => { const p = await fev(() => window.__nswpTest.crossingCard.cardPlace()); return p?.scroll > 0 ? p : null; }, 3000);
+  check("on a flat screen, a wheel over the card scrolls it", !!wheeled && wheeled.scroll >= 100, { flatUp, middle, wheeled: wheeled ?? (await fev(() => window.__nswpTest.crossingCard.cardPlace())) });
+  await flat.close();
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
