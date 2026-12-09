@@ -26,6 +26,7 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 - [ ] **Analysers are read for each peer every frame: what is left.** A plain loop now, stopping at the first voice heard (2026-12-09): 20 voices 0.47 to 0.09 ms a frame on a phone, 50 voices 1.33 to 0.25 ms. The meters' own reads are left (0.03 ms a frame for 20 on a phone); nothing more planned.
 - [ ] **Each Docent has its own MeshPhysicalMaterial.** Read, not yet measured; one shared material per look would do.
 - [ ] **Each door has its own materials.** Read, not yet measured.
+- [ ] **A door's water window close up.** In the made-up headset (software drawing, so only relative), frames were about 40% slower within a metre of a door than further off, in the Starter Home and the Grove (`trials/walk-into-door.mjs`, 2026-12-09): the window's water shader filling more of the view. The owner's Quest showed its loading ring there, though that was mostly BitBrowser's work inside the frame (docs/backlog/door-didnt-open.md). Measure on the Quest (GPU frame time at 3 m, 1 m and in the arch), then try the water's ripple loop or its resolution close up.
 
 ## The harness
 

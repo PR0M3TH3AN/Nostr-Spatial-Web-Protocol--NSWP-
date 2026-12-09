@@ -130,7 +130,7 @@ exitButton.onclick = () => portal.go({ url: "https://gallery.bitblocks.network/"
 
 ## The agreement every world keeps
 
-- **Never navigate a visitor away yourself.** `location.href = ...` to another site skips the page that shows where they are going. Use `portal.go()`.
+- **Never navigate a visitor away yourself.** `location.href = ...` to another site skips the page that shows where they are going. Use `portal.go()`. Pass it `stayed` and let them go on when it's called: the door didn't open (a browser that takes doors itself said no, or never answered), so stop waiting, put them a step back out of your doorway (`stepOutOfDoor` from `nswp-sdk/three`) and say so (`DOOR_STAYED.words`). A door that stays dead for the rest of a visit is the worse failure.
 - **Never ask for a password, a key or a sign-in.** A world never shows a sign-in and never holds a key.
 - **In one deliberate action each,** a visitor can always: go home, when they arrived with somewhere to return to (`portal.home()`); see the address of the world they are in; leave VR, if there is a VR mode; and know whether others can see or hear them, and stop it, if there are shared rooms.
 - **Serve the latest.** The host sends the page and its scripts with `Cache-Control: no-cache`. `check` says which is being sent. Never clear a visitor's storage to make an update take.
