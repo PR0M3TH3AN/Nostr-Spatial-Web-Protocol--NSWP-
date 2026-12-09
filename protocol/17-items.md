@@ -937,9 +937,15 @@ descriptions saying all of it are written, for their publisher to sign
 again. `nswp make-item` and `nswp sign-item` say of a thing that can be
 held what of it is a guess, and sign it anyway.
 
-**Which hand holds it is not said.** Others draw what a visitor holds in
-their right hand; a left-handed visitor's own is mirrored across its
-middle. A visitor's own thing in their headset is where their hand is.
+**Which hand holds it.** A visitor says it to the room (`hand:left` or
+`hand:right`, [NSWP-06](06-rooms.md)), and the right is what nothing said
+means. Others draw what they hold in that hand: in the left, by the main
+grip mirrored across the thing's middle (x → −x, in its place, the way
+its palm faces and the way its fingers run), with the right hand on a
+second grip, mirrored too. A visitor's own thing in their headset is where
+their hand is, and at a desk the whole of it is drawn the other way across
+the view. (Kit 0.141.0 on; before it, others drew it in the right
+whatever hand held it.)
 
 ## Worn things
 

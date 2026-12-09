@@ -255,7 +255,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
-| Squeezes the free hand's grip on the item the other hand holds | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing; a grip pressed farther off takes nothing of it. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`) |
+| Squeezes the free hand's grip on the item the other hand holds | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing; a grip pressed farther off takes nothing of it. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
@@ -815,6 +815,22 @@ then slides sideways, with an arrow at each end that has more, as the
 menu's tab row does. The arrows stand beside the keys, never over one.
 What is in hand (Fire, Reload) leads the bar, and taking something up
 brings the bar back to its start.
+
+### Where the room's others are, for your scene
+
+`presence.roomHeads()` says where each of the room's other members is now,
+for your world's own things: NPCs and bodies keeping room from live
+players. Each is `{ id, at }`: `at` their head in the world's space
+(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
+the same while the page is open, even if they leave and come back. Never
+their key or their name: a scene is told where people are, not who. Only
+those drawn here (one arriving unseen isn't), and never the visitor
+themselves. Read it each frame; it is read only. The template's scenes get
+it as `ctx.presence.heads()`.
+
+```js
+for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+```
 
 ### People's names and pictures
 
@@ -1613,6 +1629,20 @@ Three sources, weakest first:
 
 The visitor wins, because the controls are theirs to read. Someone whose
 device asks for less motion gets less without choosing it.
+
+**Inside a client that draws the menu, the client's bar is in your colours.**
+Your world doesn't write anything for it. `createControls` tells the page
+above it the four colours you asked for (`{ nswp: "look" }`, NSWP-02's "A
+client that keeps the screen"): the accent, the ink, the glass and the
+warning colour, and never the visitor's choice. It says them again when
+`setTheme` changes them (not kept). `controls.worldColours` reads them. The
+client's end is `portBelow`: it draws its own bar, menu and panels in them
+while your world is in its frame. It keeps them readable with
+`coloursFromLook` (from `nswp-sdk/ui`: ink at least 4.5 to 1 on the glass,
+accent and warning at least 3 to 1), fades over `LOOK_FADE_MS`, and goes
+back to its own colours when a page says none within `LOOK_WAIT_MS`. The
+visitor's own choice in the client still wins. A client that doesn't want
+it passes `worldColours: false`.
 
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.

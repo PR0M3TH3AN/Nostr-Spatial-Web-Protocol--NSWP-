@@ -186,3 +186,42 @@ describe("asking the client for the microphone", () => {
     expect(frame.micLentHere()).toBeNull();
   });
 });
+
+describe("a world in its client's frame, and its colours", () => {
+  const look = { accent: "#FF8FB1", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+  it("says its four colours after its here, once until they change, and nothing that isn't six-digit hex", () => {
+    frame.sayWorldLook(look);
+    frame.sayWorldLook({ ...look, accent: "#ff8fb1" });
+    expect(sent("look")).toEqual([{ nswp: "look", accent: "#ff8fb1", ink: "#eef5fb", glass: "#0a1018", warn: "#ff7566" }]);
+    for (const bad of ["#fff", "red", "#ff8fb1ff", "", "url(x)"]) frame.sayWorldLook({ ...look, accent: bad });
+    expect(sent("look")).toHaveLength(1);
+    frame.sayWorldLook({ ...look, accent: "#62d9ff" });
+    expect(sent("look").map((w) => w.accent)).toEqual(["#ff8fb1", "#62d9ff"]);
+    // Only the four: nothing else of what was handed in is said.
+    frame.sayWorldLook({ ...look, accent: "#4fd08b", font: "Comic Sans", words: "hi" } as typeof look);
+    expect(Object.keys(sent("look")[2]!).sort()).toEqual(["accent", "glass", "ink", "nswp", "warn"]);
+  });
+
+  it("holds colours said before its here until the here has gone, so a client takes them as this page's", async () => {
+    vi.resetModules();
+    CLIENT.postMessage.mockClear();
+    let hello: (() => void) | null = null;
+    vi.stubGlobal("queueMicrotask", (fn: () => void) => void (hello = fn));
+    const early = await import("../src/client-frame.js");
+    early.sayWorldLook(look);
+    expect(CLIENT.postMessage).not.toHaveBeenCalled();
+    hello!();
+    expect(CLIENT.postMessage.mock.calls.map((c) => (c[0] as { nswp: string }).nswp)).toEqual(["here", "look"]);
+  });
+
+  it("says nothing where it isn't in a frame", async () => {
+    vi.resetModules();
+    CLIENT.postMessage.mockClear();
+    const alone = {} as Window;
+    (alone as { parent: unknown }).parent = alone;
+    vi.stubGlobal("window", alone);
+    const top = await import("../src/client-frame.js");
+    top.sayWorldLook(look);
+    expect(CLIENT.postMessage).not.toHaveBeenCalled();
+  });
+});

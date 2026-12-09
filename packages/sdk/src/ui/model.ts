@@ -20,6 +20,7 @@ import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import type { IconName } from "./icons.js";
+import { sayWorldLook } from "../client-frame.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
 
 /**
@@ -322,6 +323,11 @@ export interface ControlsCover {
 
 export interface Controls {
   readonly theme: UiTheme;
+  /**
+   * The world's own ask of colours, without the visitor's choice: what `theme` would be for someone who chose none.
+   * Said to a client above this page (`{ nswp: "look" }`, client-frame.ts) so its bar is drawn in them.
+   */
+  readonly worldColours: Pick<UiTheme, "accent" | "ink" | "glass" | "warn">;
   add(...actions: UiAction[]): void;
   remove(id: string): void;
   /** Whether there is a control with this id, showing or not. */
@@ -686,6 +692,14 @@ export function createControls(opts: ControlsOptions): Controls {
     },
   );
   let theme = resolveTheme(opts.theme, visitor);
+  /** What the world asked of the look since (`setTheme` not kept): the world's, not the visitor's. */
+  let worldPatch: Partial<UiTheme> = {};
+  const worldColours = (): Pick<UiTheme, "accent" | "ink" | "glass" | "warn"> => {
+    const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+    return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+  };
+  // A client above this page draws its bar in them (protocol/02-doors.md, "A client that keeps the screen").
+  sayWorldLook(worldColours());
   let target = "";
   let detail: string[] = [];
   let loading: UiLoading | null = null;
@@ -728,6 +742,9 @@ export function createControls(opts: ControlsOptions): Controls {
   const controls: Controls = {
     get theme() {
       return theme;
+    },
+    get worldColours() {
+      return worldColours();
     },
     add(...more) {
       for (const a of more) {
@@ -815,7 +832,10 @@ export function createControls(opts: ControlsOptions): Controls {
         visitor = { ...visitor, ...patch };
         saveVisitorTheme(visitor);
       }
+      // As the look itself is worked out below: a kept change leaves only the world's first ask under the visitor's.
+      worldPatch = keep ? {} : patch;
       theme = resolveTheme({ ...opts.theme, ...(keep ? {} : patch) }, visitor);
+      sayWorldLook(worldColours());
       changed();
     },
     get pins() {
