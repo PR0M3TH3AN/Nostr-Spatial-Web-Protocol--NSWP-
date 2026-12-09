@@ -14311,7 +14311,7 @@ postMessage({ t: "started" });
     // Their settings as they are now, so the next place needn't be set up again.
     settings: currentSettings()
   });
-  var GO_UNANSWERED_S = 10;
+  var GO_UNANSWERED_S = 30;
   var listenForStaying = (answer, stayed, session2) => {
     let over = false;
     let timer;
