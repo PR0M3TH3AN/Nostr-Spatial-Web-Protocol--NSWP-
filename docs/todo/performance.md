@@ -23,7 +23,7 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 - [ ] **`floorIsClear` raycasts the whole scene.** It is in world.ts, about line 1199. Read, not yet measured; likely 0.1–1 ms a frame.
 - [ ] **Door-hall sorting runs every frame.** Read, not yet measured.
 - [ ] **The menu redraws every 400 ms with `JSON.stringify`.** Read, not yet measured.
-- [ ] **Analysers are read for each peer every frame.** Read, not yet measured.
+- [ ] **Analysers are read for each peer every frame: what is left.** A plain loop now, stopping at the first voice heard (2026-12-09): 20 voices 0.47 to 0.09 ms a frame on a phone, 50 voices 1.33 to 0.25 ms. The meters' own reads are left (0.03 ms a frame for 20 on a phone); nothing more planned.
 - [ ] **Each Docent has its own MeshPhysicalMaterial.** Read, not yet measured; one shared material per look would do.
 - [ ] **Each door has its own materials.** Read, not yet measured.
 
