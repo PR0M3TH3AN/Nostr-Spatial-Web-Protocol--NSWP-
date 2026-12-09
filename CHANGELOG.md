@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp music check` refuses a served work the first work's cast has no place for** (`@nswp/core` `castOf`, `castMisfits`, new `cast.ts`; `Choir.perform` calls the same rule; the orchestrator's ask, 2026-12-09). A choir built with only the first work's cast, as a world that fetches the first work alone before it is ready builds it, has no place for a later work's part it wasn't built with, a singer more in a part, or another instrument in a player's place: `perform` refuses that work, and it dropped out of the jukebox unseen. Now the check holds each work named in world.json's `"music"` to the first one's cast, says "fits the cast of …" where it does, and where it doesn't refuses it by its part's name and the way out: serve the largest cast first, or build with every work's cast (`o.waiting`) and say so in world.json, `"musicCast": "every"`, which isn't held to it. `perform`'s refusals read as before. Docs: `docs/controls-kit.md`, the kit plugin's write-a-scene skill, the CLI's help.
+
 ## 0.144.0
 
 - **The kit's plugin, cut for kit 0.144.0** (`plugins/bitportal-kit/`, version 0.144.0): changed since kit 0.143.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
