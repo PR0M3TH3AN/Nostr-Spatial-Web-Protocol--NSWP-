@@ -2334,10 +2334,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
   let facedBy: number | null = null;
   hooks.faced = () => facedBy;
-  // Where the visitor's head looks in the world, as drawn: in a headset, the XR camera's (a yaw in degrees, 0 along -Z).
+  // Where the visitor's head looks in the world, as drawn (a yaw in degrees, 0 along -Z). In a headset three.js gives
+  // the scene's camera, under the rig, the head's pose each frame, so this camera says it with the rig's turn in it.
   hooks.headLook = () => {
-    const eye = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-    const ahead = eye.getWorldDirection(new THREE.Vector3());
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
     return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10 };
   };
   state.vrSupported = await addViewControls(controls, {

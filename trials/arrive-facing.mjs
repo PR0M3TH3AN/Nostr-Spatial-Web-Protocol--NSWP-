@@ -5,7 +5,8 @@
 // moving. A session started by a press is not turned. Pictures in SHOTS/arrive-facing/ (never committed).
 //
 // Sealed: no host resolves, every request answered here, no relay answered. Real: the Grove as built, the kit.
-// Made up: the headset (iwer), and the browser's grant.
+// Made up: the headset (iwer, whose local-floor space is its own world's, not turned to the head at a session's
+// start, so a head turned before the session is turned in its pose too), and the browser's grant.
 //
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/arrive-facing.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -39,7 +40,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 /** The Grove in a made-up headset whose head is turned `head` degrees (to the left) before anything starts. */
 const open = async (head) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__xr.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, ${(head * Math.PI) / 180}); window.__nswpTrial = { gate: true };`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__xr.quaternion.set(0, ${Math.sin((head * Math.PI) / 360)}, 0, ${Math.cos((head * Math.PI) / 360)}); window.__nswpTrial = { gate: true };`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -110,6 +111,8 @@ try {
     check("pressed: the session starts", await presenting(), await ev(() => window.__nswpTest.state.xr));
     await page.waitForTimeout(1200);
     const after = await headNow(ev);
+    // For contrast: the head turned 90° and left so, as a carried session was before.
+    await page.screenshot({ path: join(shots, "pressed-head-90-not-turned.png") });
     check("pressed: not turned", after.faced === null && Math.abs(angle(after.heading - before.heading)) < 0.5, { before, after });
     check("pressed: nothing thrown", errors.length === 0, errors);
     await ctx.close();
