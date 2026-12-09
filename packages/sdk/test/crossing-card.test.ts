@@ -205,6 +205,22 @@ describe("the card's layout", () => {
     expect(cardAt(L, mic.x + 5, mic.y - (L.content - L.view.h) + 5, L.content - L.view.h)).toBe("switch:mic");
   });
 
+  it("reads the open page's own lines for a trial, and none while the card itself is up", () => {
+    const m = createCardModel();
+    void m.ask(door(), 0);
+    expect(m.read(0)?.pageLines).toEqual([]);
+    m.openPage("more");
+    const r = m.read(0)!;
+    expect([r.page, r.pageLines]).toEqual(["more", [{ text: "A gallery of pictures." }]]);
+    // The card's own lines are still the card's.
+    expect(r.lines.map((l) => l.text)).toEqual(["You haven't been here before.", "Its publisher changed."]);
+    m.openPage(null);
+    expect(m.read(0)?.pageLines).toEqual([]);
+    const s = createCardModel();
+    void s.stop("Stop", 0);
+    expect(s.read(0)?.pageLines).toEqual([]);
+  });
+
   it("lays out a page with Back and no buttons, and Stop alone", () => {
     const m = createCardModel();
     void m.ask(door(), 0);
