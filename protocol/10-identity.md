@@ -903,6 +903,12 @@ them anything. Where they did:
   `state`, under the `confirmed` request's `id`. Nothing is sent before the
   press. A question up stays while `state` still says `allowInVr`, whether or
   not `vr` names any part.
+  **A signer gives `allowInVr` only to a world whose code it trusts** (for
+  BitLogin, the bitblocks family's own worlds). The world's page draws the
+  question and sends the press, so a stranger's page could send `confirmed`
+  with a yes nobody pressed, and the signer couldn't tell. A stranger's world
+  gets no `allowInVr` and keeps the signer's own window, out of VR for a
+  moment, the same rule as the microphone in strangers' worlds.
 - **The visitor's press** is `confirmed`, a request of its own: `confirm`,
   `yes`, for a pick the one `file` pressed, and for an Allow `answer`
   (`"allow"` or `"no"`, the same as `yes`) and the `account` chosen, by its

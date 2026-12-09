@@ -18,6 +18,11 @@
 
 Nothing is sent before the visitor's press.
 
+**Only for worlds whose code is ours** (the orchestrator, 2026-12-09, told to BitLogin): BitLogin says `allowInVr`
+only to the bitblocks family's own worlds. The page draws the card and sends the press, so a stranger's page could
+forge the answer. A stranger's world gets no `allowInVr` and keeps the window through `outOfVr`, the same rule as the
+microphone in strangers' worlds. The kit's side is the same either way.
+
 ## The kit's half, and BitLogin's half
 
 The kit's: reading `allowInVr`, sending the ask from the press, drawing the card, the fallback, and the trial. Every
