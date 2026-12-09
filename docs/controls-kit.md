@@ -255,6 +255,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
+| Squeezes the free hand's grip on the item the other hand holds | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing; a grip pressed farther off takes nothing of it. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`) |
 | Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
@@ -283,6 +284,16 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
+- **A world's own held things in the same hand.** A thing that isn't a Bag
+  item (a world's own blaster) goes in the kit's held hand by its grip with
+  one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
+  points)`, where `palm` is `heldModelOn(grip)?.palm` (or `palmOnGrip(side)`
+  on a controller's grip with no held hand), `how` is `howHeld(item)` or your
+  own, and `points` the way the holding hand points. It turns the main hand's
+  grip over for the left, aims a thing carried `aimed` along `points`, hangs
+  anything else upright, and gives the grip used, for the hand to close round
+  (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
+  and `palmOnGrip` are there too.
 - **What is drawn never blocks pointing.** The visitor's own controller and
   fingers are skipped by rays, so they can't be "in the way" of a step.
 - **Held things are local.** What a visitor picks up moves on their screen

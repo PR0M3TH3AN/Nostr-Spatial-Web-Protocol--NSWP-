@@ -74,6 +74,28 @@ describe("a press on the view, with something in hand that does something", () =
     expect(none.said).toEqual([]);
   });
 
+  it("offers Swap hands in the Bag tab while anything is held, saying which hand it goes into, and swaps", () => {
+    const actions = new Map<string, UiAction>();
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+    let holds = false;
+    let side: "left" | "right" = "right";
+    const item = addItemControls(controls, { play: () => null, holdingHand: () => -1, swap: { holds: () => holds, side: () => side, swap: () => void (side = side === "right" ? "left" : "right") } });
+    const swap = actions.get("item-swap-hands")!;
+    expect(swap).toMatchObject({ section: "bag", short: "Swap hands" });
+    expect(swap.hidden?.()).toBe(true);
+    holds = true;
+    expect(swap.hidden?.()).toBe(false);
+    expect((swap.label as () => string)()).toBe("Swap hands: into your left hand");
+    void swap.act?.();
+    expect(side).toBe("left");
+    expect((swap.label as () => string)()).toBe("Swap hands: into your right hand");
+    item.dispose();
+    expect(actions.has("item-swap-hands")).toBe(false);
+    // Not given the way to swap, it isn't offered.
+    const none = set({ use: "Fire", second: "Reload" });
+    expect(none.actions.has("item-swap-hands")).toBe(false);
+  });
+
   it("says nothing of clicking in a headset, where there is nothing to click: the tag over the hand says its buttons", () => {
     const s = set({ use: "Fire", second: "Reload" }, true);
     expect(s.actions.get("item-second")).toMatchObject({ label: "Reload", hotbar: true, lead: true });
