@@ -4,8 +4,9 @@
   player. It should be able to search and play any music or albums on https://legacy.wavlake.com/"
 - **Who:** the NSWP builder (the kit's music tab, in every world and the template), after VR chat paste and links.
   BitPortal for carrying what is playing through doors, as in [own-music-everywhere](own-music-everywhere.md).
-- **State:** kit in review (2026-12-09): the Wavlake tab in our worlds; the template takes it in its own PR after the
-  release that carries it. Earlier: briefed (2026-12-09).
+- **State:** kit in review (2026-12-09): the Wavlake tab in our worlds, and as an export for a client's menu
+  (`nswp-sdk/menu`); BitPortal takes the export into its shell after the kit release, and the template takes it in its
+  own PR. Earlier: building, briefed (2026-12-09).
 
 ## What it is
 
@@ -30,6 +31,22 @@ visitor's own songs.
   new hosts in every world, on the owner's own ask.
 - Paying artists: Wavlake is built on Lightning. Whether a visitor can boost or zap a track from the tab is a later
   step, and money stays the owner's word; note what it would take, build none of it now.
+
+## Found and decided (2026-12-09)
+
+- Wavlake's catalog is now signed Nostr events on its own relay, wss://relay.wavlake.com (legacy.wavlake.com says
+  "Coming soon"): about 743 releases and 1,704 tracks so far, migrated from the old site. The kit reads them all and
+  searches artist, album and song in the page.
+- Free tracks (about 37%) play whole. Paywalled tracks (1 cent a play from a Wavlake account) play their 40-second
+  preview, marked, with the song's Wavlake page to copy. Nothing pays.
+- One new host: https://stream.wavlake.com in media-src, on world pages and BitPortal's shell only. The owner, word
+  for word: "Yes, allow them" (2026-12-09). The relay is under the `wss:` worlds already allow; no picture host yet.
+- Wavlake publishes no terms for other players; asking them in writing is the owner's, if he wants it.
+
+## Later
+
+- Album pictures (storage.googleapis.com/wavlake-images/, path-limited).
+- Paying for whole songs, zaps and boosts (the feeds' 90/10 artist/Wavlake split), from the visitor's own wallet.
 
 ## Done looks like
 

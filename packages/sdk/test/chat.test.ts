@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CHAT_LIMITS } from "@nswp/core";
-import { createUiChat, onChatChange, resetChat, setShowsChat, showsChat, wrapWords } from "../src/ui/chat.js";
+import { chatParts, createUiChat, onChatChange, resetChat, setShowsChat, showsChat, wrapWords } from "../src/ui/chat.js";
 import { createControls, STANDARD_ORDER } from "../src/ui/model.js";
 import { arriveWith, currentSettings, resetSettings } from "../src/settings.js";
 
@@ -167,5 +167,45 @@ describe("fitting words into rows", () => {
 
   it("is nothing for nothing", () => {
     expect(wrapWords("", measure, 10, 3)).toEqual([]);
+  });
+});
+
+describe("links in what people write (docs/backlog/vr-chat-paste-and-links.md)", () => {
+  it("finds an https address, whole, and leaves the words round it as they are", () => {
+    expect(chatParts("come to https://grove.bitblocks.network/ now")).toEqual([
+      { text: "come to " },
+      { text: "https://grove.bitblocks.network/", link: "https://grove.bitblocks.network/" },
+      { text: " now" },
+    ]);
+    expect(chatParts("https://a.example/x?y=1#z")).toEqual([{ text: "https://a.example/x?y=1#z", link: "https://a.example/x?y=1#z" }]);
+  });
+
+  it("leaves the sentence's stop, comma or bracket off the address", () => {
+    expect(chatParts("see https://a.example/.").map((p) => p.link).filter(Boolean)).toEqual(["https://a.example/"]);
+    expect(chatParts("(https://a.example/page), then").map((p) => p.link).filter(Boolean)).toEqual(["https://a.example/page"]);
+    // A bracket that is the address's own stays.
+    expect(chatParts("https://en.example/wiki/Thing_(film)!").map((p) => p.link).filter(Boolean)).toEqual(["https://en.example/wiki/Thing_(film)"]);
+  });
+
+  it("makes no link of anything a door couldn't lead to", () => {
+    for (const odd of ["http://a.example/", "javascript:alert(1)", "https://user:pw@a.example/", "ftp://a.example/", "https://"]) {
+      expect(chatParts(`go ${odd}`).some((p) => p.link), odd).toBe(false);
+    }
+    expect(chatParts("nothing here")).toEqual([{ text: "nothing here" }]);
+    expect(chatParts("")).toEqual([]);
+  });
+
+  it("takes a pressed link to the page's way through the Airlock, and nowhere until there is one", () => {
+    const chat = createUiChat(() => {});
+    const went: string[] = [];
+    expect(chat.view().follows).toBe(false);
+    chat.follow("https://grove.bitblocks.network/");
+    chat.onFollow((url) => went.push(url));
+    expect(chat.view().follows).toBe(true);
+    chat.follow("https://grove.bitblocks.network/");
+    chat.follow("javascript:alert(1)");
+    expect(went).toEqual(["https://grove.bitblocks.network/"]);
+    chat.onFollow(null);
+    expect(chat.view().follows).toBe(false);
   });
 });
