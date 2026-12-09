@@ -14,6 +14,7 @@ import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -339,6 +340,11 @@ export interface Presence {
    * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
    * nothing held.
    */
+  /**
+   * The tag over the holding hand in a headset (held-tag.ts): which control does what ("Trigger Fire", "B Reload"),
+   * the hand, and how far it has come in (0 away, 1 shown). For tests.
+   */
+  readonly heldTag: { lines: [string, string][]; side: "left" | "right" | null; k: number };
   readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; inGrip: number[] | null; roll: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null } | null;
   /**
    * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
@@ -793,6 +799,9 @@ export function createPresence(d: PresenceOptions): Presence {
   // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
   // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
   // (`d.controllers`) are where a hand points: aiming, and the visitor's own held thing, which they aim.
+  // Which button does what, over the hand that holds a thing that does something, in a headset (held-tag.ts).
+  const heldTag = createHeldTag();
+  d.scene.add(heldTag.group);
   const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
@@ -1009,6 +1018,15 @@ export function createPresence(d: PresenceOptions): Presence {
     const points = new THREE.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE.Quaternion()));
     heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
     return true;
+  };
+  /** The tag over the holding hand: shown while something that does something is held in a headset (held-tag.ts). */
+  const tendHeldTag = (dt: number): void => {
+    const i = mine ? hand() : -1;
+    const source = i >= 0 ? [...(d.renderer.xr.getSession()?.inputSources ?? [])][i] : undefined;
+    const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
+    // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
+    const upper = source?.gamepad?.buttons[5];
+    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
   };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
@@ -2226,6 +2244,9 @@ export function createPresence(d: PresenceOptions): Presence {
     get holdingHand() {
       return mine ? hand() : -1;
     },
+    get heldTag() {
+      return heldTag.shown;
+    },
     get ownHeld() {
       const described = mine ? d.items?.known(mine) : null;
       const i = hand();
@@ -2462,9 +2483,13 @@ export function createPresence(d: PresenceOptions): Presence {
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();
+        tendHeldTag(dt);
         const open = { trigger: 0, squeeze: 0 };
         session?.setHands({ left: ownGrips.closed("left") ?? open, right: ownGrips.closed("right") ?? open });
-      } else session?.setHands(null);
+      } else {
+        session?.setHands(null);
+        tendHeldTag(dt);
+      }
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);

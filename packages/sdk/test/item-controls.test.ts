@@ -8,7 +8,7 @@ import { DEFAULT_THEME } from "../src/ui/theme.js";
 import type { Play } from "../src/play.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
-const set = (does: { use: string; second: string } | null) => {
+const set = (does: { use: string; second: string } | null, presenting = false) => {
   const actions = new Map<string, UiAction>();
   const said: string[] = [];
   const used: (THREE.Vector3 | undefined)[] = [];
@@ -16,7 +16,7 @@ const set = (does: { use: string; second: string } | null) => {
   const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
   const play = { does, use: (toward?: THREE.Vector3) => void used.push(toward), second: () => void seconds++ } as unknown as Play;
   const sights: boolean[] = [];
-  const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on) });
+  const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on), presenting: () => presenting });
   return { item, actions, said, used, seconds: () => seconds, sights };
 };
 const ray = { origin: new THREE.Vector3(0, 1.6, 0), direction: new THREE.Vector3(0, 0, -1) };
@@ -72,6 +72,12 @@ describe("a press on the view, with something in hand that does something", () =
     expect([...none.actions.keys()]).toEqual(["item-thumbs"]);
     expect(none.actions.get("item-thumbs")!.hidden?.()).toBe(true);
     expect(none.said).toEqual([]);
+  });
+
+  it("says nothing of clicking in a headset, where there is nothing to click: the tag over the hand says its buttons", () => {
+    const s = set({ use: "Fire", second: "Reload" }, true);
+    expect(s.actions.get("item-second")).toMatchObject({ label: "Reload", hotbar: true, lead: true });
+    expect(s.said).toEqual([]);
   });
 
   it("aims along the sight at one press of the other mouse button, and puts it down at the next: nothing is held", () => {
