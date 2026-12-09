@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`npm run kits` lists the Agent Playground** (scripts/kit-status.mjs; docs/controls-kit.md; the owner, 2026-12-09, docs/backlog/hands-everywhere-and-hand-swap.md: the playground's hands were the old pose, and it had sat at kit 0.130.0 with nothing saying so). playground.bitblocks.network is deployed from nswp-agents, outside this repo's release, so its line names that deploy (`npm run world:deploy -- --go` there), and it makes the check fail only where it is behind this kit; ahead, or not answering, it is marked "?" and passes. Run on 2026-12-09, mid-release: the playground on 0.130.0, marked behind, with its deploy named.
 ## 0.140.0
 
 - **The kit's plugin, cut for kit 0.140.0** (`plugins/bitportal-kit/`, version 0.140.0): changed since kit 0.139.0: doors-and-announcing, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
