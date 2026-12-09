@@ -1252,3 +1252,23 @@ your phone.
 - **Then:** close the tab, open bitportal.network again, and open the panel.
 - **Say back:** still signed in, yes or no. If not, Brave gets the same answer as Safari: with BitLogin's next
   release the panel says so and opens BitLogin's own window in the same press.
+
+## 65. Two of you in one room: your Quest and your phone (ten minutes; live now)
+
+Every two-visitor test here runs two browsers on one machine with a stand-in room server. Nothing has yet shown two
+real devices meeting live. You can do it alone: the phone is the second visitor.
+
+1. On the Quest, in the headset, go to the Gallery (https://gallery.bitblocks.network/) and join the room, signed in
+   as you.
+2. On your phone, open a private tab, so it arrives as a separate guest, and go to the same Gallery. Join the room.
+3. Look for each other: walk the phone's visitor up to where you stand in the headset, and turn your head.
+4. With earbuds in the phone (or its volume down, so it doesn't echo), turn the Quest's Mic on and say something. Then
+   the other way: the phone's Mic on, the Quest's off.
+5. Send a chat message from each, and take up the dart blaster from the Bag in the headset.
+6. Leave the room on the phone, then go back in.
+
+- Say: whether each saw the other within a few seconds of joining, and with what name.
+- Say: whether the phone saw your head turn and your hands move as you did it, smoothly or in jumps.
+- Say: whether the voice carried each way, and how far behind it was.
+- Say: whether each chat message arrived, and whether the phone saw the blaster in your hand.
+- Say: whether leaving took the phone's visitor away in the headset, and whether coming back brought it back.
