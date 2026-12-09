@@ -407,9 +407,15 @@ export interface CardLayout {
 
 const S = LOOK.text.size;
 const LH = LOOK.text.line;
+/**
+ * How much larger the address is than the card's words: the one line a visitor reads letter by letter, where
+ * look-alikes in mono at the card's distance are a real risk (about 15 px, 0.64° in a Quest 3S at 1.05 m; the
+ * orchestrator, 2026-12-09). One more wrapped line is a small price.
+ */
+export const ADDRESS = 1.15;
 /** The card's fonts, by part. */
 export const cardFont = (part: "title" | "address" | "text" | "label" | "button", scale = 1): string =>
-  part === "title" ? `600 ${1.3 * S * scale}px ${LOOK.text.family}` : part === "address" ? `400 ${1.0 * S * scale}px ${LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S * scale}px ${LOOK.text.family}` : `500 ${S * scale}px ${LOOK.text.family}`;
+  part === "title" ? `600 ${1.3 * S * scale}px ${LOOK.text.family}` : part === "address" ? `400 ${ADDRESS * S * scale}px ${LOOK.text.mono}` : part === "button" ? `600 ${1.05 * S * scale}px ${LOOK.text.family}` : `500 ${S * scale}px ${LOOK.text.family}`;
 
 /**
  * Words wrapped to `width`, never cut: at spaces where they can be, and inside a word that is wider than the line
