@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Three checks that failed on a busy machine wait on what they check** (tests and a trial only; the orchestrator's check:changed at load 27, 2026-12-09):
+  - `relay-query.test.ts`, "takes all 500 of a slow answer": runs on the relay's clock (fake timers), so the time spent checking 500 signatures no longer counts against the hard limit. It timed out 1 run in 3 under 8 busy cores; 5 of 5 now at load 28. The limit is unchanged.
+  - `trials/vr-way.mjs`, "the press that says yes isn't there at first": watched on the page, each look with how long after the question was shown, in place of a round trip that took longer than the guard at load 8 to 11.
+  - `trials/vr-way.mjs`: the room's request for TURN servers (`ICE_FROM`, bitblocks-ice), which the live rules allow, gets a stand-in answer here and is no longer counted as "asked of anywhere else".
+
 - **BitLogin's Allow drawn in VR** (core `vr-way.ts`, `VR_CONFIRM_WHATS` gains `"allow"`, `cleanVrPicture`; SDK `ui/vr-way.ts`, `signer.confirm(yes, file, account)`; protocol/10-identity.md, "The VR way"; `vectors/vr-way.json`; agreed with BitLogin through the orchestrator, 2026-12-09). Where the visitor chose BitLogin inside VR, a site asking to do things as them comes as a `confirm` with `what: "allow"`, drawn in the "BitLogin asks" tab of the menu, flat and in a headset:
   - BitLogin's headings wherever its group changes, each sensitive line marked ("Sensitive: ...") and drawn last, and BitLogin's line on where paying is allowed instead;
   - the account it would be allowed as on the card (its picture where BitLogin sent a PNG or JPEG whole, at most 24 KB and 96 pixels on a side, else its colour; the kit fetches nothing), and a row for each other account to choose;

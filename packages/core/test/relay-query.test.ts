@@ -116,13 +116,23 @@ describe("asking relays", () => {
     const bound = RELAY_ANSWER_MS;
     it("takes all 500 of a slow answer that runs past RELAY_ANSWER_MS from the REQ, to its end", async () => {
       // Ten each 40 ms: 2 s from the REQ before the EOSE, never a gap near RELAY_ANSWER_MS. A bound of 3 s, opened
-      // late at 1.55 s: on main the moment is RELAY_ANSWER_MS from the REQ, and the hard limit 4.5 s from it leaves a
-      // busy machine's slower checking room (a whole test run at once took the 2 s answer past 3 s).
-      vi.stubGlobal("WebSocket", streaming({ openMs: 1550, events: many, perTick: 10, tickMs: 40 }));
-      const heard: NostrEvent[] = [];
-      const got = await queryRelays(["wss://slow.example"], { kinds: [1] }, 3000, { onEvent: (e) => heard.push(e) });
-      expect(got.relays).toEqual({ "wss://slow.example": "eose" });
-      expect([got.events.length, heard.length]).toEqual([500, 500]);
+      // late at 1.55 s: the moment is RELAY_ANSWER_MS from the REQ, then from each thing sent, up to 4.5 s from it.
+      // On the relay's clock, not the machine's: checking 500 signatures as they come took the answer past 4.5 s of
+      // wall time at load 27 (the orchestrator's check:changed, 2026-12-09; here 1 in 3 under 8 busy cores). What is
+      // asked is whether a relay still sending is heard out, so the time the checking takes is left out of it.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+      try {
+        vi.stubGlobal("WebSocket", streaming({ openMs: 1550, events: many, perTick: 10, tickMs: 40 }));
+        const heard: NostrEvent[] = [];
+        const asking = queryRelays(["wss://slow-500.example"], { kinds: [1] }, 3000, { onEvent: (e) => heard.push(e) });
+        // Past the EOSE (1.55 s + 50 ticks of 40 ms), and short of the hard limit (1.55 s + 4.5 s).
+        await vi.advanceTimersByTimeAsync(1550 + 51 * 40 + 100);
+        const got = await asking;
+        expect(got.relays).toEqual({ "wss://slow-500.example": "eose" });
+        expect([got.events.length, heard.length]).toEqual([500, 500]);
+      } finally {
+        vi.useRealTimers();
+      }
     }, 15_000);
     it("still gives up on a relay asked late that sends nothing, RELAY_ANSWER_MS from the REQ", async () => {
       vi.stubGlobal("WebSocket", streaming({ openMs: 50, events: [], perTick: 0, tickMs: 40, silent: true }));
