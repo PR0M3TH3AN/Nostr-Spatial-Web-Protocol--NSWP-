@@ -40,7 +40,7 @@ import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } fr
 import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
-import { PIECE_SELECTORS, skinCss } from "./skin.js";
+import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
 import { saysLift } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
@@ -85,15 +85,6 @@ export interface Hud {
   pressKey(key: string): void;
   remove(): void;
 }
-
-/**
- * Every corner of the HUD as its length times `--r`, the skin's roundness (ui/skin.ts): 1 round, 0.5 soft, 0
- * square. A person's picture (50%) and a corner taken from its parent stay as they are.
- */
-const skinnable = (css: string): string =>
-  css.replace(/(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g, (_all, at: string, value: string) =>
-    /%|inherit/.test(value) ? at + value : at + value.replace(/(\d+(?:\.\d+)?)px/g, (_px, n: string) => (n === "0" ? "0px" : `calc(${n}px * var(--r, 1))`)),
-  );
 
 const CSS = skinnable(`
 :host { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; display: block;

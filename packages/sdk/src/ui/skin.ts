@@ -14,6 +14,15 @@ import { UI_TYPE_STACKS, type UiCorners, type UiIcons, type UiLook, type UiPiece
 import type { UiLooks } from "./model.js";
 import { LOOK_CONTRAST, readableOn, rgb, type UiTheme } from "./theme.js";
 
+/**
+ * Every corner of the HUD as its length times `--r`, the skin's roundness (ui/skin.ts): 1 round, 0.5 soft, 0
+ * square. A person's picture (50%) and a corner taken from its parent stay as they are.
+ */
+export const skinnable = (css: string): string =>
+  css.replace(/(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g, (_all, at: string, value: string) =>
+    /%|inherit/.test(value) ? at + value : at + value.replace(/(\d+(?:\.\d+)?)px/g, (_px, n: string) => (n === "0" ? "0px" : `calc(${n}px * var(--r, 1))`)),
+  );
+
 /** How round each corner style is, times every corner's own length. */
 export const CORNER_ROUNDNESS: Readonly<Record<UiCorners, number>> = { round: 1, soft: 0.5, square: 0 };
 /** How heavy each icon style's lines are, times the kit's own. */
