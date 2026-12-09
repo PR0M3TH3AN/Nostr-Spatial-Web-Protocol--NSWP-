@@ -59,6 +59,12 @@
 - **The rest, in order (the orchestrator, 2026-12-08):** the Rose, then one set of singers changed from work to work
   (`perform`, so every new work lands on it), then Messiah Nos. 4 and 7, then the carols' organ, then the Messiah's band, one PR at a time from main, each measured against NSWP 1327's 896 MB and merged in that
   order once the kit release is cut, so the release ships what was measured.
+- **The Rose's extra 30–50 MB: left as it is (the orchestrator, 2026-12-09).** With the Rose asked, the hall's
+  renderer high over a 7-minute run was 918 MB on a phone and 928 MB in a headset (NSWP 1349), against the 896 MB bar
+  of NSWP 1327, taken without the Rose. That is within the release bar. One set of singers brings the phone's figure
+  to 901 MB and the headset's to 896–900 MB after its first minute, but the cycle's high (each work in turn, a change
+  every 75 s) is the same on both builds, 967–987 MB. Nothing more is to be done about it unless a later piece of
+  music pushes the hall past the bar.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
