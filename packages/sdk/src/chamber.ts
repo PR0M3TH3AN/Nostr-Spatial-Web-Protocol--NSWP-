@@ -32,7 +32,7 @@
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
-import { CARD, cardAt, createCardModel, drawCard, layCard, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 const R = 1.8; // from the middle to the wall
 const H = 2.8;
@@ -57,35 +57,100 @@ export const CHAMBER_ORDER = 10000;
 /** After everything solid, the visitor's own things included: the last solid thing in a frame. */
 const SHUT_ORDER = CHAMBER_ORDER + 1_000_000;
 
+/**
+ * What the crossing's card draws, and what the room's sign over the doors says with it: during Stop alone the card
+ * has no address, and the sign has it.
+ */
+export interface CrossingRead extends CardRead {
+  sign: { title: string; address: string; note: string };
+}
+
 export interface Chamber {
   group: THREE.Group;
   /** How far the doors are open: 0 shut, 1 open. */
   door: number;
   /** How much of the room is there: 0 nothing, 1 all of it. The walls rise from the floor. */
   presence: number;
-  /** What the sign over the doors says. The first line is the larger. */
+  /**
+   * What the sign over the doors says: where the door leads (the larger), its address, and a note. The address is
+   * drawn whole, wrapped onto further lines where it is long.
+   */
   say(lines: string[]): void;
+  /** What the sign says now, as last given to `say`. */
+  readonly saying: readonly string[];
   tick(t: number): void;
   dispose(): void;
 }
 
+/** The sign's sizes: its canvas, the room for words across it, and the sizes words are drawn at, the smallest still read across the room. */
+export const SIGN = { w: 1024, h: 384, across: 944, pad: 22, title: [84, 72, 60], address: [52, 46, 40, 34, 30], note: 40 } as const;
+
+/** One line on the sign: its words, size, weight and how strongly drawn, and the middle of its line from the top. */
+export interface SignRow {
+  text: string;
+  px: number;
+  bold: boolean;
+  alpha: number;
+  y: number;
+}
+
+/**
+ * Lay the sign over the doors: where the door leads (`lines[0]`), its address (`lines[1]`) and a note (`lines[2]`).
+ * Each is wrapped whole onto as many lines as it needs, never cut and never squeezed sideways; the largest sizes that
+ * fit are taken, the address no smaller than SIGN.address's last. The note goes first where there is no room for it;
+ * past that (a very long address), its lines come closer together, every one of them still there.
+ */
+export function laySign(measure: (text: string, font: string) => number, lines: readonly string[]): SignRow[] {
+  const font = (px: number, bold = false) => `${bold ? "bold " : ""}${px}px system-ui, sans-serif`;
+  const [title = "", address = "", note = ""] = lines;
+  type Row = Omit<SignRow, "y">;
+  const rowsOf = (text: string, px: number, bold: boolean, alpha: number): Row[] =>
+    text ? wrapWhole(measure, text, font(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha })) : [];
+  const room = SIGN.h - 2 * SIGN.pad;
+  const tall = (rs: Row[]) => rs.reduce((h, r) => h + r.px * 1.18, 0);
+  let rows: Row[] = [];
+  search: for (const tp of SIGN.title) {
+    const titleRows = rowsOf(title, tp, true, 1);
+    for (const ap of SIGN.address) {
+      const addressRows = rowsOf(address, ap, false, 0.82);
+      const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
+      if (tall(all) <= room) {
+        rows = all;
+        break search;
+      }
+      rows = [...titleRows, ...addressRows];
+      if (tall(rows) <= room) break search;
+    }
+  }
+  const step = Math.min(1.18, room / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
+  let y = (SIGN.h - rows.reduce((h, r) => h + r.px * step, 0)) / 2;
+  return rows.map((r) => {
+    const at = y + (r.px * step) / 2;
+    y += r.px * step;
+    return { ...r, y: at };
+  });
+}
+
+/** The sign over the doors, drawn as `laySign` lays it. */
 function signTexture(lines: string[], color: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
+  canvas.width = SIGN.w;
+  canvas.height = SIGN.h;
   const g = canvas.getContext("2d")!;
   g.fillStyle = "rgba(6,9,14,0.92)";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  const rows = lines.filter(Boolean).slice(0, 3);
-  rows.forEach((line, i) => {
-    g.font = i === 0 ? "bold 84px system-ui, sans-serif" : "52px system-ui, sans-serif";
-    g.globalAlpha = i === 0 ? 1 : 0.82;
-    const y = rows.length === 1 ? 192 : rows.length === 2 ? 138 + i * 118 : 92 + i * 100;
-    g.fillText(line, 512, y, 944);
-  });
+  const measure = (t: string, f: string) => {
+    g.font = f;
+    return g.measureText(t).width;
+  };
+  for (const r of laySign(measure, lines)) {
+    g.font = `${r.bold ? "bold " : ""}${r.px}px system-ui, sans-serif`;
+    g.globalAlpha = r.alpha;
+    g.fillText(r.text, SIGN.w / 2, r.y);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -198,6 +263,7 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
   };
   apply();
 
+  let saying: readonly string[] = [];
   return {
     group,
     get door() {
@@ -214,7 +280,11 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
       presence = Math.min(1, Math.max(0, v));
       apply();
     },
+    get saying() {
+      return saying;
+    },
     say(lines) {
+      saying = [...lines];
       const material = sign.material as THREE.MeshBasicMaterial;
       material.map?.dispose();
       material.map = signTexture(lines, opts.textColor ?? "#eef5fb");
@@ -302,7 +372,7 @@ export interface Crossing {
    */
   dismiss(): void;
   /** Everything on the card as drawn, or null: for trials. */
-  read(): CardRead | null;
+  read(): CrossingRead | null;
   /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
   pick(raycaster: THREE.Raycaster): string | null;
   aim(hit: string | null): void;
@@ -310,10 +380,26 @@ export interface Crossing {
   press(hit: string): boolean;
   /** Whether a ray rests on the card: its sticks scroll it, and don't walk or turn the visitor. */
   readonly holding: boolean;
+  /**
+   * Scroll the card by this many of its pixels (down is positive), where it is longer than it can show: a wheel turned
+   * over it on a flat screen. False where there was nothing to scroll.
+   */
+  scrollBy(px: number): boolean;
+  /**
+   * A ray's trigger pressed on the card: from here until `dragEnd`, moving that ray up or down along the card drags
+   * what scrolls with it (`dragMove` each frame). `hand` tells two rays apart. True where it began on the card.
+   */
+  dragStart(hand: number, raycaster: THREE.Raycaster): boolean;
+  dragMove(hand: number, raycaster: THREE.Raycaster): void;
+  /** The trigger let go: true where the ray dragged, so the release is no press. */
+  dragEnd(hand: number): boolean;
   /** For tests: where the middle of something on the card is in the world ("button:go", "switch:mic"), or null. */
   whereIs(target: string): [number, number, number] | null;
-  /** For tests: the card's middle and size in metres, and how far it stands from the visitor's eyes; null while down. */
-  cardPlace(): { at: [number, number, number]; size: [number, number]; away: number } | null;
+  /**
+   * For tests: the card's middle and size in metres, how far it stands from the visitor's eyes, and how far it is
+   * scrolled of how far it can be (its pixels); null while down.
+   */
+  cardPlace(): { at: [number, number, number]; size: [number, number]; away: number; scroll: number; scrollsTo: number } | null;
   dispose(): void;
 }
 
@@ -457,6 +543,17 @@ export function createCrossing(o: CrossingOptions): Crossing {
     scroll += y * dt * 700;
   };
   const ray = new THREE.Raycaster();
+  /** Where a ray meets the card, in its pixels from its top, or null off it. */
+  const cardY = (raycaster: THREE.Raycaster): number | null => {
+    if (!cardMesh?.visible || !laid) return null;
+    ray.ray.copy(raycaster.ray);
+    const hit = ray.intersectObject(cardMesh, false)[0];
+    return hit?.uv ? (1 - hit.uv.y) * laid.height : null;
+  };
+  const scrolls = () => !!laid && laid.content > laid.view.h;
+  /** A drag moves what scrolls only once it has gone this far: less is a press held a little unsteadily. */
+  const DRAG_PX = 8;
+  const drags = new Map<number, { from: number; scroll: number; moved: boolean }>();
 
   return {
     get state() {
@@ -565,7 +662,10 @@ export function createCrossing(o: CrossingOptions): Crossing {
       }
     },
     read() {
-      return model.read(now());
+      const r = model.read(now());
+      if (!r) return null;
+      const [title = "", address = "", note = ""] = chamber && state !== "none" ? chamber.saying : [];
+      return { ...r, sign: { title, address, note } };
     },
     pick(raycaster) {
       if (!cardMesh?.visible || !laid || !model.up) return null;
@@ -594,6 +694,33 @@ export function createCrossing(o: CrossingOptions): Crossing {
     get holding() {
       return aimed;
     },
+    scrollBy(px) {
+      if (!model.up || !scrolls()) return false;
+      scroll += px;
+      paintCard();
+      return true;
+    },
+    dragStart(hand, raycaster) {
+      const y = cardY(raycaster);
+      if (y === null) return false;
+      drags.set(hand, { from: y, scroll, moved: false });
+      return true;
+    },
+    dragMove(hand, raycaster) {
+      const d = drags.get(hand);
+      if (!d || !scrolls()) return;
+      const y = cardY(raycaster);
+      if (y === null) return;
+      if (!d.moved && Math.abs(y - d.from) < DRAG_PX) return;
+      d.moved = true;
+      scroll = d.scroll + (d.from - y);
+      paintCard();
+    },
+    dragEnd(hand) {
+      const d = drags.get(hand);
+      drags.delete(hand);
+      return !!d?.moved;
+    },
     cardPlace() {
       if (!cardMesh?.visible) return null;
       cardMesh.updateWorldMatrix(true, false);
@@ -602,7 +729,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       cardMesh.getWorldScale(size);
       o.camera.getWorldPosition(at);
       const r = (n: number) => Math.round(n * 1000) / 1000;
-      return { at: middle.toArray().map(r) as [number, number, number], size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at)) };
+      return { at: middle.toArray().map(r) as [number, number, number], size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at)), scroll: Math.round(scroll), scrollsTo: laid ? Math.max(0, Math.round(laid.content - laid.view.h)) : 0 };
     },
     whereIs(target) {
       const b = laid?.boxes.find((x) => x.id === target);
