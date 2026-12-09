@@ -202,6 +202,7 @@ urgent (a live fault), it goes first.
 | [items-for-guests](items-for-guests.md) | Items a visitor can use without signing in, where the world and the item's maker both allow it | not briefed (kit first) | asked |
 | [items-work-in-the-room](items-work-in-the-room.md) | Items like the dart blaster work in BitPortal's room | BitPortal | live |
 | [hands-everywhere-and-hand-swap](hands-everywhere-and-hand-swap.md) | Every world's VR hands current (the playground was behind), a held thing taken in the other hand, and Reload on the buttons | nswp-agents; NSWP builder (kit) | asked; checked 2026-12-09 |
+| [phone-gyro-aim](phone-gyro-aim.md) | Aiming on a phone by tilting it, while something that fires is held; on by default, with a setting | NSWP builder (kit); BitPortal | asked; decided 2026-12-09 |
 | [touch-look-and-item-presses](touch-look-and-item-presses.md) | Looking up and down, and aiming, firing and reloading a held item, on a phone and at a casual desk | BitPortal (kit) | briefed (option B chosen) |
 | [bar-scrolls-when-too-wide](bar-scrolls-when-too-wide.md) | The bar along the bottom scrolls with arrows when it is too wide | NSWP builder | live since kit 0.79.0 (NSWP 300) |
 | [game-worlds-kit-gaps](game-worlds-kit-gaps.md) | What a game world like COMBATRIG needs: a presence source, a seated mode, a loading signal and more | not briefed (COMBATRIG answered) | asked |
