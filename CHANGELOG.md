@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`makeParts` can be let go, as `makeSingerParts` can** (the orchestrator, for the Cathedral's organ: the hall holds at most three works' parts and stops a work's fetch when it lets it go; the worlds session). SDK: `makeParts(from, onPart, onProgress, { signal })`. Once the signal is aborted, the singers' parts stop as `makeSingerParts` stops them, no player's part is asked for or made, nothing more is handed on, and the call rejects with the signal's reason. Without a signal, nothing changes. Unit test: `music-served.test.ts`. Docs: `docs/controls-kit.md`, the plugin's write-a-scene skill.
 ## 0.146.0
 
 - **The kit's plugin, cut for kit 0.146.0** (`plugins/bitportal-kit/`, version 0.146.0): changed since kit 0.145.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
