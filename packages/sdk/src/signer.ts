@@ -68,11 +68,11 @@ export interface WorldSigner {
    */
   readonly confirming: (VrConfirm & { shown: number }) | null;
   /**
-   * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick) or no. A
-   * yes sooner than 0.9 s after it was shown, or anything after a minute, is not sent: false. What was asked then
-   * finishes as BitLogin's answer says.
+   * Answer the question that is up, from the visitor's press: yes (with the one file pressed, for a pick; for an
+   * Allow, the account chosen, by its number) or no. A yes sooner than 0.9 s after it was shown, or anything after a
+   * minute, is not sent: false. What was asked then finishes as BitLogin's answer says.
    */
-  confirm(yes: boolean, file?: string): boolean;
+  confirm(yes: boolean, file?: string, account?: number): boolean;
   /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
   vrOff(): void;
   /**
@@ -849,13 +849,15 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const { ask: _ask, ...shown } = confirming;
       return shown;
     },
-    confirm(yes, file) {
+    confirm(yes, file, account) {
       const c = confirming;
       if (!c || !frame) return false;
       const age = Date.now() - c.shown;
       if ((yes && age < VR_CONFIRM.guardMs) || age > VR_CONFIRM.withinMs) return false;
-      // A pick is answered by one of the files it offered, and no other.
+      // A pick is answered by one of the files it offered, and no other; an Allow as one of the accounts it offered.
       if (yes && c.what === "pick" && !c.files?.some((f) => f.id === file)) return false;
+      const offered = c.what === "allow" && c.accounts?.some((a) => a.n === account);
+      if (yes && c.what === "allow" && !offered) return false;
       confirming = null;
       changed();
       const id = `c${++n}`;
@@ -870,7 +872,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
           personal.finish(null);
         }, ASK_PERSON_MS);
       }
-      tell({ t: "confirmed", id, confirm: c.confirm, yes, ...(yes && file ? { file } : {}) });
+      tell({ t: "confirmed", id, confirm: c.confirm, yes, ...(yes && file ? { file } : {}), ...(c.what === "allow" ? { answer: yes ? ("allow" as const) : ("no" as const), ...(offered ? { account: account! } : {}) } : {}) });
       return true;
     },
     vrOff() {

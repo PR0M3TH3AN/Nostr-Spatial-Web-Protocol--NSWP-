@@ -653,7 +653,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
-| `confirmed`, with `confirm`, `yes`, and `file` for a pick | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
+| `confirmed`, with `confirm`, `yes`, `file` for a pick, and `answer` and `account` for an Allow | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
 | `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |
 
@@ -871,12 +871,29 @@ them anything. Where they did:
 - **A careful ask of one of those parts** (`buy`, `pay`, `file-save`,
   `file-pick`, `propose`, `guests`) is answered by `confirm`, under the ask's
   `id`, in place of `asking`: `confirm` (the question's own id, 24 hex),
-  `what` (`pay`, `take`, `save`, `buy`, `have`, `pick`, `sign` or `list`),
-  and the signer's own words and amounts (`title`, `warning`, `words`,
-  `sats`, `fee`, `total`, `seller`, `service`, `lines`, `files`, ...). The
-  world draws exactly those words, as one question with a yes and a no.
+  `what` (`pay`, `take`, `save`, `buy`, `have`, `pick`, `sign`, `list` or
+  `allow`), and the signer's own words and amounts (`title`, `warning`,
+  `words`, `sats`, `fee`, `total`, `seller`, `service`, `lines`, `files`,
+  ...). The world draws exactly those words, as one question with a yes and
+  a no.
+- **An Allow** (`what: "allow"`) asks whether a site may do things as the
+  visitor: `site` (as the browser reported it), `family` and `siteName`
+  where the signer knows them, `lasts` (seconds), `more` (one line on where
+  the rest, paying, is allowed instead: the signer never sends lines for
+  money), `lines` as `{ group, words, sensitive }` in the signer's order,
+  and `accounts` as `{ n, name, short, picture?, color? }` with `chosen`,
+  the one offered first. The world draws a heading wherever `group`
+  changes, marks each sensitive line and draws those after the rest, under
+  their own heading, and draws Allow and Not now alike, neither one the
+  default. A `picture` is only ever a PNG or JPEG sent whole as a `data:`
+  address, at most 24 KB, and drawn only at most 96 pixels on a side;
+  anything else is dropped and the account's `color` drawn instead. A
+  world fetches nothing for it. Running out counts as Not now: nothing is
+  granted. Vectors: `vectors/vr-way.json`.
 - **The visitor's press** is `confirmed`, a request of its own: `confirm`,
-  `yes`, and for a pick the one `file` pressed. A world sends a yes no
+  `yes`, for a pick the one `file` pressed, and for an Allow `answer`
+  (`"allow"` or `"no"`, the same as `yes`) and the `account` chosen, by its
+  `n` and nothing else. A world sends a yes no
   sooner than 0.9 seconds after the question was shown, and nothing after a
   minute. The answer to `confirmed` is what the ask was for: `bought`,
   `paid`, `file-saved`, `file`, `signed`, or `refused`.

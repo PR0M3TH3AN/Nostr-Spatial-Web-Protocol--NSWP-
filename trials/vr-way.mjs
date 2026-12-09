@@ -10,7 +10,12 @@
 //     buying from there would stay in VR too;
 //   - the wallet's tab shows what it holds; Receive makes an invoice drawn as a code to scan, which reads back as that
 //     invoice, and the claim brings the sats in; the Files tab lists the files, and one opened is on the card;
-//   - "Use BitLogin inside VR: on" pressed turns it off, and the signer is told (`vrOff`).
+//   - "Use BitLogin inside VR: on" pressed turns it off, and the signer is told (`vrOff`);
+//   - BitLogin's Allow (`what: "allow"`): drawn in the same tab with BitLogin's headings, the sensitive line marked
+//     and last, the account's picture as sent; another account chosen by a real press, and Allow pressed after the
+//     guard answers `allow` as that account, by number; in the headset its Allow and Not now are in the menu, and
+//     Not now answers `no`.
+// Pictures in SHOTS/vr-way/ (never committed).
 //
 // What is real: this checkout's build of the Grove, its kit, a real Chrome, real mouse presses on the flat page. Made
 // up: BitLogin (a stand-in signer page, answering as docs/vr-way.md says), and the headset. The ask itself is made by
@@ -20,7 +25,8 @@
 //   npm run build && npm run trial -- trials/vr-way.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { mkdirSync } from "node:fs";
+import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -52,9 +58,16 @@ const put = new Map();
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
-  window.__asked?.(d.t, d.t === "confirmed" ? { yes: d.yes, after: put.has(d.confirm) ? performance.now() - put.get(d.confirm).at : null } : null);
+  window.__asked?.(d.t, d.t === "confirmed" ? { yes: d.yes, answer: d.answer, account: d.account, after: put.has(d.confirm) ? performance.now() - put.get(d.confirm).at : null } : null);
   if (d.t === "state") return say(state(d.id));
   if (d.t === "vrOff") { vr = []; return say(state(d.id)); }
+  if (d.t === "file-save" && d.name === "allow.txt") {
+    const confirm = (++n).toString(16).padStart(24, "0");
+    put.set(confirm, { at: performance.now(), name: d.name, size: 1, private: true });
+    return say({ t: "confirm", id: d.id, confirm, what: "allow", site: "https://museum.example", siteName: "The Museum", lasts: 2592000, more: "Paying is allowed only on BitLogin's own page.",
+      lines: [{ group: "Read", words: "Read your profile", sensitive: false }, { group: "Private", words: "Read your private messages", sensitive: true }, { group: "Read", words: "Read who you follow", sensitive: false }],
+      accounts: [{ n: 1, name: "Ada", short: "npub1ada…", picture: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", color: "#3a7bd5" }, { n: 2, name: "Ada at work", short: "npub1wrk…", color: "#d5643a" }], chosen: 1 });
+  }
   if (d.t === "file-save") {
     const confirm = (++n).toString(16).padStart(24, "0");
     put.set(confirm, { at: performance.now(), name: d.name, size: d.bytes?.length ?? 0, private: d.private !== false });
@@ -78,7 +91,13 @@ say({ t: "ready" });
 say(state());
 </script>`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const shots = join(SHOTS, "vr-way");
+mkdirSync(shots, { recursive: true });
+setTimeout(() => {
+  console.error("vr-way: gave up after 5 minutes");
+  process.exit(2);
+}, 300_000).unref();
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
@@ -142,6 +161,31 @@ try {
   check("the tab goes once it is answered", (await asksTab()) === null, await asksTab());
   check("no window was opened for any of it", popups.length === 0, popups.map((p) => p.url()));
 
+  // ---- 1b. BitLogin's Allow, on a flat screen: its headings and lines, the account's picture, another account chosen.
+  asked.length = 0;
+  await page.evaluate(() => { window.__allowed = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
+  const allowing = await until(async () => { const t = await asksTab(); return t?.card?.title === "Allow The Museum?" ? t : null; }, 5000);
+  check("an Allow comes up in the same tab, BitLogin's heading and site", allowing?.card?.sub === "https://museum.example · for 30 days", allowing ?? (await asksTab()));
+  const want = ["Read", "Read your profile", "Read who you follow", "Private", "Sensitive: Read your private messages", "Paying is allowed only on BitLogin's own page."];
+  check("with BitLogin's headings where they change, and the sensitive line marked and last", want.every((w, i) => allowing?.items.indexOf(w) >= 0 && (i === 0 || allowing.items.indexOf(w) > allowing.items.indexOf(want[i - 1]))), allowing?.items);
+  check("Allow and Not now, with a row for each account", ["Not now", "As Ada · npub1ada…", "As Ada at work · npub1wrk…"].every((w) => allowing?.items.includes(w)), allowing?.items);
+  const face = await until(() => hud.evaluate((h) => { const c = h.shadowRoot?.querySelector(".person .face canvas"); return c ? { w: c.width, h: c.height } : null; }), 5000);
+  check("the account's picture as BitLogin sent it is on the card", !!face, face);
+  const other = hud.getByRole("button", { name: "As Ada at work · npub1wrk…" }).first();
+  const ob = (await until(() => other.isVisible(), 5000)) ? await other.boundingBox() : null;
+  if (ob) await page.mouse.click(ob.x + ob.width / 2, ob.y + ob.height / 2);
+  const asWork = await until(async () => { const c = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks")?.card?.text); return c === "As Ada at work · npub1wrk…" ? c : null; }, 3000);
+  check("a real press chooses the other account: the card is it", !!asWork, await page.evaluate(() => window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks")?.card?.text));
+  const allowButton = hud.getByRole("button", { name: "Allow", exact: true }).first();
+  await until(() => allowButton.isVisible(), 5000);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, "allow-flat.png") });
+  const ab = await allowButton.boundingBox();
+  if (ab) await page.mouse.click(ab.x + ab.width / 2, ab.y + ab.height / 2);
+  const allowed = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
+  check("Allow, pressed after the guard, answers as that account by number", allowed?.yes === true && allowed.answer === "allow" && allowed.account === 2 && allowed.after >= 900, allowed ?? asked);
+  check("the tab goes once it is answered", !!(await until(async () => (await asksTab()) === null, 3000)), await asksTab());
+
   // ---- 2. BitLogin says no, and why: said, and its own page offered.
   said.length = 0;
   await page.evaluate(() => window.__nswpTest.signer().buy(`30078:${"cd".repeat(32)}:a-hat`));
@@ -169,6 +213,17 @@ try {
   const no = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
   check("No answers it, at once", no?.yes === false, asked);
   check("and still nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
+  // An Allow in the headset: Allow and Not now are in its menu, and Not now answers with no account.
+  asked.length = 0;
+  await page.evaluate(() => { window.__allowed2 = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
+  await until(async () => (await asksTab())?.card?.title === "Allow The Museum?", 5000);
+  await page.waitForTimeout(1200);
+  const both = await page.evaluate(() => [window.__nswpTest.console?.sheet?.whereIs("Allow") ?? null, window.__nswpTest.console?.sheet?.whereIs("Not now") ?? null]);
+  check("in the headset, an Allow's Allow and Not now are in the menu", both.every(Array.isArray), both);
+  await page.screenshot({ path: join(shots, "allow-headset.png") });
+  await page.evaluate(() => window.__nswpTest.controls.run("bitlogin-asks-no"));
+  const notNow = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
+  check("Not now answers no, as the account it was asked for", notNow?.yes === false && notNow.answer === "no" && notNow.account === 1, notNow ?? asked);
 
   // ---- 4. The wallet and Files, drawn in the menu.
   const card = (id) => page.evaluate((id) => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === id); return s?.card ? { title: s.card.title, sub: s.card.sub, text: s.card.text, drawn: (() => { const c = s.card.draw?.(); return c ? { w: c.width, h: c.height } : null; })() } : null; }, id);

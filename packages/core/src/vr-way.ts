@@ -33,9 +33,19 @@ export const VR_CONFIRM = {
   files: 200,
   /** One line of BitLogin's words. */
   lineChars: 300,
+  /** The most accounts an Allow offers to answer as; more are left off. */
+  accounts: 12,
+  /** An account's picture on an Allow: a PNG or JPEG sent whole, at most this many bytes... */
+  pictureBytes: 24 * 1024,
+  /** ...and at most this many pixels on a side (checked where it is drawn: a larger one isn't drawn). */
+  picturePx: 96,
 } as const;
 
-export const VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list"] as const;
+/**
+ * What a question is for. "allow" is BitLogin's Allow (its VS2): a site asks to do things as the visitor, and they
+ * allow it as one of their accounts, or say Not now. Running out counts as Not now: nothing is granted.
+ */
+export const VR_CONFIRM_WHATS = ["pay", "take", "save", "buy", "have", "pick", "sign", "list", "allow"] as const;
 export type VrConfirmWhat = (typeof VR_CONFIRM_WHATS)[number];
 
 /** One of the visitor's files at their sign-in address, as it lists them. */
@@ -46,6 +56,28 @@ export interface VrFile {
   type: string;
   private: boolean;
   folder: string;
+}
+
+/**
+ * One thing an Allow would let the site do, in BitLogin's own words. `group` is BitLogin's own heading: one is drawn
+ * wherever it changes. A sensitive one is marked, and drawn after the rest, under its own heading.
+ */
+export interface VrAllowLine {
+  group: string;
+  words: string;
+  sensitive: boolean;
+}
+
+/** One of the visitor's accounts an Allow may be answered as, by its number (`n`) and nothing else. */
+export interface VrAllowAccount {
+  n: number;
+  name: string;
+  /** Its key, short, as BitLogin shows it. */
+  short: string;
+  /** A PNG or JPEG sent whole (`data:image/png;base64,...`), within `VR_CONFIRM.pictureBytes`. Never fetched. */
+  picture?: string;
+  /** Its colour (`#rrggbb`), drawn where there is no picture. */
+  color?: string;
 }
 
 /** A careful question, in BitLogin's own words and amounts, for the kit to draw exactly. */
@@ -71,7 +103,30 @@ export interface VrConfirm {
   lasts?: number;
   lines?: { role: string; sats: number; paid: boolean; label?: string }[];
   files?: VrFile[];
+  /** An Allow's site, as the browser reported it, and its family and name where BitLogin knows them. */
+  site?: string;
+  family?: string;
+  siteName?: string;
+  /** An Allow's lines (sent as `lines`; a purchase's `lines` are its prices). Sensitive ones last. */
+  allows?: VrAllowLine[];
+  /** An Allow's one line on where the rest (paying) is allowed instead. */
+  more?: string;
+  /** The accounts an Allow may be answered as, and the one chosen first. */
+  accounts?: VrAllowAccount[];
+  chosen?: number;
 }
+
+const VR_PICTURE = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+/** An account's picture as an Allow sends it: a PNG or JPEG, whole, within its bytes; anything else is "". */
+export function cleanVrPicture(v: unknown): string {
+  if (typeof v !== "string" || v.length > VR_CONFIRM.pictureBytes * 2) return "";
+  const m = VR_PICTURE.exec(v);
+  if (!m) return "";
+  const b64 = m[1]!;
+  const bytes = (b64.length / 4) * 3 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  return b64.length % 4 === 0 && bytes > 0 && bytes <= VR_CONFIRM.pictureBytes ? v : "";
+}
+const VR_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const vrSats = (v: unknown): number | undefined => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : undefined);
 const vrLine = (v: unknown, chars: number = VR_CONFIRM.lineChars): string | undefined => cleanLine(v, chars) || undefined;
@@ -121,6 +176,42 @@ export function readVrConfirm(d: Record<string, unknown>): VrConfirm | null {
   if (Array.isArray(d.files)) out.files = d.files.slice(0, VR_CONFIRM.files).map(cleanVrFile).filter((f): f is VrFile => !!f);
   // Nothing to choose from is nothing to draw.
   if (out.what === "pick" && !out.files?.length) return null;
+  if (out.what === "allow") return readVrAllow(d, out);
+  return out;
+}
+
+/** An Allow's own fields, on a question read so far. Null without a site, or without an account to allow as. */
+function readVrAllow(d: Record<string, unknown>, out: VrConfirm): VrConfirm | null {
+  delete out.lines;
+  const site = vrLine(d.site, 300);
+  if (!site) return null;
+  out.site = site;
+  for (const k of ["family", "siteName", "more"] as const) {
+    const v = vrLine(d[k]);
+    if (v) out[k] = v;
+  }
+  const allows = (Array.isArray(d.lines) ? d.lines.slice(0, VR_CONFIRM.lines) : []).flatMap((l) => {
+    if (!l || typeof l !== "object") return [];
+    const r = l as Record<string, unknown>;
+    const words = vrLine(r.words);
+    return words ? [{ group: vrLine(r.group, 120) ?? "", words, sensitive: r.sensitive === true }] : [];
+  });
+  // In the window's own order, the sensitive ones after the rest.
+  out.allows = [...allows.filter((l) => !l.sensitive), ...allows.filter((l) => l.sensitive)];
+  const seen = new Set<number>();
+  out.accounts = (Array.isArray(d.accounts) ? d.accounts.slice(0, VR_CONFIRM.accounts) : []).flatMap((a) => {
+    if (!a || typeof a !== "object") return [];
+    const r = a as Record<string, unknown>;
+    const n = vrSats(r.n);
+    const name = vrLine(r.name, 120);
+    const short = vrLine(r.short, 80) ?? "";
+    if (n === undefined || seen.has(n) || !(name || short)) return [];
+    seen.add(n);
+    const picture = cleanVrPicture(r.picture);
+    return [{ n, name: name ?? short, short, ...(picture ? { picture } : {}), ...(typeof r.color === "string" && VR_COLOR.test(r.color) ? { color: r.color.toLowerCase() } : {}) }];
+  });
+  if (!out.accounts.length) return null;
+  out.chosen = seen.has(d.chosen as number) ? (d.chosen as number) : out.accounts[0]!.n;
   return out;
 }
 
