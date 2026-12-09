@@ -125,22 +125,29 @@ and `nswp check` warns when it declares none.
 
 ## Decisions
 
+Answered by the orchestrator, 2026-12-09: D1, D2 and D3 yes, with the conditions written under each.
+
 - **D1. A phone at the Quiet level: does the bar step aside?** Recommended: yes. The world's actions are then the
   world's to draw: its own touch buttons, which it declares as `controls.means`, so captions and remapping still read
   them. The kit's movement stick stays the kit's at every level. Not drawing it would leave a phone visitor unable to
   walk in a world that forgot to.
+  **Yes,** on two conditions. The mark stays on screen at every level on every device. A Quiet world that declares no
+  actions keeps the bar, so the check's warning is also the fallback that is used.
 - **D2. "Use BitPortal's look in every world"** under You. Recommended: yes, off by default. It is the visitor's own
   way to read a world that styled itself in a way they can't read, and the mark and the summons already guarantee the
   way back.
+  **Yes,** off by default, and kept per visitor.
 - **D3. Type as system font stacks only** (no font files) to begin with. Recommended: yes. A font file is weight and
   a fetch from the world, and the client draws in it. A world's own font can come later, as one of a short list the
   kit ships.
+  **Yes, for now.** A world's own font files would need the client's CSP `font-src` widened, and CSP is the owner's
+  word. They are a later backlog item, `worlds-own-font-files`.
 
 ## Order, after the agreement
 
 1. **Words (NSWP-02):** the `ui` field, the three levels, and what is always the client's. This includes:
    - core's cleaning of `ui`, with generated vectors;
-   - `nswp check` warning about a Quiet world with no actions.
+   - `nswp check` warning about a Quiet world with no actions, which then keeps its bar (D1).
 2. **The kit:**
    - the HUD's pieces drawn from `skin`: corners, type, icons, the bar's side and size, per piece;
    - the headset console from the same;
