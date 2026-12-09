@@ -3,8 +3,9 @@
 // than the blaster's muzzle, cuts nothing out of it. In a headset it stays true to depth.
 //
 // How it is seen: a flat magenta wall, unlit, stood square in front of the eye, 0.3 m off (nearer than the blaster),
-// and then 3 m off (behind it). Each time, how much of the blaster's own box on the view is not wall. Drawn over, the
-// two are the same; cut by the wall, the near one would be mostly wall. Pictures of both, at a desk and on a phone.
+// and 1 m off (behind it, and near enough that no floor shows). Each time, how much of the blaster's own box on the view is not wall. Drawn over, the
+// two are the same; cut by the wall, the near one would be mostly wall. Pictures of both, at a desk and on a phone,
+// and for contrast the near wall again with the squeeze taken off in the page: then it is cut away.
 // Then a made-up Quest 3: in a headset the blaster is in the hand, and nothing in the scene is drawn over.
 //
 // Real: this checkout's Grove (sites/grove/dist), the kit, the dart blaster's model and note (sites/items/items.json).
@@ -122,7 +123,17 @@ const wall = (page, metres) =>
 /** Of the blaster's own box on the view, the share that isn't wall. Decoded by the page itself from a picture. */
 const notWall = async (page, path) => {
   const box = await page.evaluate(() => window.__nswpTest.heldOnView());
-  const png = await page.screenshot({ path });
+  await page.screenshot({ path });
+  // Counted from the world's canvas alone: the bar and the counter over the box are the page's, not the wall's.
+  await page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    for (const e of document.querySelectorAll("body *")) if (e !== canvas && !e.contains(canvas)) e.dataset.trialHidden = e.style.visibility || "-", (e.style.visibility = "hidden");
+  });
+  await page.waitForTimeout(150);
+  const png = await page.screenshot({ path: path.replace(/\.png$/, "-canvas-only.png") });
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll("[data-trial-hidden]")) (e.style.visibility = e.dataset.trialHidden === "-" ? "" : e.dataset.trialHidden), delete e.dataset.trialHidden;
+  });
   const share = await page.evaluate(
     async ({ b64, box }) => {
       const img = new Image();
@@ -134,9 +145,18 @@ const notWall = async (page, path) => {
       const g = c.getContext("2d");
       g.drawImage(img, 0, 0);
       const k = img.width / innerWidth;
-      const d = g.getImageData(Math.round(box.x * k), Math.round(box.y * k), Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k))).data;
+      // Only what is on the view: its grip runs off the foot, and what is past the edge would read as not wall.
+      const x0 = Math.max(0, Math.round(box.x * k));
+      const y0 = Math.max(0, Math.round(box.y * k));
+      const x1 = Math.min(img.width, Math.round((box.x + box.w) * k));
+      const y1 = Math.min(img.height, Math.round((box.y + box.h) * k));
+      const d = g.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data;
       let wall = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 70 && d[i + 2] > 200) wall++;
+      // Magenta by its hue, however dark the view's edge draws it (the world's vignette darkens the corner).
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, gr, b] = [d[i], d[i + 1], d[i + 2]];
+        if (r > 40 && b > 40 && gr < 0.3 * Math.min(r, b) && Math.abs(r - b) < 0.2 * Math.max(r, b)) wall++;
+      }
       return 1 - wall / (d.length / 4);
     },
     { b64: png.toString("base64"), box },
@@ -165,14 +185,33 @@ try {
     const { ctx, page, held } = await open(screen.name, screen);
     check(`${screen.name}: the blaster in hand`, held, held);
     check(`${screen.name}: drawn over the world (its materials its own copies)`, (await overCount(page)) > 0, await overCount(page));
-    await wall(page, 3);
+    // 1 m: behind it (it is held 0.38 m off at the least), and near enough that no floor shows under it.
+    await wall(page, 1);
     await page.waitForTimeout(600);
-    const far = await notWall(page, join(out, `${screen.name}-wall-3m.png`));
+    const far = await notWall(page, join(out, `${screen.name}-wall-1m.png`));
     await wall(page, 0.3);
     await page.waitForTimeout(600);
     const near = await notWall(page, join(out, `${screen.name}-wall-0.3m.png`));
-    check(`${screen.name}: the wall 3 m off is behind it, and the box isn't empty`, far.share > 0.15, far);
+    check(`${screen.name}: the wall 1 m off is behind it, and the box isn't empty`, far.share > 0.15, far);
     check(`${screen.name}: the wall 0.3 m off cuts nothing out of it`, Math.abs(near.share - far.share) < 0.03, { near, far });
+    // For contrast: the squeeze taken off its copies in the page (they are left as they are by the kit after), and
+    // the same near wall cuts most of it away. Without this, a wall that missed it would pass as well.
+    await page.evaluate(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      top.traverse((o) => {
+        for (const m of o.isMesh ? (Array.isArray(o.material) ? o.material : [o.material]) : []) {
+          if (!m?.customProgramCacheKey?.().includes("nswp-held-over")) continue;
+          m.onBeforeCompile = () => {};
+          m.customProgramCacheKey = () => "trial-contrast";
+          m.needsUpdate = true;
+        }
+      });
+    });
+    await page.waitForTimeout(800);
+    const cut = await notWall(page, join(out, `${screen.name}-wall-0.3m-contrast-not-drawn-over.png`));
+    check(`${screen.name}, for contrast: not drawn over, the same wall cuts most of it away`, cut.share < far.share / 3, { cut, far });
+    results[`${screen.name}: shares not wall`] = { far: far.share, near: near.share, contrast: cut.share };
     await wall(page, 0);
     await ctx.close();
   }
