@@ -178,7 +178,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Nothing more that way: its place is kept, empty, and it takes no press. */
 .bar .more.spent { visibility: hidden; pointer-events: none; }
 .bar .more:hover { color: rgb(var(--ink)); }
-.key { position: relative; flex: none; width: ${LOOK.key.width}px; display: grid; justify-items: center; gap: ${LOOK.key.gap}px; text-align: center; }
+.key { position: relative; flex: none; width: ${LOOK.key.width}px; min-width: min-content; display: grid; justify-items: center; gap: ${LOOK.key.gap}px; text-align: center; }
 /* Between the place's own keys and the tabs the visitor pinned: a line, so it is plain which are theirs. */
 .hotbar .theirs { flex: none; align-self: stretch; width: 1px; margin: 2px 2px 8px; background: rgba(var(--ink), ${a(LOOK.bar.theirs)}); }
 .key.pin .arch { border-style: dashed; }
@@ -187,11 +187,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A key that is there but waiting (a kept thing that can't be held here; the room's keys while it is joined): dimmed,
    arch, picture and words alike, and still in its place. The headset's bar draws it the same (menu-drawing.ts). */
 .key.faint { opacity: ${FAINT_KEY}; }
-/* A key is a small doorway: an arch, standing on a sill that lights when it is on. */
+/* A key is a small doorway: an arch, standing on a sill that lights when it is on. A name wraps between its words
+   only: a word wider than the key (larger text, or a world's wider type) widens the key, never breaks. */
 .key .arch { width: ${LOOK.key.arch[0]}px; height: ${LOOK.key.arch[1]}px; display: grid; place-items: center; border-radius: ${LOOK.key.corners[0]}px ${LOOK.key.corners[0]}px ${LOOK.key.corners[1]}px ${LOOK.key.corners[1]}px;
   background: rgba(var(--accent), ${a(LOOK.key.fill)}); border: 1px solid rgba(var(--accent), ${a(LOOK.key.edge)}); transition: background .15s, border-color .15s, transform .15s; }
 .key .sill { width: ${LOOK.key.sill[0]}px; height: ${LOOK.key.sill[1]}px; margin-top: ${LOOK.key.sillAt}px; border-radius: 1px; background: rgba(var(--ink), ${a(LOOK.key.sillInk)}); transition: background .2s, box-shadow .2s; }
-.key .name { font-size: ${a(LOOK.key.name)}em; line-height: ${LOOK.key.line}; color: rgba(var(--ink), ${a(LOOK.key.ink)}); max-width: 100%; overflow-wrap: anywhere; }
+.key .name { font-size: ${a(LOOK.key.name)}em; line-height: ${LOOK.key.line}; color: rgba(var(--ink), ${a(LOOK.key.ink)}); max-width: 100%; overflow-wrap: break-word; }
 .key .num { position: absolute; top: -6px; right: -2px; }
 .key:hover .arch, .key:focus-visible .arch { background: rgba(var(--accent), ${a(LOOK.key.hoverFill)}); border-color: rgb(var(--accent)); transform: translateY(-2px); }
 .key:hover .sill, .key[aria-pressed="true"] .sill { background: rgb(var(--accent)); box-shadow: 0 0 12px rgba(var(--accent), .8); }

@@ -171,9 +171,14 @@ try {
     const mine = await hudNow(ev);
     const travels = await ev(() => window.__nswpTest.controls.view().looks);
     check("desk: the visitor's own look drops the skin (round, the kit's type, the bar below)", !!rowBox && !mine.barTop && mine.sheetRadius !== "0px" && !/mono/i.test(mine.sheetFont ?? "") && Object.keys(travels.whole).length === 0, { rowBox, mine, travels });
-    if (rowBox) await page.mouse.click(rowBox.x + rowBox.width / 2, rowBox.y + rowBox.height / 2);
-    await page.waitForTimeout(300);
-    check("desk: turned off, the world's skin is drawn again", (await hudNow(ev)).barTop === true, await hudNow(ev));
+    // Found again: the sheet is drawn in other type and size now, so the row has moved.
+    await row.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+    const again = await row.boundingBox().catch(() => null);
+    if (again) await page.mouse.click(again.x + again.width / 2, again.y + again.height / 2);
+    await page.waitForTimeout(400);
+    const back = await hudNow(ev);
+    const said = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "look")?.items.find((i) => i.id === "look-own")?.on);
+    check("desk: turned off, the world's skin is drawn again", !!again && said === false && back.barTop === true && back.sheetRadius === "0px", { again, said, back });
     check("desk: nothing thrown", errors.length === 0, errors);
     await ctx.close();
   }

@@ -213,6 +213,9 @@ describe("the headset's bar drawn from the skin", () => {
     expect(skinned.radii.every((r) => r.every((n) => n === 0))).toBe(true);
     expect(skinned.fonts.some((f) => f.includes("Georgia") || f.includes("serif"))).toBe(true);
     expect(plain.fonts.some((f) => f.includes("serif") && !f.includes("sans"))).toBe(false);
+    // A world's type at least semi-bold in a headset, where thin strokes lose their contrast; the kit's own as it was.
+    expect(skinned.fonts.filter((f) => !f.includes("monospace")).every((f) => Number(f.split(" ")[0]) >= 600)).toBe(true);
+    expect(plain.fonts.some((f) => f.startsWith("500 "))).toBe(true);
     expect(Math.max(...skinned.widths)).toBeGreaterThan(Math.max(...plain.widths));
     vi.unstubAllGlobals();
   });

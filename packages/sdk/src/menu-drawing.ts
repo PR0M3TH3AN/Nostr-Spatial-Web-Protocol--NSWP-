@@ -67,14 +67,19 @@ const LH = LOOK.text.line;
  * The world's skin for the piece being laid out or drawn now (ui/skin.ts): how round, the type, how heavy the icons,
  * and its size. Set at the start of each lay and draw (`useSkin`), as the flat HUD sets its variables.
  */
-let skinNow = { roundness: 1, font: LOOK.text.family as string, iconWeight: 1, size: 1 };
+let skinNow = { roundness: 1, font: LOOK.text.family as string, iconWeight: 1, size: 1, typed: false };
 /** Take a piece's skin from the view, and give its colours (each readable on its glass), the theme's where it has none. */
 function useSkin(view: UiView, piece: UiPiece): { accent: string; ink: string; glass: string; warn: string } {
   const v = view.looks ? skinOf(view.looks, piece, view.theme) : { colours: {} as Partial<Record<"accent" | "ink" | "glass" | "warn", string>> };
-  skinNow = { roundness: v.roundness ?? 1, font: v.font ?? LOOK.text.family, iconWeight: v.iconWeight ?? 1, size: v.size ?? 1 };
+  skinNow = { roundness: v.roundness ?? 1, font: v.font ?? LOOK.text.family, iconWeight: v.iconWeight ?? 1, size: v.size ?? 1, typed: v.font !== undefined };
   return { accent: v.colours.accent ?? view.theme.accent, ink: v.colours.ink ?? view.theme.ink, glass: v.colours.glass ?? view.theme.glass, warn: v.colours.warn ?? view.theme.warn };
 }
-const font = (scale: number, size = 1, weight = 500, mono = false): string => `${weight} ${size * S * scale}px ${mono ? LOOK.text.mono : skinNow.font}`;
+/**
+ * A world's type is drawn at least semi-bold in a headset: the system's mono, narrow and serif faces are thinner than
+ * the kit's, and thin strokes on a canvas seen through a headset lose their contrast (measured on a pale console in
+ * the made-up Quest 3: 2.7 to 1 at the regular weight, against 8.7 for the kit's own type).
+ */
+const font = (scale: number, size = 1, weight = 500, mono = false): string => `${skinNow.typed && !mono ? Math.max(weight, 600) : weight} ${size * S * scale}px ${mono ? LOOK.text.mono : skinNow.font}`;
 
 /** Words wrapped into lines no wider than `width`, at spaces, as a browser does where nothing says otherwise. */
 export function wrapWords(measure: Measure, text: string, f: string, width: number): string[] {
