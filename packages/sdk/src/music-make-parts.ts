@@ -231,13 +231,17 @@ export interface MakePartsProgress extends MakeProgress {
  * this browser kept, else made here. The instruments' served parts are fetched once the singers' first round has its
  * openings (one voice of every section), so the first chord never waits on a player's file; an instrument made here
  * is made before any singer is (quick, and heard at once: the organ under a carol). An instrument part that can't be
- * had is said (rejected) only once the singers are done: they are never held up by it.
+ * had is said (rejected) only once the singers are done: they are never held up by it. `o.signal`: once aborted (a
+ * work let go), the singers' parts are stopped as `makeSingerParts` stops them, no player's part is fetched further or
+ * made, nothing more is handed on, and it rejects with the signal's reason.
  */
 export async function makeParts(
   from: MakePartsFrom,
   onPart: PartTaker | OnPartSamples,
   onProgress: (p: MakePartsProgress) => void = () => {},
+  o: { signal?: AbortSignal } = {},
 ): Promise<void> {
+  const signal = o.signal;
   let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
@@ -266,7 +270,7 @@ export async function makeParts(
           },
         };
   const made = (id: string, samples: Float32Array, rate: number) => {
-    if (had.has(id)) return;
+    if (had.has(id) || signal?.aborted) return;
     got(id);
     if (typeof onPart === "function") onPart(id, samples, rate);
     else void handMade(onPart, id, samples, rate);
@@ -276,8 +280,9 @@ export async function makeParts(
   let playing: Promise<void> | null = null;
   const play = (): Promise<void> =>
     (playing ??= (async () => {
-      if (from.instruments !== undefined && !from.instruments.length) return;
-      const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument" });
+      if ((from.instruments !== undefined && !from.instruments.length) || signal?.aborted) return;
+      const served = from.served === false ? null : await fetchServedParts(from.workBase, take, { kind: "instrument", ...(signal ? { signal } : {}) });
+      if (signal?.aborted) return;
       if (served) players.total = Math.max(players.total, served.total);
       const all = from.instruments ? from.instruments.every((id) => had.has(id)) : !!served?.listed && served.total > 0 && !served.failed.length && had.size === served.total;
       if (!all) {
@@ -297,12 +302,13 @@ export async function makeParts(
         singers = p;
         tell();
       },
-      { onOpenings: () => void play(), beforeMaking: play },
+      { onOpenings: () => void play(), beforeMaking: play, ...(signal ? { signal } : {}) },
     );
   } finally {
     // Its players' parts too, whether or not the singers' fetch began them.
     await play();
   }
+  if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   if (failed) throw failed;
 }
 
