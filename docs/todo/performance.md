@@ -4,13 +4,12 @@ The performance session's list, from the owner's ask of 2026-12-08 to squeeze pe
 
 The plan and its numbers are in [docs/backlog/performance-whole-stack.md](../backlog/performance-whole-stack.md); the harness is `trials/perf.mjs`. Frame times are this laptop's, so compare them only one build against another. Draw calls, bytes, sockets and memory carry across to real devices.
 
-Done so far: a signature checked once (#1310), the harness (#1314, #1325, and the harness PR that carries this line), the room memo (#1315), one relay connection shared (#1319, #1320), items asked together (#1321), BitLogin's signing lane and first screen (BitLogin 116 and 118), the Cathedral's next work fetched near the current one's end (#1366) and only its first work's performance before ready (#1371), a world's sound files after it is ready (#1374), and a doorway's light drawn once and never behind the visitor (#1379).
+Done so far: a signature checked once (#1310), the harness (#1314, #1325, and the harness PR that carries this line), the room memo (#1315), one relay connection shared (#1319, #1320), items asked together (#1321), BitLogin's signing lane and first screen (BitLogin 116 and 118), the Cathedral's next work fetched near the current one's end (#1366) and only its first work's performance before ready (#1371), a world's sound files after it is ready (#1374), a doorway's light drawn once and never behind the visitor (#1379), and the choir's memory under the 1.24 GB release bar (#1327, kit 0.140.0; the bar and how to measure it are in the backlog page).
 
 One correction to every slow-link figure before the harness PR: the trial's server sent a whole body to a HEAD (the kit's freshness check asks for the page and its script that way), so a second 1.4 MB `app.js` seemed to hold the link from about 4 s to 8 s. Both sides of every comparison paid it alike, so the before-and-after results stand (#1366, #1371, #1374, BitPortal's room); the times themselves were a little late (the Cathedral's ready 4.4 s, 4.0 s once fixed).
 
 ## The Cathedral
 
-- [ ] **Choir memory under the 1.24 GB bar.** The bar is the worst renderer memory with the choir heard on 0.139.0: 1,240.5 MB, in a made-up headset. NSWP 1327 (PR A) with 1323 peaks at 896 MB in the headset and 871 MB on the phone, over 7-minute soaks, flat across a change of work. Main without PR A peaks at 2.71 GB. Done when 1327 merges and the next kit release carries it.
 - [ ] **The next work's lead grows with the link.** 60 s plus the 25 s rest covers 29 MB at 2.7 Mbit/s; slower, the next work starts before its parts are in. lead = max(60, 1.5 × size ÷ rate), the rate measured from the playing work's own fetch (the orchestrator, after #1366).
 - [ ] **Bone textures: what is left.** The 77k–91k bone-texture sends per 8 s were gone from main by 2026-12-09 (6,500 on a phone, after #1323 left one choir and the next); one skeleton per figure (`shareSkeletons`) brings them to about 2,000, and their GL time to 31–40 ms per 8 s on a phone. Frames showed no change beyond the machine's load. Nothing more planned here; figures posed once a frame (next) is where the bones' cost is.
 - [ ] **The first chord after a tap, measured properly.** Today's figures are from page load, with sound started by the harness's own activation, on a machine at load 12–30. Phone: live 11.6–14.5 s, main 10.7–11.3 s, 1327 14.1–15.1 s. Headset: live 3.5–6.0 s, main 3.3–5.2 s, 1327 2.8–3.0 s. Next: `trials/cathedral-choir-slow-link.mjs` (a tap, 9 Mbit/s and 150 ms) on a quiet machine, before 1327 and after.
@@ -30,7 +29,6 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 
 ## The harness
 
-- [ ] **Record the 1.24 GB release bar.** Write it in docs/backlog/performance-whole-stack.md, with how it is measured.
 - [ ] **release:prepare refuses `NSWP_MINIFY=0`.** Then a build with its names kept for profiling is never released.
 
 ## Other sessions' (measured or read here, passed on)

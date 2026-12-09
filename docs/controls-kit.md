@@ -732,12 +732,22 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     it or moves. A press with no ask waiting does nothing, and isn't kept.
   - No button, Cancel or Stop is taken sooner than 0.9 s after the card came
     up or its buttons changed.
-  - Pages and long cards scroll (a stick, while a ray rests on the card).
+  - Pages and long cards scroll: a stick while a ray rests on the card, a
+    ray dragged up or down it with the trigger held, and on a flat screen a
+    wheel turned over it.
   - In a headset, route the rays to it first: `crossing.pick(raycaster)` in
-    the select handler, then `crossing.press(hit)`; `crossing.aim(hit)` as
-    the rays move; and treat `crossing.holding` as sticks taken. Our worlds'
-    page does (`sites/shared/world.ts`). `crossing.read()` says what is drawn,
-    for a test.
+    the select handler, then `crossing.press(hit)`, unless
+    `crossing.dragEnd(hand)` says that release ended a drag;
+    `crossing.dragStart(hand, raycaster)` on selectstart and
+    `crossing.dragMove(hand, raycaster)` as the rays move, with
+    `crossing.aim(hit)`; and treat `crossing.holding` as sticks taken. On a
+    flat screen, a wheel over it is `crossing.scrollBy(px)`. Our worlds' page
+    does all of it (`sites/shared/world.ts`). `crossing.read()` says what is
+    drawn, for a test, with `sign`: what the room's sign over the doors says
+    (during Stop alone, the address is there and not on the card).
+  - Before Stop alone, `crossing.leave({ title, address })` shuts the room
+    for the door, and its sign says where: a long address is wrapped whole
+    onto further lines, never cut or squeezed.
 
 ## Who the visitor is, and signing in
 
