@@ -1716,6 +1716,65 @@ it passes `worldColours: false`.
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
 
+### A world's skin
+
+A world can have the visitor's console drawn in its own style, not only its
+colours (NSWP-11, "A world's skin"; docs/plans/worlds-skin-their-ui.md). It
+is `ui` in world.json, handed to `createControls({ ui })` or changed later
+with `controls.setSkin(ui)`. Core's `cleanUi` keeps each field it can read and
+drops the rest, so a bad field never costs the others:
+
+```json
+"ui": {
+  "hud": "restyled",
+  "skin": { "accent": "#ff9f1c", "corners": "square", "type": "mono", "icons": "bold", "bar": "top", "size": 1.1,
+            "pieces": { "console": { "glass": "#f3efe4", "ink": "#1d1d1d" } } },
+  "mark": { "corner": "bottom-left", "dim": 0.6 }
+}
+```
+
+| `hud` | What the kit draws |
+|---|---|
+| `"full"`, the default | The HUD as it always was. Only the skin's colours are used: the four on the whole, and each piece's own |
+| `"restyled"` | The same pieces in the skin: `corners` (round, soft, square), `type` (sans, mono, narrow, serif: system fonts, nothing fetched), `icons` (line, or bold: the same drawings, heavier), `bar` (bottom or top), `size` (0.85 to 1.25, times the visitor's own) |
+| `"own"` | Only the mark, in `mark.corner`, as faint as `mark.dim` (never under 0.4), on a phone too. In a headset, nothing until called. The world draws its own HUD |
+
+The pieces are `bar` (the hotbar, the name, the mark), `console` (the sheet),
+`panels` (chat), `prompts` (what is said, and who you are writing as) and
+`meters` (loading, what is pointed at). A piece's look goes over the whole
+one. Every colour is kept readable on the glass it stands on, as the world's
+four are (`LOOK_CONTRAST`). The headset's console reads the same values
+(`skinOf` in `nswp-sdk/ui`) for its canvas.
+
+**`own` needs actions.** A world whose HUD is its own must say what a player
+can do (`controls.means`). Until it means at least one action, the kit draws
+`"restyled"` and keeps the bar, which is then the only place a visitor finds
+its keys. It says so once in the console after four seconds.
+`controls.hud` is the level drawn now; `uiHudNow` in core works it out.
+
+**Every way back stays.** At `own` the mark opens the console, and so do the
+menu's key, the summons (the key left of 1, two fingers held, B or Y held),
+and a world's own button: `controls.openMenu()`. Where a client has the menu,
+`openMenu` asks the client to open it.
+
+**Presence is apart.** `setPresence` (full, quiet, hidden) and `setPlaying`
+still work at every level. `"hidden"` still means no mark.
+
+**The visitor can say no.** Display has "Use BitPortal's look in every
+world". On, every world's console is drawn in the kit's own look, skin and
+colours left out; a world whose HUD is its own still draws its own. It is
+`ownLook` among the settings that travel, and only on travels: a link or a
+client may turn it on, never off.
+
+**Inside a client.** The look word carries the skin
+(`{ nswp: "look", ..., ui }`), with `hud` as the world draws it now, so the
+client never needs the world's actions. `portBelow` draws its own bar, menu
+and panels in it (`setSkin(ui, { drawnNow: true })`), and lets it go when
+the world does.
+
+`uiProblems` in core is the builder's check: errors for a field it can't
+read, warnings for colours under the contrast floors.
+
 ## Your look, in the game
 
 `addLookEditor` (from `nswp-sdk/three`) adds a "Your look" section to the menu: the visitor's own body, live and turning

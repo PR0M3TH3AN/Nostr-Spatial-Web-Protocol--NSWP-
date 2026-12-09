@@ -142,6 +142,15 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 
 `ctx.controls.cover()` gives how much room the kit's bar, title and buttons take on each edge, in pixels. `ctx.controls.onCover(fn)` says when it changes. The same numbers are CSS variables on the page's root: `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`, `--nswp-cover-right`.
 
+## A world's skin (kit 0.144.0 and later)
+
+A world can have the visitor's console drawn in its style: `ui` in world.json, `{ hud, skin, mark }` (the kit guide's "A world's skin"). `hud: "restyled"` draws the same pieces with the world's corners, type, icon weight, bar side and size; `hud: "own"` leaves only the mark, for a world that draws its own HUD.
+
+- `own` needs `controls.means`: with no action meant, the kit keeps the bar (drawn restyled), because it is then the only place a visitor finds the keys.
+- Never take a way back away. At `own` the mark, the menu's key and the summons still open the console. A button of your own for it calls `controls.openMenu()`; do not write your own menu.
+- Colours under the contrast floors are lifted by the kit; `uiProblems` (core) says which, so fix them in world.json.
+- Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until B or Y is held.
+
 ## What to check
 
 Use `check-in-every-mode` for how to reach each device. For play, check these:

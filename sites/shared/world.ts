@@ -436,11 +436,6 @@ type TestHooks = {
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
-  /**
-   * A trial's world skin (`controls.setSkin`), and what the controls draw now from it: the HUD level, its looks, and
-   * whether the bar is on top. Local hosts only.
-   */
-  skin?: { set(ui: unknown): void; now(): { hud: string; barTop: boolean; looks: unknown; skin: unknown } };
   /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. Local hosts only. */
   crossingCard?: {
     ask(card: CrossingCard): void;
@@ -1161,13 +1156,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
   // a card.
   if (isLocalHost(location.hostname)) {
-    hooks.skin = {
-      set: (ui: unknown) => controls.setSkin(ui),
-      now: () => {
-        const v = controls.view();
-        return { hud: v.hud, barTop: v.barTop, looks: v.looks, skin: v.skin };
-      },
-    };
     // Each answer with how long after the card last came up or changed: what the guard is about, whatever the trial's
     // own round trips took.
     let answers: { answer: unknown; after: number }[] = [];
