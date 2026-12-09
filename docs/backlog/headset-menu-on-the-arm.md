@@ -34,6 +34,17 @@
   BitBrowser's ("Where to?"); the right is the Quest's own. The kit binds none of them.
 - **Hands:** never covered by the menu (the 2026-11-24 rule stands).
 
+## A world's own menu beside the arch (the owner, 2026-12-09)
+
+- **Asked:** "i think having the menu behind the arch on the back side of the arm is a good way to keep bitportals menu
+  from being invasieve if other worlds want their own menu. They can also have an icon on the back side of the arm
+  next to the arch if they want. And the user can select which one they want to open"
+- So the forearm holds the arch and, beside it, the world's own icon, if the world asks for one. The visitor presses
+  whichever they want: the arch opens BitPortal's menu, the world's icon opens the world's own menu or panel, drawn by
+  the world. A world without one shows the arch alone.
+- The kit gives worlds one call for it (an icon, a name, and what pressing it does), the same in the Godot add-on. The
+  arch keeps its place and its look; a world's icon sits beside it, never over it or in its place.
+
 ## The orchestrator's notes for the design (2026-12-09)
 
 - Deliberate means hard to open by accident: the arch shows only after the palm has stayed up a moment, and opening
