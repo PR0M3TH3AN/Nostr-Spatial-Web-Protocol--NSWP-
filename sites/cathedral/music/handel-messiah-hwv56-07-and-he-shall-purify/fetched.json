@@ -1,0 +1,115 @@
+{
+  "work": "handel-messiah-hwv56-07-and-he-shall-purify",
+  "title": "And He shall purify",
+  "site": "https://music.theologyinsights.org",
+  "added": "2026-12-09T15:08:44.930Z",
+  "files": [
+    {
+      "file": "work.json",
+      "from": "https://music.theologyinsights.org/data/works/handel-messiah-hwv56-07-and-he-shall-purify.json",
+      "bytes": 62153,
+      "sha256": "4037a6b2fae2f6a2b90518712fa7d9132d76f0f2d45c0619c2598d181fb17409"
+    },
+    {
+      "file": "timeline.json",
+      "from": "https://music.theologyinsights.org/data/works/handel-messiah-hwv56-07-and-he-shall-purify/timeline.json",
+      "bytes": 235,
+      "sha256": "d18388d01fda3f9b9fed32fa60ff4185fd5cbcd8f679a21bfcadb7ed61270caf"
+    },
+    {
+      "file": "render.json",
+      "from": "https://music.theologyinsights.org/data/works/handel-messiah-hwv56-07-and-he-shall-purify/render/render.json",
+      "bytes": 5113,
+      "sha256": "e0a4069dfe0bea101752c4c2a9765977fd46ab41f992e1e38ccc2373e8bb3409"
+    },
+    {
+      "file": "data.json",
+      "from": "https://music.theologyinsights.org/data/works/handel-messiah-hwv56-07-and-he-shall-purify/render/data.json",
+      "bytes": 265997,
+      "sha256": "0327fcb2e7d0a24fabd64a260a10c69dfe53e5dcc55fa22e43259fcf79a2a5b9"
+    }
+  ],
+  "soundfonts": [
+    {
+      "file": "music/kit/engine/instruments/msg-violin.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-violin.sf2",
+      "bytes": 1526088,
+      "sha256": "ae7c17cbf2491e7f6dc17590f35ca9e8748a24a28ad8ac68c8cb8bc69c7438cc"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-violin.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    },
+    {
+      "file": "music/kit/engine/instruments/msg-viola.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-viola.sf2",
+      "bytes": 1690548,
+      "sha256": "f61a9c6acde5d5ab7d4b30e968b4e396f4a228a46fa926d414db71517914dc6a"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-viola.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    },
+    {
+      "file": "music/kit/engine/instruments/msg-cello.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-cello.sf2",
+      "bytes": 973638,
+      "sha256": "a10b7bcbf44ad7d75821b1c01e7f158412709678556b274bd7fda054e5d207ac"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-cello.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    },
+    {
+      "file": "music/kit/engine/instruments/msg-contrabass.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-contrabass.sf2",
+      "bytes": 1996764,
+      "sha256": "38d913ac1a6fd69400593a73ff05e9a6fa1ec437ddd400ff5b2b6132863c31c9"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-contrabass.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    },
+    {
+      "file": "music/kit/engine/instruments/msg-oboe.sf2",
+      "from": "https://music.theologyinsights.org/engine/instruments/msg-oboe.sf2",
+      "bytes": 441414,
+      "sha256": "f21915e4686e4b76b5ed60fb4b24ee7db83deaf72b1ae9b681c0530dddf6db09"
+    },
+    {
+      "file": "music/kit/engine/instruments/MUSESCORE-GENERAL-LICENSE.txt",
+      "from": "written here: the MIT licence, the copyright line as msg-oboe.sf2 states it (ICOP); its ICMT: \"Released under the MIT license. Please see \\\"MuseScore_General-License.md\\\" for more information.\"",
+      "bytes": 1124,
+      "sha256": "87cf263e1745b6b4289fa8ac0fef843d548ada496ccc63e556638d09782403f3"
+    }
+  ],
+  "sources": [
+    {
+      "role": "historical",
+      "title": "Messiah, ed. Friedrich Chrysander, Deutsche Händelgesellschaft edition, vol. 45 (Leipzig, 1902)",
+      "license": "Public domain",
+      "note": "The source the Mutopia edition was typeset from (per its LilyPond header)."
+    },
+    {
+      "role": "edition",
+      "title": "Messiah HWV 56, Mutopia Project piece 1732 (LilyPond)",
+      "editor": "Nicolas Sceaux",
+      "url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1732",
+      "download_url": "https://www.mutopiaproject.org/ftp/HandelGF/HWV56/Messiah/Messiah-lys.zip",
+      "sha256": "c235b2d0933a678312b3ed6d1c59c53f926c9e5a7cd853f8e318686153df530d",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "attribution": "Edition by Nicolas Sceaux, Mutopia Project (mutopiaproject.org), CC BY 3.0",
+      "files": "source/",
+      "note": "AGchorus movement, Mutopia header and common framework copied unmodified from the source zip. ABC and underlay are attributed derivatives."
+    }
+  ]
+}

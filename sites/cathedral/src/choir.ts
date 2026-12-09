@@ -25,11 +25,12 @@ import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type Jukebo
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
  * docs/backlog/cathedral-jukebox-carols-messiah.md): the Christmas carols, then the Doxology (OLD HUNDREDTH), the first
- * the owner chose. With nobody asking, the jukebox plays the work played longest ago, so a hall nobody has asked of
- * goes through them in this order. Each work's `shownAs` is what the board and the menu's tab call it for visitors,
- * where the work's own title is a catalogue's ("Doxology — OLD HUNDREDTH (source-transcription draft)"); its files are
- * as the archive pinned them. The Messiah's choruses Nos. 4 and 7 (after the carols, before the Doxology) come in next;
- * the Messiah's solos wait on the owner's word. The Rose's organ part is served with it, and fetched by nothing until
+ * the owner chose, with the Messiah's choruses Nos. 4 and 7 between them. With nobody asking, the jukebox plays the
+ * work played longest ago, so a hall nobody has asked of goes through them in this order. Each work's `shownAs` is what
+ * the board and the menu's tab call it for visitors, where the work's own title is a catalogue's ("Doxology — OLD
+ * HUNDREDTH (source-transcription draft)"); its files are as the archive pinned them. The choruses are sung by the
+ * choir alone, their strings and oboes silent and off the stage until the band comes (their parts are served, fetched
+ * by nothing); the Messiah's solos wait on the owner's word. The Rose's organ part is served with it, and fetched by nothing until
  * the organ comes back (makeParts in place of makeSingerParts).
  */
 export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
@@ -37,6 +38,8 @@ export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
   { work: "christmas-of-the-fathers-love-begotten", shownAs: "Of the Father's Love Begotten" },
   { work: "christmas-what-child-is-this", shownAs: "What Child Is This?" },
   { work: "christmas-lo-how-a-rose-eer-blooming", shownAs: "Lo, How a Rose E'er Blooming" },
+  { work: "handel-messiah-hwv56-04-and-the-glory-of-the-lord", shownAs: "And the Glory of the Lord (Messiah)" },
+  { work: "handel-messiah-hwv56-07-and-he-shall-purify", shownAs: "And He Shall Purify (Messiah)" },
   { work: "hymns-doxology-old-hundredth", shownAs: "The Doxology (Old Hundredth)" },
 ];
 export const WORKS: readonly string[] = REPERTOIRE.map((r) => r.work);
