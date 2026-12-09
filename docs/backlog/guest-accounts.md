@@ -137,3 +137,22 @@ to post when they sign in. **Already so** (the NSWP builder's read, 2026-12-02):
 and Achievements tabs refuse a guest's post ("Sign in to post a score.") and keep its bests on
 the device under its key; "Secure this account" keeps that key (above), so once secured the
 same bests can be posted from the tab. Nothing to build.
+
+## Known in every world on its own address: storage access (2026-12-09)
+
+- **Why:** a browser keeps BitLogin's frame in a separate store for each world's site, so in a world on its own address
+  the visitor started "not signed in" until that world's Allow. BitBrowser's session found the way out
+  (`document.requestStorageAccess`, a grant BitBrowser carries through every VR door); BitLogin's design is its PR 145,
+  `docs/storage-access.md`, decided under the owner's "go with my recommendations".
+- **Being known needs no ask; acting does.** A signed-in visitor or their family guest is known in every world by key,
+  name and picture with no Allow; signing, paying, follows and messages are asked at first use. (The orchestrator,
+  from the owner's "one account and known as the same user across all worlds".)
+- **The owner, 2026-12-09, word for word: "No press".** Asked whether, where the browser already gives BitLogin's
+  frame its own storage with no prompt (Chrome as it ships), a visitor should be known in every world without pressing
+  anything, or only after one press of "Stay signed in across worlds". Told the reality first: any site that embeds
+  BitLogin's sign-in can then recognise the visitor by name without them doing anything. So: no press where the
+  browser allows it; the one press only where the browser keeps storage apart (Brave, Safari, Chrome with third-party
+  storage blocked).
+- **Order (BitLogin):** step 1 (BitLogin's own storage, the button where needed, the carry-over of a world's grant, the
+  guest and the panel's sign-in), then Allow asked in VR for every world (with the kit's `{ t: "allow" }`, backlog
+  `allow-in-vr`), then step 2 (one worker across worlds, the lock's unlock carried through doors).

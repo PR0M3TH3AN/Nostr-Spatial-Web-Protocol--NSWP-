@@ -1,6 +1,7 @@
-// The Cathedral holds one choir on its stage and the next work's beside it, no more (sites/cathedral/src/choir.ts; the
-// performance session's measure of NSWP 1298: a choir per work, 48 Docents and every work's parts decoded on
-// arrival). One visitor at a desk, in a fresh profile, after a real press, the hall's whole programme served:
+// The Cathedral has one set of singers, changed from work to work, and holds the parts of the work it sings and the
+// next, no more (sites/cathedral/src/choir.ts; the performance session's measure of NSWP 1298: a choir per work, 48
+// Docents and every work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time). One visitor at a
+// desk, in a fresh profile, after a real press, the hall's whole programme served:
 //
 //   - before the world is ready, only the first work's performance.json is fetched of the music; its parts after ready,
 //     and the other works' performances once the first frame is drawn (choir.ts, the performance session's slow link);
@@ -10,10 +11,10 @@
 //     fetched: they are asked for in the first work's last minute (choir.ts, NEXT_LEAD), not the moment it began, so
 //     a visitor who leaves early fetches no work they never hear;
 //   - during the rest, the next changed three times (asks for two other works, then the Doxology again): never more
-//     than three choirs held, and the choirs let go take no part after;
+//     than three works held, and the works let go take no part after;
 //   - at the first work's end, after the hall's rest, the Doxology begins on time, every singer with its own part at
-//     once (fetched again in the rest), the first work's choir let go, and still one choir in the scene;
-//   - every choir let go can be collected: nothing keeps it, or the parts it decoded, alive.
+//     once (fetched again in the rest), the first work let go, and the same choir, the same figures, singing it;
+//   - every work let go can be collected: nothing keeps it, or the parts it held, alive.
 //
 // It waits out the first work in real time (3 min 10 s, then the 25 s rest): about four and a half minutes.
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
@@ -94,7 +95,7 @@ try {
     top.traverse((o) => o.name === "cathedral-choir" && groups.push(o));
     let skinned = 0;
     for (const g of groups) g.traverse((o) => o.isSkinnedMesh && skinned++);
-    return { ...c, inScene: groups.length, skinnedInScene: skinned, wall: Date.now() };
+    return { ...c, inScene: groups.length, skinnedInScene: skinned, choirId: groups[0]?.uuid ?? null, wall: Date.now() };
   });
   const partsOf = (w) => new Set(asked.filter((p) => p.startsWith(`/music/${w}/parts/`)));
 
@@ -151,9 +152,9 @@ try {
   const afterRest = await look();
   results["3. the next changed three times in the rest"] = { ...rest, letGo: afterRest.letGo };
   check("3. in the rest, each ask readies its work, and the hall is still resting", rest.steps.every((x) => x.next === x.asked && x.held?.includes(x.asked) && x.work === null), rest.steps);
-  check("3. never more than three choirs held through those asks", rest.heldMost <= 3, rest.heldMost);
+  check("3. never more than three works held through those asks", rest.heldMost <= 3, rest.heldMost);
   const letGoInRest = (afterRest.letGo ?? []).filter((g) => g.work !== FIRST);
-  check("3. the choirs let go took no part after (each holds what it held when let go)", letGoInRest.length >= 2 && letGoInRest.every((g) => g.readyNow === null || g.readyNow === g.ready), afterRest.letGo);
+  check("3. the works let go took no part after (each holds what it held when let go)", letGoInRest.length >= 2 && letGoInRest.every((g) => g.readyNow === null || g.readyNow === g.ready), afterRest.letGo);
   const begun = await until(async () => { const c = await look(); return c.singing && c.work === ASKED ? c : null; }, 60000, 50);
   const c3 = begun ?? (await look());
   const restS = ended && begun ? Math.round((begun.startedWall - ended.wall) / 100) / 10 : null;
@@ -173,7 +174,8 @@ try {
   const three = await until(async () => { const c = await look(); return !c.held?.includes(FIRST) ? c : null; }, 10000, 200);
   check(`3. ${FIRST} let go: held is ${ASKED} and its next`, !!three && three.held.length === 2 && three.held.includes(ASKED), (three ?? c3).held);
   check("3. one choir in the scene, as many singers as before", c3.inScene === 1 && c3.skinnedInScene === c1.skinnedInScene, { inScene: c3.inScene, skinned: c3.skinnedInScene, before: c1.skinnedInScene });
-  // 4. The choirs let go can be collected: nothing keeps one (and every part it decoded) alive. The garbage collected
+  check(`3. the same choir, its same figures, sings ${ASKED}: changed in place, not built again`, !!c1.choirId && c3.choirId === c1.choirId, { before: c1.choirId, now: c3.choirId });
+  // 4. The works let go can be collected: nothing keeps one (and every part it held) alive. The garbage collected
   // through the browser's own tools, again for up to 15 s (a let-go work's fetch may still be running on, unheard).
   const cdp = await ctx.newCDPSession(page);
   let gc = null;
@@ -183,8 +185,8 @@ try {
     gc = await look();
     if (gc.letGoReachable === 0) break;
   }
-  results["4. the choirs let go, after the garbage is collected"] = { reachable: gc.letGoReachable, letGo: gc.letGo };
-  check("4. every choir let go is collected (none still reachable)", (gc.letGo?.length ?? 0) >= 3 && gc.letGoReachable === 0, { reachable: gc.letGoReachable, letGo: gc.letGo });
+  results["4. the works let go, after the garbage is collected"] = { reachable: gc.letGoReachable, letGo: gc.letGo };
+  check("4. every work let go is collected, and the parts it held (none still reachable)", (gc.letGo?.length ?? 0) >= 3 && gc.letGoReachable === 0, { reachable: gc.letGoReachable, letGo: gc.letGo });
   check("no page errors, and no shader or WebGL line", errors.length === 0, errors);
   await ctx.close();
 } finally {

@@ -97,7 +97,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.143.0";
+  var KIT_VERSION = "0.144.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -58626,17 +58626,18 @@ if (fuv.x <= 1.0) {
   var docentPlaceOf = (o, v2 = new Vector3()) => v2.setFromMatrixPosition(o.matrixWorld);
   var docentTurnOf = (o, q2 = new Quaternion()) => (o.matrixWorld.decompose(docP, q2, docS), q2);
   function aimBone(bone, rest, target2) {
+    bone.updateWorldMatrix(false, false);
     docD.subVectors(target2, docentPlaceOf(bone, new Vector3()));
     if (docD.lengthSq() < 1e-10) return;
     docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
     bone.quaternion.setFromUnitVectors(rest, docD);
-    bone.updateMatrixWorld(true);
+    bone.updateWorldMatrix(false, false);
   }
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
   var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
   function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
     if (side !== inPalm.by) {
-      socket.updateWorldMatrix(false, true);
+      socket.updateWorldMatrix(true, true);
       const toModel = docentTurnOf(model2, new Quaternion()).invert();
       const way = (wayIn) => new Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
       return { at: model2.worldToLocal(inPalm.thing.localToWorld(new Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
@@ -58791,7 +58792,7 @@ if (fuv.x <= 1.0) {
         const h = hands2[side];
         const world2 = docentTurnOf(model2).multiply(inModel);
         h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world2));
-        h.updateMatrixWorld(true);
+        h.updateWorldMatrix(false, false);
       }
     };
   }
@@ -61556,6 +61557,12 @@ if (fuv.x <= 1.0) {
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
+  function meterLevel(samples) {
+    if (!samples.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    return Math.sqrt(sum / samples.length);
+  }
   function createPresence(d) {
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
@@ -62357,7 +62364,7 @@ if (fuv.x <= 1.0) {
     const rms = (meter, buf) => {
       if (!meter) return 0;
       meter.getFloatTimeDomainData(buf);
-      return Math.sqrt(buf.reduce((sum, x) => sum + x * x, 0) / buf.length);
+      return meterLevel(buf);
     };
     const levelBuf = new Float32Array(512);
     const headAt = new Vector3();
@@ -62380,7 +62387,11 @@ if (fuv.x <= 1.0) {
         }
       }
       let speaking = false;
-      for (const a of avatars.values()) if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) speaking = true;
+      for (const a of avatars.values())
+        if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) {
+          speaking = true;
+          break;
+        }
       duck += ((speaking ? MUSIC_DUCK : 1) - duck) * Math.min(1, dt * (speaking ? 8 : 1.5));
       for (const a of avatars.values()) {
         if (!a.tune) continue;
