@@ -71,6 +71,11 @@ export interface MakeProgress {
   fromWorld: number;
   /** The bytes kept for this work in this browser, and how (as the world served it, Opus, or 16-bit where there is no Opus encoder). */
   keptBytes: number;
+  /**
+   * The bytes of whole parts fetched from the world by this call (none read back from what was kept): over the time
+   * since it was called, how fast the visitor's link brings a work's parts (`leadFor`).
+   */
+  fetchedBytes: number;
   codec: Kept["codec"] | null;
   /** False once the browser refused to keep a part: those are used this visit only. */
   keptHere: boolean;
@@ -110,7 +115,7 @@ export async function makeSingerParts(
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   };
   halt();
-  const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  const state: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, fetchedBytes: 0, codec: null, keptHere: true };
   const tell = () => onProgress({ ...state });
   // The parts the world serves made, first: each as it comes, in place of its stand-in.
   if (from.served === false) o.onOpenings?.();
@@ -121,7 +126,7 @@ export async function makeSingerParts(
     ...(from.servedList ? { list: from.servedList } : {}),
     ...(signal ? { signal } : {}),
     onEach: (r) => {
-      Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
+      Object.assign(state, { made: r.got.size, total: Math.max(state.total, r.total), fromWorld: r.got.size, keptBytes: r.keptBytes, fetchedBytes: r.fetchedBytes, codec: r.got.size ? "webm" : state.codec, keptHere: r.keptHere });
       tell();
     },
   });
@@ -249,7 +254,7 @@ export async function makeParts(
   o: { signal?: AbortSignal } = {},
 ): Promise<void> {
   const signal = o.signal;
-  let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, codec: null, keptHere: true };
+  let singers: MakeProgress = { made: 0, total: 0, fromKept: 0, fromWorld: 0, keptBytes: 0, fetchedBytes: 0, codec: null, keptHere: true };
   const players = { made: 0, total: from.instruments?.length ?? 0 };
   const tell = () => onProgress({ ...singers, players: { ...players } });
   const had = new Set<string>();
