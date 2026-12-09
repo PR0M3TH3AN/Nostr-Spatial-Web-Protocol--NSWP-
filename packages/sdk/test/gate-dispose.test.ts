@@ -36,7 +36,7 @@ const watch = (root: THREE.Object3D) => {
 
 describe("a doorway taken away for good", () => {
   it("leaves whatever held it, gives back everything it made, keeps the shapes every doorway shares, and does nothing after", async () => {
-    const { archFrameGeometry, createPortalGate } = await import("../src/home.js");
+    const { archFrameGeometry, createPortalGate, gateGlowGeometry } = await import("../src/home.js");
     const room = new THREE.Group();
     const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world" });
     room.add(gate.group);
@@ -50,12 +50,14 @@ describe("a doorway taken away for good", () => {
     gate.dispose();
     expect(gate.group.parent).toBeNull();
     const shared = archFrameGeometry();
-    const kept = [...things].filter(([t, done]) => !done && t !== (shared as never) && t !== spriteShape);
+    // The shape of its light is every doorway's too (`gateGlowGeometry`): kept.
+    const kept = [...things].filter(([t, done]) => !done && t !== (shared as never) && t !== spriteShape && t !== (gateGlowGeometry() as never));
     // The opening's mask is every doorway's too: kept; and so is the empty picture every window's soft layer starts with
     // (three.ts `blank`). Everything else given back, the picture it was handed included.
     expect(kept.map(([t]) => (t as unknown as { constructor: { name: string } }).constructor.name).sort()).toEqual(["CanvasTexture", "DataTexture"]);
     expect(things.get(pano as never)).toBe(true);
     expect(things.get(shared as never)).toBe(false);
+    expect(things.get(gateGlowGeometry() as never)).toBe(false);
     // Twice, or a frame after: nothing.
     gate.dispose();
     expect(() => gate.update(1, 0.016)).not.toThrow();
@@ -208,10 +210,43 @@ describe("a doorway's light in its own picture's colour (docs/plans/door-glow-fr
       const m = (o as THREE.Mesh).material;
       if (m instanceof THREE.ShaderMaterial && m.uniforms.uStrength) strengths.push(m.uniforms.uStrength.value as number);
     });
-    // The two sheets round its arch and the pool on the floor: one light, one strength.
-    expect(strengths.length).toBeGreaterThanOrEqual(3);
+    // The two sheets round its arch and the pool on the floor: one light, one strength, drawn as one thing.
+    expect(strengths.length).toBe(1);
     expect(new Set(strengths)).toEqual(new Set([DOOR_GLOW_STRENGTH]));
     gate.dispose();
   });
 });
 
+
+describe("a doorway's light is one thing drawn (the performance session: three a doorway, the floor's never left out)", () => {
+  it("is the two sheets and the pool in one shape every doorway shares, bounded where the shader draws it", async () => {
+    const THREE = await import("three");
+    const { createPortalGate, gateGlowGeometry } = await import("../src/home.js");
+    const a = createPortalGate({ url: "https://a.example/" }, { label: "A" });
+    const b = createPortalGate({ url: "https://b.example/" }, { label: "B", frame: "wire" });
+    const lights = (g: typeof a) => {
+      const out: THREE.Mesh[] = [];
+      g.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m.material instanceof THREE.ShaderMaterial && m.material.uniforms.uStrength) out.push(m);
+      });
+      return out;
+    };
+    expect(lights(a).length).toBe(1);
+    expect(lights(a)[0]!.geometry).toBe(gateGlowGeometry());
+    expect(lights(b)[0]!.geometry).toBe(gateGlowGeometry());
+    const shape = gateGlowGeometry();
+    // Three planes of four corners; the pool's four on the floor.
+    expect(shape.getAttribute("position").count).toBe(12);
+    expect(Array.from(shape.getAttribute("floor").array)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(shape.getIndex()!.count).toBe(18);
+    // Drawn where the shader puts the pool too (2.4 m in front and behind), and left out once behind the visitor.
+    const box = shape.boundingBox!;
+    expect(box.min.z).toBeCloseTo(-2.4);
+    expect(box.max.z).toBeCloseTo(2.4);
+    expect(lights(a)[0]!.frustumCulled).toBe(true);
+    a.dispose();
+    b.dispose();
+    expect(gateGlowGeometry()).toBe(shape);
+  });
+});
