@@ -108,8 +108,12 @@ try {
   check("taken up: the tag over the right hand says Trigger Fire and B Reload", JSON.stringify(shown?.lines) === JSON.stringify([["Trigger", "Fire"], ["B", "Reload"]]) && shown?.side === "right", shown ?? (await tag()));
   await shot("1-taken-up");
 
-  // ---- A few seconds on, it has gone.
-  const gone = await until(async () => { const t = await tag(); return t?.k === 0 ? t : null; }, 9000);
+  // ---- A few seconds on, it has gone. The tag's 5 s are frame time, and a frame's step is at most 0.1 s: a
+  // made-up headset on a busy machine drawing a few frames a second stretches them (one run at load 13 had it still
+  // shown at 9 s), so it is waited for up to 30 s, and how long it took is said.
+  const goneFrom = Date.now();
+  const gone = await until(async () => { const t = await tag(); return t?.k === 0 ? t : null; }, 30000);
+  results["the tag's going: after how long from its first check (a report, not a check)"] = { ms: Date.now() - goneFrom };
   check("a few seconds later it has gone", !!gone, await tag());
   await shot("2-gone");
 
@@ -148,4 +152,4 @@ if (fail.length) {
   console.error(`held-tag: ${fail.length} failed: ${fail.join("; ")}`);
   process.exit(1);
 }
-console.log(`held-tag: ${Object.keys(results).length} checks, all as expected`);
+console.log(`held-tag: ${Object.values(results).filter((v) => v === "ok" || v?.failed).length} checks, all as expected`);
