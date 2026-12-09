@@ -56,6 +56,10 @@
   (`makeSingerParts(from, choir, onProgress, { signal })`), and `perform` is the builder's branch `choir-perform`
   (2026-12-08): with it the hall can keep one choir, built with every work's cast, and change its work in place.
   Using it here is the worlds session's.
+- **The next work's parts in this one's last minute (the orchestrator, 2026-12-08, from the performance session's slow
+  link):** the next work's parts were fetched as soon as the playing work's had come, 43 MB of music in a visit's first
+  50 s with no press. Now they are asked for 60 s before the work playing ends (`NEXT_LEAD`): 19.9 MB by settle, and the
+  next work's twelve parts still all in a minute before it begins on a 9 Mbit/s link.
 - **State (2026-12-08):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
