@@ -533,14 +533,18 @@ const docentTurnOf = (o: THREE.Object3D, q = new THREE.Quaternion()) => (o.matri
 
 /**
  * Turns `bone` (resting unrotated) so its child lies toward `target`, in the world. Its parent's matrix is this
- * frame's: the model's were worked out as the step began, and each limb is aimed from its root down.
+ * frame's: the model's were worked out as the step began, and each limb is aimed from its root down. Only the bone's
+ * own matrix is worked out, before and after: the next bone down works out its own as it is aimed, the hand its own
+ * and its fingers' as it is turned, and the renderer the rest once a frame. Working out everything under each bone
+ * as it was aimed was most of what posing a Docent's arms cost: every finger, again for each bone down the arm.
  */
 function aimBone(bone: THREE.Object3D, rest: THREE.Vector3, target: THREE.Vector3) {
+  bone.updateWorldMatrix(false, false);
   docD.subVectors(target, docentPlaceOf(bone, new THREE.Vector3()));
   if (docD.lengthSq() < 1e-10) return;
   docD.normalize().applyQuaternion(docentTurnOf(bone.parent!, docQ).invert());
   bone.quaternion.setFromUnitVectors(rest, docD);
-  bone.updateMatrixWorld(true);
+  bone.updateWorldMatrix(false, false);
 }
 
 /** A way in a held thing's own space (its front toward -z) in a Docent's (its front toward +z), as a unit. */
@@ -558,7 +562,7 @@ const hangsAtSide = (how: HowHeld) => how.carry === "side" || how.carry === "sho
  */
 function carriedGrip(side: number, grip: HeldGrip, inPalm: { thing: THREE.Object3D; how: HowHeld; box: THREE.Box3; by: number }, shoulder: THREE.Vector3, b: Body, model: THREE.Object3D, scale: number, socket: THREE.Object3D): { at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 } {
   if (side !== inPalm.by) {
-    socket.updateWorldMatrix(false, true);
+    socket.updateWorldMatrix(true, true);
     const toModel = docentTurnOf(model, new THREE.Quaternion()).invert();
     const way = (wayIn: readonly number[]) => new THREE.Vector3(...(wayIn as [number, number, number])).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
     return { at: model.worldToLocal(inPalm.thing.localToWorld(new THREE.Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
@@ -777,7 +781,7 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
       const h = hands[side]!;
       const world = docentTurnOf(model).multiply(inModel);
       h.quaternion.copy(docentTurnOf(h.parent!).invert().multiply(world));
-      h.updateMatrixWorld(true);
+      h.updateWorldMatrix(false, false);
     },
   };
 }
