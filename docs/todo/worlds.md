@@ -22,6 +22,10 @@ Each goes in from main when the orchestrator says, since the kit release is stil
 - [ ] **The Messiah's band with the kit's players.** Strings and oboes for Nos. 4 and 7, seated and looking played
   (NSWP 1294, 1295), with 4 to 6 m of stage in front of the choir for them; heard against the choir from mid-nave.
   Today they are silent and unseen.
+- [ ] **One set of singers that changes works.** The kit has it now: `Choir.perform(performance)` (NSWP 1345), the
+  `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir built with every work's
+  cast and changes its work in place, so the next work's second set of Docents goes, and a let-go work's fetch is
+  stopped instead of running on unheard. Its place in the order is the orchestrator's to say.
 - [ ] **Each of the above measured against the memory bar.** The performance harness on the worst case each one
   makes (one more part a work, a band), beside 1327's 896 MB, so nothing goes back over live's 1.24 GB.
 
@@ -29,9 +33,6 @@ Each goes in from main when the orchestrator says, since the kit release is stil
 
 - [ ] **On hold: the Messiah's solos.** Waits on the owner's word ("the solos later", 2026-12-07) and on the
   orchestra looking right in the hall.
-- [ ] **On hold: one set of singers that changes works.** Waits on the kit's `Choir.perform(performance)`, `forget`,
-  and an `AbortSignal` for `makeSingerParts` (asked in NSWP 1323). Then the hall drops the next work's second set of
-  Docents and a let-go work's fetch stops instead of running on unheard.
 - [ ] **On hold: the hall's echo as loud at the back as at the front.** Waits on a send into the room's echo
   beside `music` and `effects` (`docs/backlog/game-worlds-kit-gaps.md`, "the room's echo falls away with the
   voice"). Until then the choir carries twice as far in a room. Then its fall-off goes back to its own.
@@ -71,9 +72,9 @@ The design is `docs/plans/worlds-night-round.md`.
   owner's word on their code; the level as data and a runner for it; unarmed keepers and `caught`; a crouched
   visitor hidden behind low cover; `who` kept on a raised event; a phone's budget for six keepers. All the agents
   session's.
-- [ ] **On hold: the Fair after hours as its second level.** Question 7 of its page, the orchestrator's, still open:
-  is a second level of the Fair mine to graybox by hand before `levels-in-one-world` is designed? Recommended yes,
-  written down as an incident.
+- [ ] **On hold: the Fair after hours as its second level, grayboxed by hand.** Question 7 is answered yes (NSWP
+  1340): unload and build in the world's own code, before `levels-in-one-world` is designed, and what it meets
+  written down as an incident. Waits on the Fair being taken up.
 
 ## The Lantern Trail: parked
 
