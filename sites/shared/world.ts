@@ -329,6 +329,12 @@ type TestHooks = {
   heldSide?: () => "left" | "right";
   /** Where the room's other members are, as a world's scene is told (`Presence.roomHeads`). */
   roomHeads?: () => unknown;
+  /**
+   * A trial's: hold a block of the world's own as a Bag item is held (`Presence.holdOwn`), with a first and a second
+   * press, or let it go (`null`); and where it is and how often its second press came.
+   */
+  holdOwn?: (on: boolean) => void;
+  ownThing?: () => { side: "left" | "right"; inPalm: boolean; at: number[]; seconds: number; sides: string[] } | null;
   /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
   wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
@@ -1585,11 +1591,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     onMenu: () => xrConsole.setOpen(!xrConsole.open),
     // While an item with a second press is held, B or Y on its hand is that press (Reload), and the menu is the free
     // hand's (the owner, 2026-12-01). Something held that has none (a lantern), and with the console open, either
-    // hand's B or Y is the menu, as before.
-    holding: () => (presence.play?.does?.second ? presence.holdingHand : -1),
+    // hand's B or Y is the menu, as before. A world's own held thing (`presence.holdOwn`) is the same as a Bag item.
+    holding: () => (presence.heldDoes?.second ? presence.holdingHand : -1),
     menuOpen: () => xrConsole.open,
     onSecond: () => {
-      if (presence.play?.does?.second) presence.play.second();
+      if (presence.heldDoes?.second) presence.pressSecond();
     },
     onJump: () => void jump.jump(),
     // The visitor's own way to their controls, whatever this world is showing: the menu button held.
@@ -1976,7 +1982,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   pressOffered = (item) => bagging.press(item);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
-  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => !!presence.holding, side: () => presence.heldSide, swap: () => presence.swapHands() } });
+  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
@@ -2079,6 +2085,26 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.heldTag = () => presence.heldTag;
   hooks.heldSide = () => presence.heldSide;
   hooks.roomHeads = () => presence.roomHeads();
+  {
+    let held: { hold: ReturnType<typeof presence.holdOwn>; thing: THREE.Object3D; seconds: number; sides: string[] } | null = null;
+    hooks.holdOwn = (on) => {
+      held?.hold.release();
+      held?.thing.removeFromParent();
+      held = null;
+      if (!on) return;
+      // Its foot at its origin, as an item's is (`howHeld` works out its grip so).
+      const thing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.22).translate(0, 0.08, 0), new THREE.MeshStandardMaterial({ color: "#e0a030" }));
+      const mineNow = { hold: null as unknown as ReturnType<typeof presence.holdOwn>, thing, seconds: 0, sides: [] as string[] };
+      mineNow.hold = presence.holdOwn(thing, howHeld({ size: [0.06, 0.16, 0.22], colliders: [], aim: null, carry: "aimed", muzzle: [0, 0.12, -0.11] }), { use: "Fire", second: "Reload", onSecond: () => void mineNow.seconds++, onSide: (s) => void mineNow.sides.push(s) });
+      held = mineNow;
+    };
+    hooks.ownThing = () => {
+      if (!held) return null;
+      const p = held.thing.parent;
+      const at = held.thing.getWorldPosition(new THREE.Vector3());
+      return { side: held.hold.side, inPalm: !!p && p !== scene && p !== camera, at: at.toArray().map((n) => Math.round(n * 1000) / 1000), seconds: held.seconds, sides: [...held.sides] };
+    };
+  }
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();

@@ -7,12 +7,13 @@
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
+import { letPinchGo, takePinch } from "./pinch-taken.js";
 import * as THREE from "three";
 import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
-import { holdInHand, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
+import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
@@ -47,7 +48,8 @@ import type { PaidShown } from "./paid-shown.js";
 const ARRIVING_SECONDS = 6;
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
- * thing's bounding ball: on it, or a finger's width off.
+ * thing's bounding ball: on it, or a finger's width off. A tracked hand's pinch takes it within the same, measured from
+ * where it pinches (between the thumb's and index's tips).
  */
 export const SWAP_REACH = 0.06;
 
@@ -302,6 +304,30 @@ export interface LookInfo {
   height: number | null;
 }
 
+/**
+ * What a world's own held thing does (`Presence.holdOwn`): the words of its two presses, as a Bag item's are said
+ * ("Fire", "Reload"), and what its second press does. The first press is the world's own to take, from the holding
+ * hand's trigger, as it does now.
+ */
+export interface OwnHeldDoes {
+  /** The first press's word, for the tag over the holding hand: "Fire". None, and the tag doesn't say the trigger. */
+  use?: string;
+  /** The second press's word: "Reload". With it, B (Y on the left) on the holding hand is the second press. */
+  second?: string;
+  /** The second press: B or Y on the holding hand in a headset, as for a Bag item. */
+  onSecond?(): void;
+  /** The thing went into the other hand (the free hand took it, or "Swap hands"): draw it on that side at a desk. */
+  onSide?(side: "left" | "right"): void;
+}
+
+/** A world's own thing held as a Bag item is (`Presence.holdOwn`). */
+export interface OwnHold {
+  /** The hand it is in now. */
+  readonly side: "left" | "right";
+  /** Let it go: the hand opens, and the thing is taken out of the palm (put it where you keep it). */
+  release(): void;
+}
+
 export interface Presence {
   readonly session: RoomSession | null;
   /** Whether the visitor is in a headset now. */
@@ -365,12 +391,27 @@ export interface Presence {
   readonly holdingHand: number;
   /**
    * Which hand the item is in: "right" until they take it in the other. In a headset the free hand's grip pressed on
-   * the thing takes it (`SWAP_REACH`); everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
+   * the thing takes it (`SWAP_REACH`), or a tracked free hand's pinch on it; everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
    * thing is drawn on.
    */
   readonly heldSide: "left" | "right";
   /** Take what is held into the other hand (the "Swap hands" press): nothing is dropped between. */
   swapHands(): void;
+  /**
+   * Hold a thing of the world's own as a Bag item is held (docs/backlog/worlds-own-held-things.md): in a headset it is
+   * put in the holding hand's palm by its grip (`how`, as `howHeld` works it out), aimed along that hand's ray, each
+   * frame, and the hand closes round it; the free hand's grip or pinch takes it (`SWAP_REACH`), as "Swap hands" does at
+   * a desk and on a phone; the room is told which hand (`hand:left`, NSWP-06); the tag over the hand says its presses;
+   * and B (Y on the left) on the holding hand is its second press. A Bag item held is put away first, and taking one
+   * from the Bag lets this go. At a desk and on a phone the world still draws it, on the side `OwnHold.side` says.
+   */
+  holdOwn(thing: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">, does?: OwnHeldDoes): OwnHold;
+  /** Whether anything is held: a Bag item, or a world's own thing (`holdOwn`). */
+  readonly holdsAnything: boolean;
+  /** What the held thing's two presses are, a Bag item's or a world's own: null where nothing held does anything. */
+  readonly heldDoes: { use: string; second: string } | null;
+  /** The held thing's second press (Reload), whichever holds it: a Bag item's logic, or a world's `onSecond`. */
+  pressSecond(): void;
   /**
    * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
    * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held
@@ -1055,7 +1096,7 @@ export function createPresence(d: PresenceOptions): Presence {
     ownHeld = null;
   };
   /** Put what they hold in the hand at slot `i` by its grip, and true; false where that hand's grip isn't known yet. */
-  const holdInOwnHand = (i: number, thing: THREE.Object3D, described: Item): boolean => {
+  const holdInOwnHand = (i: number, thing: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">): boolean => {
     const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
     const side = handed === "left" || handed === "right" ? handed : null;
     const grip = side ? gripOf(side) : null;
@@ -1068,7 +1109,6 @@ export function createPresence(d: PresenceOptions): Presence {
       palmsOnGrips.set(side, palm);
       if (palm.parent !== grip) grip.add(palm);
     }
-    const how = howHeld(described);
     // A held hand that arrives (its files fetched) or goes takes the thing from the palm on the grip, and back; and so
     // does the other hand taking it: the first hand opens, and the thing is in the second's palm in the same frame.
     if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
@@ -1087,7 +1127,30 @@ export function createPresence(d: PresenceOptions): Presence {
    * mirrored, and the first hand is free. It is never dropped between: the thing goes from one palm to the other in the
    * frame the grip is pressed. Read from the pads, a press as it begins, so a grip already held on arrival takes nothing.
    */
+  //
+  // A tracked hand has no grip to press: its pinch takes it instead, within the same reach of where it pinches. The pinch
+  // is the hand's `select` as it begins (`selectstart`), as the kit's own grabbing takes it (input.ts). That pinch is
+  // then no press of what the hand's ray points at, until it ends (pinch-taken.ts, `input.claimed`).
   const squeezedWas: Record<"left" | "right", boolean> = { left: false, right: false };
+  const pinchBegan: Record<"left" | "right", XRInputSource | null> = { left: null, right: null };
+  for (const c of d.controllers) {
+    c.addEventListener("selectstart" as never, ((e: { data?: XRInputSource }) => {
+      const source = e.data;
+      if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+    }) as never);
+    c.addEventListener("selectend" as never, ((e: { data?: XRInputSource }) => {
+      if (!e.data) return;
+      letPinchGo(e.data);
+      if (e.data.handedness === "left" || e.data.handedness === "right") if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
+    }) as never);
+  }
+  /** Whether a point is within `SWAP_REACH` of what is held. */
+  const onHeld = (at: THREE.Vector3): boolean => {
+    const thing = heldThing();
+    if (!thing) return false;
+    const ball = new THREE.Box3().setFromObject(thing).getBoundingSphere(new THREE.Sphere());
+    return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
+  };
   const tendSwap = (): void => {
     const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
     for (const side of ["left", "right"] as const) {
@@ -1095,12 +1158,18 @@ export function createPresence(d: PresenceOptions): Presence {
       const now = !!pad?.buttons[1]?.pressed;
       const began = now && !squeezedWas[side];
       squeezedWas[side] = now;
-      if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+      const pinched = pinchBegan[side];
+      pinchBegan[side] = null;
+      if ((!began && !pinched) || side === heldSide || !heldThing() || !ownHeld) continue;
+      if (pinched) {
+        const at = ownGrips.pinchAt(side) ?? gripOf(side)?.getWorldPosition(new THREE.Vector3()) ?? null;
+        if (!at || !onHeld(at)) continue;
+        takePinch(pinched);
+        swapTo(side);
+        continue;
+      }
       const grip = gripOf(side);
-      if (!grip) continue;
-      const at = grip.getWorldPosition(new THREE.Vector3());
-      const ball = new THREE.Box3().setFromObject(mineModel).getBoundingSphere(new THREE.Sphere());
-      if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+      if (!grip || !onHeld(grip.getWorldPosition(new THREE.Vector3()))) continue;
       swapTo(side);
     }
   };
@@ -1111,16 +1180,17 @@ export function createPresence(d: PresenceOptions): Presence {
     // The room is told, and draws it there (protocol/06-rooms.md, `hand`).
     session?.setHeldSide(side);
     placeMine();
+    own?.does.onSide?.(side);
     changed();
   };
   /** The tag over the holding hand: shown while something that does something is held in a headset (held-tag.ts). */
   const tendHeldTag = (dt: number): void => {
-    const i = mine ? hand() : -1;
+    const i = mine || own ? hand() : -1;
     const source = i >= 0 ? [...(d.renderer.xr.getSession()?.inputSources ?? [])][i] : undefined;
     const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
     // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
     const upper = source?.gamepad?.buttons[5];
-    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
   };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
@@ -1134,10 +1204,44 @@ export function createPresence(d: PresenceOptions): Presence {
     placeMine();
     await play?.held(described, model);
   };
+  // ---- A world's own thing, held as a Bag item is (`holdOwn`; docs/backlog/worlds-own-held-things.md). In a headset
+  // it is put in the holding hand's palm by its grip each frame, as `mineModel` is; at a desk and on a phone the world
+  // draws it itself, on the side it is told.
+  let own: { thing: THREE.Object3D; how: Pick<HowHeld, "grips" | "carry">; does: OwnHeldDoes } | null = null;
+  /** What is in hand to take with the other hand: the world's own thing, or the Bag item drawn. */
+  const heldThing = (): THREE.Object3D | null => own?.thing ?? (mine ? mineModel : null);
+  /** Out of the hand the kit put it in: the world places it again where it keeps it. */
+  const outOfHand = (thing: THREE.Object3D): void => {
+    const parent = thing.parent;
+    if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
+  };
+  /** What the held thing's presses are: the world's own thing's words, or the Bag item's (`play.does`). */
+  const heldDoes = (): { use: string; second: string } | null => {
+    if (own) return own.does.use || own.does.second ? { use: own.does.use ?? "", second: own.does.second ?? "" } : null;
+    return mine ? (play?.does ?? null) : null;
+  };
+  /** Let the world's own thing go: the hand opens and it is out of the palm. */
+  const releaseOwn = (): void => {
+    if (!own) return;
+    const thing = own.thing;
+    own = null;
+    letGoOwn();
+    outOfHand(thing);
+    inHand = -2;
+    changed();
+  };
+  const placeOwn = (now: number): void => {
+    if (!own) return;
+    if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
+    // Out of the headset, or no grip known yet: the hand opens, and the world draws it as it does at a desk.
+    letGoOwn();
+    outOfHand(own.thing);
+  };
   const placeMine = (dt = 0) => {
     const now = hand();
     // Worked out whether or not this draws the thing: another engine draws it, and is told (`heldBob`).
     sway(dt, now >= 0);
+    if (own) return void placeOwn(now);
     if (!mineModel) return;
     const described = mine ? (d.items?.known(mine) ?? null) : null;
     if (now < 0) {
@@ -1176,7 +1280,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (now >= 0) {
       if (now !== inHand) endSight();
       inHand = now;
-      if (described && holdInOwnHand(now, mineModel, described)) return;
+      if (described && holdInOwnHand(now, mineModel, howHeld(described))) return;
       // No grip to hold it by yet: where the hand points, as before.
       letGoOwn();
       if (mineModel.parent !== d.controllers[now]) {
@@ -2242,6 +2346,8 @@ export function createPresence(d: PresenceOptions): Presence {
       mineTints = cleanTints(described, tints ?? {});
       const model = await d.items.model(described, mineTints);
       put();
+      // A thing from the Bag takes the hand: the world's own thing in it is let go.
+      releaseOwn();
       mine = item;
       mineModel = model;
       mineSha = described.model.sha256;
@@ -2349,13 +2455,42 @@ export function createPresence(d: PresenceOptions): Presence {
       return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(...xs) - x), h: Math.round(Math.max(...ys) - y) };
     },
     get holdingHand() {
-      return mine ? hand() : -1;
+      return mine || own ? hand() : -1;
     },
     get heldSide() {
       return heldSide;
     },
     swapHands() {
       swapTo(heldSide === "right" ? "left" : "right");
+    },
+    holdOwn(thing, how, does = {}) {
+      // What is in the Bag's hand is put away first, as taking another thing from the Bag would.
+      if (mine) void this.setHolding("");
+      releaseOwn();
+      const mineNow = { thing, how, does };
+      own = mineNow;
+      inHand = -2;
+      session?.setHeldSide(heldSide);
+      placeMine();
+      changed();
+      return {
+        get side() {
+          return heldSide;
+        },
+        release() {
+          if (own === mineNow) releaseOwn();
+        },
+      };
+    },
+    get holdsAnything() {
+      return !!mine || !!own;
+    },
+    get heldDoes() {
+      return heldDoes();
+    },
+    pressSecond() {
+      if (own) return void own.does.onSecond?.();
+      if (mine) play?.second();
     },
     get heldTag() {
       return heldTag.shown;

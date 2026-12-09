@@ -37,6 +37,11 @@ export interface OwnGrips {
    * isn't tracked.
    */
   closed(side: "left" | "right"): HandClosed | null;
+  /**
+   * Where a tracked hand pinches, in the world, as of the last `tend`: the point between its thumb's and index's tips.
+   * Null for a controller, or a hand whose tips can't be read. What its pinch takes is measured from here.
+   */
+  pinchAt(side: "left" | "right"): THREE.Vector3 | null;
 }
 
 /**
@@ -79,6 +84,24 @@ function handClosedOf(frame: XRFrame, hand: XRHand, space: XRReferenceSpace): Ha
   return { trigger: share(thumb.distanceTo(index), R.pinchOpen, R.pinchClosed), squeeze: curls.reduce((a, b) => a + b, 0) / curls.length };
 }
 
+/** The point between a tracked hand's thumb and index tips this frame, in the reference space: null where unread. */
+function pinchOf(frame: XRFrame, hand: XRHand, space: XRReferenceSpace): THREE.Vector3 | null {
+  const tips: THREE.Vector3[] = [];
+  for (const name of ["thumb-tip", "index-finger-tip"] as const) {
+    const joint = hand.get(name);
+    let pose: XRJointPose | undefined;
+    try {
+      pose = joint ? frame.getJointPose?.(joint, space) : undefined;
+    } catch {
+      pose = undefined;
+    }
+    const p = pose?.transform.position;
+    if (!p) return null;
+    tips.push(new THREE.Vector3(p.x, p.y, p.z));
+  }
+  return tips[0]!.add(tips[1]!).multiplyScalar(0.5);
+}
+
 export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
   const slots = o.controllers.map((ray, i) => {
     const grip = o.grips?.[i] ?? o.renderer.xr.getControllerGrip?.(i) ?? ray;
@@ -89,13 +112,14 @@ export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
     held.matrixAutoUpdate = false;
     held.visible = false;
     (grip.parent ?? o.rig).add(held);
-    const slot = { grip, held, source: null as XRInputSource | null, closed: null as HandClosed | null };
+    const slot = { grip, held, source: null as XRInputSource | null, closed: null as HandClosed | null, pinch: null as THREE.Vector3 | null };
     if (grip !== ray) {
       // What it is comes with it; a slot changes hands as controllers are put down and hands taken up.
       grip.addEventListener("connected" as never, ((e: { data?: XRInputSource }) => void (slot.source = e.data ?? null)) as never);
       grip.addEventListener("disconnected" as never, (() => {
         slot.source = null;
         slot.closed = null;
+        slot.pinch = null;
         held.visible = false;
       }) as never);
     }
@@ -118,6 +142,14 @@ export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
       const s = slotOf(side);
       return s && (s.grip.visible || s.held.visible) ? s.closed : null;
     },
+    pinchAt(side) {
+      const s = slotOf(side);
+      if (!s?.pinch || !s.held.visible) return null;
+      // Read in the reference space, as the hand's grip is: placed the same way, under the same parent.
+      const parent = s.held.parent ?? o.rig;
+      parent.updateMatrixWorld(true);
+      return parent.localToWorld(s.pinch.clone());
+    },
     tend() {
       const frame = o.renderer.xr.getFrame?.() ?? null;
       const space = o.renderer.xr.getReferenceSpace?.() ?? null;
@@ -132,6 +164,7 @@ export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
           : buttons
             ? { trigger: buttons[0]?.value ?? 0, squeeze: buttons[1]?.value ?? 0 }
             : null;
+        s.pinch = source?.hand && frame && space ? pinchOf(frame, source.hand, space) : null;
         if (!frame || !space || !source?.hand || !source.gripSpace) {
           s.held.visible = false;
           continue;

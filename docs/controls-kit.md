@@ -255,7 +255,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
-| Squeezes the free hand's grip on the item the other hand holds | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing; a grip pressed farther off takes nothing of it. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
+| Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
@@ -294,6 +294,23 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   anything else upright, and gives the grip used, for the hand to close round
   (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
   and `palmOnGrip` are there too.
+- **A world's own held thing, as a Bag item is.** `presence.holdOwn(thing,
+  how, does)` does all of it for you: in a headset it puts the thing in the
+  holding hand's palm by its grip each frame, aimed along that hand's ray, the
+  hand closed round it; the free hand's grip (or bare hand's pinch) on it takes
+  it, as "Swap hands" in the Bag tab does at a desk and on a phone; the room is
+  told which hand; the tag over the hand says its presses; and B (Y on the
+  left) on the holding hand is its second press, the menu the free hand's.
+  `does` is `{ use: "Fire", second: "Reload", onSecond, onSide }`: the words
+  shown, what B does, and the side it went to (draw it on that side at a desk,
+  where you still draw it). The first press stays yours, from the holding
+  hand's trigger. The thing's origin is its foot, as an item's, for `how`
+  (`howHeld({ size, colliders: [], carry, muzzle })`). `release()` on what it
+  gives lets it go; a Bag item taken lets it go too, and `holdOwn` puts a Bag
+  item away. `presence.holdsAnything`, `presence.heldDoes` and
+  `presence.pressSecond()` answer for either. `createHeldTag` and
+  `heldTagLines` are exported from `nswp-sdk/three` for a world that draws its
+  own hand.
 - **What is drawn never blocks pointing.** The visitor's own controller and
   fingers are skipped by rays, so they can't be "in the way" of a step.
 - **Held things are local.** What a visitor picks up moves on their screen
