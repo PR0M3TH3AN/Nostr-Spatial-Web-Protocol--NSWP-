@@ -706,7 +706,10 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   turns the rig about the head by the head's yaw, once (`faceAsMeant`, in
   `addViewControls`). The room is ahead and the door behind, and they don't
   move. A session started by a press here is not turned. `onFaced` says by how
-  much.
+  much. A page with its own way into VR asks the kit's
+  `whenSessionGranted(fn)` (from `nswp-sdk/three`) instead of listening itself:
+  the kit hears the event from the moment it loads, so it is never missed for
+  coming first.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser

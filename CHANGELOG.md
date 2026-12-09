@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`whenSessionGranted` is exported from `nswp-sdk/three`** (SDK): a page with its own way into VR (BitPortal's way home in BitBrowser) runs something when the browser grants a session with no press, from the kit's own listener, which hears the event from load, rather than keeping a copy.
 ## 0.146.0
 
 - **The kit's plugin, cut for kit 0.146.0** (`plugins/bitportal-kit/`, version 0.146.0): changed since kit 0.145.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
