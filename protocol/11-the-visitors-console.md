@@ -253,14 +253,16 @@ bounds, and costs none of the rest. Nothing in it is run or fetched.
 is how much room it takes, from moment to moment.** The two go together: a
 world whose HUD is its own may still be `quiet` (its keys are its own) or
 `hidden` (no mark at all, while its own interface fills the screen, as
-Hidden always meant). The summons is the visitor's at every one of them.
+Hidden always meant). **Choosing `own` never hides the mark by itself:**
+only the level `hidden` does, as before. The summons is the visitor's at
+every `hud` and every level.
 
 **The visitor's own settings win.** Their size, motion and contrast apply on
 top of any skin. Every colour is kept readable on the glass, each moved
 toward white or black only as far as it needs: the ink at least 4.5 to 1,
 the accent and the warning colour at least 3 to 1. A visitor may choose to
 have every world's console drawn in their client's own look instead (off
-unless they choose it, and kept for them; in the reference kit, under You,
+unless they choose it, and kept for them; in the reference kit, in Display,
 "Use BitPortal's look in every world"). A world whose HUD is its own still
 draws its own.
 
