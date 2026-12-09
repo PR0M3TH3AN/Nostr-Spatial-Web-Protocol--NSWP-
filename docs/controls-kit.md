@@ -1879,6 +1879,15 @@ sounds.moved(metres);
   pass its address: `createSounds({ kit: "/sounds/kit/" })`. The defaults are
   then recorded: seventeen cues, a room's hum, a piece of music. Without it,
   or where a file can't be played, the defaults are made in the browser.
+- **After the world is ready.** `createSounds({ fetchAfter: ready })`, with a
+  promise your world settles once it is ready to walk into: no cue, hum or
+  music file is fetched before then, so they don't share a slow link with
+  what the world needs to be drawn. A cue played before then is the one made
+  in the browser. What the kit's files are (`sounds.json`, 2 KB) is read at
+  once. Left out, the files are fetched at the visitor's first touch, or at
+  once where the browser lets the page play sound from the start: for a room
+  that waits on relays before it is ready, that is a megabyte or more before
+  it is.
 - **A theme** names a file on the world's own site for any cue, or `null` for
   silence; a list of files is chosen among each time. `music` is a file, a
   list to play in turn, or `null` for none. `hum` is a file or `null`. What a

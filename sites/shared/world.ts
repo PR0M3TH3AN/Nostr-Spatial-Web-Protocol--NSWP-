@@ -684,7 +684,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const gateRows = gate ? addGateControls(controls, gate, { presenting: () => renderer.xr.isPresenting, here: () => presence?.session?.members.flatMap((m) => (m.identity ? [m.identity] : [])) ?? [], follows: () => worldPeople().follows() }) : null;
   // Sound: the kit's cues unless this world names its own, the place's music, and the visitor's own. Their volumes
   // are theirs, kept for this site.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}) });
+  // Settles when the world is drawn and ready to be walked into.
+  let worldOpened = () => {};
+  const opened = new Promise<void>((resolve) => (worldOpened = resolve));
+  // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   addSoundControls(controls, sounds, { quiet: (cue) => above.has && MENU_CUES.includes(cue) });
@@ -723,9 +727,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   const head = new THREE.Vector3();
   camera.getWorldPosition(head);
-  // Settles when the world is drawn and ready to be walked into.
-  let worldOpened = () => {};
-  const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Hands in a headset are set up further down, once there is something to point with.
   let input: XrInput | null = null;
   const toHold: [THREE.Object3D, GrabOptions | undefined][] = [];
