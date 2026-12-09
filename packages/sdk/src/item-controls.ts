@@ -8,9 +8,10 @@
  *   middle of the view, the first press as a large round button by the right thumb and the second as a smaller one
  *   (by the left thumb, if the visitor says so). The first press sends along the sight. A tap on the view is a walk,
  *   exactly as with nothing in hand: on a touch screen a tap never fires.
- * - **On the bar,** as its first two buttons, everywhere but a touch screen (where they are under the thumb): the
- *   1 and 2 keys at a desk, a press on the wrist in a headset. They lead the bar while the item is in hand, so a
- *   narrow screen never leaves one off.
+ * - **On the bar,** everywhere but a touch screen (where they are under the thumb). At a desk they come right after
+ *   the place's own first keys (the place, Leave, the microphone: `barInOrder`), so they are its number keys after
+ *   those, and before anything else, so a narrow screen never leaves one off. In a headset they lead the menu's bar
+ *   (`headsetBar`), and a tag over the holding hand says its trigger and its B or Y (held-tag.ts).
  * - **A click on the view, at a desk,** is the first press, and what it sends out goes where the visitor clicked
  *   (`tap`, which the world calls from its own handling of a press, after its panels). A press held is not: that
  *   is still how they walk. So an item that reloads on a press when it is empty is reloaded by a click.
@@ -19,9 +20,14 @@
  *   press, in either way of moving. Which buttons and which key are the one table's (core `MEANING_TABLE`), as
  *   every world's are.
  * - **In a headset,** the trigger of the hand that holds it is the first press (`trigger`, which the world calls
- *   from its own handling of a trigger, after anything of its console that the hand was pointing at).
+ *   from its own handling of a trigger, after anything of its console that the hand was pointing at), and its B, or
+ *   Y on the left, the second.
  *
  * Nothing is offered while the item in hand does nothing, or its logic isn't running.
+ *
+ * And **"Swap hands"**, in the Bag tab while anything is held (`swap`): what is held goes into the other hand, nothing
+ * dropped between. At a desk and on a phone it is drawn on the other side of the view; in a headset it is in the other
+ * hand, as when the free hand grabs it (presence.ts, `SWAP_REACH`).
  */
 import type * as THREE from "three";
 import type { Play } from "./play.js";
@@ -43,6 +49,11 @@ export interface ItemControlsOptions {
   sight?: (on: boolean) => void;
   /** Whether a headset session is running: nothing is put under the thumb then. */
   presenting?: () => boolean;
+  /**
+   * Taking what is held into the other hand (`presence.swapHands`, `presence.heldSide`), and whether anything is held:
+   * the "Swap hands" press is offered while something is. Left out, it isn't offered.
+   */
+  swap?: { holds(): boolean; side(): "left" | "right"; swap(): void };
 }
 
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
@@ -80,6 +91,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   /** Whether the pad was up when the hint was last said: said again, in its other words, when that changes. */
   let padSaid = controls.pad;
   const refresh = () => {
+    // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
+    // so a message the visitor needs to read never lies over what they hold.
+    controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
@@ -103,10 +117,25 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
     // Said once each time something that does something is taken up: how it is pressed.
     if (now.use && taken) {
+      // In a headset there is nothing to click: the tag over the holding hand says its trigger and B or Y (held-tag.ts).
+      if (o.presenting?.()) return;
       if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
   };
+  // The other hand, for anyone holding anything: in the Bag tab, beside what they hold.
+  if (o.swap) {
+    const swap = o.swap;
+    controls.add({
+      id: "item-swap-hands",
+      section: "bag",
+      icon: "turn",
+      hidden: () => !swap.holds(),
+      label: () => `Swap hands: into your ${swap.side() === "right" ? "left" : "right"} hand`,
+      short: "Swap hands",
+      act: () => swap.swap(),
+    });
+  }
   // Which thumb, for someone on a touch screen: in the Bag tab, beside what they hold.
   controls.add({
     id: "item-thumbs",
@@ -185,6 +214,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       stopCover();
       thumbs.dispose();
       controls.remove("item-thumbs");
+      controls.remove("item-swap-hands");
+      controls.setHeldSide("right");
       o.dom?.removeEventListener("mousedown", onDown);
       o.dom?.removeEventListener("contextmenu", onMenu);
       if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);

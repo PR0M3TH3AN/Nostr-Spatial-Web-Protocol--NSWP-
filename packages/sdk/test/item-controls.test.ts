@@ -8,15 +8,15 @@ import { DEFAULT_THEME } from "../src/ui/theme.js";
 import type { Play } from "../src/play.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
-const set = (does: { use: string; second: string } | null) => {
+const set = (does: { use: string; second: string } | null, presenting = false) => {
   const actions = new Map<string, UiAction>();
   const said: string[] = [];
   const used: (THREE.Vector3 | undefined)[] = [];
   let seconds = 0;
-  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
   const play = { does, use: (toward?: THREE.Vector3) => void used.push(toward), second: () => void seconds++ } as unknown as Play;
   const sights: boolean[] = [];
-  const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on) });
+  const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on), presenting: () => presenting });
   return { item, actions, said, used, seconds: () => seconds, sights };
 };
 const ray = { origin: new THREE.Vector3(0, 1.6, 0), direction: new THREE.Vector3(0, 0, -1) };
@@ -74,12 +74,52 @@ describe("a press on the view, with something in hand that does something", () =
     expect(none.said).toEqual([]);
   });
 
+  it("offers Swap hands in the Bag tab while anything is held, saying which hand it goes into, and swaps", () => {
+    const actions = new Map<string, UiAction>();
+    const sides: string[] = [];
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: (s: string) => void sides.push(s), theme: DEFAULT_THEME } as unknown as Controls;
+    let holds = false;
+    let side: "left" | "right" = "right";
+    const item = addItemControls(controls, { play: () => null, holdingHand: () => -1, swap: { holds: () => holds, side: () => side, swap: () => void (side = side === "right" ? "left" : "right") } });
+    const swap = actions.get("item-swap-hands")!;
+    expect(swap).toMatchObject({ section: "bag", short: "Swap hands" });
+    expect(swap.hidden?.()).toBe(true);
+    holds = true;
+    expect(swap.hidden?.()).toBe(false);
+    expect((swap.label as () => string)()).toBe("Swap hands: into your left hand");
+    void swap.act?.();
+    expect(side).toBe("left");
+    expect((swap.label as () => string)()).toBe("Swap hands: into your right hand");
+    // The controls are told the hand, so the lines said over the view stand clear of it (ui/hud.ts): the left only
+    // while something is held in it.
+    item.refresh();
+    expect(sides.at(-1)).toBe("left");
+    holds = false;
+    item.refresh();
+    expect(sides.at(-1)).toBe("right");
+    holds = true;
+    item.refresh();
+    expect(sides.at(-1)).toBe("left");
+    item.dispose();
+    expect(sides.at(-1)).toBe("right");
+    expect(actions.has("item-swap-hands")).toBe(false);
+    // Not given the way to swap, it isn't offered.
+    const none = set({ use: "Fire", second: "Reload" });
+    expect(none.actions.has("item-swap-hands")).toBe(false);
+  });
+
+  it("says nothing of clicking in a headset, where there is nothing to click: the tag over the hand says its buttons", () => {
+    const s = set({ use: "Fire", second: "Reload" }, true);
+    expect(s.actions.get("item-second")).toMatchObject({ label: "Reload", hotbar: true, lead: true });
+    expect(s.said).toEqual([]);
+  });
+
   it("aims along the sight at one press of the other mouse button, and puts it down at the next: nothing is held", () => {
     // The pointer is the view's (moving the intense way): that is when the mouse buttons are the item's.
     vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       let does: { use: string; second: string } | null = { use: "Fire", second: "Reload" };
       const play = { get does() { return does; }, use: () => {}, second: () => {} } as unknown as Play;
       const sights: boolean[] = [];
@@ -110,7 +150,7 @@ describe("a press on the view, with something in hand that does something", () =
     vi.stubGlobal("removeEventListener", (type: string, fn: (e: unknown) => void) => void keys.delete(fn));
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       const done: string[] = [];
       const play = { does: { use: "Fire", second: "Reload" }, use: () => void done.push("use"), second: () => void done.push("second") } as unknown as Play;
       const dom = new EventTarget();

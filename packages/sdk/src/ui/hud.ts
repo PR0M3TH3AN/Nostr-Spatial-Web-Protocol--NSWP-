@@ -200,6 +200,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
+   so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
+   stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
+.says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
+.says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -612,6 +617,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const barOn = el("button", { class: "more right spent", type: "button", "aria-label": "More keys", tabindex: "-1" }, "›");
   const bar = el("div", { class: "bar glass" }, barBack, hotbar, barOn);
   const says = el("div", { class: "says", role: "status" });
+  // Where the lines said over the view stand (`keepSaysClear`, below): lifted, on the right while something is held in
+  // the left, and the chat's foot above them then.
+  let heldLeft = false;
+  let saysPlace = "";
+  let chatPlace = "";
   // Who they are signed in as: a picture and a name, top centre, for a few seconds when it becomes so.
   const asFace = el("span", { class: "face", "aria-hidden": "true" });
   const asLead = el("small");
@@ -1597,6 +1607,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A touch screen's stick and buttons up: the bar steps aside, whatever the presence.
     host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
+    // Something held in the left: the lines said over the view stand on the right (`keepSaysClear`).
+    if (heldLeft !== (view.heldSide === "left")) {
+      heldLeft = view.heldSide === "left";
+      keepSaysClear();
+    }
     host.classList.toggle("no-menu-key", view.keys.menu === null);
     host.classList.toggle("no-hotbar-keys", !view.keys.hotbar);
     // The hint says the key, where there is one: a world can switch it off.
@@ -2147,6 +2162,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const away = () => {
       line.remove();
       fitSays();
+      keepSaysClear();
     };
     line.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2155,6 +2171,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     says.append(line);
     while (says.childElementCount > 3) says.firstElementChild?.remove();
     fitSays();
+    // Where they stand, and the chat's lines above them, at once: not at the next look a moment later.
+    keepSaysClear();
     // Longer words stay longer: four seconds is enough for a short line, and not for a long one.
     const stays = sayStays(text);
     setTimeout(() => line.classList.add("going"), stays - 600);
@@ -2273,15 +2291,31 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // stand above them, never higher than half the view (`SAYS_LIFT_MOST`, ui/says-place.ts): the buttons can be a framed
   // world's, and a world's word never takes the client's lines out of sight. Looked at a few times a second, as the
   // buttons come and go.
-  let saysPlace = "";
-  const keepSaysClear = () => {
+  //
+  // While something is held in the left they stand on the right (`.says.right`), worked out the same way on the view
+  // seen in a mirror: above the buttons where they don't fit beside them. The chat's lines then stand above them, never
+  // under them, as both are on the right.
+  function keepSaysClear(): void {
+    const right = heldLeft && says.parentElement !== sheet;
+    says.classList.toggle("right", right);
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-    const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+    const r = says.getBoundingClientRect();
+    const covers = viewCovers(["buttons"]);
+    const lift = right
+      ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12)
+      : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
     const place = lift === null ? "" : `${lift}`;
-    if (place === saysPlace) return;
-    saysPlace = place;
-    says.style.bottom = place ? `${place}px` : "";
-  };
+    if (place !== saysPlace) {
+      saysPlace = place;
+      says.style.bottom = place ? `${place}px` : "";
+    }
+    // Both on the right: the chat's foot just above the lines said, while there are any.
+    const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+    if (over !== chatPlace) {
+      chatPlace = over;
+      chat.style.bottom = over ? `${over}px` : "";
+    }
+  }
   const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {

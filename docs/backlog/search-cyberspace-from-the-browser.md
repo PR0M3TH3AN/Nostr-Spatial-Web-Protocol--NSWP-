@@ -7,7 +7,7 @@
   "enter cyberspace" on the search bar."
 - **Who:** BitBrowser (its home page, built); BitPortal (Cyberspace reading the search it is handed).
 - **State (2026-12-08):** BitBrowser's half is built: its home page opens
-  `https://portal.bitblocks.network/walk/cyberspace/#q=<text>`. BitPortal's half is asked, not briefed:
+  `https://portal.bitblocks.network/walk/cyberspace/#q=<text>`. BitPortal's half is live (BitPortal 417, fd49460, deployed 2026-12-08; the owner's Quest check 57). Before it:
   Cyberspace doesn't read `#q=` yet, so the visitor lands in Cyberspace with nothing searched. Written in from
   BitBrowser's to-do PR (BitBrowser 23).
 

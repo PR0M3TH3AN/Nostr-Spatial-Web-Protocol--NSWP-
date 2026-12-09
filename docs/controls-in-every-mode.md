@@ -150,6 +150,19 @@ The hands are the controls, with no help.
 - **A or X** jumps.
 - **B or Y** is the menu, except the holding hand's while what it holds has a
   second press, when it is that press.
+- **The kit says which is which.** A tag over the holding hand reads "Trigger
+  Fire" and "B Reload" (Y on the left), in the item's own words, for a few
+  seconds when it is taken up and again while the thumb rests on B or Y. The
+  menu's bar in a headset leads with the same two while it is held. You draw
+  neither.
+- **The other hand takes what one holds.** The free hand's grip pressed on
+  the held item takes it into that hand, by that hand's grip, nothing dropped
+  between; the tag, the trigger and B or Y follow it. At a desk and on a phone
+  it is the Bag tab's "Swap hands" press, which draws it on the left of the
+  view (the kit repository's worlds; the template's page gets it in a later
+  template release), and the lines said over the view then stand on the
+  right, clear of it. Everyone else in the room sees it move to that hand
+  (the room word `hand`, NSWP-06).
 - **The grip** takes a thing you made grabbable (`ctx.grabbable(mesh,
   options)`):
   - `release: "throw"` lets it go with the hand's own speed and way;

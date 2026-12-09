@@ -438,6 +438,29 @@ world still reads how they arrived: all of it happens in the frame.
   - the world, at the visitor's press: `{ nswp: "screen", fill }`.
   Nothing about the visitor is in any of it, and a world takes these
   words only from the page directly above it.
+- **The client's own bar is drawn in the world's colours** (kit 0.141.0 on;
+  the world's end in every world on the kit, the client's in `portBelow`).
+  Where a client draws its bar, menu and panels over a world ("The client
+  has the menu", below), it draws them as the world would have, in the
+  world's colours:
+  - the world, after its `here` and again whenever they change:
+    `{ nswp: "look", accent, ink, glass, warn }`. These are the colours the
+    world asks of its console: its own ask, never the visitor's choice. Each
+    is six-digit hex (`#rrggbb`), and a word with anything else in one of
+    them is ignored whole. Nothing else is taken: no fonts, words, pictures
+    or layout;
+  - the client takes it only from the page in its frame that said `here`
+    last and speaks the menu's words. It keeps text readable whatever the
+    colours: the ink at least 4.5 to 1 against the glass, the accent and
+    the warning colour at least 3 to 1, each moved toward white or black
+    only as far as it needs. The visitor's own choice of colours, made in
+    the client, still wins;
+  - the change fades rather than flashing. A page that says no colours
+    within a second of coming up, or a place of the client's own, has the
+    client's own colours back. The client's own keys (Home, sign-in, Leave)
+    keep the mark a world's keys don't have, so a world's colours never
+    make one of its keys look like the client's;
+  - the same in a headset, wherever the client draws its own console.
 - **Signing in doesn't take a window either.** A window opening gives up
   a filled screen just as a door does. A client that keeps the screen can
   show the sign-in address's own panel over the world instead, where the
@@ -643,7 +666,11 @@ Plain data. Nothing in it is run, and every word is shown as text.
   "A guest"; only where `named`),
   `signIn` (where the world's own way of signing in stands: `none`,
   `ready`, `asking` or `unanswered`),
-  `holding` (the address of what is in their hand), `items` (the
+  `holding` (the address of what is in their hand), `heldSide` (`left`
+  while what is held is in the left hand, drawn low on the left of the
+  view at a desk and on a phone, so the client's lines said over the
+  view stand on the right; anything else, or nothing held, is `right`),
+  `items` (the
   world's rule for items), `hum` (whether the place has a hum under
   its music) and `echo` (whether the place has an echo, its
   `acoustics.reverb`).

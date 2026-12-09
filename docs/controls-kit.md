@@ -255,7 +255,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
-| Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it |
+| Squeezes the free hand's grip on the item the other hand holds | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing; a grip pressed farther off takes nothing of it. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
+| Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -283,6 +284,16 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
+- **A world's own held things in the same hand.** A thing that isn't a Bag
+  item (a world's own blaster) goes in the kit's held hand by its grip with
+  one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
+  points)`, where `palm` is `heldModelOn(grip)?.palm` (or `palmOnGrip(side)`
+  on a controller's grip with no held hand), `how` is `howHeld(item)` or your
+  own, and `points` the way the holding hand points. It turns the main hand's
+  grip over for the left, aims a thing carried `aimed` along `points`, hangs
+  anything else upright, and gives the grip used, for the hand to close round
+  (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
+  and `palmOnGrip` are there too.
 - **What is drawn never blocks pointing.** The visitor's own controller and
   fingers are skipped by rays, so they can't be "in the way" of a step.
 - **Held things are local.** What a visitor picks up moves on their screen
@@ -805,6 +816,22 @@ menu's tab row does. The arrows stand beside the keys, never over one.
 What is in hand (Fire, Reload) leads the bar, and taking something up
 brings the bar back to its start.
 
+### Where the room's others are, for your scene
+
+`presence.roomHeads()` says where each of the room's other members is now,
+for your world's own things: NPCs and bodies keeping room from live
+players. Each is `{ id, at }`: `at` their head in the world's space
+(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
+the same while the page is open, even if they leave and come back. Never
+their key or their name: a scene is told where people are, not who. Only
+those drawn here (one arriving unseen isn't), and never the visitor
+themselves. Read it each frame; it is read only. The template's scenes get
+it as `ctx.presence.heads()`.
+
+```js
+for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+```
+
 ### People's names and pictures
 
 Someone who came by name is shown by the name and the picture from their
@@ -862,6 +889,13 @@ in), says why and starts the sign-in there and then.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
+In a headset, where no window of the sign-in address can be seen, You offers a
+guest both of BitLogin's paths, each on their phone (`vrWayActions`):
+**Sign In using Phone**, where their own account takes the guest's place
+(`signer.signInFromPhone()`, whose `done` is true once they are signed in as an
+account, not a guest), and **Create an account using Phone**, where the guest
+becomes an account with the same key (`signer.createFromPhone()`). Each leaves
+VR for a moment, and "Back into VR" is one press.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
@@ -1543,6 +1577,18 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   (`SAYS_LIFT_MOST`, in a world's own menu too), and only for boxes clipped to
   the world's frame: a framed world's word can't take the client's lines out
   of sight. Nothing for a page to do.
+- **The lines said over the view stand clear of a thing held in the left.**
+  At a desk and on a phone, something swapped into the left hand is drawn
+  low on the left of the view, where the lines stand. While it is there the
+  lines stand on the right instead, mirrored, still above Fire and Reload
+  where they don't fit beside them, and the chat's own lines stand above
+  them. The thing never moves for a line said. The item's controls tell the
+  menu (`controls.setHeldSide`, `UiView.heldSide`), and a framed world tells
+  its client the same (`state.heldSide` in its description,
+  protocol/02-doors.md), so a client's own lines move too. On an upright
+  phone what is held is near the middle in either hand: the lines clear it
+  by standing above Fire and Reload, and a held thing with no buttons can
+  still have a line across its top. Nothing for a page to do.
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give
@@ -1595,6 +1641,20 @@ Three sources, weakest first:
 
 The visitor wins, because the controls are theirs to read. Someone whose
 device asks for less motion gets less without choosing it.
+
+**Inside a client that draws the menu, the client's bar is in your colours.**
+Your world doesn't write anything for it. `createControls` tells the page
+above it the four colours you asked for (`{ nswp: "look" }`, NSWP-02's "A
+client that keeps the screen"): the accent, the ink, the glass and the
+warning colour, and never the visitor's choice. It says them again when
+`setTheme` changes them (not kept). `controls.worldColours` reads them. The
+client's end is `portBelow`: it draws its own bar, menu and panels in them
+while your world is in its frame. It keeps them readable with
+`coloursFromLook` (from `nswp-sdk/ui`: ink at least 4.5 to 1 on the glass,
+accent and warning at least 3 to 1), fades over `LOOK_FADE_MS`, and goes
+back to its own colours when a page says none within `LOOK_WAIT_MS`. The
+visitor's own choice in the client still wins. A client that doesn't want
+it passes `worldColours: false`.
 
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
@@ -1725,7 +1785,10 @@ npm run kits -- --local   # the copies on the development server
 ```
 
 It lists each site with its kit, marks any that differ from this repo's, and
-exits 1 if any do. A portal on a newer kit than the worlds it sends people to
+exits 1 if any do. A world we serve that is deployed from another repo (the
+Agent Playground, from nswp-agents) is listed too, with the command that
+deploys it there, and counts only where it is behind this kit: a release here
+doesn't deploy it. A portal on a newer kit than the worlds it sends people to
 is the case to avoid, so they are deployed in one sitting, by one command:
 
 ```
@@ -1816,6 +1879,15 @@ sounds.moved(metres);
   pass its address: `createSounds({ kit: "/sounds/kit/" })`. The defaults are
   then recorded: seventeen cues, a room's hum, a piece of music. Without it,
   or where a file can't be played, the defaults are made in the browser.
+- **After the world is ready.** `createSounds({ fetchAfter: ready })`, with a
+  promise your world settles once it is ready to walk into: no cue, hum or
+  music file is fetched before then, so they don't share a slow link with
+  what the world needs to be drawn. A cue played before then is the one made
+  in the browser. What the kit's files are (`sounds.json`, 2 KB) is read at
+  once. Left out, the files are fetched at the visitor's first touch, or at
+  once where the browser lets the page play sound from the start: for a room
+  that waits on relays before it is ready, that is a megabyte or more before
+  it is.
 - **A theme** names a file on the world's own site for any cue, or `null` for
   silence; a list of files is chosen among each time. `music` is a file, a
   list to play in turn, or `null` for none. `hum` is a file or `null`. What a

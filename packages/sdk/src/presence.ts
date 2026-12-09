@@ -12,8 +12,9 @@ import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buil
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
-import { heldInPalm, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
+import { holdInHand, howHeld, mirroredGrip, palmOnGrip } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -44,6 +45,11 @@ import type { PaidShown } from "./paid-shown.js";
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
 const ARRIVING_SECONDS = 6;
+/**
+ * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
+ * thing's bounding ball: on it, or a finger's width off.
+ */
+export const SWAP_REACH = 0.06;
 
 export interface PresenceOptions {
   /**
@@ -212,6 +218,30 @@ export interface PresenceOptions {
   bubbles?: boolean;
 }
 
+/**
+ * Where one of the room's other members is (`Presence.roomHeads`), for a world's own scene: its NPCs and bodies keeping
+ * room from live players. `id` is this page's own name for them, the same for as long as the page is open (`m1`,
+ * `m2`, ...), and never their key or their name: a scene is told where people are, not who.
+ */
+export interface RoomHead {
+  id: string;
+  /** Their head, in the world's own space: x, height, z (metres). */
+  at: [number, number, number];
+}
+
+/**
+ * This page's own names for the room's members: `m1`, `m2`, ... in the order they were first seen, the same for each
+ * while the page is open (one who leaves and comes back keeps theirs). Nothing of the key is in it.
+ */
+export function createRoomIds(): (key: string) => string {
+  const ids = new Map<string, string>();
+  return (key) => {
+    let id = ids.get(key);
+    if (!id) ids.set(key, (id = `m${ids.size + 1}`));
+    return id;
+  };
+}
+
 export interface AvatarInfo {
   pubkey: string;
   name: string;
@@ -334,12 +364,25 @@ export interface Presence {
   /** Which hand holds the item in a headset: the index of its controller, or -1 at a desk or with nothing held. */
   readonly holdingHand: number;
   /**
+   * Which hand the item is in: "right" until they take it in the other. In a headset the free hand's grip pressed on
+   * the thing takes it (`SWAP_REACH`); everywhere, `swapHands`. At a desk and on a phone it is the side of the view the
+   * thing is drawn on.
+   */
+  readonly heldSide: "left" | "right";
+  /** Take what is held into the other hand (the "Swap hands" press): nothing is dropped between. */
+  swapHands(): void;
+  /**
    * What they hold in their own hand in a headset, for tests: what it is, the palm it is in, how far its grip's point is from that
    * palm, how far its front is from the holding hand's ray and its up from the world's (degrees), how the kit's held
    * hand closes round it and whether its controller is drawn (null where no held hand is). Null at a desk or with
    * nothing held.
    */
-  readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; inGrip: number[] | null; roll: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null } | null;
+  /**
+   * The tag over the holding hand in a headset (held-tag.ts): which control does what ("Trigger Fire", "B Reload"),
+   * the hand, and how far it has come in (0 away, 1 shown). For tests.
+   */
+  readonly heldTag: { lines: [string, string][]; side: "left" | "right" | null; k: number };
+  readonly ownHeld: { item: string; palm: string; gripOff: number; offRay: number; tilt: number; inGrip: number[] | null; roll: number; hand: { pose: string; amount: number; clip: boolean } | null; controllerShown: boolean | null; side: "left" | "right" | null; otherHand: { pose: string; amount: number; clip: boolean } | null; otherControllerShown: boolean | null } | null;
   /**
    * How what they hold sways as they walk, across and up, as shares of how far off it is drawn: for another
    * engine to add to where it draws the thing. Nought and nought while they stand, aim along it, or want no motion.
@@ -488,6 +531,13 @@ export interface Presence {
   info(): AvatarInfo[];
   /** Where everyone else's head is now, over the floor (x, z): for a seat already taken. */
   heads(): [number, number][];
+  /**
+   * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
+   * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+   * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
+   * name.
+   */
+  roomHeads(): RoomHead[];
   /**
    * This visitor is seated on one of the world's seats, or has stood up: the room is told they are seated (their size
    * says `sitting`, with their own measurements where a headset read them, else the Docent's), whatever their headset
@@ -735,11 +785,21 @@ export function heldParts(described: { aim?: { at: readonly number[] } | null; m
 export function heldPlaceInView(
   view: { fov: number; aspect: number; width: number; height: number },
   described: { size?: readonly number[]; aim?: { at: readonly number[] } | null; muzzle?: readonly number[] | null; does?: { use?: string } | null; script?: unknown } | null,
-  over: { hold?: ViewHold | null; covers?: HeldCover[] | null } = {},
+  over: { hold?: ViewHold | null; covers?: HeldCover[] | null; side?: "left" | "right" } = {},
 ): { base: [number, number, number]; turn: [number, number, number]; depth: number; hold: ViewHold } {
   const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
   const kitHold = currentForm() === "touch" && view.height >= view.width ? HELD_HOLD_TOUCH : HELD_HOLD;
-  const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), over.covers ?? viewCovers());
+  const covers = over.covers ?? viewCovers();
+  if (over.side === "left") {
+    // In the left hand: the whole of it the other way across, worked out on the view seen in a mirror (what covers it
+    // too), and turned back. So it is low in the left-hand corner, turned in toward the middle, clear of the same things.
+    const flipped = covers.map((c) => ({ ...c, x: view.width - c.x - c.w }));
+    const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), flipped);
+    const at = placeInView(view, hold, size);
+    const left = { ...hold, across: 1 - hold.across, turn: [hold.turn[0], -hold.turn[1], -hold.turn[2]] as [number, number, number] };
+    return { base: [-at.x, at.y - size.tall / 2, at.z], turn: [...left.turn], depth: at.depth, hold: left };
+  }
+  const hold = clearParts(view, over.hold ?? kitHold, size, heldParts(described, size), covers);
   const at = placeInView(view, hold, size);
   return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
 }
@@ -793,10 +853,15 @@ export function createPresence(d: PresenceOptions): Presence {
   // ---- Where each hand grips (WebXR's grip space, own-grips.ts), held or tracked: what the room is told of a hand
   // and what a reach is read from. A Docent's palm goes there (docs/plans/docent-figure.md, slice 3). The target rays
   // (`d.controllers`) are where a hand points: aiming, and the visitor's own held thing, which they aim.
+  // Which button does what, over the hand that holds a thing that does something, in a headset (held-tag.ts).
+  const heldTag = createHeldTag();
+  d.scene.add(heldTag.group);
   const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
   const avatars = new Map<string, Avatar>();
+  /** This page's own names for the room's members, for a world's scene (`roomHeads`). */
+  const roomId = createRoomIds();
   const pendingStreams = new Map<string, MediaStream>();
   let session: RoomSession | null = null;
   /** Who is told of someone gone (gone.ts), and whether this visitor is leaving the room themselves. */
@@ -920,10 +985,17 @@ export function createPresence(d: PresenceOptions): Presence {
   /** An item whose script this visitor was just asked about: a second press lets it run. */
   const askedScript = { sha: "" };
   const itemMutes = new Set<string>();
-  /** In a headset the item is in a hand: the right, where there is one. */
+  /**
+   * Which hand the item is in: the right until they take it in the other (a headset's free hand grabbing it, or the
+   * "Swap hands" press, `swapHands`). At a desk and on a phone it says which side of the view it is drawn on.
+   */
+  let heldSide: "left" | "right" = "right";
+  /** In a headset the item is in a hand: the one it was put in (`heldSide`), where there is one, else the right. */
   const hand = (): number => {
     if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
     const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
+    const inSide = sources.findIndex((s) => s.handedness === heldSide);
+    if (inSide >= 0 && inSide < d.controllers.length) return inSide;
     const right = sources.findIndex((s) => s.handedness === "right");
     return right >= 0 && right < d.controllers.length ? right : 0;
   };
@@ -997,18 +1069,58 @@ export function createPresence(d: PresenceOptions): Presence {
       if (palm.parent !== grip) grip.add(palm);
     }
     const how = howHeld(described);
-    // A grip is said for the main hand, the right: in the left hand it is turned over.
-    const handGrip = side === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
-    // A held hand that arrives (its files fetched) or goes takes the thing from the palm on the grip, and back.
+    // A held hand that arrives (its files fetched) or goes takes the thing from the palm on the grip, and back; and so
+    // does the other hand taking it: the first hand opens, and the thing is in the second's palm in the same frame.
     if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
-    if (thing.parent !== palm) palm.add(thing);
+    const points = new THREE.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE.Quaternion()));
+    // A grip is said for the main hand, the right: in the left hand it is turned over (`holdInHand`).
+    const handGrip = holdInHand(thing, palm, how, side, points);
     if (!ownHeld) {
       heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       ownHeld = { palm, model: heldHand };
     }
-    const points = new THREE.Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new THREE.Quaternion()));
-    heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
     return true;
+  };
+  /**
+   * The free hand takes what the other holds (docs/backlog/hands-everywhere-and-hand-swap.md): in a headset, its grip
+   * pressed (squeeze) with the hand on the thing, within `SWAP_REACH` of it, takes it into that hand by that hand's grip,
+   * mirrored, and the first hand is free. It is never dropped between: the thing goes from one palm to the other in the
+   * frame the grip is pressed. Read from the pads, a press as it begins, so a grip already held on arrival takes nothing.
+   */
+  const squeezedWas: Record<"left" | "right", boolean> = { left: false, right: false };
+  const tendSwap = (): void => {
+    const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
+    for (const side of ["left", "right"] as const) {
+      const pad = sources.find((x) => x.handedness === side)?.gamepad;
+      const now = !!pad?.buttons[1]?.pressed;
+      const began = now && !squeezedWas[side];
+      squeezedWas[side] = now;
+      if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+      const grip = gripOf(side);
+      if (!grip) continue;
+      const at = grip.getWorldPosition(new THREE.Vector3());
+      const ball = new THREE.Box3().setFromObject(mineModel).getBoundingSphere(new THREE.Sphere());
+      if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+      swapTo(side);
+    }
+  };
+  /** The item into the other hand: in a headset the thing moves at the next frame's placing, at a desk the view's side. */
+  const swapTo = (side: "left" | "right"): void => {
+    if (side === heldSide) return;
+    heldSide = side;
+    // The room is told, and draws it there (protocol/06-rooms.md, `hand`).
+    session?.setHeldSide(side);
+    placeMine();
+    changed();
+  };
+  /** The tag over the holding hand: shown while something that does something is held in a headset (held-tag.ts). */
+  const tendHeldTag = (dt: number): void => {
+    const i = mine ? hand() : -1;
+    const source = i >= 0 ? [...(d.renderer.xr.getSession()?.inputSources ?? [])][i] : undefined;
+    const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
+    // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
+    const upper = source?.gamepad?.buttons[5];
+    heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: play?.does ?? null, touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
   };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
@@ -1036,7 +1148,7 @@ export function createPresence(d: PresenceOptions): Presence {
       // The view fills the page: its size in the page's pixels, what covers it is said in.
       const view = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
       // The kit's one place (`heldPlaceInView`), the same for an engine.
-      const placed = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null });
+      const placed = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
       const hold = placed.hold;
       const far = placed.depth;
       hip.set(...placed.base);
@@ -1125,27 +1237,29 @@ export function createPresence(d: PresenceOptions): Presence {
       })
     : null;
   /**
-   * Close someone's Docent's hands as theirs are (`hands`). What they hold is drawn at their right side, so a thing
-   * whose first press is a trigger is taken as in their right hand: that hand's index pulls it.
+   * Close someone's Docent's hands as theirs are (`hands`). What they hold is in the hand they said (`hand`, the right
+   * where they said none), so a thing whose first press is a trigger is taken as in that hand: its index pulls it.
    */
   const closeHandsOf = (a: Avatar | undefined): void => {
     if (!a || !isDocent(a.figure)) return;
     const held = a.heldItem ? d.items?.known(a.heldItem) : null;
-    a.figure.setHands(a.member.hands ?? null, { trigger: held?.aim ? "right" : null });
+    a.figure.setHands(a.member.hands ?? null, { trigger: held?.aim ? (a.member.heldSide ?? "right") : null });
   };
   /**
    * Put what they hold where it is drawn: in their Docent's palm, by how it is held as worked out from what the item
-   * says (`howHeld`, docs/backlog/how-things-are-held.md, piece A); at the right side of the simple figure, or of a
-   * model of their own, a little in front, where a hand that isn't being tracked rests.
+   * says (`howHeld`, docs/backlog/how-things-are-held.md, piece A); at the side of the simple figure, or of a model of
+   * their own, a little in front, where a hand that isn't being tracked rests. In the hand they said (`hand`): the
+   * right, where they said none.
    */
   const placeHeld = (a: Avatar) => {
     const docent = isDocent(a.figure) ? a.figure : null;
     const thing = a.held;
     const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
-    if (docent && thing && described && !a.model) return docent.hold(thing, howHeld(described));
+    const side = a.member.heldSide ?? "right";
+    if (docent && thing && described && !a.model) return docent.hold(thing, howHeld(described), side);
     docent?.hold(null);
     if (!thing) return;
-    thing.position.set(0.3, -0.12, -0.22);
+    thing.position.set(side === "left" ? -0.3 : 0.3, -0.12, -0.22);
     thing.quaternion.identity();
     thing.scale.setScalar(1);
     a.torso.add(thing);
@@ -1884,8 +1998,19 @@ export function createPresence(d: PresenceOptions): Presence {
       void showHeld(avatars.get(m.pubkey), item);
       changed();
     });
+    // Which hand they hold it in: what they hold moves to it.
+    s.on("hand", (m) => {
+      const a = avatars.get(m.pubkey);
+      if (a?.held) {
+        placeHeld(a);
+        closeHandsOf(a);
+      }
+      changed();
+    });
     // What this visitor already holds is said to the room they have just joined, with the proofs beside paid things.
     if (mine) s.setHolding(told(mine));
+    // And which hand, where it isn't the right.
+    s.setHeldSide(heldSide);
     sayProofs();
     s.on("wearing", (m, worn) => {
       void showWorn(avatars.get(m.pubkey), worn.item ? worn : undefined);
@@ -2226,6 +2351,15 @@ export function createPresence(d: PresenceOptions): Presence {
     get holdingHand() {
       return mine ? hand() : -1;
     },
+    get heldSide() {
+      return heldSide;
+    },
+    swapHands() {
+      swapTo(heldSide === "right" ? "left" : "right");
+    },
+    get heldTag() {
+      return heldTag.shown;
+    },
     get ownHeld() {
       const described = mine ? d.items?.known(mine) : null;
       const i = hand();
@@ -2250,7 +2384,9 @@ export function createPresence(d: PresenceOptions): Presence {
       const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new THREE.Vector3(...handGrip.at))).multiplyScalar(1000).toArray().map((n) => Math.round(n * 10) / 10) : null;
       const across = (v: THREE.Vector3) => v.clone().sub(ray.clone().multiplyScalar(v.dot(ray))).normalize();
       const roll = Math.round((across(heldUp).angleTo(across(new THREE.Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800) / Math.PI) / 10;
-      return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round((front.angleTo(ray) * 1800) / Math.PI) / 10, tilt: Math.round((heldUp.angleTo(new THREE.Vector3(0, 1, 0)) * 1800) / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+      // The other hand: open, its controller drawn again, once the thing has gone from it.
+      const otherModel = side ? heldModelOn(gripOf(side === "left" ? "right" : "left")) : null;
+      return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round((front.angleTo(ray) * 1800) / Math.PI) / 10, tilt: Math.round((heldUp.angleTo(new THREE.Vector3(0, 1, 0)) * 1800) / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
     },
     setSighting(on) {
       sightWant = on && !!mine && !d.renderer.xr.isPresenting;
@@ -2458,13 +2594,18 @@ export function createPresence(d: PresenceOptions): Presence {
       clock += dt;
       tendArrival();
       tendMusic(dt);
+      if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();
+        tendHeldTag(dt);
         const open = { trigger: 0, squeeze: 0 };
         session?.setHands({ left: ownGrips.closed("left") ?? open, right: ownGrips.closed("right") ?? open });
-      } else session?.setHands(null);
+      } else {
+        session?.setHands(null);
+        tendHeldTag(dt);
+      }
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
@@ -2582,6 +2723,15 @@ export function createPresence(d: PresenceOptions): Presence {
     heads() {
       return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z] as [number, number]);
     },
+    roomHeads() {
+      const at = new THREE.Vector3();
+      return [...avatars.values()]
+        .filter((a) => a.root.visible)
+        .map((a) => {
+          a.head.getWorldPosition(at);
+          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] as [number, number, number] };
+        });
+    },
     setSeated(seated) {
       if (seatedHere === seated) return;
       seatedHere = seated;
@@ -2604,6 +2754,8 @@ export function createPresence(d: PresenceOptions): Presence {
           // What they say they hold, and whether anything is drawn for it: for tests.
           holding: a.heldItem || null,
           heldDrawn: !!a.held,
+          // The hand they said they hold it in.
+          heldSide: a.member.heldSide ?? "right",
           // What they say they wear, and whether a hat is drawn on their head: for tests.
           wearing: a.wornSaid?.item || null,
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,

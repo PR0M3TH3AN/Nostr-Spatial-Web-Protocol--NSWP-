@@ -29,19 +29,18 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-1. `cyberspace`: the Feed holds still while you walk, with a Refresh control. BitPortal (PR 414), fixing a failing
-   walk-in check; then the orchestrator merges it and deploys the portal.
-2. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
+1. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
    1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
    live. The performance session is profiling it.
-3. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
+2. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
    then BitPortal, BitFeed and BitRoad take their parts.
-4. `door-title-and-world-details`: every door alike first (BitPortal, after the feed fix); the door title and the
-   world's details after the kit release (the NSWP builder).
-5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
-6. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+3. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
+   skip and the #q= search are live, 2026-12-08); the door title and the world's details after the kit release (the
+   NSWP builder).
+4. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
+5. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
-7. `move-to-bitportal-network`: switch day, with the kit release after the next.
+6. `move-to-bitportal-network`: switch day, with the kit release after the next.
 
 ## The order unbriefed items are taken in
 
@@ -202,6 +201,10 @@ urgent (a live fault), it goes first.
 | [agents-8-a-companion-across-worlds](agents-8-a-companion-across-worlds.md) | A companion that comes with you from world to world | not briefed (NSWP) | asked; not a priority |
 | [items-for-guests](items-for-guests.md) | Items a visitor can use without signing in, where the world and the item's maker both allow it | not briefed (kit first) | asked |
 | [items-work-in-the-room](items-work-in-the-room.md) | Items like the dart blaster work in BitPortal's room | BitPortal | live |
+| [hands-everywhere-and-hand-swap](hands-everywhere-and-hand-swap.md) | Every world's VR hands current (the playground was behind), a held thing taken in the other hand, and Reload on the buttons | nswp-agents; NSWP builder (kit) | asked; checked 2026-12-09 |
+| [worlds-skin-their-ui](worlds-skin-their-ui.md) | A world can restyle or replace the HUD entirely (COMBATRIG), as data, at a desk, on a phone and in VR, with the mark and the summons always leading back to the client | NSWP builder (design first); BitPortal; COMBATRIG | asked; structure set 2026-12-09 |
+| [client-bar-in-the-worlds-colours](client-bar-in-the-worlds-colours.md) | The client's bar, menu and panels drawn in the colours of the world it shows, not always yellow | NSWP builder (NSWP-02, kit); BitPortal | asked; decided 2026-12-09 |
+| [phone-gyro-aim](phone-gyro-aim.md) | Aiming on a phone by tilting it, while something that fires is held; on by default, with a setting | NSWP builder (kit); BitPortal | asked; decided 2026-12-09 |
 | [touch-look-and-item-presses](touch-look-and-item-presses.md) | Looking up and down, and aiming, firing and reloading a held item, on a phone and at a casual desk | BitPortal (kit) | briefed (option B chosen) |
 | [bar-scrolls-when-too-wide](bar-scrolls-when-too-wide.md) | The bar along the bottom scrolls with arrows when it is too wide | NSWP builder | live since kit 0.79.0 (NSWP 300) |
 | [game-worlds-kit-gaps](game-worlds-kit-gaps.md) | What a game world like COMBATRIG needs: a presence source, a seated mode, a loading signal and more | not briefed (COMBATRIG answered) | asked |
@@ -296,7 +299,7 @@ urgent (a live fault), it goes first.
 | [door-title-and-world-details](door-title-and-world-details.md) | Every door alike under one switch, a door title with a logo above each door, and a world's details from its announcement, like a store page | BitPortal; NSWP builder (kit); BitRoad | designed; after the kit release |
 | [the-cyberspace-door](the-cyberspace-door.md) | The door to the main place (Cyberspace) is its own: hyperspace inside, drawn as depth that turns with the angle, warm neon art deco, a quarter taller, the same everywhere | NSWP builder (kit); BitPortal takes it | designed; after the kit release |
 | [worlds-found-only-through-doors](worlds-found-only-through-doors.md) | A world can ask to be found only through doors (a long campaign over several sites): left out of search, feeds and shelves, reached by doors, its own lists, Saved Doors and its address | NSWP builder; BitFeed; BitPortal; BitRoad | designed; with the builder |
-| [search-cyberspace-from-the-browser](search-cyberspace-from-the-browser.md) | BitBrowser's home page search lands in Cyberspace with what was typed already searched: Cyberspace reads `#q=` | BitBrowser (built); BitPortal | asked (BitPortal's half) |
+| [search-cyberspace-from-the-browser](search-cyberspace-from-the-browser.md) | BitBrowser's home page search lands in Cyberspace with what was typed already searched: Cyberspace reads `#q=` | BitBrowser (built); BitPortal | live |
 | [share-with-every-site-by-choice](share-with-every-site-by-choice.md) | A visitor can choose, in their browser, to carry what they bring to every site, not only spatial web sites; NSWP-03 says a client may offer it | BitBrowser (built); NSWP builder (spec note) | asked (the spec's half) |
 | [operator-lists-panel](operator-lists-panel.md) | The owner keeps his allowed and blocked lists from inside the portal, in VR and on a flat screen, each change confirmed by BitLogin | BitGate; BitLogin; BitPortal | designed; on hold for his word (the command is built) |
 | [docent-in-every-agent-trial](docent-in-every-agent-trial.md) | Every agents' browser trial draws its agents as Docents, as the playground does | nswp-agents | partly done (three flat views left) |

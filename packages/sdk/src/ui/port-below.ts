@@ -23,6 +23,7 @@ import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, ty
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
 import { addViewCover } from "../view-covers.js";
+import { coloursFromLook, mixHex, type WorldColours } from "./theme.js";
 
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export const WORLDS = "world:";
@@ -191,6 +192,8 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
+    heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,
     keys: world.keys ? base.keys : { menu: null, hotbar: false, chat: null },
     sections: shown,
@@ -268,6 +271,14 @@ export interface MenuBelowOptions {
    *   microphone), no way to lend it (this option left out), or `lend()` failed.
    */
   mic?: { lent(): boolean; lend(): void | Promise<void> };
+  /**
+   * Draw this client's bar, menu and panels in the colours of the world in the frame, as the kit would have drawn
+   * them without a frame (protocol/02-doors.md, "A client that keeps the screen"): the world's `{ nswp: "look" }`,
+   * kept readable (`coloursFromLook`), handed to `controls` as the world's ask. The visitor's own choice of colours
+   * still wins. A page that says none, or none within `LOOK_WAIT_MS` of coming up, has the client's own colours
+   * back. The change fades over `LOOK_FADE_MS` where things move. On unless this is false.
+   */
+  worldColours?: boolean;
   /** For tests: whether this page has the visitor's user activation now. By default `navigator.userActivation.isActive`. */
   activation?: () => boolean;
   /**
@@ -349,8 +360,54 @@ const MAKING_SAID_MS = 1500;
 const isBitmap = (value: unknown): boolean => typeof ImageBitmap !== "undefined" && value instanceof ImageBitmap && value.width <= MENU_LIMITS.picture && value.height <= MENU_LIMITS.picture;
 
 /** The client's end of the port, for the frame the world is shown in. */
+/** How long a page newly up in the frame has to say its colours before the client's own come back. */
+export const LOOK_WAIT_MS = 1000;
+/** How long a change of the colours takes to fade in, where things move. */
+export const LOOK_FADE_MS = 400;
+const LOOK_STEPS = 8;
+
 export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): MenuBelow {
   const { controls } = opts;
+  // The world's colours on the client's own bar: the client's own first, and what is drawn now as the world's ask.
+  const ownColours: WorldColours = controls.worldColours;
+  let drawnColours: WorldColours = ownColours;
+  let coloursAre = "";
+  let fading: ReturnType<typeof setTimeout> | null = null;
+  let coloursBack: ReturnType<typeof setTimeout> | null = null;
+  const showColours = (to: WorldColours | null) => {
+    if (coloursBack) clearTimeout(coloursBack);
+    coloursBack = null;
+    const key = to ? JSON.stringify(to) : "";
+    if (key === coloursAre) return;
+    coloursAre = key;
+    if (fading) clearTimeout(fading);
+    fading = null;
+    const from = drawnColours;
+    const goal = to ?? ownColours;
+    const land = () => {
+      drawnColours = goal;
+      controls.setTheme(to ?? {});
+    };
+    if (!controls.theme.motion) return land();
+    let step = 0;
+    const next = () => {
+      step += 1;
+      if (step >= LOOK_STEPS) {
+        fading = null;
+        return land();
+      }
+      const t = step / LOOK_STEPS;
+      drawnColours = { accent: mixHex(from.accent, goal.accent, t), ink: mixHex(from.ink, goal.ink, t), glass: mixHex(from.glass, goal.glass, t), warn: mixHex(from.warn, goal.warn, t) };
+      controls.setTheme(drawnColours);
+      fading = setTimeout(next, LOOK_FADE_MS / LOOK_STEPS);
+    };
+    next();
+  };
+  /** The page in the frame changed: its colours stay until the next says its own, or says none in time. */
+  const coloursMayGo = () => {
+    if (opts.worldColours === false || coloursBack || !coloursAre) return;
+    coloursBack = setTimeout(() => showColours(null), LOOK_WAIT_MS);
+  };
   const hear: NonNullable<MenuBelowOptions["hear"]> = opts.hear ?? {
     addEventListener: (type, fn) => window.addEventListener(type, fn),
     removeEventListener: (type, fn) => window.removeEventListener(type, fn),
@@ -590,6 +647,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
   };
   const drop = () => {
+    coloursMayGo();
     const had = !!world || speaks || !!origin;
     origin = "";
     speaks = false;
@@ -624,7 +682,15 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   const onMessage = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || !e.data || typeof e.data !== "object") return;
     const data = e.data as { nswp?: unknown };
+    if (data.nswp === "look") {
+      // The world's colours, from the page that said `here` last and speaks the menu: the client's bar is drawn in them.
+      if (opts.worldColours === false || !speaks || e.origin !== origin) return;
+      const colours = coloursFromLook(data);
+      if (colours) showColours(colours);
+      return;
+    }
     if (data.nswp === "here") {
+      coloursMayGo();
       // A new page is up in the frame. Said after its load, it is that load's; said before, it is the next one's.
       if (awaiting) awaiting = false;
       else early = true;
@@ -934,6 +1000,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     },
     dispose() {
       if (leaving) clearTimeout(leaving);
+      if (fading) clearTimeout(fading);
+      if (coloursBack) clearTimeout(coloursBack);
+      if (coloursAre) controls.setTheme({});
       forget();
       frame.removeEventListener("load", onLoad);
       hear.removeEventListener("message", onMessage);

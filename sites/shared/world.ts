@@ -324,6 +324,11 @@ type TestHooks = {
   xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; aim: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
   /** What this visitor holds in their own hand in a headset, for a trial (`Presence.ownHeld`). */
   ownHeld?: () => unknown;
+  /** The tag over the holding hand in a headset, for a trial (`Presence.heldTag`). */
+  heldTag?: () => unknown;
+  heldSide?: () => "left" | "right";
+  /** Where the room's other members are, as a world's scene is told (`Presence.roomHeads`). */
+  roomHeads?: () => unknown;
   /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
   wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
@@ -679,7 +684,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const gateRows = gate ? addGateControls(controls, gate, { presenting: () => renderer.xr.isPresenting, here: () => presence?.session?.members.flatMap((m) => (m.identity ? [m.identity] : [])) ?? [], follows: () => worldPeople().follows() }) : null;
   // Sound: the kit's cues unless this world names its own, the place's music, and the visitor's own. Their volumes
   // are theirs, kept for this site.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}) });
+  // Settles when the world is drawn and ready to be walked into.
+  let worldOpened = () => {};
+  const opened = new Promise<void>((resolve) => (worldOpened = resolve));
+  // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   addSoundControls(controls, sounds, { quiet: (cue) => above.has && MENU_CUES.includes(cue) });
@@ -718,9 +727,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   const head = new THREE.Vector3();
   camera.getWorldPosition(head);
-  // Settles when the world is drawn and ready to be walked into.
-  let worldOpened = () => {};
-  const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Hands in a headset are set up further down, once there is something to point with.
   let input: XrInput | null = null;
   const toHold: [THREE.Object3D, GrabOptions | undefined][] = [];
@@ -1970,7 +1976,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   pressOffered = (item) => bagging.press(item);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
-  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting });
+  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => !!presence.holding, side: () => presence.heldSide, swap: () => presence.swapHands() } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
@@ -2070,6 +2076,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seenAs = () => ({ look: arrival.look() ?? null, avatar: arrival.avatar() ?? null, changed: lookChanged });
   hooks.mute = (pubkey, on) => presence.mute(pubkey, on);
   hooks.ownHeld = () => presence.ownHeld;
+  hooks.heldTag = () => presence.heldTag;
+  hooks.heldSide = () => presence.heldSide;
+  hooks.roomHeads = () => presence.roomHeads();
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();

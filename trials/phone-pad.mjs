@@ -126,9 +126,13 @@ try {
     // Crouch, held a moment.
     const crouch = await part("crouch");
     await touch("touchStart", crouch.x + crouch.w / 2, crouch.y + crouch.h / 2);
-    await page.waitForTimeout(400);
-    // While it is held the view is down (keys plan, step 3: CROUCH_DROP), and back up once it is let go.
-    const downHeld = await ev(() => window.__nswpTest.crouch?.() ?? null);
+    // While it is held the view is down (keys plan, step 3: CROUCH_DROP), and back up once it is let go. The drop eases
+    // over 0.15 s of frame time and a frame's step is at most 0.1 s, so on a busy machine drawing a frame or two in
+    // 400 ms it was looked at part-way (0.342 m, 0.388 m): it is waited for, up to 2 s, and what was seen is said.
+    const crouchFrom = Date.now();
+    const downHeld = (await until(async () => { const c = await ev(() => window.__nswpTest.crouch?.() ?? null); return c && c.down && Math.abs(c.drop - 0.45) < 1e-6 ? c : null; }, 2000)) ?? (await ev(() => window.__nswpTest.crouch?.() ?? null));
+    const crouchMs = Date.now() - crouchFrom;
+    results[`${way}: Crouch held: the drop seen, and after how long`] = { drop: downHeld?.drop ?? null, ms: crouchMs };
     await touch("touchEnd");
     const upAfter = await until(async () => { const c = await ev(() => window.__nswpTest.crouch?.() ?? null); return c && !c.down && c.drop === 0 ? c : null; }, 3000);
     const heardCrouch = (await ev(() => window.__heard)).filter(([m]) => m === "crouch").map(([, v]) => v);
@@ -172,4 +176,4 @@ if (fail.length) {
   console.error(`phone-pad: ${fail.length} failed: ${fail.join("; ")}`);
   process.exit(1);
 }
-console.log(`phone-pad: ${Object.keys(results).length} checks, all as expected`);
+console.log(`phone-pad: ${Object.values(results).filter((v) => v === "ok" || v?.failed).length} checks, all as expected`);

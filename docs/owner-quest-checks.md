@@ -38,6 +38,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
+- **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
+  c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
+- **57. Search Cyberspace from BitBrowser's home page** (two minutes; live since 2026-12-08, BitPortal fd49460):
+  what you type lands in Cyberspace already searched. With 56, in your new build.
+- **58. Every door alike** (one minute; live since 2026-12-08, BitPortal f924f3f): the doors you pointed at in
+  Cyberspace's Feed (A-Frame's "Hello, World!", the Immersive Web VR sample) now show the same blur and water as the
+  rest, in the halls and on your room's walls.
 - **55. Does the Cathedral hold in your Quest?** (three minutes; live now): it is the heaviest of our worlds, and
   only a real headset can say whether its browser keeps the tab.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
@@ -355,6 +362,8 @@ tried with BitLogin's real pages and the real room in a made-up headset, never w
    The Allow screen says BitPortal will have both at once. Allow it, then "Back into VR".
 4. In the menu: You says who you are, and Wallet and Files are still there.
 5. From a guest (sign out first): "Create an account using Phone" the same way.
+6. From a guest, in a kit world such as the Grove (live since kit 0.141.0): You, "Sign In using Phone",
+   the same way. Back in VR it says "You are signed in as <your name>", as your own account, not a guest.
 
 - Say: whether the window opened on the first press each time, or needed a second.
 - Say: whether the words on the Allow screen and on the phone were clear about what BitPortal gets.
@@ -1110,3 +1119,80 @@ answer sets how far the next Cathedral, with the carols, may go.
 
 - Say: whether the page ever reloaded by itself, went black or closed.
 - Say: whether it stuttered, and when (while the singers' parts were still arriving, or all the time).
+
+## 56. In BitBrowser, Cyberspace's doors keep you in VR (three minutes; live since 2026-12-08, BitPortal c96051e)
+
+You said moving between worlds in BitBrowser still forced flat screen mode. Inside BitBrowser, BitPortal used to show
+Cyberspace inside its own frame, so a door changed only that frame and BitBrowser couldn't carry VR through it. Now
+BitPortal leaves that frame out in BitBrowser: Cyberspace is the whole tab, and a door moves the whole tab, which is
+what BitBrowser carries VR through. Tried here only with a stand-in for BitBrowser, never in a real one.
+
+1. In your Quest, open BitBrowser and go to https://portal.bitblocks.network/, then Enter Cyberspace.
+2. Enter VR, walk into a door (the Feed's is fine) and go on through the Airlock into a world.
+
+- Say: whether you stayed in VR from Cyberspace through the door to the world, or where it dropped you to flat.
+- Say: if anything on the way looked different from before (the sign-in panel, the menu).
+
+## 57. Search Cyberspace from BitBrowser's home page (two minutes; live since 2026-12-08, BitPortal fd49460)
+
+You asked for a search bar on BitBrowser's home page whose "Search Cyberspace" takes you into Cyberspace with the
+search already made. BitBrowser's half was built; now Cyberspace reads what it is handed. Tried here only with a
+stand-in for BitBrowser.
+
+1. In your Quest, open BitBrowser's home page, type a world's name (Grove, say) and choose Search Cyberspace.
+2. Look at the search hall when you arrive, then reload the page once.
+
+- Say: whether you arrived with your words in the search box and the hall already lined with what it found.
+- Say: whether the reload left the search empty, as it should.
+
+## 58. Every door alike (one minute; live since 2026-12-08, BitPortal f924f3f)
+
+You asked that every door have the same blur and water. Two doors in the Feed, and some on the room's walls, showed
+their picture sharp. Now each picture is drawn under the same water. Seen here on a made-up desk and phone only.
+
+1. In your Quest, go into Cyberspace's Feed and walk up to A-Frame's "Hello, World!" and the Immersive Web VR sample.
+2. Then look at the doors on your room's walls.
+
+- Say: whether every door you walked up to looked alike, soft under the water, with none sharp.
+- Say: whether any door stayed empty up close (a phone has shown that for the Immersive Web door; it is the kit's,
+  and noted for it).
+
+## 59. BitPortal as an installed app (five minutes; live since 2026-12-09, BitPortal 7d92f1e)
+
+BitPortal can now be installed as an app, opening full screen at its front page. Chrome reads it as installable
+live, and a desk trial went into Cyberspace, through a door, Home, sign-in and Enter VR with nothing leaving the app.
+The Quest Browser's install and signing in from a headset were not tried.
+
+1. In the Quest Browser, open https://portal.bitblocks.network/ and look in its menu and address bar for a way to
+   install it or add it to your library.
+2. Start BitPortal from where it was installed, not a browser tab.
+3. Enter Cyberspace, walk through a door to a world, press Home, then Enter VR.
+4. In VR in the installed app: the menu, You, Sign in. In a headset that opens BitLogin's own window. Sign in.
+5. Close the app and start it again.
+
+- Say: whether it was offered to install, and what it was called (if not, the Quest's and the browser's versions).
+- Say: whether it opened at the front page with no address bar, with the BitPortal mark as its icon.
+- Say: whether anything in step 3 opened a separate browser window or tab.
+- Say: where BitLogin's window appeared in step 4, whether you could finish, and whether you came back to the app
+  signed in, and in VR or flat.
+- Say: whether, started again, you were still signed in.
+
+## 60. The blaster's buttons, the other hand, and the world's colours (five minutes; live since 2026-12-09, kit 0.141.0)
+
+Your asks of 2026-12-09: Reload missing from the buttons, taking the blaster in the other hand, and the bar always
+yellow. Tried here only in a made-up headset and on a made-up desk and phone.
+
+1. In the Grove, in the headset, take up the dart blaster from the Bag. Look at the hand holding it.
+2. Rest your thumb on B (or Y), without pressing. Then press it.
+3. With your free hand, squeeze its grip on the blaster. Fire and reload with it there.
+4. With someone else in the room (or a second device), swap hands again while they watch.
+5. Open the menu and look at the bar. Then go to the Gallery and the Cathedral through BitPortal, and look at the bar
+   in each.
+
+- Say: whether a tag by your thumb said "Trigger Fire" and "B Reload" when you took it up, went after a few seconds, and
+  came back when your thumb rested on B.
+- Say: whether Fire and Reload came first on the bar while you held it.
+- Say: whether the blaster moved into the other hand cleanly, held by its grip, and the tag said Y there.
+- Say: whether the other person saw it move to your other hand.
+- Say: whether BitPortal's bar took each world's colours (the Gallery blue, the Cathedral pink), and came back to its
+  own in Cyberspace, and whether everything stayed readable.

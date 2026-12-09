@@ -3,9 +3,13 @@
 // Docents and every work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time). One visitor at a
 // desk, in a fresh profile, after a real press, the hall's whole programme served:
 //
+//   - before the world is ready, only the first work's performance.json is fetched of the music; its parts after ready,
+//     and the other works' performances once the first frame is drawn (choir.ts, the performance session's slow link);
 //   - while the first work (O Come, O Come, Emmanuel) sings, only it and the next (the jukebox's own choice) are held,
-//     and only their parts are fetched; one choir stands in the scene;
-//   - asked for the Doxology, the hall lets the work it had readied go and readies the Doxology: its parts fetched;
+//     and only the first work's parts are fetched; one choir stands in the scene;
+//   - asked for the Doxology, the hall lets the work it had readied go and readies the Doxology, its parts not yet
+//     fetched: they are asked for in the first work's last minute (choir.ts, NEXT_LEAD), not the moment it began, so
+//     a visitor who leaves early fetches no work they never hear;
 //   - during the rest, the next changed three times (asks for two other works, then the Doxology again): never more
 //     than three works held, and the works let go take no part after;
 //   - at the first work's end, after the hall's rest, the Doxology begins on time, every singer with its own part at
@@ -28,6 +32,9 @@ const [FIRST, NEXT] = ORDER;
 const ASKED = "hymns-doxology-old-hundredth";
 /** The hall's rest between works, in seconds (choir.ts, REST). */
 const REST = 25;
+/** How long before a work's end the next work's parts are asked for, in seconds (choir.ts, NEXT_LEAD). */
+const NEXT_LEAD = 60;
+const FIRST_SECONDS = JSON.parse(readFileSync(join(DIST, "music", FIRST, "performance.json"), "utf8")).seconds;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".ktx2": "image/ktx2", ".bin": "application/octet-stream", ".webm": "audio/webm", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scripts/build-sites.mjs cathedral");
 if (!ORDER.includes(ASKED) || ORDER.indexOf(ASKED) < 2) throw new Error(`Needs ${ASKED} after the first two works: world.json names ${ORDER.join(", ")}`);
@@ -49,16 +56,31 @@ try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   const asked = [];
+  const askedAt = new Map();
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== SITE) return route.abort();
-    if (url.pathname.startsWith("/music/")) asked.push(url.pathname);
+    if (url.pathname.startsWith("/music/")) {
+      asked.push(url.pathname);
+      if (!askedAt.has(url.pathname)) askedAt.set(url.pathname, Date.now());
+    }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
+  // When the world said it was ready, and when its first frame was drawn, by the page's wall clock (each frame looked at).
+  await page.addInitScript(() => {
+    const w = (window.__oneChoir = { ready: null, drawn: null });
+    const look = () => {
+      const t = window.__nswpTest;
+      if (w.ready === null && t?.state?.ready === true) w.ready = Date.now();
+      if (w.drawn === null && (t?.framesDrawn?.() ?? 0) >= 1) w.drawn = Date.now();
+      if (w.ready === null || w.drawn === null) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   page.on("console", (m) => m.type() === "error" && /shader|WebGL|^(TypeError|ReferenceError|RangeError|Error):/.test(m.text()) && errors.push(m.text().slice(0, 200)));
@@ -81,7 +103,18 @@ try {
   await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 180000);
   await page.mouse.click(300, 470);
 
-  // 1. The first work sings; it and the next are held and fetched, nothing else.
+  // 0. Before ready, of the music only the first work's performance; the rest once the first frame is drawn.
+  const marks = await until(() => ev(() => (window.__oneChoir.drawn !== null ? window.__oneChoir : null)), 30000);
+  await until(() => ORDER.every((w) => askedAt.has(`/music/${w}/performance.json`)), 60000);
+  const musicAsked = [...askedAt].sort((a, b) => a[1] - b[1]);
+  const byReady = musicAsked.filter(([, t]) => marks && t <= marks.ready).map(([p]) => p);
+  const otherPerfs = musicAsked.filter(([p]) => p.endsWith("/performance.json") && p !== `/music/${FIRST}/performance.json`);
+  const earliest = otherPerfs.length ? otherPerfs[0] : null;
+  results["0. the music asked for by ready, and the other works' performances after"] = { byReady, firstDrawnMsAfterReady: marks ? marks.drawn - marks.ready : null, others: otherPerfs.length, earliest: earliest ? { path: earliest[0], msAfterFirstDrawn: marks ? earliest[1] - marks.drawn : null } : null };
+  check(`0. by ready, only ${FIRST}'s performance.json of the music`, !!marks && same(byReady, [`/music/${FIRST}/performance.json`]), byReady);
+  check(`0. the other ${ORDER.length - 1} works' performances asked for once the first frame is drawn`, !!marks && otherPerfs.length === ORDER.length - 1 && earliest[1] >= marks.drawn, otherPerfs);
+
+  // 1. The first work sings; it and the next are held, and only the first's parts are fetched.
   const one = await until(async () => { const c = await look(); return c.singing && c.work === FIRST && c.made === "made" && c.singers?.ready === 12 ? c : null; }, 120000, 250);
   const c1 = one ?? (await look());
   results["1. the first work singing"] = { work: c1.work, held: c1.held, next: c1.next, singers: c1.singers, inScene: c1.inScene, skinnedInScene: c1.skinnedInScene };
@@ -89,15 +122,21 @@ try {
   check(`1. held: ${FIRST} and the next, ${NEXT}; no more`, same(c1.held ?? [], [FIRST, NEXT]), c1.held);
   check("1. one choir in the scene", c1.inScene === 1, c1.inScene);
   const others = ORDER.filter((w) => w !== FIRST && w !== NEXT).flatMap((w) => [...partsOf(w)]);
-  check("1. only those two works' parts fetched", partsOf(FIRST).size === 12 && partsOf(NEXT).size === 12 && others.length === 0, { first: partsOf(FIRST).size, next: partsOf(NEXT).size, others });
+  check("1. only the first work's parts fetched (the next's wait for its last minute)", partsOf(FIRST).size === 12 && partsOf(NEXT).size === 0 && others.length === 0, { first: partsOf(FIRST).size, next: partsOf(NEXT).size, others });
 
-  // 2. Asked for the Doxology: the work readied before is let go, the Doxology readied.
+  // 2. Asked for the Doxology: the work readied before is let go, the Doxology readied; its parts come in the first
+  // work's last minute.
   await ev((w) => window.__nswpTest.controls.run(`jukebox-ask-${w}`), ASKED);
-  const two = await until(async () => { const c = await look(); return c.servedOf?.[ASKED] === 12 && same(c.held ?? [], [FIRST, ASKED]) ? c : null; }, 60000, 250);
+  const two = await until(async () => { const c = await look(); return same(c.held ?? [], [FIRST, ASKED]) ? c : null; }, 60000, 250);
   const c2 = two ?? (await look());
-  results["2. asked for the Doxology"] = { held: c2.held, next: c2.next, inScene: c2.inScene };
+  results["2. asked for the Doxology"] = { held: c2.held, next: c2.next, inScene: c2.inScene, intoFirstS: Math.round((c2.wall - c1.startedWall) / 100) / 10 };
   check(`2. held: ${FIRST} and ${ASKED}; ${NEXT} let go`, !!two, c2.held);
-  check(`2. the Doxology's twelve parts fetched`, partsOf(ASKED).size === 12, partsOf(ASKED).size);
+  check(`2. the Doxology's parts not fetched yet (${Math.round((c2.wall - c1.startedWall) / 1000)} s into a ${FIRST_SECONDS} s work)`, partsOf(ASKED).size === 0 && partsOf(NEXT).size === 0, { asked: partsOf(ASKED).size, next: partsOf(NEXT).size });
+  const due = await until(async () => { const c = await look(); return c.servedOf?.[ASKED] === 12 ? c : null; }, (FIRST_SECONDS + 10) * 1000, 500);
+  const firstAsk = Math.min(...[...partsOf(ASKED)].map((p) => askedAt.get(p)));
+  const askedS = Number.isFinite(firstAsk) ? Math.round((firstAsk - c1.startedWall) / 100) / 10 : null;
+  results["2. the Doxology's parts asked for"] = { secondsIntoFirst: askedS, from: FIRST_SECONDS - NEXT_LEAD, ends: FIRST_SECONDS };
+  check(`2. the Doxology's twelve parts fetched in ${FIRST}'s last ${NEXT_LEAD} s (from ${FIRST_SECONDS - NEXT_LEAD} s, within 1.5 s), before its end`, !!due && partsOf(ASKED).size === 12 && askedS !== null && askedS >= FIRST_SECONDS - NEXT_LEAD - 1.5 && askedS < FIRST_SECONDS, { askedS, parts: partsOf(ASKED).size });
 
   // 3. The first work ends; after the rest the Doxology begins on time, ready, and the first is let go.
   const ended = await until(async () => { const c = await look(); return c.work === null ? c : null; }, 260000, 200);

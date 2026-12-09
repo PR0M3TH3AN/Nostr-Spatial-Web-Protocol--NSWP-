@@ -43,6 +43,15 @@ export const WORKS: readonly string[] = REPERTOIRE.map((r) => r.work);
 const SHOWN_AS: Record<string, string> = Object.fromEntries(REPERTOIRE.map((r) => [r.work, r.shownAs]));
 /** Seconds of quiet between one work's end and the next's beginning. */
 const REST = 25;
+/**
+ * How long before the work playing ends the next work's parts are asked for, in seconds (and the rest after it): not
+ * the moment the playing work's have all come. A visitor who leaves in the first minutes then fetches no work they never
+ * hear (the performance session's slow link, 9 Mbit/s with no press: 43 MB of music in a visit's first 50 s, the second
+ * work whole, against 8 MB on 0.139.0). With the rest that is 85 s: the longest work's parts (29 MB) come whole at
+ * 2.7 Mbit/s, and each part plays from its first pieces before then. With nothing playing (the rest, or before the
+ * jukebox has begun), the next is asked for at once.
+ */
+const NEXT_LEAD = 60;
 
 /**
  * The hall's stage in the stage's own frame (+z toward the audience, 0 at the middle of the front edge, which stands at
@@ -111,29 +120,50 @@ export async function openChoir(kit: {
   controls: JukeboxControls;
   jukeboxChannel(): JukeboxChannel | null;
 }, front: number): Promise<HallChoir | null> {
-  const read = await Promise.all(WORKS.map(async (w) => [w, await theWork(w)] as const));
-  const works = new Map(read.filter((r): r is readonly [string, Performance] => r[1] !== null));
-  if (!works.size) {
+  // Only the first work's performance before the world is ready (the performance session's slow link: the four were
+  // 203 KB fetched before ready, the Doxology's 140 KB of it). The rest come once the first frame is drawn, each ready
+  // to the jukebox as it comes (its host picks only a work that is ready; one another host began here is begun where
+  // it has got to once it comes).
+  const works = new Map<string, Performance>();
+  let first: string | null = null;
+  for (const w of WORKS) {
+    const perf = await theWork(w);
+    if (!perf) continue;
+    works.set(w, perf);
+    first = w;
+    break;
+  }
+  if (!first) {
     kit.note("choir", { work: null });
     return null;
   }
-  // One choir, built once with every work's cast and changed in place from work to work (the kit's `perform`): the
-  // same figures stand on their marks whatever is sung, and nothing else of a choir is built. It holds the parts of
-  // the work it sings, or last sang. Beside it, held apart, the parts of the work the host has picked and of the next,
-  // fetched while it sings, so the next begins on time with every voice its own; at that turn they are handed to the
-  // choir, and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than
-  // three works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents
-  // and every work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
-  const first = [...works.keys()][0]!;
-  const castOf = (): Performance["parts"][number][] => {
-    const most = new Map<string, Performance["parts"][number]>();
-    for (const perf of works.values()) for (const p of perf.parts) {
-      const key = `${p.kind}:${p.id}`;
-      if ((most.get(key)?.performers.length ?? -1) < p.performers.length) most.set(key, p);
-    }
-    return [...most.values()];
-  };
-  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, waiting: castOf() });
+  // The works the jukebox plays: the first the hall has files for, and every one after it (one whose files don't come
+  // is never ready, so never begun).
+  const listed = WORKS.slice(WORKS.indexOf(first));
+  // Settles once the first frame is drawn (the second frame's `update`): the other works' performances are fetched from
+  // then. The first work's parts are not held for it: they are asked for after ready already, and on the slow link
+  // holding them to the first frame drew it no sooner (the world's first frame waits on the processor, not the link)
+  // and began the first chord about 0.3 s later.
+  let drawnOnce: () => void = () => {};
+  const firstDrawn = new Promise<void>((r) => (drawnOnce = r));
+  let updates = 0;
+  // One choir, built once and changed in place from work to work (the kit's `perform`): the same figures stand on their
+  // marks whatever is sung, and nothing else of a choir is built. It is built with the first work's cast, the only one
+  // known before ready; a work that comes after and needs a place it hasn't (a part it wasn't built with, or more
+  // singers in one) is never made ready, so the jukebox never begins it. Every work the hall serves now fits: four
+  // parts of three singers, the organ left out. It holds the parts of the work it sings, or last sang. Beside it, held
+  // apart, the parts of the work the host has picked and of the next, the next's asked for in the last minute of the
+  // one playing (NEXT_LEAD), so it begins on time with every voice its own; at that turn they are handed to the choir,
+  // and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than three
+  // works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents and every
+  // work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
+  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true });
+  /** Whether the choir has a place for every performer of a work, as `perform` asks. */
+  const fits = (perf: Performance): boolean =>
+    perf.parts.every((p) => {
+      const kind = p.kind === "instrument" ? "player" : "singer";
+      return (kind === "player" ? Math.min(1, p.performers.length) : p.performers.length) <= choir.performers.filter((s) => s.kind === kind && s.part === p.id).length;
+    });
   choir.group.position.set(0, 0, front);
   choir.group.name = "cathedral-choir";
   choir.group.updateMatrixWorld(true);
@@ -227,7 +257,7 @@ export async function openChoir(kit: {
     wake?.();
   };
   const sing = () => {
-    if (!playing || playing.begun || !running()) return;
+    if (!playing || playing.begun || !running() || !works.has(playing.work)) return;
     if (playing.work !== shownWork) {
       // The choir changes works where it stands: it lets the parts it held go, and takes the new work's, held apart till now.
       try {
@@ -253,9 +283,9 @@ export async function openChoir(kit: {
     letGo?.();
     letGo = null;
   };
-  const titles = Object.fromEntries([...works].map(([w, perf]) => [w, SHOWN_AS[w] ?? perf.work.title]));
+  const titles: Record<string, string> = Object.fromEntries(listed.map((w) => [w, SHOWN_AS[w] ?? w]));
   const jukebox = new Jukebox(
-    { id: "cathedral", title: "The Cathedral's programme", works: [...works.keys()], interval: REST, loop: true },
+    { id: "cathedral", title: "The Cathedral's programme", works: listed, interval: REST, loop: true },
     {
       begin: (work, from) => {
         playing = { work, startedWall: Date.now() - from * 1000, begun: false };
@@ -266,18 +296,35 @@ export async function openChoir(kit: {
       titles,
     },
   );
-  // Every work is ready to sing at once: a singer without its own part yet sings with the kit's stand-in voice.
-  for (const w of works.keys()) jukebox.progress(w, 1);
+  // A work is ready to sing once its performance has come, and fits the choir: a singer without its own part yet sings
+  // with the kit's stand-in voice.
+  jukebox.progress(first, 1);
   jukeboxMenu(jukebox, kit.controls);
   // Its smallest words read from 20 m (mid-nave), as a menu row reads at a desk; narrower than the stage, and clear of
   // the nave's columns from its middle. The next three, where the hall has as many works besides the one playing (two
   // asks for the same work share a line). From further back, the menu's "Ask for the next piece" lists the same,
   // anywhere in the hall.
-  const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, works.size - 1) || 1 });
+  const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, listed.length - 1) || 1 });
   board.name = "cathedral-jukebox-board";
   let channel: JukeboxChannel | null = null;
   jukebox.setChannel(null);
   jukebox.begin();
+  // The other works' performances, once the first frame is drawn.
+  void firstDrawn.then(() =>
+    Promise.all(
+      listed.slice(1).map(async (w) => {
+        const perf = await theWork(w);
+        if (!perf) return;
+        if (!fits(perf)) {
+          console.warn(`The Cathedral: the choir has no place for every singer of ${w}; it isn't sung.`);
+          return;
+        }
+        works.set(w, perf);
+        jukebox.progress(w, 1);
+        want();
+      }),
+    ),
+  );
   // The parts of the works held, one work at a time: the one playing (or the choir's) first, then the next. A work is
   // fetched once each time it is held; one let go is stopped, and takes none of the rest.
   void (async () => {
@@ -285,13 +332,26 @@ export async function openChoir(kit: {
     // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
     for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
     want();
-    const toFetch = () => [playing?.work ?? picked() ?? shownWork, nextWork()].map((w) => (w ? holds.get(w) : undefined)).find((h): h is Held => !!h && !fetched.has(h));
+    // When the next work's parts are wanted (NEXT_LEAD), by the wall clock: now, with nothing playing.
+    const nextFrom = () => {
+      const seconds = playing ? works.get(playing.work)?.seconds : undefined;
+      return playing && seconds ? playing.startedWall + (seconds - NEXT_LEAD) * 1000 : 0;
+    };
+    const toFetch = () =>
+      [playing?.work ?? picked() ?? shownWork, Date.now() >= nextFrom() ? nextWork() : null].map((w) => (w ? holds.get(w) : undefined)).find((h): h is Held => !!h && !fetched.has(h));
     try {
       for (;;) {
         const h = toFetch();
         if (!h) {
           made = "made";
-          await new Promise<void>((r) => (wake = r));
+          // Woken when what is wanted changes, or when the next work's parts come due.
+          const due = nextFrom() - Date.now();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await new Promise<void>((r) => {
+            wake = r;
+            if (due > 0) timer = setTimeout(r, due + 50);
+          });
+          clearTimeout(timer);
           wake = null;
           continue;
         }
@@ -351,6 +411,8 @@ export async function openChoir(kit: {
       return progress;
     },
     update(dt, at, forward, immersive) {
+      // The second frame's: the first has been drawn.
+      if (++updates === 2) drawnOnce();
       visitorAt.copy(at);
       // The room's channel now: given to the jukebox only when it is another (joined, left, or a different room), since
       // the jukebox listens to the room afresh each time.
