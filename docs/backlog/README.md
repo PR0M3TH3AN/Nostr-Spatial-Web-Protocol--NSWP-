@@ -310,3 +310,4 @@ urgent (a live fault), it goes first.
 | [vault-in-a-headset](vault-in-a-headset.md) | The visitor jumps or vaults over low cover in a headset too | nswp-agents; kit | done at a desk; asked in a headset |
 | [default-voice](default-voice.md) | The agents' default voice: the Chimera voice stays; a Microsoft voice (2026-11-23) not built unless he says | nswp-agents | decided |
 | [bitroad-september-decisions](bitroad-september-decisions.md) | The owner's September decisions on the first paid release (buyer confirms receipt, human-handled refunds first, a 1,000-sat test allowance, the test fee receiver, an isolated test runner), found in BitRoad's uncommitted work | BitRoad; BitUnlock | recorded; waits on BitUnlock's staging migrations |
+| [vr-chat-paste-and-links](vr-chat-paste-and-links.md) | Paste from the Quest's clipboard into a room's chat in VR, and links in chat that go through the Airlock | NSWP builder (kit) | briefed |
