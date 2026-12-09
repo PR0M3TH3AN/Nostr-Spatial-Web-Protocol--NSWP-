@@ -16,6 +16,87 @@ export interface FloorClearOptions {
   flesh?: number;
 }
 
+/** Triangles in a run, for a large still mesh: runs of them in order, each with its box, are tried before them. */
+const RUN = 128;
+interface Runs {
+  /** Each run's box, in the geometry's own space, six numbers a run (min xyz, max xyz). */
+  boxes: Float32Array;
+  triangles: number;
+}
+const runsOf = new WeakMap<THREE.BufferGeometry, Runs>();
+/** A large still mesh's triangles cut into runs, worked out once for its geometry. */
+const runsFor = (g: THREE.BufferGeometry): Runs => {
+  const known = runsOf.get(g);
+  const position = g.attributes.position as THREE.BufferAttribute;
+  const triangles = (g.index ? g.index.count : position.count) / 3;
+  if (known && known.triangles === triangles) return known;
+  const runs = Math.ceil(triangles / RUN);
+  const boxes = new Float32Array(runs * 6);
+  for (let r = 0; r < runs; r++) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let t = r * RUN; t < Math.min(triangles, (r + 1) * RUN); t++)
+      for (let k = 0; k < 3; k++) {
+        const v = g.index ? g.index.getX(t * 3 + k) : t * 3 + k;
+        const x = position.getX(v), y = position.getY(v), z = position.getZ(v);
+        if (x < x0) x0 = x;
+        if (y < y0) y0 = y;
+        if (z < z0) z0 = z;
+        if (x > x1) x1 = x;
+        if (y > y1) y1 = y;
+        if (z > z1) z1 = z;
+      }
+    boxes.set([x0, y0, z0, x1, y1, z1], r * 6);
+  }
+  const made = { boxes, triangles };
+  runsOf.set(g, made);
+  return made;
+};
+const localRay = new THREE.Ray();
+const inverse = new THREE.Matrix4();
+const runBox = new THREE.Box3();
+const va = new THREE.Vector3();
+const vb = new THREE.Vector3();
+const vc = new THREE.Vector3();
+const hitAt = new THREE.Vector3();
+/**
+ * Whether a large still mesh has a triangle on the ray nearer than `reach`, its runs' boxes tried first. As three's own
+ * `Mesh.raycast` decides it, but for one material on the whole: a mesh with groups, morphs or more than one material
+ * is left to three.
+ */
+const crossedNearer = (mesh: THREE.Mesh, ray: THREE.Ray, reach: number, raycaster: THREE.Raycaster): boolean => {
+  const g = mesh.geometry;
+  const material = mesh.material as THREE.Material | THREE.Material[];
+  if (Array.isArray(material) || g.groups.length > 1 || g.morphAttributes.position || g.drawRange.count !== Infinity || g.drawRange.start !== 0) {
+    hits.length = 0;
+    mesh.raycast(raycaster, hits);
+    return hits.some((h) => h.distance < reach);
+  }
+  const { boxes, triangles } = runsFor(g);
+  inverse.copy(mesh.matrixWorld).invert();
+  localRay.copy(ray).applyMatrix4(inverse);
+  const position = g.attributes.position as THREE.BufferAttribute;
+  const side = material.side;
+  for (let r = 0; r * RUN < triangles; r++) {
+    runBox.min.fromArray(boxes, r * 6);
+    runBox.max.fromArray(boxes, r * 6 + 3);
+    if (!localRay.intersectsBox(runBox)) continue;
+    for (let t = r * RUN; t < Math.min(triangles, (r + 1) * RUN); t++) {
+      const a = g.index ? g.index.getX(t * 3) : t * 3;
+      const b = g.index ? g.index.getX(t * 3 + 1) : t * 3 + 1;
+      const c = g.index ? g.index.getX(t * 3 + 2) : t * 3 + 2;
+      va.fromBufferAttribute(position, a);
+      vb.fromBufferAttribute(position, b);
+      vc.fromBufferAttribute(position, c);
+      const hit = side === THREE.BackSide ? localRay.intersectTriangle(vc, vb, va, true, hitAt) : localRay.intersectTriangle(va, vb, vc, side === THREE.FrontSide, hitAt);
+      if (!hit) continue;
+      hitAt.applyMatrix4(mesh.matrixWorld);
+      const d = ray.origin.distanceTo(hitAt);
+      if (d >= raycaster.near && d < reach) return true;
+    }
+  }
+  return false;
+};
+
 const boxOf = new THREE.Box3();
 const at = new THREE.Vector3();
 const bonesAt = new Map<THREE.Skeleton, THREE.Box3>();
@@ -28,7 +109,8 @@ const hits: THREE.Intersection[] = [];
  * - a figure (a skinned mesh) by the box round its bones, worked out once for each skeleton: none of its corners is
  *   moved by its bones to be tried;
  * - anything smaller than `large` stands in the way where its box does;
- * - only a large mesh, or one whose box holds the eye, is tried triangle by triangle, and only as far as the floor.
+ * - only a large mesh, or one whose box holds the eye, is tried triangle by triangle, and only as far as the floor:
+ *   its triangles in runs of 128 in order, each run's box worked out once for its geometry and tried first.
  * Trying every triangle of every mesh took 36–40% of a desk's time with a mouse over the Cathedral (2026-12-09).
  * A box is a little larger than what it holds: just round something, the ring may not show where a triangle would
  * have let it.
@@ -78,9 +160,12 @@ export function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vecto
     if (!ray.intersectBox(box, at) || ray.origin.distanceTo(at) >= reach) return false;
     const size = box.getSize(at);
     if (Math.max(size.x, size.y, size.z) < large && !box.containsPoint(ray.origin)) return true;
-    hits.length = 0;
-    mesh.raycast(raycaster, hits);
-    return hits.some((h) => h.distance < reach);
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
+      hits.length = 0;
+      mesh.raycast(raycaster, hits);
+      return hits.some((h) => h.distance < reach);
+    }
+    return crossedNearer(mesh, ray, reach, raycaster);
   };
   const walk = (obj: THREE.Object3D): void => {
     if (!clear || !obj.visible || o.skip?.(obj)) return;
