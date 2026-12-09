@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { shareSkeletons } from "./skeletons.js";
 import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
@@ -638,6 +639,9 @@ interface Limb {
 
 function makeDocentBody(file: DocentFile, look: Look): Body {
   const model = cloneSkinned(file.scene);
+  // Its nine skinned meshes (three levels of detail, three pieces each) move with the same bones: one skeleton for
+  // them all, so the bones are worked out and sent to the graphics card once a frame, not three times.
+  shareSkeletons(model);
   model.name = "docent";
   model.userData.nswpNoHit = true;
   const bone = (name: string) => model.getObjectByName(name)!;
