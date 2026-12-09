@@ -5,7 +5,8 @@
   (Bag item or holdOwn) should be drawn over the world at a desk or phone, the usual first-person way (its own pass,
   or depth cleared for it), so it never clips. In a headset, keep it true to depth."
 - **Who:** NSWP builder (kit), after the UI skin.
-- **State:** asked
+- **State:** built (2026-12-09), on branch held-thing-never-clips: `held-over.ts`, tests `held-over.test.ts`, trial
+  `trials/held-over-wall.mjs`. With the next kit release.
 
 ## The kit's half, and the client's half
 
@@ -24,3 +25,18 @@ the next kit release and writes nothing.
   headset with the hand at the wall.
 
 It must not hide what is in front of the visitor more than the held thing itself does, or change how it aims.
+
+## How it is done
+
+The usual first-person way, in one pass: each held mesh is drawn with a copy of its material whose vertex step
+squeezes its depth into the nearest hundredth of the range (`HELD_OVER.share`, `gl_Position.z` mixed toward the near
+plane after the vertex is placed). Nothing of the world can be nearer, so nothing cuts into it; its own parts keep
+their order, so they still hide each other. It is lit by the same lights and casts its shadow from where it is (the
+shadow pass draws it at its true place), and its place and aim are unchanged: only its depth is. It is only as big on
+the view as before, so it hides no more than it did. A second pass or a cleared depth buffer was the other way; it
+costs a render of its own each frame and splits the world's shadows and post-processing from it, so the squeeze was
+chosen.
+
+The copies are its own (`items.model` gives clones that share materials with every other copy of the item), made when
+it is taken up at a desk or on a phone and given back when it goes into a headset hand or is put down, a tint changed
+while it was held kept. In a headset it is drawn true to depth.
