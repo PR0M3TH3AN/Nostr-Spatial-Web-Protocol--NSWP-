@@ -72,6 +72,12 @@ const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: r
   const body = readFileSync(on);
   setTimeout(() => {
     res.writeHead(200, { "content-type": TYPES[extname(on)] ?? "application/octet-stream", "content-length": body.length, ...rules(path) });
+    // A HEAD is answered as a host answers it, headers alone (the kit's freshness check asks the page and its script
+    // this way): sent down the pipe whole, it held the link for as long as the script takes.
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
     sending.push({ res, body, at: 0 });
     void pump();
   }, MS);
