@@ -98,6 +98,11 @@
   kit's `makeSingerParts` asks for parts.json when it is called, after the performance, where it could be asked for
   beside it (a kit change, for the performance session). And the slow-link trial should compress what the live host
   compresses (the worlds session's).
+  Asked beside it now (the performance session, `askServedList`, 2026-12-10): on the compressing slow-link trial
+  (NSWP 1419), No. 4 and No. 7, the list goes out with the performance, and the first parts were asked for sooner in
+  three rounds of four (1.01, 1.84, 1.28, 0.94 s after the tap against 2.03, 1.93, 1.85, 0.65). The first chord came
+  0.6–0.9 s sooner in three rounds of four that day, and no sooner in four rounds the day before: in that trial the
+  phone's page draws about five frames in its first 2.4 s, and the chord waits on it too.
 - **State (2026-12-09):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
