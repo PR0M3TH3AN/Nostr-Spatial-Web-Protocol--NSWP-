@@ -699,6 +699,13 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   so they are seen to open from inside.
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
+- **A door that didn't open** never leaves them waiting. A browser that takes
+  doors itself is asked just after the frame. If it answers no (its `navigate`
+  settles false), they are put a metre back out of the arch, told "That door
+  didn't open. Walk in or press it to try again.", and the door works again.
+  If it gives no answer, a door walked into lets go once they walk a metre out
+  of it, and a chosen door's shut chamber opens after 10 seconds in view
+  (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
 - **Where a browser carries the session over** (`sessiongranted`), the offer
   is answered for them, and they arrive facing the room. They face wherever
   they faced in the world before, and a world faces its arrival place along
@@ -706,7 +713,10 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   turns the rig about the head by the head's yaw, once (`faceAsMeant`, in
   `addViewControls`). The room is ahead and the door behind, and they don't
   move. A session started by a press here is not turned. `onFaced` says by how
-  much.
+  much. A page with its own way into VR asks the kit's
+  `whenSessionGranted(fn)` (from `nswp-sdk/three`) instead of listening itself:
+  the kit hears the event from the moment it loads, so it is never missed for
+  coming first.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
@@ -1383,6 +1393,15 @@ addBagControls(controls, {
   once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
   meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
   Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12).
+- **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
+  for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
+  pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its
+  box in the world: a figure by the box round its bones, anything smaller than 6 m where its box is. Only a large mesh,
+  or one round the eye (a hall's own walls), is tried by its triangles, in runs, each run's box first. `skip` says what
+  is never in the way, with all it holds: the sky, the ground, the reticle. Trying every triangle of every mesh with
+  three's ray cast took 32–34% of a desk's time with a mouse over the Cathedral; this takes 3.6–3.9%. A box is
+  a little larger than what it holds, so just round a small thing the ring may not show where a triangle would have let
+  it. The worlds page calls it for you.
 - **WebAssembly isn't in a page's rules unless the world needs it.** A world
   whose engine is shipped as WebAssembly (Godot, a voice or a physics engine)
   needs `'wasm-unsafe-eval'` in `script-src`. No other world does: it lets a
