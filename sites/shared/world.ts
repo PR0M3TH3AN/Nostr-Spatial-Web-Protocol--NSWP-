@@ -327,6 +327,8 @@ type TestHooks = {
   /** The tag over the holding hand in a headset, for a trial (`Presence.heldTag`). */
   heldTag?: () => unknown;
   heldSide?: () => "left" | "right";
+  /** Where the room's other members are, as a world's scene is told (`Presence.roomHeads`). */
+  roomHeads?: () => unknown;
   /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
   wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
@@ -2075,6 +2077,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.ownHeld = () => presence.ownHeld;
   hooks.heldTag = () => presence.heldTag;
   hooks.heldSide = () => presence.heldSide;
+  hooks.roomHeads = () => presence.roomHeads();
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();

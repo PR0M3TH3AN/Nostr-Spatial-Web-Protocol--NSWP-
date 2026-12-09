@@ -60897,6 +60897,14 @@ if (fuv.x <= 1.0) {
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
+  function createRoomIds() {
+    const ids = /* @__PURE__ */ new Map();
+    return (key) => {
+      let id2 = ids.get(key);
+      if (!id2) ids.set(key, id2 = `m${ids.size + 1}`);
+      return id2;
+    };
+  }
   var SIZE_EASE_AFTER_MS = 2e3;
   var STANDING_EYES = 1.6;
   function markSprite(mark) {
@@ -61042,6 +61050,7 @@ if (fuv.x <= 1.0) {
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
+    const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
     const goneFns = /* @__PURE__ */ new Set();
@@ -62628,6 +62637,13 @@ if (fuv.x <= 1.0) {
       },
       heads() {
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z]);
+      },
+      roomHeads() {
+        const at = new Vector3();
+        return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
+          a.head.getWorldPosition(at);
+          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] };
+        });
       },
       setSeated(seated) {
         if (seatedHere === seated) return;

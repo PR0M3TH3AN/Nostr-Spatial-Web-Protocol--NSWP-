@@ -29,7 +29,7 @@ import { accountAction, filesAction, libraryAction, figureAction, identityAction
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 
-export { createPresence, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions } from "./presence.js";
+export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
 export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
 // A world's controls, here too: a world that takes them from this entry and its menu from `nswp-sdk/menu` keeps the
