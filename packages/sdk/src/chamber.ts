@@ -35,6 +35,12 @@ import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 const R = 1.8; // from the middle to the wall
+/**
+ * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
+ * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
+ * have turned further than `followPast` from it, easing at `ease` per second.
+ */
+export const CROSSING_HOLD = { inside: R - 0.35, followPast: (25 * Math.PI) / 180, ease: 4, away: 1.05 } as const;
 const H = 2.8;
 const BAYS = 10; // the wall, in flat panels; the first is the doorway
 const DOOR_W = 1.04;
@@ -501,10 +507,65 @@ export function createCrossing(o: CrossingOptions): Crossing {
     const turn = chamber ? chamber.group.rotation.y : Math.atan2(-facing.x, -facing.z);
     const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
     const middle = chamber ? chamber.group.position : at;
-    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
     cardMesh.rotation.set(0, turn, 0);
+    cardTurn = turn;
+    following = false;
     cardMesh.visible = true;
     drawn = "";
+  };
+  let cardTurn = 0;
+  let following = false;
+  const onFloor = new THREE.Vector3();
+  /**
+   * Whatever moves them (a page's stick that doesn't ask `allows`, walking to a spot pointed at), the head stays inside
+   * the room while it stands round them with a card or Stop up: what carries their eyes (the camera's parent) is
+   * moved back by as much as the head went past. Turning is theirs.
+   */
+  const keepInside = () => {
+    const rig = o.camera.parent;
+    if (!chamber || !model.up || !rig || rig === o.scene) return;
+    o.camera.getWorldPosition(at);
+    const middle = chamber.group.position;
+    const dx = at.x - middle.x;
+    const dz = at.z - middle.z;
+    const far = Math.hypot(dx, dz);
+    if (far <= CROSSING_HOLD.inside) return;
+    const back = (far - CROSSING_HOLD.inside) / far;
+    onFloor.set(at.x - dx * back, at.y, at.z - dz * back);
+    // The same step in the rig's own parent's frame (a world's scene, or anything under it).
+    const parent = rig.parent;
+    if (parent) {
+      parent.updateWorldMatrix(true, false);
+      const from = parent.worldToLocal(at.clone());
+      const to = parent.worldToLocal(onFloor.clone());
+      rig.position.add(to.sub(from));
+    } else rig.position.add(onFloor.sub(at));
+    rig.updateMatrixWorld(true);
+  };
+  /** The card in front of them as they turn, gently: never left on a wall behind them. Still while a ray is on it. */
+  const followHead = (dt: number) => {
+    if (!cardMesh?.visible || !model.up) return;
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing);
+    if (Math.hypot(facing.x, facing.z) < 1e-3) return; // looking straight up or down: no way round to follow
+    const want = Math.atan2(-facing.x, -facing.z);
+    let off = want - cardTurn;
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    if (aimed || drags.size) following = false;
+    else if (Math.abs(off) > CROSSING_HOLD.followPast) following = true;
+    if (following) {
+      const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+      cardTurn += off * k;
+      if (Math.abs(off) < 0.02) following = false;
+    }
+    const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), cardTurn);
+    const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+    const x = at.x + ahead.x * CROSSING_HOLD.away;
+    const z = at.z + ahead.z * CROSSING_HOLD.away;
+    cardMesh.position.x += (x - cardMesh.position.x) * (aimed || drags.size ? 0 : k);
+    cardMesh.position.z += (z - cardMesh.position.z) * (aimed || drags.size ? 0 : k);
+    cardMesh.rotation.set(0, cardTurn, 0);
   };
   /** Draw the card again where anything on it changed. */
   const paintCard = () => {
@@ -585,8 +646,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
       });
     },
     allows(x, z) {
-      if (!chamber || (state !== "arriving" && state !== "shut" && state !== "leaving")) return true;
-      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
+      // Up round them, or a card or Stop up in it: only inside.
+      if (!chamber || (state === "none" || (state === "opening" && !model.up))) return true;
+      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
     },
     update(tOrPart: number | Partial<CrossingCard>, dtIn?: number) {
       if (typeof tOrPart !== "number") {
@@ -598,6 +660,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
       model.tick(now());
       stickScroll(dt);
       paintCard();
+      keepInside();
+      followHead(dt);
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
