@@ -15433,7 +15433,16 @@ postMessage({ t: "started" });
   function hostVrAside(controls2, host) {
     hosts.set(controls2, host);
   }
-  var VR_ASIDE_WORDS = "This opens BitLogin outside VR for a moment. Press Back into VR when you're done.";
+  var VR_ASIDE_SAYS = {
+    "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+    secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
+    wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
+    files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
+    buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
+    allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
+    file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+  };
+  var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
   var TOLD_KEY = "nswp:vr-aside-told";
   var toldBefore = () => {
     try {
@@ -15443,14 +15452,26 @@ postMessage({ t: "started" });
     }
     return false;
   };
+  var leaving2 = /* @__PURE__ */ new WeakMap();
   function outOfVr(controls2, open3, why) {
     if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
     const host = hosts.get(controls2);
     if (!host || !host.presenting()) return open3();
-    if (!toldBefore()) controls2.say(VR_ASIDE_WORDS);
-    const opened = open3();
-    void host.end().then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open3));
-    return opened;
+    const already = leaving2.get(controls2);
+    if (already) return already;
+    const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
+    let gone = () => {
+    };
+    const going = { shown: true, gone: new Promise((done) => gone = done) };
+    leaving2.set(controls2, going);
+    setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
+    setTimeout(() => {
+      leaving2.delete(controls2);
+      const opened = open3();
+      void opened.gone.then(gone, gone);
+      void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open3));
+    }, hold);
+    return going;
   }
   function whenScreenGone(panel) {
     return new Promise((done) => {
@@ -64352,7 +64373,7 @@ if (fuv.x <= 1.0) {
       if (!turning) turning = setInterval(turnOnce, Math.round(1e3 / MENU_TURNING_HZ));
       turnOnce();
     };
-    let leaving2 = null;
+    let leaving3 = null;
     let open3 = false;
     let covers = null;
     const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
@@ -64393,9 +64414,9 @@ if (fuv.x <= 1.0) {
         return;
       }
       if (word.what === "sign") return void opts.signOut?.();
-      if (word.what === "go" && !leaving2) {
+      if (word.what === "go" && !leaving3) {
         opts.home?.();
-        leaving2 = setTimeout(() => leaving2 = null, LEAVE_MS);
+        leaving3 = setTimeout(() => leaving3 = null, LEAVE_MS);
       }
     });
     const tell2 = (key) => above2.say({ key });
@@ -64475,7 +64496,7 @@ if (fuv.x <= 1.0) {
         if (waiting3) clearTimeout(waiting3);
         clearInterval(tick);
         turnStop();
-        if (leaving2) clearTimeout(leaving2);
+        if (leaving3) clearTimeout(leaving3);
         stopView();
         stopAsking();
         stopSay();
@@ -71052,7 +71073,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const host = notes2.host?.() ?? "your sign-in address";
       const key = notes2.pubkey?.();
       let asked2 = Promise.resolve(null);
-      vrOrAside(
+      const opened = vrOrAside(
         controls2,
         "post",
         () => {
@@ -71061,6 +71082,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         },
         "allow"
       );
+      await opened.gone;
       const signed = await asked2;
       const names = signed ? signed.tags.filter((t) => t[0] === "e" || t[0] === "a") : [];
       const note = signed && verifyEvent(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id2 ? signed : null;

@@ -39,8 +39,12 @@ from a fake (`sign-in-inside-a-headset`, and the pause of phone pairing).
 3. **One press back.** While the panel is up, and when it closes, a large
    "Back into VR" press over the page; one press re-enters immersive VR
    where they were (place, facing, what was in hand), as a door does.
-4. Said plainly, once, before the first time: "This opens BitLogin
-   outside VR for a moment. Press Back into VR when you're done."
+4. Said plainly, every time, before it goes, and held up to be read
+   (2.5 s the first time on a device, about 1.5 s after): each reason its
+   own line, saying what to do out there and that Back into VR brings them
+   back (`VR_ASIDE_SAYS` in `ui/vr-aside.ts`; until 2026-12-09 it was one
+   line, once, said in the same moment the session ended, so never seen in
+   VR: the owner took that for a crash).
 
 ## For BitBrowser (its TODO)
 
