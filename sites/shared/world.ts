@@ -436,6 +436,10 @@ type TestHooks = {
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
+  /** How far a session carried through a door was turned to face the room, in degrees, or null before (`onFaced`). */
+  faced?: () => number | null;
+  /** Where the visitor's head looks in the world, as drawn (in a headset, the XR camera's): a yaw in degrees. */
+  headLook?: () => { yaw: number };
   /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. Local hosts only. */
   crossingCard?: {
     ask(card: CrossingCard): void;
@@ -2328,12 +2332,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     camera.updateMatrixWorld(true);
     crossing.arrive({ title: cfg.title, address: location.host, ready: opened, hold: () => offered });
   }
+  let facedBy: number | null = null;
+  hooks.faced = () => facedBy;
+  // Where the visitor's head looks in the world, as drawn: in a headset, the XR camera's (a yaw in degrees, 0 along -Z).
+  hooks.headLook = () => {
+    const eye = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+    const ahead = eye.getWorldDirection(new THREE.Vector3());
+    return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10 };
+  };
   state.vrSupported = await addViewControls(controls, {
     renderer,
     rig,
     camera,
     hud,
     onState: (x) => (state.xr = x),
+    onFaced: (degrees) => void (facedBy = degrees),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),
     onOffer: (showing) => {
       offered = showing;

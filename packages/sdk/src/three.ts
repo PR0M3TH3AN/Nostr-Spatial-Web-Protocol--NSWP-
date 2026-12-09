@@ -14,8 +14,8 @@
  */
 import * as THREE from "three";
 
-import { turnVisitor } from "./turn.js";
-export { turnVisitor } from "./turn.js";
+import { faceAsMeant, turnVisitor } from "./turn.js";
+export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export { createConsole, type XrConsole } from "./console.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
@@ -482,6 +482,8 @@ export async function addViewControls(
     leaving?: (to: { title: string; address: string }) => GoOptions | Promise<GoOptions>;
     /** False for a world that sets its camera's width itself, and so applies the visitor's own (`watchFov`, `visitorFov`). */
     fov?: boolean;
+    /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
+    onFaced?: (degrees: number) => void;
   },
 ): Promise<boolean> {
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
@@ -505,8 +507,26 @@ export async function addViewControls(
     d.onOffer?.(false);
   };
   const init = { optionalFeatures: ["local-floor", "hand-tracking"] };
-  const begin = async (session: XRSession) => {
+  /** How many frames a carried session waits for the head's pose before it is let be. */
+  const FACE_FRAMES = 90;
+  /**
+   * A session carried through a door keeps the way the visitor faced in the world before, so they could arrive
+   * looking at the wall behind the arrival place (docs/backlog/arrive-facing-the-room.md). On its first frame with the
+   * head's pose, the rig is turned about the head by the head's yaw, once: the room ahead, the door behind.
+   */
+  const faceRoom = (session: XRSession) => {
+    let frames = 0;
+    const look = (_t: number, frame: XRFrame) => {
+      const space = d.renderer.xr.getReferenceSpace();
+      const pose = space ? frame.getViewerPose(space) : null;
+      if (pose) return void d.onFaced?.(faceAsMeant(d.rig, pose.transform));
+      if (++frames < FACE_FRAMES) session.requestAnimationFrame(look);
+    };
+    session.requestAnimationFrame(look);
+  };
+  const begin = async (session: XRSession, carried = false) => {
     await d.renderer.xr.setSession(session);
+    if (carried) faceRoom(session);
     d.onState?.("presenting");
     session.addEventListener("end", () => {
       d.onState?.("ended");
@@ -525,11 +545,11 @@ export async function addViewControls(
   /** Whether a press just made counts as a press in this page. Where a browser can't say, it is taken to. */
   const pressedHere = (): boolean => (navigator as { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false;
   let entering = false;
-  const enter = async () => {
+  const enter = async (carried = false) => {
     if (presenting() || entering) return;
     entering = true;
     try {
-      await begin(await xr!.requestSession("immersive-vr", init));
+      await begin(await xr!.requestSession("immersive-vr", init), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
       // The offer says so itself, and takes the next press. A browser that refused for want of a press in this
@@ -558,7 +578,7 @@ export async function addViewControls(
   };
   // Where a browser lets a headset session carry on from the page before, it says so, and nothing need be asked
   // at all. Few do, and none between two sites: everywhere else, nothing happens.
-  whenSessionGranted(() => void enter());
+  whenSessionGranted(() => void enter(true));
   propose();
   // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts).
   const title = () => controls.view().title || "this world";

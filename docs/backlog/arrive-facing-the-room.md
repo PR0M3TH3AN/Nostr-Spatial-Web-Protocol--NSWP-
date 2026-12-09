@@ -7,7 +7,7 @@
   is behind and the room ahead."
 - **Who:** NSWP builder (kit). Queued after the UI-skin kit PR, before gyro aim: small, and every headset visitor
   meets it.
-- **State:** asked
+- **State:** building (the NSWP builder's PR: `faceAsMeant` in `turn.ts`, called by `addViewControls` on a carried session; `trials/arrive-facing.mjs`)
 
 ## Where it stands (checked 2026-12-09)
 
