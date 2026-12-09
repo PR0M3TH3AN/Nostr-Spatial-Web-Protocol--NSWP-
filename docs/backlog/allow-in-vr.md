@@ -5,7 +5,7 @@
   answers asks the kit put through putToThem." The shape is below, in the orchestrator's words made into steps.
 - **Who:** NSWP builder (kit), after arrive-facing-the-room. BitLogin builds its side to the same shape, after its
   storage-access step 1.
-- **State:** asked
+- **State:** building (the kit's half: the NSWP builder's PR, `signer.allowInVr`, `signer.askAllow`, `askWorldSigner`; tests `allow-in-vr.test.ts`). BitLogin's half: not yet
 
 ## The shape
 
@@ -17,6 +17,11 @@
 4. The visitor's answer goes back as `confirmed` `{ answer, account }`, and the frame answers `state`.
 
 Nothing is sent before the visitor's press.
+
+**Only for worlds whose code is ours** (the orchestrator, 2026-12-09, told to BitLogin): BitLogin says `allowInVr`
+only to the bitblocks family's own worlds. The page draws the card and sends the press, so a stranger's page could
+forge the answer. A stranger's world gets no `allowInVr` and keeps the window through `outOfVr`, the same rule as the
+microphone in strangers' worlds. The kit's side is the same either way.
 
 ## The kit's half, and BitLogin's half
 

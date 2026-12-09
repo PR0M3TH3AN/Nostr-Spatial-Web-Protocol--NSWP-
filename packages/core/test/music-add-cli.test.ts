@@ -117,3 +117,41 @@ describe("nswp music add", () => {
     expect(existsSync(join(dir, "world", "music", "hymns-not-a-performance"))).toBe(false);
   });
 });
+
+describe("nswp music check, a served work against the first work's cast", () => {
+  const SECOND = "hymns-a-line-for-two";
+  /** A world serving the work and a second with a tenor besides; world.json's own keys as given. */
+  function world(name: string, own: Record<string, unknown>) {
+    const at = join(dir, name);
+    const added = nswp("music", "add", WORK, "--world", name, "--from", "from");
+    expect(added.status, said(added)).toBe(0);
+    const perf = JSON.parse(readFileSync(join(at, "music", WORK, "performance.json"), "utf8")) as { work: { id: string; title: string }; parts: { id: string; label: string; performers: { id: string }[] }[] };
+    const tenor = { ...perf.parts[0]!, id: "T", label: "Tenor", performers: perf.parts[0]!.performers.map((p) => ({ ...p, id: "T1" })) };
+    const second = { ...perf, work: { ...perf.work, id: SECOND, title: "A line for two" }, parts: [...perf.parts, tenor] };
+    mkdirSync(join(at, "music", SECOND), { recursive: true });
+    writeFileSync(join(at, "music", SECOND, "performance.json"), JSON.stringify(second));
+    writeFileSync(join(at, "music", SECOND, "fetched.json"), JSON.stringify({ files: [] }));
+    writeFileSync(join(at, "world.json"), JSON.stringify(own));
+  }
+
+  it("refuses a served work the first work's cast has no place for, by its part's name, and says the way out", () => {
+    world("cast", { music: [WORK, SECOND] });
+    const r = nswp("music", "check", SECOND, "--world", "cast");
+    expect(r.status).toBe(1);
+    expect(said(r)).toMatch(/Tenor \(T\) has 1 singer in A line for two, and this choir has no place/);
+    expect(said(r)).toMatch(/"musicCast": "every"/);
+    // The first work is held to nothing.
+    expect(nswp("music", "check", WORK, "--world", "cast").status).toBe(0);
+  });
+
+  it("passes one that fits, saying so, and a world built with every work's cast is not held to the first", () => {
+    world("cast-larger-first", { music: [SECOND, WORK] });
+    const fits = nswp("music", "check", WORK, "--world", "cast-larger-first");
+    expect(fits.status, said(fits)).toBe(0);
+    expect(said(fits)).toMatch(new RegExp(`fits the cast of ${SECOND}, the first work this world serves`));
+    world("cast-every", { music: [WORK, SECOND], musicCast: "every" });
+    const every = nswp("music", "check", SECOND, "--world", "cast-every");
+    expect(every.status, said(every)).toBe(0);
+    expect(said(every)).not.toMatch(/fits the cast/);
+  });
+});
