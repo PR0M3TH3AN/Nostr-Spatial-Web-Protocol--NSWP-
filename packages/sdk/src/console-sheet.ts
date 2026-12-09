@@ -8,7 +8,7 @@
  * console is.
  */
 import * as THREE from "three";
-import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
+import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -165,7 +165,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   /** The thing come forward: its own piece of the same picture, lit, lifted off the sheet or the bar. */
   const makePiece = (hit: string) => {
     const d = drawing();
-    const view = controls.view();
+    const view = headsetBar(controls.view());
     const onBar = hit.startsWith("bar:");
     const id = hit.slice(onBar ? 4 : 6);
     let box: MenuBox | null = null;

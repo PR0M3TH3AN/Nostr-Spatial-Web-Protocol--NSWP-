@@ -8,9 +8,10 @@
  *   middle of the view, the first press as a large round button by the right thumb and the second as a smaller one
  *   (by the left thumb, if the visitor says so). The first press sends along the sight. A tap on the view is a walk,
  *   exactly as with nothing in hand: on a touch screen a tap never fires.
- * - **On the bar,** as its first two buttons, everywhere but a touch screen (where they are under the thumb): the
- *   1 and 2 keys at a desk, a press on the wrist in a headset. They lead the bar while the item is in hand, so a
- *   narrow screen never leaves one off.
+ * - **On the bar,** everywhere but a touch screen (where they are under the thumb). At a desk they come right after
+ *   the place's own first keys (the place, Leave, the microphone: `barInOrder`), so they are its number keys after
+ *   those, and before anything else, so a narrow screen never leaves one off. In a headset they lead the menu's bar
+ *   (`headsetBar`), and a tag over the holding hand says its trigger and its B or Y (held-tag.ts).
  * - **A click on the view, at a desk,** is the first press, and what it sends out goes where the visitor clicked
  *   (`tap`, which the world calls from its own handling of a press, after its panels). A press held is not: that
  *   is still how they walk. So an item that reloads on a press when it is empty is reloaded by a click.
@@ -19,7 +20,8 @@
  *   press, in either way of moving. Which buttons and which key are the one table's (core `MEANING_TABLE`), as
  *   every world's are.
  * - **In a headset,** the trigger of the hand that holds it is the first press (`trigger`, which the world calls
- *   from its own handling of a trigger, after anything of its console that the hand was pointing at).
+ *   from its own handling of a trigger, after anything of its console that the hand was pointing at), and its B, or
+ *   Y on the left, the second.
  *
  * Nothing is offered while the item in hand does nothing, or its logic isn't running.
  */

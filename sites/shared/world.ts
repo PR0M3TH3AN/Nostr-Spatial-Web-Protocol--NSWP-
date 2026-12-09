@@ -324,6 +324,8 @@ type TestHooks = {
   xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; aim: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
   /** What this visitor holds in their own hand in a headset, for a trial (`Presence.ownHeld`). */
   ownHeld?: () => unknown;
+  /** The tag over the holding hand in a headset, for a trial (`Presence.heldTag`). */
+  heldTag?: () => unknown;
   /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
   wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
@@ -2070,6 +2072,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seenAs = () => ({ look: arrival.look() ?? null, avatar: arrival.avatar() ?? null, changed: lookChanged });
   hooks.mute = (pubkey, on) => presence.mute(pubkey, on);
   hooks.ownHeld = () => presence.ownHeld;
+  hooks.heldTag = () => presence.heldTag;
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();

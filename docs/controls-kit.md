@@ -255,7 +255,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
-| Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it |
+| Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
