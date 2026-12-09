@@ -312,6 +312,8 @@ export interface Crossing {
   readonly holding: boolean;
   /** For tests: where the middle of something on the card is in the world ("button:go", "switch:mic"), or null. */
   whereIs(target: string): [number, number, number] | null;
+  /** For tests: the card's middle and size in metres, and how far it stands from the visitor's eyes; null while down. */
+  cardPlace(): { at: [number, number, number]; size: [number, number]; away: number } | null;
   dispose(): void;
 }
 
@@ -388,7 +390,11 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const countdownNow = () => model.read(now())?.countdown ?? null;
   /** The room up round the visitor for the card, as leaving brings it up, if it isn't already. */
   const roomForCard = (title: string, address: string) => {
-    if (chamber && state !== "none" && state !== "opening") return;
+    // Already up round them: its sign says where this card's door leads (Stop alone leaves it as it was).
+    if (chamber && state !== "none" && state !== "opening") {
+      if (title || address) chamber.say([title ? `To ${title}` : "", address, ""]);
+      return;
+    }
     const c = place();
     c.door = 0;
     c.presence = moves() ? 0 : 1;
@@ -587,6 +593,16 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     get holding() {
       return aimed;
+    },
+    cardPlace() {
+      if (!cardMesh?.visible) return null;
+      cardMesh.updateWorldMatrix(true, false);
+      const middle = cardMesh.getWorldPosition(new THREE.Vector3());
+      const size = new THREE.Vector3();
+      cardMesh.getWorldScale(size);
+      o.camera.getWorldPosition(at);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      return { at: middle.toArray().map(r) as [number, number, number], size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at)) };
     },
     whereIs(target) {
       const b = laid?.boxes.find((x) => x.id === target);

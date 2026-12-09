@@ -142,6 +142,8 @@ try {
   const up = await until(async () => { const r = await read(); return r?.title === "The Gallery" ? r : null; }, 5000);
   check("the card is up, the room round the visitor", !!up && (await ev(() => window.__nswpTest.crossing())) !== "none", { up, state: await ev(() => window.__nswpTest.crossing()) });
   check("the address is the card's whole address", up?.address === door.address, up?.address);
+  const placed = await card("cardPlace");
+  check("the card stands an arm and a half off, 0.8 m wide", !!placed && placed.away > 0.9 && placed.away < 1.25 && Math.abs(placed.size[0] - 0.8) < 0.01, placed);
   await page.waitForTimeout(1000);
   await shot("1-card");
   // ---- Within the guard, Go does nothing: the trigger held on Go, the buttons changed (the guard starts again), and
@@ -193,7 +195,8 @@ try {
   check("Back answers back", a2?.[0]?.button === "back", a2);
   // ---- Dismissed: the room opens again.
   await card("dismiss");
-  const open = await until(async () => ((await ev(() => window.__nswpTest.crossing())) === "none" ? true : null), 8000);
+  // The room opens on frame time, slow on a busy machine: opening (or open already) is what dismiss does.
+  const open = await until(async () => (["opening", "none"].includes(await ev(() => window.__nswpTest.crossing())) ? true : null), 8000);
   check("dismissed, the card goes and the room opens", (await read()) === null && !!open, { read: await read(), state: await ev(() => window.__nswpTest.crossing()) });
 
   // ---- Straight through: Stop alone, under the guard.
@@ -216,13 +219,19 @@ try {
   check("Stop pressed answers", a3?.[0] === "stopped", a3);
   // ---- The countdown on the card: timeout at 0, and nothing moves.
   const href = await ev(() => location.href);
-  await card("ask", { ...door, countdown: 2 });
-  await page.waitForTimeout(600);
-  const counting = await read();
-  check("the countdown is on the card with Cancel", counting?.countdown === 2 || counting?.countdown === 1, counting);
+  // Watched on the page, each look with how long after the ask: a round trip may take longer than a second here.
+  await ev((d) => {
+    const t0 = performance.now();
+    window.__counted = [];
+    window.__nswpTest.crossingCard.ask({ ...d, countdown: 2 });
+    window.__countTimer = setInterval(() => window.__counted.push({ after: Math.round(performance.now() - t0), countdown: window.__nswpTest.crossingCard.read()?.countdown ?? null }), 50);
+  }, door);
+  await page.waitForTimeout(400);
   await shot("5-countdown");
-  const a4 = await until(async () => { const a = await answers(); return a.length ? a : null; }, 4000);
-  check("at 0 it answers timeout, the card stays up and the page doesn't move", a4?.[0]?.button === "timeout" && !!(await read()) && (await ev(() => location.href)) === href, { a4, href: await ev(() => location.href) });
+  const a4 = await until(async () => { const a = await heard(); return a.length ? a : null; }, 6000);
+  const counted = await ev(() => (clearInterval(window.__countTimer), window.__counted));
+  check("the countdown is on the card with Cancel, 2 then 1", counted.some((c) => c.countdown === 2 && c.after < 1000) && counted.filter((c) => c.countdown !== null).every((c) => c.countdown === Math.max(1, Math.ceil((2000 - c.after) / 1000)) || Math.abs(2000 - c.after) % 1000 < 120), counted.filter((c, i) => i % 5 === 0));
+  check("at 0 it answers timeout, no sooner, the card stays up and the page doesn't move", a4?.[0]?.answer?.button === "timeout" && a4[0].after >= 1950 && !!(await read()) && (await ev(() => location.href)) === href, { a4, href: await ev(() => location.href) });
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();

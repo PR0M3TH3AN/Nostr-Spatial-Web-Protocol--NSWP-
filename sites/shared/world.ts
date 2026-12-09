@@ -440,6 +440,7 @@ type TestHooks = {
     dismiss(): void;
     read(): unknown;
     whereIs(target: string): [number, number, number] | null;
+    cardPlace(): { at: [number, number, number]; size: [number, number]; away: number } | null;
     answers(): { answer: unknown; after: number }[];
   };
   /** What the hand in a slot points at: a button of the console, something on a panel, a door, or nothing. */
@@ -1167,6 +1168,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       dismiss: () => crossing.dismiss(),
       read: () => crossing.read(),
       whereIs: (target: string) => crossing.whereIs(target),
+      cardPlace: () => crossing.cardPlace(),
       answers: () => {
         const got = answers;
         answers = [];
