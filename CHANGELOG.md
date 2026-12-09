@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A work's parts list is asked for beside its performance** (`nswp-sdk/music` `askServedList`, new; `servedList` for `makeSingerParts` and `makeParts`, `list` for `fetchServedParts`; the Cathedral's choir asks each work's beside its `performance.json`; the orchestrator's kit item from the worlds session's trace, NSWP 1416). Left to `makeSingerParts`, a work's `parts.json` was asked for only once it was called, after the performance had come, and its first parts only once the list had: the Messiah's first parts were asked for 1.2–1.4 s after a tap, a carol's 0.07 s. On the compressing slow-link trial (9 Mbit/s, 150 ms), No. 4 and No. 7 heard first, against main: the first four parts asked for about 1.0 s after the tap against about 2.0 s, in every round. The first chord came at 3.2, 2.7, 3.4 and 2.9 s against 4.0, 3.6, 3.3 and 3.5 (four rounds; four the day before showed no gain), as the trial's phone also draws only about five frames in its first 2.4 s. The list never rejects: where a world serves none it is null and every part is made on the device, as before. A world that doesn't ask for it beside the performance is as it was.
+
 ## 0.147.0
 
 - **The kit's plugin, cut for kit 0.147.0** (`plugins/bitportal-kit/`, version 0.147.0): changed since kit 0.146.0: add-the-kit-to-an-existing-site, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
