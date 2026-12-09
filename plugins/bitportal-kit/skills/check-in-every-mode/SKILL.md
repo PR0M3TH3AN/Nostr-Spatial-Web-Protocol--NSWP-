@@ -86,7 +86,7 @@ For a world from the template:
 | Walk or step through a doorway | Leave for the Airlock |
 | Open the console (raise the left wrist, or select the small Menu button low in front) | Show you already in the room under Room (Leave where Join was, the microphone off and one press away, and the Arrive unseen switch), and Turn around and Leave VR under View |
 | Open **Display** and choose another colour | Change the console's colour at once, and keep it on the next visit |
-| As a guest, open You and press **Sign In using Phone** (next to it is **Create an account using Phone**) | Leave VR for a moment and open BitLogin's page for the phone; once paired and closed, **Back into VR** takes you back signed in as your own account |
+| As a guest, open You and press **Sign In using Phone** (next to it is **Create an account using Phone**) | First a line in VR says why ("Taking you out of VR to finish on your phone…") and stays a moment to be read; then VR is left and BitLogin's page for the phone opens by itself; once paired and closed, **Back into VR** takes you back signed in as your own account |
 
 Things to notice throughout:
 

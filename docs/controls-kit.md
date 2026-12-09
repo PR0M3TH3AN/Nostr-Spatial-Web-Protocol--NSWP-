@@ -959,6 +959,14 @@ guest both of BitLogin's paths, each on their phone (`vrWayActions`):
 account, not a guest), and **Create an account using Phone**, where the guest
 becomes an account with the same key (`signer.createFromPhone()`). Each leaves
 VR for a moment, and "Back into VR" is one press.
+Every way out of VR (`outOfVr`, `ui/vr-aside.ts`) first says why in VR, every
+time, in its reason's own line (`VR_ASIDE_SAYS`: what to do out there, and that
+Back into VR brings them back), and holds it up to be read: 2.5 s the first
+time on a device, 1.5 s after (`VR_ASIDE_HOLD`). Then it opens BitLogin's page
+from the same press, still inside the browser's few seconds for it, and ends
+the session. A world's own press that needs BitLogin's screens calls
+`outOfVr` from `nswp-sdk/three` and gets the same; in a headset what it returns
+says `shown: true` at once, and `gone` once the page opened has gone.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
