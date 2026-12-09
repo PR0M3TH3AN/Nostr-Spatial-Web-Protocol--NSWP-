@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parsePerformance, PERFORMANCE_FORMAT, type Performance, type PerformanceNote, type PerformancePart, type PerformancePerformer, type PerformanceSyllable } from "@nswp/core";
+import { castMisfits, castOf, parsePerformance, PERFORMANCE_FORMAT, type Performance, type PerformanceNote, type PerformancePart, type PerformancePerformer, type PerformanceSyllable } from "@nswp/core";
 
 export const ARCHIVE = "https://music.theologyinsights.org";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -352,4 +352,38 @@ export function musicCheck(id: string, world: string): MusicAddResult {
     if (!existsSync(at) || sha(new Uint8Array(readFileSync(at))) !== p.sha256) bad.push(p.file);
   }
   return bad.length ? { ok: false, said: [`music/${id}: ${bad.join(", ")} not as pinned.`] } : { ok: true, said: [`music/${id}: every file as pinned.`] };
+}
+
+/**
+ * Whether a served work fits the cast of the first work its world serves (world.json's `"music"`, the first named):
+ * a choir built with only the first work's cast (as one that fetches the first work alone before it is ready must be)
+ * has no place for a part it wasn't built with, more singers in a part, or another instrument, and `Choir.perform`
+ * refuses that work, so it would drop out of the jukebox unseen. The kit's one rule (`castMisfits`, @nswp/core). A world
+ * that builds its choir with every work's cast (`o.waiting`) says so, `"musicCast": "every"`, and is not held to it.
+ * Null where there is nothing to hold it to: the work isn't served, it is the first, or the world builds with every cast.
+ */
+export function musicCastFit(id: string, world: string): MusicAddResult | null {
+  const worldFile = join(world, "world.json");
+  if (!existsSync(worldFile)) return null;
+  const own = JSON.parse(readFileSync(worldFile, "utf8")) as { music?: unknown; musicCast?: unknown };
+  const served = Array.isArray(own.music) ? own.music.filter((w): w is string => typeof w === "string") : [];
+  const first = served[0];
+  if (own.musicCast === "every" || !first || first === id || !served.includes(id)) return null;
+  const read = (w: string): Performance | string => {
+    const at = join(world, "music", w, "performance.json");
+    if (!existsSync(at)) return `music/${w}: no performance.json.`;
+    const back = parsePerformance(JSON.parse(readFileSync(at, "utf8")));
+    return back.ok ? back.value : `music/${w}: its performance.json doesn't read as a performance: ${back.errors.map((e) => `${e.code} at ${e.path}`).join("; ")}.`;
+  };
+  const [cast, next] = [read(first), read(id)];
+  if (typeof cast === "string" || typeof next === "string") return { ok: false, said: [typeof cast === "string" ? cast : (next as string)] };
+  const misfits = castMisfits(castOf(cast.parts), next);
+  if (!misfits.length) return { ok: true, said: [`music/${id}: fits the cast of ${first}, the first work this world serves.`] };
+  return {
+    ok: false,
+    said: [
+      `music/${id}: a choir built with the cast of ${first}, the first work this world serves, can't sing it: ${misfits.join("; ")}. Choir.perform refuses it, and it would drop out of the jukebox unseen.`,
+      `Serve first the work with the largest cast (world.json's "music", first named), or build the choir with every work's cast (o.waiting) and say so in world.json: "musicCast": "every".`,
+    ],
+  };
 }
