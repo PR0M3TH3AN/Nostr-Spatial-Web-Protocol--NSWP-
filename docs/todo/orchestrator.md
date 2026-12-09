@@ -27,7 +27,7 @@ session), with every project's own `docs/TODO.md`.
 ## Owed to sessions
 
 - [x] **BitPortal: Cyberspace reads `#q=`** (`search-cyberspace-from-the-browser`): briefed 2026-12-08, after its
-  askPool fix. Add its headset line to owner-quest-checks when it is live.
+  askPool fix. Live 2026-12-08 (BitPortal 417), Quest check 57.
 - [ ] **BitFeed: three words.** Whether `holdWhileUnread` becomes the default; BitPortal's wording of the hold rule
   for `docs/access.md`; the `bitfeed/1` recipe event kind (with Priority 6, on hold).
 - [ ] **Pull BitGate's `next` into `~/Documents/GitHub/bitgate-lists`** before the next signing with sign-as
