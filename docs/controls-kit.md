@@ -700,7 +700,13 @@ await addViewControls(controls, { renderer, rig, camera, hud,
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
 - **Where a browser carries the session over** (`sessiongranted`), the offer
-  is answered for them.
+  is answered for them, and they arrive facing the room. They face wherever
+  they faced in the world before, and a world faces its arrival place along
+  the rig's -Z, so on the session's first frame with the head's pose the kit
+  turns the rig about the head by the head's yaw, once (`faceAsMeant`, in
+  `addViewControls`). The room is ahead and the door behind, and they don't
+  move. A session started by a press here is not turned. `onFaced` says by how
+  much.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
