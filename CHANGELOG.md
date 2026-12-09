@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp.navigate` may answer** (`browser/spec.md` §4; the NSWP builder and BitBrowser, 2026-12-09, with the kit's side in #1421): a promise that settles `false` when the door won't open, never saying why, and never settling when the visitor goes. Also written down: a door walked into in a headset session counts as the visitor's choice there, a shell that talks to no relays sends an `naddr` door to the portal's Airlock, and the shell's panel makes the session `visible-blurred`.
 - **`makeParts` can be let go, as `makeSingerParts` can** (the orchestrator, for the Cathedral's organ: the hall holds at most three works' parts and stops a work's fetch when it lets it go; the worlds session). SDK: `makeParts(from, onPart, onProgress, { signal })`. Once the signal is aborted, the singers' parts stop as `makeSingerParts` stops them, no player's part is asked for or made, nothing more is handed on, and the call rejects with the signal's reason. Without a signal, nothing changes. Unit test: `music-served.test.ts`. Docs: `docs/controls-kit.md`, the plugin's write-a-scene skill.
 ## 0.146.0
 

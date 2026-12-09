@@ -152,7 +152,7 @@ a method that isn't offered isn't there.
 
 | Call | What it does |
 |---|---|
-| `nswp.navigate(destination, carried)` | Cross to another place. The shell shows its Airlock above the world and waits for the visitor. `carried` is what the visitor takes with them (that they are in a headset, in a room, how they move, their settings): what the kit would have put in an Airlock's address. The shell puts it in the arrival it makes for the place they approve, keeps none of it, and shows none of it but what its Airlock needs to say how they will go |
+| `nswp.navigate(destination, carried)` | Cross to another place. The shell shows its Airlock above the world and waits for the visitor. `carried` is what the visitor takes with them (that they are in a headset, in a room, how they move, their settings): what the kit would have put in an Airlock's address. The shell puts it in the arrival it makes for the place they approve, keeps none of it, and shows none of it but what its Airlock needs to say how they will go. It may answer with a promise that settles `false` when the door won't open (the visitor stayed, the destination was refused, or the shell didn't take it); it never says which, and never settles when the visitor goes. A shell that gives no answer returns nothing, and the kit then lets the visitor go by its own rules |
 | `nswp.home()` | Go to the visitor's home |
 | `nswp.can(name)` | Whether this browser offers a feature |
 
@@ -198,6 +198,20 @@ address (`vectors/destinations.json`), a world's announcement
 (`world-events.json`), the site vouching for it (`manifests.json`), and the
 arrival it then makes (`arrivals.json`). It may be stricter than BitPortal
 Web's Airlock, and never looser.
+
+**A door walked into, and a door by its Nostr address.** Inside a headset
+session a kit door crosses when the visitor walks into it, from the world's
+frame loop, with no press. A shell takes that as the visitor's choice while
+they are in the headset, and still shows its Airlock for the destination;
+outside a headset session a door needs a press. A destination given only as
+an `naddr` needs relays to find; a shell that talks to none sends the visitor,
+still in the headset view, to their portal's Airlock with it (`/go/#to=<naddr>`),
+as the kit does without a shell. BitBrowser does both (2026-12-09).
+
+**While the shell's own panel is up over a world** (its Airlock, a question),
+the page's headset session reports `visible-blurred`, as WebXR means it: still
+drawn, but the visitor is looking at the shell. The kit counts only `visible`
+time when it waits for a door. BitBrowser does this from its next build.
 
 **Letting the next page start in the headset.** The kit listens for
 `sessiongranted` from the moment its code loads and asks once, when the
