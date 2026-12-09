@@ -102,7 +102,7 @@ try {
     check(`${way}: the hall is built (twelve trees, twelve windows, snow)`, built?.trees === 12 && built?.windows === 12 && built?.flakes > 0 && built?.seats === 132, built);
     for (const l of LOOKS) await look(l);
     // A pew is the kit's seat (docs/plans/seats.md): a press on it (a click, a tap) walks the visitor to a free place
-    // in it and sits them, facing the stage, the view lower; walking on stands them. In a headset the trigger does the
+    // in it and sits them, facing the stage, the view lower; "Stand up" on the bar stands them. In a headset the trigger does the
     // same, and the kit's own trials/seats-sitting.mjs tries that: here, the press at a desk and on a phone.
     const f0 = await ev(() => window.__nswpTest.framesDrawn());
     await page.waitForTimeout(2000);
@@ -121,9 +121,13 @@ try {
       results[`${way}: a press on a pew`] = { i, at, sat, where: await ev(() => window.__nswpTest.where()) };
       check(`${way}: a press on a pew sits the visitor in it, the view lower`, !!sat && sat.place.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
       await look(["11-seated", null, 0, 2]);
-      await ev(() => window.__nswpTest.teleport(0, 12));
+      // "Stand up" leads the bar while they sit: pressed as a visitor presses it (a click, a tap on the key), never run by
+      // script. (Putting them elsewhere with the test's teleport is no walk, and stands nobody.)
+      const key = await page.locator("nswp-hud").getByRole("button", { name: "Stand up" }).first().boundingBox({ timeout: 10000 }).catch(() => null);
+      if (key) await (way === "phone" ? page.touchscreen.tap(key.x + key.width / 2, key.y + key.height / 2) : page.mouse.click(key.x + key.width / 2, key.y + key.height / 2));
       const up = await until(() => ev(() => !window.__nswpTest.seating().place), 8000);
-      check(`${way}: walking on stands them up`, !!up, await ev(() => window.__nswpTest.seating()));
+      check(`${way}: "Stand up" on the bar stands them`, !!key && !!up, { key, seating: await ev(() => window.__nswpTest.seating()) });
+      await ev(() => window.__nswpTest.teleport(0, 12));
     }
     // The hall's echo: the nave's as its world.json declares it, and the front's once the pews are passed.
     const echo = () => ev(() => { const v = window.__nswpTest.sounds?.room?.reverb; return v ? { decay: v.decay, wet: v.wet, way: v.way } : null; });

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral draws within the kit's budget of 50 at a desk and on a phone** (`sites/cathedral/src/main.ts`; the orchestrator's ask, 2026-12-09). It drew 55 at a desk and 52 on a phone, the same look in fewer draws: the added light (pools on the floor, haze in the nave) is drawn in one pass, not three.js's two for a see-through face seen from both sides (it writes no depth, and adds the same whichever face comes first); at a desk the pools and the haze are one mesh; and the lights, the cushions and what is outside (the snowfield, the firs) share a material, so they are one mesh, the mirror drawing the same buffers only as far as the lights go. Now 49 at a desk (50 while the kit's floor marks show under the pointer) and 49 on a phone, with the same triangles. Of the 49, 36 are the kit's twelve Docents, three skinned meshes each. `trials/cathedral-look.mjs` now stands the sitter with a real press on "Stand up" (its teleport stood nobody).
+
 ## 0.144.0
 
 - **The kit's plugin, cut for kit 0.144.0** (`plugins/bitportal-kit/`, version 0.144.0): changed since kit 0.143.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
