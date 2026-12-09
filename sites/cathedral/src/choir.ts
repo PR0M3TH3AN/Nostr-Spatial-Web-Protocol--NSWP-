@@ -19,8 +19,8 @@
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
 import * as THREE from "three";
-import { parsePerformance, type Performance } from "@nswp/core";
-import { Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
+import { parsePerformance, type MadeParts, type Performance } from "@nswp/core";
+import { askServedList, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
@@ -95,8 +95,16 @@ export interface HallChoir {
   readonly progress: MakeProgress | null;
 }
 
+/**
+ * Each work's list of the parts the hall serves made, asked for beside its performance: its first parts are then asked
+ * for as soon as it is picked, not after the performance and then the list, one after the other (the Messiah's, 1.2–1.4 s
+ * after a tap on a phone's link; the worlds session, 2026-12-09).
+ */
+const lists = new Map<string, Promise<MadeParts | null>>();
+
 /** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
 async function theWork(work: string): Promise<Performance | null> {
+  if (!lists.has(work)) lists.set(work, askServedList(`./music/${work}/`));
   try {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
@@ -366,7 +374,7 @@ export async function openChoir(kit: {
         await Promise.race([
           gone,
           makeSingerParts(
-            { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => distance(work, id) },
+            { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => distance(work, id), ...(lists.has(work) ? { servedList: lists.get(work)! } : {}) },
             // Each part held as it came and decoded a window at a time (NSWP-18), never whole: the choir's own work's into
             // the choir; another's apart, its first window ready, until its turn. A part for a work let go is taken by
             // nothing (and counted, for the note).
