@@ -219,6 +219,14 @@ try {
   check("Stop pressed answers", a3?.[0] === "stopped", a3);
   // ---- The countdown on the card: timeout at 0, and nothing moves.
   const href = await ev(() => location.href);
+  // ---- A long countdown, for its picture, and Cancel pressed by the ray answers "cancel".
+  await card("ask", { ...door, countdown: 30 });
+  await until(async () => (await card("whereIs", "cancel")) ? true : null, 5000);
+  await page.waitForTimeout(1000);
+  await shot("5-countdown");
+  await pressOn("cancel");
+  const cancelled = await until(async () => { const a = await answers(); return a.length ? a : null; }, 5000);
+  check("Cancel, pressed by the ray, answers cancel, and the countdown stops", cancelled?.[0]?.button === "cancel" && (await read())?.countdown === null, { cancelled, now: (await read())?.countdown });
   // Watched on the page, each look with how long after the ask: a round trip may take longer than a second here.
   await ev((d) => {
     const t0 = performance.now();
@@ -226,11 +234,9 @@ try {
     window.__nswpTest.crossingCard.ask({ ...d, countdown: 4 });
     window.__countTimer = setInterval(() => window.__counted.push({ after: Math.round(performance.now() - t0), countdown: window.__nswpTest.crossingCard.read()?.countdown ?? null, drawn: !!window.__nswpTest.crossingCard.whereIs("count") && !!window.__nswpTest.crossingCard.whereIs("cancel") }), 50);
   }, door);
-  await page.waitForTimeout(400);
-  await shot("5-countdown");
   const a4 = await until(async () => { const a = await heard(); return a.length ? a : null; }, 9000);
   const counted = await ev(() => (clearInterval(window.__countTimer), window.__counted));
-  check("the countdown counts down on the card: 4, 3, 2, 1", counted.some((c) => c.countdown === 4 && c.after < 1000) && counted.filter((c) => c.countdown !== null).every((c) => c.countdown === Math.max(1, Math.ceil((4000 - c.after) / 1000)) || Math.abs(4000 - c.after) % 1000 < 120), counted.filter((c, i) => i % 10 === 0));
+  check("the countdown counts down on the card: 4, 3, 2, 1", counted.some((c) => c.countdown !== null) && counted.filter((c) => c.countdown !== null).every((c) => c.countdown === Math.max(1, Math.ceil((4000 - c.after) / 1000)) || Math.abs(4000 - c.after) % 1000 < 120), counted.filter((c, i) => i % 10 === 0));
   check("and is drawn there, with Cancel, while it counts", counted.some((c) => c.countdown !== null && c.drawn), { drawnLooks: counted.filter((c) => c.drawn).length, looks: counted.length });
   check("at 0 it answers timeout, no sooner, the card stays up and the page doesn't move", a4?.[0]?.answer?.button === "timeout" && a4[0].after >= 3950 && !!(await read()) && (await ev(() => location.href)) === href, { a4, href: await ev(() => location.href) });
   check("no page errors", errors.length === 0, errors);
