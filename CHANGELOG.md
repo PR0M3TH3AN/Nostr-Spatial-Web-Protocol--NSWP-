@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Doors straight through: every world part of the same place** (core `doors`, `doorsNoted` in the settings that travel; core `atTheDoor`, `doorsSetting`, `DOORS_NOTE`, `ASK_AT_EACH_DOOR`, new, `packages/core/src/doors.ts`; the reference Airlock; protocol/02-doors.md "Doors straight through", protocol/11; docs/backlog/doors-straight-through.md, the owner, 2026-12-09). A door that checks out (verified, the same publisher as before, nothing warned about, suits the device) goes straight through with no card. The first one shows the card once with a note, and "Ask at each door" brings the card back at every door. A door with anything off stops at the card as before. `ask` is taken from anyone, and `through` never turns a visitor's own `ask` off. The reference Airlock follows the rule in place of its per-world "Skip this screen next time" and three-second countdown, and now passes the visitor's settings on in the arrival. Arrival vectors: `doors_setting_travels`, `doors_setting_keeps_only_its_two_words`.
+- **The door trial runs on a template world whole** (`trials/walk-into-door.mjs`): a door that didn't open (D, E) is tried on a template build too, now that the template lets go of one.
+
 ## 0.147.0
 
 - **The kit's plugin, cut for kit 0.147.0** (`plugins/bitportal-kit/`, version 0.147.0): changed since kit 0.146.0: add-the-kit-to-an-existing-site, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

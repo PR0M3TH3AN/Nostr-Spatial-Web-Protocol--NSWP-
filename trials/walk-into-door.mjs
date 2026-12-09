@@ -5,14 +5,14 @@
 //   A. a plain walk into a door: it goes through (navigate is called once, after the frame, with the door);
 //   B. the same with the page stalled 400 ms just before the doorway, as a dropped frame: it still goes;
 //   C. from 6 m off: the frames on the way, and how far from the door each fell.
-// And on our own worlds (the kit's world.ts), the door that didn't open:
+// And the door that didn't open:
 //   D. the browser answers no (its Promise settles false): they are put a metre out of the arch, told so, the page
 //      stops waiting, and walking in again asks again;
 //   E. the browser gives no answer (today's builds): walking on a metre out of the doorway lets the door go, with
 //      nothing said, and walking back in asks again.
 //
-// The world is one of ours (SITE, the Grove by default), or a template world's build (TPL_DIST, its dist; A to C only,
-// until the template's own step takes D and E). Sealed: no host resolves, every request answered here.
+// The world is one of ours (SITE, the Grove by default), or a template world's build (TPL_DIST, its dist). Sealed: no
+// host resolves, every request answered here.
 //
 //   npm run trial -- trials/walk-into-door.mjs
 //   TPL_DIST=/path/to/nswp-world-template/dist npm run trial -- trials/walk-into-door.mjs
@@ -209,7 +209,7 @@ try {
   const c = await visit("C: from 6 m off, frames on the way", { back: 6 });
   results.C = c;
   const errors = [...a.errors, ...b.errors, ...c.errors];
-  if (!TEMPLATE) {
+  {
     // D. The browser says no: let go of at once, a metre out of the arch, told so, and the door works again.
     const d = await visit("D: the browser answers no", { back: 2, answer: "no" }, async ({ page, ev, until, stick, ahead }) => {
       await stick(0);
