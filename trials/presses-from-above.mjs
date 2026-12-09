@@ -23,7 +23,7 @@
 // trials use (iwer) is a script in the page and asks for no press at all, so it can't answer this.
 //
 // Nothing is fetched from anywhere: both pages are served by this script, and nothing else is reached.
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
@@ -116,8 +116,8 @@ const fresh = async (what, by, from = browser) => {
   const ctx = await from.newContext({ viewport: { width: 900, height: 620 } });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === CLIENT) return route.fulfill({ status: 200, contentType: "text/html", body: above(what, by) });
-    if (url.origin === WORLD) return route.fulfill({ status: 200, contentType: "text/html", body: world });
+    if (url.origin === CLIENT) return fulfill(route, { status: 200, contentType: "text/html", body: above(what, by) });
+    if (url.origin === WORLD) return fulfill(route, { status: 200, contentType: "text/html", body: world });
     return route.abort();
   });
   // The visitor has said yes to both sites reading and writing what they copy: what is left is the frame's allowance.

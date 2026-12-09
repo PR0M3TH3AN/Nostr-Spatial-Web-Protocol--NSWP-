@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { HOST, ROOT as NSWP, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -113,11 +113,11 @@ try {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === "https://bitlogin.network" || url.hostname.endsWith(".workers.dev")) return route.abort();
-    if (url.href === MODEL_URL) return fetchedModel.push(url.pathname), route.fulfill({ status: 200, contentType: TYPES[".glb"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(MODEL_FILE) });
+    if (url.href === MODEL_URL) return fetchedModel.push(url.pathname), fulfill(route, { status: 200, contentType: TYPES[".glb"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(MODEL_FILE) });
     if (url.origin !== origin) return elsewhere.add(url.origin), route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
   });
   await ctx.exposeFunction("__trialSandboxBuy", (listing) => sandboxBuy(listing));
   await ctx.addInitScript(([crown, issuer, me]) => {

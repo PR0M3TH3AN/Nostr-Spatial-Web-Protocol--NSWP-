@@ -13,7 +13,7 @@
 //   npm run trial -- trials/world-rows-marked.mjs
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -61,8 +61,8 @@ const look = async (name, viewport) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, ...(viewport.width < 600 ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: "text/javascript", body: clientJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: "text/html", body: clientPage }) : route.fulfill({ status: 404, body: "" });
-    if (url.origin === WORLD && url.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: worldPage });
+    if (url.origin === CLIENT) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: "text/javascript", body: clientJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: "text/html", body: clientPage }) : fulfill(route, { status: 404, body: "" });
+    if (url.origin === WORLD && url.pathname === "/") return fulfill(route, { status: 200, contentType: "text/html", body: worldPage });
     return route.abort();
   });
   const page = await ctx.newPage();

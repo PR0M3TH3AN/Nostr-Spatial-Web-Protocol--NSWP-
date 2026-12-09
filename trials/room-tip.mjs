@@ -3,7 +3,7 @@
 // throwaway key, and records what it was asked to tip), and every relay is the stand-in relay on this machine: no
 // account is used, nothing real is signed, asked, paid or sent. What this does NOT try is BitLogin's own client and
 // page, or any payment.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
@@ -39,7 +39,7 @@ async function visitor(fill, name) {
   const pub = core.getPublicKey(key);
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
   await ctx.exposeFunction("__sign", (json) => { const e = JSON.parse(json); return JSON.stringify(core.finalizeEvent({ kind: e.kind, content: e.content ?? "", tags: e.tags ?? [], created_at: e.created_at ?? Math.floor(Date.now() / 1000) }, key)); });
-  await ctx.route("**/vendor/bitlogin/bitlogin-client.js", (route) => route.fulfill({ contentType: "text/javascript", body: client(pub, name) }));
+  await ctx.route("**/vendor/bitlogin/bitlogin-client.js", (route) => fulfill(route, { contentType: "text/javascript", body: client(pub, name) }));
   // Every relay is the one on this machine.
   await ctx.routeWebSocket(/^wss:\/\//, (ws) => {
     const up = new WebSocket(RELAY);

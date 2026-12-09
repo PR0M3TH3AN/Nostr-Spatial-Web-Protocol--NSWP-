@@ -21,7 +21,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -113,18 +113,18 @@ try {
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-      if (url.origin === SIGN_IN && url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
-      if (url.origin === SIGN_IN) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<p>stand-in sign-in window" });
+      if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+      if (url.origin === SIGN_IN) return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<p>stand-in sign-in window" });
       if (url.origin === REAL && url.pathname.startsWith("/items/")) {
         const f = join(NSWP, "sites", "items", "models", url.pathname.slice(7));
-        return existsSync(f) ? route.fulfill({ status: 200, contentType: TYPES[extname(f)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(f) }) : route.fulfill({ status: 404, body: "" });
+        return existsSync(f) ? fulfill(route, { status: 200, contentType: TYPES[extname(f)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(f) }) : fulfill(route, { status: 404, body: "" });
       }
       if (url.origin !== WORLD) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
       // The world's file, as these browsers are handed it: it offers the two things.
-      if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: TYPES[".json"], headers: { ...siteRules(DIST)(url.pathname), "access-control-allow-origin": "*" }, body: AS_BUILT ? readFileSync(on) : JSON.stringify({ ...JSON.parse(readFileSync(on, "utf8")), items_offered: OFFERED }) });
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (url.pathname === "/.well-known/nswp.json") return fulfill(route, { status: 200, contentType: TYPES[".json"], headers: { ...siteRules(DIST)(url.pathname), "access-control-allow-origin": "*" }, body: AS_BUILT ? readFileSync(on) : JSON.stringify({ ...JSON.parse(readFileSync(on, "utf8")), items_offered: OFFERED }) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const page = await ctx.newPage();
     const errors = [];

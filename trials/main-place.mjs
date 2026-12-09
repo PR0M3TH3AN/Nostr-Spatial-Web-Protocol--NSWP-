@@ -18,7 +18,7 @@
 //   npm run build && npm run trial -- trials/main-place.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -62,8 +62,8 @@ const open = async (device, main) => {
     }
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -123,16 +123,16 @@ try {
       await ctx.route("**/*", (route) => {
         const url = new URL(route.request().url());
         if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-        if (url.origin === CLIENT && url.pathname === "/shell/") return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><iframe src="${inner}" style="width:1000px;height:640px;border:0" allow="xr-spatial-tracking; fullscreen"></iframe>` });
+        if (url.origin === CLIENT && url.pathname === "/shell/") return fulfill(route, { status: 200, contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><iframe src="${inner}" style="width:1000px;height:640px;border:0" allow="xr-spatial-tracking; fullscreen"></iframe>` });
         if (url.origin !== WORLD) return route.abort();
         const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-        if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+        if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
         const headers = { ...siteRules(DIST)(url.pathname) };
         // Framed by the stand-in shell, as BitPortal's shell frames its walk page.
         delete headers["X-Frame-Options"];
         delete headers["x-frame-options"];
         if (headers["Content-Security-Policy"]) headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(/frame-ancestors [^;]*/, `frame-ancestors ${CLIENT}`);
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
       });
       const page = await ctx.newPage();
       await page.goto(`${CLIENT}/shell/`, { timeout: 120000 });
@@ -161,11 +161,11 @@ try {
       await ctx.route("**/*", (route) => {
         const url = new URL(route.request().url());
         if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-        if (url.origin === MENU_CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage });
+        if (url.origin === MENU_CLIENT) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage });
         if (url.origin !== WORLD) return route.abort();
         const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-        if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": MENU_CLIENT })(url.pathname), body: readFileSync(on) });
+        if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": MENU_CLIENT })(url.pathname), body: readFileSync(on) });
       });
       const page = await ctx.newPage();
       await page.goto(`${MENU_CLIENT}/?main=${encodeURIComponent("Stand-in square")}`, { timeout: 120000 });

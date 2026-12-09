@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = "https://192.168.77.9";
@@ -82,12 +82,12 @@ try {
     const url = new URL(route.request().url());
     asked.add(url.origin === SITE ? url.pathname.replace(/\/parts\/[^/]+$/, "/parts/*") : url.origin);
     if (url.origin !== SITE) return route.abort();
-    if (url.pathname === "/blank") return route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><title>band level</title><script type="module" src="/entry.js"></script>' });
-    if (url.pathname === "/entry.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: readFileSync(join(work, "entry.js")) });
+    if (url.pathname === "/blank") return fulfill(route, { status: 200, contentType: "text/html", body: '<!doctype html><title>band level</title><script type="module" src="/entry.js"></script>' });
+    if (url.pathname === "/entry.js") return fulfill(route, { status: 200, contentType: "text/javascript", body: readFileSync(join(work, "entry.js")) });
     const on = normalize(join(DIST, url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "" });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, body: "" });
     const type = { ".json": "application/json", ".ogg": "audio/ogg", ".mp3": "audio/mpeg" }[extname(on)] ?? "audio/webm";
-    return route.fulfill({ status: 200, contentType: type, body: readFileSync(on) });
+    return fulfill(route, { status: 200, contentType: type, body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];

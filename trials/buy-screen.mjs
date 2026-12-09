@@ -7,7 +7,7 @@
 // So that nothing of it leaves this machine: every request to anywhere but this machine's own address is refused,
 // every relay is the stand-in relay on this machine, the passkey is a pretend one held by this browser, and no
 // wallet is made. Never run this against bitlogin.network or its beta address.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
 export const SHELL = `https://${HOST}:4300`, WORLD = `https://${HOST}:4301`, SIGNIN = `https://${HOST}:4311`, SANDBOX = `https://${HOST}:4312`;
@@ -36,14 +36,14 @@ export async function open({ viewport = { width: 1440, height: 900 }, believeSan
     if (process.env.CLIENT_SHARE && url.hostname === HOST && url.port === "4300" && url.pathname === "/.well-known/nswp.json") {
       let had = {};
       try { const res = await route.fetch(); if (res.ok()) had = JSON.parse(await res.text()); } catch { /* it has none: this is the whole file */ }
-      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ...had, share: process.env.CLIENT_SHARE }) });
+      return fulfill(route, { status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ ...had, share: process.env.CLIENT_SHARE }) });
     }
     // A world's real address is answered by its copy on this machine, so even the question never leaves.
     const copy = { "gallery.bitblocks.network": 4301, "grove.bitblocks.network": 4302, "tour.bitblocks.network": 4303, "portal.bitblocks.network": 4300 }[url.hostname];
     if (copy) {
       try {
         const res = await route.fetch({ url: `https://${HOST}:${copy}${url.pathname}${url.search}` });
-        return route.fulfill({ response: res, headers: { ...res.headers(), "access-control-allow-origin": "*" } });
+        return fulfill(route, { response: res, headers: { ...res.headers(), "access-control-allow-origin": "*" } });
       } catch { return route.abort(); }
     }
     if (url.hostname !== HOST) { refused.add(url.origin); return route.abort(); }
@@ -52,13 +52,13 @@ export async function open({ viewport = { width: 1440, height: 900 }, believeSan
       let html = await res.text();
       const attrs = ` data-unlock-service="${SANDBOX}|${SANDBOX_KEY}"${/^\/connect\//.test(url.pathname) ? ` data-listing-relays="wss://${HOST}:4314"` : ""}`;
       html = html.replace(/<html(\s|>)/i, `<html${attrs}$1`);
-      return route.fulfill({ response: res, body: html });
+      return fulfill(route, { response: res, body: html });
     }
     if (believeSandbox && url.port !== "4311" && url.port !== "4312" && url.pathname === "/app.js") {
       const res = await route.fetch();
       const js = await res.text();
-      if (!js.includes(LIVE_KEY)) return route.fulfill({ response: res, body: js });
-      return route.fulfill({ response: res, body: js.replaceAll(LIVE_KEY, SANDBOX_KEY).replaceAll("https://api.bitunlock.network", SANDBOX) });
+      if (!js.includes(LIVE_KEY)) return fulfill(route, { response: res, body: js });
+      return fulfill(route, { response: res, body: js.replaceAll(LIVE_KEY, SANDBOX_KEY).replaceAll("https://api.bitunlock.network", SANDBOX) });
     }
     return route.continue();
   });
