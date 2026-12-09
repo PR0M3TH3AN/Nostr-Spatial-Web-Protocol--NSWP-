@@ -242,7 +242,10 @@ export function createConsole(
 
       // Raising the chosen wrist close in front of the face opens the menu above it; lowering it puts it away.
       // A hidden console answers to nothing but the world.
-      const tracked = t.wrist === "off" || presence === "hidden" ? undefined : grips.find((x) => x.hand === t.wrist && x.grip.visible);
+      // A HUD of the world's own (protocol/11-the-visitors-console.md, "A world's skin"): nothing of the client's in a
+      // headset until it is called, by the summons (B or Y held), as at "hidden".
+      const own = controls.hud === "own";
+      const tracked = t.wrist === "off" || presence === "hidden" || own ? undefined : grips.find((x) => x.hand === t.wrist && x.grip.visible);
       if (tracked) {
         tracked.grip.getWorldPosition(hand);
         toHand.copy(hand).sub(head);
@@ -301,7 +304,7 @@ export function createConsole(
         }
       } else {
         // The button is there for anyone in full; in quiet, only for someone with no wrist to raise.
-        opener.visible = presence === "full" || (presence === "quiet" && !tracked);
+        opener.visible = !own && (presence === "full" || (presence === "quiet" && !tracked));
         opener.scale.setScalar((presence === "quiet" ? 0.7 : 1) * (openerAimed ? 1.1 : 1));
       }
     },

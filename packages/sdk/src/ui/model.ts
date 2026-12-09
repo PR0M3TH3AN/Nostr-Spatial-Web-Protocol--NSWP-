@@ -12,7 +12,7 @@
  * Adding a button, a section, or a whole new kind of control later means
  * adding to this list. Nothing about either renderer has to change.
  */
-import { cleanMenuWorld, cleanSettings, PINS_MOST, type MenuFileKind, type Meaning } from "@nswp/core";
+import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow, type MenuFileKind, type Meaning, type UiHud, type UiLook, type UiPiece, type UiSpec } from "@nswp/core";
 import { arrivedSettings, reportSettings } from "../settings.js";
 import { createMeansHub, type Means, type MeaningSaid, type MeantThing } from "../means.js";
 import { createOffers, type PlaceOffer, type PlaceOffered } from "../offer.js";
@@ -21,6 +21,7 @@ import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import type { IconName } from "./icons.js";
 import { sayWorldLook } from "../client-frame.js";
+import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
 
 /**
@@ -256,6 +257,11 @@ export interface UiPinView {
  * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
+/** What of a world's skin is drawn (`UiView.looks`). */
+export interface UiLooks {
+  whole: UiLook;
+  pieces: Partial<Record<UiPiece, UiLook>>;
+}
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 /** Which keys the HUD answers to. A game needs its keys more than a menu does. */
 export interface UiKeys {
@@ -290,6 +296,23 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /**
+   * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
+   * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet
+   * form, on a touch screen too: only the mark, at `skin.mark.corner`, `skin.mark.dim` faint.
+   */
+  hud: UiHud;
+  /** The world's skin, as core cleaned it (`setSkin`). */
+  skin: UiSpec;
+  /**
+   * What of the skin is drawn now, after the visitor's own choices: `whole` for every piece, and each piece's own
+   * fields over it. At "full", colours only; the whole's colours are already in `theme`, as the world's ask. Colours
+   * the visitor chose for themselves leave every piece's out, and the visitor's own look in every world
+   * (`ownLook`) leaves all of it out.
+   */
+  looks: UiLooks;
+  /** The bar at the top of the screen (a restyled skin's `bar: "top"`), at a desk and on a phone. */
+  barTop: boolean;
   /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
   pad: boolean;
   /**
@@ -366,6 +389,23 @@ export interface Controls {
    * the moment it ends. For the length of a round only, never a whole visit.
    */
   setPlaying(on: boolean): void;
+  /**
+   * The world's skin for the console (protocol/11-the-visitors-console.md, "A world's skin"): its `ui` from
+   * world.json or the page, `{ hud, skin, mark }`, cleaned by core field by field. Its colours are the world's ask of
+   * the look, under the visitor's own; the rest is drawn at "restyled"; "own" leaves only the mark. A client above
+   * this page is told it, so it draws its own bar and menu in it. A client drawing a framed world's skin says
+   * `drawnNow`: its `hud` is as that world draws it now, the world's actions being the world's (`portBelow`).
+   */
+  setSkin(ui: unknown, opts?: { drawnNow?: boolean }): void;
+  /** The world's skin, as cleaned. */
+  readonly skin: UiSpec;
+  /** How the HUD is drawn now (`UiView.hud`). */
+  readonly hud: UiHud;
+  /**
+   * Open the visitor's console from a button of the world's own: the client's, where a client above draws it, and
+   * this page's own where none does. A convenience, never the only way back: the mark and the summons always are.
+   */
+  openMenu(): void;
   /**
    * A touch screen's stick and buttons are up, or put away (touch-pad.ts): set by the offer when a place's pad is
    * taken and when it is put away. While they are up the bar steps aside, upright and on its side alike (the owner,
@@ -475,6 +515,8 @@ export interface ControlsOptions {
   presence?: Presence;
   /** Which corner the quiet mark sits in. Top left by default. */
   corner?: Corner;
+  /** The world's skin (`setSkin`): its world.json's `ui`. */
+  ui?: unknown;
   keys?: Partial<UiKeys>;
 }
 
@@ -702,15 +744,68 @@ export function createControls(opts: ControlsOptions): Controls {
       changed();
     },
   );
-  let theme = resolveTheme(opts.theme, visitor);
+  /** The world's skin: its colours are part of its ask of the look, the rest is how the HUD is drawn. */
+  let skin: UiSpec = cleanUi(opts.ui);
+  const skinColours = (): Partial<UiTheme> => {
+    const out: Partial<UiTheme> = {};
+    for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
+    return out;
+  };
   /** What the world asked of the look since (`setTheme` not kept): the world's, not the visitor's. */
   let worldPatch: Partial<UiTheme> = {};
+  const worldAsk = (): Partial<UiTheme> => ({ ...opts.theme, ...skinColours(), ...worldPatch });
+  /** The world's ask as it is drawn: without its colours while the visitor keeps their client's own look (D2). */
+  const drawnAsk = (): Partial<UiTheme> => {
+    const ask = worldAsk();
+    if (!ownLookOn()) return ask;
+    const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
+    return rest;
+  };
+  let theme = resolveTheme(drawnAsk(), visitor);
   const worldColours = (): Pick<UiTheme, "accent" | "ink" | "glass" | "warn"> => {
-    const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+    const w = resolveTheme(worldAsk(), {});
     return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
   };
+  /** How the HUD is drawn now: a HUD of the world's own that means nothing keeps the bar (core `uiHudNow`). */
+  /** The skin is a framed world's, with `hud` as it drew it (`setSkin(ui, { drawnNow })`): its actions are its own. */
+  let hudGiven = false;
+  const hudNow = (): UiHud => (hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length));
+  // Said once, in the console, where the world's maker will see it: a HUD of its own that still means nothing a few
+  // seconds after it said so keeps the client's bar, and the maker should know why.
+  let toldOfOwnHud = false;
+  const tellOfOwnHud = () => {
+    if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
+    setTimeout(() => {
+      if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
+      toldOfOwnHud = true;
+      console.warn('NSWP: this world\'s ui.hud is "own", but it means no action (controls.means), so the client\'s bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.');
+    }, 4000);
+  };
+  tellOfOwnHud();
+  const looksNow = (): UiLooks => {
+    if (ownLookOn()) return { whole: {}, pieces: {} };
+    const h = hudNow();
+    const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== undefined);
+    const pick = (l: UiLook | undefined, colours: boolean): UiLook => {
+      const out: UiLook = {};
+      for (const [k, v] of Object.entries(l ?? {}) as [keyof UiLook, never][]) {
+        const colour = (UI_SKIN.colours as readonly string[]).includes(k);
+        if (colour ? colours && !visitorColours : h !== "full") out[k] = v;
+      }
+      return out;
+    };
+    const { pieces, bar: _bar, ...whole } = skin.skin;
+    const out: UiLooks = { whole: pick(whole, false), pieces: {} };
+    for (const p of UI_SKIN.pieces) {
+      const one = pick(pieces?.[p], true);
+      if (Object.keys(one).length) out.pieces[p] = one;
+    }
+    return out;
+  };
+  /** The skin as it is said upward: with `hud` as drawn now, so a client above never needs this world's actions. */
+  const skinSaid = (): UiSpec | undefined => (skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? undefined : { ...skin, hud: hudNow() });
   // A client above this page draws its bar in them (protocol/02-doors.md, "A client that keeps the screen").
-  sayWorldLook(worldColours());
+  sayWorldLook(worldColours(), skinSaid());
   let target = "";
   let detail: string[] = [];
   let loading: UiLoading | null = null;
@@ -719,7 +814,7 @@ export function createControls(opts: ControlsOptions): Controls {
   let padUp = false;
   let heldSide: "left" | "right" = "right";
   /** How the controls are drawn: hidden where the world chose it, quiet while a round is played, else full. */
-  const drawnAs = (): Presence => (presence === "hidden" ? "hidden" : playing ? "quiet" : "full");
+  const drawnAs = (): Presence => (presence === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full");
   let corner: Corner = CORNERS.includes(opts.corner as Corner) ? (opts.corner as Corner) : "top-left";
   let keys = cleanKeys({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
   let claimed = false;
@@ -778,6 +873,23 @@ export function createControls(opts: ControlsOptions): Controls {
     },
     get presence() {
       return drawnAs();
+    },
+    get skin() {
+      return skin;
+    },
+    get hud() {
+      return hudNow();
+    },
+    setSkin(ui, how) {
+      skin = cleanUi(ui);
+      hudGiven = how?.drawnNow === true;
+      theme = resolveTheme(drawnAsk(), visitor);
+      sayWorldLook(worldColours(), skinSaid());
+      tellOfOwnHud();
+      changed();
+    },
+    openMenu() {
+      controls.signal("openMenu");
     },
     setPlaying(on) {
       if (on === playing) return;
@@ -846,8 +958,8 @@ export function createControls(opts: ControlsOptions): Controls {
       }
       // As the look itself is worked out below: a kept change leaves only the world's first ask under the visitor's.
       worldPatch = keep ? {} : patch;
-      theme = resolveTheme({ ...opts.theme, ...(keep ? {} : patch) }, visitor);
-      sayWorldLook(worldColours());
+      theme = resolveTheme(drawnAsk(), visitor);
+      sayWorldLook(worldColours(), skinSaid());
       changed();
     },
     get pins() {
@@ -897,9 +1009,14 @@ export function createControls(opts: ControlsOptions): Controls {
         presence: drawnAs(),
         level: presence,
         playing,
+        hud: hudNow(),
+        skin,
+        looks: looksNow(),
+        barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
         pad: padUp,
         heldSide,
-        corner,
+        // A HUD of its own: the mark in the corner its skin says.
+        corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
         chat: chat.view(),
@@ -925,7 +1042,18 @@ export function createControls(opts: ControlsOptions): Controls {
       return offers(o);
     },
     means(list) {
-      return meansHub.means(list);
+      const m = meansHub.means(list);
+      // What is meant decides whether a HUD of the world's own keeps the bar: a client above hears the change.
+      sayWorldLook(worldColours(), skinSaid());
+      changed();
+      return {
+        ...m,
+        done() {
+          m.done();
+          sayWorldLook(worldColours(), skinSaid());
+          changed();
+        },
+      } as typeof m;
     },
     meantThings() {
       return meansHub.things();
@@ -1000,6 +1128,11 @@ export function createControls(opts: ControlsOptions): Controls {
     letters,
   };
 
+  // Their own look in every world, turned on or off (here, by a link, or by their client): drawn afresh.
+  onOwnLookChange(() => {
+    theme = resolveTheme(drawnAsk(), visitor);
+    changed();
+  });
   // The Look section comes with the kit, so every world lets a visitor change it the same way.
   const keep = (patch: Partial<UiTheme>) => controls.setTheme(patch, true);
   controls.add(
@@ -1008,6 +1141,8 @@ export function createControls(opts: ControlsOptions): Controls {
     ),
     { id: "look-size", section: "look", icon: "size", label: () => (theme.scale > 1 ? "Text: larger" : "Text: normal"), on: () => theme.scale > 1, act: () => keep({ scale: theme.scale > 1 ? 1 : 1.25 }) },
     { id: "look-motion", section: "look", icon: "motion", label: () => (theme.motion ? "Motion: on" : "Motion: off"), on: () => theme.motion, act: () => keep({ motion: !theme.motion }) },
+    // Every world's console in the client's own look (D2): theirs, and on goes with them.
+    { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => (ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off"), on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
     {
       id: "look-wrist",
       section: "look",
@@ -1019,7 +1154,7 @@ export function createControls(opts: ControlsOptions): Controls {
     { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
         visitor = {};
         saveVisitorTheme({});
-        theme = resolveTheme(opts.theme, visitor);
+        theme = resolveTheme(drawnAsk(), visitor);
       } },
   );
   hubs.set(controls, meansHub);

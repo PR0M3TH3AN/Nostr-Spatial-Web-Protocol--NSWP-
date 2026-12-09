@@ -37,7 +37,7 @@
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
-import type { MenuMicAnswer } from "@nswp/core";
+import type { MenuMicAnswer, UiSpec } from "@nswp/core";
 
 /** Whether this page is inside another. */
 export const framed = (): boolean => {
@@ -463,7 +463,7 @@ export const savesWait = (): boolean => saver?.waits() ?? false;
 
 /** The world's colours as last said to the client, and those waiting for `here` to go first. */
 let lookSaid = "";
-let lookWaiting: Record<string, string> | null = null;
+let lookWaiting: Record<string, unknown> | null = null;
 const SIX_HEX = /^#[0-9a-f]{6}$/;
 
 /**
@@ -472,15 +472,19 @@ const SIX_HEX = /^#[0-9a-f]{6}$/;
  * bar over this world draws it in them. Said after this page's `here`, and again only when they change. Nothing
  * where this page isn't in a frame, and nothing for a colour that isn't six-digit hex: the word goes whole or not
  * at all. The kit's controls say it (ui/model.ts); a world never needs to.
+ *
+ * With the world's skin, where it has one (protocol/11-the-visitors-console.md, "A world's skin"), the word carries it
+ * whole as `ui`, with `hud` as it is drawn now; a client cleans it field by field (core `cleanUi`).
  */
-export function sayWorldLook(look: { accent: string; ink: string; glass: string; warn: string }): void {
+export function sayWorldLook(look: { accent: string; ink: string; glass: string; warn: string }, ui?: UiSpec): void {
   if (!framed()) return;
-  const word: Record<string, string> = { nswp: "look" };
+  const word: Record<string, unknown> = { nswp: "look" };
   for (const k of ["accent", "ink", "glass", "warn"] as const) {
     const v = typeof look[k] === "string" ? look[k].toLowerCase() : "";
     if (!SIX_HEX.test(v)) return;
     word[k] = v;
   }
+  if (ui) word.ui = ui;
   const key = JSON.stringify(word);
   if (key === lookSaid) return;
   if (saidHereAt === null) {

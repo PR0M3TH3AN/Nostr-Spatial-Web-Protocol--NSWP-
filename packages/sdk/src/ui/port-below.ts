@@ -15,7 +15,7 @@
  *
  * Nothing of the visitor's own tabs is ever said down: only their settings, and their presses on the world's rows.
  */
-import { type MenuRoomWord, cleanMenuSettings, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
+import { type MenuRoomWord, cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_CARD_PICTURE, menuFileKind, menuFileName, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuVersionOf, readMenuWordUp, type MenuCard, type MenuRow, type MenuCovers, type MenuSaveType, type MenuSettings, type MenuWorld, type TravelSettings } from "@nswp/core";
 import { download } from "../save-file.js";
 import { changeSettings, currentSettings } from "../settings.js";
 import { ICONS, type IconName } from "./icons.js";
@@ -387,6 +387,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     const land = () => {
       drawnColours = goal;
       controls.setTheme(to ?? {});
+      if (!to) showSkin(undefined);
     };
     if (!controls.theme.motion) return land();
     let step = 0;
@@ -402,6 +403,16 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       fading = setTimeout(next, LOOK_FADE_MS / LOOK_STEPS);
     };
     next();
+  };
+  /** The world's skin on the client's own pieces, its four colours left to `showColours`. */
+  let skinAre = "";
+  const showSkin = (ui: unknown) => {
+    const cleaned = ui === undefined ? null : cleanUi(ui);
+    if (cleaned) for (const k of UI_SKIN.colours) delete cleaned.skin[k];
+    const key = cleaned ? JSON.stringify(cleaned) : "";
+    if (key === skinAre) return;
+    skinAre = key;
+    controls.setSkin(cleaned ?? undefined, { drawnNow: true });
   };
   /** The page in the frame changed: its colours stay until the next says its own, or says none in time. */
   const coloursMayGo = () => {
@@ -686,7 +697,12 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       // The world's colours, from the page that said `here` last and speaks the menu: the client's bar is drawn in them.
       if (opts.worldColours === false || !speaks || e.origin !== origin) return;
       const colours = coloursFromLook(data);
-      if (colours) showColours(colours);
+      if (colours) {
+        showColours(colours);
+        // Its skin, where it has one (protocol/11-the-visitors-console.md, "A world's skin"): the client's bar, menu
+        // and panels drawn in it, with `hud` as the world draws it now. Its four colours are drawn above, fading.
+        showSkin((data as { ui?: unknown }).ui);
+      }
       return;
     }
     if (data.nswp === "here") {
@@ -1003,6 +1019,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (fading) clearTimeout(fading);
       if (coloursBack) clearTimeout(coloursBack);
       if (coloursAre) controls.setTheme({});
+      if (skinAre) controls.setSkin(undefined);
       forget();
       frame.removeEventListener("load", onLoad);
       hear.removeEventListener("message", onMessage);

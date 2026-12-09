@@ -121,6 +121,20 @@ describe("who has the menu", () => {
   });
 });
 
+describe("a button of the world's own for the console (controls.openMenu)", () => {
+  it("asks the client to open its menu where the client has it, as the menu's key would; nothing is told where not", async () => {
+    const own = make({ framed: false });
+    await own.above.ready;
+    own.controls.openMenu();
+    expect(own.sent).toEqual([]);
+    const w = make();
+    w.say(HAS);
+    await w.above.ready;
+    w.controls.openMenu();
+    expect(w.sent.filter((s) => s.key)).toEqual([{ key: "menu", nswp: "menu" }]);
+  });
+});
+
 describe("what a world says of itself", () => {
   it("is only the tabs that are its to fill: nothing of the visitor's own, and not the way home", () => {
     const w = make();
