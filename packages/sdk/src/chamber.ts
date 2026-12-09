@@ -35,6 +35,12 @@ import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 const R = 1.8; // from the middle to the wall
+/**
+ * While a card or Stop is up (docs/backlog/crossing-keeps-them-in.md; the owner's Quest, 2026-12-09): the head is
+ * kept this far inside the wall whatever moves the visitor, and the card swings round to where they look once they
+ * have turned further than `followPast` from it, easing at `ease` per second.
+ */
+export const CROSSING_HOLD = { inside: R - 0.35, followPast: (25 * Math.PI) / 180, ease: 4, away: 1.05 } as const;
 const H = 2.8;
 const BAYS = 10; // the wall, in flat panels; the first is the doorway
 const DOOR_W = 1.04;
@@ -501,10 +507,118 @@ export function createCrossing(o: CrossingOptions): Crossing {
     const turn = chamber ? chamber.group.rotation.y : Math.atan2(-facing.x, -facing.z);
     const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
     const middle = chamber ? chamber.group.position : at;
-    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.position.set(middle.x + ahead.x * CROSSING_HOLD.away, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * CROSSING_HOLD.away);
     cardMesh.rotation.set(0, turn, 0);
+    cardTurn = turn;
+    following = false;
     cardMesh.visible = true;
     drawn = "";
+  };
+  let cardTurn = 0;
+  let following = false;
+  const onFloor = new THREE.Vector3();
+  /** Where what carries their eyes was last frame, in the world: what moved it since is a control's, not their body's. */
+  const rigWas = new THREE.Vector3();
+  let rigKnown = false;
+  let outside = false;
+  /**
+   * Movement made with a control (a stick, a walk to a pointed spot, a teleport, a page's movement that doesn't ask
+   * `allows`) never takes the head out of the room while it stands round them with a card or Stop up: what carries
+   * their eyes (the camera's parent) is moved back by as much as that move took the head past the line, and no more.
+   * Their own body is never moved against: a step or a lean in a headset leaves the rig where it is, and the card
+   * follows them, saying to step back in (the orchestrator's comfort point, 2026-12-09). Turning is theirs.
+   */
+  const keepInside = () => {
+    const rig = o.camera.parent;
+    if (!rig || rig === o.scene) return;
+    const rigNow = rig.getWorldPosition(onFloor.clone());
+    const moved = rigKnown ? rigNow.clone().sub(rigWas) : new THREE.Vector3();
+    rigWas.copy(rigNow);
+    rigKnown = true;
+    outside = false;
+    if (!chamber || !model.up) return;
+    o.camera.getWorldPosition(at);
+    const middle = chamber.group.position;
+    const dx = at.x - middle.x;
+    const dz = at.z - middle.z;
+    const far = Math.hypot(dx, dz);
+    if (far <= CROSSING_HOLD.inside) return;
+    // Where the head would be had the rig not moved this frame: its body's own place.
+    const own = Math.hypot(dx - moved.x, dz - moved.z);
+    const most = Math.max(CROSSING_HOLD.inside, own);
+    if (far > most + 1e-6 && (moved.x || moved.z)) {
+      const back = (far - most) / far;
+      onFloor.set(at.x - dx * back, at.y, at.z - dz * back);
+      // The same step in the rig's own parent's frame (a world's scene, or anything under it).
+      const parent = rig.parent;
+      if (parent) {
+        parent.updateWorldMatrix(true, false);
+        const from = parent.worldToLocal(at.clone());
+        const to = parent.worldToLocal(onFloor.clone());
+        rig.position.add(to.sub(from));
+      } else rig.position.add(onFloor.clone().sub(at));
+      rig.updateMatrixWorld(true);
+      rig.getWorldPosition(rigWas);
+    }
+    outside = Math.min(far, most) > CROSSING_HOLD.inside + 0.05;
+  };
+  // "Step back into the chamber", over the card, while their body is past the line.
+  let backLine: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  const showBackLine = () => {
+    if (!outside || !cardMesh?.visible) {
+      if (backLine) backLine.visible = false;
+      return;
+    }
+    if (!backLine) {
+      const c = document.createElement("canvas");
+      c.width = 640;
+      c.height = 80;
+      const g = c.getContext("2d")!;
+      const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+      g.fillStyle = look.glass;
+      g.beginPath();
+      g.roundRect?.(0, 0, 640, 80, 22);
+      g.fill();
+      g.fillStyle = look.warn;
+      g.font = "bold 40px system-ui, sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("Step back into the chamber", 320, 42, 600);
+      const map = new THREE.CanvasTexture(c as HTMLCanvasElement);
+      map.colorSpace = THREE.SRGBColorSpace;
+      backLine = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.07), new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      backLine.name = "nswp-crossing-step-back";
+      backLine.renderOrder = CHAMBER_ORDER + 3;
+      o.scene.add(backLine);
+    }
+    const lift = (cardMesh.scale.y / 2) + 0.07;
+    backLine.position.set(cardMesh.position.x, cardMesh.position.y + lift, cardMesh.position.z);
+    backLine.rotation.copy(cardMesh.rotation);
+    backLine.visible = true;
+  };
+  /** The card in front of them as they turn, gently: never left on a wall behind them. Still while a ray is on it. */
+  const followHead = (dt: number) => {
+    if (!cardMesh?.visible || !model.up) return;
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing);
+    if (Math.hypot(facing.x, facing.z) < 1e-3) return; // looking straight up or down: no way round to follow
+    const want = Math.atan2(-facing.x, -facing.z);
+    let off = want - cardTurn;
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    if (aimed || drags.size) following = false;
+    else if (Math.abs(off) > CROSSING_HOLD.followPast) following = true;
+    if (following) {
+      const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+      cardTurn += off * k;
+      if (Math.abs(off) < 0.02) following = false;
+    }
+    const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), cardTurn);
+    const k = dt > 0 ? 1 - Math.exp(-CROSSING_HOLD.ease * dt) : 1;
+    const x = at.x + ahead.x * CROSSING_HOLD.away;
+    const z = at.z + ahead.z * CROSSING_HOLD.away;
+    cardMesh.position.x += (x - cardMesh.position.x) * (aimed || drags.size ? 0 : k);
+    cardMesh.position.z += (z - cardMesh.position.z) * (aimed || drags.size ? 0 : k);
+    cardMesh.rotation.set(0, cardTurn, 0);
   };
   /** Draw the card again where anything on it changed. */
   const paintCard = () => {
@@ -585,8 +699,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
       });
     },
     allows(x, z) {
-      if (!chamber || (state !== "arriving" && state !== "shut" && state !== "leaving")) return true;
-      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
+      // Up round them, or a card or Stop up in it: only inside.
+      if (!chamber || (state === "none" || (state === "opening" && !model.up))) return true;
+      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
     },
     update(tOrPart: number | Partial<CrossingCard>, dtIn?: number) {
       if (typeof tOrPart !== "number") {
@@ -598,6 +713,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
       model.tick(now());
       stickScroll(dt);
       paintCard();
+      keepInside();
+      followHead(dt);
+      showBackLine();
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -750,6 +868,11 @@ export function createCrossing(o: CrossingOptions): Crossing {
       cardMesh?.geometry.dispose();
       cardMesh?.removeFromParent();
       cardMesh = null;
+      backLine?.material.map?.dispose();
+      backLine?.material.dispose();
+      backLine?.geometry.dispose();
+      backLine?.removeFromParent();
+      backLine = null;
     },
   };
 }

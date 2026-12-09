@@ -75,15 +75,37 @@
   by `perform` and drops out of the jukebox unseen. `nswp music check` now holds every served work to the first one's
   cast by the kit's one rule (`castMisfits`, `@nswp/core`, which `perform` calls too), naming the part; a world built
   with every work's cast says `"musicCast": "every"` in world.json. Before the Messiah numbers come in: serve the
-  largest cast first, or the check refuses them. In review (the kit's PR after NSWP 1403).
+  largest cast first, or the check refuses them. Merged (NSWP 1406).
+- **No work's whole cast is the largest (the worlds session, 2026-12-09, bringing in the Messiah).** The carols are
+  SATB ×3 with an organ; Messiah No. 4 is SATB ×3 with two violins, viola, bassi, bassi divisi and two oboes, No. 7 the
+  same without the divisi; the Doxology SATB ×3 alone. The hall sings the choir alone (its instruments left out of what
+  it performs), so every work fits it; world.json says so, `"musicCast": "singers"` (the CLI's, in its own PR before this one),
+  and the check holds only the singing parts to the first work's. The band's PR builds the hall with every work's
+  cast and says `"every"`.
+- **The first chord on a 4G phone: the bar the organ and the band must not make worse (the orchestrator,
+  2026-12-09).** From the tap, as a phone on 4G gets the parts (9 Mbit/s, 150 ms, one shared link:
+  `trials/cathedral-choir-slow-link.mjs` with `FIRST=<work>`), on NSWP 1414's build: Of the Father's Love Begotten
+  2.3 s (every part whole 30.4 s); Messiah No. 4 3.1 s (12.1 s); No. 7 5.4 s (11.5 s). (`cathedral-choir-served`'s
+  8.4 s for No. 4 hands each file over whole, so a part in pieces can't play early there: not this bar.) Run it for
+  the work an organ or band PR changes, and the longest carol, before and after.
+- **Why the Messiah's first parts are asked for later (the worlds session, 2026-12-09, timed in the page).** Asked
+  after the tap at 0.07 s for the carol, but 1.22 s for No. 4 and 1.36 s for No. 7. Not the parsing (no parse over
+  8 ms). One after another: the work's own performance.json still arriving at the tap (No. 4's is 427 KB, done
+  0.64 s after it; the carol's 31 KB came before ready), then parts.json asked for only once it has come (another
+  0.41 s), then the parts. The band's notes are a small part of it (No. 4: 396 KB without them). The live host
+  sends the hall's JSON compressed (brotli, HTTP/2: No. 4's is about 42 KB gzipped), and the slow-link trial's
+  server sends it raw, so the trial makes the first step longer than it is live. What is left is the order: the
+  kit's `makeSingerParts` asks for parts.json when it is called, after the performance, where it could be asked for
+  beside it (a kit change, for the performance session). And the slow-link trial should compress what the live host
+  compresses (the worlds session's).
 - **State (2026-12-09):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
   (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). The kit fixes the
   rest waited on are merged (1307, 1308, 1312, 1323, 1327). Merged after kit 0.142.0: the Rose in the jukebox (NSWP
-  1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`). In
-  review: the hall within the kit's 50 draws (NSWP 1403); the music check's cast refusal. Next, one PR at a time from
-  main: Messiah Nos. 4 and 7, the organ, the band.
+  1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`).
+  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). In review:
+  Messiah Nos. 4 and 7, the choir alone. Next, one PR at a time from main: the organ, the band.
   Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.

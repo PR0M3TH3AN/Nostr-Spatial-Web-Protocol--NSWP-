@@ -754,6 +754,16 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   - Before Stop alone, `crossing.leave({ title, address })` shuts the room
     for the door, and its sign says where: a long address is wrapped whole
     onto further lines, never cut or squeezed.
+  - While a card or Stop is up, the room keeps them inside: `allows` says
+    so, and where a control moved the camera's parent (the rig) and took
+    the head past 0.35 m inside its wall (`CROSSING_HOLD`), the chamber
+    moves the rig back by that much. Pass `allows` to your stick, walking
+    and teleport anyway, so they stop at the wall instead of being pushed
+    back. Their own body is never moved against: a step or lean in a
+    headset leaves the rig alone, and "Step back into the chamber" shows
+    over the card. Turning is never touched. The card follows them: past
+    25° it swings round, gently, to in front of them, and it stays still
+    while a ray rests on it.
 
 ## Who the visitor is, and signing in
 
@@ -1642,6 +1652,18 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   view's height), and where that isn't enough it is drawn smaller, down to
   `HELD_SMALLEST` (0.6), its highest part kept where the most it may move
   put it. It is never carried across, or further towards the middle.
+- **What is held never goes into a wall.** At a desk and on a phone the kit
+  draws it over the world (`held-over.ts`, `drawnOver`): its depth is squeezed
+  into the nearest hundredth of the depth range (`HELD_OVER.share`), so a
+  wall, a door or a person nearer than its muzzle cuts nothing out of it,
+  while its own parts still hide each other. It is drawn in the same pass,
+  lit by the world's lights and casting its shadow as before, on copies of
+  its materials made for it alone (every other copy of the item, on a shelf
+  or in another hand, is drawn true to depth). In a headset it is true to
+  depth again: held in a real hand, it meets a wall as the hand does. A Bag
+  item and a world's own thing (`presence.holdOwn`, a template's `ctx.hold`)
+  alike, and nothing for a world to write. A world drawing a held thing of
+  its own outside `holdOwn` can call `drawnOver(thing, true)` itself.
 - **What covers the view is the kit's to know** (`viewCovers`): its own
   bar, an item's thumb buttons, the touch pad, and a client's menu over the
   world, each saying itself as it is made and read afresh each frame. A page
