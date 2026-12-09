@@ -1264,20 +1264,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   reticle.visible = false;
   scene.add(reticle);
   /**
-   * Every mesh a visitor could be pointing at instead of the floor: shown, not see-through, not the reticle. The sky,
-   * the ground and glows (the place's environment, not walked into) are not.
+   * Every mesh a visitor could be pointing at instead of the floor: shown (and in nothing hidden), not see-through, not
+   * the reticle. The sky, the ground and glows (the place's environment, not walked into) are not.
    */
   const pointables: THREE.Object3D[] = [];
   const gatherPointables = (o: THREE.Object3D) => {
-    if (o === environment.group) return;
-    if ((o as THREE.Mesh).isMesh && o !== reticle && o.visible && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) pointables.push(o);
+    if (o === environment.group || !o.visible) return;
+    if ((o as THREE.Mesh).isMesh && o !== reticle && !((o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).transparent)) pointables.push(o);
     for (const c of o.children) gatherPointables(c);
   };
   /**
    * Whether the ray reaches the floor it was last pointed at: pointing at a thing is not pointing at the floor behind it.
    * Only those meshes are looked at, and only as far as the floor: a hit beyond it, or on anything else,
-   * never stood in the way. Looking at everything in the place, every triangle of every mesh hidden, see-through or
-   * past the floor, then setting most aside, was 38% of a desk's time with a mouse over the Cathedral (2026-12-09).
+   * never stood in the way. Something in a hidden group isn't seen, so it never stands in the way either: a Docent's
+   * levels of detail not drawn, a choir put away. Looking at everything in the place, those included, then setting
+   * most aside, was 38% of a desk's time with a mouse over the Cathedral (2026-12-09): three quarters of the triangles
+   * looked at were skinned meshes in hidden levels of detail, each corner moved by its bones before it was tried.
    */
   const floorIsClear = () => {
     const toFloor = raycaster.ray.origin.distanceTo(floorHit);
