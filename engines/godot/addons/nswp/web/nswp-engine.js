@@ -67456,14 +67456,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
     return { width: Math.max(width, 2 * B.pad[1]), height, keys, theirs };
   }
+  var TAB_CLEAR_OF_ARROW = 12;
   function boxAt(L2, id2, rowsScroll) {
     const tab = L2.tabs.find((t) => t.id === id2);
     if (tab) {
       const x = tab.x - L2.tabsScroll;
       const M = SHEET_LOOK.tabs.more;
-      const from = L2.more.left ? 1 + M.width : 1;
-      const to = L2.width - (L2.more.right ? 1 + M.width : 1);
-      if (x + tab.w / 2 < from || x + tab.w / 2 > to) return null;
+      const from = L2.more.left ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1;
+      const to = L2.width - (L2.more.right ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1);
+      const mid = x + tab.w / 2;
+      if (mid < from || mid > to) return null;
       return { ...tab, x };
     }
     if (id2 === "tabs-left" || id2 === "tabs-right") {
