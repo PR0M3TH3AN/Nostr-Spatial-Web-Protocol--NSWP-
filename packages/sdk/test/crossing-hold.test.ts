@@ -68,6 +68,48 @@ describe("the crossing holds them while its card is up", () => {
     expect(r.crossing.allows(middle.x, middle.z - 3)).toBe(false);
   });
 
+  it("never moves their body back: a step or lean in a headset leaves the rig where it is, the card follows, and says to step back in", () => {
+    const r = room();
+    void r.crossing.ask(CARD);
+    r.frames(30);
+    const rigAt = r.rig.position.clone();
+    const middle = r.head();
+    // The head itself walks 2 m forward in the room (the headset's own pose), over a second.
+    r.frames(60, () => (r.camera.position.z -= 2 / 60));
+    // The card eases after them, and settles in front once they stand.
+    r.frames(60);
+    expect(r.rig.position.distanceTo(rigAt)).toBeLessThan(1e-9);
+    expect(Math.hypot(r.head().x - middle.x, r.head().z - middle.z)).toBeCloseTo(2, 5);
+    const at = r.card().position;
+    expect(angle(yawTo(r.head(), at), 0)).toBeLessThan(0.05);
+    expect(Math.hypot(at.x - r.head().x, at.z - r.head().z)).toBeCloseTo(chamber.CROSSING_HOLD.away, 1);
+    expect(r.scene.getObjectByName("nswp-crossing-step-back")?.visible).toBe(true);
+    // Outside by their own feet, the stick still can't take them further: only back in.
+    const out = Math.hypot(r.head().x - middle.x, r.head().z - middle.z);
+    r.frames(60, () => (r.rig.position.z -= 1.4 / 60));
+    expect(Math.hypot(r.head().x - middle.x, r.head().z - middle.z)).toBeLessThanOrEqual(out + 1e-6);
+    // Stepped back in: the line goes.
+    r.camera.position.set(0, 1.6, 0);
+    r.frames(5);
+    expect(r.scene.getObjectByName("nswp-crossing-step-back")?.visible).toBe(false);
+  });
+
+  it("a snap turn about the head moves nothing back", () => {
+    const r = room();
+    void r.crossing.ask(CARD);
+    r.camera.position.set(0.3, 1.6, -0.2);
+    r.frames(10);
+    const head = r.head();
+    // Turned 45° about the head, as the kit's snap turn does: the rig's place changes, the head's doesn't.
+    r.rig.updateMatrixWorld(true);
+    const pivot = r.head();
+    r.rig.rotateY(Math.PI / 4);
+    r.rig.updateMatrixWorld(true);
+    r.rig.position.add(pivot.clone().sub(r.head()));
+    r.frames(10);
+    expect(r.head().distanceTo(head)).toBeLessThan(1e-6);
+  });
+
   it("keeps the card in front of them as they turn, and in reach", () => {
     const r = room();
     void r.crossing.ask(CARD);

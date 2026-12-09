@@ -6,6 +6,8 @@
 //   - a mover that never asks `allows` (the rig shifted from outside the kit for 3 s): still inside, the card in view;
 //   - the head turned right round: the card comes round in front of them, in reach;
 //   - the right stick snap-turns them, and the card follows;
+//   - the headset itself carries the head 1 m (a step in the room): the rig is never moved against their body, the card
+//     follows, and past the line it says to step back in;
 //   - the card put away (as Back does): the stick walks them out.
 // Pictures in SHOTS/crossing-keeps-them-in/ (never committed).
 //
@@ -172,7 +174,54 @@ try {
   check("snap-turned: the card in view", inView(snapped).ok, inView(snapped));
   check("still inside after all of it", from(snapped.head, middle) <= INSIDE + 0.05, from(snapped.head, middle));
 
-  // 5. The card put away, as Back does: the room opens and the stick walks them out.
+  // 5. Their own body: the made-up headset itself carries the head 1 m (a step in the room). The rig is never moved
+  // against their body; the card follows them, and says to step back in once they are past the line.
+  const rigAt = () =>
+    ev(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => {
+        if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+      });
+      return cam.parent.position.toArray().map((n) => Math.round(n * 1000) / 1000);
+    });
+  const rigBefore = await rigAt();
+  const headBefore = (await seen()).head;
+  await ev(async () => {
+    const p = window.__xr.position;
+    const [x0, z0] = [p.x, p.z];
+    for (let i = 1; i <= 20; i++) {
+      p.set(x0, p.y, z0 - i * 0.05);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  await page.waitForTimeout(1500);
+  const stepped = await seen();
+  const rigAfter = await rigAt();
+  check("the headset itself moves the head 1 m: the head went", from(stepped.head, headBefore) >= 0.9, { from: from(stepped.head, headBefore) });
+  check("the headset itself moves the head 1 m: the rig stays where it was", rigAfter.every((n, i) => Math.abs(n - rigBefore[i]) < 0.002), { before: rigBefore, after: rigAfter });
+  check("the headset itself moves the head 1 m: the card in view", inView(stepped).ok, inView(stepped));
+  const stepBack = await ev(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    return top.getObjectByName("nswp-crossing-step-back")?.visible === true;
+  });
+  results["stepped out by their own feet: past the line, and the step-back line shown"] = { past: from(stepped.head, middle) > INSIDE + 0.05, shown: stepBack };
+  if (from(stepped.head, middle) > INSIDE + 0.05) check("past the line by their own feet: \"Step back into the chamber\" shows", stepBack, stepBack);
+  await shot("5-stepped-out-by-their-own-feet");
+  // And back where they stood.
+  await ev(async () => {
+    const p = window.__xr.position;
+    const [x0, z0] = [p.x, p.z];
+    for (let i = 1; i <= 20; i++) {
+      p.set(x0, p.y, z0 + i * 0.05);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  await page.waitForTimeout(600);
+
+  // 6. The card put away, as Back does: the room opens and the stick walks them out.
   await ev(() => window.__nswpTest.crossingCard.dismiss());
   await page.waitForTimeout(600);
   await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, -0.95));
