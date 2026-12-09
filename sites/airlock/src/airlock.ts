@@ -5,8 +5,13 @@
  * with BitLogin in Phase 2.
  */
 import {
+  ASK_AT_EACH_DOOR,
+  atTheDoor,
   buildArrivalUrl,
   checkDestination,
+  cleanSettings,
+  doorsSetting,
+  DOORS_NOTE,
   DEFAULT_RELAYS,
   fetchManifest,
   fromLocal,
@@ -53,7 +58,7 @@ function writeJson(key: string, value: unknown): void {
 }
 
 const PINS = "nswp:publisher-pins"; // origin -> verified publisher pubkey (spec §7.3)
-const APPROVED = "nswp:approved"; // "origin|pubkey|d" -> true (spec §6.5 fast path)
+const DOORS = "nswp:doors"; // { doors, doorsNoted }: "Ask at each door", and that its note was shown (protocol/02-doors.md)
 
 function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
@@ -180,9 +185,20 @@ async function render(): Promise<void> {
 
   const verified = !!a.verification?.verified;
   const entry = entryFromFragment();
-  const approvalKey = a.world?.pubkey ? `${a.origin}|${a.world.pubkey}|${a.world.d}` : null;
-  const approved = readJson<Record<string, boolean>>(APPROVED, {});
-  const fastPath = verified && !!approvalKey && approved[approvalKey] === true && !a.publisherChanged && a.warnings.length === 0;
+  const w = a.world;
+  // What kind of place this is, and whether this device can run it (spec §6.7).
+  const vr = navigator.xr ? await navigator.xr.isSessionSupported("immersive-vr").catch(() => false) : false;
+  const immersiveOnly = !!w && w.modes.length > 0 && w.modes.every((m) => m === "immersive-vr" || m === "immersive-ar");
+  // Doors straight through (protocol/02-doors.md): a door that checks out goes straight through, after the first one,
+  // which shows this card once with a note. "Ask at each door" shows it at every door. A door with anything off
+  // always stops here. What this Airlock keeps, with what the link said over it: "ask" from anyone, "through" never
+  // over the visitor's own "ask".
+  const doors = doorsSetting(cleanSettings(readJson<unknown>(DOORS, {})), req.settings);
+  const clean = verified && a.warnings.length === 0 && !a.publisherChanged && !(immersiveOnly && !vr);
+  const atDoor = atTheDoor(doors, clean);
+  // The note is shown once: here, now.
+  if (atDoor === "note") doors.doorsNoted = true;
+  writeJson(DOORS, doors);
 
   const host = el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain));
   const status = verified
@@ -191,14 +207,10 @@ async function render(): Promise<void> {
       ? chip("Listed, not verified", "warn")
       : chip("Unlisted destination", "warn");
   const chips = el("div", { class: "chips" }, status);
-  const w = a.world;
-  // What kind of place this is, and whether this device can run it (spec §6.7).
-  const vr = navigator.xr ? await navigator.xr.isSessionSupported("immersive-vr").catch(() => false) : false;
   if (w) {
     const kinds = [w.modes.includes("immersive-vr") && "VR", w.modes.includes("immersive-ar") && "AR", w.modes.includes("inline-3d") && "3D in your browser"].filter(Boolean);
     const kind = kinds.length > 0 ? kinds.join(", ") : w.modes.includes("2d") ? "An ordinary web page" : "";
     if (kind) chips.append(chip(kind));
-    const immersiveOnly = w.modes.length > 0 && w.modes.every((m) => m === "immersive-vr" || m === "immersive-ar");
     if (immersiveOnly && !vr) chips.append(chip("Needs a VR headset", "warn"));
   }
   if (w?.comfort.intensity) chips.append(chip(`Intensity: ${w.comfort.intensity}`, w.comfort.intensity === "high" ? "warn" : "plain"));
@@ -232,45 +244,22 @@ async function render(): Promise<void> {
   );
   card.append(identity);
 
-  const remember = el(
-    "div",
-    { class: "remember" },
-    el("input", {
-      type: "checkbox",
-      id: "remember",
-      ...(verified ? {} : { disabled: "" }),
-      ...(approvalKey && approved[approvalKey] ? { checked: "" } : {}),
-    }),
-    el("label", { for: "remember" }, " Skip this screen next time for this world"),
-  );
-  if (!verified) remember.append(el("span", { class: "muted" }, " (only for verified worlds)"));
-  card.append(remember);
+  if (atDoor === "note") card.append(el("p", { class: "note" }, DOORS_NOTE));
+  const ask = el("input", { type: "checkbox", id: "ask", ...(doors.doors === "ask" ? { checked: "" } : {}) }) as HTMLInputElement;
+  // The visitor's own press, and only that, turns it off.
+  ask.addEventListener("change", () => writeJson(DOORS, { ...doors, doors: ask.checked ? "ask" : "through" }));
+  card.append(el("div", { class: "remember" }, ask, el("label", { for: "ask" }, ` ${ASK_AT_EACH_DOOR}`)));
 
   // Test aid for people without a headset; only the reference worlds understand ?xr=emulate.
   const isReferenceWorld = REFERENCE_ORIGINS.has(a.origin);
-  if (isReferenceWorld) {
-    card.append(
-      el(
-        "div",
-        { class: "remember muted" },
-        el("input", { type: "checkbox", id: "emulate" }),
-        el("label", { for: "emulate" }, " Testing: emulate a headset at the destination"),
-      ),
-    );
-  }
+  const emulate = el("input", { type: "checkbox", id: "emulate" }) as HTMLInputElement;
+  if (isReferenceWorld) card.append(el("div", { class: "remember muted" }, emulate, el("label", { for: "emulate" }, " Testing: emulate a headset at the destination")));
 
   const go = el("button", { class: "primary", id: "continue" }, `Continue to ${a.domain}`) as HTMLButtonElement;
   const leave = async () => {
-    if (verified && approvalKey) {
-      // Ticked remembers this world; unticking an earlier approval forgets it.
-      const next = { ...readJson<Record<string, boolean>>(APPROVED, {}) };
-      if (($("remember") as HTMLInputElement).checked) next[approvalKey] = true;
-      else delete next[approvalKey];
-      writeJson(APPROVED, next);
-    }
     if (verified && w?.pubkey) writeJson(PINS, { ...readJson<Record<string, string>>(PINS, {}), [a.origin]: w.pubkey });
     let target = a.url;
-    if (isReferenceWorld && ($("emulate") as HTMLInputElement).checked) {
+    if (isReferenceWorld && emulate.checked) {
       const u = new URL(target);
       u.searchParams.set("xr", "emulate");
       target = u.href;
@@ -278,33 +267,28 @@ async function render(): Promise<void> {
     // A visitor who left a headset session is offered the way back into one first, at the other end.
     const immersive = parseAirlockFragment(location.hash)?.immersive;
     // On a development server the visitor goes to the local copy, and this Airlock gives its real address as the way back (core, local.ts).
-    const arrival = buildArrivalUrl(target, { ...(entry ? { entry } : {}), airlock: await fromLocal(SELF), ...(immersive ? { immersive: true as const } : {}) });
+    // Their settings go on with them, the door settings as they are now: what the link said, with this Airlock's word
+    // on doors over it.
+    const settings = cleanSettings({ ...req.settings, ...cleanSettings(readJson<unknown>(DOORS, {})) });
+    const arrival = buildArrivalUrl(target, { ...(entry ? { entry } : {}), airlock: await fromLocal(SELF), ...(immersive ? { immersive: true as const } : {}), ...(Object.keys(settings).length ? { settings } : {}) });
     location.assign(await toLocal(arrival));
   };
   go.addEventListener("click", () => void leave());
   card.append(el("div", { class: "actions" }, backButton(), go));
+
+  // A door that checks out, for a visitor who has seen the note and doesn't ask at each door: straight through. Where
+  // they are going is still said while the page goes.
+  if (atDoor === "through") {
+    main.append(el("section", { class: "card going" }, el("p", { class: "eyebrow" }, "Going to"), host));
+    void leave();
+    return;
+  }
 
   const timing = el("p", { class: "muted small" }, `Checked in ${Math.round(performance.now() - started)} ms`);
   if (Object.keys(a.relayStatus).length) timing.append(` · relays: ${Object.entries(a.relayStatus).map(([r, s]) => `${r.replace("wss://", "")} ${s}`).join(", ")}`);
   card.append(timing);
   main.append(card);
 
-  if (fastPath) {
-    let n = 3;
-    const bar = el("div", { class: "fast" }, el("span", { id: "countdown" }, `Continuing in ${n}…`), el("button", { id: "cancel-fast" }, "Cancel"));
-    card.prepend(bar);
-    const timer = setInterval(() => {
-      n -= 1;
-      if (n <= 0) {
-        clearInterval(timer);
-        leave();
-      } else $("countdown").textContent = `Continuing in ${n}…`;
-    }, 1000);
-    $("cancel-fast").addEventListener("click", () => {
-      clearInterval(timer);
-      bar.remove();
-    });
-  }
   go.focus();
 }
 

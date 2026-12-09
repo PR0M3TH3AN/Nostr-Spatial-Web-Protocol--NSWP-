@@ -589,7 +589,7 @@ The Airlock:
 - Destinations must be `https:`. The Airlock rejects every other scheme (`javascript:`, `data:`, `file:` and the rest) before doing anything with the value.
 - The destination arrives in the **fragment** (`/go#to=<naddr-or-url>`), never in a query string, so no server logs where anyone went.
 - The Airlock is a **static page** with no analytics and no server-side component, and anyone can host one.
-- The Airlock never forwards automatically to a destination the user hasn't approved before (see the fast path, §6.5). Otherwise it would be an open redirect carrying the client's good name.
+- The Airlock never forwards automatically to a destination that doesn't check out: verified, by the same publisher as before, with nothing warned about ([NSWP-02](protocol/02-doors.md), "Doors straight through"). Otherwise it would be an open redirect carrying the client's good name.
 
 **What each party learns**
 
@@ -674,7 +674,7 @@ A preview (§5.8), who is there now (open rooms only, §9.10), why the world is 
 
 **One shape for a way out.** The reference SDK and BitPortal draw every portal as the same arched doorway standing on the floor, with its sign above. A visitor who has learned what a way out looks like in one place recognises it in the next. A world may draw its portals differently; the sign's contents are what matter.
 
-**Whose word it is.** A lobby and the Airlock are the client's own pages, so what they show is the client's judgment. A portal inside a world is drawn by that world. It should show the same things, and the SDK's portals do, but it is the world's word. The Airlock repeats them before the visitor leaves, which is why it is never skipped for a destination the visitor hasn't approved (§6.5).
+**Whose word it is.** A lobby and the Airlock are the client's own pages, so what they show is the client's judgment. A portal inside a world is drawn by that world. It should show the same things, and the SDK's portals do, but it is the world's word. The Airlock checks them before the visitor leaves, which is why it goes straight through only a door that checks out, and shows the whole card for any other ([NSWP-02](protocol/02-doors.md), "Doors straight through").
 
 **Ordinary web pages.** A web app can't put a page on a screen inside VR (§3). For a `2d` destination a client shows the `flat` preview on the door, and choosing it leaves immersion and opens the page in the device's own browser. On a headset that browser is already a floating window in the visitor's space.
 

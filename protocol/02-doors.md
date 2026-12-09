@@ -127,15 +127,37 @@ Then it waits for a **gesture**.
 Hard rules:
 
 - It is a static page with no analytics and no server side. Anyone can host one.
-- It never forwards on its own to a destination the visitor hasn't approved
-  before. Otherwise it is an open redirect carrying the client's good name.
+- It never forwards on its own to a destination that doesn't check out
+  ("Doors straight through", below). Otherwise it is an open redirect carrying
+  the client's good name.
 - It navigates with `no-referrer`, so the destination doesn't learn where the
   visitor came from.
 
-**The fast path.** An Airlock may skip its confirmation, showing the
-destination for a moment with a way to cancel, only when the destination is a
-verified world the visitor approved before, the key hasn't changed, there are
-no warnings, and nothing is being paid.
+**Doors straight through.** Every world is part of the same place, not a
+different site to be let into each time (the owner, 2026-12-09). So a door
+that **checks out** goes straight through, with no card: the site proves it is
+who it says (verified, by the same publisher as last time), nothing is fatal,
+nothing is warned about, nothing is waiting for an answer, nothing is being
+paid, and it suits the device. Anything else stops at the whole card, as for
+somewhere new, whatever the visitor's setting.
+
+- **The first door shows the card once,** with a note on what straight
+  through means and where to turn it off, said the same in every client (core
+  `DOORS_NOTE`). After it, `doorsNoted: true` goes with the visitor's settings
+  ([NSWP-11](11-the-visitors-console.md), "Settings that travel"), so no client
+  shows the note again.
+- **"Ask at each door"** is the one setting, the same in every client and
+  synced with the visitor's others: `doors: "ask"` shows the card at every
+  door; `doors: "through"`, or nothing said, goes straight through doors that
+  check out.
+- **`ask` is taken from anyone; `through` never over the visitor's own
+  `ask`.** A link or a world can make a visitor more careful, never less: only
+  their own press turns "Ask at each door" off. `doorsNoted` is taken from
+  anyone, and only as `true` (core `doorsSetting`).
+- **One rule in every Airlock** (core `atTheDoor`): the client's own word on
+  whether the door checks out, and the visitor's two settings, give `through`,
+  `note` (the card, once) or `card`.
+- An Airlock going straight through still says where while it goes.
 
 ## What every door shows
 
@@ -146,8 +168,8 @@ what kind of place it is; its intensity when stated; any content warning; any
 price; and whether this device can run it.
 
 A door inside a world is drawn by that world, so it is the world's word. The
-Airlock repeats it, which is why the Airlock is never skipped for a
-destination the visitor hasn't approved.
+Airlock checks it, which is why it goes straight through only a door that
+checks out, and shows the whole card for any other.
 
 ### What a door says its destination offers
 
@@ -180,7 +202,7 @@ can do is ask for nothing more.
 | Step | Whose page | Asks for |
 |---|---|---|
 | Leave | The world | One action: selecting a door, or walking through it |
-| Confirm | The visitor's Airlock | One, the first time. None for a place they know |
+| Confirm | The visitor's Airlock | One, the first time. None for a door that checks out |
 | Arrive | The destination | One, to go back into the headset. None on a flat screen, and none where the browser carries the session over |
 
 So a crossing in a headset is three actions at most, two to a familiar world,
@@ -198,17 +220,13 @@ and one where the browser allows it. Each party keeps its own count down:
   way the visitor chose last time, and none of it needs a second action.
 - Passes `immersive` on in the arrival context ([NSWP-03](03-arrival.md)) when
   it was told `xr=1`.
-- Goes straight through to a place the visitor knows. The question is for
-  somewhere new. Stopping someone at a door they have been through before
-  teaches them to press Continue without reading, which is the opposite of
-  what the question is for. "Knows" is narrow, and every part of it has to
-  hold: the site proves it is who it says, this time as before; the client's
-  host lists it; the visitor has been through the Airlock to it before, with
-  the same publisher; nothing has changed, nothing is warned about, nothing
-  is waiting for an answer, and it suits their device. If one fails, the
-  whole screen is shown and they are asked.
-- Still shows where they are going on the way through, with a way to stop,
-  and lets them say "always stop for this world" or "stop at every door".
+- Goes straight through a door that checks out ("Doors straight through",
+  above). The question is for a door with something off. Stopping someone at
+  every door teaches them to press Continue without reading, which is the
+  opposite of what the question is for. If any part of checking out fails,
+  the whole screen is shown and they are asked.
+- Still shows where they are going on the way through, and lets them say
+  "Ask at each door".
 - On the way through, joined goes along and a microphone only if they had
   already said it may, as on the way home ("Staying joined", below).
 
