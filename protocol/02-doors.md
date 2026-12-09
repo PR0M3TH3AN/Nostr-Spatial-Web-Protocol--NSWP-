@@ -666,7 +666,11 @@ Plain data. Nothing in it is run, and every word is shown as text.
   "A guest"; only where `named`),
   `signIn` (where the world's own way of signing in stands: `none`,
   `ready`, `asking` or `unanswered`),
-  `holding` (the address of what is in their hand), `items` (the
+  `holding` (the address of what is in their hand), `heldSide` (`left`
+  while what is held is in the left hand, drawn low on the left of the
+  view at a desk and on a phone, so the client's lines said over the
+  view stand on the right; anything else, or nothing held, is `right`),
+  `items` (the
   world's rule for items), `hum` (whether the place has a hum under
   its music) and `echo` (whether the place has an echo, its
   `acoustics.reverb`).

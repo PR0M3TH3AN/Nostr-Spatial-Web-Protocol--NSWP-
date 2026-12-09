@@ -252,6 +252,12 @@ export interface MenuState {
   signIn: MenuSignIn;
   /** The address of what is in their hand, or "". */
   holding: string;
+  /**
+   * The hand it is in, as the world draws it at a desk and on a phone: "left" only while something is held and it is
+   * the left (drawn low on the left of the view), else "right". A client's lines said over the view then stand on the
+   * right, so they never lie over it.
+   */
+  heldSide: "left" | "right";
   /** The world's rule for items. */
   items: ItemsRule;
   /** Whether the place has a hum under its music: the visitor's own switch for it is shown only where it does. */
@@ -465,6 +471,7 @@ function readState(raw: unknown): MenuState {
     guest: s.named === true && s.guest === true,
     signIn: (MENU_SIGN_IN as readonly unknown[]).includes(s.signIn) ? (s.signIn as MenuSignIn) : "none",
     holding: id(s.holding) ?? "",
+    heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
     echo: s.echo === true,

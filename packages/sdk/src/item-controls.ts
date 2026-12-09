@@ -91,6 +91,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   /** Whether the pad was up when the hint was last said: said again, in its other words, when that changes. */
   let padSaid = controls.pad;
   const refresh = () => {
+    // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
+    // so a message the visitor needs to read never lies over what they hold.
+    controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
@@ -212,6 +215,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       thumbs.dispose();
       controls.remove("item-thumbs");
       controls.remove("item-swap-hands");
+      controls.setHeldSide("right");
       o.dom?.removeEventListener("mousedown", onDown);
       o.dom?.removeEventListener("contextmenu", onMenu);
       if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);

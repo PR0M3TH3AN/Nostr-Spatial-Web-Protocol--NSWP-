@@ -1577,6 +1577,17 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   (`SAYS_LIFT_MOST`, in a world's own menu too), and only for boxes clipped to
   the world's frame: a framed world's word can't take the client's lines out
   of sight. Nothing for a page to do.
+- **The lines said over the view stand clear of a thing held in the left.**
+  At a desk and on a phone, something swapped into the left hand is drawn
+  low on the left of the view, where the lines stand. While it is there the
+  lines stand on the right instead, mirrored, still above Fire and Reload
+  where they don't fit beside them, and the chat's own lines stand above
+  them. The thing never moves for a line said. The item's controls tell the
+  menu (`controls.setHeldSide`, `UiView.heldSide`), and a framed world tells
+  its client the same (`state.heldSide` in its description,
+  protocol/02-doors.md), so a client's own lines move too. On an upright
+  phone what is held is near the middle in either hand, and a line still
+  crosses its top. Nothing for a page to do.
 - **Keys.** `controls.setKeys({ menu: "p" })` moves the menu key,
   `{ menu: null }` removes it, `{ hotbar: false }` frees 1 to 6.
   `controls.claimInput(true)` takes every key for the world until you give
