@@ -699,6 +699,13 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   so they are seen to open from inside.
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
+- **A door that didn't open** never leaves them waiting. A browser that takes
+  doors itself is asked just after the frame. If it answers no (its `navigate`
+  settles false), they are put a metre back out of the arch, told "That door
+  didn't open. Walk in or press it to try again.", and the door works again.
+  If it gives no answer, a door walked into lets go once they walk a metre out
+  of it, and a chosen door's shut chamber opens after 30 seconds in view
+  (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
 - **Where a browser carries the session over** (`sessiongranted`), the offer
   is answered for them, and they arrive facing the room. They face wherever
   they faced in the world before, and a world faces its arrival place along

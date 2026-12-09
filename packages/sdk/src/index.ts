@@ -442,6 +442,12 @@ export const arrival = {
 export interface GoOptions {
   /** End this immersive session before leaving (recommended in XR). */
   xrSession?: XRSession | null;
+  /**
+   * The door didn't open and the visitor is still here: a browser that takes doors itself answered no (its `navigate`
+   * settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
+   * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
+   */
+  stayed?: (why: "refused" | "unanswered") => void;
   /** Override the Airlock choice (tests, dedicated browsers). */
   airlock?: string;
   /**
@@ -482,6 +488,51 @@ const carried = (opts: GoOptions, immersive: boolean) => ({
   settings: currentSettings(),
 });
 
+/**
+ * Seconds a page waits on a browser that takes doors itself but gives no answer (its `navigate` returns no Promise)
+ * before it lets the visitor go on, counted only while the page and its headset session are "visible". Long, because
+ * such a browser may draw its own Airlock over a page it leaves "visible" (docs/backlog/door-didnt-open.md).
+ */
+export const GO_UNANSWERED_S = 30;
+
+/** Hear whether the door opened: the browser's own no, or, where it gives no answer, the page still here in view. */
+const listenForStaying = (answer: unknown, stayed: (why: "refused" | "unanswered") => void, session: XRSession | null) => {
+  let over = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    over = true;
+    if (timer !== undefined) clearInterval(timer);
+    removeEventListener("pagehide", stop);
+  };
+  const once = (why: "refused" | "unanswered") => {
+    if (over) return;
+    stop();
+    stayed(why);
+  };
+  addEventListener("pagehide", stop);
+  // A plain no (or a browser that failed as it was asked) is heard at once.
+  if (answer === false) {
+    once("refused");
+    return;
+  }
+  if (answer && typeof (answer as PromiseLike<unknown>).then === "function") {
+    // Its word is the answer: false (or a failure) is no, and it never settles if they are going.
+    (answer as PromiseLike<unknown>).then(
+      (opened) => opened === false && once("refused"),
+      () => once("refused"),
+    );
+    return;
+  }
+  let inSession = session;
+  inSession?.addEventListener("end", () => (inSession = null), { once: true });
+  let seen = 0;
+  const STEP = 250;
+  timer = setInterval(() => {
+    if (document.visibilityState === "visible" && (!inSession || inSession.visibilityState === "visible")) seen += STEP;
+    if (seen >= GO_UNANSWERED_S * 1000) once("unanswered");
+  }, STEP);
+};
+
 export const portal = {
   /** Which Airlock `go()` would use right now, or null for the built-in screen. */
   airlockFor(opts: GoOptions = {}): string | null {
@@ -501,8 +552,19 @@ export const portal = {
     // It is handed what the visitor carries besides (that they are in a headset, in a room, how they move, their
     // settings): what an Airlock's address would have said, for the browser to put in the arrival it makes for the
     // place they approve, and nowhere else.
-    if (typeof window.nswp?.navigate === "function") {
-      window.nswp.navigate(dest, carried(opts, immersive));
+    // It is asked just after this frame, never inside it: whatever it does then can't hold up a frame in a headset
+    // (a held frame is the Quest's loading ring).
+    const browser = window.nswp;
+    if (typeof browser?.navigate === "function") {
+      const handed = carried(opts, immersive);
+      await new Promise<void>((done) => setTimeout(done, 0));
+      let answer: unknown;
+      try {
+        answer = browser.navigate(dest, handed);
+      } catch {
+        answer = false;
+      }
+      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
       return;
     }
     if (opts.xrSession) {
@@ -663,11 +725,12 @@ declare global {
   interface Window {
     /**
      * A browser made for this may take a door itself (browser/spec.md, section 4). It is found by asking, never
-     * by which browser it is. `navigate` is handed the destination and what the visitor carries; `can` says whether
+     * by which browser it is. `navigate` is handed the destination and what the visitor carries, and may answer with
+     * a Promise that settles false when the door won't open (never settling if they go); `can` says whether
      * it offers something by name. There is no identity on it, and nothing that pays: a browser holds no key
      * (browser/spec.md, section 2a).
      */
-    nswp?: { navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void; can?: (name: string) => boolean };
+    nswp?: { navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void | Promise<boolean>; can?: (name: string) => boolean };
   }
 }
 

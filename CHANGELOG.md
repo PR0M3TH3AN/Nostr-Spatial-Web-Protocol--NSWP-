@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A door that didn't open lets the visitor go on** (SDK `portal.go`, new `door-stayed.ts`; `sites/shared/world.ts`): a browser that takes doors itself is asked just after the headset frame, never inside it; its no (`navigate` answering a Promise that settles false) puts them a metre back out of the arch with "That door didn't open. Walk in or press it to try again.", and the door works again (`GoOptions.stayed`); with no answer, a door walked into lets go once they are a metre out of it, and a chosen door's shut chamber after 30 s in view (`GO_UNANSWERED_S`). Before, the page waited for good and every door in the world stayed dead.
 ## 0.146.0
 
 - **The kit's plugin, cut for kit 0.146.0** (`plugins/bitportal-kit/`, version 0.146.0): changed since kit 0.145.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

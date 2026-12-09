@@ -13,12 +13,13 @@ describe("the bridge a browser may offer (window.nswp)", () => {
   const index = src("index.ts");
 
   it("is found by asking, and handed the door and what the visitor carries", () => {
-    expect(index).toContain('typeof window.nswp?.navigate === "function"');
-    expect(index).toContain("window.nswp.navigate(dest, carried(opts, immersive));");
+    expect(index).toContain('typeof browser?.navigate === "function"');
+    expect(index).toContain("const handed = carried(opts, immersive);");
+    expect(index).toContain("answer = browser.navigate(dest, handed);");
     // Asked before the headset session is ended: when that ends is the browser's to manage.
-    expect(index.indexOf("window.nswp.navigate(dest, carried(")).toBeLessThan(index.indexOf("await opts.xrSession.end()"));
+    expect(index.indexOf("browser.navigate(dest, handed)")).toBeLessThan(index.indexOf("await opts.xrSession.end()"));
     // The destination is checked first, whoever takes the door.
-    expect(index.indexOf("checkDestination(dest.url)")).toBeLessThan(index.indexOf("window.nswp.navigate(dest, carried("));
+    expect(index.indexOf("checkDestination(dest.url)")).toBeLessThan(index.indexOf("browser.navigate(dest, handed)"));
   });
 
   it("has no identity and nothing that pays on it, anywhere in the kit", () => {
