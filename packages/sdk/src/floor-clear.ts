@@ -135,6 +135,12 @@ export function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vecto
         box.expandByScalar(flesh);
         bonesAt.set(skinned.skeleton, box);
       }
+      // The eye in its box (standing in someone): tried by its triangles, as three tries them.
+      if (box.containsPoint(ray.origin)) {
+        hits.length = 0;
+        skinned.raycast(raycaster, hits);
+        return !hits.some((h) => h.distance < reach);
+      }
       return !(ray.intersectBox(box, at) && ray.origin.distanceTo(at) < reach);
     }
     const g = mesh.geometry;
@@ -157,9 +163,14 @@ export function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vecto
   };
   /** Whether a mesh, its box in the world `box`, stands in the way: by its box, or for a large one by its triangles. */
   const blocksBy = (box: THREE.Box3, mesh: THREE.Mesh): boolean => {
-    if (!ray.intersectBox(box, at) || ray.origin.distanceTo(at) >= reach) return false;
-    const size = box.getSize(at);
-    if (Math.max(size.x, size.y, size.z) < large && !box.containsPoint(ray.origin)) return true;
+    // A box round the eye is always tried by its triangles: three's `intersectBox` from inside a box gives where the ray
+    // leaves it, which says nothing of what it passes on the way.
+    const round = box.containsPoint(ray.origin);
+    if (!round) {
+      if (!ray.intersectBox(box, at) || ray.origin.distanceTo(at) >= reach) return false;
+      const size = box.getSize(at);
+      if (Math.max(size.x, size.y, size.z) < large) return true;
+    }
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
       hits.length = 0;
       mesh.raycast(raycaster, hits);

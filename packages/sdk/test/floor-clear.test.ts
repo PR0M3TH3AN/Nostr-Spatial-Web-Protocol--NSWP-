@@ -78,6 +78,36 @@ describe("whether the floor is clear", () => {
     const throughLeg = new THREE.Vector3(-3.5 * 2, 0, -6);
     expect(floorIsClear(rayTo(throughLeg), throughLeg, scene(arch).children)).toBe(false);
   });
+  it("tries a large mesh's triangles in runs and agrees with three's own ray cast, whichever side it draws", () => {
+    // A rumpled wall and a vault of many thousand triangles, round the eye: tried only by their triangles.
+    const rumpled = (g: THREE.BufferGeometry, k: number) => {
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + Math.sin(i * 0.37 + k) * 0.6);
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      return g;
+    };
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide]) {
+      const wall = new THREE.Mesh(rumpled(new THREE.PlaneGeometry(30, 12, 120, 48), side), new THREE.MeshBasicMaterial({ side }));
+      wall.position.set(0, 6, -9);
+      wall.rotation.y = 0.3;
+      const vault = new THREE.Mesh(rumpled(new THREE.SphereGeometry(18, 96, 48), side + 1), new THREE.MeshBasicMaterial({ side }));
+      vault.position.set(0, 4, -4);
+      const s = scene(wall, vault);
+      let agreed = 0;
+      for (let k = 0; k < 300; k++) {
+        const to = new THREE.Vector3((random() - 0.5) * 30, random() < 0.5 ? 0 : random() * 10, -2 - random() * 20);
+        const r = rayTo(to);
+        const reach = eye.distanceTo(to) - 0.05;
+        const theirs = r.intersectObjects([wall, vault], false).filter((h) => h.distance < reach).length === 0;
+        expect(floorIsClear(r, to, s.children, { skip: (o) => o === s.children[0] }), `side ${side}, ray ${k}`).toBe(theirs);
+        agreed++;
+      }
+      expect(agreed).toBe(300);
+    }
+  });
   it("tries each copy of an instanced mesh by its own box", () => {
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 2, 0.4), new THREE.MeshBasicMaterial(), 2);
     posts.setMatrixAt(0, new THREE.Matrix4().makeTranslation(3, 1, -3));
