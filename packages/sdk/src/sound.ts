@@ -96,6 +96,14 @@ export interface SoundsOptions {
    * place's cues and music, and the voices given to `room.input`, are heard with its echo. Left out, a dry room.
    */
   acoustics?: unknown;
+  /**
+   * Fetch no sound file before this settles (either way): the world's ready, so its cues, hum and music don't share
+   * the link with what it needs to be drawn (the performance session's slow link: 19 cues, a 329 KB hum and a theme's
+   * 1.18 MB first piece). Until then a cue played is the one made in the browser, as when a file can't be had. What
+   * the kit's files are (`sounds.json`, 2 KB) is still read at once. Left out, the files are fetched at the visitor's
+   * first touch, or at once where sound may already play, as before.
+   */
+  fetchAfter?: PromiseLike<unknown>;
 }
 
 export interface Jukebox {
@@ -430,7 +438,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   };
 
   // The kit's own files, where this site serves them. What they are is read at once; the files themselves are
-  // fetched at the visitor's first touch, with everything else that makes a sound.
+  // fetched at the visitor's first touch, with everything else that makes a sound, and not before `fetchAfter`.
   let kit: KitSounds = { cues: {} };
   const kitReady: Promise<void> = o.kit
     ? (async () => {
@@ -445,12 +453,17 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
         }
       })()
     : Promise.resolve();
+  // Every file waits for this (`fetchAfter`): what a world says it needs first comes first.
+  const fetchesMay: Promise<void> = o.fetchAfter ? Promise.resolve(o.fetchAfter).then(() => {}, () => {}) : Promise.resolve();
   let cuesAsked = false;
   const loadCues = () => {
     if (cuesAsked || disposed) return;
     cuesAsked = true;
-    loadInto(own, theme.cues);
-    void kitReady.then(() => {
+    void fetchesMay.then(() => {
+      if (!disposed) loadInto(own, theme.cues);
+    });
+    void Promise.all([kitReady, fetchesMay]).then(() => {
+      if (disposed) return;
       // Only the cues the world hasn't spoken for.
       const rest = Object.fromEntries(Object.entries(kit.cues).filter(([cue]) => theme.cues[cue as Cue] === undefined));
       loadInto(fromKit, rest);
@@ -659,7 +672,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     if (musicAsked || disposed) return;
     musicAsked = true;
     loadCues();
-    void kitReady.then(() => {
+    void Promise.all([kitReady, fetchesMay]).then(() => {
       if (disposed) return;
       // The hum: the world's, or the kit's unless the world said none.
       humAddress = theme.hum === null ? null : (theme.hum ?? kit.hum ?? null);

@@ -362,7 +362,7 @@ tried with BitLogin's real pages and the real room in a made-up headset, never w
    The Allow screen says BitPortal will have both at once. Allow it, then "Back into VR".
 4. In the menu: You says who you are, and Wallet and Files are still there.
 5. From a guest (sign out first): "Create an account using Phone" the same way.
-6. From a guest, in a kit world such as the Grove (from the kit release after 0.140.0): You, "Sign In using Phone",
+6. From a guest, in a kit world such as the Grove (live since kit 0.141.0): You, "Sign In using Phone",
    the same way. Back in VR it says "You are signed in as <your name>", as your own account, not a guest.
 
 - Say: whether the window opened on the first press each time, or needed a second.
@@ -1176,3 +1176,23 @@ The Quest Browser's install and signing in from a headset were not tried.
 - Say: where BitLogin's window appeared in step 4, whether you could finish, and whether you came back to the app
   signed in, and in VR or flat.
 - Say: whether, started again, you were still signed in.
+
+## 60. The blaster's buttons, the other hand, and the world's colours (five minutes; live since 2026-12-09, kit 0.141.0)
+
+Your asks of 2026-12-09: Reload missing from the buttons, taking the blaster in the other hand, and the bar always
+yellow. Tried here only in a made-up headset and on a made-up desk and phone.
+
+1. In the Grove, in the headset, take up the dart blaster from the Bag. Look at the hand holding it.
+2. Rest your thumb on B (or Y), without pressing. Then press it.
+3. With your free hand, squeeze its grip on the blaster. Fire and reload with it there.
+4. With someone else in the room (or a second device), swap hands again while they watch.
+5. Open the menu and look at the bar. Then go to the Gallery and the Cathedral through BitPortal, and look at the bar
+   in each.
+
+- Say: whether a tag by your thumb said "Trigger Fire" and "B Reload" when you took it up, went after a few seconds, and
+  came back when your thumb rested on B.
+- Say: whether Fire and Reload came first on the bar while you held it.
+- Say: whether the blaster moved into the other hand cleanly, held by its grip, and the tag said Y there.
+- Say: whether the other person saw it move to your other hand.
+- Say: whether BitPortal's bar took each world's colours (the Gallery blue, the Cathedral pink), and came back to its
+  own in Cyberspace, and whether everything stayed readable.
