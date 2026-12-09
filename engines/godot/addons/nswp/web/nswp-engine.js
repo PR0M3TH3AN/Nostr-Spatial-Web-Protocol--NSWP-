@@ -61557,6 +61557,12 @@ if (fuv.x <= 1.0) {
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
+  function meterLevel(samples) {
+    if (!samples.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    return Math.sqrt(sum / samples.length);
+  }
   function createPresence(d) {
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
@@ -62358,7 +62364,7 @@ if (fuv.x <= 1.0) {
     const rms = (meter, buf) => {
       if (!meter) return 0;
       meter.getFloatTimeDomainData(buf);
-      return Math.sqrt(buf.reduce((sum, x) => sum + x * x, 0) / buf.length);
+      return meterLevel(buf);
     };
     const levelBuf = new Float32Array(512);
     const headAt = new Vector3();
@@ -62381,7 +62387,11 @@ if (fuv.x <= 1.0) {
         }
       }
       let speaking = false;
-      for (const a of avatars.values()) if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) speaking = true;
+      for (const a of avatars.values())
+        if (a.analyser && !mutedKeys.has(a.member.pubkey) && rms(a.analyser, levelBuf) > 0.02) {
+          speaking = true;
+          break;
+        }
       duck += ((speaking ? MUSIC_DUCK : 1) - duck) * Math.min(1, dt * (speaking ? 8 : 1.5));
       for (const a of avatars.values()) {
         if (!a.tune) continue;
