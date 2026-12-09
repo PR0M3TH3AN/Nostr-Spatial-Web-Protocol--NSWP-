@@ -205,6 +205,11 @@ export interface WorldConfig {
    * the visitor may turn it off ("Room echo"). Left out, a dry room.
    */
   acoustics?: unknown;
+  /**
+   * How the client's HUD is drawn in this world: `ui` from its world.json (protocol/11-the-visitors-console.md, "A
+   * world's skin"; core `cleanUi`), `{ hud, skin, mark }`. Left out, the HUD as it always was, in this world's accent.
+   */
+  ui?: unknown;
   /** False where this world wants no music shared between visitors. Each still hears their own. */
   /**
    * The light this world's own doors give off: `"picture"`, the default, each door's own picture's colour, lifted
@@ -621,7 +626,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   scene.add(new THREE.HemisphereLight(0xffffff, cfg.palette.ground, 1.2));
 
   // ------------------------------------------------------------- the controls
-  const controls = createControls({ title: cfg.title, address: location.host, theme: { accent: `#${accent.getHexString()}` } });
+  const controls = createControls({ title: cfg.title, address: location.host, theme: { accent: `#${accent.getHexString()}` }, ...(cfg.ui !== undefined ? { ui: cfg.ui } : {}) });
   // The visitor's menu (docs/plans/the-clients-menu.md). Shown in its client's frame, this world asks the page above
   // whether it has the menu (`portAbove`). If it does, this page draws none: it describes itself upward and takes
   // presses back. If not, or nothing is said in time, the menu is drawn here, from this world's own port. The menu

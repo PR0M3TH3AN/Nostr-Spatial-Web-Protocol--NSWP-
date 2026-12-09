@@ -583,6 +583,11 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (view.presence !== "hidden" && view.keys.menu && e.key.toLowerCase() === view.keys.menu) return tell("menu");
     if (view.keys.hotbar && view.presence === "full" && (MENU_KEYS as readonly string[]).includes(e.key) && /^[1-9]$/.test(e.key)) tell(e.key as MenuKey);
   };
+  // A button of the world's own for the console (`controls.openMenu`): where the client draws it, it is asked to,
+  // as the menu's key would.
+  const stopOpening = controls.onSignal((name) => {
+    if (name === "openMenu" && has) tell("menu");
+  });
   const swallow = (e: KeyboardEvent) => {
     if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
   };
@@ -654,6 +659,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       hearPlaying(false);
       keys?.removeEventListener("keydown", onKey as EventListener, listening);
       keys?.removeEventListener("keyup", swallow as EventListener, listening);
+      stopOpening();
       watchers.clear();
       know();
       stopCover();

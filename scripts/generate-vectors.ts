@@ -3177,6 +3177,9 @@ const files: Record<string, unknown> = {
     { name: "settings_can_turn_files_from_anywhere_off", word: { nswp: "menu", settings: { filesAnywhere: false } }, expect: { what: "settings", settings: { filesAnywhere: false } } },
     { name: "settings_can_keep_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: true } }, expect: { what: "settings", settings: { filesOwnHosts: true } } },
     { name: "settings_cant_loosen_files_to_own_hosts", word: { nswp: "menu", settings: { filesOwnHosts: false, text: 1.1 } }, expect: { what: "settings", settings: { text: 1.1 } } },
+    // The visitor's own look in every world (protocol/11-the-visitors-console.md, "A world's skin"): only on travels.
+    { name: "settings_can_give_the_visitors_own_look", word: { nswp: "menu", settings: { ownLook: true } }, expect: { what: "settings", settings: { ownLook: true } } },
+    { name: "settings_cant_take_the_visitors_own_look", word: { nswp: "menu", settings: { ownLook: false, text: 1.1 } }, expect: { what: "settings", settings: { text: 1.1 } } },
     // "Arrive unseen", from the visitor's own client: both ways.
     { name: "settings_arrive_unseen", word: { nswp: "menu", settings: { unseen: true } }, expect: { what: "settings", settings: { unseen: true } } },
     { name: "settings_arrive_seen_again", word: { nswp: "menu", settings: { unseen: false } }, expect: { what: "settings", settings: { unseen: false } } },

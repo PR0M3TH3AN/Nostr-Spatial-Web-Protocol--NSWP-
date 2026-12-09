@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { cleanUi, contrastOf, UI_PLAIN, UI_SKIN, UI_TYPE_STACKS, uiHudNow, uiLookOf, uiProblems, type UiSpec } from "../src/index.js";
+import { cleanSettings } from "../src/settings.js";
 
 const vectors = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../vectors/ui-skin.json"), "utf8")) as {
   cases: { name: string; ui: unknown; cleaned: unknown; errors: number; warnings: number }[];
@@ -51,5 +52,13 @@ describe("a world's skin", () => {
     expect(own.some((w) => w.startsWith("ui.skin.pieces.meters.accent"))).toBe(true);
     expect(own.filter((w) => w.includes(".ink "))).toHaveLength(1);
     expect(contrastOf("#ffffff", "#000000")).toBeCloseTo(21, 5);
+  });
+});
+
+describe("the visitor's own look in every world, as a setting (ownLook)", () => {
+  it("travels only as true: a link may give it, never take it", () => {
+    expect(cleanSettings({ ownLook: true })).toEqual({ ownLook: true });
+    expect(cleanSettings({ ownLook: false })).toEqual({});
+    expect(cleanSettings({ ownLook: "on" })).toEqual({});
   });
 });

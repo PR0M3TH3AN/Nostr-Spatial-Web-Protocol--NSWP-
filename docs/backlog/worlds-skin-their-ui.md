@@ -7,7 +7,7 @@
   customizable while also accessable back to the bitportal HUD somehow"
 - **Who:** the NSWP builder (the design, NSWP-02's words, the kit); BitPortal (its shell); COMBATRIG (the first world
   to try it; `game-worlds-kit-gaps`).
-- **State (2026-12-09):** `building`. Step 1 (the words in NSWP-11 and NSWP-02, core's `ui-skin.ts`, `vectors/ui-skin.json`) is in the NSWP builder's PR, waiting for kit 0.143.0's release; named `hud` with `own` for the plan's Quiet (the plan says why). Before: `docs/plans/worlds-skin-their-ui.md`, with pictures sent to the orchestrator,
+- **State (2026-12-09):** `building`. Step 1 (the words in NSWP-11 and NSWP-02, core's `ui-skin.ts`, `vectors/ui-skin.json`) is merged (NSWP 1392). Step 2, the kit's drawing at a desk, on a phone and in a headset, with `controls.setSkin`, `controls.openMenu`, own as the mark and the visitor's own look (`ownLook`), is in the NSWP builder's PR; then the template, BitPortal and COMBATRIG; named `hud` with `own` for the plan's Quiet (the plan says why). Before: `docs/plans/worlds-skin-their-ui.md`, with pictures sent to the orchestrator,
   who answered its decisions the same day (D1, D2, D3 yes). Built in the plan's order after the crossing card and
   BitLogin's Allow. Before the plan: the orchestrator's structure below, to be designed by the builder as a plan with
   pictures before code. What exists: the kit's quiet form (one button in a corner, the mark: `the-mark-everywhere`), the
