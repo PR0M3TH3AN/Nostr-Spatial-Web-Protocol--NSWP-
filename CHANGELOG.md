@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The crossing card's address is drawn 1.15 times its words** (SDK `crossing-card.ts`, `ADDRESS`; the orchestrator, 2026-12-09, from the Quest 3S measure): about 15 px, an x-height of about 0.64° at the card's distance against 0.56°, for the one line a visitor reads letter by letter, where look-alikes in mono are a real risk. Still whole, wrapped only after `/ . ? & =`; a long address takes one more line. Tests: `crossing-card.test.ts`.
 ## 0.143.0
 
 - **The kit's plugin, cut for kit 0.143.0** (`plugins/bitportal-kit/`, version 0.143.0): changed since kit 0.142.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
