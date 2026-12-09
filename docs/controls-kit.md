@@ -862,6 +862,13 @@ in), says why and starts the sign-in there and then.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
+In a headset, where no window of the sign-in address can be seen, You offers a
+guest both of BitLogin's paths, each on their phone (`vrWayActions`):
+**Sign In using Phone**, where their own account takes the guest's place
+(`signer.signInFromPhone()`, whose `done` is true once they are signed in as an
+account, not a guest), and **Create an account using Phone**, where the guest
+becomes an account with the same key (`signer.createFromPhone()`). Each leaves
+VR for a moment, and "Back into VR" is one press.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
