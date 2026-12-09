@@ -35,7 +35,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const GROVE = "https://grove.localhost";
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -96,9 +96,9 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== SITE) return route.abort();
     const file = url.pathname.startsWith("/docent/kit/") ? join(KIT, url.pathname.slice("/docent/kit/".length)) : join(work, url.pathname === "/" ? "index.html" : url.pathname);
-    if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    if (!existsSync(file)) return fulfill(route, { status: 404, body: "" });
     // Under a world's own content rules (the Grove's, as built), as a Docent always is on a live site.
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "grove", "dist"))(url.pathname), body: readFileSync(file) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: siteRules(join(NSWP, "sites", "grove", "dist"))(url.pathname), body: readFileSync(file) });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -178,12 +178,12 @@ try {
       // The items' model files, from the kit's own file host as their notes name it.
       if (url.origin === "https://grove.bitblocks.network" && /^\/items\/[0-9a-f]{64}\.glb$/.test(url.pathname)) {
         const model = join(ITEMS_DIR, "models", url.pathname.slice("/items/".length));
-        return existsSync(model) ? route.fulfill({ status: 200, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" }, body: readFileSync(model) }) : route.fulfill({ status: 404, body: "" });
+        return existsSync(model) ? fulfill(route, { status: 200, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" }, body: readFileSync(model) }) : fulfill(route, { status: 404, body: "" });
       }
       if (url.origin !== GROVE) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: GTYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: GTYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const p = await c.newPage();
     const errs = [];

@@ -11,17 +11,28 @@
  * **It is scenery, and proves nothing.** The world a visitor is in draws it,
  * so a dishonest world could draw it any way it liked. The check on where a
  * door really leads is the Airlock, which is the visitor's own page and which
- * no world can draw. So the chamber never asks for anything, never says
+ * no world can draw. So a world's chamber never asks for anything, never says
  * "verified", and has nothing in it to press (protocol/02-doors.md).
+ *
+ * **The client's own chamber can hold the Airlock's card.** Where the page is
+ * the visitor's own client (BitPortal's room, its `/go/`), the Airlock itself
+ * asks in the chamber, in a headset, with no flat moment: `crossing.ask(card)`
+ * (crossing-card.ts), `crossing.stop()` while a known world goes straight
+ * through. A world's page never calls them: there they would be a world
+ * pretending to be an Airlock.
  *
  *   const crossing = createCrossing({ scene, camera, accent });
  *   crossing.arrive({ title, ready: worldLoaded, hold: () => waitingToEnterVr });
  *   await crossing.leave({ title: "The Grove", address: "grove.example" }); portal.go(...);
  *   // each frame: crossing.update(t, dt)
+ *   // a client's Airlock in a headset (docs/backlog/crossing-chamber-card.md):
+ *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
+ *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
  */
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
+import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 const R = 1.8; // from the middle to the wall
 const H = 2.8;
@@ -46,35 +57,100 @@ export const CHAMBER_ORDER = 10000;
 /** After everything solid, the visitor's own things included: the last solid thing in a frame. */
 const SHUT_ORDER = CHAMBER_ORDER + 1_000_000;
 
+/**
+ * What the crossing's card draws, and what the room's sign over the doors says with it: during Stop alone the card
+ * has no address, and the sign has it.
+ */
+export interface CrossingRead extends CardRead {
+  sign: { title: string; address: string; note: string };
+}
+
 export interface Chamber {
   group: THREE.Group;
   /** How far the doors are open: 0 shut, 1 open. */
   door: number;
   /** How much of the room is there: 0 nothing, 1 all of it. The walls rise from the floor. */
   presence: number;
-  /** What the sign over the doors says. The first line is the larger. */
+  /**
+   * What the sign over the doors says: where the door leads (the larger), its address, and a note. The address is
+   * drawn whole, wrapped onto further lines where it is long.
+   */
   say(lines: string[]): void;
+  /** What the sign says now, as last given to `say`. */
+  readonly saying: readonly string[];
   tick(t: number): void;
   dispose(): void;
 }
 
+/** The sign's sizes: its canvas, the room for words across it, and the sizes words are drawn at, the smallest still read across the room. */
+export const SIGN = { w: 1024, h: 384, across: 944, pad: 22, title: [84, 72, 60], address: [52, 46, 40, 34, 30], note: 40 } as const;
+
+/** One line on the sign: its words, size, weight and how strongly drawn, and the middle of its line from the top. */
+export interface SignRow {
+  text: string;
+  px: number;
+  bold: boolean;
+  alpha: number;
+  y: number;
+}
+
+/**
+ * Lay the sign over the doors: where the door leads (`lines[0]`), its address (`lines[1]`) and a note (`lines[2]`).
+ * Each is wrapped whole onto as many lines as it needs, never cut and never squeezed sideways; the largest sizes that
+ * fit are taken, the address no smaller than SIGN.address's last. The note goes first where there is no room for it;
+ * past that (a very long address), its lines come closer together, every one of them still there.
+ */
+export function laySign(measure: (text: string, font: string) => number, lines: readonly string[]): SignRow[] {
+  const font = (px: number, bold = false) => `${bold ? "bold " : ""}${px}px system-ui, sans-serif`;
+  const [title = "", address = "", note = ""] = lines;
+  type Row = Omit<SignRow, "y">;
+  const rowsOf = (text: string, px: number, bold: boolean, alpha: number): Row[] =>
+    text ? wrapWhole(measure, text, font(px, bold), SIGN.across).map((t) => ({ text: t, px, bold, alpha })) : [];
+  const room = SIGN.h - 2 * SIGN.pad;
+  const tall = (rs: Row[]) => rs.reduce((h, r) => h + r.px * 1.18, 0);
+  let rows: Row[] = [];
+  search: for (const tp of SIGN.title) {
+    const titleRows = rowsOf(title, tp, true, 1);
+    for (const ap of SIGN.address) {
+      const addressRows = rowsOf(address, ap, false, 0.82);
+      const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
+      if (tall(all) <= room) {
+        rows = all;
+        break search;
+      }
+      rows = [...titleRows, ...addressRows];
+      if (tall(rows) <= room) break search;
+    }
+  }
+  const step = Math.min(1.18, room / Math.max(1, rows.reduce((h, r) => h + r.px, 0)));
+  let y = (SIGN.h - rows.reduce((h, r) => h + r.px * step, 0)) / 2;
+  return rows.map((r) => {
+    const at = y + (r.px * step) / 2;
+    y += r.px * step;
+    return { ...r, y: at };
+  });
+}
+
+/** The sign over the doors, drawn as `laySign` lays it. */
 function signTexture(lines: string[], color: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
+  canvas.width = SIGN.w;
+  canvas.height = SIGN.h;
   const g = canvas.getContext("2d")!;
   g.fillStyle = "rgba(6,9,14,0.92)";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  const rows = lines.filter(Boolean).slice(0, 3);
-  rows.forEach((line, i) => {
-    g.font = i === 0 ? "bold 84px system-ui, sans-serif" : "52px system-ui, sans-serif";
-    g.globalAlpha = i === 0 ? 1 : 0.82;
-    const y = rows.length === 1 ? 192 : rows.length === 2 ? 138 + i * 118 : 92 + i * 100;
-    g.fillText(line, 512, y, 944);
-  });
+  const measure = (t: string, f: string) => {
+    g.font = f;
+    return g.measureText(t).width;
+  };
+  for (const r of laySign(measure, lines)) {
+    g.font = `${r.bold ? "bold " : ""}${r.px}px system-ui, sans-serif`;
+    g.globalAlpha = r.alpha;
+    g.fillText(r.text, SIGN.w / 2, r.y);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -187,6 +263,7 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
   };
   apply();
 
+  let saying: readonly string[] = [];
   return {
     group,
     get door() {
@@ -203,7 +280,11 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
       presence = Math.min(1, Math.max(0, v));
       apply();
     },
+    get saying() {
+      return saying;
+    },
     say(lines) {
+      saying = [...lines];
       const material = sign.material as THREE.MeshBasicMaterial;
       material.map?.dispose();
       material.map = signTexture(lines, opts.textColor ?? "#eef5fb");
@@ -240,6 +321,10 @@ export interface CrossingOptions {
    * parent), a console. The room is drawn over everything else; these are drawn after it.
    */
   keep?: THREE.Object3D[];
+  /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
+  look?: () => { accent: string; ink: string; glass: string; warn: string };
+  /** The headset's session, for the thumbsticks that scroll the card while a ray rests on it. */
+  session?: () => XRSession | null | undefined;
 }
 
 export interface ArriveOptions {
@@ -267,7 +352,54 @@ export interface Crossing {
   leave(opts: { title: string; address?: string }): Promise<void>;
   /** May the visitor's head be here? While the room is shut round them, only inside it. */
   allows(x: number, z: number): boolean;
+  /** Each frame. */
   update(t: number, dt: number): void;
+  /**
+   * The client's Airlock only (never a world's page): put the card up in the chamber, bringing the room up round the
+   * visitor if it isn't, or redraw the card that is up, and wait for a press. A press answers it and leaves the card
+   * up; a press with nothing waiting does nothing. At the countdown's end it answers "timeout" and does nothing more.
+   */
+  ask(card: CrossingCard): Promise<CrossingAnswer>;
+  /** Redraw the card that is up in place: its lines, switches, choices, buttons or countdown. */
+  update(part: Partial<CrossingCard>): void;
+  /** Only a Stop button, while a known world goes straight through: resolves when it is pressed. */
+  stop(label?: string): Promise<void>;
+  /** Open one of the card's pages, or (null) go back to the card. */
+  page(id: string | null): void;
+  /**
+   * Take the card down, and open the room round the visitor again, as on arriving: for Back, where they stay in this
+   * world. Going on, don't: the card goes with the page.
+   */
+  dismiss(): void;
+  /** Everything on the card as drawn, or null: for trials. */
+  read(): CrossingRead | null;
+  /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
+  pick(raycaster: THREE.Raycaster): string | null;
+  aim(hit: string | null): void;
+  /** Press what `pick` said: true where it did something. */
+  press(hit: string): boolean;
+  /** Whether a ray rests on the card: its sticks scroll it, and don't walk or turn the visitor. */
+  readonly holding: boolean;
+  /**
+   * Scroll the card by this many of its pixels (down is positive), where it is longer than it can show: a wheel turned
+   * over it on a flat screen. False where there was nothing to scroll.
+   */
+  scrollBy(px: number): boolean;
+  /**
+   * A ray's trigger pressed on the card: from here until `dragEnd`, moving that ray up or down along the card drags
+   * what scrolls with it (`dragMove` each frame). `hand` tells two rays apart. True where it began on the card.
+   */
+  dragStart(hand: number, raycaster: THREE.Raycaster): boolean;
+  dragMove(hand: number, raycaster: THREE.Raycaster): void;
+  /** The trigger let go: true where the ray dragged, so the release is no press. */
+  dragEnd(hand: number): boolean;
+  /** For tests: where the middle of something on the card is in the world ("button:go", "switch:mic"), or null. */
+  whereIs(target: string): [number, number, number] | null;
+  /**
+   * For tests: the card's middle and size in metres, how far it stands from the visitor's eyes, and how far it is
+   * scrolled of how far it can be (its pixels); null while down.
+   */
+  cardPlace(): { at: [number, number, number]; size: [number, number]; away: number; scroll: number; scrollsTo: number } | null;
   dispose(): void;
 }
 
@@ -321,6 +453,108 @@ export function createCrossing(o: CrossingOptions): Crossing {
     keepInSight(next !== "none");
   };
 
+  // ---- The client's Airlock card (crossing-card.ts): a plane in front of the visitor, drawn on a canvas.
+  const model = createCardModel();
+  const now = () => performance.now();
+  /** Canvas pixels to each of the card's CSS pixels, and metres to each. */
+  const K = 2;
+  const METRES = 0.8 / CARD.width;
+  let cardMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let laid: CardLayout | null = null;
+  let drawn = "";
+  let hot: string | null = null;
+  let aimed = false;
+  let scroll = 0;
+  const measurer = (): ((text: string, font: string) => number) => {
+    const g = (canvas ??= document.createElement("canvas")).getContext("2d")!;
+    return (text, font) => {
+      g.font = font;
+      return g.measureText(text).width;
+    };
+  };
+  const countdownNow = () => model.read(now())?.countdown ?? null;
+  /** The room up round the visitor for the card, as leaving brings it up, if it isn't already. */
+  const roomForCard = (title: string, address: string) => {
+    // Already up round them: its sign says where this card's door leads (Stop alone leaves it as it was).
+    if (chamber && state !== "none" && state !== "opening") {
+      if (title || address) chamber.say([title ? `To ${title}` : "", address, ""]);
+      return;
+    }
+    const c = place();
+    c.door = 0;
+    c.presence = moves() ? 0 : 1;
+    c.say([title ? `To ${title}` : "", address, ""]);
+    enter("leaving");
+  };
+  /** Stand the card in front of the visitor: in the room's own frame, at their eyes, an arm and a half off. */
+  const standCard = () => {
+    if (!cardMesh) {
+      const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+      cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+      cardMesh.name = "nswp-crossing-card";
+      cardMesh.renderOrder = CHAMBER_ORDER + 1;
+      o.scene.add(cardMesh);
+    }
+    o.camera.getWorldPosition(at);
+    o.camera.getWorldDirection(facing);
+    const turn = chamber ? chamber.group.rotation.y : Math.atan2(-facing.x, -facing.z);
+    const ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+    const middle = chamber ? chamber.group.position : at;
+    cardMesh.position.set(middle.x + ahead.x * 1.05, Math.max(0.9, at.y - 0.12), middle.z + ahead.z * 1.05);
+    cardMesh.rotation.set(0, turn, 0);
+    cardMesh.visible = true;
+    drawn = "";
+  };
+  /** Draw the card again where anything on it changed. */
+  const paintCard = () => {
+    if (!cardMesh) return;
+    if (!model.up) {
+      cardMesh.visible = false;
+      return;
+    }
+    const countdown = countdownNow();
+    laid = layCard(model, countdown, measurer());
+    scroll = Math.max(0, Math.min(scroll, laid.content - laid.view.h));
+    const key = `${model.version}|${hot}|${Math.round(scroll)}|${countdown}`;
+    if (key === drawn) return;
+    drawn = key;
+    const c = (canvas ??= document.createElement("canvas"));
+    c.width = Math.ceil(laid.width * K);
+    c.height = Math.max(1, Math.ceil(laid.height * K));
+    const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
+    drawCard(c.getContext("2d")!, laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    const material = cardMesh.material;
+    material.map?.dispose();
+    material.map = new THREE.CanvasTexture(c);
+    material.map.colorSpace = THREE.SRGBColorSpace;
+    material.needsUpdate = true;
+    cardMesh.scale.set(laid.width * METRES, laid.height * METRES, 1);
+  };
+  const stickScroll = (dt: number) => {
+    if (!aimed || !laid || laid.content <= laid.view.h) return;
+    let y = 0;
+    for (const source of o.session?.()?.inputSources ?? []) {
+      const axes = source.gamepad?.axes ?? [];
+      const v = axes[3] ?? axes[1] ?? 0;
+      if (Math.abs(v) > Math.abs(y)) y = v;
+    }
+    if (Math.abs(y) < 0.2) return;
+    scroll += y * dt * 700;
+  };
+  const ray = new THREE.Raycaster();
+  /** Where a ray meets the card, in its pixels from its top, or null off it. */
+  const cardY = (raycaster: THREE.Raycaster): number | null => {
+    if (!cardMesh?.visible || !laid) return null;
+    ray.ray.copy(raycaster.ray);
+    const hit = ray.intersectObject(cardMesh, false)[0];
+    return hit?.uv ? (1 - hit.uv.y) * laid.height : null;
+  };
+  const scrolls = () => !!laid && laid.content > laid.view.h;
+  /** A drag moves what scrolls only once it has gone this far: less is a press held a little unsteadily. */
+  const DRAG_PX = 8;
+  const drags = new Map<number, { from: number; scroll: number; moved: boolean }>();
+
   return {
     get state() {
       return state;
@@ -354,7 +588,16 @@ export function createCrossing(o: CrossingOptions): Crossing {
       if (!chamber || (state !== "arriving" && state !== "shut" && state !== "leaving")) return true;
       return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= R - 0.35;
     },
-    update(t, dt) {
+    update(tOrPart: number | Partial<CrossingCard>, dtIn?: number) {
+      if (typeof tOrPart !== "number") {
+        model.update(tOrPart, now());
+        return void paintCard();
+      }
+      const t = tOrPart;
+      const dt = dtIn ?? 0;
+      model.tick(now());
+      stickScroll(dt);
+      paintCard();
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -384,11 +627,129 @@ export function createCrossing(o: CrossingOptions): Crossing {
         }
       }
     },
+    ask(card) {
+      roomForCard(card.title, card.address);
+      const asked = model.ask(card, now());
+      if (!cardMesh?.visible) {
+        scroll = 0;
+        standCard();
+      }
+      paintCard();
+      return asked;
+    },
+    stop(label) {
+      roomForCard("", "");
+      const stopped = model.stop(label, now());
+      scroll = 0;
+      standCard();
+      paintCard();
+      return stopped;
+    },
+    page(id) {
+      model.openPage(id);
+      scroll = 0;
+      paintCard();
+    },
+    dismiss() {
+      model.dismiss();
+      hot = null;
+      aimed = false;
+      paintCard();
+      if (chamber && (state === "leaving" || state === "shut")) {
+        ready = true;
+        hold = undefined;
+        enter("opening");
+      }
+    },
+    read() {
+      const r = model.read(now());
+      if (!r) return null;
+      const [title = "", address = "", note = ""] = chamber && state !== "none" ? chamber.saying : [];
+      return { ...r, sign: { title, address, note } };
+    },
+    pick(raycaster) {
+      if (!cardMesh?.visible || !laid || !model.up) return null;
+      ray.ray.copy(raycaster.ray);
+      const hit = ray.intersectObject(cardMesh, false)[0];
+      if (!hit?.uv) return null;
+      const target = cardAt(laid, hit.uv.x * laid.width, (1 - hit.uv.y) * laid.height, scroll);
+      return target ? `card:${target}` : null;
+    },
+    aim(hit) {
+      aimed = !!hit;
+      const next = hit && hit !== "card:pane" ? hit.slice(5) : null;
+      if (next !== hot) {
+        hot = next;
+        paintCard();
+      }
+    },
+    press(hit) {
+      if (!hit.startsWith("card:") || hit === "card:pane") return false;
+      const target = hit.slice(5);
+      const did = model.press(target, now());
+      if (did && (target === "back" || target.startsWith("page:"))) scroll = 0;
+      paintCard();
+      return did;
+    },
+    get holding() {
+      return aimed;
+    },
+    scrollBy(px) {
+      if (!model.up || !scrolls()) return false;
+      scroll += px;
+      paintCard();
+      return true;
+    },
+    dragStart(hand, raycaster) {
+      const y = cardY(raycaster);
+      if (y === null) return false;
+      drags.set(hand, { from: y, scroll, moved: false });
+      return true;
+    },
+    dragMove(hand, raycaster) {
+      const d = drags.get(hand);
+      if (!d || !scrolls()) return;
+      const y = cardY(raycaster);
+      if (y === null) return;
+      if (!d.moved && Math.abs(y - d.from) < DRAG_PX) return;
+      d.moved = true;
+      scroll = d.scroll + (d.from - y);
+      paintCard();
+    },
+    dragEnd(hand) {
+      const d = drags.get(hand);
+      drags.delete(hand);
+      return !!d?.moved;
+    },
+    cardPlace() {
+      if (!cardMesh?.visible) return null;
+      cardMesh.updateWorldMatrix(true, false);
+      const middle = cardMesh.getWorldPosition(new THREE.Vector3());
+      const size = new THREE.Vector3();
+      cardMesh.getWorldScale(size);
+      o.camera.getWorldPosition(at);
+      const r = (n: number) => Math.round(n * 1000) / 1000;
+      return { at: middle.toArray().map(r) as [number, number, number], size: [r(size.x), r(size.y)], away: r(middle.distanceTo(at)), scroll: Math.round(scroll), scrollsTo: laid ? Math.max(0, Math.round(laid.content - laid.view.h)) : 0 };
+    },
+    whereIs(target) {
+      const b = laid?.boxes.find((x) => x.id === target);
+      if (!b || !cardMesh?.visible || !laid) return null;
+      const y = b.scrolls ? b.y - scroll : b.y;
+      const local = new THREE.Vector3((b.x + b.w / 2) / laid.width - 0.5, 0.5 - (y + b.h / 2) / laid.height, 0);
+      cardMesh.updateWorldMatrix(true, false);
+      return cardMesh.localToWorld(local).toArray().map((n) => Math.round(n * 1000) / 1000) as [number, number, number];
+    },
     dispose() {
       chamber?.dispose();
       chamber = null;
       state = "none";
       keepInSight(false);
+      model.dismiss();
+      cardMesh?.material.map?.dispose();
+      cardMesh?.material.dispose();
+      cardMesh?.geometry.dispose();
+      cardMesh?.removeFromParent();
+      cardMesh = null;
     },
   };
 }

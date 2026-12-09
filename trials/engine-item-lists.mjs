@@ -14,7 +14,7 @@
 //   npm run build:engine && npm run trial -- trials/engine-item-lists.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://hall.test";
@@ -45,7 +45,7 @@ const visit = async (options) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === WORLD) return url.pathname === "/nswp-engine.js" ? route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: engineJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: worldPage }) : route.fulfill({ status: 404, body: "" });
+    if (url.origin === WORLD) return url.pathname === "/nswp-engine.js" ? fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: engineJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: worldPage }) : fulfill(route, { status: 404, body: "" });
     return route.abort();
   });
   const page = await ctx.newPage();

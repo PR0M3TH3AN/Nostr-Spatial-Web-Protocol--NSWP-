@@ -23,7 +23,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism, loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const flag = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
@@ -89,13 +89,13 @@ async function visit(how, round) {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === CLIENT) return route.fulfill({ status: 200, contentType: TYPES[".html"], body: above });
+    if (url.origin === CLIENT) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: above });
     if (url.origin === WORLD) {
       const p = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
       const on = normalize(join(DIST, p));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
       fetched.push(p);
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(url.pathname), body: readFileSync(on) });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(url.pathname), body: readFileSync(on) });
     }
     return route.abort();
   });

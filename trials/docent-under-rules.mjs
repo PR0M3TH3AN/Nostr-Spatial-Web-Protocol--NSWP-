@@ -14,7 +14,7 @@
 //   npm run trial -- trials/docent-under-rules.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4399`;
@@ -94,8 +94,8 @@ const round = async (label, old) => {
       if (url.origin !== WORLD) return route.abort();
       const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
       const on = normalize(join(DIST, path));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: headersFor(url.pathname, old), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: headersFor(url.pathname, old), body: readFileSync(on) });
     });
     const page = await c.newPage();
     const said = [];

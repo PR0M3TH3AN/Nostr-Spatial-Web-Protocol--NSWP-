@@ -26,7 +26,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { mkdirSync } from "node:fs";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOM_ICE_ORIGIN } from "../scripts/site-connect.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -109,16 +110,19 @@ try {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN) {
-      if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
-      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in BitLogin page</title>" });
+      if (url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+      return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in BitLogin page</title>" });
     }
+    // The room asks the kit's own place for TURN servers (room.ts, ICE_FROM), as the live rules let it: a stand-in
+    // answers here with none, and nothing leaves this machine.
+    if (url.origin === ROOM_ICE_ORIGIN) return fulfill(route, { status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ iceServers: [], ttl: 600 }) });
     if (url.origin !== WORLD) {
       elsewhere.add(url.origin);
       return route.abort();
     }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -141,12 +145,25 @@ try {
   check("You says Use BitLogin inside VR: on", (await youRows()).includes("Use BitLogin inside VR: on"), await youRows());
 
   // ---- 1. On a flat screen: a careful ask, drawn as BitLogin's question, answered by a real press after the guard.
-  await page.evaluate(() => { window.__saved = window.__nswpTest.signer().saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true }); });
+  // What the tab offers is watched on the page itself, each change with how long after the question was shown: the
+  // trial's own round trips take longer than the guard on a busy machine (load 8 to 11, 2026-12-09).
+  await page.evaluate(() => {
+    window.__seen = [];
+    const signer = window.__nswpTest.signer();
+    const look = () => {
+      const c = signer.confirming;
+      const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks");
+      if (c && s) window.__seen.push({ after: Date.now() - c.shown, yes: s.items.some((i) => i.label === "Save it") });
+    };
+    window.__seenTimer = setInterval(look, 25);
+    window.__saved = signer.saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true });
+  });
   const shown = await until(asksTab, 5000);
   check("the question comes up on its own tab, BitLogin asks", shown?.card?.tag === "BitLogin asks" && shown.card.title === "Save notes.txt to your files", shown);
   check("with BitLogin's amounts as it read them", shown?.card?.sub === "3 bytes · kept private", shown?.card);
-  const early = await asksTab();
-  check("the press that says yes isn't there at first", !early?.items.includes("Save it"), early);
+  await until(() => page.evaluate(() => window.__seen.some((x) => x.yes)), 5000);
+  const seen = await page.evaluate(() => (clearInterval(window.__seenTimer), window.__seen));
+  check("the press that says yes isn't there at first: offered no sooner than 0.9 s after the question was shown", seen.some((x) => x.yes) && seen.every((x) => !x.yes || x.after >= 900), { soonest: seen.find((x) => x.yes), before: seen.filter((x) => x.after < 900).length });
   const yes = hud.getByRole("button", { name: "Save it" }).first();
   check("the flat menu is open on it", await until(() => page.evaluate(() => !!window.__nswpTest.hud && document.querySelector("nswp-hud") !== null), 3000), null);
   const visible = await until(() => yes.isVisible(), 5000);

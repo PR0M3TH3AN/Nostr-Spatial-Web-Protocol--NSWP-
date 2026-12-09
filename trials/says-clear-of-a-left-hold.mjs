@@ -14,7 +14,7 @@
 //   npm run build && npm run trial -- trials/says-clear-of-a-left-hold.mjs
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -70,18 +70,18 @@ const open = async (where, o = {}) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === CLIENT) return route.fulfill({ status: 200, contentType: url.pathname === "/app.js" ? TYPES[".js"] : TYPES[".html"], body: url.pathname === "/app.js" ? clientJs : clientPage });
+    if (url.origin === CLIENT) return fulfill(route, { status: 200, contentType: url.pathname === "/app.js" ? TYPES[".js"] : TYPES[".html"], body: url.pathname === "/app.js" ? clientJs : clientPage });
     // The starter items' own files (their models, sounds and scripts), from sites/items/models.
     if (url.origin === "https://grove.bitblocks.network" && /^\/items\/[0-9a-f]{64}\.(glb|ogg|js)$/.test(url.pathname)) {
       const file = join(ITEMS_DIR, "models", url.pathname.slice("/items/".length));
-      return existsSync(file) ? route.fulfill({ status: 200, contentType: TYPES[extname(file)], headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : route.fulfill({ status: 404, body: "" });
+      return existsSync(file) ? fulfill(route, { status: 200, contentType: TYPES[extname(file)], headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : fulfill(route, { status: 404, body: "" });
     }
     // The Grove's own asks of its signer's frame and its room's ICE servers are refused: it comes up alone.
     if (url.origin === "https://bitlogin.network" || url.origin === "https://bitblocks-ice.bitunlock.workers.dev") return route.abort();
     if (url.origin !== WORLD) return elsewhere.add(`${url.origin}${url.pathname}`), route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errs = [];

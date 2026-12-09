@@ -18,7 +18,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 
@@ -431,6 +431,21 @@ type TestHooks = {
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
+  /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. Local hosts only. */
+  crossingCard?: {
+    ask(card: CrossingCard): void;
+    update(part: Partial<CrossingCard>): void;
+    stop(label?: string): void;
+    leave(to: { title: string; address?: string }): Promise<void>;
+    page(id: string | null): void;
+    dismiss(): void;
+    read(): unknown;
+    whereIs(target: string): [number, number, number] | null;
+    cardPlace(): { at: [number, number, number]; size: [number, number]; away: number; scroll: number; scrollsTo: number } | null;
+    /** Where a point in the world is on a flat screen, in its pixels. */
+    onScreen(at: [number, number, number]): [number, number];
+    answers(): { answer: unknown; after: number }[];
+  };
   /** What the hand in a slot points at: a button of the console, something on a panel, a door, or nothing. */
   pointedAt?: (slot: number) => string | null;
   /** Where on the floor the hand in a slot points, or null. */
@@ -1129,8 +1144,49 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const reach = cfg.reach ?? 14;
   // Leaving and arriving happen in the kit's chamber: the same small room at both ends of every trip.
   // The room is drawn over everything where it stands; the visitor's own hands and console are drawn over it.
-  const crossing = createCrossing({ scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group] });
+  // Its card (`crossing.ask`) is a client's Airlock's, never a world's: this page never asks with it. Its presses are
+  // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
+  const crossing = createCrossing({ scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
+  // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
+  // a card.
+  if (isLocalHost(location.hostname)) {
+    // Each answer with how long after the card last came up or changed: what the guard is about, whatever the trial's
+    // own round trips took.
+    let answers: { answer: unknown; after: number }[] = [];
+    let since = 0;
+    const heard = (answer: unknown) => void answers.push({ answer, after: Math.round(performance.now() - since) });
+    hooks.crossingCard = {
+      ask: (card: CrossingCard) => {
+        since = performance.now();
+        void crossing.ask(card).then(heard);
+      },
+      update: (part: Partial<CrossingCard>) => {
+        since = performance.now();
+        crossing.update(part);
+      },
+      stop: (label?: string) => {
+        since = performance.now();
+        void crossing.stop(label).then(() => heard("stopped"));
+      },
+      page: (id: string | null) => crossing.page(id),
+      // The room shut round them for a door, as a client does before Stop alone: its sign says where it leads.
+      leave: (to: { title: string; address?: string }) => crossing.leave(to),
+      dismiss: () => crossing.dismiss(),
+      read: () => crossing.read(),
+      whereIs: (target: string) => crossing.whereIs(target),
+      cardPlace: () => crossing.cardPlace(),
+      onScreen: (at: [number, number, number]): [number, number] => {
+        const v = new THREE.Vector3(...at).project(camera);
+        return [Math.round(((v.x + 1) / 2) * innerWidth), Math.round(((1 - v.y) / 2) * innerHeight)];
+      },
+      answers: () => {
+        const got = answers;
+        answers = [];
+        return got;
+      },
+    };
+  }
   // Past a shut gate nobody may stand: everything before it is free.
   // Within reach of the place, where the world lets them; or along a hall of doors it stands, however far it runs.
   const groundAllows = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((Math.hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
@@ -1478,6 +1534,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (spot) stepTo(spot);
   });
   renderer.domElement.addEventListener("pointerleave", () => pointer.set(2, 2));
+  // A wheel turned over a client's Airlock card on a flat screen scrolls it, where it is longer than it can show.
+  renderer.domElement.addEventListener(
+    "wheel",
+    (e) => {
+      if (renderer.xr.isPresenting) return;
+      const at = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      raycaster.setFromCamera(at, camera);
+      if (!crossing.pick(raycaster)) return;
+      const px = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      if (crossing.scrollBy(px)) e.preventDefault();
+    },
+    { passive: false },
+  );
   addEventListener("pointermove", (e) => {
     if (dragging && !renderer.xr.isPresenting) {
       dragLook.drag(e.clientX - lastX, e.clientY - lastY);
@@ -1515,10 +1584,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
       ),
     );
+    // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
+    c.addEventListener("selectstart", () => {
+      aimDoorFrom(c);
+      crossing.dragStart(i, raycaster);
+    });
+    c.addEventListener("selectend", () => void crossing.dragEnd(i));
     c.addEventListener("select", () => {
       if (input?.claimed(i)) return; // that pinch picked something up; it wasn't a press
+      // A drag on the card ends as it is let go: that release is no press.
+      if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
+      // A client's Airlock card in the chamber is in front of everything: a press on it is its, and nothing else's.
+      const onCard = crossing.pick(raycaster);
+      if (onCard) {
+        if (crossing.press(onCard)) input?.pulse(i, 0.5, 30);
+        return;
+      }
       // While the keyboard is up it is in front of everything, the console's own button included.
       const key = panels!.keyboard.pick(raycaster);
       const button = key ? null : xrConsole.pick(raycaster);
@@ -1601,7 +1684,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // The visitor's own way to their controls, whatever this world is showing: the menu button held.
     onSummon: () => xrConsole.setOpen(true),
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling,
+    sticksTaken: () => xrConsole.scrolling || crossing.holding,
   });
   for (const [object, options] of toHold) input.grabbable(object, options);
   hooks.input = () => input!.info();
@@ -2408,8 +2491,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (renderer.xr.isPresenting) {
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
-      for (const c of controllers) {
+      let cardAimed = null as string | null;
+      for (const [hand, c] of controllers.entries()) {
         if (!c.visible) continue;
+        aimFrom(c);
+        crossing.dragMove(hand, raycaster);
+        const onCard = crossing.pick(raycaster);
+        if (onCard) {
+          cardAimed = onCard;
+          continue;
+        }
         // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
         let onMenu = null as string | null;
         let onPanel = null as string | null;
@@ -2436,6 +2527,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         else if (onPanel) panelAimed = onPanel;
       }
       guard("the menu", () => xrConsole.aim(button));
+      guard("the crossing's card", () => crossing.aim(cardAimed));
     } else {
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.

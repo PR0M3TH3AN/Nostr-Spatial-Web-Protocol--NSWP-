@@ -5,7 +5,7 @@
   function in VR. BitPortal's plan, `docs/plans/airlock-in-vr.md` in BitPortal (merged 2026-12-09), says what the
   card is for in its step 2, the room's VR path, and step 3, "More about this place" and Change.
 - **Who:** the NSWP builder, for the kit's half; BitPortal, for the room's Airlock, built on it.
-- **State (2026-12-09):** `agreed`, then `building`. The shape was agreed with BitPortal through the orchestrator the
+- **State (2026-12-09):** `agreed`, then built in the kit (`crossing.ask`, NSWP's PR); BitPortal's plan steps 2 and 3 use it. The shape was agreed with BitPortal through the orchestrator the
   same day, with BitPortal's points 1 to 4 and the orchestrator's 5 to 7, then three more (Stop, the countdown, a
   press with no ask), in "The agreed shape" below. It is built after 0.142.0, before BitLogin's Allow if BitLogin's
   answers are slow. BitLogin's Allow is a separate piece: `what: "allow"` in the VR way (`ui/vr-way.ts`), not this

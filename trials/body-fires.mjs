@@ -13,7 +13,7 @@
 // code would call them. Nothing leaves this machine; nothing on disk is changed but the pictures.
 //
 //   npm run trial -- trials/body-fires.mjs
-import { ROOT as NSWP, HOST, SHOTS, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -41,8 +41,8 @@ const headersFor = (path) => Object.assign({}, ...rules.filter((rule) => rule.fi
 const serve = (route, url) => {
   const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
   const on = normalize(join(DIST, path));
-  if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...headersFor(url.pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
+  if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+  return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...headersFor(url.pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });

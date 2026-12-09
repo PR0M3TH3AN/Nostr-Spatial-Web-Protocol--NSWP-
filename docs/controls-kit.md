@@ -708,6 +708,46 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   for one: two presses, each with its own name (the owner, 2026-11-23).
 - It is scenery: it asks nothing, claims nothing and has nothing to press.
   [NSWP-02](../protocol/02-doors.md) says why.
+- **A client's own chamber may hold its Airlock's card** (`crossing.ask`), and
+  only a client's: BitPortal's shell, round a framed world, in its own page.
+  A world's page never calls it. The card is the kit's to draw, from data:
+
+  ```js
+  const answer = await crossing.ask({
+    title: "The Gallery", address: "https://gallery.example/east-wing", // drawn whole, never cut
+    lines: [{ text: "Its publisher changed since you were last here.", warn: true }],
+    switches: [{ id: "mic", label: "Bring your microphone", on: false }],
+    choices: [{ id: "as", label: "Go as", options: [{ id: "name", label: "By name" }, { id: "guest", label: "A guest" }], chosen: "name" }],
+    pages: [{ id: "more", label: "More about this place", lines: [{ text: "..." }] }],
+    buttons: [{ id: "back", label: "Back" }, { id: "go", label: "Go" }], lead: "go", // three at most
+    countdown: 5, // on the card, with Cancel: at 0 it answers "timeout", and moves nothing
+  });
+  // answer: { button: "go" | "back" | "cancel" | "timeout", switches: { mic: true }, choices: { as: "guest" } }
+  crossing.update({ buttons: [{ id: "go", label: "Go (signing...)", enabled: false }] }); // redrawn in place
+  await crossing.stop("Stop"); // a known world going straight through: Stop alone, resolved by its press
+  crossing.dismiss(); // Back: the card goes, and the room opens again. Going on, the page move takes it
+  ```
+
+  - The card stays up after a press, until the client asks again, dismisses
+    it or moves. A press with no ask waiting does nothing, and isn't kept.
+  - No button, Cancel or Stop is taken sooner than 0.9 s after the card came
+    up or its buttons changed.
+  - Pages and long cards scroll: a stick while a ray rests on the card, a
+    ray dragged up or down it with the trigger held, and on a flat screen a
+    wheel turned over it.
+  - In a headset, route the rays to it first: `crossing.pick(raycaster)` in
+    the select handler, then `crossing.press(hit)`, unless
+    `crossing.dragEnd(hand)` says that release ended a drag;
+    `crossing.dragStart(hand, raycaster)` on selectstart and
+    `crossing.dragMove(hand, raycaster)` as the rays move, with
+    `crossing.aim(hit)`; and treat `crossing.holding` as sticks taken. On a
+    flat screen, a wheel over it is `crossing.scrollBy(px)`. Our worlds' page
+    does all of it (`sites/shared/world.ts`). `crossing.read()` says what is
+    drawn, for a test, with `sign`: what the room's sign over the doors says
+    (during Stop alone, the address is there and not on the card).
+  - Before Stop alone, `crossing.leave({ title, address })` shuts the room
+    for the door, and its sign says where: a long address is wrapped whole
+    onto further lines, never cut or squeezed.
 
 ## Who the visitor is, and signing in
 

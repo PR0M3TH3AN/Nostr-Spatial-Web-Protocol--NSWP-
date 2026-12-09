@@ -17,7 +17,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
-import { ROOT as NSWP, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -82,7 +82,7 @@ try {
         if (url.origin === PICTURES) {
           const i = Number(url.searchParams.get("door"));
           asked.set(i, (asked.get(i) ?? 0) + 1);
-          return route.fulfill({ status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(join(NSWP, "sites", "previews", url.pathname.slice(1))) });
+          return fulfill(route, { status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(join(NSWP, "sites", "previews", url.pathname.slice(1))) });
         }
         if (url.origin !== PAGE) return route.abort();
         if (url.pathname === "/feed") {
@@ -93,13 +93,13 @@ try {
           }
           if (n === 6 && failOnce) {
             failOnce = false;
-            return route.fulfill({ status: 503, body: "busy" });
+            return fulfill(route, { status: 503, body: "busy" });
           }
           const page = { doors: Array.from({ length: SIZE }, (_, k) => door(n * SIZE + k)), next: n + 1 < PAGES ? String(n + 1) : null };
-          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(page) });
+          return fulfill(route, { status: 200, contentType: "application/json", body: JSON.stringify(page) });
         }
-        if (url.pathname === "/page.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: PAGE_JS });
-        return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><title>a hall of doors</title><script type="module" src="/page.js"></script>` });
+        if (url.pathname === "/page.js") return fulfill(route, { status: 200, contentType: "text/javascript", body: PAGE_JS });
+        return fulfill(route, { status: 200, contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><title>a hall of doors</title><script type="module" src="/page.js"></script>` });
       });
       const page = await ctx.newPage();
       const errors = [];

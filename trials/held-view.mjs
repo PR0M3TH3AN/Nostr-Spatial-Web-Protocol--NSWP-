@@ -9,7 +9,7 @@
 // every relay. Nothing leaves this machine; nothing on disk is changed but the pictures.
 //
 //   npm run trial -- trials/held-view.mjs
-import { ROOT as NSWP, HOST, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -62,13 +62,13 @@ try {
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
       if (url.origin === REAL && url.pathname.startsWith("/items/")) {
         const file = join(NSWP, "sites", "items", "models", url.pathname.slice("/items/".length));
-        return existsSync(file) ? route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : route.fulfill({ status: 404, body: "" });
+        return existsSync(file) ? fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : fulfill(route, { status: 404, body: "" });
       }
       if (url.origin !== WORLD) return route.abort();
       const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
       const on = normalize(join(DIST, path));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
       ws.onMessage((m) => {

@@ -13,7 +13,7 @@
 //   node scripts/echo-check.mjs && npm run build && npm run trial -- trials/echo-check.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const GALLERY = "https://gallery.localhost";
@@ -53,9 +53,9 @@ const device = async (name) => {
     if (url.origin !== GALLERY || !url.pathname.startsWith("/trial-pages/echo-check/")) return route.abort();
     const rest = url.pathname.slice("/trial-pages/echo-check/".length) || "index.html";
     const on = normalize(join(PAGES, rest));
-    if (!on.startsWith(PAGES) || !existsSync(on)) return route.fulfill({ status: 404, body: "" });
+    if (!on.startsWith(PAGES) || !existsSync(on)) return fulfill(route, { status: 404, body: "" });
     // The Gallery's own headers, as the local service sends them for a trial's page.
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];

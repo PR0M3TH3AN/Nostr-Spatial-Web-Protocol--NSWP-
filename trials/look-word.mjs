@@ -17,7 +17,7 @@
 //   TEMPLATE_DIST=<a template's dist, built with this checkout vendored> (left out, ../nswp-world-template/dist)
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
@@ -59,19 +59,19 @@ const context = async (named, stranger = false) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === client) {
-      if (url.pathname === "/app.js") return route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs });
+      if (url.pathname === "/app.js") return fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs });
       // Only its own page: its signer's (a world names the signer beside its Airlock) isn't here.
-      if (url.pathname !== "/") return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+      if (url.pathname !== "/") return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
       // The page frames the world at the address the visit gives (`?frame=`), the client's script told the look by `?look=`.
       const frame = url.searchParams.get("frame") ?? `${world}/`;
       const look = url.searchParams.get("look");
-      return route.fulfill({ status: 200, contentType: TYPES[".html"], body: `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style><iframe id="view" src="${frame}" allow="xr-spatial-tracking *; fullscreen 'none'"></iframe><script type="module" src="/app.js${look ? `?look=${encodeURIComponent(look)}` : ""}"></script>` });
+      return fulfill(route, { status: 200, contentType: TYPES[".html"], body: `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style><iframe id="view" src="${frame}" allow="xr-spatial-tracking *; fullscreen 'none'"></iframe><script type="module" src="/app.js${look ? `?look=${encodeURIComponent(look)}` : ""}"></script>` });
     }
     if (url.origin !== world) return route.abort();
     const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     // A stranger's world is served with its own rules as they are: the portal it names is the client here.
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
   });
   return ctx;
 };

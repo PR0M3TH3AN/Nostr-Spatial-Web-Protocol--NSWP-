@@ -28,7 +28,7 @@
 //   TEMPLATE_DIST=<a template's dist, built with this checkout vendored> (left out, ../nswp-world-template/dist)
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
@@ -130,12 +130,12 @@ const visit = async (name, { press, other = false, stranger = false }) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     // The stand-in client is only its own page: its signer's (a world names the signer beside its Airlock) isn't here.
-    if (url.origin === client) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(client, world) }) : route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    if (url.origin === client) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage(client, world) }) : fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     if (url.origin !== world) return route.abort();
     if (route.request().isNavigationRequest()) loads.push(url.pathname);
     const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist, stranger ? {} : { [PORTAL]: CLIENT })(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -223,8 +223,8 @@ const hostileVisit = async () => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 640 } });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage(CLIENT, HOSTILE) }) : route.fulfill({ status: 404, body: "" });
-    if (url.origin === HOSTILE && url.pathname === "/") return route.fulfill({ status: 200, contentType: TYPES[".html"], body: hostilePage });
+    if (url.origin === CLIENT) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage(CLIENT, HOSTILE) }) : fulfill(route, { status: 404, body: "" });
+    if (url.origin === HOSTILE && url.pathname === "/") return fulfill(route, { status: 200, contentType: TYPES[".html"], body: hostilePage });
     return route.abort();
   });
   const page = await ctx.newPage();

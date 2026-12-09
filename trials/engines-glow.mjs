@@ -18,7 +18,7 @@
 //
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -78,8 +78,8 @@ try {
     fetched.push(url.pathname);
     const p = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(GODOT_DIST, p));
-    if (!on.startsWith(GODOT_DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(GODOT_DIST)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(GODOT_DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(GODOT_DIST)(url.pathname), body: readFileSync(on) });
   });
   // Every event the engine is handed, kept as it is handed: the script's `NSWP` is wrapped as it is made.
   await ctx.addInitScript(() => {

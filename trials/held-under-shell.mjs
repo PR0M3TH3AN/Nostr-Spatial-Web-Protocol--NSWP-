@@ -19,7 +19,7 @@
 //   npm run build && npm run trial -- trials/held-under-shell.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, blasterNote } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, blasterNote, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -49,8 +49,8 @@ const check = (name, ok, got) => {
 };
 const serve = (route, pathname) => {
   const on = normalize(join(DIST, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
-  if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-  return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
+  if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+  return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })(pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
 };
 
 // The world's frame is kept in its client's process. Playwright's touches are sent to the page's own process, and a
@@ -63,7 +63,7 @@ const visit = async (name, contextOptions, alone = false) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === CLIENT) return url.pathname === "/app.js" ? route.fulfill({ status: 200, contentType: TYPES[".js"], body: clientJs }) : route.fulfill({ status: 200, contentType: TYPES[".html"], body: clientPage });
+    if (url.origin === CLIENT) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage });
     if (url.origin === WORLD || (url.origin === ITEMS && url.pathname.startsWith("/items/"))) return serve(route, url.pathname);
     return route.abort();
   });

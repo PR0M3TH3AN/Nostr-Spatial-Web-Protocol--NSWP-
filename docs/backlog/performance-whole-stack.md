@@ -42,6 +42,29 @@ written (`--try`), measured with and without it in turn (`--ab`), or a part's co
 Frame times are this shared laptop's, so they compare one way against another; draw calls, bytes and memory carry
 across.
 
+## The release bar for the Cathedral's memory (agreed 2026-12-08, written 2026-12-09)
+
+No kit release may make the Cathedral hold more than **1,240.5 MB** in the browser's page process with its choir
+singing. That is the worst the live hall held on kit 0.139.0, in a made-up headset; whatever a Quest kept then, it
+keeps now.
+
+- **The figure:** `rendererPeakMB` from `trials/perf.mjs`, the most of the page process's resident memory samples:
+  one as the measuring window ends, after a garbage collection, and one at the end of each soak minute.
+- **How to measure it:** on the release's own build, sealed as the harness always is:
+
+      npm run build -- cathedral
+      npm run trial -- trials/perf.mjs --site=cathedral --devices=headset --runs=1 --soak=7 --no-warmup
+      npm run trial -- trials/perf.mjs --site=cathedral --devices=phone --runs=1 --soak=7 --no-warmup
+
+  A 7-minute soak lets a work end and the next begin, so it is measured across a change of work. One device a
+  command, so each stays under the lock's 10 minutes (`--settle` keeps the wait for the page to settle to 30 s).
+- **What passes:** `rendererPeakMB` at or under 1,240.5 on every device, with `heard` above 0 (the choir was
+  singing; a run that heard nothing doesn't count, whatever it says).
+- **When:** before each kit release that changes the Cathedral, its music, or the kit's sound or choir code.
+- **Where it stands:** kit 0.140.0 carries #1327 (a choir holds each part as it came and decodes a few seconds at a
+  time): 896 MB in the headset and 871 MB on the phone over 7-minute soaks, flat across a change of work. Main without
+  it had peaked at 2.71 GB.
+
 ## First findings (2026-12-08)
 
 - **The Cathedral's choir holds about 2.3 GB of memory and fetches 60 MB as a visitor arrives.** Each of its four

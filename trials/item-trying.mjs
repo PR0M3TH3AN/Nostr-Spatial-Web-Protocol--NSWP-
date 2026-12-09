@@ -12,7 +12,7 @@
 //   npm run build && npm run trial -- trials/item-trying.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { HOST, ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -67,11 +67,11 @@ try {
         if (url.origin !== origin) return elsewhere.add(url.origin), route.abort();
         if (url.pathname.startsWith("/try/")) {
           fetchedTry.push(`${name}:${url.pathname}`);
-          return route.fulfill({ status: 200, contentType: TYPES[".glb"], headers: rules("/items/x.glb"), body: readFileSync(MUG_FILE) });
+          return fulfill(route, { status: 200, contentType: TYPES[".glb"], headers: rules("/items/x.glb"), body: readFileSync(MUG_FILE) });
         }
         const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-        if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
+        if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rules(url.pathname), body: readFileSync(on) });
       });
       await ctx.addInitScript((t) => (window.__nswpTrial = t ? { trying: t } : {}), tries ? trying : null);
       const page = await ctx.newPage();
