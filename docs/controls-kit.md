@@ -2192,10 +2192,12 @@ close. Say it in world.json, and the kit hears the place through it:
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
   later (a fetch still on its way). To stop the fetching itself, give
-  `makeSingerParts` a fourth argument `{ signal }` (an
+  `makeSingerParts` or `makeParts` a fourth argument `{ signal }` (an
   `AbortController`'s) and abort it when the choir is let go: a fetch on
   its way is aborted, nothing more is fetched, read back, made or handed
-  on, and the call rejects with the signal's reason.
+  on, and the call rejects with the signal's reason. With `makeParts`,
+  that holds for the players' parts too (the organ, the strings): none
+  is asked for or made once it is aborted.
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a
