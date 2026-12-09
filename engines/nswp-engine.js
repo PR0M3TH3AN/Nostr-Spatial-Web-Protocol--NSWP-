@@ -58378,17 +58378,18 @@ if (fuv.x <= 1.0) {
   var docentPlaceOf = (o, v2 = new Vector3()) => v2.setFromMatrixPosition(o.matrixWorld);
   var docentTurnOf = (o, q2 = new Quaternion()) => (o.matrixWorld.decompose(docP, q2, docS), q2);
   function aimBone(bone, rest, target2) {
+    bone.updateWorldMatrix(false, false);
     docD.subVectors(target2, docentPlaceOf(bone, new Vector3()));
     if (docD.lengthSq() < 1e-10) return;
     docD.normalize().applyQuaternion(docentTurnOf(bone.parent, docQ).invert());
     bone.quaternion.setFromUnitVectors(rest, docD);
-    bone.updateMatrixWorld(true);
+    bone.updateWorldMatrix(false, false);
   }
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
   var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
   function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
     if (side !== inPalm.by) {
-      socket.updateWorldMatrix(false, true);
+      socket.updateWorldMatrix(true, true);
       const toModel = docentTurnOf(model2, new Quaternion()).invert();
       const way = (wayIn) => new Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
       return { at: model2.worldToLocal(inPalm.thing.localToWorld(new Vector3(...grip.at))), fingers: way(grip.fingers), palm: way(grip.palm) };
@@ -58543,7 +58544,7 @@ if (fuv.x <= 1.0) {
         const h = hands2[side];
         const world2 = docentTurnOf(model2).multiply(inModel);
         h.quaternion.copy(docentTurnOf(h.parent).invert().multiply(world2));
-        h.updateMatrixWorld(true);
+        h.updateWorldMatrix(false, false);
       }
     };
   }
