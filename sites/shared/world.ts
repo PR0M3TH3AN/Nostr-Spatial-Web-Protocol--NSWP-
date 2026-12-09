@@ -722,8 +722,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   addSoundControls(controls, sounds, { quiet: (cue) => above.has && MENU_CUES.includes(cue) });
-  // Music from Wavlake, searched and played through the visitor's own player: a tab of its own (sdk wavlake.ts).
-  addWavlakeControls(controls, sounds);
+  // Music from Wavlake, searched and played through the visitor's own player: a tab of its own (sdk wavlake.ts). Not
+  // where a client draws the menu above: its page plays the visitor's music there (BitPortal's shell), and Wavlake
+  // belongs beside it.
+  addWavlakeControls(controls, sounds, { hidden: () => above.has });
   facts.hum = () => sounds.hasHum;
   facts.echo = () => !!sounds.room.reverb;
   stepBack = (on) => sounds.stepBack(on);

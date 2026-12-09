@@ -58,7 +58,11 @@ export function createWavlake(o: WavlakeOptions = {}): WavlakeCatalog {
   const query = o.query ?? ((relays, filter, ms) => queryRelays(relays, filter, ms));
   const releases = new Map<string, { at: number; r: WavlakeRelease }>();
   const tracks = new Map<string, { at: number; t: WavlakeTrack }>();
-  let reading: Promise<{ releases: number; tracks: number; whole: boolean }> | null = null;
+  let reading: Promise<{
+    releases: number;
+    tracks: number;
+    whole: boolean;
+  }> | null = null;
   let busy = false;
 
   /** Every event of a kind, a page at a time, newest first, each page from the oldest moment of the last. */
@@ -68,7 +72,17 @@ export function createWavlake(o: WavlakeOptions = {}): WavlakeCatalog {
     for (let page = 0; page < WAVLAKE.pages; page++) {
       let got: NostrEvent[];
       try {
-        got = (await query([relay], { kinds: [kind], limit: WAVLAKE.page, ...(until !== undefined ? { until } : {}) }, 6000)).events;
+        got = (
+          await query(
+            [relay],
+            {
+              kinds: [kind],
+              limit: WAVLAKE.page,
+              ...(until !== undefined ? { until } : {}),
+            },
+            6000,
+          )
+        ).events;
       } catch {
         return false;
       }
@@ -101,7 +115,11 @@ export function createWavlake(o: WavlakeOptions = {}): WavlakeCatalog {
       }),
     ]).then(([a, b]) => {
       busy = false;
-      const done = { releases: releases.size, tracks: tracks.size, whole: a && b };
+      const done = {
+        releases: releases.size,
+        tracks: tracks.size,
+        whole: a && b,
+      };
       // Nothing came: the next search asks again.
       if (!releases.size && !tracks.size) reading = null;
       return done;
@@ -118,7 +136,12 @@ export function createWavlake(o: WavlakeOptions = {}): WavlakeCatalog {
     get releases() {
       return [...releases.values()].map((v) => v.r);
     },
-    search: (words) => searchWavlake(words, [...releases.values()].map((v) => v.r).filter((r) => r.tracks.length > 0), [...tracks.values()].map((v) => v.t)),
+    search: (words) =>
+      searchWavlake(
+        words,
+        [...releases.values()].map((v) => v.r).filter((r) => r.tracks.length > 0),
+        [...tracks.values()].map((v) => v.t),
+      ),
     tracksOf: (r) => releaseTracks(r, trackMap()),
   };
 }
@@ -128,13 +151,27 @@ export interface WavlakeControlsOptions {
   catalog?: WavlakeCatalog;
   /** The section its rows are in. Left out, a tab of its own, "Wavlake". */
   section?: string;
+  /**
+   * Leave the whole of it out while this returns true: in a world whose client draws the menu above it, where the
+   * client's page plays the visitor's music (BitPortal's shell), and so is where Wavlake belongs.
+   */
+  hidden?: () => boolean;
 }
 
 /** What the rows under the search show: what was found, or one release's tracks. */
-type Shown = { t: "none" } | { t: "found"; words: string; found: WavlakeFound } | { t: "release"; words: string; found: WavlakeFound; release: WavlakeRelease; tracks: WavlakeTrack[] };
+type Shown =
+  | { t: "none" }
+  | { t: "found"; words: string; found: WavlakeFound }
+  | {
+      t: "release";
+      words: string;
+      found: WavlakeFound;
+      release: WavlakeRelease;
+      tracks: WavlakeTrack[];
+    };
 
 /** The words said when a song plays only its preview: once a visit. */
-export const WAVLAKE_PREVIEW_SAID = `Wavlake asks a cent a play for that song. Here, its first ${WAVLAKE.previewSeconds} seconds play; the whole song plays on Wavlake.`;
+export const WAVLAKE_PREVIEW_SAID = `Wavlake asks a cent a play for that song. Here, its first ${WAVLAKE.previewSeconds} seconds play. The whole song is on Wavlake: its link is in the Wavlake tab while the preview plays.`;
 
 /**
  * Wavlake's rows, in the visitor's own music: a box to search it in (the kit's keyboard in a headset), what was found,
@@ -186,6 +223,12 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
     act: () => press(t, withThese),
   });
 
+  const away = () => opts.hidden?.() === true;
+  /** Every row is left out while the whole of it is. */
+  const gated = (row: UiAction): UiAction => ({
+    ...row,
+    hidden: () => away() || row.hidden?.() === true,
+  });
   const refresh = () => {
     for (const id of listed) controls.remove(id);
     const rows: UiAction[] = [];
@@ -199,7 +242,13 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
           label: `${r.title}${r.artist ? `, by ${r.artist}` : ""}: ${r.tracks.length === 1 ? "1 song" : `${r.tracks.length} songs`}`,
           act: () => {
             if (shown.t !== "found") return;
-            shown = { t: "release", words: shown.words, found: shown.found, release: r, tracks: catalog.tracksOf(r) };
+            shown = {
+              t: "release",
+              words: shown.words,
+              found: shown.found,
+              release: r,
+              tracks: catalog.tracksOf(r),
+            };
             refresh();
           },
         }),
@@ -245,7 +294,7 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
       list.forEach((t, i) => rows.push(trackRow(`wavlake-track-${i}`, t, list.slice(i), i + 1)));
     }
     listed = rows.map((r) => r.id);
-    if (rows.length) controls.add(...rows);
+    if (rows.length) controls.add(...rows.map(gated));
   };
 
   const search = async (typed?: string) => {
@@ -270,43 +319,62 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
       id: "wavlake",
       label: "Wavlake",
       icon: "music",
-      note: `Music from Wavlake, heard only by you, as your own music is. A song Wavlake asks a cent a play for plays its first ${WAVLAKE.previewSeconds} seconds here.`,
+      // No note while it is left out, so the tab isn't shown with nothing in it.
+      note: () =>
+        away()
+          ? ""
+          : `Music from Wavlake, heard only by you, as your own music is. A song Wavlake asks a cent a play for plays its first ${WAVLAKE.previewSeconds} seconds here; the whole song is on Wavlake.`,
     });
   const fromHere = () => !!juke.current?.src;
-  controls.add({
-    id: "wavlake-search",
-    section,
-    kind: "field",
-    icon: "music",
-    label: "Search Wavlake: an artist, an album or a song",
-    short: "Wavlake",
-    act: (typed) => search(typed),
-  },
-  // What plays from Wavlake now, to pause and play again, and the next of what is queued: here as well as in Sound.
-  {
-    id: "wavlake-playing",
-    section,
-    icon: () => (juke.playing ? "pause" : "play"),
-    on: () => juke.playing,
-    hidden: () => !fromHere(),
-    label: () => {
-      const c = juke.current;
-      const what = c ? `${c.title}${c.by ? `, by ${c.by}` : ""}${c.preview ? " (a preview)" : ""}` : "";
-      return juke.playing ? `Pause: ${what}` : `Play: ${what}`;
+  const own: UiAction[] = [
+    {
+      id: "wavlake-search",
+      section,
+      kind: "field",
+      icon: "music",
+      label: "Search Wavlake: an artist, an album or a song",
+      short: "Wavlake",
+      act: (typed) => search(typed),
     },
-    act: async () => {
-      if (juke.playing) return juke.pause();
-      if (!(await juke.play())) controls.say("That couldn't be played. Wavlake may be out of reach; try again in a moment.");
+    // What plays from Wavlake now, to pause and play again, and the next of what is queued: here as well as in Sound.
+    {
+      id: "wavlake-playing",
+      section,
+      icon: () => (juke.playing ? "pause" : "play"),
+      on: () => juke.playing,
+      hidden: () => !fromHere(),
+      label: () => {
+        const c = juke.current;
+        const what = c ? `${c.title}${c.by ? `, by ${c.by}` : ""}${c.preview ? " (a preview)" : ""}` : "";
+        return juke.playing ? `Pause: ${what}` : `Play: ${what}`;
+      },
+      act: async () => {
+        if (juke.playing) return juke.pause();
+        if (!(await juke.play())) controls.say("That couldn't be played. Wavlake may be out of reach; try again in a moment.");
+      },
     },
-  },
-  {
-    id: "wavlake-next",
-    section,
-    icon: "next",
-    hidden: () => !fromHere() || juke.queued().length < 2,
-    label: "Next song",
-    act: () => void juke.next(),
-  });
+    {
+      id: "wavlake-next",
+      section,
+      icon: "next",
+      hidden: () => !fromHere() || juke.queued().length < 2,
+      label: "Next song",
+      act: () => void juke.next(),
+    },
+    // A preview playing: the page where the whole song is, on Wavlake, to copy. Copied, not opened: nobody is taken
+    // out of the world to a flat page.
+    {
+      id: "wavlake-whole",
+      section,
+      kind: "copy",
+      icon: "link",
+      hidden: () => !fromHere() || !juke.current?.whole,
+      label: () => `The whole of ${juke.current?.title ?? "this song"} is on Wavlake: copy its link`,
+      copy: () => juke.current?.whole ?? "",
+      act: () => controls.say("The link to the whole song on Wavlake is copied."),
+    },
+  ];
+  controls.add(...own.map(gated));
   return {
     refresh,
     get shown() {

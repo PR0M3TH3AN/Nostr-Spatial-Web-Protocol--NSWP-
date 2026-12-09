@@ -5,7 +5,7 @@
 //   - At a desk: the Wavlake tab's box, typed in and pressed, reads the catalog from Wavlake's relay and shows an
 //     artist's album and songs; the album, pressed, opens; "Play … in order" plays its first song from Wavlake's stream
 //     host, heard (the kit's meter moves: the stream is read into the visitor's own volume, not silence); a paywalled
-//     song plays its preview (`?preview=true`) and says so.
+//     song plays its preview (`?preview=true`), says so, and offers the whole song's page on Wavlake to copy.
 //   - The content rules the build serves let the stream host: nothing in the page is refused.
 //   - In the headset: the same tab, its box typed in with the kit's keyboard; a song from someone else, pressed while
 //     the album plays, waits its turn; pressed again, it plays now.
@@ -154,6 +154,7 @@ try {
   await click("2. Overtime (0:40, a preview)");
   const second = await until(async () => { const j = await juke(); return j.current?.title === "Overtime" && j.playing ? j : null; }, 8000);
   check("a song Wavlake asks payment for plays its preview, and says so once", !!second && second.current.preview && streamed.some((u) => u.endsWith("/v1/audio/overtime?preview=true")) && (await said()).filter((s) => s.startsWith("Wavlake asks a cent a play")).length === 1, { juke: second ?? (await juke()), streamed, said: await said() });
+  check("and while the preview plays, the whole song's page on Wavlake is there to copy", (await tab())?.includes("The whole of Overtime is on Wavlake: copy its link") && (await page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "wavlake").items.find((i) => i.id === "wavlake-whole")?.copy)) === "https://wavlake.com/track/overtime", await tab());
   check("the content rules the build serves let it: nothing refused", csp.length === 0, csp);
   await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
 

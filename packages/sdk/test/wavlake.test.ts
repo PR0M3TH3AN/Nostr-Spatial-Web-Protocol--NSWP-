@@ -44,6 +44,7 @@ describe("Wavlake's events, read", () => {
     const paid = cleanTrack(track("43a475b9", "Bottom Line", "Sam", false))!;
     expect(paid.free).toBe(false);
     expect(paid.src).toBe("https://stream.wavlake.com/v1/audio/43a475b9?preview=true");
+    expect(paid.page).toBe("https://wavlake.com/track/43a475b9");
   });
   it("one that isn't a track, or whose name couldn't be in a path, or has no title, is nothing", () => {
     expect(cleanTrack(release("r1", "An Album", "Sam", []))).toBeNull();
@@ -64,7 +65,7 @@ describe("Wavlake's events, read", () => {
   });
   it("as a song for the visitor's own player it is never kept, says who made it, and that a preview is one", () => {
     const s = wavlakeSong(cleanTrack(track("9EFA61CD-b3f5-4fe2-b1a6-c464bd7ab07b", "Live Forever", "Sam", false))!);
-    expect(s).toEqual({ id: "wl-9efa61cd-b3f5-4fe2-b1a6-c464bd7ab07b", title: "Live Forever", size: 0, at: 0, src: "https://stream.wavlake.com/v1/audio/9EFA61CD-b3f5-4fe2-b1a6-c464bd7ab07b?preview=true", by: "Sam", preview: true });
+    expect(s).toEqual({ id: "wl-9efa61cd-b3f5-4fe2-b1a6-c464bd7ab07b", title: "Live Forever", size: 0, at: 0, src: "https://stream.wavlake.com/v1/audio/9EFA61CD-b3f5-4fe2-b1a6-c464bd7ab07b?preview=true", by: "Sam", preview: true, whole: "https://wavlake.com/track/9EFA61CD-b3f5-4fe2-b1a6-c464bd7ab07b" });
     expect(s.id.length).toBeLessThanOrEqual(48);
   });
 });
@@ -214,6 +215,27 @@ describe("Wavlake's rows", () => {
     expect(labels()).toContain("Playing: 1. Clock In (1:40)");
     // The preview's words are said once, when one is among what plays.
     expect(said).toContain(WAVLAKE_PREVIEW_SAID);
+  });
+
+  it("while a preview plays, the page of the whole song on Wavlake is there to copy", async () => {
+    const { controls, labels, press } = setUp();
+    await press("wavlake-search", "sam");
+    await press("wavlake-release-0");
+    await press("wavlake-track-0");
+    expect(labels().some((l) => l.includes("copy its link"))).toBe(false);
+    await press("wavlake-track-1");
+    expect(labels()).toContain("The whole of Overtime is on Wavlake: copy its link");
+    const row = controls.view().sections.find((x) => x.id === "wavlake")!.items.find((i) => i.id === "wavlake-whole")!;
+    expect(row).toMatchObject({ kind: "copy", copy: "https://wavlake.com/track/t2" });
+  });
+
+  it("left out whole where a client draws the menu above: no tab at all", async () => {
+    const controls = createControls({ title: "Test" });
+    let above = true;
+    addWavlakeControls(controls, fakeSounds().sounds, { catalog: catalogOf(), hidden: () => above });
+    expect(controls.view().sections.some((x) => x.id === "wavlake")).toBe(false);
+    above = false;
+    expect(controls.view().sections.find((x) => x.id === "wavlake")?.items.map((i) => i.id)).toEqual(["wavlake-search"]);
   });
 
   it("a song pressed in an album plays from there on; pressed while others play, it waits its turn, and again plays now", async () => {

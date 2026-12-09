@@ -828,7 +828,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   let queue: Song[] = [];
   const streamed = (s: unknown): s is Song & { src: string } =>
     !!s && typeof s === "object" && typeof (s as Song).id === "string" && /^[a-z0-9-]{4,48}$/.test((s as Song).id) && typeof (s as Song).src === "string" && (s as Song).src!.startsWith("https://");
-  const heardSong = (s: Song): Song => ({ id: s.id, title: songTitle(s.title), size: 0, at: 0, src: s.src!, ...(s.by ? { by: songTitle(s.by) } : {}), ...(s.preview ? { preview: true as const } : {}) });
+  const heardSong = (s: Song): Song => ({ id: s.id, title: songTitle(s.title), size: 0, at: 0, src: s.src!, ...(s.by ? { by: songTitle(s.by) } : {}), ...(s.preview ? { preview: true as const } : {}), ...(s.preview && typeof s.whole === "string" && s.whole.startsWith("https://") ? { whole: s.whole } : {}) });
   const order = (): string[] => {
     // What plays next is from the same list as what is playing: the queue's, or the visitor's own.
     const ids = (juke.current?.src ? queue : songs).map((s) => s.id);

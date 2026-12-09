@@ -572,6 +572,8 @@ export interface Song {
   by?: string;
   /** Only its preview plays here: the whole song is paid for where it is kept. */
   preview?: true;
+  /** For a preview: the page where the whole song is (https). */
+  whole?: string;
 }
 
 /** A name for a song from its file's name: no folder, no ending, nothing invisible. */

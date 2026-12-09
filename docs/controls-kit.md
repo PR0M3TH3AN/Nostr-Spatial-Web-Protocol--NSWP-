@@ -2139,10 +2139,15 @@ the search box is typed in with the kit's keyboard.
   from the song's own name, never an address an event gives.
 - **Songs Wavlake asks payment for.** About two in three ask a cent a play, paid from a Wavlake account. Nothing in
   the kit pays: those play their first 40 seconds (Wavlake's preview), marked "a preview", and the tab says so once.
-  Free songs play whole.
-- **Content rules.** The page's `media-src` must name `https://stream.wavlake.com` (our worlds' does, from the
-  release that carries this); its catalog comes under the `wss:` a world already reaches. No pictures are drawn, so no picture
-  host is needed.
+  While one plays, a row gives the whole song's page on Wavlake (`https://wavlake.com/track/<its name>`) to copy:
+  copied, not opened, so nobody is taken out of the world. Free songs play whole.
+- **Where a client draws the menu** (BitPortal's shell), the client's page plays the visitor's music, so Wavlake
+  belongs there: `addWavlakeControls(controls, sounds, { hidden: () => above.has })` leaves the world's tab out
+  while a client draws the menu, as our worlds do. A client adds it to its own menu, on its own sounds
+  (`nswp-sdk/menu` exports it), where it would also play on through doors.
+- **Content rules.** The page that plays it must have `https://stream.wavlake.com` in its `media-src`: our worlds'
+  pages, which play it when opened on their own, and a client's page that adds it. Its catalog comes under the
+  `wss:` a world already reaches. No pictures are drawn, so no picture host is needed.
 - **Leaving it out:** don't call `addWavlakeControls`, and leave the host out of `media-src`.
 - **Not built:** boosting or zapping an artist from the tab (Wavlake's release feeds name a Lightning split, 90 to
   the artist and 10 to Wavlake; a visitor's own wallet would pay, at their word each time), and playing on through

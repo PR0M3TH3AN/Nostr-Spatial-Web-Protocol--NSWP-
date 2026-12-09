@@ -21,6 +21,8 @@ export const WAVLAKE = {
   relay: "wss://relay.wavlake.com",
   /** Where its tracks are played from: the one host a world's content rules let for it (`media-src`). */
   stream: "https://stream.wavlake.com",
+  /** Its own site: a track's page is `/track/<d>` there (it answers with the track's page, 2026-12-09). */
+  site: "https://wavlake.com",
   kinds: { release: 34139, track: 36787 },
   /** How long a paywalled track's preview plays (its events say `preview_duration` 40). */
   previewSeconds: 40,
@@ -61,6 +63,8 @@ export interface WavlakeTrack {
   free: boolean;
   /** Where it is played from: on `WAVLAKE.stream`, whole or the preview. */
   src: string;
+  /** Its page on Wavlake, where it is heard whole: `WAVLAKE.site`/track/<d>. */
+  page: string;
 }
 
 interface EventLike {
@@ -129,12 +133,13 @@ export function cleanTrack(e: unknown): WavlakeTrack | null {
     seconds: Number.isFinite(seconds) && seconds > 0 && seconds < 86400 ? Math.round(seconds) : 0,
     free,
     src: `${WAVLAKE.stream}/v1/audio/${d}${free ? "" : "?preview=true"}`,
+    page: `${WAVLAKE.site}/track/${d}`,
   };
 }
 
 /** A track as a song for the visitor's own player: by its key, its artist named, played from Wavlake's stream. */
 export function wavlakeSong(t: WavlakeTrack): Song {
-  return { id: `wl-${t.d.toLowerCase()}`, title: t.title, size: 0, at: 0, src: t.src, by: t.artist, ...(t.free ? {} : { preview: true }) };
+  return { id: `wl-${t.d.toLowerCase()}`, title: t.title, size: 0, at: 0, src: t.src, by: t.artist, ...(t.free ? {} : { preview: true, whole: t.page }) };
 }
 
 /** What a search found: releases whose title or artist matches, and tracks whose title does. Best first. */

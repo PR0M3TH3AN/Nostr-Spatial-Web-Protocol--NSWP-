@@ -64,3 +64,13 @@ visitor's own songs.
   visitor's word on each payment. Money is the owner's word.
 - **Not yet:** playing on through a door (own-music-everywhere's first piece, not built for the visitor's own songs
   either); album pictures; engines other than our worlds' page (`engine-menu.ts` doesn't call it).
+
+## Later (not built; money is the owner's word)
+
+- **Boosting or zapping an artist from the tab.** What it would take: the visitor's own wallet (NWC or WebLN, never
+  a key of ours); the release's split, read from its RSS feed (`podcast:value`, keysend to Lightning addresses, 90 to
+  the artist and 10 to Wavlake); an amount the visitor chooses, and their word on each payment, in the headset too.
+- **Paying for a whole paywalled song.** A Wavlake account's credits, debited per play with a NIP-98 signature by
+  the visitor's own key. It would need the visitor's Wavlake account, and the owner's word.
+- **Playing on through a door:** Wavlake in BitPortal's shell, on its own sounds, where it would outlive a door.
+- **Album pictures** in the tab: one more host (storage.googleapis.com/wavlake-images/, path-limited) in the rules.
